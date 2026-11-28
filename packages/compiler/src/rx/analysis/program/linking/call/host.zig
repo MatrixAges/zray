@@ -2,8 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const Builder = @import("../../builder.zig");
-const invokeRule = @import("../operands.zig").invoke;
-const headers = @import("../headers.zig");
 const generated = @import("generated_rx_link_call");
 const operands: []const []const u8 = &.{ "call_functions", "call_arguments", "call_store_first", "call_store_count" };
 
@@ -56,7 +54,11 @@ pub fn publish(builder: *Builder, function: ir.FunctionId, argument: ir.ExprId, 
         },
     };
 
-    const output = try invokeRule(generated, scratch.allocator(), input);
+    const output = zx.columns.invoke(generated.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        error.IndexOutOfBounds, error.IntegerOverflow => return error.InvalidModule,
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
 
     storage.call_functions.appendAssumeCapacity(output.operands.function_id);
     storage.call_arguments.appendAssumeCapacity(output.operands.argument);
@@ -64,7 +66,12 @@ pub fn publish(builder: *Builder, function: ir.FunctionId, argument: ir.ExprId, 
     storage.call_store_count.appendAssumeCapacity(output.operands.stores.count);
     storage.call_stores.items.len += output.operands.stores.count;
 
-    headers.append(storage, output.row);
+    const row = output.row;
+
+    _ = storage.appendHeader(@fromBackingInt(@intCast(row.kind)), row.payload, @fromBackingInt(row.type_id), .{
+        .start = @intCast(row.start),
+        .end = @intCast(row.end),
+    });
 
     return id;
 }

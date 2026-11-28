@@ -1,7 +1,7 @@
 const std = @import("std");
 const memory = @import("memory");
 const rules = @import("pkgs_source");
-const graph = @import("graph.zig");
+const workspace = @import("workspace.zig");
 const Lock = @This();
 pub const Archive = struct { archive: []const u8, sha256: []const u8 };
 pub const Source = union(enum) { workspace: []const u8, archive: Archive };
@@ -37,11 +37,10 @@ pub fn validate(self: Lock, allocator: std.mem.Allocator) !void {
     const marks = try allocator.alloc(u8, packages.len);
 
     defer allocator.free(marks);
-    graph.prepare(marks, packages, .lock);
+    workspace.graph.prepare(marks, packages, .lock);
 
     var sample: Lock.Package = undefined;
     sample.source = .{ .workspace = undefined };
-
     const paths = memory.borrowProjectedText(packages, &sample, &sample.source.workspace);
     sample.source = .{ .archive = undefined };
 
@@ -117,7 +116,5 @@ fn checkStatus(status: rules.lock_header.Output) !void {
 }
 
 pub fn workspaceTarget(self: Lock, _: std.mem.Allocator, owner: usize, name: []const u8, requirement: []const u8) !usize {
-    const workspace = @import("workspace.zig");
-
     return workspace.find(workspace.parse(name, requirement), self.packages, owner);
 }

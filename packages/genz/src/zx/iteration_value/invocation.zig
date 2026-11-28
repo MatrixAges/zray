@@ -9,16 +9,29 @@ const generated = @import("genz_options").generated_analysis;
 const ArgumentHost = struct {
     context: *Context,
     store_0: *Binding,
+    view: std.meta.Child(Binding) = undefined,
     const Entry = @import("generated_lower_iteration_call");
     const Binding = std.meta.Child(@FieldType(Entry.zx_pending, "store_0"));
 
     pub fn commit(self: *ArgumentHost, pending: anytype) Lower.Error!void {
         const next = pending.store_0 orelse return;
         const context = self.context;
+        const body = context.active_body.?;
+
+        if (next.read) {
+            self.view = next.*;
+            self.view.parts = body.parts.items;
+            self.view.last = body.last;
+            self.store_0.* = &self.view;
+
+            return;
+        }
+
+        try body.append(@import("../construction/publication.zig").unpackSpan(next.span));
 
         try install(
             context,
-            context.active_body.?,
+            body,
             @fromBackingInt(next.operand),
             @fromBackingInt(next.operand_type),
             @fromBackingInt(next.value),
@@ -71,7 +84,6 @@ pub fn lower(self: *Context, id: ir.ExprId, row: ir.ExpressionRow, value_call: b
     const input: std.meta.Child(entry.Input) = .{
         .frame = @ptrCast(lowering),
         .writer = @ptrCast(lowering),
-        .body = @ptrCast(&body),
         .call_id = @backingInt(id),
         .operand = @backingInt(operand),
         .operand_type = operand_type,
@@ -85,7 +97,7 @@ pub fn lower(self: *Context, id: ir.ExprId, row: ir.ExpressionRow, value_call: b
 
     defer scratch.deinit();
 
-    var slot: ArgumentHost.Binding = &.{ .operand = 0, .operand_type = 0, .value = 0 };
+    var slot: ArgumentHost.Binding = &.{ .operand = 0, .operand_type = 0, .value = 0, .span = 0, .read = false, .parts = &.{}, .last = 0 };
     var host: ArgumentHost = .{ .context = self, .store_0 = &slot };
 
     const lowered = entry.executeIn(memory.allocator(), &input, &host) catch |err|

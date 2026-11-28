@@ -6,8 +6,8 @@ pub const layout = @import("layout/root.zig");
 
 pub const spacing = struct {
     pub const Edit = source.Edit;
-    pub const Boundary = @import("source/boundaries.zig").Boundary;
-    pub const collectBody = @import("source/boundaries.zig").collectBody;
+    pub const Boundary = source.Boundary;
+    pub const collectBody = source.collectBody;
     pub const format = source.formatEdits;
 };
 
@@ -113,7 +113,7 @@ const ExpressionContext = struct {
     condition_item: bool = false,
 };
 
-const readability = @import("readability.zig");
+const readability = source.readability;
 const loop_postfix = @import("loop_postfix");
 
 pub fn checkName(name: []const u8, kind: NameKind) bool {

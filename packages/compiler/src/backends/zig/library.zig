@@ -1,9 +1,16 @@
 const std = @import("std");
+const zx = @import("zx");
+const memory = zx.memory;
+const Batch = modules.Batch;
+const FunctionId = zx.ir.FunctionId;
+const PublicMember = @import("genz").zx.modules.PublicMember;
+const Library = model.Result;
+const Export = model.Export;
 const model = @import("../../library/root.zig");
 const frontend = @import("frontend");
 const validation = frontend.project.compiled;
 const modules = @import("modules.zig");
-const names = @import("genz").zx.names;
+const name_generator = @import("genz").zx.names;
 const references = @import("genz").zx.references;
 const Cache = @import("cache.zig");
 pub const Error = modules.Error || error{InvalidLibrary} || error{InvalidModule};
@@ -74,7 +81,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     const owned = arena.allocator();
     const workspace = publication_arena.allocator();
     const program = try @import("genz").zx.prepareWithWorkspace(owned, allocator, library.program);
-    const publication = try @import("library_publication.zig").create(workspace, library.exports, program.functions.count());
+    const publication = try planPublication(workspace, library.exports, program.functions.count());
     const keeps_memo = if (cache) |store| store.keeps_memo else false;
     var loaded = if (keeps_memo) null else try Cache.loadMemo(cache, allocator);
 
@@ -92,9 +99,9 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
         errdefer analysis.deinit();
 
         // Use the capabilities already discovered by the analysis.
-        var identities = try names.createWith(owned, allocator, program, library.nominal_types, .{ .io = analysis.value.io, .process = analysis.value.process });
+        var identities = try name_generator.createWith(owned, allocator, program, library.nominal_types, .{ .io = analysis.value.io, .process = analysis.value.process });
 
-        if (file_imports) identities.functions = try @import("library_publication.zig").fileNames(owned, identities.functions);
+        if (file_imports) identities.functions = try functionFileNames(owned, identities.functions);
 
         break :initialized modules.Batch.fromAnalysis(allocator, program, identities, cache, analysis);
     };
@@ -108,14 +115,14 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     var prepared_library = library.*;
     prepared_library.program = program;
 
-    const entries = try @import("library_entries.zig").create(owned, workspace, &prepared_library, &batch, publication, file_imports);
+    const entries = try publishEntries(owned, workspace, &prepared_library, &batch, publication, file_imports);
     const public_modules = entries.modules;
     const public_batches = entries.batches;
     const graph = try references.plan(workspace, allocator, program.functions, entries.roots, publication.member_ids);
     const units = try modules.publishFunctionUnits(workspace, graph, publication.regular);
     const generated = try @import("function_sources.zig").createJobs(owned, .{ .batch = &batch, .entries = public_batches, .types = true, .functions = units });
 
-    try @import("library_publication.zig").complete(workspace, library.exports, program.type_only, public_modules, generated[0..public_batches.len]);
+    try completePublication(workspace, library.exports, program.type_only, public_modules, generated[0..public_batches.len]);
 
     const type_source = generated[public_batches.len];
     const initializers = try @import("publication/initializer.zig").publishBacked(owned, allocator, library, identities, cache);
@@ -133,4 +140,249 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
         .native_modules = native_modules,
         .store_initializers = initializers.entries,
     };
+}
+
+pub const PublicationPlan = struct {
+    roots: []FunctionId,
+    member_ids: []FunctionId,
+    members: []PublicMember,
+    ends: []u64,
+    regular: []const u8,
+};
+
+fn planPublication(workspace: std.mem.Allocator, exports: []const Export, function_count: usize) std.mem.Allocator.Error!PublicationPlan {
+    const ids = memory.borrowListColumn(?u32, "members", "id", exports);
+
+    if (comptime !@import("parser_options").generated_parser) {
+        const sizes = try seedCapacity(exports);
+        const regular = try workspace.alloc(u8, if (sizes.members == 0) 0 else function_count);
+
+        @memset(regular, 0);
+
+        return @import("library_publication_seed.zig").collect(exports, .{
+            .roots = try workspace.alloc(FunctionId, sizes.roots),
+            .member_ids = try workspace.alloc(FunctionId, sizes.members),
+            .members = try workspace.alloc(PublicMember, sizes.members),
+            .ends = try workspace.alloc(u64, exports.len),
+            .regular = regular,
+        }, regular);
+    }
+
+    const rule = @import("generated_library_publication");
+    const Input = std.meta.Child(rule.Input);
+    const Source = std.meta.Child(@FieldType(Input, "source"));
+    const defaults = memory.borrowOptionalU32Column("function", exports);
+    const names = memory.borrowListColumn([]const u8, "members", "name", exports);
+
+    const input: Input = .{
+        .function_count = function_count,
+        .source = &Source{
+            .count = exports.len,
+            .defaults = @ptrCast(&defaults),
+            .member_ids = @ptrCast(&ids),
+            .member_names = @ptrCast(&names),
+        },
+    };
+
+    const collected = zx.columns.invoke(rule.executeValue, workspace, &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    const members = try workspace.alloc(PublicMember, collected.members.len);
+    const ids_typed: []const FunctionId = @ptrCast(collected.member_ids);
+
+    for (collected.members, ids_typed, members) |item, id, *slot| {
+        slot.* = .{ .name = item.name, .function = id };
+    }
+
+    return .{
+        .roots = try workspace.dupe(FunctionId, @ptrCast(collected.roots)),
+        .member_ids = try workspace.dupe(FunctionId, ids_typed),
+        .members = members,
+        .ends = try workspace.dupe(u64, collected.ends),
+        .regular = collected.regular,
+    };
+}
+
+const Capacity = struct { roots: usize, members: usize };
+
+fn seedCapacity(exports: []const Export) std.mem.Allocator.Error!Capacity {
+    var members: usize = 0;
+
+    for (exports) |*exported| members = std.math.add(usize, members, exported.members.len) catch return error.OutOfMemory;
+
+    return .{ .roots = std.math.add(usize, members, exports.len) catch return error.OutOfMemory, .members = members };
+}
+
+fn completePublication(allocator: std.mem.Allocator, exports: []const Export, type_only: bool, facades: []PublicModule, sources: []const []const u8) std.mem.Allocator.Error!void {
+    for (facades, sources) |*module, source| module.file.source = source;
+
+    if (comptime !@import("parser_options").generated_parser) {
+        for (exports, facades) |*exported, *module| {
+            module.constant_only = type_only and exported.function == null and exported.constants.len != 0 and exported.types.len == 0 and exported.members.len == 0;
+        }
+
+        return;
+    }
+
+    const rule = @import("generated_library_publication_complete");
+    const members = memory.borrowListColumn(?u32, "members", "id", exports);
+    const types = memory.borrowListColumn([]const u8, "types", "name", exports);
+    const constants = memory.borrowListColumn([]const u8, "constants", "name", exports);
+    const defaults = memory.borrowOptionalU32Column("function", exports);
+
+    const input: std.meta.Child(rule.Input) = .{
+        .count = exports.len,
+        .member_ids = @ptrCast(&members),
+        .types = @ptrCast(&types),
+        .constants = @ptrCast(&constants),
+        .defaults = @ptrCast(&defaults),
+        .type_only = type_only,
+    };
+
+    const flags = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    for (facades, flags) |*module, flag| module.constant_only = flag;
+}
+
+fn functionFileNames(allocator: std.mem.Allocator, names: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
+    if (names.len == 0) return &.{};
+
+    if (comptime !@import("parser_options").generated_parser) {
+        const target = try allocator.alloc([]const u8, names.len);
+
+        errdefer allocator.free(target);
+
+        for (names, target) |name, *path| path.* = try std.fmt.allocPrint(allocator, "{s}.zig", .{name});
+
+        return target;
+    }
+
+    const publish = @import("generated_library_function_file_names");
+
+    return publish.executeValue(allocator, names) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+}
+
+const Published = struct {
+    modules: []PublicModule,
+    batches: []Batch,
+    roots: []*const zx.ir.Program,
+};
+
+const Entries = struct {
+    owned: std.mem.Allocator,
+    library: *const Library,
+    batch: *const Batch,
+    plan: PublicationPlan,
+    file_imports: bool,
+    published: Published,
+};
+
+fn publishEntries(owned: std.mem.Allocator, workspace: std.mem.Allocator, library: *const Library, batch: *const Batch, plan: PublicationPlan, file_imports: bool) Error!Published {
+    const count = library.exports.len;
+
+    const frame: Entries = .{
+        .owned = owned,
+        .library = library,
+        .batch = batch,
+        .plan = plan,
+        .file_imports = file_imports,
+        .published = .{
+            .modules = try owned.alloc(PublicModule, count),
+            .batches = try workspace.alloc(Batch, count),
+            .roots = try workspace.alloc(*const zx.ir.Program, count),
+        },
+    };
+
+    if (comptime @import("parser_options").generated_parser) {
+        const rule = @import("generated_library_publish_entries");
+        var scratch = std.heap.FixedBufferAllocator.init(&.{});
+
+        for (0..plan.ends.len) |index| {
+            const input: std.meta.Child(rule.Input) = .{ .ends = plan.ends, .index = index };
+            const range = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
+
+            try analyzeEntry(&frame, index, @intCast(range.first), @intCast(range.end));
+            try publishEntry(&frame, index, @intCast(range.first), @intCast(range.end));
+        }
+    } else {
+        var first: usize = 0;
+
+        for (plan.ends, 0..) |end, index| {
+            try analyzeEntry(&frame, index, first, @intCast(end));
+            try publishEntry(&frame, index, first, @intCast(end));
+
+            first = @intCast(end);
+        }
+    }
+
+    return frame.published;
+}
+
+fn analyzeEntry(frame: *const Entries, index: usize, first: usize, end: usize) Error!void {
+    const view = if (frame.file_imports)
+        try functionEntry(frame.owned, frame.library, index)
+    else
+        try frame.library.module(index);
+
+    const batch = &frame.published.batches[index];
+    batch.* = frame.batch.*;
+    batch.program = view;
+    batch.public_members = frame.plan.members[first..end];
+
+    try batch.analysis.value.reentry(frame.owned, batch.backing, view);
+}
+
+fn publishEntry(frame: *const Entries, index: usize, first: usize, end: usize) std.mem.Allocator.Error!void {
+    const batch = &frame.published.batches[index];
+    const program = &batch.program;
+    const imports = try references.imports(frame.owned, batch.backing, program.expressions, program.contracts, batch.names.functions, frame.plan.member_ids[first..end]);
+    const identity = try @import("publication/initializer.zig").Identity.create(frame.owned, .Public, frame.library.exports[index].name);
+    const analysis = &batch.analysis.value;
+
+    frame.published.modules[index] = .{
+        .name = identity.identity,
+        .value_entry = analysis.hasValueEntry(),
+        .state_entry = analysis.hasStateEntry(program.*),
+        .allocator_entry = analysis.hasAllocatorEntry(),
+        .pending_entry = program.stores.count() > 0,
+        .requires_io = analysis.entry_flags.io,
+        .requires_process = analysis.entry_flags.process,
+        .file = .{ .name = identity.module, .source = &.{}, .imports = imports },
+    };
+
+    frame.published.roots[index] = program;
+}
+
+fn functionEntry(allocator: std.mem.Allocator, library: *const Library, index: usize) (std.mem.Allocator.Error || error{InvalidModule})!zx.ir.Program {
+    if (comptime !@import("parser_options").generated_parser) return @import("library_entry_seed.zig").create(allocator, library, index);
+
+    var program = try library.module(index);
+    const entry = @import("generated_library_entry");
+    const Input = std.meta.Child(entry.Input);
+
+    const input: Input = .{
+        .function_id = if (library.exports[index].function) |id| @backingInt(id) else null,
+        .input_type = @backingInt(program.input_type),
+        .output_type = @backingInt(program.output_type),
+        .store_count = program.stores.count(),
+    };
+
+    const result = zx.columns.invoke(entry.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    const wrapper = result orelse return program;
+
+    try @import("frontend").applyForwardedBody(allocator, @ptrCast(&program), wrapper);
+
+    return program;
 }

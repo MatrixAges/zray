@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import capacityFor from "core/bytes/index/fixed_capacity"
 import memory from "memory"
 
 import insert from "./insert"
@@ -9,7 +10,9 @@ import type { Built, Indexed as Input } from "./model"
 export type Output = Built
 
 export default function (in: Input): Output {
-    const { keys, capacity, units, values } = in
+    const { keys, units, values } = in
+
+    const capacity = capacityFor(units.count)
 
     const empty_pending: u64[] = []
     const empty_groups: u64[] = []

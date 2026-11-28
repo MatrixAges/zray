@@ -3,6 +3,8 @@
 
     <Args in={Result.Input} out={u32} />
 
+    <Store from="../../../workflow/execute/state" as="loop_state" />
+
     <Call module="../plan" in={$in.facts} />
 
     <Call
@@ -12,8 +14,6 @@
                 "consumer",
                 "frame",
                 "writer",
-                "body",
-                "wrap",
                 "state",
                 "type_id"
             ]),
@@ -21,25 +21,50 @@
         }}
     />
 
+    <If on={$ctx.prepare.parts.length != 0 || $ctx.prepare.last != 0}>
+        <Call
+            fn="../../../workflow/execute/record_spans"
+            in={{
+                state: $store.loop_state.state,
+                target: $in.target,
+                spans: $ctx.prepare.parts,
+                last: $ctx.prepare.last
+            }}
+            setter={[$store.loop_state.state]}
+        />
+    </If>
+
     <Call
         fn="complete"
         in={{
             ...$in.pick([
-                "frame",
                 "writer",
-                "body",
                 "changed_name",
                 "type_id",
                 "state",
-                "initial",
-                "renewals",
-                "declarations",
-                "frame_span"
+                "initial"
             ]),
             completion: $ctx.plan.completion,
             prepared: $ctx.prepare
         }}
     />
 
-    <Return value={$ctx.complete} />
+    <Call module="../../../workflow/execute/snapshot" in={$in.target} />
+
+    <Call
+        fn="publish"
+        in={{
+            ...$in.pick([
+                "frame",
+                "writer",
+                "renewals",
+                "declarations",
+                "frame_span"
+            ]),
+            value: $ctx.complete,
+            body: $ctx.snapshot
+        }}
+    />
+
+    <Return value={$ctx.publish} />
 </Module>

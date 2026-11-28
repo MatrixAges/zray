@@ -1,11 +1,10 @@
-import { appendStatementSequence, AstSequenceMode } from "ast_rows"
 import { AstPayloadOwnership, appendExpressionRows, readAstOrigin } from "ast_rows"
 import host from "lowering_host"
 
 import { operand_prefix } from "../../../../../ast/context/const"
 import fresh from "../../../../../ast/fresh"
 import { astExpressionCount } from "../../../../../ast/rows/counts"
-import bindingColumns from "../../../../../ast/statements/binding_columns"
+import publishBinding from "../../../../../ast/statements/publish_binding"
 import identifierRows from "../../../../aggregate/binding/identifier_rows"
 import bindings from "../../../../aggregate/operands/bindings"
 
@@ -14,14 +13,13 @@ import type { Input as ObjectInput, Observed } from "./model"
 export type Input = ObjectInput.Pick(
     "frame",
     "writer",
-    "sequence",
     "evaluation"
 )
 
 export type Output = Observed
 
 export default function (in: Input): Output {
-    const { frame, writer, sequence, evaluation } = in
+    const { frame, writer, evaluation } = in
 
     const names: u8[][] = []
     const values: u32[] = []
@@ -70,13 +68,14 @@ export default function (in: Input): Output {
         return: state => state.omit(["index"])
     })
 
-    if (observed.names.length != 0) {
-        const bound = bindings({
-            names: observed.names,
-            values: observed.values
-        })
+    const bound = bindings({
+        names: observed.names,
+        values: observed.values
+    })
 
-        const binding = bindingColumns({
+    const span = publishBinding({
+        writer,
+        rows: {
             ...bound,
             variable_name: [],
             variable_type_expr: [],
@@ -84,19 +83,12 @@ export default function (in: Input): Output {
             variable_exported: [],
             break_value_label: [],
             break_value_value: []
-        })
-
-        appendStatementSequence(
-            writer,
-            sequence,
-            binding.rows,
-            binding.variables,
-            AstSequenceMode.BorrowingText
-        )
-    }
+        }
+    })
 
     return {
         references: observed.references,
-        prior: observed.prior
+        prior: observed.prior,
+        span
     }
 }

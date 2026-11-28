@@ -1,6 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
-const model = @import("symbols.zig");
+const model = @import("members.zig");
 const Symbols = model.Symbols;
 const Selection = model.Selection;
 

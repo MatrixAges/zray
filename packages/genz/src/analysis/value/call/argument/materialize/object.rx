@@ -1,6 +1,5 @@
 <Module>
     <Type from="model" as="Argument" />
-    <Type from="../../../../statements/rows" as="AST" />
 
     <Args in={Argument.Object} out={Argument.Output} />
 
@@ -22,33 +21,34 @@
         in={$ctx.retire_operands.valid}
     />
 
-    <If on={$ctx.retire_operands.rows != null}>
-        <Call
-            fn="../../../../statements/rows.bindingColumns"
-            in={$ctx.retire_operands.rows}
-        />
-
-        <Call
-            fn="../../../../statements/rows.appendStatementSequence"
-            in={[
-                $in.writer,
-                $in.sequence,
-                $ctx.bindingColumns.rows,
-                $ctx.bindingColumns.variables,
-                AST.AstSequenceMode.BorrowingText
-            ]}
-        />
-    </If>
+    <Call
+        fn="../../../../aggregate/execute/publish_retired"
+        in={{
+            writer: $in.writer,
+            rows: $ctx.retire_operands.rows
+        }}
+    />
 
     <Call
         fn="prepare_object"
         in={{
             source: $in,
-            values: $ctx.fields
+            values: $ctx.fields.values
         }}
     />
 
     <Call module="../build" />
 
-    <Return value={$ctx.build} />
+    <Call
+        fn="object_spans"
+        in={{
+            root: $ctx.build.root,
+            evaluation: $ctx.evaluation.parts,
+            fields: $ctx.fields.parts,
+            retired: $ctx.publish_retired,
+            body: $ctx.build.span
+        }}
+    />
+
+    <Return value={$ctx.object_spans} />
 </Module>

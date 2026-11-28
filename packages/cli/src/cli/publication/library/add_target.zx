@@ -1,0 +1,37 @@
+import bytes from "std:bytes"
+
+import { inventory_name } from "../../library/publication/const"
+import { Status } from "../target/model"
+
+import type { Preflight as Output } from "./model"
+
+export type Input = {
+    step: Output,
+    target: string,
+    relative: string,
+    status: Status
+}
+
+export default function (in: Input): Output {
+    const { step, target, relative, status } = in
+
+    if (status != Status.Ready) {
+        return {
+            ...step,
+            status
+        }
+    }
+
+    if (relative == inventory_name) {
+        return {
+            ...step,
+            manifest: target,
+            prefix: bytes.fromText(target).length - bytes.fromText(relative).length
+        }
+    }
+
+    return {
+        ...step,
+        targets: step.targets.push(target)[0]
+    }
+}

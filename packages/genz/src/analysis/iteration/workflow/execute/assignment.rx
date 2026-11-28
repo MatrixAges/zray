@@ -1,6 +1,7 @@
 <Module>
     <Type from="emission_model" as="Loop" />
     <Type from="../../step/model" as="Step" />
+    <Type from="spans" as="Statements" />
 
     <Args in={Loop.Assignment} out={Loop.Assigned} />
 
@@ -10,7 +11,6 @@
             ...$in.pick([
                 "frame",
                 "writer",
-                "loop_seq",
                 "body",
                 "type_id",
                 "ownership_facts",
@@ -21,11 +21,16 @@
         }}
     />
 
+    <Call module="snapshot" in={Statements.Target.Update} />
+
     <Call
-        fn="index.statementSequenceBlock"
+        fn="index.collectAstStatements"
         in={[
             $in.writer,
-            $in.loop_seq,
+            [],
+            [],
+            $ctx.snapshot.parts,
+            $ctx.snapshot.last,
             true
         ]}
     />
@@ -51,7 +56,7 @@
 
     <Return
         value={{
-            prefix: $ctx.statementSequenceBlock,
+            prefix: $ctx.collectAstStatements,
             count: $ctx.build
         }}
     />

@@ -255,3 +255,21 @@ pub fn programView(allocator: std.mem.Allocator, function: ir.Function, id: ir.F
 
     return program;
 }
+
+const Compiled = frontend.project.compiled;
+const Edge = @import("../source_graph/model.zig").Edge;
+
+pub fn loadLibrary(state: *@This(), external: Compiled.Target, location: rx.ast.Location, source: []const u8) Error!Compiled.Export {
+    const exported = Compiled.imports.load(state.allocator, &state.options, external, .{
+        .types = &state.types.items,
+        .origins = &state.types.origins,
+        .functions = &state.functions,
+        .native_modules = &state.native_modules,
+    }, &state.libraries, &state.initializers) catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+
+        return state.fail(Edge.locatePosition(location, source), Compiled.imports.message(err));
+    };
+
+    return exported.*;
+}

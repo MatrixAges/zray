@@ -8,7 +8,8 @@ export type Exports = {
 }
 
 export type Input = {
-    source: Exports
+    source: Exports,
+    function_count: u64
 }
 
 export type Member = {
@@ -16,11 +17,15 @@ export type Member = {
     function: u32
 }
 
-export type Output = {
+export type Collected = {
     roots: u32[],
     member_ids: u32[],
     members: Member[],
     ends: u64[]
+}
+
+export type Output = Collected & {
+    regular: u8[]
 }
 
 export type CapacityInput = Exports.Pick("count", "member_ids")

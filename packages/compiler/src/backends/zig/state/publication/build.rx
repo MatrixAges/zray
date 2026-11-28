@@ -5,6 +5,19 @@
 
     <Call module="source" in={$in} />
 
+    <If on={$ctx.source.action == Publish.Action.Render}>
+        <Call fn="render_imports" in={$in.key.imports} />
+
+        <Return
+            value={{
+                ...$ctx.source,
+                name: $in.name,
+                imports: $in.key.imports,
+                render_imports: $ctx.render_imports
+            }}
+        />
+    </If>
+
     <Return
         value={{
             ...$ctx.source,

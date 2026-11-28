@@ -5,7 +5,7 @@ const Compiler = @import("../flow_compile.zig");
 const Flow = @import("../program/flow.zig");
 const Prepared = @import("../project/flow.zig");
 const condition = @import("../condition.zig");
-const traversal = @import("../project/flow/traversal.zig");
+const traversal = @import("../project/flow.zig");
 const Cursor = traversal.Cursor;
 const Region = traversal.Region;
 const inline_frames = 4;
@@ -324,7 +324,7 @@ pub fn run(compiler: *Compiler, body: Prepared.Unit) Compiler.Error!u32 {
         state.stack.deinit(state.memory);
     }
 
-    try traversal.run(&state, compiler.plan);
+    try traversal.traverse(&state, compiler.plan);
 
     return state.root.body.close(compiler, true);
 }

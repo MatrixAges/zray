@@ -211,6 +211,6 @@ pub fn run(walk: *load.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
 
     return entry.executeIn(scratch.allocator(), &request, &frame) catch |err| switch (@as(anyerror, err)) {
         error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-        else => @import("../invoke.zig").errorSet(err),
+        else => @import("../../../project.zig").executionError(err),
     };
 }

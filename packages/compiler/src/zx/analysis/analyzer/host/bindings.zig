@@ -2,7 +2,7 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const FunctionImport = @import("../../../modules/function_import.zig");
 const StoreBinding = @import("../../analyze.zig").StoreBinding;
-const model = @import("model.zig");
+const model = @import("root.zig").Abi;
 
 pub fn imports(allocator: std.mem.Allocator, values: []const FunctionImport) std.mem.Allocator.Error!model.FunctionImports {
     const namespaces = try allocator.alloc(?[]const u8, values.len);

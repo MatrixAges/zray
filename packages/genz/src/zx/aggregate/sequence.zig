@@ -27,7 +27,6 @@ pub fn lower(self: *Lower, id: ir.ExprId, value: ir.ExpressionRow, items: []cons
     const input: Input = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
-        .sequence = @ptrCast(&body),
         .type_id = @backingInt(value.type_id),
         .expression_types = self.program.expressions.types,
         .kind = zx.columns.view(@FieldType(Input, "kind"), self.program.expressions.kinds[@backingInt(id)]),
@@ -44,6 +43,8 @@ pub fn lower(self: *Lower, id: ir.ExprId, value: ir.ExpressionRow, items: []cons
     defer scratch.deinit();
 
     const output = execute.executeIn(memory.allocator(), &input) catch |err| return publication.failure(err);
+
+    for (output.spans) |span| try body.append(publication.unpackSpan(span));
 
     const result = switch (output.result) {
         .Tuple => try self.construct(value.type_id, @fromBackingInt(output.tuple.?)),

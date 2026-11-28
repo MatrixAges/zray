@@ -1,14 +1,14 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const Current = @import("../native_restore.zig").Current;
+const Current = @import("../native.zig").Current;
 const Loaded = @import("../../native.zig");
 const publication = @import("../../native/publication/host.zig");
-const function_target = @import("../../link/signature/publication/destination.zig");
+const function_target = @import("../../artifact/materializing/descriptor.zig");
 const TypeTail = @import("../../../analysis/semantic/merging/publication/view.zig");
 const Publish = std.meta.Child(@import("generated_native_restore_publish").Input);
 const Members = std.meta.Child(@FieldType(Publish, "members"));
-const empty = function_target.empty(std.meta.Child(@FieldType(Members, "empty")));
+const empty = function_target.emptyBody(std.meta.Child(@FieldType(Members, "empty")));
 const Self = @This();
 
 members: Members,

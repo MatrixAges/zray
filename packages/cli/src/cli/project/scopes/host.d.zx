@@ -35,11 +35,17 @@ export type Resolved = {
     copy_module: bool
 }
 
-export type PublishedDeclaration = {
+export type LoadedInterface = {
     specifier: string,
     path: string,
-    module: string,
+    source: u8[],
     namespace: string[]
+}
+
+export type PublishedDeclaration = {
+    source: LoadedInterface,
+    identity: string,
+    module: string
 }
 
 export type PreparedModule = {
@@ -52,9 +58,11 @@ export type PreparedModule = {
 export declare function openNativeScope(frame: NativeScopeLoad, index: u64): ScopeWindow
 export declare function openNativeScopeArtifact(frame: NativeScopeLoad, path: string): void
     throws { SourceLoadFailure }
-export declare function reserveNativeScopeInterfaces(frame: NativeScopeLoad): void
-    throws { OutOfMemory }
-export declare function readNativeScopeInterface(frame: NativeScopeLoad, row: u64): void
+export declare function readNativeScopeInterface(
+    allocator,
+    frame: NativeScopeLoad,
+    row: u64
+): LoadedInterface
     throws { SourceLoadFailure }
 export declare function publishNativeScopeNames(
     frame: NativeScopeLoad,

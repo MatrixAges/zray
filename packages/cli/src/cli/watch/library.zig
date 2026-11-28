@@ -15,35 +15,52 @@ pub fn publish(io: std.Io, backing: std.mem.Allocator, staging: []const u8, outp
     defer directory.deinit();
 
     const cursor = &directory;
-    var verification: host.verification = .{ .io = io, .allocator = backing, .snapshot_allocator = backing, .inputs = inputs, .failure = &failure };
+    const observation = @import("watch_inputs").observation;
+    var retained = false;
+    var snapshot = try inputs.observed(backing);
 
-    defer verification.deinit();
+    defer if (!retained) snapshot.deinit();
 
-    const observation = &verification;
     const publish_entry = @import("cli_source").publish_library;
     const Request = std.meta.Child(publish_entry.Input);
+    const paths = try host.output.collectPaths(allocator, inputs);
+    const rows = try observation.scan.projectRows(allocator, snapshot, false);
 
     var request: Request = .{
         .retired = null,
         .destination = destination,
         .directory = @ptrCast(&cursor),
-        .verification = @ptrCast(&observation),
+        .snapshot = &.{ .rows = rows, .consistent = snapshot.consistent },
+        .inputs = &.{ .cwd = inputs.cwd, .logical_inputs = paths.logical, .physical_inputs = paths.physical },
         .versioned = inputs.retain_versions,
-        .observed = @ptrCast(&verification.observed),
         .separator = std.fs.path.sep,
     };
 
-    var status = publish_entry.executeIn(allocator, &request, io) catch |err| return failure.unwrap(err);
+    var result = publish_entry.executeIn(allocator, &request, io) catch |err| return failure.unwrap(err);
 
-    if (status == .Retirement) {
-        request.retired = try host.retirement.retired(io, allocator, backing, destination, managed_paths, inputs);
-        status = publish_entry.executeIn(allocator, &request, io) catch |err| return failure.unwrap(err);
+    if (result.scan) |scan| {
+        if (scan.failure) |err| return observation.read.failure(err);
+
+        observation.scan.applyUpdates(snapshot, scan.updates);
     }
 
-    return switch (status) {
+    if (result.status == .Retirement) {
+        request.retired = try host.retirement.retired(io, allocator, backing, destination, managed_paths, inputs);
+        result = publish_entry.executeIn(allocator, &request, io) catch |err| return failure.unwrap(err);
+    }
+
+    if (result.status == .Published and inputs.retain_versions) {
+        std.debug.assert(inputs.published == null);
+
+        inputs.published = snapshot;
+        retained = true;
+    }
+
+    return switch (result.status) {
         .Changed => false,
         .Overlap => error.OutputOverlapsInput,
         .MissingInventory => error.MissingLibraryInventory,
+        .MissingParent => error.FileNotFound,
         .Published => true,
         .Retirement => unreachable,
     };

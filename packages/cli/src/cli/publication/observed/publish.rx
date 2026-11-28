@@ -1,84 +1,178 @@
 <Module>
     <Type from="model" as="Observed" />
     <Type from="../bindings/check" as="Bindings" />
+    <Type from="../target/model" as="Target" />
 
     <Args in={Observed.Input} out={Observed.Output} />
 
     <If on={!$in.succeeded || !$in.complete || $in.new_inputs}>
-        <Return value={Observed.Output.Skipped} />
+        <Return
+            value={{
+                status: Observed.StatusCode.Skipped
+            }}
+        />
     </If>
 
-    <Call
-        fn="../index.checkPublishedTarget"
-        in={[
-            $in.verification,
-            $in.binary_target
-        ]}
-    />
+    <Task name="binary" out={$ctx.check}>
+        <Call
+            module="../target/check"
+            in={{
+                ...$in.inputs,
+                path: $in.binary_target
+            }}
+        />
+    </Task>
+
+    <If on={$ctx.task.binary.status == Target.Status.MissingParent}>
+        <Return
+            value={{
+                status: Observed.StatusCode.MissingParent
+            }}
+        />
+    </If>
+
+    <If on={$ctx.task.binary.status == Target.Status.Overlap}>
+        <Return
+            value={{
+                status: Observed.StatusCode.Overlap
+            }}
+        />
+    </If>
 
     <If on={$in.assembly_target != null}>
-        <Call
-            fn="../index.checkAssemblyTarget"
-            in={[
-                $in.verification,
-                $in.assembly_target
-            ]}
-        />
+        <Task name="assembly" out={$ctx.check}>
+            <Call
+                module="../target/check"
+                in={{
+                    ...$in.inputs,
+                    path: $in.assembly_target
+                }}
+            />
+        </Task>
 
-        <If on={$ctx.checkPublishedTarget == $ctx.checkAssemblyTarget}>
-            <Return value={Observed.Output.ConflictingPaths} />
+        <If on={$ctx.task.assembly.status == Target.Status.MissingParent}>
+            <Return
+                value={{
+                    status: Observed.StatusCode.MissingParent
+                }}
+            />
+        </If>
+
+        <If on={$ctx.task.assembly.status == Target.Status.Overlap}>
+            <Return
+                value={{
+                    status: Observed.StatusCode.Overlap
+                }}
+            />
+        </If>
+
+        <If on={$ctx.task.binary.path == $ctx.task.assembly.path}>
+            <Return
+                value={{
+                    status: Observed.StatusCode.ConflictingPaths
+                }}
+            />
         </If>
     </If>
 
     <If on={$in.bindings != null}>
-        <Call
-            fn="../bindings/check"
-            in={{
-                ...$in.bindings.pick([
-                    "module",
-                    "declaration"
-                ]),
-                assembly: $in.assembly_target
-            }}
-        />
+        <Task name="bindings" out={$ctx.check}>
+            <Call
+                fn="../bindings/check"
+                in={{
+                    ...$in.bindings.pick([
+                        "module",
+                        "declaration"
+                    ]),
+                    assembly: $in.assembly_target
+                }}
+            />
+        </Task>
 
-        <If on={$ctx.check == Bindings.Status.ConflictingPaths}>
-            <Return value={Observed.Output.ConflictingPaths} />
+        <If on={$ctx.task.bindings == Bindings.Status.ConflictingPaths}>
+            <Return
+                value={{
+                    status: Observed.StatusCode.ConflictingPaths
+                }}
+            />
         </If>
 
-        <If on={$ctx.check == Bindings.Status.ForeignFile}>
-            <Return value={Observed.Output.ForeignFile} />
+        <If on={$ctx.task.bindings == Bindings.Status.ForeignFile}>
+            <Return
+                value={{
+                    status: Observed.StatusCode.ForeignFile
+                }}
+            />
         </If>
 
-        <Call
-            fn="../index.checkModuleTarget"
-            in={[
-                $in.verification,
-                $in.bindings.module
-            ]}
-        />
+        <Task name="module" out={$ctx.check}>
+            <Call
+                module="../target/check"
+                in={{
+                    ...$in.inputs,
+                    path: $in.bindings.module
+                }}
+            />
+        </Task>
 
-        <Call
-            fn="../index.checkDeclarationTarget"
-            in={[
-                $in.verification,
-                $in.bindings.declaration
-            ]}
-        />
+        <If on={$ctx.task.module.status == Target.Status.MissingParent}>
+            <Return
+                value={{
+                    status: Observed.StatusCode.MissingParent
+                }}
+            />
+        </If>
+
+        <If on={$ctx.task.module.status == Target.Status.Overlap}>
+            <Return
+                value={{
+                    status: Observed.StatusCode.Overlap
+                }}
+            />
+        </If>
+
+        <Task name="declaration" out={$ctx.check}>
+            <Call
+                module="../target/check"
+                in={{
+                    ...$in.inputs,
+                    path: $in.bindings.declaration
+                }}
+            />
+        </Task>
+
+        <If on={$ctx.task.declaration.status == Target.Status.MissingParent}>
+            <Return
+                value={{
+                    status: Observed.StatusCode.MissingParent
+                }}
+            />
+        </If>
+
+        <If on={$ctx.task.declaration.status == Target.Status.Overlap}>
+            <Return
+                value={{
+                    status: Observed.StatusCode.Overlap
+                }}
+            />
+        </If>
     </If>
 
-    <Call fn="../index.capture" in={$in.verification} />
-
     <Call
-        fn="../index.verify"
-        in={[
-            $in.verification,
-            $in.versioned
-        ]}
+        module="../../observation/verify"
+        in={{
+            ...$in.snapshot,
+            versioned: $in.versioned
+        }}
     />
 
-    <If on={!$ctx.verify}>
-        <Return value={Observed.Output.Skipped} />
+    <If on={!$ctx.verify.same}>
+        <Return
+            value={{
+                status: Observed.StatusCode.Skipped,
+                scan: $ctx.verify
+            }}
+        />
     </If>
 
     <If on={$in.bindings != null}>
@@ -120,12 +214,17 @@
             ]}
         />
 
-        <If on={$in.versioned}>
-            <Call fn="../index.retain" in={$in.verification} />
-        </If>
-
-        <Return value={Observed.Output.Published} />
+        <Return
+            value={{
+                status: Observed.StatusCode.Published,
+                scan: $ctx.verify
+            }}
+        />
     </If>
 
-    <Return value={Observed.Output.Skipped} />
+    <Return
+        value={{
+            status: Observed.StatusCode.Skipped
+        }}
+    />
 </Module>

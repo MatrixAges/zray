@@ -5,6 +5,7 @@ import host from "lowering_host"
 import { fuse_route } from "../block/const"
 import resultPublish from "./result_publish"
 
+import type { ConvertedValue, StateConversion, StatementSpan } from "ast_rows"
 import type { Body, Input } from "./model"
 
 export type Output = Body?
@@ -22,7 +23,7 @@ export default function (in: Input): Output {
             span: resultPublish({
                 frame: context.frame,
                 writer: context.writer,
-                sequence: context.sequence,
+                parts: [],
                 transaction: context.transaction,
                 value: null
             }),
@@ -56,37 +57,46 @@ export default function (in: Input): Output {
         _ => host.lowerExpression(context.frame, source, false, null)
     }
 
-    const owned: u32 = match {
-        !context.state_active => lowered,
-        _ => clipStateOwnership(
-            context.writer,
-            context.sequence,
-            source,
-            lowered,
-            null
-        )
+    const owned: ConvertedValue = match {
+        context.state_active =>
+            clipStateOwnership(context.writer, source, lowered, null),
+        _ => {
+            root: lowered,
+            binding: 0,
+            body: 0
+        }
     }
 
-    const output: u32 = match {
+    const output: StateConversion = match {
         context.state_active && context.public_value_output =>
             convertStateValue(
                 context.writer,
-                context.sequence,
                 context.output_type,
-                owned,
+                owned.root,
                 StateValueMode.ViewLayout,
                 true
             ),
-        _ => owned
+        _ => {
+            root: owned.root,
+            parts: [],
+            last: 0
+        }
     }
+
+    const ownership: StatementSpan[] = [
+        owned.binding,
+        owned.body
+    ]
+
+    const parts = ownership.concat(output.parts)[0].push(output.last)[0]
 
     return {
         span: resultPublish({
             frame: context.frame,
             writer: context.writer,
-            sequence: context.sequence,
+            parts,
             transaction: context.transaction,
-            value: output
+            value: output.root
         }),
         consumed_previous: fused != null
     }

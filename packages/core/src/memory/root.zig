@@ -1,26 +1,19 @@
 const std = @import("std");
 pub const ScratchArena = @import("arena.zig");
-pub const ArenaScope = @import("arena_scope.zig");
+pub const ArenaScope = ScratchArena.Scope;
 pub const AtomicRows = @import("atomic_rows.zig");
 pub const atomicRowsCount = AtomicRows.count;
 pub const atomicRowLength = AtomicRows.rowLength;
 pub const loadAtomicCell = AtomicRows.load;
-pub const ByteWriter = @import("byte_writer.zig");
-const column_length = @import("column_length.zig");
-pub const ColumnLengths = column_length.Lengths;
-pub const borrowColumnLengths = column_length.borrow;
-pub const readLengthSlot = column_length.read;
-pub const advanceLengthSlot = column_length.advance;
 pub const column_transfer = @import("column_transfer.zig");
+pub const ColumnLengths = column_transfer.Lengths;
+pub const borrowColumnLengths = column_transfer.borrowLengths;
+pub const readLengthSlot = column_transfer.readLength;
+pub const advanceLengthSlot = column_transfer.advanceLength;
 pub const reserveTransferColumn = column_transfer.reserveOne;
 pub const copyTransferRange = column_transfer.copyRange;
 pub const retainTransferItem = column_transfer.retainItem;
 pub const releaseTransferItem = column_transfer.releaseItem;
-pub const cloneTextList = column_transfer.cloneTextList;
-
-pub inline fn freeOwnedText(resource: *const anyopaque, text: []const u8) void {
-    column_transfer.borrowAllocator(resource).free(text);
-}
 
 pub inline fn requireAllocation(success: bool) std.mem.Allocator.Error!void {
     if (!success) return error.OutOfMemory;
@@ -30,10 +23,9 @@ const rows = @import("rows.zig");
 pub const NamedId = rows.NamedId;
 pub const borrowNamedRows = rows.borrow;
 pub const TextColumn = rows.TextColumn;
-const references = @import("reference_column.zig");
-pub const borrowReferenceColumn = references.borrow;
-pub const readReferencedBytes = references.readBytes;
 const reference_rows = @import("reference_rows.zig");
+pub const borrowReferenceColumn = reference_rows.Column.borrow;
+pub const readReferencedBytes = reference_rows.Column.readBytes;
 pub const ReferenceRows = reference_rows.Rows;
 pub const borrowReferenceRows = reference_rows.borrow;
 pub const referenceRowCount = reference_rows.count;
@@ -72,7 +64,6 @@ pub const borrowOptionalListColumn = rows.borrowOptionalList;
 pub const borrowNestedListColumn = rows.borrowNestedList;
 pub const borrowSliceColumn = rows.borrowSliceColumn;
 pub const ListProjection = rows.ListProjection;
-pub const selectListText = selectListColumn;
 pub const selectProjectedList = rows.selectProjectedList;
 
 pub inline fn selectListColumn(allocator: std.mem.Allocator, scratch: ?*const anyopaque, source: *const anyopaque, index: u64) error{ IndexOutOfBounds, OutOfMemory }!*const anyopaque {
@@ -116,13 +107,12 @@ pub const readListU64 = rows.readListU64;
 pub const readListOptionalU32 = rows.readListOptionalU32;
 pub const readRowName = rows.readName;
 pub const readRowId = rows.readId;
-const column = @import("write_column.zig");
 const field_columns = @import("field_columns.zig");
 pub const borrowReadFields = field_columns.borrowRead;
 pub const borrowListFields = field_columns.borrowLists;
 pub const ReadFields = field_columns.ReadFields;
 pub const ListFields = field_columns.ListFields;
-pub const RowOutput = column.RowOutput;
+pub const RowOutput = field_columns.RowOutput;
 
 pub inline fn rowCapacityLimit() u64 {
     return std.math.maxInt(usize);
@@ -183,4 +173,30 @@ inline fn borrowRange(comptime T: type, source: []const T, first: u64, count: u6
 pub const SourceSpan = struct {
     start: usize,
     end: usize,
+};
+
+pub const ByteWriter = struct {
+    allocator: std.mem.Allocator,
+    buffer: std.ArrayList(u8) = .empty,
+    pub fn deinit(self: *ByteWriter) void {
+        self.buffer.deinit(self.allocator);
+    }
+
+    pub fn finish(self: *ByteWriter) std.mem.Allocator.Error![]u8 {
+        return self.buffer.toOwnedSlice(self.allocator);
+    }
+    pub fn appendByte(target: *anyopaque, byte: u8) std.mem.Allocator.Error!void {
+        const self = borrow(target);
+
+        try self.buffer.append(self.allocator, byte);
+    }
+    pub fn appendBytes(target: *anyopaque, bytes: []const u8) std.mem.Allocator.Error!void {
+        const self = borrow(target);
+
+        try self.buffer.appendSlice(self.allocator, bytes);
+    }
+
+    inline fn borrow(target: *anyopaque) *ByteWriter {
+        return @ptrCast(@alignCast(target));
+    }
 };

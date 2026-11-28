@@ -2,7 +2,7 @@ const std = @import("std");
 const rx = @import("rx");
 const project = @import("frontend").project;
 const Collector = @import("collect.zig");
-const Frontier = @import("frontier.zig");
+const Frontier = @import("seed.zig").Frontier;
 const model = @import("model.zig");
 const rx_edges = @import("rx_edges.zig");
 

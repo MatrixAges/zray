@@ -1,7 +1,11 @@
 <Module>
     <Type from="model" as="Gateway" />
 
-    <Args in={Gateway.Input} out={Gateway.Output} />
+    <Args in={Gateway.Input} out={Gateway.Output?} />
+
+    <If on={$in.has_library && $in.exports != $in.public_modules}>
+        <Return value={null} />
+    </If>
 
     <Call
         fn="reserve"

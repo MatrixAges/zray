@@ -4,7 +4,7 @@ const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const evaluation = @import("../expressions/evaluate.zig");
 const publication = @import("../construction/publication.zig");
-const Sequence = @import("../../node/blocks.zig").Sequence;
+const StateConversion = @import("execution_abi").layouts.@"zig:ast_rows".StateConversion;
 const Error = Lower.Error;
 const Object = @FieldType(@FieldType(ir.ExpressionRow, "value"), "object");
 const entry = @import("generated_lower_object_elements");
@@ -12,14 +12,10 @@ const entry = @import("generated_lower_object_elements");
 pub fn lower(self: *Lower, temporary: std.mem.Allocator, id: ir.ExprId, source: Object, layout_only: bool) Error!node.ExpressionId {
     const type_id = self.program.expression(id).type_id;
     const field_indices = source.fields.indices[0..source.fields.len];
-    var body = self.builder.statementSequence(temporary);
-
-    defer body.deinit();
 
     const input: std.meta.Child(entry.Input) = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
-        .sequence = @ptrCast(&body),
         .expression_types = self.program.expressions.types,
         .id = @backingInt(id),
         .type_id = @backingInt(type_id),
@@ -46,10 +42,17 @@ pub fn publishObjectOperand(frame_handle: *anyopaque, item: u32, reference: u32)
     return self.cache.observe(self.allocator, @fromBackingInt(item), @fromBackingInt(reference), self.cache_reads, null);
 }
 
-pub fn prepareObjectFields(allocator: std.mem.Allocator, frame: *anyopaque, body: *anyopaque, id: u32) Error!?u32 {
+pub fn prepareObjectFields(allocator: std.mem.Allocator, frame: *anyopaque, id: u32) Error!?*const StateConversion {
     const lowering = evaluation.borrow(frame);
-    const sequence: *Sequence = @ptrCast(@alignCast(body));
-    const updated = try @import("../object_update.zig").lower(lowering, allocator, @fromBackingInt(id), sequence);
+    var sequence = lowering.builder.statementSequence(allocator);
 
-    return if (updated) |result| @backingInt(result) else null;
+    errdefer sequence.deinit();
+
+    const plan = (try @import("../object_update/matching.zig").match(lowering, allocator, @fromBackingInt(id), true)) orelse return null;
+    const updated = try @import("../object_update/emit.zig").expression(lowering, allocator, plan, &sequence);
+    const result = try allocator.create(StateConversion);
+
+    result.* = .{ .root = @backingInt(updated), .parts = sequence.parts.items, .last = sequence.last };
+
+    return result;
 }

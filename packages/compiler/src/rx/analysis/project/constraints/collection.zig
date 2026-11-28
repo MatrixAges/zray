@@ -4,8 +4,8 @@ const Graph = @import("../../inference/types.zig");
 const Expression = @import("../../inference/expression.zig");
 const SourceMap = @import("../../source_map.zig");
 const Prepared = @import("../prepare.zig");
-const Inputs = @import("../call_inputs.zig");
-const Requests = @import("../signatures/requests.zig");
+const Inputs = @import("../prepare.zig").CallInputs;
+const Requests = @import("../signatures.zig").Requests;
 const Constraints = @import("../constraints.zig");
 const Self = @This();
 

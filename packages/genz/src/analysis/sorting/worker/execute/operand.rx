@@ -1,15 +1,30 @@
 <Module>
     <Type from="model" as="Flow" />
+    <Type from="index" as="AST" />
 
     <Args in={Flow.OperandCursor} out={Flow.OperandCursor} />
 
     <If on={$in.operand_used[$in.row]}>
         <Call
-            fn="index.readSortOperand"
+            fn="index.publishCollectionElement"
             in={[
-                $in.worker,
+                $in.worker_writer,
                 $in.list_type,
-                $in.raw[$in.row]
+                AST.ElementAction.Read,
+                $in.raw[$in.row],
+                null
+            ]}
+        />
+
+        <Call
+            fn="index.collectAstStatements"
+            in={[
+                $in.worker_writer,
+                [],
+                [],
+                [$ctx.publishCollectionElement.binding],
+                $ctx.publishCollectionElement.body,
+                false
             ]}
         />
 
@@ -17,7 +32,10 @@
             fn="advance_operand"
             in={{
                 cursor: $in,
-                operand: $ctx.readSortOperand
+                operand: {
+                    value: $ctx.publishCollectionElement.root,
+                    span: $ctx.collectAstStatements
+                }
             }}
         />
 

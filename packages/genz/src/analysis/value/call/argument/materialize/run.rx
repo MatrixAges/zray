@@ -12,7 +12,6 @@
                 fn="index.materializeBorrowedObject"
                 in={[
                     $in.writer,
-                    $in.sequence,
                     $in.id
                 ]}
             />
@@ -26,15 +25,20 @@
                 in={$in.pick([
                     "lowering",
                     "writer",
-                    "sequence",
                     "type_id",
                     "items"
                 ])}
             />
 
-            <Call module="../build" />
+            <Call module="../build" in={$ctx.prepare_tuple.publication} />
 
-            <Return value={$ctx.build} />
+            <Return
+                value={{
+                    root: $ctx.build.root,
+                    parts: $ctx.prepare_tuple.parts,
+                    last: $ctx.build.span
+                }}
+            />
         </Case>
 
         <Case value={Route.Output.Call}>
@@ -42,7 +46,6 @@
                 fn="call"
                 in={$in.pick([
                     "writer",
-                    "sequence",
                     "id",
                     "operand"
                 ])}
@@ -57,7 +60,6 @@
                 in={$in.pick([
                     "lowering",
                     "writer",
-                    "sequence",
                     "id",
                     "type_id",
                     "state_active",

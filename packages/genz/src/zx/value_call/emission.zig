@@ -5,7 +5,7 @@ const Lower = @import("../lower.zig");
 const ValueCallEmission = @import("execution_abi").layouts.@"zig:ast_rows".ValueCallEmission;
 const reference = @import("../functions/reference.zig");
 const Variant = @import("../functions/requests.zig").Variant;
-const Sequence = @import("../../node/blocks.zig").Sequence;
+const StatementValue = @import("execution_abi").layouts.@"zig:ast_rows".StatementValue;
 const context = @import("../construction/context.zig");
 const entry = @import("generated_value_call_emit");
 const Input = std.meta.Child(entry.Input);
@@ -19,7 +19,7 @@ pub const Arguments = struct {
     plan: ?*const ValueCallEmission = null,
 };
 
-pub fn emit(self: *Lower, body: ?*Sequence, arguments: Arguments) Lower.Error!node.ExpressionId {
+pub fn publish(self: *Lower, arguments: Arguments) Lower.Error!StatementValue {
     var scratch = std.heap.ArenaAllocator.init(self.workspace);
     var buffer: [std.heap.page_size_min]u8 = undefined;
     var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
@@ -41,18 +41,15 @@ pub fn emit(self: *Lower, body: ?*Sequence, arguments: Arguments) Lower.Error!no
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
         .context = &context.snapshot(std.meta.Child(@FieldType(Input, "context")), self),
-        .has_body = body != null,
+        .has_body = true,
         .value = @backingInt(arguments.value),
         .target = if (arguments.function != null) &target else null,
         .plan = if (arguments.plan != null) &plan else null,
     };
 
     const published = entry.executeIn(allocator, &input) catch |err| return failure(err);
-    const unpackSpan = @import("../construction/publication.zig").unpackSpan;
 
-    if (body) |sequence| try sequence.append(unpackSpan(published.span));
-
-    return @fromBackingInt(published.root);
+    return .{ .root = published.root, .span = published.span };
 }
 
 fn failure(err: anyerror) Lower.Error {

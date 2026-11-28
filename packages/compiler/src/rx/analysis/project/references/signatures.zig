@@ -13,16 +13,80 @@ modules: []const Module,
 indices: []const i64,
 forwards: []const u64,
 pub fn init(allocator: std.mem.Allocator, graph: Graph, modules: []const Module, paths: *const Index) std.mem.Allocator.Error!Self {
+    if (comptime bulk_index) {
+        if (modules.len != 0) {
+            const indexed = try publishIndex(allocator, modules, paths, graph.sources);
+
+            return .{ .graph = graph, .modules = modules, .indices = @ptrCast(indexed.indices), .forwards = indexed.forwards };
+        }
+    }
+
     const indices = try allocator.alloc(i64, graph.sources.zx_count);
 
     @memset(indices, 0);
 
-    const forwards = if (comptime bulk_index)
-        try @import("index.zig").publish(allocator, modules, indices, paths, graph.sources)
-    else
-        try publishSeed(allocator, graph.sources, modules, indices, paths);
+    const forwards = try publishSeed(allocator, graph.sources, modules, indices, paths);
 
     return .{ .graph = graph, .modules = modules, .indices = indices, .forwards = forwards };
+}
+
+const publish_rule = @import("generated_rx_publish_signature_index");
+
+fn publishIndex(allocator: std.mem.Allocator, modules: []const Module, paths: *const Index, sources: Sources) std.mem.Allocator.Error!@typeInfo(@TypeOf(publish_rule.executeIn(undefined, undefined))).error_union.payload {
+    const memory = @import("zx").memory;
+    const Input = std.meta.Child(publish_rule.Input);
+    const Signature = @FieldType(Module, "signature");
+    const base = @offsetOf(Module, "signature");
+    const word = @sizeOf(u64);
+    const bytes = std.mem.sliceAsBytes(modules);
+    const words = std.mem.bytesAsSlice(u64, bytes);
+    const store = base + @offsetOf(Signature, "has_store");
+    const deferred = base + @offsetOf(Signature, "has_deferred_source");
+    const source = @divExact(@offsetOf(Module, "source_row"), word);
+    const path_offset = base + @offsetOf(Signature, "deferred_source");
+
+    comptime {
+        if (@sizeOf(@FieldType(Module, "source_row")) != word or @alignOf(Module) < @alignOf(u64) or
+            @sizeOf(@FieldType(Signature, "has_store")) != @sizeOf(u8) or
+            @sizeOf(@FieldType(Signature, "has_deferred_source")) != @sizeOf(u8) or
+            @FieldType(Signature, "deferred_source") != []const u8)
+        {
+            @compileError("Incompatible layout for borrowing source signature rows");
+        }
+    }
+
+    const deferred_paths: memory.TextColumn = .{
+        .bytes = bytes,
+        .count = modules.len,
+        .stride = @sizeOf(Module),
+        .offset = path_offset,
+    };
+
+    const input_rows: std.meta.Child(@FieldType(Input, "modules")) = .{
+        .count = modules.len,
+        .sources = words[source..],
+        .word_stride = @divExact(@sizeOf(Module), word),
+        .byte_stride = @sizeOf(Module),
+        .store = bytes[store..],
+        .deferred = bytes[deferred..],
+        .paths = @ptrCast(&deferred_paths),
+    };
+
+    const input: Input = .{
+        .modules = &input_rows,
+        .source_count = sources.zx_count,
+        .forwarding = &.{
+            .keys = paths.keys,
+            .buckets = @ptrCast(&paths.buckets),
+            .capacity = paths.buckets.len,
+            .sources = &.{ .zx_count = sources.zx_count, .rx_end = sources.rx_end },
+        },
+    };
+
+    return publish_rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+        else => unreachable,
+    };
 }
 
 fn publishSeed(allocator: std.mem.Allocator, sources: Sources, modules: []const Module, indices: []i64, paths: *const Index) std.mem.Allocator.Error![]const u64 {

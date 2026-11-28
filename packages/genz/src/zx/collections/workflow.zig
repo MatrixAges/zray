@@ -141,21 +141,15 @@ pub fn run(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_only
     return @fromBackingInt(entry.executeIn(memory.allocator(), &input, host) catch |err| return publication.failure(err));
 }
 
-pub fn clipStateOwnership(frame: *anyopaque, body: *anyopaque, origin: ?u32, value: u32, type_id: ?u32) Error!u32 {
+pub fn clipStateOwnership(allocator: std.mem.Allocator, frame: *anyopaque, origin: ?u32, value: u32, type_id: ?u32) Error!*const @import("execution_abi").layouts.@"zig:ast_rows".ConvertedValue {
     const lowering = evaluation.borrow(frame);
-    const sequence: *Sequence = @ptrCast(@alignCast(body));
-    const ownership = @import("../state_value/ownership.zig");
     const source: node.ExpressionId = @fromBackingInt(value);
+    const id: ir.ExprId = if (origin) |target| @fromBackingInt(target) else @fromBackingInt(std.math.maxInt(u32));
+    const target_type: ir.TypeId = if (origin != null) lowering.program.expression(id).type_id else @fromBackingInt(type_id.?);
+    const output = try @import("../state_value/ownership/projection.zig").publish(lowering, id, target_type, source, 0, false);
+    const result = try allocator.create(@TypeOf(output));
 
-    return @backingInt(if (origin) |target|
-        try ownership.clip(lowering, sequence, @fromBackingInt(target), source)
-    else
-        try ownership.erase(lowering, sequence, @fromBackingInt(type_id.?), source));
-}
+    result.* = output;
 
-pub fn writeCollectionElement(frame: *anyopaque, body: *anyopaque, list_type: u32, value: u32) Error!u32 {
-    const lowering = evaluation.borrow(frame);
-    const sequence: *Sequence = @ptrCast(@alignCast(body));
-
-    return @backingInt(try elements.write(lowering, sequence, @fromBackingInt(list_type), @fromBackingInt(value)));
+    return result;
 }

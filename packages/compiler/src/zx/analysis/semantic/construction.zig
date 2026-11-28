@@ -1,5 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
+const ir = zx.ir;
 const Types = @import("../types.zig");
 
 pub fn create(types: *Types, value: zx.ir.TypeValue) zx.Error!zx.ir.TypeId {
@@ -18,7 +19,7 @@ pub fn create(types: *Types, value: zx.ir.TypeValue) zx.Error!zx.ir.TypeId {
     const base = zx.ir.TypeTable.borrow(Table, types.items.view());
     const empty = zx.ir.TypeTable.borrow(Table, .{});
     const tables: Tables = .{ .base = &base, .delta = &empty };
-    const candidate = @import("candidate.zig").borrow(Candidate, value, &fields);
+    const candidate = borrowCandidate(Candidate, value, &fields);
     const input: Input = .{ .tables = &tables, .candidate = &candidate };
     var arena = std.heap.ArenaAllocator.init(types.scratch orelse types.allocator);
 
@@ -59,4 +60,35 @@ pub fn report(types: *Types, span: zx.Span, code: []const u8, message: []const u
         span,
         if (types.scratch != null) try types.allocator.dupe(u8, message) else message,
     );
+}
+
+fn borrowCandidate(comptime Candidate: type, value: ir.TypeValue, fields: @FieldType(Candidate, "fields")) Candidate {
+    return .{
+        .kind = switch (value) {
+            .scalar => .Scalar,
+            .object => .Object,
+            .optional => .Optional,
+            .list => .List,
+            .task => .Task,
+            .tuple => .Tuple,
+            .error_set => .ErrorSet,
+            .enumeration => .Enumeration,
+            .native_reference => .NativeReference,
+        },
+        .first = switch (value) {
+            .scalar => |scalar| @intCast(@backingInt(scalar)),
+            .optional, .list => |child| @backingInt(child),
+            .task => |task| @backingInt(task.result),
+            else => 0,
+        },
+        .second = if (value == .task) @backingInt(value.task.errors) else 0,
+        .label = value.nominalName() orelse "",
+        .children = if (value == .tuple) @as([*]const u32, @ptrCast(value.tuple.ptr))[0..value.tuple.len] else &.{},
+        .fields = fields,
+        .names = switch (value) {
+            .error_set => |names| names,
+            .enumeration => |entry| entry.members,
+            else => &.{},
+        },
+    };
 }

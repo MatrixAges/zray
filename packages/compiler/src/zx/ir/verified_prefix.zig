@@ -8,7 +8,7 @@ pub fn count(table: ir.FunctionTable, verified: ir.FunctionTable) usize {
     const limit = @min(table.count(), verified.count());
 
     if (limit == 0) return 0;
-    if (comptime generated) return @import("verified_prefix/host.zig").scan(&table, &verified, limit, false);
+    if (comptime generated) return @import("verified_prefix/host.zig").count(&table, &verified, limit);
     if (!structure.valid(&table) or !structure.valid(&verified)) return 0;
     if (sameColumns(&table, &verified)) return limit;
 
@@ -32,7 +32,6 @@ pub fn covers(table: *const ir.FunctionTable, prefix: *const ir.FunctionTable) b
     const limit = prefix.count();
 
     if (limit == 0 or sameColumns(table, prefix)) return true;
-    if (comptime generated) return @import("verified_prefix/host.zig").scan(table, prefix, limit, true) == limit;
 
     return matching(table, prefix, 0, limit, true) == limit;
 }

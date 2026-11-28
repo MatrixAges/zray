@@ -5,9 +5,7 @@ const source = @import("../../program.zig");
 const merge_types = @import("../../../../analysis/semantic/merge.zig");
 const Origins = @import("../../../nominal_origins.zig");
 const Nodes = @import("../../../artifact/nodes.zig");
-const tail = @import("tail.zig");
 const Registry = @import("../../../compiled/initializer_registry.zig");
-const columns = @import("../../../artifact/materializing/publication/columns.zig");
 const remap = @import("../../../artifact/nodes/remap.zig");
 const function_rows = @import("../../../artifact/materializing/publication/host.zig");
 const validation = @import("../../../../ir/validate.zig");
@@ -230,14 +228,14 @@ fn requireReady(status: anytype) source.Error!void {
 fn execute(value: anytype, storage: *ir.FunctionStorage, owner: *const std.mem.Allocator, mappings: *const Mappings, initializer: ?*const InitializerRegistration, allocator: std.mem.Allocator) !generated.Output {
     const batch = @TypeOf(value) == ir.FunctionTable;
     const InputRow = if (batch) Batch else Single;
-    var input = tail.Storage(InputRow).input();
+    var input = TailStorage(InputRow).input();
     var host: PublicationStoreHost = .{ .storage = storage, .allocator = owner.* };
 
-    defer @import("../../../column_lengths.zig").publish(storage, host.completed);
+    defer function_rows.publishLengths(storage, host.completed);
 
     var external: if (batch) void else std.meta.Child(@typeInfo(@FieldType(Root, "external")).optional.child) = undefined;
     var attributes: if (batch) void else std.meta.Child(@FieldType(Root, "attributes")) = undefined;
-    const input_rows = if (batch) columns.view(View, value) else tail.borrowRoot(Root, value, &external, &attributes, if (initializer) |entry| entry.identity else null);
+    const input_rows = if (batch) function_rows.viewColumns(View, value) else borrowRoot(Root, value, &external, &attributes, if (initializer) |entry| entry.identity else null);
     const count = if (batch) value.count() else 1;
 
     input.source = &input_rows;
@@ -250,4 +248,47 @@ fn execute(value: anytype, storage: *ir.FunctionStorage, owner: *const std.mem.A
 
 fn borrow(comptime Target: type, pointer: anytype) Target {
     return zx.columns.pointer(Target, @as(*const std.meta.Child(@TypeOf(pointer)), pointer));
+}
+
+fn TailStorage(comptime TailInput: type) type {
+    const Empty = std.meta.Child(@FieldType(TailInput, "empty"));
+
+    return struct {
+        const empty: Empty = .{
+            .control = zx.columns.pointer(@FieldType(Empty, "control"), (ir.ControlBody{}).control),
+            .stores = zx.columns.pointer(@FieldType(Empty, "stores"), &ir.FunctionStorage.empty_stores),
+        };
+
+        pub fn input() TailInput {
+            return .{
+                .source = undefined,
+                .mappings = undefined,
+                .empty = &empty,
+                .max_offset = std.math.maxInt(usize),
+            };
+        }
+    };
+}
+
+fn borrowRoot(comptime Shape: type, body: anytype, external: anytype, attributes: anytype, identity: ?[]const u8) Shape {
+    const view = ir.FunctionView.borrow(body);
+    const native = view.signature.external;
+
+    if (native) |value| external.* = @import("../../../artifact/materializing/descriptor.zig").borrowExternal(@TypeOf(external.*), value);
+
+    attributes.* = remap.attributes(@TypeOf(attributes.*), &view, if (identity != null) .transaction else view.store_mode);
+
+    return .{
+        .file = identity orelse view.signature.file_name,
+        .input_type = @backingInt(view.signature.input_type),
+        .output_type = @backingInt(view.signature.output_type),
+        .attributes = attributes,
+        .native_module = if (native) |value| @backingInt(value.module) else null,
+        .external = if (native != null) external else null,
+        .stores = zx.columns.pointer(@FieldType(Shape, "stores"), view.stores),
+        .symbols = zx.columns.pointer(@FieldType(Shape, "symbols"), view.symbols),
+        .expressions = zx.columns.pointer(@FieldType(Shape, "expressions"), view.expressions),
+        .contracts = zx.columns.pointer(@FieldType(Shape, "contracts"), view.contracts),
+        .control = zx.columns.pointer(@FieldType(Shape, "control"), view.body.control),
+    };
 }

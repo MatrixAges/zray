@@ -2,9 +2,8 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const memory = zx.memory;
-const projection = @import("../borrow.zig");
-const referenced = @import("../referenced/host.zig");
-const groups = referenced.groups;
+const projection = @import("../function.zig").Projection;
+const groups = projection.body_groups;
 
 pub fn View(comptime Functions: type) type {
     const Part = std.meta.Child(@FieldType(Functions, "prefix"));
@@ -48,7 +47,7 @@ pub fn View(comptime Functions: type) type {
                 .prefix = &self.prefix.view,
                 .local = &self.local.view,
                 .columns = projection.groups(Columns, groups),
-                .contract_layout = referenced.contractLayout(Layout),
+                .contract_layout = projection.contractLayout(Layout),
             };
         }
     };

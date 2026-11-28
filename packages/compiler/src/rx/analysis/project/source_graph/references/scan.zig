@@ -4,7 +4,7 @@ const zx = @import("zx");
 const project = @import("frontend").project;
 const Collector = @import("../collect.zig");
 const Reference = @import("../model.zig").Reference;
-const position = @import("../position.zig");
+const Edge = @import("../model.zig").Edge;
 const rule = @import("generated_rx_scan_source_graph");
 const Input = std.meta.Child(rule.Input);
 const NativeImports = std.meta.Child(std.meta.Child(@FieldType(Input, "native_imports")));
@@ -139,7 +139,7 @@ fn apply(collector: anytype, delivery: Delivery) @TypeOf(collector.*).Error!void
     const location = if (delivery.location) |bytes|
         @as(*const Location, @ptrCast(@alignCast(bytes.ptr))).*
     else
-        position.imported(@intCast(delivery.offset), discovering);
+        Edge.atOffset(@intCast(delivery.offset), delivery.approximate orelse discovering);
 
     const role: Reference = @fromBackingInt(@intCast(delivery.role));
 

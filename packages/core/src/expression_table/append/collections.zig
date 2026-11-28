@@ -1,7 +1,6 @@
 const ir = @import("../../ir.zig");
 const model = @import("../model.zig");
 const Storage = @import("../storage.zig");
-const enumeration = @import("../enumeration.zig");
 
 pub fn sequence(self: *Storage, values: []const ir.ExprId) usize {
     const payload = sequenceHeader(self, values.len);
@@ -33,7 +32,7 @@ const Collection = @FieldType(@FieldType(ir.Expression, "value"), "list_operatio
 pub fn collectionHeader(self: *Storage, kind: @FieldType(Collection, "kind"), target: ir.ExprId, count: usize) usize {
     const payload = self.collection_kinds.items.len;
 
-    self.collection_kinds.appendAssumeCapacity(enumeration.convert(model.CollectionKind, kind));
+    self.collection_kinds.appendAssumeCapacity(model.convertEnum(model.CollectionKind, kind));
     self.collection_targets.appendAssumeCapacity(@backingInt(target));
     self.collection_first.appendAssumeCapacity(@intCast(self.collection_arguments.items.len));
     self.collection_count.appendAssumeCapacity(@intCast(count));
@@ -52,7 +51,7 @@ pub fn transform(self: *Storage, value: ir.Transform) usize {
 pub fn transformHeader(self: *Storage, value: ir.Transform) usize {
     const payload = self.transform_kinds.items.len;
 
-    self.transform_kinds.appendAssumeCapacity(enumeration.convert(model.TransformKind, value.kind));
+    self.transform_kinds.appendAssumeCapacity(model.convertEnum(model.TransformKind, value.kind));
     self.transform_targets.appendAssumeCapacity(@backingInt(value.target));
     self.transform_bodies.appendAssumeCapacity(@backingInt(value.body));
     self.transform_initials.appendAssumeCapacity(if (value.initial) |initial| @backingInt(initial) else null);

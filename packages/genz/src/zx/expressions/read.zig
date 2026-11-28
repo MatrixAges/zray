@@ -19,11 +19,3 @@ pub fn readTupleResult(frame: *anyopaque, operand: u32, index: u32) Error!?u32 {
 pub fn readList(frame: *anyopaque, operand: u32) Error!u32 {
     return @backingInt(try list.expression(borrow(frame), @fromBackingInt(operand)));
 }
-
-pub fn readRepresentedValue(frame: *anyopaque, type_id: u32, value: u32) Error!u32 {
-    return @backingInt(try @import("../state_value/conversion.zig").read(borrow(frame), @fromBackingInt(type_id), @fromBackingInt(value)));
-}
-
-pub fn readElement(frame: *anyopaque, target_type: u32, value: u32) Error!u32 {
-    return @backingInt(try @import("../state_value/elements.zig").expression(borrow(frame), @fromBackingInt(target_type), @fromBackingInt(value)));
-}

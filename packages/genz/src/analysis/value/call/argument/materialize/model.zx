@@ -1,4 +1,4 @@
-import type { AstSequence, AstWriter } from "ast_rows"
+import type { AstWriter, StateConversion, StatementSpan } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { Query } from "../../../../state/queries/model"
 import type { Input as Routing } from "../route"
@@ -6,7 +6,6 @@ import type { Input as Routing } from "../route"
 export type Input = {
     lowering: Lowering,
     writer: AstWriter,
-    sequence: AstSequence,
     route: Routing,
     id: u32,
     type_id: u32,
@@ -16,14 +15,13 @@ export type Input = {
     queries: Query[]
 }
 
-export type Call = Input.Pick("writer", "sequence", "id", "operand")
+export type Call = Input.Pick("writer", "id", "operand")
 
-export type Output = u32
+export type Output = StateConversion
 
 export type Object = {
     lowering: Lowering,
     writer: AstWriter,
-    sequence: AstSequence,
     type_id: u32,
     evaluation: u32[],
     fields: u32[],
@@ -37,7 +35,8 @@ export type Object = {
 
 export type Observed = {
     evaluated: u32[],
-    counts: u64[]
+    counts: u64[],
+    parts: StatementSpan[]
 }
 
 export type ObjectBorrow = {
@@ -48,7 +47,6 @@ export type ObjectBorrow = {
 export type Tuple = {
     lowering: Lowering,
     writer: AstWriter,
-    sequence: AstSequence,
     type_id: u32,
     items: u32[]
 }

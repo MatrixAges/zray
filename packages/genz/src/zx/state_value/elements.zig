@@ -10,7 +10,6 @@ pub const inlineStored = operations.inlineStored;
 pub const typeExpr = operations.typeExpr;
 pub const read = operations.read;
 pub const write = operations.write;
-pub const captureName = operations.captureName;
 pub const convert = seed.convert;
 
 pub fn expression(self: *Lower, list: ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {

@@ -2,16 +2,16 @@ import type { Names as Input, Packed as Output } from "./model"
 
 export default function (in: Input): Output {
     const data: u8[] = []
-    const specifier_lens: u64[] = []
-    const import_lens: u64[] = []
-    const identity_lens: u64?[] = []
+    const specifier_ends: u64[] = []
+    const import_ends: u64[] = []
+    const identity_ends: u64?[] = []
 
     return loop({
         index: 0,
         data,
-        specifier_lens,
-        import_lens,
-        identity_lens
+        specifier_ends,
+        import_ends,
+        identity_ends
     }, {
         while: state => state.index < in.specifiers.length,
         next: state => {
@@ -21,24 +21,25 @@ export default function (in: Input): Output {
             const identity = in.identities[index]
 
             state.data = state.data.concatText(specifier)[0]
+            state.specifier_ends = state.specifier_ends.push(state.data.length)[0]
             state.data = state.data.concatText(imported)[0]
-            state.specifier_lens = state.specifier_lens.push(specifier.length)[0]
-            state.import_lens = state.import_lens.push(imported.length)[0]
+            state.import_ends = state.import_ends.push(state.data.length)[0]
 
             if (identity != null) {
                 state.data = state.data.concatText(identity)[0]
-                state.identity_lens = state.identity_lens.push(identity.length)[0]
+                state.identity_ends =
+                    state.identity_ends.push(state.data.length)[0]
             } else {
-                state.identity_lens = state.identity_lens.push(null)[0]
+                state.identity_ends = state.identity_ends.push(null)[0]
             }
 
             state.index += 1
         },
         return: state => ({
             data: state.data,
-            specifier_lens: state.specifier_lens,
-            import_lens: state.import_lens,
-            identity_lens: state.identity_lens
+            specifier_ends: state.specifier_ends,
+            import_ends: state.import_ends,
+            identity_ends: state.identity_ends
         })
     })
 }

@@ -1,4 +1,5 @@
 <Module>
+    <Type from="index" as="Elements" />
     <Type from="model" as="Transform" />
     <Type from="../publication/model" as="Publication" />
 
@@ -42,11 +43,12 @@
     />
 
     <Call
-        fn="index.bindTransformElement"
+        fn="index.captureElement"
         in={[
             $in.ast.writer,
-            $in.ast.binding,
             $in.source_type,
+            Elements.ElementAction.Capture,
+            0,
             $in.element_symbol
         ]}
     />
@@ -55,7 +57,13 @@
         fn="index.outerBlock"
         in={[
             $in.ast.writer,
-            $in.ast.body,
+            [],
+            [],
+            [
+                $ctx.bind_source.span,
+                $ctx.context
+            ],
+            0,
             false
         ]}
     />
@@ -64,7 +72,10 @@
         fn="index.elementBlock"
         in={[
             $in.ast.writer,
-            $in.ast.binding,
+            [],
+            [],
+            [$ctx.captureElement.binding],
+            $ctx.captureElement.body,
             false
         ]}
     />
@@ -81,10 +92,10 @@
                 "statement_base"
             ]),
             kind: $in.kind,
-            source: $ctx.bind_source,
+            source: $ctx.bind_source.root,
             callback: $ctx.lowerExpression,
             label: $ctx.block_name,
-            capture: $ctx.bindTransformElement,
+            capture: $ctx.captureElement.name,
             outer_count: $ctx.outerRange.count,
             element_count: $ctx.elementRange.count
         }}

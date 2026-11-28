@@ -101,9 +101,29 @@ export type BasicStatementRows = {
     while_loop_capture: u8[]?[]
 }
 
-export enum AstSequenceMode {
-    Owned,
-    BorrowingText,
-    SelectedOwned,
-    SelectedBorrowingText
+export type StatementSpan = u64
+
+export enum ElementAction {
+    Read,
+    Write,
+    Capture
+}
+
+export type ElementStatements = {
+    root: u32,
+    binding: StatementSpan,
+    body: StatementSpan,
+    name: u8[]
+}
+
+export type ConvertedValue = {
+    root: u32,
+    binding: StatementSpan,
+    body: StatementSpan
+}
+
+export type StateConversion = {
+    root: u32,
+    parts: StatementSpan[],
+    last: StatementSpan
 }

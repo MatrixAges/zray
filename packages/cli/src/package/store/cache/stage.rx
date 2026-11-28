@@ -20,21 +20,14 @@
         />
     </If>
 
-    <Call
-        fn="index.createStaging"
-        in={[
-            $in.cache,
-            $in.root
-        ]}
-    />
+    <Call module="open_stage" in={$in.root} />
 
     <Call fn="receipt_path" />
 
     <Call
         fn="index.unpack"
         in={[
-            $in.cache,
-            $ctx.createStaging,
+            $ctx.open_stage,
             $in.bytes,
             $in.hex
         ]}
@@ -51,8 +44,7 @@
     <Call
         fn="index.checkStaging"
         in={[
-            $in.cache,
-            $ctx.createStaging,
+            $ctx.open_stage,
             $in.hex
         ]}
     />
@@ -69,7 +61,7 @@
     <Return
         value={{
             status: Cache.Status.Ready,
-            staging: $ctx.createStaging
+            staging: $ctx.open_stage
         }}
     />
 </Module>

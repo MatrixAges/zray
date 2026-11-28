@@ -1,16 +1,16 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const strings = @import("native.zig").strings;
-const columns = @import("../../artifact/materializing/publication/columns.zig");
-const Input = std.meta.Child(@FieldType(@import("installation.zig").Layout, "functions"));
+const strings = @import("../../native/members.zig").copyStrings;
+const publication = @import("../../artifact/materializing/publication/host.zig");
+const Input = std.meta.Child(@FieldType(@import("root.zig").Layout, "functions"));
 const Source = std.meta.Child(@FieldType(Input, "source"));
 
 pub const View = struct {
     source: Source,
     input: Input,
     pub fn init(self: *View, source: ir.FunctionTable, first: usize, instance: []const u8) void {
-        self.source = columns.view(Source, source);
+        self.source = publication.viewColumns(Source, source);
 
         self.input = .{
             .source = &self.source,

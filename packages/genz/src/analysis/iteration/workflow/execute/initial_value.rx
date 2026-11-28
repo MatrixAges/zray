@@ -73,11 +73,16 @@
         />
     </If>
 
+    <Call module="snapshot" in={Statements.Target.Body} />
+
     <Call
-        fn="index.takeAstSequence"
+        fn="index.collectAstStatements"
         in={[
             $in.writer,
-            $in.body_seq,
+            [],
+            [],
+            $ctx.snapshot.parts,
+            $ctx.snapshot.last,
             false
         ]}
     />
@@ -121,7 +126,7 @@
                 name: $in.loop_state.name,
                 value: $ctx.operand.root,
                 guard_info: {
-                    body: $ctx.takeAstSequence,
+                    body: $ctx.collectAstStatements,
                     condition: $ctx.lowerExpression,
                     fallback: $ctx.projectIterationResult
                 }
@@ -142,7 +147,7 @@
             name: $in.loop_state.name,
             value: $ctx.operand.root,
             guard_info: {
-                body: $ctx.takeAstSequence,
+                body: $ctx.collectAstStatements,
                 condition: $ctx.lowerExpression,
                 fallback: $ctx.emit_unit
             }

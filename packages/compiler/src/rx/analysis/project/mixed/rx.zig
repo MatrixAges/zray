@@ -3,7 +3,7 @@ const frontend = @import("frontend");
 const ir = @import("zx").ir;
 const State = @import("state.zig");
 const Loading = @import("../prepare.zig");
-const Inputs = @import("../call_inputs.zig");
+const Inputs = @import("../prepare.zig").CallInputs;
 const Signature = @import("../signatures.zig").Signature;
 const Compilation = @import("../../module_compile.zig");
 const Source = frontend.project.artifact.source_link;
@@ -173,7 +173,7 @@ pub fn link(state: *State, prepared: Prepared, body: Compilation.Body) State.Err
         .store_initializers = body.lowered.store_initializers,
     };
 
-    try @import("body/link.zig").publish(
+    try Body.link(
         state,
         &input,
         .{ .functions = prepared.functions, .types = prepared.types },

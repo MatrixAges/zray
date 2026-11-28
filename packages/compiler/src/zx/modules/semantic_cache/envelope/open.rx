@@ -32,10 +32,17 @@
     </If>
 
     <Call
-        fn="../payload/current"
+        fn="../../../../library/envelope/payload/borrow"
         in={{
             source: $in.source,
-            start: $ctx.layout.payload_start,
+            start: $ctx.layout.payload_start
+        }}
+    />
+
+    <Call
+        fn="../payload/current"
+        in={{
+            source: $ctx.borrow,
             expected: $in.ir_version
         }}
     />
@@ -43,7 +50,7 @@
     <Call
         fn="payload"
         in={{
-            start: $ctx.layout.payload_start,
+            bytes: $ctx.borrow,
             current_ir: $ctx.current
         }}
     />

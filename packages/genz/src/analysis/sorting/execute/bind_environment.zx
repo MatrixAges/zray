@@ -1,20 +1,25 @@
 import host from "lowering_host"
 
-import bindOperand from "../../aggregate/execute/bind_operand"
+import publishOperand from "../../aggregate/execute/publish_operand"
 
+import type { StatementValue } from "ast_rows"
 import type { Environment as Input } from "./model"
 
-export type Output = u32
+export type Output = StatementValue
 
 export default function (in: Input): Output {
-    const { lower, writer, body, environment } = in
+    const { lower, writer, environment } = in
 
     const value = host.lowerExpression(lower, environment, false, null)
 
-    return bindOperand({
+    const bound = publishOperand({
         frame: lower,
         writer,
-        sequence: body,
         value
     })
+
+    return bound.pick([
+        "root",
+        "span"
+    ])
 }

@@ -151,7 +151,7 @@ pub fn run(state: *project.Project, frame: *project.LoadFrame, unit: *project.Un
 
     const result = generated.executeIn(scratch.allocator(), &input, &host) catch |err| return switch (@as(anyerror, err)) {
         error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-        else => @import("../invoke.zig").errorSet(err),
+        else => @import("../../../project.zig").executionError(err),
     };
 
     const effective = result.signature;

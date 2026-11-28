@@ -1,6 +1,6 @@
 const std = @import("std");
 const Graph = @import("../../types.zig");
-const Topology = @import("../../optional/topology.zig").borrowType;
+const Topology = Graph.OptionalTopology;
 const Solve = @import("../../../project/workflow/solve/abi.zig").Solve;
 const Request = child(Solve, "assignments");
 const View = child(Request, "view");

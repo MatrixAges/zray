@@ -8,7 +8,7 @@ const Nodes = @import("../artifact/nodes.zig");
 const Types = @import("../link/types.zig");
 const Origins = @import("../nominal_origins.zig");
 const native = @import("../link/native.zig");
-pub const Current = @import("native_restore.zig").Current;
+pub const Current = @import("native.zig").Current;
 pub const Error = Types.Error || Artifact.Error;
 
 pub fn restore(allocator: std.mem.Allocator, artifact: Artifact.Module, entry: Native, current: Current) Error!Loaded.Result {

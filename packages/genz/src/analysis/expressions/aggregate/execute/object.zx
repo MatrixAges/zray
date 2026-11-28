@@ -1,18 +1,24 @@
 import integers from "std:integer"
-import { appendStatementSequence, AstSequenceMode } from "ast_rows"
-import { convertStateValue, prepareObjectFields, StateValueMode } from "ast_rows"
+import {
+    collectAstStatements,
+    convertStateValue,
+    prepareObjectFields,
+    StateValueMode
+} from "ast_rows"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 import { requireAllocation } from "memory"
 
-import bindingColumns from "../../../../ast/statements/binding_columns"
-import finishBlock from "../../../aggregate/execute/finish_block"
+import finishStored from "../../../aggregate/execute/finish_stored"
 import objectLiteral from "../../../aggregate/execute/object_literal"
+import publishRetired from "../../../aggregate/execute/publish_retired"
 import retireOperands from "../../../aggregate/execute/retire_operands"
 import layoutPlan from "../../../aggregate/layout/plan"
 import lowerFields from "./object/fields"
 import lowerOperands from "./object/operands"
 
+import type { StatementSpan } from "ast_rows"
+import type { Output as Fields } from "./object/fields"
 import type { Input as ObjectInput } from "./object/model"
 
 export type Input = ObjectInput
@@ -20,18 +26,17 @@ export type Input = ObjectInput
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { frame, writer, sequence } = in
+    const { frame, writer } = in
 
     const observed = lowerOperands(
         in.pick([
             "frame",
             "writer",
-            "sequence",
             "evaluation"
         ])
     )
 
-    const updated = prepareObjectFields(writer, sequence, in.id)
+    const updated = prepareObjectFields(writer, in.id)
 
     const layout = layoutPlan({
         expression: integers.widen(in.id),
@@ -44,13 +49,15 @@ export default function (in: Input): Output {
         borrowed: in.borrowed
     })
 
-    const field_values: u32[] = match {
-        updated != null => [],
+    const fields: Fields = match {
+        updated != null => {
+            values: [],
+            spans: []
+        },
         _ => lowerFields({
             ...in.pick([
                 "frame",
                 "writer",
-                "sequence",
                 "expression_types",
                 "fields",
                 "field_indices",
@@ -71,46 +78,51 @@ export default function (in: Input): Output {
 
     requireAllocation(retired.valid)
 
-    if (retired.rows != null) {
-        const binding = bindingColumns(retired.rows)
-
-        appendStatementSequence(
-            writer,
-            sequence,
-            binding.rows,
-            binding.variables,
-            AstSequenceMode.BorrowingText
-        )
-    }
-
-    const result = updated ?? objectLiteral({
+    const retired_span = publishRetired({
         writer,
-        type_expr: match {
-            layout.project => in.projection_layout ?? host.invalidLowering(),
-            _ => host.materializeType(frame, in.type_id, StoredType.Layout)
-        },
-        names: in.field_names,
-        indices: in.field_indices,
-        values: field_values
+        rows: retired.rows
     })
+
+    const result = match {
+        updated != null => updated.root,
+        _ => objectLiteral({
+            writer,
+            type_expr: match {
+                layout.project => in.projection_layout ?? host.invalidLowering(),
+                _ => host.materializeType(frame, in.type_id, StoredType.Layout)
+            },
+            names: in.field_names,
+            indices: in.field_indices,
+            values: fields.values
+        })
+    }
 
     const constructed = match {
         layout.construct =>
             convertStateValue(
                 writer,
-                sequence,
                 in.type_id,
                 result,
                 StateValueMode.Construct,
                 false
-            ),
+            ).root,
         _ => result
     }
 
-    return finishBlock({
+    const first: StatementSpan[] = [observed.span]
+
+    const parts = match {
+        updated != null => first.concat(updated.parts)[0].push(updated.last)[0],
+        _ => first.concat(fields.spans)[0]
+    }
+
+    const span = collectAstStatements(writer, [], [], parts, retired_span, true)
+
+    return finishStored({
         frame,
         writer,
-        sequence,
-        value: constructed
+        span,
+        value: constructed,
+        guard: null
     })
 }

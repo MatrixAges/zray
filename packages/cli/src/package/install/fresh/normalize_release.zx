@@ -1,0 +1,27 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import { ascii_upper_f } from "core/ascii/const"
+import { ascii_upper_first } from "core/const"
+
+import type { Release } from "installation_host"
+
+export type Input = Release
+
+export type Output = Release
+
+export default function (in: Input): Output {
+    const digest = bytes.fromText(in.sha256)
+
+    const uppercase = digest.some(
+        byte => byte >= ascii_upper_first && byte <= ascii_upper_f
+    )
+
+    if (!uppercase) {
+        return in
+    }
+
+    return {
+        ...in,
+        sha256: encoding.encodeHex(encoding.decodeHex(in.sha256))
+    }
+}

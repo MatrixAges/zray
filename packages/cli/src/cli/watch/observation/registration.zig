@@ -186,3 +186,48 @@ fn publish(inputs: *Inputs, target: *Target, next: *const storage.Publication) !
 
     if (state == .failed) return state.failed;
 }
+
+pub fn recordObservedFile(io: std.Io, handle: *const anyopaque, path: []const u8, content: []const u8) !void {
+    try record(Context.get(handle).inputs, io, path, content);
+}
+
+pub fn readBundle(allocator: std.mem.Allocator, io: std.Io, handle: ?*const anyopaque, path: []const u8) ![]const []const u8 {
+    const inputs = if (handle) |registration| Context.get(registration).inputs else null;
+
+    return @import("publication_host").resources.files(io, allocator, path, inputs);
+}
+
+pub fn validatePackageSource(io: std.Io, allocator: std.mem.Allocator, registration: ?*const anyopaque, path: []const u8, root: ?[]const u8) !void {
+    const status = source.workspace_source.executeIn(allocator, &.{
+        .registration = if (registration) |handle| @ptrCast(handle) else null,
+        .path = path,
+        .root = root,
+    }, io) catch |err| return if (err == error.ObservationFailure) Context.get(registration.?).failure.? else err;
+
+    switch (status) {
+        .Valid => {},
+        .Outside => return error.UndeclaredPackageSource,
+        .Alias => return error.PackageSourceMustUsePhysicalPath,
+        .Undeclared => return error.SourceBelongsToUndeclaredPackage,
+    }
+}
+
+pub fn readTemplateFile(allocator: std.mem.Allocator, io: std.Io, registration: ?*const anyopaque, path: []const u8, scope_root: ?[]const u8) !?[]const u8 {
+    const inputs = if (registration) |handle| Context.get(handle).inputs else null;
+
+    if (inputs) |observed| try observed.add(io, path);
+
+    if (scope_root != null) validatePackageSource(io, allocator, registration, path, scope_root) catch |err| switch (err) {
+        error.FileNotFound => return null,
+        else => return err,
+    };
+
+    const content = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(16 * 1024 * 1024)) catch |err| switch (err) {
+        error.FileNotFound => return null,
+        else => return err,
+    };
+
+    if (inputs) |observed| try observed.record(io, path, content);
+
+    return content;
+}

@@ -1,14 +1,15 @@
-import bindOperand from "../../aggregate/execute/bind_operand"
+import publishOperand from "../../aggregate/execute/publish_operand"
 import emitFlag from "../../collections/workflow/emit_flag"
 import { Operation } from "../../state/list/const"
 import emitPermission from "../../state/list/emit_permission"
 
+import type { StatementValue } from "ast_rows"
 import type { Reuse as Input } from "./model"
 
-export type Output = u32
+export type Output = StatementValue
 
 export default function (in: Input): Output {
-    const { lower, writer, body, target, selected, reusable } = in
+    const { lower, writer, target, selected, reusable } = in
 
     const reads_header = (
         - selected
@@ -27,10 +28,14 @@ export default function (in: Input): Output {
         })
     }
 
-    return bindOperand({
+    const bound = publishOperand({
         frame: lower,
         writer,
-        sequence: body,
         value
     })
+
+    return bound.pick([
+        "root",
+        "span"
+    ])
 }

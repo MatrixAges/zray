@@ -1,5 +1,3 @@
-export type SourceLint = opaque
-
 export type SemanticLint = opaque
 
 export type WorkspaceLint = opaque
@@ -58,22 +56,78 @@ export type WorkspacePlan = {
     members: WorkspaceMember[]
 }
 
-export declare function parseLintRx(
-    allocator,
-    document: SourceLint,
-    source: u8[]
-): SourceIssue? throws { OutOfMemory }
+export type XmlSpan = {
+    start: u64,
+    end: u64
+}
+
+export type XmlLocation = {
+    offset: u64,
+    line: u64,
+    column: u64
+}
+
+export type XmlValue = {
+    span: XmlSpan,
+    decoded_start: u64,
+    decoded_end: u64
+}
+
+export type XmlAttribute = {
+    expression: bool,
+    name: XmlSpan,
+    value: XmlValue,
+    location: XmlLocation,
+    value_location: XmlLocation
+}
+
+export type XmlText = {
+    value: XmlValue,
+    location: XmlLocation,
+    previous: u64
+}
+
+export type XmlNode = {
+    name: XmlSpan,
+    location: XmlLocation,
+    attribute_start: u64,
+    attribute_count: u64,
+    children: u64,
+    child_count: u64,
+    text: u64,
+    text_count: u64,
+    previous_sibling: u64
+}
+
+export type XmlDocument = {
+    source: u8[],
+    root: u64,
+    nodes: XmlNode[],
+    attributes: XmlAttribute[],
+    text: XmlText[],
+    first: u64[],
+    next: u64[],
+    decoded: u8[]
+}
+
+export type ParsedSource = {
+    document?: XmlDocument,
+    issue?: SourceIssue
+}
+
+export declare function parseLintRx(allocator, source: u8[]): ParsedSource
+    throws { OutOfMemory }
 export declare function validateLintRx(
     allocator,
-    document: SourceLint,
+    document: XmlDocument,
     path: string
 ): SourceIssue? throws { OutOfMemory }
 export declare function checkLintRxValues(
     allocator,
-    document: SourceLint,
+    document: XmlDocument,
     path: string
 ): SourceIssue? throws { OutOfMemory }
-export declare function formatLintRx(allocator, document: SourceLint, source: u8[]): u8[]
+export declare function formatLintRx(allocator, document: XmlDocument): u8[]
     throws { OutOfMemory }
 export declare function checkLintZx(allocator, source: u8[], path: string): SourceIssue?
     throws { OutOfMemory }

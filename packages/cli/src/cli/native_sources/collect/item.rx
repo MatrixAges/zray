@@ -48,7 +48,7 @@
     <Call
         module="physical"
         in={{
-            collection: $in.collection,
+            registration: $in.registration,
             canonical_root: $in.canonical_root,
             separator: $in.separator,
             path: $in.path
@@ -68,24 +68,23 @@
     <Call
         module="load_pending"
         in={{
-            ...$in.pick([
-                "collection",
-                "path"
-            ]),
+            path: $in.path,
             cached: $store.collection.seen.contents,
             reuse: $ctx.visit == Collection.Action.Promote,
             index: $ctx.lookup_seen.index
         }}
     />
 
-    <Call
-        fn="../index.observePending"
-        in={[
-            $in.collection,
-            $in.path,
-            $ctx.load_pending
-        ]}
-    />
+    <If on={$in.registration != null}>
+        <Call
+            fn="../index.recordObservedFile"
+            in={[
+                $in.registration,
+                $in.path,
+                $ctx.load_pending
+            ]}
+        />
+    </If>
 
     <If on={$ctx.visit == Collection.Action.Promote}>
         <Call
@@ -121,10 +120,7 @@
 
     <Call
         module="../references/read"
-        in={{
-            collection: $in.collection,
-            content: $ctx.load_pending
-        }}
+        in={$ctx.load_pending}
     />
 
     <If on={$ctx.read.issue != null}>
@@ -157,7 +153,7 @@
             <Call
                 module="enqueue_refs"
                 in={{
-                    collection: $in.collection,
+                    registration: $in.registration,
                     root: $in.root,
                     separator: $in.separator,
                     current_path: $in.path,

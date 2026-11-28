@@ -221,7 +221,6 @@ fn resolveFile(allocator: std.mem.Allocator, from: []const u8, path: []const u8,
         .extension = std.fs.path.extension(path).len != 0,
         .allow_rx = allow_rx,
         .check_direction = check_direction,
-        .release = @ptrCast(&allocator),
         .roots = &.{ .items = @ptrCast(&roots), .length = roots.count },
         .owner = scope.owner,
         .windows = builtin.os.tag == .windows,
@@ -232,6 +231,8 @@ fn resolveFile(allocator: std.mem.Allocator, from: []const u8, path: []const u8,
         error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
         else => unreachable,
     };
+
+    if (selected.discarded) |discarded| allocator.free(discarded);
 
     errdefer if (selected.path.len != 0) allocator.free(selected.path);
 
@@ -337,7 +338,7 @@ pub fn selectIndexed(allocator: std.mem.Allocator, candidate: []const u8, index:
     const known = index orelse return .{ .path = candidate };
 
     if (comptime enabled) {
-        const selected = try @import("../../path/selection.zig").select(allocator, candidate, known, null);
+        const selected = try paths.selectIndexed(allocator, candidate, known, null);
 
         return .{ .path = selected.path, .row = selected.row };
     }

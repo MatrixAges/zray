@@ -4,21 +4,19 @@
 
     <Args in={Contract.Walk} out={Contract.Walk} />
 
+    <Store from="scope" as="scope" />
+
     <If on={$in.source.kinds[$in.index] == Table.ContractKind.Requires}>
         <Call
-            fn="index.openPreconditionScope"
-            in={[
-                $in.source.parent,
-                $in.source.predicate,
-                $in.index
-            ]}
+            fn="set_scope"
+            in={$in.index}
+            setter={[$store.scope.transition]}
         />
 
         <Call
             module="lower"
             in={{
                 ...$in.source.pick([
-                    "parent",
                     "predicate",
                     "writer",
                 ]),

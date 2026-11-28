@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import { kind_scalar, scalar_void } from "core/type_table/const"
 
 import type { ResultType as Input } from "./model"
@@ -5,5 +6,7 @@ import type { ResultType as Input } from "./model"
 export type Output = bool
 
 export default function (in: Input): Output {
-    return in.kind == kind_scalar && in.payload == scalar_void
+    const index = integers.widen(in.type_id)
+
+    return in.kinds[index] == kind_scalar && in.first[index] == scalar_void
 }

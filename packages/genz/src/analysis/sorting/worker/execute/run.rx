@@ -4,6 +4,8 @@
 
     <Args in={Worker.Input} out={Worker.Output} />
 
+    <Store from="parameters" as="parameters" />
+
     <Call fn="../../rows.astExpressionCount" in={$in.writer} />
 
     <Call
@@ -26,24 +28,26 @@
     />
 
     <Call
-        fn="index.bindSortWorkerNames"
-        in={[
-            $in.lower,
-            $in.parameters,
-            [
+        fn="index.ownedParameters"
+        in={{
+            ...$in.facts,
+            active: $in.state_active,
+            symbols: $in.parameters
+        }}
+    />
+
+    <Call
+        fn="bind_parameters"
+        in={{
+            ...$ctx.ownedParameters,
+            symbols: $in.parameters,
+            names: [
                 $ctx.prepare.left_name,
                 $ctx.prepare.right_name,
                 $ctx.prepare.environment_name
             ]
-        ]}
-    />
-
-    <Call
-        fn="index.registerSortParameters"
-        in={[
-            $in.worker,
-            $in.parameters
-        ]}
+        }}
+        setter={[$store.parameters.bindings]}
     />
 
     <Call
@@ -61,7 +65,7 @@
     <Call
         fn="prepare_operands"
         in={{
-            worker: $in.worker,
+            worker_writer: $in.worker_writer,
             parameters: $in.parameters,
             list_type: $in.list_type,
             used_symbols: $ctx.readWorkerState.used,

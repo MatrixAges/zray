@@ -1,15 +1,16 @@
-import type { TextColumn } from "memory"
-import type { Directory, Verification } from "publication_host"
+import type { Directory } from "publication_host"
+import type { Captured, ScanResult } from "../../observation/model"
+import type { ObservedPaths, Status } from "../target/model"
 
 export type Inventory = {
     directory: Directory,
     destination: string,
-    verification: Verification
+    inputs: ObservedPaths
 }
 
 export type Input = Inventory & {
+    snapshot: Captured,
     retired?: string[],
-    observed: TextColumn,
     versioned: bool,
     separator: u8
 }
@@ -17,13 +18,19 @@ export type Input = Inventory & {
 export type Files = {
     targets: string[],
     manifest: string,
-    prefix: u64
+    prefix: u64,
+    status: Status
 }
 
-export enum Output {
+export type Preflight = Inventory & Files & {
+    running: bool
+}
+
+export enum StatusCode {
     Changed,
     Overlap,
     MissingInventory,
+    MissingParent,
     Retirement,
     Published
 }
@@ -36,3 +43,8 @@ export type Copy = {
 }
 
 export type Retire = Copy.Pick("paths", "index")
+
+export type Output = {
+    status: StatusCode,
+    scan?: ScanResult
+}

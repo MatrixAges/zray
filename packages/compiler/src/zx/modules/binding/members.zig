@@ -1,4 +1,5 @@
 const Self = @This();
+const ir = @import("zx").ir;
 const Function = @import("../function_import.zig");
 const Signature = @import("../source_signature.zig").Member;
 
@@ -47,3 +48,33 @@ pub fn at(self: Self, row: usize) *const Function {
 
     return &self.named[row];
 }
+
+pub const Context = struct {
+    target: enum { source, compiled, native },
+    types: ir.TypeTable,
+    exports: []const ir.Export,
+    constant_exports: []const ir.Constant = &.{},
+    members: []const Function,
+    default_member: ?Function = null,
+};
+
+pub const Symbols = struct {
+    target: @FieldType(Context, "target"),
+    types: ir.TypeTable,
+    exports: []const ir.Export,
+    constants: []const ir.Constant,
+    functions: Names = .{},
+    signatures: []const @import("../source_signature.zig").Member = &.{},
+};
+
+pub const Bindings = struct {
+    names: []const []const u8,
+    indices: []const u64,
+};
+
+pub const Selection = struct {
+    aliases: Bindings,
+    constants: Bindings,
+    functions: Bindings,
+    namespace: ?[]const u8,
+};

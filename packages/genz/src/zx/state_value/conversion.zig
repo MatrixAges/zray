@@ -5,39 +5,46 @@ const Lower = @import("../lower.zig");
 const aggregate = @import("../aggregate.zig");
 const generated = @import("genz_options").generated_analysis;
 const Statements = if (generated) @import("../../node/blocks.zig").Sequence else std.ArrayList(node.Statement);
-
 pub const Mode = enum { value, value_layout, row_value, pointer, layout, row_layout, borrow, view_value, view_layout };
 
-pub fn convertStateValue(frame: *anyopaque, body: ?*anyopaque, type_id: u32, value_id: u32, mode: @import("execution_abi").layouts.@"zig:ast_rows".StateValueMode, bind: bool) Lower.Error!u32 {
+const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
+
+pub fn convertStateValue(allocator: std.mem.Allocator, frame: *anyopaque, type_id: u32, value_id: u32, mode: Ast.StateValueMode, bind: bool) Lower.Error!*const Ast.StateConversion {
     const self = @import("../expressions/evaluate.zig").borrow(frame);
     const expression: node.ExpressionId = @fromBackingInt(value_id);
     const target: ir.TypeId = @fromBackingInt(type_id);
+    const result = try allocator.create(Ast.StateConversion);
+    var scratch = self.builder.statementSequence(allocator);
 
-    if (mode == .Construct) return @backingInt(try self.construct(target, expression));
+    errdefer scratch.deinit();
 
-    switch (mode) {
-        .IterationInput, .IterationOutput, .IterationCall => {
+    const value = switch (mode) {
+        .Construct => try self.construct(target, expression),
+        .IterationInput, .IterationOutput, .IterationCall => value: {
             const context = if (mode == .IterationCall) self.iteration_value.? else self.iteration_resources.?.context;
 
-            return @backingInt(try @import("../iteration_value/conversion.zig").convert(context, target, expression, mode == .IterationOutput));
+            break :value try @import("../iteration_value/conversion.zig").convert(context, target, expression, mode == .IterationOutput);
         },
-        else => {},
-    }
+        else => value: {
+            const source = if (bind) try aggregate.bind(self, &scratch, expression) else expression;
 
-    const sequence: *Statements = @ptrCast(@alignCast(body.?));
-    const source = if (bind) try aggregate.bind(self, sequence, expression) else expression;
+            const conversion_mode: Mode = switch (mode) {
+                .Borrow => .borrow,
+                .Value => .value,
+                .ValueLayout => .value_layout,
+                .Layout => .layout,
+                .Pointer => .pointer,
+                .ViewLayout => .view_layout,
+                .Construct, .IterationInput, .IterationOutput, .IterationCall => unreachable,
+            };
 
-    const conversion_mode: Mode = switch (mode) {
-        .Borrow => .borrow,
-        .Value => .value,
-        .ValueLayout => .value_layout,
-        .Layout => .layout,
-        .Pointer => .pointer,
-        .Construct, .IterationInput, .IterationOutput, .IterationCall => unreachable,
-        .ViewLayout => .view_layout,
+            break :value try convert(self, &scratch, target, source, conversion_mode);
+        },
     };
 
-    return @backingInt(try convert(self, sequence, target, source, conversion_mode));
+    result.* = .{ .root = @backingInt(value), .parts = scratch.parts.items, .last = scratch.last };
+
+    return result;
 }
 
 pub fn convert(self: *Lower, body: anytype, id: ir.TypeId, value: node.ExpressionId, mode: Mode) Lower.Error!node.ExpressionId {

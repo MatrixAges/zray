@@ -1,0 +1,49 @@
+import integers from "std:integer"
+
+import type { Constraints } from "../scalar/model"
+import type { Frame } from "./model"
+
+export type Input = Frame.Pick(
+    "first_allowed",
+    "second_allowed",
+    "first_fallback",
+    "second_fallback"
+)
+
+export type Output = {
+    left: Constraints,
+    right: Constraints
+}
+
+export default function (in: Input): Output {
+    const first_mask: u64? = match {
+        in.first_allowed == null => null,
+        _ => integers.widenShort(in.first_allowed)
+    }
+
+    const second_mask: u64? = match {
+        in.second_allowed == null => null,
+        _ => integers.widenShort(in.second_allowed)
+    }
+
+    const first_code: u32? = match {
+        in.first_fallback == null => null,
+        _ => integers.narrow(integers.widenByte(in.first_fallback))
+    }
+
+    const second_code: u32? = match {
+        in.second_fallback == null => null,
+        _ => integers.narrow(integers.widenByte(in.second_fallback))
+    }
+
+    return {
+        left: {
+            allowed: first_mask,
+            fallback: first_code
+        },
+        right: {
+            allowed: second_mask,
+            fallback: second_code
+        }
+    }
+}

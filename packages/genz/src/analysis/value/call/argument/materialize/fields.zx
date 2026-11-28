@@ -2,15 +2,21 @@ import integers from "std:integer"
 
 import existing from "./existing"
 
+import type { StatementSpan } from "ast_rows"
 import type { Object as Input } from "./model"
 
-export type Output = u32[]
+export type Output = {
+    values: u32[],
+    parts: StatementSpan[]
+}
 
 export default function (in: Input): Output {
     const initial: u32[] = []
+    const parts: StatementSpan[] = []
 
     return loop({
         values: initial,
+        parts,
         index: 0
     }, {
         while: state => state.index < in.fields.length,
@@ -21,7 +27,6 @@ export default function (in: Input): Output {
                 ...in.pick([
                     "lowering",
                     "writer",
-                    "sequence",
                     "state_active",
                     "queries"
                 ]),
@@ -29,9 +34,11 @@ export default function (in: Input): Output {
                 type_id: in.expression_types[integers.widen(id)]
             })
 
-            state.values = state.values.push(value)[0]
+            state.values = state.values.push(value.root)[0]
+            state.parts = state.parts.concat(value.parts)[0]
+            state.parts = state.parts.push(value.last)[0]
             state.index += 1
         },
-        return: state => state.values
+        return: state => state.omit(["index"])
     })
 }

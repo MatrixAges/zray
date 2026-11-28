@@ -194,3 +194,13 @@ pub fn statPath(io: std.Io, path: []const u8) !?std.Io.File.Stat {
 pub fn metadataOf(stat: std.Io.File.Stat) versions.Metadata {
     return .{ .inode = stat.inode, .size = stat.size, .mtime = stat.mtime.nanoseconds, .ctime = stat.ctime.nanoseconds };
 }
+
+pub fn observationTime(allocator: std.mem.Allocator, io: std.Io, enabled: bool) std.mem.Allocator.Error!?*const storage.Timestamp {
+    if (!enabled) return null;
+
+    const started = try allocator.create(storage.Timestamp);
+
+    started.* = timestamp(std.Io.Timestamp.now(io, .real).nanoseconds);
+
+    return started;
+}

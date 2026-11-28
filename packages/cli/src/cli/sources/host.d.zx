@@ -1,10 +1,43 @@
 export type Discovery = opaque
 
-export type Template = opaque
-
 export type TemplateFile = {
     path: string,
     source: u8[]
+}
+
+export type TemplateSpan = {
+    start: u64,
+    end: u64
+}
+
+export type TemplateReference = {
+    span: TemplateSpan,
+    path: string
+}
+
+export type TemplateRequest = {
+    source: u8[],
+    path: string,
+    root: string,
+    roots: string[],
+    references: TemplateReference[]
+}
+
+export type TemplateOrigin = {
+    path: string,
+    source: u8[],
+    reference: TemplateSpan,
+    expanded: TemplateSpan
+}
+
+export type ExpandedTemplate = {
+    source: u8[],
+    origins: TemplateOrigin[]
+}
+
+export type TemplateOutput = {
+    expanded?: ExpandedTemplate,
+    files: TemplateFile[]
 }
 
 export enum Target {
@@ -13,30 +46,48 @@ export enum Target {
     Source
 }
 
+export type HeaderImport = {
+    path: string,
+    start: u64,
+    end: u64
+}
+
+export type CompiledImport = {
+    name: string,
+    instance: string,
+    artifact: string
+}
+
 export type ResolvedImport = {
     target: Target,
-    path: string
+    path: string,
+    file: bool,
+    compiled?: CompiledImport
 }
 
 export declare function registerRoot(discovery: Discovery): u64 throws { SourceLoadFailure }
 export declare function prepareSource(discovery: Discovery, row: u64): string
     throws { SourceLoadFailure }
-export declare function openHeader(discovery: Discovery, row: u64, owner: string): u64
+export declare function openHeader(allocator, discovery: Discovery, row: u64, owner: string): HeaderImport[]
     throws { SourceLoadFailure }
 export declare function resolveImport(
     discovery: Discovery,
-    index: u64,
+    reference: HeaderImport,
     owner: string
 ): ResolvedImport throws { SourceLoadFailure }
-export declare function admitCompiledImport(discovery: Discovery): void throws { SourceLoadFailure }
-export declare function selectImportFile(discovery: Discovery, owner: string): string?
+export declare function admitCompiledImport(discovery: Discovery, target: CompiledImport): void
+    throws { SourceLoadFailure }
+export declare function selectImportFile(
+    discovery: Discovery,
+    owner: string,
+    path: string,
+    reference: HeaderImport
+): string?
     throws { SourceLoadFailure }
 export declare function loadImportText(discovery: Discovery, path: string): bool throws { SourceLoadFailure }
 
-export declare function resolveTemplateReference(template: Template, owner: string, index: u64): string? throws { SourceLoadFailure }
-export declare function readTemplateFile(template: Template, path: string): u8[]?
-    throws { SourceLoadFailure }
 export declare function expandSourceTemplate(
-    template: Template,
+    allocator,
+    request: TemplateRequest,
     files: TemplateFile[]
-): void throws { SourceLoadFailure }
+): TemplateOutput throws { OutOfMemory }

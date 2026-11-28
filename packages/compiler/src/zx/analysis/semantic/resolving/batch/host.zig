@@ -33,12 +33,11 @@ pub const Request = struct {
 
 pub fn resolve(arena: *std.heap.ArenaAllocator, request: Request, text: []const u8, parsed: anytype) std.mem.Allocator.Error!?zx.Diagnostic {
     const tree = zx.columns.view(std.meta.Child(@FieldType(Source, "types")), parsed.types);
-    const order = zx.columns.view(std.meta.Child(@FieldType(Source, "order")), parsed.type_order);
 
     const source: Source = .{
         .bytes = text,
         .types = &tree,
-        .order = &order,
+        .order = parsed.type_order,
         .declarations = zx.columns.slice(@FieldType(Source, "declarations"), parsed.declarations),
         .members = &.{},
     };

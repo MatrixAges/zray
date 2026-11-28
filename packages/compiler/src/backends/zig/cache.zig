@@ -1,7 +1,25 @@
 const std = @import("std");
 const Storage = @import("cache/storage.zig");
-const policy = @import("cache/policy.zig");
 const generated_parser = @import("parser_options").generated_parser;
+const lookup = if (generated_parser) @import("generated_generation_cache_lookup") else void;
+const Route = if (generated_parser) lookup.Output else enum { Held, Stored, Missing };
+const writer_rule = if (generated_parser) @import("generated_run_generation_cache_writer") else void;
+const WriterMode = if (generated_parser) @FieldType(std.meta.Child(writer_rule.Input), "mode") else enum { Wait, Synchronous, Background };
+
+const WriterPlan = if (generated_parser) Result(writer_rule) else struct {
+    finish: SeedAction,
+    start: SeedAction,
+    const SeedAction = enum { Idle, Join, Drain, Spawn };
+};
+
+const WriterAction = @FieldType(WriterPlan, "finish");
+const resident = if (generated_parser) @import("generated_generation_cache_resident") else void;
+
+const Resident = struct {
+    action: if (generated_parser) @FieldType(Result(resident), "action") else enum { Reuse, Open, Replace },
+    record_trace: bool,
+};
+
 const zx = @import("zx");
 const memory = zx.memory;
 const Self = @This();
@@ -87,7 +105,7 @@ pub fn fetch(self: *const Self, name: []const u8, key: [32]u8, owner: Owner) std
     const entry = self.entries.getPtr(name);
     const cached = if (entry) |value| &value.key else null;
 
-    switch (policy.lookup(cached, &key, self.storage != null)) {
+    switch (fetchRoute(cached, &key, self.storage != null)) {
         .Held => return .{ .source = entry.?.source, .kind = .held },
         .Missing => return .{},
         .Stored => {},
@@ -178,31 +196,24 @@ pub fn finishWriting(self: *Self) void {
     self.runWriter(.Wait);
 }
 
-fn runWriter(self: *Self, mode: policy.Mode) void {
+fn runWriter(self: *Self, mode: WriterMode) void {
     const active = self.writing.queue.records.items.len != 0;
     const waiting = self.unwritten.records.items.len != 0;
 
     if (!active and (mode == .Wait or !waiting)) return;
 
-    const plan: policy.Schedule = if (comptime generated_parser) blk: {
-        const entry = @import("generated_run_generation_cache_writer");
-        const Input = std.meta.Child(entry.Input);
-
-        const input: Input = .{
-            .mode = @fromBackingInt(@intCast(@backingInt(mode))),
+    const plan: WriterPlan = if (comptime generated_parser) generated: {
+        const input: std.meta.Child(writer_rule.Input) = .{
+            .mode = mode,
             .active = active,
             .threaded = self.writer != null,
             .waiting = waiting,
         };
 
         var fixed = std.heap.FixedBufferAllocator.init(&.{});
-        const planned = zx.columns.invoke(entry.executeValue, fixed.allocator(), &input) catch unreachable;
 
-        break :blk .{
-            .finish = @fromBackingInt(@intCast(@backingInt(planned.finish))),
-            .start = @fromBackingInt(@intCast(@backingInt(planned.start))),
-        };
-    } else policy.schedule(mode, active, self.writer != null, waiting);
+        break :generated zx.columns.invoke(writer_rule.executeValue, fixed.allocator(), &input) catch unreachable;
+    } else seedSchedule(mode, active, self.writer != null, waiting);
 
     self.completeWrites(plan.finish);
 
@@ -227,7 +238,7 @@ fn startWrites(self: *Self, background: bool) void {
     self.completeWrites(.Drain);
 }
 
-fn completeWrites(self: *Self, action: policy.Action) void {
+fn completeWrites(self: *Self, action: WriterAction) void {
     switch (action) {
         .Idle => return,
         .Join => {
@@ -416,7 +427,7 @@ fn store(self: *Self, name: []const u8, value: Entry, enqueue: bool) std.mem.All
         var fixed = std.heap.FixedBufferAllocator.init(&.{});
         const outcome = zx.columns.invoke(rule.executeValue, fixed.allocator(), &input) catch unreachable;
 
-        self.completeWrites(@fromBackingInt(@intCast(@backingInt(outcome.finish))));
+        self.completeWrites(outcome.finish);
 
         if (outcome.release) {
             const entry = previous.?;
@@ -439,8 +450,8 @@ fn store(self: *Self, name: []const u8, value: Entry, enqueue: bool) std.mem.All
         return;
     }
 
-    const prior: ?policy.Previous = if (previous) |entry| if (entry.pending) |row| .{ .pending = row, .source = entry.source } else null else null;
-    const plan = policy.replaceSeed(prior, self.unwritten.records.items, self.storage != null, enqueue);
+    const prior: ?Previous = if (previous) |entry| if (entry.pending) |row| .{ .pending = row, .source = entry.source } else null else null;
+    const plan = replaceSeed(prior, self.unwritten.records.items, self.storage != null, enqueue);
 
     if (plan.append != null) try self.unwritten.records.ensureUnusedCapacity(self.allocator, 1);
 
@@ -459,7 +470,68 @@ fn store(self: *Self, name: []const u8, value: Entry, enqueue: bool) std.mem.All
     if (plan.append != null) self.unwritten.records.appendAssumeCapacity(queued);
 }
 
-pub const residentPlan = policy.resident;
+pub fn residentPlan(existing: ?[]const u8, path: []const u8, keep_trace: bool) Resident {
+    if (comptime !generated_parser) {
+        const action: @FieldType(Resident, "action") = if (existing) |old| if (std.mem.eql(u8, old, path)) .Reuse else .Replace else .Open;
+
+        return .{ .action = action, .record_trace = keep_trace };
+    }
+
+    const input: valueType(resident.Input) = .{ .existing = existing, .path = path, .resident = keep_trace };
+    var buffer: [128]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+    const plan = zx.columns.invoke(resident.executeValue, scratch.allocator(), &input) catch unreachable;
+
+    return .{ .action = plan.action, .record_trace = plan.record_trace };
+}
+
+fn fetchRoute(cached: ?*const [32]u8, key: *const [32]u8, storage: bool) Route {
+    if (comptime !generated_parser) {
+        if (cached) |old| if (std.mem.eql(u8, old, key)) return .Held;
+
+        return if (storage) .Stored else .Missing;
+    }
+
+    const input: valueType(lookup.Input) = .{ .resident = if (cached) |old| old else null, .key = key, .storage = storage };
+    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+
+    return zx.columns.invoke(lookup.executeValue, fixed.allocator(), &input) catch unreachable;
+}
+
+fn Result(comptime entry: type) type {
+    return @typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload;
+}
+
+fn valueType(comptime Input: type) type {
+    return if (@typeInfo(Input) == .pointer) std.meta.Child(Input) else Input;
+}
+
+const Previous = struct { pending: usize, source: []const u8 };
+const Replacement = struct { append: ?usize, retire: ?usize };
+
+fn replaceSeed(previous: ?Previous, queue: anytype, persistent: bool, needs_write: bool) Replacement {
+    return .{
+        .append = if (persistent and needs_write) queue.len else null,
+        .retire = if (previous) |old| blk: {
+            if (old.pending >= queue.len) break :blk null;
+
+            const item = queue[old.pending].source;
+
+            break :blk if (item.ptr == old.source.ptr and item.len == old.source.len) old.pending else null;
+        } else null,
+    };
+}
+
+fn seedSchedule(mode: WriterMode, active: bool, threaded: bool, waiting: bool) WriterPlan {
+    return .{
+        .finish = if (threaded) .Join else if (active) .Drain else .Idle,
+        .start = if (waiting) switch (mode) {
+            .Wait => .Idle,
+            .Synchronous => .Drain,
+            .Background => .Spawn,
+        } else .Idle,
+    };
+}
 
 fn recordError(self: *Self, err: anyerror) void {
     self.io_errors += 1;

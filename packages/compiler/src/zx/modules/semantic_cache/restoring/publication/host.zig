@@ -5,7 +5,7 @@ const Artifact = @import("../../../artifact/model.zig");
 const Nodes = @import("../../../artifact/nodes.zig");
 const remap = @import("../../../artifact/nodes/remap.zig");
 const result = @import("../../../link/result/host.zig");
-const destination = @import("../../../link/signature/publication/destination.zig");
+const destination = @import("../../../artifact/materializing/descriptor.zig");
 const verification = @import("../../../artifact/validation/view.zig");
 const Surface = @import("../../../artifact/surface.zig").Publication;
 const Current = @import("../../restore.zig").Current;
@@ -84,7 +84,7 @@ pub fn bind(self: *Self, frame: *@import("../run.zig").Frame) void {
 
     self.stores = zx.columns.columns(Stores, module.stores);
     self.functions = .{ .current = target.functions.count() };
-    self.empty = destination.empty(Empty);
+    self.empty = destination.emptyBody(Empty);
 
     self.input = .{
         .body = if (source != null) &self.body.input else null,

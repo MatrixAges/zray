@@ -1,10 +1,20 @@
 const std = @import("std");
-const storage = @import("native_sources/storage.zig");
-const collection = @import("native_sources/collect.zig");
 const ast = @import("native_sources/references/ast.zig");
 const rule = @import("cli_source").native_bundle;
-pub const File = storage.File;
-pub const Include = storage.Include;
+const watch = @import("watch_inputs");
+const Registration = watch.observation.registration.Context;
+pub const File = struct { path: []const u8, kind: Kind, sha256: []const u8, referenced_from: ?[]const u8 };
+pub const Include = struct { source: []const u8, destination: []const u8 };
+const Kind = enum { zig, asset };
+
+pub const Options = struct {
+    name: []const u8,
+    path: ?[]const u8,
+    header: ?[]const u8,
+    bundle_files: []const []const u8,
+    include_paths: []const []const u8,
+};
+
 const Store0 = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
 const Store1 = std.meta.Child(@FieldType(rule.zx_pending, "store_1"));
 
@@ -43,13 +53,9 @@ pub const Result = struct {
     c_imports: bool,
 };
 
-pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, project_root: []const u8, options: storage.Options, inputs: ?*@import("watch_inputs").Inputs) !Result {
-    var context: storage.Context = .{
-        .io = io,
-        .allocator = allocator,
-        .inputs = inputs,
-    };
-
+pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, project_root: []const u8, options: Options, inputs: ?*watch.Inputs) !Result {
+    var registration: Registration = if (inputs) |observed| .{ .inputs = observed } else undefined;
+    const reference = &registration;
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -59,10 +65,9 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
     var store_0: Store0 = &store_0_value;
     var store_1: Store1 = &store_1_value;
     var host: StoreHost = .{ .store_0 = &store_0, .store_1 = &store_1 };
-    const effects = &context;
 
     const input: std.meta.Child(rule.Input) = .{
-        .collection = @ptrCast(&effects),
+        .registration = if (inputs != null) @ptrCast(&reference) else null,
         .directory = directory,
         .project_root = project_root,
         .name = options.name,
@@ -75,7 +80,7 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
         .windows = @import("builtin").os.tag == .windows,
     };
 
-    const raw = rule.execute(&arena, &input, &host, io) catch |err| return if (err == error.NativeResourceFailure) context.failure.? else err;
+    const raw = rule.execute(&arena, &input, &host, io) catch |err| return if (err == error.ObservationFailure) registration.failure.? else err;
     const result = if (@typeInfo(@TypeOf(raw)) == .pointer) raw.* else raw;
 
     switch (result.status) {
@@ -127,8 +132,11 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
     };
 }
 
+pub fn readPending(allocator: std.mem.Allocator, io: std.Io, path: []const u8) ![]const u8 {
+    return std.Io.Dir.cwd().readFileAllocOptions(io, path, allocator, .unlimited, .of(u8), 0);
+}
+
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{
     @This(),
-    collection,
     ast,
 }).resolve;

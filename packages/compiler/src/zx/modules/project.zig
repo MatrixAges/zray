@@ -22,7 +22,38 @@ const Target = @import("project/target/host.zig");
 const target_registry = @import("project/target/registry.zig");
 pub const signature_project = @import("signature_project.zig");
 pub const import_binding = @import("binding.zig");
-pub const import_view = @import("import_view.zig");
+
+pub const import_view = struct {
+    pub fn get(header: anytype, index: usize) View(@TypeOf(header)) {
+        const item = header.importAt(index);
+
+        return .{ .header = header, .index = index, .kind = item.kind, .exported = item.exported, .wildcard = item.wildcard, .path = item.path, .span = item.span };
+    }
+
+    fn View(comptime Header: type) type {
+        return struct {
+            const Self = @This();
+
+            header: Header,
+            index: usize,
+            kind: @FieldType(zx.ast.Import, "kind"),
+            exported: bool,
+            wildcard: bool,
+            path: []const u8,
+            span: zx.Span,
+            pub fn sourceAt(self: Self, index: usize) zx.ast.Name {
+                return self.header.importSourceAt(self.index, index);
+            }
+            pub fn nameCount(self: Self) usize {
+                return self.header.importNameCount(self.index);
+            }
+            pub fn nameAt(self: Self, index: usize) zx.ast.Name {
+                return self.header.importNameAt(self.index, index);
+            }
+        };
+    }
+};
+
 pub const source_index = @import("source_index.zig");
 pub const module_path = @import("module_path.zig");
 pub const Resource = struct { path: []const u8, source: []const u8 };
@@ -395,7 +426,7 @@ pub const Project = struct {
             const native_index = @backingInt(module_id);
 
             const members = seed: {
-                const namespace = try @import("compiled/host/native.zig").strings(self.allocator, entry.namespace);
+                const namespace = try @import("native/members.zig").copyStrings(self.allocator, entry.namespace);
                 const bindings = try ir.NativeBindings.fromValues(self.allocator, loaded.exports);
 
                 NativeExecution.invalidateSeed(&self.verified);
@@ -735,4 +766,12 @@ pub fn selectSource(allocator: std.mem.Allocator, candidate: []const u8, options
 
 pub fn checkFileTarget(from: []const u8, target: []const u8, options: Options, reporter: *zx.Reporter, span: zx.Span) zx.Error!void {
     return Target.checkFile(from, target, options.package_scopes, reporter, span);
+}
+
+pub fn executionError(err: anyerror) zx.Error {
+    return switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        error.InvalidSource => error.InvalidSource,
+        else => unreachable,
+    };
 }

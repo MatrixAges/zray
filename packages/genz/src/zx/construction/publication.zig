@@ -2,11 +2,9 @@ const std = @import("std");
 const Lower = @import("../lower.zig");
 const blocks = @import("../../node/blocks.zig");
 const node = @import("../../node.zig");
-const Sequence = blocks.Sequence;
 const view = @import("../../node/view.zig");
 const dense = @import("../../node/import_rows.zig");
 const sparse = @import("../../node/import_selected.zig");
-const statements = @import("../../node/import_statements.zig");
 const fields = @import("../../node/import_fields.zig");
 const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
 const borrow = @import("../expressions/evaluate.zig").borrow;
@@ -71,7 +69,6 @@ pub fn astColumnCount(writer: *anyopaque, column: Ast.AstColumn) u64 {
     const nodes = self.builder.nodes;
 
     return switch (column) {
-        .Identifiers => nodes.expressions.payloads.identifier.values.items.len,
         .SelectionArms => nodes.arm_columns.count(),
         .Expressions => nodes.expressions.tags.items.len,
         .Statements => nodes.statements.tags.items.len,
@@ -79,10 +76,6 @@ pub fn astColumnCount(writer: *anyopaque, column: Ast.AstColumn) u64 {
         .Declarations => nodes.declaration_rows.tags.items.len,
         .AuxiliaryDeclarations => self.task_declarations.count(),
     };
-}
-
-pub fn replaceAstIdentifier(writer: *anyopaque, index: u64, name: []const u8) void {
-    borrow(writer).builder.nodes.expressions.payloads.identifier.values.items[@intCast(index)] = name;
 }
 
 pub fn appendExtendedExpressions(writer: *anyopaque, source: *const Ast.ExpressionRows, forms: ?*const Ast.ExpressionForms, extensions: ?*const Ast.ExpressionExtensions, layouts: ?*const Ast.ExpressionLayouts) Lower.Error!void {
@@ -202,21 +195,6 @@ pub fn unpackSpan(span: u64) node.Block {
     return .{ .start = decoded.start, .len = decoded.count };
 }
 
-pub fn appendStatementSequence(writer: *anyopaque, handle: *anyopaque, source: *const Ast.StatementRows, variables: *const Ast.StatementVariables, mode: Ast.AstSequenceMode) Lower.Error!void {
-    const allocator = borrow(writer).allocator;
-    const target: *Sequence = @ptrCast(@alignCast(handle));
-    const joined = view.join(source.*, variables.*);
-
-    const result = switch (mode) {
-        .Owned => statements.append(allocator, target, &joined),
-        .BorrowingText => statements.appendBorrowingText(allocator, target, &joined),
-        .SelectedOwned => statements.appendSelected(allocator, target, &joined),
-        .SelectedBorrowingText => statements.appendSelectedBorrowingText(allocator, target, &joined),
-    };
-
-    result catch |err| return failure(err);
-}
-
 pub fn hoistStatementRows(writer: *anyopaque, source: *const Ast.StatementRows, variables: *const Ast.StatementVariables) Lower.Error!void {
     const joined = view.join(source.*, variables.*);
 
@@ -234,31 +212,6 @@ pub fn appendAuxiliaryFunction(writer: *anyopaque, functions: *const Ast.Functio
 
 pub fn publishAstBasicStatements(writer: *anyopaque, source: *const Ast.BasicStatementRows) Lower.Error!u64 {
     return packSpan(try borrow(writer).builder.publishStatements(source));
-}
-
-pub fn extendStatementSequence(handle: *anyopaque, suffix: *anyopaque) Lower.Error!void {
-    const target: *Sequence = @ptrCast(@alignCast(handle));
-    const source: *const Sequence = @ptrCast(@alignCast(suffix));
-
-    return target.extend(source);
-}
-
-pub fn statementSequenceBlock(writer: *anyopaque, handle: *anyopaque, at_tail: bool) Lower.Error!u64 {
-    const target: *Sequence = @ptrCast(@alignCast(handle));
-    const allocator = borrow(writer).allocator;
-    const block = if (at_tail) try target.finish(allocator) else try target.block(allocator);
-
-    return packSpan(block);
-}
-
-pub fn takeAstSequence(writer: *anyopaque, handle: *anyopaque, at_tail: bool) Lower.Error!u64 {
-    const target: *Sequence = @ptrCast(@alignCast(handle));
-    const allocator = borrow(writer).allocator;
-    const span = if (at_tail) try target.finish(allocator) else try target.block(allocator);
-
-    target.clearRetainingCapacity();
-
-    return packSpan(span);
 }
 
 pub fn executeSpan(self: *Lower, comptime fragment: type, input: fragment.Input) Lower.Error!node.Block {

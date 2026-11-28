@@ -7,19 +7,36 @@
         fn="../effects.advanceDependency"
         in={[
             $in.catalog.build,
+            $in.owner,
+            $in.cursor,
             $in.remaining
         ]}
     />
 
-    <If on={$ctx.advanceDependency == null}>
+    <If on={$ctx.advanceDependency.release == null}>
+        <Call
+            fn="append_edges"
+            in={{
+                batches: $in.batches,
+                batch: $ctx.advanceDependency.edges
+            }}
+        />
+
         <Return
             value={{
                 ...$in,
+                batches: $ctx.append_edges,
+                cursor: $ctx.advanceDependency.cursor,
                 running: false
             }}
         />
 
         <Else>
+            <Call
+                fn="normalize_release"
+                in={$ctx.advanceDependency.release}
+            />
+
             <Call
                 module="archive"
                 in={{
@@ -32,23 +49,16 @@
                         "count",
                         "maximum_packages"
                     ]),
-                    release: $ctx.advanceDependency
+                    release: $ctx.normalize_release
                 }}
             />
 
             <If on={$ctx.archive.target != null}>
                 <Call
-                    fn="../effects.acceptArchive"
-                    in={[
-                        $in.catalog.build,
-                        $ctx.archive.target
-                    ]}
-                />
-
-                <Call
                     fn="next"
                     in={{
                         dependency: $in,
+                        advance: $ctx.advanceDependency,
                         archive: $ctx.archive
                     }}
                 />

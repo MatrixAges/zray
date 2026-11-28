@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Call" />
 
-    <Args in={Call.Iteration} out={Call.Output} />
+    <Args in={Call.Iteration} out={u32} />
 
     <Store from="argument" as="argument" />
 
@@ -16,11 +16,10 @@
     />
 
     <Call
-        fn="../../aggregate/execute/bind_operand"
+        fn="../../aggregate/execute/publish_operand"
         in={{
             frame: $in.frame,
             writer: $in.writer,
-            sequence: $in.body,
             value: $ctx.lowerExpression
         }}
     />
@@ -30,7 +29,8 @@
         in={{
             operand: $in.operand,
             operand_type: $in.operand_type,
-            value: $ctx.bind_operand
+            value: $ctx.publish_operand.root,
+            span: $ctx.publish_operand.span
         }}
         setter={[$store.argument.binding]}
     />
@@ -46,16 +46,19 @@
             ]}
         />
 
+        <Call fn="read_argument" in={{}} setter={[$store.argument.binding]} />
+
         <Call
             fn="convert"
             in={{
                 ...$in.pick([
                     "frame",
                     "writer",
-                    "body",
                     "result_type"
                 ]),
-                value: $ctx.lowerCall
+                value: $ctx.lowerCall,
+                parts: $store.argument.binding.parts,
+                last: $store.argument.binding.last
             }}
         />
 
@@ -72,16 +75,19 @@
         ]}
     />
 
+    <Call fn="read_argument" in={{}} setter={[$store.argument.binding]} />
+
     <Call
         fn="convert"
         in={{
             ...$in.pick([
                 "frame",
                 "writer",
-                "body",
                 "result_type"
             ]),
-            value: $ctx.lowerRegular
+            value: $ctx.lowerRegular,
+            parts: $store.argument.binding.parts,
+            last: $store.argument.binding.last
         }}
     />
 

@@ -3,7 +3,6 @@ const rx = @import("rx");
 const zx = @import("zx");
 const project = @import("frontend").project;
 const model = @import("model.zig");
-const position = @import("position.zig");
 const Diagnostic = @import("../../call/target.zig").Diagnostic;
 const generated = @import("rx_options").generated_graph;
 const registered = if (generated) @import("references/registered.zig") else void;
@@ -71,7 +70,7 @@ pub fn store(self: *Self, path: []const u8, location: rx.ast.Location, owner: []
 pub fn fail(self: *Self, location: rx.ast.Location, message: []const u8) Error {
     self.issue = .{
         .path = self.ownerPath(),
-        .location = position.locate(location, self.source_text),
+        .location = model.Edge.locatePosition(location, self.source_text),
         .code = "module",
         .message = try self.allocator.dupe(u8, message),
     };

@@ -1,0 +1,23 @@
+<Module>
+    <Type from="model" as="Registration" />
+
+    <Args in={Registration.Cursor} out={Registration.Cursor} />
+
+    <Store from="registration" as="registration" />
+
+    <Call
+        fn="stage"
+        in={{
+            row: $in.row,
+            path: $in.keys[$in.row]
+        }}
+        setter={[$store.registration.effect]}
+    />
+
+    <Return
+        value={{
+            keys: $in.keys,
+            row: $in.row + 1
+        }}
+    />
+</Module>

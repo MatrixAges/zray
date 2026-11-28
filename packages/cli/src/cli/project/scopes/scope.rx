@@ -48,14 +48,13 @@
         <Return value={$ctx.checkExternals} />
     </If>
 
-    <Call fn="index.reserveNativeScopeInterfaces" in={$in.frame} />
-
     <Loop on={$in.status == Host.Admission.Valid && $in.row < $in.window.declarations}>
         <Call
             module="read"
             in={{
                 window: $ctx.openNativeScope,
                 interfaces: $in.workspace.interfaces,
+                loaded: [],
                 row: 0,
                 status: Host.Admission.Valid
             }}
@@ -119,7 +118,7 @@
     <Call
         module="publish"
         in={{
-            ...$in.workspace.declarations,
+            declarations: $ctx.read.loaded,
             resolved: $ctx.bind_row.resolved
         }}
     />

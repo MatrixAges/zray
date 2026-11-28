@@ -351,7 +351,10 @@ pub fn fresh(self: *Self, prefix: []const u8) Error![]const u8 {
 }
 
 pub fn statements(self: *Self, values: ir.Block) Error!node.Block {
-    return @import("statements.zig").lower(self, values);
+    if (values.len == 0) return .{};
+    if (!@import("genz_options").generated_analysis) return @import("statements/seed.zig").lower(self, values);
+
+    return @import("statements/traversal/host.zig").lower(self, values);
 }
 
 pub fn transaction(self: *const Self) bool {

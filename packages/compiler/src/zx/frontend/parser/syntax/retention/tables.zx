@@ -1,6 +1,6 @@
 import blockSize from "./blocks"
 import expressionSize from "./expressions"
-import orderSize from "./order"
+import rows from "./rows"
 import typeSize from "./types"
 
 import type { Tables } from "../model"
@@ -21,10 +21,10 @@ export default function (in: Input): Output {
         layout: layout.types
     })
 
-    const order = orderSize({
-        tree: syntax.types,
-        layout: layout.order
-    })
+    const order = rows([
+        syntax.type_order.length,
+        layout.order
+    ])
 
     const expressions = expressionSize({
         tree: syntax.expressions,

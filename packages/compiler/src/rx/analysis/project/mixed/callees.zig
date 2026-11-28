@@ -124,7 +124,7 @@ const Binding = struct {
 
 fn importLibrary(state: *State, owner: usize, edge: usize, location: rx.ast.Location) State.Error!?ir.FunctionId {
     const target = state.graph.modules.items(.dependencies)[owner][edge].target.compiled;
-    const exported = try @import("library.zig").load(state, target, location, "");
+    const exported = try state.loadLibrary(target, location, "");
 
     return exported.function;
 }

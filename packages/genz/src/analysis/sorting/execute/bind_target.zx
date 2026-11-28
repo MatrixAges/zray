@@ -1,22 +1,42 @@
 import { clipStateOwnership } from "ast_rows"
 import host from "lowering_host"
 
-import bindOperand from "../../aggregate/execute/bind_operand"
+import publishOperand from "../../aggregate/execute/publish_operand"
 
+import type { ConvertedValue, StatementSpan } from "ast_rows"
 import type { Target as Input } from "./model"
 
-export type Output = u32
+export type Output = {
+    root: u32,
+    binding: StatementSpan,
+    body: StatementSpan,
+    span: StatementSpan
+}
 
 export default function (in: Input): Output {
-    const { lower, writer, body, target, selected } = in
+    const { lower, writer, target, selected } = in
 
     const raw = host.lowerExpression(lower, target, false, null)
-    const qualified = selected ? clipStateOwnership(writer, body, target, raw, null) : raw
 
-    return bindOperand({
+    const qualified: ConvertedValue = match selected {
+        true => clipStateOwnership(writer, target, raw, null),
+        _ => {
+            root: raw,
+            binding: 0,
+            body: 0
+        }
+    }
+
+    const bound = publishOperand({
         frame: lower,
         writer,
-        sequence: body,
-        value: qualified
+        value: qualified.root
     })
+
+    return {
+        root: bound.root,
+        binding: qualified.binding,
+        body: qualified.body,
+        span: bound.span
+    }
 }

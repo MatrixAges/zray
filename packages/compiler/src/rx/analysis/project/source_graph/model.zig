@@ -57,7 +57,19 @@ pub const Edge = struct {
     reference: Reference = .dependency,
     named: bool = false,
     pub fn locate(self: Edge, source: []const u8) rx.ast.Location {
-        return @import("position.zig").locate(self.location, source);
+        return locatePosition(self.location, source);
+    }
+
+    const unresolved_line = std.math.maxInt(usize);
+
+    pub fn atOffset(offset: usize, approximate: bool) rx.ast.Location {
+        if (approximate) return .{ .offset = offset, .line = 1, .column = 1 };
+
+        return .{ .offset = offset, .line = unresolved_line, .column = 0 };
+    }
+
+    pub fn locatePosition(location: rx.ast.Location, source: []const u8) rx.ast.Location {
+        return if (location.line == unresolved_line) rx.sourceLocation(source, location.offset) else location;
     }
 };
 
@@ -68,7 +80,6 @@ pub const Module = struct {
 };
 
 pub const Modules = std.MultiArrayList(Module);
-pub const References = @import("references.zig");
 
 pub const Schedule = struct {
     order: []const usize,
@@ -123,3 +134,37 @@ pub fn cycle(module: Module, source: Source, edge: Edge, sources: []const projec
         .message = "source module dependencies must be acyclic across RX and ZX, including unused imports",
     } };
 }
+
+pub const References = struct {
+    const Self = @This();
+    pub const Match = struct { row: usize, edge: *const Edge };
+    edges: []const Edge = &.{},
+    position: usize = 0,
+    pub fn view(self: *const Self, comptime View: type, reference: Reference) View {
+        const bytes = std.mem.sliceAsBytes(self.edges);
+
+        return .{
+            .roles = if (bytes.len == 0) bytes else bytes[@offsetOf(Edge, "reference")..],
+            .stride = @sizeOf(Edge),
+            .role = @backingInt(reference),
+        };
+    }
+
+    pub fn take(self: *Self, row: usize) Match {
+        self.position = row + 1;
+
+        return .{ .row = row, .edge = &self.edges[row] };
+    }
+
+    pub fn next(self: *Self, reference: Reference) Match {
+        return self.take(self.seedRow(reference));
+    }
+
+    pub fn seedRow(self: *const Self, reference: Reference) usize {
+        for (self.edges[self.position..], self.position..) |*edge, row| {
+            if (edge.reference == reference) return row;
+        }
+
+        unreachable;
+    }
+};

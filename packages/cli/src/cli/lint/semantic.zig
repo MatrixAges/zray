@@ -66,14 +66,9 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
 
     var visited: StoreState = &.{ .paths = &.{} };
     var host: StoreHost = .{ .store_0 = &visited };
-    var parsed: ?rx.document.Parsed = null;
-    const document = &parsed;
-
-    defer rx.document.release(&parsed);
 
     const outcome = rule.execute(arena, &.{
         .host = @ptrCast(&reference),
-        .document = @ptrCast(&document),
         .maximum_lines = context.options.max_lines,
         .configuration = &.{
             .path = context.options.input,

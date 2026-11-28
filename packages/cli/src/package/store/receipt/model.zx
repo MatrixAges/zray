@@ -1,4 +1,4 @@
-import type { LoadedReceipt, Receipt, ReceiptFile, TreeEntry } from "package_receipt_host"
+import type { LoadedReceipt, ReceiptFile, Tree, TreeEntry } from "package_receipt_host"
 
 export enum Status {
     Valid,
@@ -9,7 +9,7 @@ export enum Status {
 }
 
 export type Input = {
-    receipt: Receipt,
+    root: string,
     expected: string
 }
 
@@ -26,7 +26,8 @@ export type LookupInput = {
 }
 
 export type FileInput = {
-    receipt: Receipt,
+    root: string,
+    inode: u64,
     path: string,
     remaining: u64,
     expected: string,
@@ -34,15 +35,15 @@ export type FileInput = {
 }
 
 export type ScanInput = {
-    receipt: Receipt,
+    root: string,
     entries: ReceiptFile[]
 }
 
 export type Walk = ScanInput & {
+    tree: Tree,
     files: u64,
     bytes: u64,
     visited: u64,
-    more: bool,
     status: Status
 }
 

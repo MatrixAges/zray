@@ -4,7 +4,7 @@ const model = @import("../compiled.zig");
 const Types = @import("../link/types.zig");
 const Nodes = @import("../artifact/nodes.zig");
 const Origins = @import("../nominal_origins.zig");
-const identity = @import("identity.zig");
+const identity = @import("../compiled.zig").identity;
 
 pub const Options = struct {
     library: model.Library,

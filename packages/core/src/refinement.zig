@@ -39,7 +39,7 @@ pub fn containsValue(self: Self, values: ir.ExpressionTable, id: ir.ExprId) bool
     if (value == .reference) return self.contains(value.reference);
 
     for (self.projections.items) |projection| {
-        if (@import("refinement/path.zig").same(values, id, projection)) return true;
+        if (sameProjection(values, id, projection)) return true;
     }
 
     return false;
@@ -49,7 +49,7 @@ pub fn addValue(self: *Self, allocator: std.mem.Allocator, values: ir.Expression
     const value = values.get(id).value;
 
     if (value == .reference) return self.add(allocator, value.reference);
-    if (!@import("refinement/path.zig").same(values, id, id) or self.containsValue(values, id)) return;
+    if (!sameProjection(values, id, id) or self.containsValue(values, id)) return;
     try self.projections.append(allocator, id);
 }
 
@@ -172,4 +172,37 @@ fn assumeInner(self: *Self, allocator: std.mem.Allocator, values: ir.ExpressionT
 
 fn add(self: *Self, allocator: std.mem.Allocator, symbol: ir.SymbolId) std.mem.Allocator.Error!void {
     if (!self.contains(symbol)) try self.nonnull.append(allocator, symbol);
+}
+
+fn sameProjection(values: ir.ExpressionTable, left: ir.ExprId, right: ir.ExprId) bool {
+    if (values.get(left).value != .field or values.get(right).value != .field) return false;
+
+    var a = left;
+    var b = right;
+    var a_remaining = values.count();
+    var b_remaining = values.count();
+
+    while (a_remaining != 0 and b_remaining != 0) {
+        const lhs = values.get(a).value;
+        const rhs = values.get(b).value;
+
+        if (lhs == .optional_value) {
+            a = lhs.optional_value;
+            a_remaining -= 1;
+        } else if (rhs == .optional_value) {
+            b = rhs.optional_value;
+            b_remaining -= 1;
+        } else if (lhs == .reference and rhs == .reference) {
+            return lhs.reference == rhs.reference;
+        } else if (lhs == .field and rhs == .field and lhs.field.index == rhs.field.index) {
+            a = lhs.field.target;
+            b = rhs.field.target;
+            a_remaining -= 1;
+            b_remaining -= 1;
+        } else {
+            return false;
+        }
+    }
+
+    return false;
 }

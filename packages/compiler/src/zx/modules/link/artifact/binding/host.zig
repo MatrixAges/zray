@@ -2,13 +2,12 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const Builder = @import("../../build.zig");
-const Edges = @import("../../dependencies/traversal/view.zig").Columns;
+const Edges = dependencies.Edges;
 const admission = @import("../admission/host.zig");
 const dependencies = @import("../../dependencies/host.zig");
 const native = @import("../../native/host.zig");
-const function_destination = @import("../../signature/publication/destination.zig");
+const function_destination = @import("../../../artifact/materializing/descriptor.zig");
 const function_rows = @import("../../../artifact/materializing/publication/host.zig");
-const Binding = dependencies.Binding;
 const Body = std.meta.Child(@FieldType(Binding, "body"));
 const Control = std.meta.Child(@typeInfo(@FieldType(Body, "control")).optional.child);
 const Header = std.meta.Child(@typeInfo(@FieldType(Body, "body")).optional.child);
@@ -20,10 +19,15 @@ const Destination = std.meta.Child(@FieldType(Input, "destination"));
 const Request = std.meta.Child(@typeInfo(@FieldType(Binding, "source")).optional.child);
 const Source = std.meta.Child(@FieldType(Request, "source"));
 const Attributes = std.meta.Child(@FieldType(Source, "attributes"));
-const abi = @import("abi.zig");
-const NativeBinding = std.meta.Child(@typeInfo(@FieldType(abi.Binding, "native")).optional.child);
-const Empty = std.meta.Child(@FieldType(abi.PublishInput, "empty"));
-const empty = function_destination.empty(Empty);
+const binding_entry = @import("generated_artifact_binding");
+const publication_entry = @import("generated_artifact_body_publish");
+pub const Binding = std.meta.Child(binding_entry.Input);
+pub const PublishInput = std.meta.Child(publication_entry.Input);
+pub const PublishOutput = std.meta.Child(@typeInfo(publication_entry.Output).optional.child);
+pub const Retained = @typeInfo(@FieldType(PublishOutput, "entry")).optional.child;
+const NativeBinding = std.meta.Child(@typeInfo(@FieldType(Binding, "native")).optional.child);
+const Empty = std.meta.Child(@FieldType(PublishInput, "empty"));
+const empty = function_destination.emptyBody(Empty);
 
 pub const Window = struct {
     providers: dependencies.Providers,
@@ -31,7 +35,7 @@ pub const Window = struct {
     scratch: *std.heap.ArenaAllocator,
     owned: *std.heap.ArenaAllocator,
     view: View,
-    entry: ?abi.Retained,
+    entry: ?Retained,
     pub fn init(self: *Window, builder: *Builder, setup: std.mem.Allocator, scratch: *std.heap.ArenaAllocator, owned: *std.heap.ArenaAllocator) std.mem.Allocator.Error!void {
         _ = setup;
 
@@ -50,7 +54,7 @@ pub const Window = struct {
 
             var host: Host = .{ .view = &self.view, .builder = builder };
 
-            const bound = abi.bind.executeIn(self.scratch.allocator(), &self.view.input, &host) catch |err| switch (@as(anyerror, err)) {
+            const bound = binding_entry.executeIn(self.scratch.allocator(), &self.view.input, &host) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
                 else => return error.InvalidModule,
             };
@@ -63,12 +67,12 @@ pub const Window = struct {
             }
 
             if (bound.body) |body| {
-                const publish_input: abi.PublishInput = .{
-                    .request = try zx.columns.bridge(@FieldType(abi.PublishInput, "request"), self.scratch.allocator(), body),
+                const publish_input: PublishInput = .{
+                    .request = try zx.columns.bridge(@FieldType(PublishInput, "request"), self.scratch.allocator(), body),
                     .empty = &empty,
                 };
 
-                const published = abi.publish.executeIn(self.owned.allocator(), &publish_input, &host) catch |err| switch (@as(anyerror, err)) {
+                const published = publication_entry.executeIn(self.owned.allocator(), &publish_input, &host) catch |err| switch (@as(anyerror, err)) {
                     error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
                     else => return error.InvalidModule,
                 };
@@ -87,7 +91,7 @@ pub const Window = struct {
 };
 
 const View = struct {
-    input: abi.Binding,
+    input: Binding,
     admission_view: admission.View,
     native_view: native.View,
     native_binding: NativeBinding,
@@ -270,7 +274,7 @@ fn publishSignature(builder: *Builder, row: anytype) Builder.Error!void {
 
     errdefer allocator.free(file);
 
-    const owned = try @import("../../../artifact/materializing/external_host.zig").own(allocator, external, module);
+    const owned = try @import("../../../artifact/materializing/descriptor.zig").ownExternal(allocator, external, module);
 
     builder.functions.appendSignatureAssumeCapacity(.{
         .file_name = file,

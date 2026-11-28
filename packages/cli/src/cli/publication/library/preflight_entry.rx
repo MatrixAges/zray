@@ -1,0 +1,49 @@
+<Module>
+    <Type from="model" as="Library" />
+    <Type from="entry_io" as="IO" />
+
+    <Args in={Library.Preflight} out={Library.Preflight} />
+
+    <Call fn="entry_io.nextEntry" in={$in.directory} />
+
+    <If on={$ctx.nextEntry.kind == IO.ResourceKind.End}>
+        <Return
+            value={{
+                ...$in,
+                running: false
+            }}
+        />
+    </If>
+
+    <If on={$ctx.nextEntry.kind == IO.ResourceKind.Regular}>
+        <Call
+            fn="entry_io.join"
+            in={[
+                $in.destination,
+                $ctx.nextEntry.path
+            ]}
+        />
+
+        <Call
+            module="../target/check"
+            in={{
+                ...$in.inputs,
+                path: $ctx.join
+            }}
+        />
+
+        <Call
+            fn="add_target"
+            in={{
+                step: $in,
+                target: $ctx.join,
+                relative: $ctx.nextEntry.path,
+                status: $ctx.check.status
+            }}
+        />
+
+        <Return value={$ctx.add_target} />
+    </If>
+
+    <Return value={$in} />
+</Module>

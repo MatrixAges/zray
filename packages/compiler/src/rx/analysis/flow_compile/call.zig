@@ -101,7 +101,7 @@ pub fn argument(self: *Self, compiler: *Compiler) Compiler.Error!void {
     const attribute = self.input.?;
     const expected = self.invocation.callee.input_type;
 
-    self.invocation.argument = if (@import("../project/call_inputs.zig").input(compiler.inputs.arguments, self.row)) |parsed|
+    self.invocation.argument = if (@import("../project/prepare.zig").CallInputs.input(compiler.inputs.arguments, self.row)) |parsed|
         try compiler.valueParsed(parsed, attribute.*, expected, compiler.retain_metadata)
 
     else

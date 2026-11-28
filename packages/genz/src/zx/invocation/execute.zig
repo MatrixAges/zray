@@ -3,6 +3,8 @@ const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const Sequence = @import("../../node/blocks.zig").Sequence;
+const publication = @import("../construction/publication.zig");
+const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
 const evaluation = @import("../expressions/evaluate.zig");
 const Regular = @import("../regular_call/root.zig").Plan;
 const Operation = @FieldType(@FieldType(ir.ExpressionRow, "value"), "call");
@@ -14,10 +16,6 @@ const Target = std.meta.Child(@FieldType(Input, "target"));
 const Store = std.meta.Child(std.meta.Child(@FieldType(Input, "store")));
 
 pub fn regular(lowering: *Lower, operation: Operation, plan: Regular) Error!node.ExpressionId {
-    var body = lowering.builder.statementSequence(lowering.workspace);
-
-    defer body.deinit();
-
     const argument: Api.CallArgument = switch (plan.argument) {
         .ExternalTuple => .Tuple,
         .ScalarBorrow => .Borrow,
@@ -38,7 +36,6 @@ pub fn regular(lowering: *Lower, operation: Operation, plan: Regular) Error!node
     const input: Input = .{
         .frame = @ptrCast(lowering),
         .writer = @ptrCast(lowering),
-        .body = @ptrCast(&body),
         .target = &.{ .function_id = function_id, .io = plan.io, .process = plan.process, .value = null },
         .operand = @backingInt(operation.argument),
         .operand_type = @backingInt(lowering.program.expression(operation.argument).type_id),
@@ -57,11 +54,44 @@ pub fn regular(lowering: *Lower, operation: Operation, plan: Regular) Error!node
         .unwrap_empty = true,
     };
 
-    return run(lowering, &input);
+    var scratch = std.heap.ArenaAllocator.init(lowering.workspace);
+    var buffer: [512]u8 = undefined;
+    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+    defer scratch.deinit();
+
+    const output = try run(lowering, memory.allocator(), &input);
+
+    return @fromBackingInt(output.expression);
 }
 
-pub fn value(lowering: *Lower, body: *Sequence, operation: Operation, borrowed: bool, pointer: bool) Error!node.ExpressionId {
-    const plan = @import("../value_call/policy.zig").invocation(lowering, operation, borrowed, pointer);
+pub fn value(lowering: *Lower, body: ?*Sequence, operation: Operation, pointer: bool) Error!node.ExpressionId {
+    var scratch = std.heap.ArenaAllocator.init(lowering.workspace);
+    var buffer: [512]u8 = undefined;
+    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+    defer scratch.deinit();
+
+    const output = try runValue(lowering, memory.allocator(), operation, body != null, pointer);
+
+    if (body) |sequence| {
+        for (output.parts) |span| try sequence.append(publication.unpackSpan(span));
+        try sequence.append(publication.unpackSpan(output.last));
+    }
+
+    return @fromBackingInt(output.expression);
+}
+
+pub fn borrowed(allocator: std.mem.Allocator, lowering: *Lower, operation: Operation) Error!*const Ast.StateConversion {
+    const output = try runValue(lowering, allocator, operation, true, false);
+    const result = try allocator.create(Ast.StateConversion);
+    result.* = .{ .root = output.expression, .parts = output.parts, .last = output.last };
+
+    return result;
+}
+
+fn runValue(lowering: *Lower, allocator: std.mem.Allocator, operation: Operation, borrowed_argument: bool, pointer: bool) Error!entry.Output {
+    const plan = @import("../value_call/policy.zig").invocation(lowering, operation, borrowed_argument, pointer);
     const function_id = @backingInt(operation.function);
 
     const argument: Api.CallArgument = switch (plan.argument) {
@@ -85,7 +115,6 @@ pub fn value(lowering: *Lower, body: *Sequence, operation: Operation, borrowed: 
     const input: Input = .{
         .frame = @ptrCast(lowering),
         .writer = @ptrCast(lowering),
-        .body = @ptrCast(body),
         .target = &target,
         .operand = @backingInt(operation.argument),
         .operand_type = @backingInt(lowering.program.expression(operation.argument).type_id),
@@ -106,46 +135,41 @@ pub fn value(lowering: *Lower, body: *Sequence, operation: Operation, borrowed: 
             .Pointer => .Pointer,
             .Construct => .Construct,
         },
-        .finish = !borrowed,
+        .finish = !borrowed_argument,
         .unwrap_empty = false,
     };
 
-    return run(lowering, &input);
+    return run(lowering, allocator, &input);
 }
 
-fn run(lowering: *Lower, input: entry.Input) Error!node.ExpressionId {
-    var scratch = std.heap.ArenaAllocator.init(lowering.workspace);
-    var buffer: [512]u8 = undefined;
-    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-    defer scratch.deinit();
-
-    const output = entry.executeIn(memory.allocator(), input) catch |err|
-        return @import("../construction/publication.zig").failure(err);
+fn run(lowering: *Lower, allocator: std.mem.Allocator, input: entry.Input) Error!entry.Output {
+    const output = entry.executeIn(allocator, input) catch |err| return publication.failure(err);
 
     lowering.uses_context = lowering.uses_context or output.uses_context;
 
-    return @fromBackingInt(output.expression);
+    return output;
 }
 
-pub fn emitLoweredCall(frame: *anyopaque, body: *anyopaque, target: *const @import("execution_abi").layouts.@"zig:ast_rows".CallTarget, value_id: u32, store: ?u32) Error!u32 {
+pub fn emitLoweredCall(allocator: std.mem.Allocator, frame: *anyopaque, target: *const Ast.CallTarget, value_id: u32, store: ?u32) Error!*const Ast.StatementValue {
     const self = evaluation.borrow(frame);
     const function: ir.FunctionId = @fromBackingInt(target.function_id);
     const argument: node.ExpressionId = @fromBackingInt(value_id);
+    const result = try allocator.create(Ast.StatementValue);
 
-    if (target.value) |plan| {
-        return @backingInt(try @import("../value_call/emission.zig").emit(self, @ptrCast(@alignCast(body)), .{
-            .function = function,
-            .value = argument,
-            .plan = plan,
-        }));
-    }
-
-    return @backingInt(try @import("../regular_call/emission.zig").lower(self, .{
+    result.* = if (target.value) |plan| try @import("../value_call/emission.zig").publish(self, .{
         .function = function,
         .value = argument,
-        .store = if (store) |id| @fromBackingInt(id) else null,
-        .io = target.io,
-        .process = target.process,
-    }));
+        .plan = plan,
+    }) else .{
+        .root = @backingInt(try @import("../regular_call/emission.zig").lower(self, .{
+            .function = function,
+            .value = argument,
+            .store = if (store) |id| @fromBackingInt(id) else null,
+            .io = target.io,
+            .process = target.process,
+        })),
+        .span = 0,
+    };
+
+    return result;
 }

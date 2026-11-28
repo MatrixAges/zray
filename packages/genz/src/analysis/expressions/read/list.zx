@@ -6,11 +6,13 @@ import { items_field } from "../../iteration/types/const"
 import { Property } from "../../state/queries/model"
 import query from "../../state/queries/read"
 import lowerType from "../../types/type_expression"
+import readElement from "./element"
 import emitField from "./emit_field"
 import emitIndex from "./emit_index"
 import emitLength from "./emit_length"
 import { ReadAction } from "./model"
 import rawProjection from "./raw_projection"
+import readRepresented from "./represented"
 
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
@@ -139,8 +141,18 @@ export default function (in: Input): Output {
     }
 
     if (raw != null) {
-        return host.readRepresentedValue(frame, in.type_id, value)
+        return readRepresented({
+            frame,
+            writer,
+            type_id: in.type_id,
+            value: value
+        })
     }
 
-    return host.readElement(frame, in.target_type, value)
+    return readElement({
+        frame,
+        writer,
+        list_type: in.target_type,
+        value: value
+    })
 }

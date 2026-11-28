@@ -1,48 +1,56 @@
 import { clipStateOwnership, convertStateValue, StateValueMode } from "ast_rows"
 
+import withoutStatements from "../../../../ast/statements/without_statements"
 import emitDereference from "../../../expressions/read/emit_dereference"
 import { Storage } from "../../initial/model"
 
+import type { StateConversion } from "ast_rows"
 import type { StorageInput as Input } from "./update_model"
 
-export type Output = u32
+export type Output = StateConversion
 
 export default function (in: Input): Output {
-    const { writer, body_seq, initial_plan, initial_value } = in
+    const { writer, initial_plan, initial_value, type_id } = in
+
+    if (initial_plan.storage == Storage.Clip) {
+        const clipped = clipStateOwnership(writer, in.initial, initial_value, null)
+
+        return {
+            root: clipped.root,
+            parts: [clipped.binding],
+            last: clipped.body
+        }
+    }
 
     return match initial_plan.storage {
-        Storage.Dereference => emitDereference({
+        Storage.Dereference => withoutStatements(emitDereference({
             writer,
             value: initial_value
-        }),
+        })),
         Storage.Deep =>
             convertStateValue(
                 writer,
-                body_seq,
-                in.type_id,
+                type_id,
                 initial_value,
                 StateValueMode.IterationInput,
                 false
             ),
-        Storage.State => convertStateValue(
-            writer,
-            body_seq,
-            in.type_id,
-            initial_value,
-            StateValueMode.Value,
-            false
-        ),
+        Storage.State =>
+            convertStateValue(
+                writer,
+                type_id,
+                initial_value,
+                StateValueMode.Value,
+                false
+            ),
         Storage.StateValue =>
             convertStateValue(
                 writer,
-                body_seq,
-                in.type_id,
+                type_id,
                 initial_value,
                 StateValueMode.ValueLayout,
                 false
             ),
-        Storage.Clip =>
-            clipStateOwnership(writer, body_seq, in.initial, initial_value, null),
-        _ => initial_value
+        _ => withoutStatements(initial_value)
     }
 }

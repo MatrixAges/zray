@@ -1,4 +1,4 @@
-import type { Catalog } from "installation_host"
+import type { Catalog, Edge } from "installation_host"
 import type { Fresh, Status } from "../model"
 
 export type Closure = Fresh & {
@@ -15,7 +15,9 @@ export type Edges = Closure.Omit("maximum_edges", "consumed", "running", "status
     remaining: u64
 }
 
-export type Dependency = Edges.Omit("owner") & {
+export type Dependency = Edges & {
+    cursor: u64,
+    batches: Edge[][],
     running: bool,
     status: Status
 }

@@ -1,1 +1,22 @@
-<Module fn="collect" />
+<Module>
+    <Type from="model" as="Library" />
+
+    <Args in={Library.Input} out={Library.Output} />
+
+    <Call fn="collect" in={$in.source} />
+
+    <Call
+        fn="regular"
+        in={{
+            ids: $ctx.collect.member_ids,
+            count: $in.function_count
+        }}
+    />
+
+    <Return
+        value={{
+            ...$ctx.collect,
+            regular: $ctx.regular
+        }}
+    />
+</Module>

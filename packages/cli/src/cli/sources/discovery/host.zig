@@ -5,8 +5,7 @@ const Traversal = @import("../../sources.zig").Traversal;
 const effects = @import("../effects.zig");
 const Error = effects.Error;
 const Text = @import("../text.zig");
-const ResolvedImport = @import("cli_abi").layouts.@"zig:source_loader_host".ResolvedImport;
-const ModuleResult = compiler.project.ParseCache.ModuleResult;
+const abi = @import("cli_abi").layouts.@"zig:source_loader_host";
 const rule = @import("cli_source").discover_sources;
 const StoreState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
 
@@ -23,17 +22,8 @@ const State = struct {
     entry: []const u8,
     recorded: bool,
     failure: effects.Failure = .{},
-    parsed: *const ModuleResult = undefined,
-    reference: compiler.project.ModuleReference = undefined,
-    path: []const u8 = undefined,
-    span: zx.Span = undefined,
-    resolved_view: ResolvedImport = undefined,
-    fn imported(self: *const State, index: usize) zx.syntax.header.Import {
-        return switch (self.parsed.*) {
-            .native => |*result| (zx.syntax.header.Native{ .program = result.value.parsed.ast }).importAt(index),
-            .indexed => |*result| if (compiler.project.ParseCache.indexed_enabled) result.header().importAt(index) else unreachable,
-        };
-    }
+    resolved_view: abi.ResolvedImport = undefined,
+    compiled_view: abi.CompiledImport = undefined,
 };
 
 pub fn run(traversal: *Traversal, path: []const u8, source: []const u8, recorded: bool) !bool {
@@ -86,77 +76,83 @@ pub fn prepareSource(handle: *const anyopaque, row: u64) Error![]const u8 {
     return item.path;
 }
 
-pub fn openHeader(handle: *const anyopaque, row: u64, owner: []const u8) Error!u64 {
+pub fn openHeader(allocator: std.mem.Allocator, handle: *const anyopaque, row: u64, owner: []const u8) Error![]const *const abi.HeaderImport {
     const self = effects.state(State, handle);
     const traversal = self.traversal;
     const item = &traversal.sources.items[@intCast(row)];
     const parsed = traversal.cache.getModule(item.source, owner) catch |err| return self.failure.save(err);
 
-    self.parsed = parsed;
-
-    if (parsed.diagnostic() != null) return 0;
+    if (parsed.diagnostic() != null) return &.{};
 
     return switch (parsed.*) {
-        .native => |*result| (zx.syntax.header.Native{ .program = result.value.parsed.ast }).importCount(),
-        .indexed => |*result| if (compiler.project.ParseCache.indexed_enabled) result.header().importCount() else unreachable,
+        .native => |*result| borrowImports(allocator, zx.syntax.header.Native{ .program = result.value.parsed.ast }) catch |err| self.failure.save(err),
+        .indexed => |*result| if (compiler.project.ParseCache.indexed_enabled)
+            borrowImports(allocator, result.header()) catch |err| self.failure.save(err)
+        else
+            unreachable,
     };
 }
 
-pub fn resolveImport(handle: *const anyopaque, index: u64, owner: []const u8) Error!*const ResolvedImport {
-    const self = effects.state(State, handle);
-    const imported = self.imported(@intCast(index));
-    var reporter: zx.Reporter = .{};
+fn borrowImports(allocator: std.mem.Allocator, header: anytype) std.mem.Allocator.Error![]const *const abi.HeaderImport {
+    const values = try allocator.alloc(abi.HeaderImport, header.importCount());
+    const refs = try allocator.alloc(*const abi.HeaderImport, values.len);
 
-    const reference = compiler.project.resolveModuleReference(self.traversal.allocator, owner, imported.path, self.project, &reporter, imported.span) catch |err| {
+    for (values, refs, 0..) |*value, *ref, index| {
+        const item = header.importAt(index);
+        value.* = .{ .path = item.path, .start = item.span.start, .end = item.span.end };
+        ref.* = value;
+    }
+
+    return refs;
+}
+
+pub fn resolveImport(handle: *const anyopaque, imported: *const abi.HeaderImport, owner: []const u8) Error!*const abi.ResolvedImport {
+    const self = effects.state(State, handle);
+    var reporter: zx.Reporter = .{};
+    const span: zx.Span = .{ .start = @intCast(imported.start), .end = @intCast(imported.end) };
+
+    const reference = compiler.project.resolveModuleReference(self.traversal.allocator, owner, imported.path, self.project, &reporter, span) catch |err| {
         if (err == error.OutOfMemory) return self.failure.save(err);
 
-        self.resolved_view = .{ .target = .Deferred, .path = "" };
+        self.resolved_view = .{ .target = .Deferred, .path = "", .file = false, .compiled = null };
 
         return &self.resolved_view;
     };
 
-    self.reference = reference;
-    self.span = imported.span;
+    self.resolved_view = switch (reference.target) {
+        .compiled => |target| compiled: {
+            self.compiled_view = .{ .name = target.name, .instance = target.instance, .artifact = target.artifact };
 
-    switch (reference.target) {
-        .compiled => {
-            self.resolved_view = .{ .target = .Compiled, .path = "" };
+            break :compiled .{ .target = .Compiled, .path = "", .file = false, .compiled = &self.compiled_view };
         },
-        .source => |path| {
-            self.path = path;
-            self.resolved_view = .{ .target = .Source, .path = path };
-        },
-    }
+        .source => |path| .{ .target = .Source, .path = path, .file = reference.file, .compiled = null },
+    };
 
     return &self.resolved_view;
 }
 
-pub fn admitCompiledImport(handle: *const anyopaque) Error!void {
+pub fn admitCompiledImport(handle: *const anyopaque, target: *const abi.CompiledImport) Error!void {
     const self = effects.state(State, handle);
     const traversal = self.traversal;
     const libraries = traversal.libraries orelse return self.failure.save(error.CompiledLibraryLoaderRequired);
 
-    _ = libraries.add(traversal.io, self.reference.target.compiled, self.project, traversal.inputs) catch |err| return self.failure.save(err);
+    _ = libraries.add(traversal.io, .{ .name = target.name, .instance = target.instance, .artifact = target.artifact }, self.project, traversal.inputs) catch |err| return self.failure.save(err);
 }
 
-pub fn selectImportFile(handle: *const anyopaque, owner: []const u8) Error!?[]const u8 {
+pub fn selectImportFile(handle: *const anyopaque, owner: []const u8, source: []const u8, reference: *const abi.HeaderImport) Error!?[]const u8 {
     const self = effects.state(State, handle);
     const traversal = self.traversal;
+    const path = @import("../module_path.zig").select(traversal.io, traversal.allocator, source, traversal.inputs) catch |err| return self.failure.save(err);
+    const span: zx.Span = .{ .start = @intCast(reference.start), .end = @intCast(reference.end) };
+    var reporter: zx.Reporter = .{};
 
-    if (self.reference.file) {
-        const path = @import("../module_path.zig").select(traversal.io, traversal.allocator, self.path, traversal.inputs) catch |err| return self.failure.save(err);
-        var reporter: zx.Reporter = .{};
+    compiler.project.checkFileTarget(owner, path, self.project, &reporter, span) catch |err| {
+        if (err == error.OutOfMemory) return self.failure.save(err);
 
-        compiler.project.checkFileTarget(owner, path, self.project, &reporter, self.span) catch |err| {
-            if (err == error.OutOfMemory) return self.failure.save(err);
+        return null;
+    };
 
-            return null;
-        };
-
-        self.path = path;
-    }
-
-    return self.path;
+    return path;
 }
 
 pub fn loadImportText(handle: *const anyopaque, path: []const u8) Error!bool {

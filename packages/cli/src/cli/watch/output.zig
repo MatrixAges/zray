@@ -1,31 +1,6 @@
 const std = @import("std");
 const Inputs = @import("watch_inputs").Inputs;
-const rule = @import("cli_source").check_output_target;
 const FileKind = @import("publication_abi").native.@"zig:publication_host".PublicationFileKind;
-
-pub fn check(io: std.Io, allocator: std.mem.Allocator, inputs: *const Inputs, path: []const u8) ![:0]u8 {
-    var arena = std.heap.ArenaAllocator.init(allocator);
-    var buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
-    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-    defer arena.deinit();
-
-    const scratch_allocator = scratch.allocator();
-    const paths = try collectPaths(scratch_allocator, inputs);
-
-    const outcome = try rule.executeIn(scratch_allocator, &.{
-        .cwd = inputs.cwd,
-        .path = path,
-        .logical_inputs = paths.logical,
-        .physical_inputs = paths.physical,
-    }, io);
-
-    return switch (outcome.status) {
-        .Ready => allocator.dupeSentinel(u8, outcome.path.?, 0),
-        .MissingParent => error.FileNotFound,
-        .Overlap => error.OutputOverlapsInput,
-    };
-}
 
 const ObservedPaths = struct {
     logical: []const []const u8,

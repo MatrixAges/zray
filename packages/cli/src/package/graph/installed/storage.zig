@@ -52,10 +52,7 @@ pub fn verifyReceipt(allocator: std.mem.Allocator, handle: *const anyopaque, par
 
     if (self.inputs) |observed| observed.add(io, receipt) catch |err| return self.fail(err);
 
-    var directory = std.Io.Dir.cwd().openDir(io, parent, .{ .follow_symlinks = false }) catch |err| return self.fail(err);
-
-    defer directory.close(io);
-    store.receipt.verify(io, allocator, directory, digest) catch |err| return self.fail(err);
+    store.receipt.verify(io, allocator, parent, digest) catch |err| return self.fail(err);
 }
 
 pub fn readInstalledArchive(handle: *const anyopaque, index: u64, directory: []const u8, path: []const u8) host.Error!bool {

@@ -5,14 +5,17 @@
 
     <Store from="seen" as="seen" />
 
-    <Call fn="index.resolveTemplateReference" in={$in} />
+    <Call
+        fn="resolve_reference"
+        in={$in.omit(["registration"])}
+    />
 
-    <If on={$ctx.resolveTemplateReference != null}>
+    <If on={$ctx.resolve_reference != null}>
         <Call
             fn="admit_path"
             in={{
                 loaded: $store.seen.loaded,
-                path: $ctx.resolveTemplateReference
+                path: $ctx.resolve_reference.path
             }}
             setter={[$store.seen.loaded]}
         />
@@ -21,8 +24,9 @@
             <Call
                 fn="index.readTemplateFile"
                 in={[
-                    $in[0],
-                    $ctx.resolveTemplateReference
+                    $in.registration,
+                    $ctx.resolve_reference.path,
+                    $ctx.resolve_reference.scope_root
                 ]}
             />
 
@@ -32,7 +36,7 @@
                     in={{
                         loaded: $store.seen.loaded,
                         file: {
-                            path: $ctx.resolveTemplateReference,
+                            path: $ctx.resolve_reference.path,
                             source: $ctx.readTemplateFile
                         }
                     }}

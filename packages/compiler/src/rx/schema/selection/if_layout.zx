@@ -1,7 +1,6 @@
 import { else_tag } from "../execution/const"
 import name from "../tree/name"
 import next from "../tree/next"
-import { Issue } from "./model"
 
 import type { Input } from "../tree/model"
 import type { Finding, Output } from "./model"
@@ -27,7 +26,7 @@ export default function (in: Input): Output {
 
             if (misplaced && name(visit) == else_tag) {
                 state.finding = {
-                    issue: Issue.MisplacedElse,
+                    message: "Else must follow the If body and appear once at the end",
                     index: state.index
                 }
             }

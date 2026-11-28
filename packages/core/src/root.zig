@@ -1,3 +1,4 @@
+const std = @import("std");
 pub const source = @import("source.zig");
 pub const syntax = @import("syntax.zig");
 pub const ast = @import("ast.zig");
@@ -9,7 +10,7 @@ pub const native_lookup = @import("native_lookup.zig");
 pub const parallel = @import("parallel.zig");
 pub const Arena = memory.ScratchArena;
 pub const bytes = @import("bytes.zig");
-pub const Sha256 = @import("sha256.zig").Sha256;
+pub const Sha256 = @import("sha256_backend").Sha256;
 pub const Refinement = @import("refinement.zig");
 pub const Diagnostic = @import("diagnostic.zig").Diagnostic;
 pub const Reporter = @import("diagnostic.zig").Reporter;
@@ -17,4 +18,17 @@ pub const Error = @import("diagnostic.zig").Error;
 pub const Span = source.Span;
 pub const language_version = "0.1.0";
 pub const ir_version: u32 = 37;
-pub const staticSequence = @import("sequence.zig").steps;
+
+pub fn staticSequence(comptime rule: type, comptime input: rule.Input) []const std.meta.Child(rule.Output) {
+    const Step = std.meta.Child(rule.Output);
+
+    return &struct {
+        const order = blk: {
+            var storage: [@typeInfo(Step).@"enum".field_names.len * @sizeOf(Step)]u8 = undefined;
+            var scratch = std.heap.FixedBufferAllocator.init(&storage);
+            const sequence = rule.executeValue(scratch.allocator(), input) catch unreachable;
+
+            break :blk sequence[0..sequence.len].*;
+        };
+    }.order;
+}

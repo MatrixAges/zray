@@ -91,7 +91,7 @@ fn primary(parser: *Parser, allow_lambda: bool) zx.Error!*const ast.Expression {
     } else if (parser.take("try")) {
         return parser.make(token.span.start, .{ .capture = try primary(parser, allow_lambda) });
     } else if (parser.take("match")) {
-        result = try @import("parser_match.zig").parse(parser, token.span.start);
+        result = try matchExpression(parser, token.span.start);
     } else if (parser.take("!")) {
         return parser.make(token.span.start, .{ .unary = .{ .operator = .not, .operand = try primary(parser, allow_lambda) } });
     } else if (parser.take("-")) {
@@ -254,4 +254,36 @@ fn isGenericMethod(name: []const u8) bool {
     }
 
     return false;
+}
+
+fn matchExpression(parser: *Parser, start: usize) zx.Error!*const zx.ast.Expression {
+    const subject = if (parser.at("{")) null else try parse(parser, 0);
+
+    try parser.expect("{");
+
+    var arms: std.ArrayList(zx.ast.MatchArm) = .empty;
+
+    while (!parser.at("}")) {
+        if (parser.take("_")) {
+            try parser.expect("=>");
+
+            const fallback = try parse(parser, 0);
+            _ = parser.take(",");
+
+            try parser.expect("}");
+
+            return parser.make(start, .{ .match_expr = .{ .subject = subject, .arms = try arms.toOwnedSlice(parser.allocator), .fallback = fallback } });
+        }
+
+        const condition = try pattern(parser);
+
+        try parser.expect("=>");
+
+        const result = try parse(parser, 0);
+
+        try arms.append(parser.allocator, .{ .condition = condition, .result = result });
+        try parser.expect(",");
+    }
+
+    return parser.reporter.fail(.syntax, parser.current().span, "match requires a final _ => result branch");
 }

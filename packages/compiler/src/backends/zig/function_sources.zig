@@ -4,7 +4,6 @@ const Batch = @import("batch.zig");
 const Cache = @import("cache.zig");
 const publication = @import("function_sources/publication.zig");
 const cache_updates = @import("function_sources/cache_updates.zig");
-const planning = @import("function_sources_plan.zig");
 const generated = @import("parser_options").generated_parser;
 const zx = @import("zx");
 /// One unit to generate and the batch whose program and facts it comes from.
@@ -254,9 +253,10 @@ pub fn createJobs(owned: std.mem.Allocator, jobs: Jobs) generating.Error![][]con
 
     try spread(Search, &search, arenas[0..@min(arenas.len, count)]);
 
-    const plan = try planning.create(temporary, search.fetched, cache);
+    const seed = @import("function_sources_seed.zig");
+    const plan = try seed.create(temporary, search.fetched);
 
-    try @import("function_sources_seed.zig").restore(owned, search.fetched, plan, sources, arenas);
+    try seed.restore(owned, search.fetched, plan, sources, arenas);
     for (search.lookups, search.fetched) |found, *fetched| _ = try cache.record(found.name, found.key, fetched);
     try produceSeed(owned, temporary, &jobs, plan.pending, search.lookups, arenas, sources);
 
@@ -281,9 +281,42 @@ fn produceSeed(owned: std.mem.Allocator, temporary: std.mem.Allocator, jobs: *co
     }
 }
 
+const source_plan = @import("generated_function_sources_plan");
+const SourcePlanInput = std.meta.Child(source_plan.Input);
+pub const SourcePlan = @typeInfo(@typeInfo(@TypeOf(source_plan.executeValue)).@"fn".return_type.?).error_union.payload;
+const Disk = std.meta.Child(@typeInfo(@FieldType(SourcePlanInput, "disk")).optional.child);
+
+fn planSources(allocator: std.mem.Allocator, fetched: []const Cache.Fetched, cached: *const Cache) std.mem.Allocator.Error!SourcePlan {
+    const sources = zx.memory.borrowReadColumn(?[]u8, "source", fetched);
+    const kinds = zx.memory.borrowReadColumn(Cache.Fetched.Kind, "kind", fetched);
+
+    const disk: Disk = .{
+        .kinds = @ptrCast(&kinds),
+        .stored = @backingInt(Cache.Fetched.Kind.stored),
+        .invalid = @backingInt(Cache.Fetched.Kind.invalid),
+        .failed = @backingInt(Cache.Fetched.Kind.failed),
+        .writer_active = cached.writer != null,
+    };
+
+    return runSourcePlan(allocator, .{
+        .count = fetched.len,
+        .limit = std.math.maxInt(usize),
+        .sources = @ptrCast(&sources),
+        .collect_lookup = true,
+        .disk = if (cached.storage != null) &disk else null,
+    });
+}
+
+pub fn runSourcePlan(allocator: std.mem.Allocator, input: SourcePlanInput) std.mem.Allocator.Error!SourcePlan {
+    return zx.columns.invoke(source_plan.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+        else => unreachable,
+    };
+}
+
 const CacheWork = struct {
     rows: cache_updates.CachedRows,
-    plan: planning.Plan = undefined,
+    plan: SourcePlan = undefined,
 };
 
 const Frame = struct {
@@ -319,7 +352,7 @@ const Frame = struct {
 
         try spread(Search, &search, self.arenas[0..@min(self.arenas.len, count)]);
 
-        self.cached.?.plan = try planning.create(self.temporary, search.fetched, cache);
+        self.cached.?.plan = try planSources(self.temporary, search.fetched, cache);
     }
     fn record(self: *const Frame, plan: anytype) std.mem.Allocator.Error!void {
         const rows = &self.cached.?.rows;
@@ -346,7 +379,7 @@ const Frame = struct {
         cache.discarded += @intCast(plan.discarded);
         cache.io_errors += @intCast(plan.failures);
 
-        if (plan.last_failure) |index| cache.last_io_error = cached.rows.fetched[index].failure.?;
+        if (plan.last_failure) |index| cache.last_io_error = cached.rows.fetched[@intCast(index)].failure.?;
     }
     fn restore(self: *const Frame) std.mem.Allocator.Error!void {
         const cached = &self.cached.?;
@@ -405,4 +438,122 @@ pub fn spread(comptime Task: type, task: *Task, arenas: []std.heap.ArenaAllocato
     const code = task.failure.load(.monotonic);
 
     if (code != 0) return @errorCast(@errorFromInt(@as(u16, @intCast(code))));
+}
+
+const indexing = @import("generated_regular_calls_index");
+const scanning = @import("generated_regular_calls_scan");
+const ranging = @import("generated_regular_calls_ranges");
+const selection = @import("generated_regular_calls_select");
+const BuildInput = std.meta.Child(indexing.Input);
+const ScanInput = std.meta.Child(scanning.Input);
+const ScanSources = std.meta.Child(@FieldType(ScanInput, "sources"));
+const ScanRanges = std.meta.Child(@FieldType(ScanInput, "ranges"));
+const ScanTable = std.meta.Child(@FieldType(ScanInput, "table"));
+
+pub fn completeRegularCalls(owned: std.mem.Allocator, batch: *const Batch, roots: []const []const u8, initializers: []const @import("modules.zig").File, units: []generating.FunctionUnit, sources: [][]const u8) generating.Error!void {
+    if (comptime !generated) return @import("regular_calls_seed.zig").complete(owned, batch, roots, initializers, units, sources);
+    if (units.len == 0) return;
+
+    var scratch = std.heap.ArenaAllocator.init(batch.backing);
+
+    defer scratch.deinit();
+
+    const temporary = scratch.allocator();
+    const values = batch.analysis.value.value.values;
+    const ids = zx.memory.borrowReadColumn(zx.ir.FunctionId, "id", units);
+    const regular = zx.memory.borrowReadColumn(bool, "regular", units);
+    const input: BuildInput = .{ .keys = batch.names.functions, .units = &.{ .ids = @ptrCast(&ids), .regular = @ptrCast(&regular), .count = units.len }, .values = values };
+    const built = zx.columns.invoke(indexing.executeValue, temporary, &input) catch |err| return demandFailure(err);
+
+    if (built.pending.len == 0) return;
+
+    const wanted = try temporary.alloc(u8, values.len);
+
+    @memset(wanted, 0);
+
+    const read_table: ScanTable = .{ .keys = batch.names.functions, .buckets = built.buckets, .capacity = built.buckets.len };
+    const initial_sources = zx.memory.borrowTextColumn("source", initializers);
+    var inputs: ScanSources = .{ .roots = roots, .initializers = @ptrCast(&initial_sources), .initializer_count = initializers.len, .functions = sources };
+    var pending = built.pending;
+    var first = true;
+    var fixed_buffer = std.heap.FixedBufferAllocator.init(&.{});
+    const fixed = fixed_buffer.allocator();
+
+    while (true) {
+        const range_request: std.meta.Child(ranging.Input) = .{ .sources = &inputs, .first = first };
+        const ranges = zx.columns.invoke(ranging.executeValue, fixed, &range_request) catch |err| return demandFailure(err);
+        var scan = DemandScan{ .sources = &inputs, .ranges = zx.columns.view(ScanRanges, ranges), .table = &read_table, .wanted = wanted };
+
+        try scan.run();
+
+        const request: std.meta.Child(selection.Input) = .{ .pending = pending, .groups = built.groups, .wanted = wanted };
+        const selected = zx.columns.invoke(selection.executeValue, temporary, &request) catch |err| return demandFailure(err);
+
+        if (selected.wave == .Converged) return;
+        for (selected.ready) |position| units[@intCast(position)].regular = true;
+
+        const regenerated = try createJobs(owned, .{ .batch = batch, .functions = units, .positions = selected.ready });
+
+        for (selected.ready, regenerated) |position, source| sources[@intCast(position)] = source;
+        if (selected.wave == .Publish) return;
+
+        pending = selected.pending;
+        first = false;
+        inputs.functions = regenerated;
+    }
+}
+
+const DemandScan = struct {
+    sources: *const ScanSources,
+    ranges: ScanRanges,
+    table: *const ScanTable,
+    wanted: []u8,
+    next: std.atomic.Value(usize) = .init(0),
+    error_code: std.atomic.Value(u16) = .init(0),
+    fn run(self: *DemandScan) std.mem.Allocator.Error!void {
+        const count: usize = @intCast(self.ranges.end);
+
+        if (count == 0) return;
+
+        zx.parallel.spread(DemandScan, self, DemandScan.work, @min(zx.parallel.width(), count));
+
+        const code = self.error_code.load(.monotonic);
+
+        if (code != 0) return @errorCast(@errorFromInt(code));
+    }
+    fn work(self: *DemandScan, _: usize) void {
+        var arena = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
+
+        defer arena.deinit();
+
+        var buffer: [1024]u8 = undefined;
+        const count: usize = @intCast(self.ranges.end);
+
+        while (self.error_code.load(.monotonic) == 0) {
+            const position = self.next.fetchAdd(1, .monotonic);
+
+            if (position >= count) return;
+
+            defer _ = arena.reset(.retain_capacity);
+            var buffered = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+            const input: ScanInput = .{ .sources = self.sources, .ranges = &self.ranges, .position = position, .table = self.table };
+
+            const hits = zx.columns.invoke(scanning.executeValue, buffered.allocator(), &input) catch |err| {
+                const problem = demandFailure(err);
+
+                _ = self.error_code.cmpxchgStrong(0, @intFromError(problem), .monotonic, .monotonic);
+
+                return;
+            };
+
+            for (hits) |hit| @atomicStore(u8, &self.wanted[@intCast(hit)], 1, .monotonic);
+        }
+    }
+};
+
+fn demandFailure(err: anyerror) std.mem.Allocator.Error {
+    return switch (err) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+        else => @panic("invalid regular call demand"),
+    };
 }

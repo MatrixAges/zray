@@ -1,0 +1,29 @@
+<Module>
+    <Type from="model" as="Library" />
+    <Type from="../target/model" as="Target" />
+
+    <Args in={Library.Inventory} out={Library.Files} />
+
+    <Loop on={$in.running && $in.status == Target.Status.Ready}>
+        <Call
+            module="preflight_entry"
+            in={{
+                ...$in,
+                manifest: "",
+                targets: [],
+                prefix: 0,
+                status: Target.Status.Ready,
+                running: true
+            }}
+        />
+    </Loop>
+
+    <Return
+        value={$ctx.preflight_entry.pick([
+            "targets",
+            "manifest",
+            "prefix",
+            "status"
+        ])}
+    />
+</Module>

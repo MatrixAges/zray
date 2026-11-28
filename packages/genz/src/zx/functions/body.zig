@@ -6,9 +6,28 @@ const prelude = @import("prelude/build.zig");
 const borrow = @import("../expressions/evaluate.zig").borrow;
 const publication = @import("../construction/publication.zig");
 const Error = Lower.Error;
+const entry = @import("generated_lower_function_body");
+const Transition = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
+
+const Predicates = struct {
+    parent: *Lower,
+    predicate: *Lower,
+    store_0: *Transition,
+    pub fn commit(self: *@This(), pending: anytype) Error!void {
+        const scope = @import("../contracts.zig");
+        const transition = pending.store_0 orelse return;
+
+        if (transition.row) |row| {
+            try scope.open(self.parent, self.predicate, row);
+        } else {
+            scope.publish(self.parent, self.predicate);
+        }
+
+        self.store_0.* = transition;
+    }
+};
 
 pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declaration {
-    const entry = @import("generated_lower_function_body");
     const Input = std.meta.Child(entry.Input);
     const Contracts = std.meta.Child(@FieldType(Input, "contracts"));
     const Transaction = std.meta.Child(@FieldType(Input, "transaction"));
@@ -17,7 +36,6 @@ pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declarat
     var predicate: Lower = undefined;
 
     const contracts: Contracts = .{
-        .parent = @ptrCast(self),
         .predicate = @ptrCast(&predicate),
         .writer = @ptrCast(self),
         .kinds = zx.columns.slice(@FieldType(Contracts, "kinds"), self.program.contracts.kinds),
@@ -56,7 +74,9 @@ pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declarat
 
     defer scratch.deinit();
 
-    const output = entry.executeIn(memory.allocator(), &input) catch |err| return publication.failure(err);
+    var transition: Transition = &.{ .row = null };
+    var predicates: Predicates = .{ .parent = self, .predicate = &predicate, .store_0 = &transition };
+    const output = entry.executeIn(memory.allocator(), &input, &predicates) catch |err| return publication.failure(err);
 
     return .{ .function = .{
         .name = output.name,

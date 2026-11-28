@@ -1,5 +1,5 @@
 import ast from "ast_rows"
-import { AstColumn, AstPayloadOwnership } from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
@@ -19,7 +19,6 @@ export default function (in: Input): Output {
         host.requestFunction(frame, target.id, true)
     }
 
-    const first = ast.astColumnCount(writer, AstColumn.Identifiers)
     const count = output.nodes.identifier.length
 
     const function_name: u8[]? = match {
@@ -32,7 +31,12 @@ export default function (in: Input): Output {
 
     const rows = {
         ...emptyExpressions({}),
-        ...output.nodes.omit(["string"])
+        ...output.nodes.omit(["string"]),
+        identifier: match {
+            function_name != null =>
+                output.nodes.identifier.with(count - 1, function_name),
+            _ => output.nodes.identifier
+        }
     }
 
     const forms = {
@@ -41,10 +45,6 @@ export default function (in: Input): Output {
     }
 
     ast.appendExpressionRows(writer, rows, forms, AstPayloadOwnership.BorrowingText)
-
-    if (function_name != null) {
-        ast.replaceAstIdentifier(writer, first + count - 1, function_name)
-    }
 
     host.publishTaskEffects(frame, true, in.io, in.process)
 

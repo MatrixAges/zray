@@ -21,7 +21,7 @@ pub fn analyzeProjected(self: *Analyzer, expression: anytype, expected: ?ir.Type
     if (callee == .identifier) {
         const name = callee.identifier;
 
-        if (@import("constants/lookup.zig").find(self, name.text) != null) return self.reporter.fail(.type_mismatch, name.span, "a constant value is not a callable function");
+        if (@import("expression_binding.zig").findConstant(self, name.text) != null) return self.reporter.fail(.type_mismatch, name.span, "a constant value is not a callable function");
         if (self.lookup(name.text) != null) return self.reporter.fail(.type_mismatch, name.span, "a local value is not a callable function");
 
         for (self.active.items[0..self.scope_floor]) |symbol| {
@@ -56,7 +56,7 @@ pub fn analyzeProjected(self: *Analyzer, expression: anytype, expected: ?ir.Type
     if (target_value == .identifier) {
         const namespace = target_value.identifier;
 
-        if (self.lookup(namespace.text) == null and @import("constants/lookup.zig").find(self, namespace.text) == null) {
+        if (self.lookup(namespace.text) == null and @import("expression_binding.zig").findConstant(self, namespace.text) == null) {
             var shadowed = false;
 
             for (self.active.items[0..self.scope_floor]) |symbol| {
@@ -103,7 +103,7 @@ pub fn analyzeProjected(self: *Analyzer, expression: anytype, expected: ?ir.Type
 
         projected.* = projection != null and projection.? < 2 and (transform_kind == .map or transform_kind == .filter or transform_kind == .reduce or transform_kind == .sort);
 
-        return @import("transforms.zig").analyzeProjected(self, expression, target, transform_kind, expected, if (projected.*) projection else null);
+        return @import("list_operations.zig").transformProjected(self, expression, target, transform_kind, expected, if (projected.*) projection else null);
     }
 
     return @import("list_operations.zig").analyze(self, expression, target);

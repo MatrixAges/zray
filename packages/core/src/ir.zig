@@ -12,20 +12,20 @@ pub const ControlStorage = @import("control_table/storage.zig");
 pub const Block = @import("control_table/read.zig").Block;
 pub const StatementRow = @import("control_table/read.zig").Statement;
 pub const FunctionId = enum(u32) { _ };
-pub const Signature = @import("signature_table/model.zig").Signature;
+pub const Signature = @import("signature_table/root.zig").Signature;
 pub const SignatureTable = @import("signature_table/root.zig");
 pub const SignatureStorage = @import("signature_table/storage.zig");
 pub const FunctionTable = @import("function_table/root.zig");
-pub const FunctionView = @import("function_table/view.zig");
+pub const FunctionView = @import("function_table/root.zig").View;
 pub const FunctionStorage = @import("function_table/storage.zig");
 pub const NativeModuleId = enum(u32) { _ };
 pub const NativeModuleTable = @import("native_module_table/root.zig");
 pub const NativeModuleStorage = @import("native_module_table/storage.zig");
-pub const NativeBindings = @import("native_module_table/bindings.zig");
+pub const NativeBindings = @import("native_module_table/root.zig").Bindings;
 pub const Ownership = enum { copy, borrowed, owned };
 pub const Scalar = @import("type_table/model.zig").Scalar;
 pub const Type = @import("type_table/model.zig").Type;
-pub const TypeValue = @import("type_table/value.zig").Value;
+pub const TypeValue = @import("type_table/model.zig").Value;
 pub const TypeTable = @import("type_table/root.zig");
 pub const TypeStorage = @import("type_table/storage.zig");
 pub const TypeIds = @import("type_table/model.zig").Ids;
@@ -40,8 +40,35 @@ pub const SymbolTable = @import("symbol_table/root.zig");
 pub const SymbolStorage = @import("symbol_table/storage.zig");
 pub const Symbol = struct { name: []const u8, type_id: TypeId, span: Span, ownership: Ownership = .copy };
 pub const Export = struct { name: []const u8, type_id: TypeId };
-pub const Constant = @import("constant.zig").Constant;
-pub const ConstantValue = @import("constant.zig").Value;
+pub const ConstantValue = @import("memory").Scalar;
+
+pub const Constant = struct {
+    name: []const u8,
+    type_id: TypeId,
+    value: ConstantValue,
+    pub fn borrow(comptime Literal: type, constant: Constant) Literal {
+        return .{
+            .type_id = @backingInt(constant.type_id),
+            .kind = switch (constant.value) {
+                .integer, .negative_integer => .Integer,
+                .float => .Float,
+                .string => .String,
+                .boolean => .Boolean,
+                .enumeration => .EnumValue,
+            },
+            .integer = switch (constant.value) {
+                .integer, .negative_integer => |magnitude| magnitude,
+                else => 0,
+            },
+            .negative = constant.value == .negative_integer,
+            .floating = if (constant.value == .float) constant.value.float else 0,
+            .text = if (constant.value == .string) constant.value.string else "",
+            .boolean = constant.value == .boolean and constant.value.boolean,
+            .enumeration = if (constant.value == .enumeration) constant.value.enumeration else 0,
+        };
+    }
+};
+
 pub const ListOperation = enum { push, pop, sort, reverse, splice, concat, slice };
 pub const Transform = struct { kind: enum { map, filter, reduce, every, some, sort }, target: ExprId, parameters: []const SymbolId, body: ExprId, initial: ?ExprId = null };
 pub const Projection = struct { target: ExprId, index: u32 };

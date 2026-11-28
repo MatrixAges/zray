@@ -3,19 +3,17 @@
 
     <Args in={Transform.Input} out={Transform.Output} />
 
+    <Store from="effects" as="effects" />
+
     <If on={$in.sort != null}>
         <Call module="../../sorting/execute/run" in={$in.sort} />
 
         <Return value={$ctx.run} />
     </If>
 
-    <Call
-        fn="index.enterTransformParameters"
-        in={[
-            $in.ast.lower,
-            $in.id
-        ]}
-    />
+    <Call module="../../state/locals/parameters" in={$in.parameters} />
+
+    <Call fn="set_members" setter={[$store.effects.members]} />
 
     <If
         on={$in.kind == Transform.TransformKind.Every ||
@@ -40,16 +38,10 @@
         <Return value={$ctx.predicate} />
     </If>
 
-    <Call
-        fn="index.tryTransformSimd"
-        in={[
-            $in.ast.lower,
-            $in.id
-        ]}
-    />
+    <Call module="../../simd/execute/run" in={$in.simd} />
 
-    <If on={$ctx.tryTransformSimd != null}>
-        <Return value={$ctx.tryTransformSimd} />
+    <If on={$ctx.run != null}>
+        <Return value={$ctx.run} />
     </If>
 
     <Call

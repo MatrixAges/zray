@@ -42,21 +42,21 @@ pub const Storage = struct {
     }
 };
 
-pub noinline fn scan(table: *const Table, prefix: *const Table, limit: usize, strict: bool) usize {
+pub noinline fn count(table: *const Table, prefix: *const Table, limit: usize) usize {
     var storage: Storage = .{};
     var empty = std.heap.FixedBufferAllocator.init(&.{});
-    var input = storage.bind(table, prefix, limit, strict);
-    var current: Functions = undefined;
-    var verified: Functions = undefined;
-    var tables: Tables = undefined;
+    var input = storage.bind(table, prefix, limit, false);
+    const view = @import("../canonical/functions/input.zig").view;
+    const current = view(Functions, table.*);
+    const verified = view(Functions, prefix.*);
 
-    if (!strict) {
-        const view = @import("../canonical/functions/input.zig").view;
-        current = view(Functions, table.*);
-        verified = view(Functions, prefix.*);
-        tables = .{ .current = &current, .verified = &verified, .maximum_count = std.math.maxInt(u32) };
-        input.tables = &tables;
-    }
+    const tables: Tables = .{
+        .current = &current,
+        .verified = &verified,
+        .maximum_count = std.math.maxInt(u32),
+    };
+
+    input.tables = &tables;
 
     return @intCast(zx.columns.invoke(rule.executeValue, empty.allocator(), @as(*const Input, &input)) catch unreachable);
 }

@@ -2,14 +2,13 @@ const std = @import("std");
 const ir = @import("../ir.zig");
 const model = @import("model.zig");
 const Storage = @import("storage.zig");
-const enumeration = @import("enumeration.zig");
 
 pub fn expression(self: *Storage, allocator: std.mem.Allocator, input: ir.Expression) std.mem.Allocator.Error!u32 {
     var source = input;
-    const retained = @import("retained.zig").offset(self, source);
+    const retained = retainedOffset(self, source);
 
     try @import("reserve.zig").expression(self, allocator, source);
-    if (retained) |first| @import("retained.zig").restore(self, &source, first);
+    if (retained) |first| restoreRetained(self, &source, first);
 
     const row: struct { model.ExpressionKind, usize } = switch (source.value) {
         .none => .{ .None, 0 },
@@ -146,7 +145,7 @@ pub fn expression(self: *Storage, allocator: std.mem.Allocator, input: ir.Expres
         .unary => |value| blk: {
             const payload = self.unary_operands.items.len;
 
-            self.unary_operators.appendAssumeCapacity(enumeration.convert(model.UnaryOperator, value.operator));
+            self.unary_operators.appendAssumeCapacity(model.convertEnum(model.UnaryOperator, value.operator));
             self.unary_operands.appendAssumeCapacity(@backingInt(value.operand));
 
             break :blk .{ .Unary, payload };
@@ -154,7 +153,7 @@ pub fn expression(self: *Storage, allocator: std.mem.Allocator, input: ir.Expres
         .binary => |value| blk: {
             const payload = self.binary_left.items.len;
 
-            self.binary_operators.appendAssumeCapacity(enumeration.convert(model.BinaryOperator, value.operator));
+            self.binary_operators.appendAssumeCapacity(model.convertEnum(model.BinaryOperator, value.operator));
             self.binary_left.appendAssumeCapacity(@backingInt(value.left));
             self.binary_right.appendAssumeCapacity(@backingInt(value.right));
 
@@ -205,4 +204,52 @@ pub fn header(self: *Storage, kind: model.ExpressionKind, payload: usize, type_i
     self.span_end.appendAssumeCapacity(span.end);
 
     return id;
+}
+
+fn retainedOffset(self: *const Storage, source: ir.Expression) ?usize {
+    return switch (source.value) {
+        .list, .tuple, .template => |values| locateRetained(self.sequence_items.items, values),
+        .task => |value| locateRetained(self.task_captures.items, value.captures),
+        .list_operation => |value| locateRetained(self.collection_arguments.items, value.arguments),
+        .transform => |value| locateRetained(self.transform_parameters.items, value.parameters),
+        .call => |value| locateRetained(self.call_stores.items, value.stores),
+        .object => |value| locateRetained(self.object_evaluation_values.items, value.evaluation),
+        else => null,
+    };
+}
+
+fn restoreRetained(self: *const Storage, source: *ir.Expression, first: usize) void {
+    switch (source.value) {
+        .list => |values| source.value.list = retainedSlice(ir.ExprId, self.sequence_items.items, first, values.len),
+        .tuple => |values| source.value.tuple = retainedSlice(ir.ExprId, self.sequence_items.items, first, values.len),
+        .template => |values| source.value.template = retainedSlice(ir.ExprId, self.sequence_items.items, first, values.len),
+        .task => |value| source.value.task.captures = retainedSlice(ir.SymbolId, self.task_captures.items, first, value.captures.len),
+        .list_operation => |value| source.value.list_operation.arguments = retainedSlice(ir.ExprId, self.collection_arguments.items, first, value.arguments.len),
+        .transform => |value| source.value.transform.parameters = retainedSlice(ir.SymbolId, self.transform_parameters.items, first, value.parameters.len),
+        .call => |value| source.value.call.stores = self.call_stores.items[first..][0..value.stores.len],
+        .object => |value| source.value.object.evaluation = retainedSlice(ir.ExprId, self.object_evaluation_values.items, first, value.evaluation.len),
+        else => unreachable,
+    }
+}
+
+fn locateRetained(backing: []const u32, values: anytype) ?usize {
+    if (values.len == 0) return null;
+    if (@sizeOf(@typeInfo(@TypeOf(values)).pointer.child) != @sizeOf(u32)) @compileError("Incompatible retained ID slice");
+
+    const start = @intFromPtr(backing.ptr);
+    const pointer = @intFromPtr(values.ptr);
+
+    if (pointer < start or (pointer - start) % @sizeOf(u32) != 0) return null;
+
+    const first = (pointer - start) / @sizeOf(u32);
+
+    if (first > backing.len or values.len > backing.len - first) return null;
+
+    return first;
+}
+
+fn retainedSlice(comptime Id: type, values: []const u32, first: usize, count: usize) []const Id {
+    if (@sizeOf(Id) != @sizeOf(u32) or @alignOf(Id) != @alignOf(u32)) @compileError("Incompatible retained ID representation");
+
+    return @as([*]const Id, @ptrCast(values.ptr))[first..][0..count];
 }

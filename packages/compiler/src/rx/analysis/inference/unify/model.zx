@@ -1,4 +1,5 @@
 import type { State as KnownTypes } from "core/integer/map/model"
+import type { Graph as ScalarGraph } from "../scalar/restriction"
 import type { Rooted } from "../unification/admission/model"
 import type { Action, Operands, Step } from "../unification/application/model"
 import type { Route } from "../unification/model"
@@ -26,7 +27,8 @@ export type Frame = Operands & {
 
 export type Publication = {
     frame: Frame,
-    members: u32[]
+    members: u32[],
+    scalar: ScalarGraph
 }
 
 export type Row = {
@@ -40,7 +42,8 @@ export type Candidate = {
 
 export type Merge = {
     candidate: Candidate,
-    depth: u64
+    depth: u64,
+    scalar: ScalarGraph
 }
 
 export type Stack = {

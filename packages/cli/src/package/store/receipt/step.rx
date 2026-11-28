@@ -3,77 +3,65 @@
 
     <Args in={Receipt.Walk} out={Receipt.Walk} />
 
-    <Call fn="index.nextTreeEntry" in={$in.receipt} />
+    <Call
+        fn="admit"
+        in={{
+            ...$in.pick([
+                "entries",
+                "visited",
+                "bytes"
+            ]),
+            entry: $in.tree.entries[$in.visited]
+        }}
+    />
 
-    <If on={$ctx.nextTreeEntry == null}>
+    <If on={$ctx.admit.status != Receipt.Status.Valid}>
         <Return
             value={{
                 ...$in,
-                more: false
+                status: $ctx.admit.status
+            }}
+        />
+    </If>
+
+    <If on={$ctx.admit.row == null}>
+        <Return
+            value={{
+                ...$in,
+                visited: $in.visited + 1
             }}
         />
 
         <Else>
             <Call
-                fn="admit"
+                module="file"
                 in={{
-                    ...$in.pick([
-                        "entries",
-                        "visited",
-                        "bytes"
-                    ]),
-                    entry: $ctx.nextTreeEntry
+                    root: $in.root,
+                    inode: $in.tree.inode,
+                    path: $in.tree.entries[$in.visited].path,
+                    remaining: $ctx.admit.remaining,
+                    expected: $in.entries[$ctx.admit.row].sha256,
+                    executable: $in.entries[$ctx.admit.row].executable
                 }}
             />
 
-            <If on={$ctx.admit.status != Receipt.Status.Valid}>
+            <If on={$ctx.file == null}>
                 <Return
                     value={{
                         ...$in,
-                        status: $ctx.admit.status
-                    }}
-                />
-            </If>
-
-            <If on={$ctx.admit.row == null}>
-                <Return
-                    value={{
-                        ...$in,
-                        visited: $in.visited + 1
+                        status: Receipt.Status.CorruptPackageStore
                     }}
                 />
 
                 <Else>
-                    <Call
-                        module="file"
-                        in={{
-                            receipt: $in.receipt,
-                            path: $ctx.nextTreeEntry.path,
-                            remaining: $ctx.admit.remaining,
-                            expected: $in.entries[$ctx.admit.row].sha256,
-                            executable: $in.entries[$ctx.admit.row].executable
+                    <Return
+                        value={{
+                            ...$in,
+                            visited: $in.visited + 1,
+                            files: $in.files + 1,
+                            bytes: $in.bytes + $ctx.file
                         }}
                     />
-
-                    <If on={$ctx.file == null}>
-                        <Return
-                            value={{
-                                ...$in,
-                                status: Receipt.Status.CorruptPackageStore
-                            }}
-                        />
-
-                        <Else>
-                            <Return
-                                value={{
-                                    ...$in,
-                                    visited: $in.visited + 1,
-                                    files: $in.files + 1,
-                                    bytes: $in.bytes + $ctx.file
-                                }}
-                            />
-                        </Else>
-                    </If>
                 </Else>
             </If>
         </Else>

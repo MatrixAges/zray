@@ -1,18 +1,26 @@
-import type { Template, TemplateFile } from "source_loader_host"
+import type { Registration } from "snapshot_host"
+import type { TemplateFile, TemplateOutput, TemplateRequest } from "source_loader_host"
 
 export type Input = {
-    source: Template,
-    root: string,
-    path: string,
-    count: u64
+    request: TemplateRequest,
+    registration?: Registration
 }
 
-export type Row = [Template, string, u64]
+export type Output = TemplateOutput
 
-export type Walk = {
-    source: Template,
+export type ReferencePath = {
     owner: string,
-    count: u64,
+    path: string,
+    root: string,
+    roots: string[]
+}
+
+export type Row = ReferencePath & {
+    registration?: Registration
+}
+
+export type Walk = Input & {
+    owner: string,
     index: u64,
     running: bool
 }

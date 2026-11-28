@@ -62,7 +62,12 @@ pub fn result(self: *Lower, body: *Sequence, value: node.ExpressionId, type_expr
 
     const rows = zx.columns.view(std.meta.Child(@FieldType(Output, "nodes")), output.nodes);
     const statements = zx.columns.view(std.meta.Child(@FieldType(Output, "statements")), output.statements);
-    @import("../../node/import_statements.zig").appendBorrowingText(self.allocator, body, &statements) catch |err| return failure(err);
+    const table = &self.builder.nodes.statements;
+    const first: u32 = @intCast(table.tags.items.len);
+
+    @import("../../node/import_rows.zig").appendBorrowingText(self.allocator, table, &statements) catch |err| return failure(err);
+
+    try body.append(.{ .start = first, .len = @intCast(statements.tags.len) });
     @import("../../node/import_rows.zig").appendBorrowingText(self.allocator, &self.builder.nodes.expressions, &rows) catch |err| return failure(err);
 
     return @fromBackingInt(output.root);

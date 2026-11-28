@@ -15,6 +15,23 @@ pub fn scan(snapshot: Snapshot, io: std.Io, allocator: std.mem.Allocator, versio
     defer scratch.deinit();
 
     const temporary = scratch.allocator();
+    const views = try projectRows(temporary, snapshot, reuse_versions);
+
+    const result = try rule.executeIn(temporary, &.{
+        .rows = views,
+        .consistent = snapshot.consistent,
+        .started = if (started) |*stamp| stamp else null,
+        .reuse_versions = reuse_versions,
+    }, io);
+
+    applyUpdates(snapshot, result.updates);
+
+    if (result.failure) |failure| return read.failure(failure);
+
+    return result.same;
+}
+
+pub fn projectRows(temporary: std.mem.Allocator, snapshot: Snapshot, reuse_versions: bool) !@FieldType(Request, "rows") {
     const count = snapshot.entries.len;
     const rows = try temporary.alloc(Row, count);
     const views = try temporary.alloc(*const Row, count);
@@ -40,18 +57,11 @@ pub fn scan(snapshot: Snapshot, io: std.Io, allocator: std.mem.Allocator, versio
         view.* = row;
     }
 
-    const result = try rule.executeIn(temporary, &.{
-        .rows = views,
-        .consistent = snapshot.consistent,
-        .started = if (started) |*stamp| stamp else null,
-        .reuse_versions = reuse_versions,
-    }, io);
+    return views;
+}
 
-    for (result.updates) |update| {
+pub fn applyUpdates(snapshot: Snapshot, updates: anytype) void {
+    for (updates) |update| {
         snapshot.entries[@intCast(update.row)].verified_file = if (update.verified) |version| read.versionFromFields(version) else null;
     }
-
-    if (result.failure) |failure| return read.failure(failure);
-
-    return result.same;
 }

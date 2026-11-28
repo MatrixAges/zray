@@ -4,7 +4,7 @@ import { comparator_arity } from "../../const"
 
 import type { OperandCursor } from "./model"
 
-export type Input = OperandCursor.Pick("worker", "list_type") & {
+export type Input = OperandCursor.Pick("worker_writer", "list_type") & {
     parameters: u32[],
     used_symbols: bool[],
     left: u32,
@@ -14,10 +14,10 @@ export type Input = OperandCursor.Pick("worker", "list_type") & {
 export type Output = OperandCursor
 
 export default function (in: Input): Output {
-    const { worker, parameters, list_type, used_symbols, left, right } = in
+    const { worker_writer, parameters, list_type, used_symbols, left, right } = in
 
     return {
-        worker,
+        worker_writer,
         list_type,
         operand_used: [
             used_symbols[integers.widen(parameters[0])],

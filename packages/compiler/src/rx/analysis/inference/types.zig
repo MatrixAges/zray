@@ -2,11 +2,9 @@ const std = @import("std");
 const zx = @import("zx");
 const Types = @import("frontend").types;
 const Scalar = @import("scalar.zig");
-const FieldAccess = @import("fields/access.zig");
+const FieldAccess = @import("fields/host.zig");
 const Known = @import("known.zig");
 const Nodes = @import("nodes.zig");
-const Forest = @import("forest.zig");
-const Containers = @import("nodes/containers.zig");
 const Registration = @import("assignment/registration/host.zig");
 const Self = @This();
 pub const Id = enum(u32) { _ };
@@ -79,7 +77,21 @@ pub fn scalar(self: *Self, value: zx.ir.Scalar, span: zx.Span) zx.Error!Id {
 }
 
 pub fn root(self: *const Self, id: Id) Id {
-    return Forest.root(self.parents(), id);
+    const links = self.parents();
+    const index = @backingInt(id);
+    const first = links[index];
+
+    if (first == index or links[first] == first) return @fromBackingInt(first);
+    if (comptime !@import("rx_options").generated_graph) return @fromBackingInt(@import("unify/seed.zig").compressRoot(links, index, first));
+
+    var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+    const result = @import("generated_rx_forest_root").executeValue(empty.allocator(), .{
+        .parents = links,
+        .value = index,
+    }) catch unreachable;
+
+    return @fromBackingInt(result);
 }
 
 pub fn parents(self: *const Self) []u32 {
@@ -131,13 +143,44 @@ pub fn number(self: *Self, text: []const u8, negative: bool, span: zx.Span) zx.E
 }
 
 pub const field = FieldAccess.field;
-pub const addContainers = Containers.append;
+pub const addContainers = Nodes.appendContainers;
 
-pub fn payload(self: *Self, id: Id, kind: Containers.Kind, span: zx.Span) zx.Error!Id {
+pub fn payload(self: *Self, id: Id, kind: Nodes.Container, span: zx.Span) zx.Error!Id {
     const child: Id = @fromBackingInt(@intCast(self.nodes.len));
     const container = try self.addContainers(null, kind, 1, span);
 
     try self.unify(id, container, span);
 
     return child;
+}
+
+pub fn OptionalTopology(comptime Request: type) type {
+    const View = std.meta.Child(@FieldType(Request, "graph"));
+    const OptionalTypes = std.meta.Child(@FieldType(View, "types"));
+
+    return struct {
+        graph: View,
+        types: OptionalTypes,
+        known: std.meta.Child(@FieldType(Request, "known")),
+        parents: []u32,
+        pub fn bind(self: *@This(), graph: *const Self) void {
+            const rows = graph.nodes.slice();
+            const kinds: []const Nodes.Kind = rows.items(.kind);
+
+            self.bindTypes(graph);
+
+            self.graph = .{
+                .kinds = zx.columns.slice(@FieldType(View, "kinds"), kinds),
+                .arguments = rows.items(.argument),
+                .types = &self.types,
+            };
+
+            self.known = graph.pending.known_types.borrow(@TypeOf(self.known));
+            self.parents = graph.parents();
+        }
+
+        pub fn bindTypes(self: *@This(), graph: *const Self) void {
+            self.types = .{ .kinds = graph.types.items.kinds.items, .children = graph.types.items.first.items };
+        }
+    };
 }

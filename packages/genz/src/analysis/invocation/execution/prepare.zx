@@ -6,19 +6,17 @@ import { CallArgument, Representation } from "lowering_host"
 import emitCast from "../../collections/workflow/emit_cast"
 import bindAddress from "./bind_address"
 
-import type { Input } from "./model"
-
-export type Output = u32
+import type { StateConversion } from "ast_rows"
+import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const { frame, writer, body, operand } = in
+    const { frame, writer, operand } = in
 
-    const value = match in.argument {
+    const value: StateConversion = match in.argument {
         CallArgument.Tuple =>
             bindAddress({
                 frame,
                 writer: in.writer,
-                sequence: in.body,
                 value: emitCast({
                     writer: in.writer,
                     layout:
@@ -34,31 +32,50 @@ export default function (in: Input): Output {
                     )
                 })
             }),
-        CallArgument.Borrow => lowerBorrowedOperand(writer, body, operand),
+        CallArgument.Borrow => lowerBorrowedOperand(writer, operand),
         CallArgument.Stack =>
             bindAddress({
                 frame,
                 writer: in.writer,
-                sequence: in.body,
                 value: host.lowerAggregate(frame, operand, Representation.Value)
             }),
-        _ => host.lowerExpression(frame, operand, false, null)
+        _ => {
+            root: host.lowerExpression(frame, operand, false, null),
+            parts: [],
+            last: 0
+        }
     }
 
-    const adapted = match {
+    const adapted: StateConversion = match {
         in.adapt != null => convertStateValue(
             writer,
-            body,
             in.input_type,
-            value,
+            value.root,
             in.adapt,
             true
         ),
         _ => value
     }
 
-    return match {
-        in.clip => clipStateOwnership(writer, body, operand, adapted, null),
-        _ => adapted
+    const parts = match {
+        in.adapt != null =>
+            value.parts.push(value.last)[0].concat(adapted.parts)[0],
+        _ => value.parts
+    }
+
+    if (in.clip) {
+        const clipped = clipStateOwnership(writer, operand, adapted.root, null)
+
+        return {
+            root: clipped.root,
+            parts: parts.push(adapted.last)[0].push(clipped.binding)[0],
+            last: clipped.body
+        }
+    }
+
+    return {
+        root: adapted.root,
+        parts,
+        last: adapted.last
     }
 }

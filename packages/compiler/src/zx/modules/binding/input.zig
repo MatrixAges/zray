@@ -1,6 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
-const Symbols = @import("symbols.zig").Symbols;
+const Symbols = @import("members.zig").Symbols;
 const delivery = @import("generated_project_binding_delivery");
 const memory = @import("zx").memory;
 pub const Input = @FieldType(std.meta.Child(delivery.Input), "request");

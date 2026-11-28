@@ -2,7 +2,7 @@ const std = @import("std");
 const Declarations = @import("../../project/declarations.zig");
 const State = @import("state.zig");
 const Layout = @import("../layout.zig");
-const object = @import("object.zig");
+const ir = @import("zx").ir;
 const Value = @import("../initializer.zig").Value;
 
 pub fn run(state: *State) std.mem.Allocator.Error!Value {
@@ -43,7 +43,7 @@ fn publish(state: *State, invalid_link: bool) @import("zx").Error!void {
     try state.resolveType();
     if (invalid_link) return state.invalidLink();
 
-    const root = try object.append(&state.builder, state.output, state.names, state.table.?.get(state.output).object.names, state.evaluation, State.span);
+    const root = try appendObject(state);
 
     try state.finishProgram(root);
     try state.analyzeOwnership();
@@ -83,3 +83,27 @@ const Fields = struct {
         return .{ .first = @intCast(layout.offsets[row]), .end = @intCast(layout.offsets[row + 1]), .next = layout.next[row] };
     }
 };
+
+fn appendObject(state: *State) std.mem.Allocator.Error!ir.ExprId {
+    const storage = &state.builder.expressions;
+    const count = state.evaluation.len;
+    const canonical = state.table.?.get(state.output).object.names;
+
+    try storage.reserveObject(state.builder.allocator, count, count);
+
+    const positions = storage.object_field_indices.unusedCapacitySlice()[0..count];
+    const payload = ir.ExpressionStorage.aggregate_payload.objectHeader(storage, count, count);
+
+    for (state.names, positions) |name, *position| position.* = @intCast(std.sort.binarySearch([]const u8, canonical, name, compare).?);
+
+    storage.object_field_indices.items.len += count;
+
+    storage.object_field_values.appendSliceAssumeCapacity(state.evaluation);
+    storage.object_evaluation_values.appendSliceAssumeCapacity(state.evaluation);
+
+    return @fromBackingInt(storage.appendHeader(.Object, payload, state.output, State.span));
+}
+
+fn compare(left: []const u8, right: []const u8) std.math.Order {
+    return std.mem.order(u8, left, right);
+}

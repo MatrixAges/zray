@@ -3,7 +3,6 @@ const zx = @import("zx");
 const ir = zx.ir;
 const Types = @import("../analysis/types.zig");
 const Analyzer = @import("../analysis/analyzer.zig");
-const numbers = @import("../analysis/numbers.zig");
 const Self = @This();
 
 allocator: std.mem.Allocator,
@@ -395,7 +394,7 @@ fn switchCases(self: *Self, selection: @FieldType(ir.StatementRow, "switch_stmt"
     const type_id = self.program.expression(selection.subject).type_id;
     const target = self.program.typeOf(type_id);
 
-    if (target != .enumeration and target != .error_set and !numbers.isInteger(type_id) and type_id != Types.scalarId(.bool) and type_id != Types.scalarId(.string)) return false;
+    if (target != .enumeration and target != .error_set and !Types.isInteger(type_id) and type_id != Types.scalarId(.bool) and type_id != Types.scalarId(.string)) return false;
 
     var has_default = false;
 

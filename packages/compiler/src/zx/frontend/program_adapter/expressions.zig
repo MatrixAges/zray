@@ -1,5 +1,5 @@
 const zx = @import("zx");
-const Context = @import("context.zig");
+const Context = @import("root.zig").Context;
 
 pub fn fill(context: anytype) !void {
     const tree = context.tables.expressions;

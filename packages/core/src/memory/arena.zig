@@ -207,3 +207,29 @@ fn free(context: *anyopaque, memory: []u8, _: std.mem.Alignment, _: usize) void 
 
     if (self.last(memory)) self.end -= memory.len;
 }
+
+pub const Scope = struct {
+    const Allocator = std.mem.Allocator;
+    const Alignment = std.mem.Alignment;
+    active: Allocator,
+    pub fn allocator(self: *Scope) Allocator {
+        return .{ .ptr = self, .vtable = &.{ .alloc = Scope.allocate, .resize = Scope.resize, .remap = Scope.remap, .free = Scope.free } };
+    }
+    fn target(context: *anyopaque) Allocator {
+        const self: *const Scope = @ptrCast(@alignCast(context));
+
+        return self.active;
+    }
+    fn allocate(context: *anyopaque, size: usize, alignment: Alignment, address: usize) ?[*]u8 {
+        return target(context).rawAlloc(size, alignment, address);
+    }
+    fn resize(context: *anyopaque, buffer: []u8, alignment: Alignment, size: usize, address: usize) bool {
+        return target(context).rawResize(buffer, alignment, size, address);
+    }
+    fn remap(context: *anyopaque, buffer: []u8, alignment: Alignment, size: usize, address: usize) ?[*]u8 {
+        return target(context).rawRemap(buffer, alignment, size, address);
+    }
+    fn free(context: *anyopaque, buffer: []u8, alignment: Alignment, address: usize) void {
+        target(context).rawFree(buffer, alignment, address);
+    }
+};

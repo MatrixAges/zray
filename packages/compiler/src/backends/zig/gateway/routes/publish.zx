@@ -1,14 +1,22 @@
 import integers from "std:integer"
 import memory from "memory"
 
-import type { ReadColumn, TextColumn } from "memory"
+import ordered from "./services"
 
-export type Input = {
+import type { ReadColumn, TextColumn } from "memory"
+import type { Input as Services } from "./services"
+
+export type Rows = {
     count: u64,
     paths: TextColumn,
     methods: ReadColumn,
     services: ReadColumn,
     method_names: string[]
+}
+
+export type Input = {
+    services: Services,
+    routes: Rows
 }
 
 export type Route = {
@@ -17,31 +25,38 @@ export type Route = {
     service: u64
 }
 
-export type Output = Route[]
+export type Output = Route[]?
 
 export default function (in: Input): Output {
+    if (!ordered(in.services)) {
+        return null
+    }
+
+    const routes = in.routes
     const empty: Route[] = []
 
     return loop({
         row: 0,
         items: empty
     }, {
-        while: state => state.row < in.count,
+        while: state => state.row < routes.count,
         next: state => {
             const { row } = state
-            const method = memory.readColumnOptionalU8(in.methods, row)
+            const method = memory.readColumnOptionalU8(routes.methods, row)
             const name: string? = match {
                 method == null => null,
-                _ => in.method_names[integers.widenByte(method)]
+                _ => routes.method_names[integers.widenByte(method)]
             }
 
             state.items = state.items.push({
-                path: memory.readTextColumn(in.paths, row),
+                path: memory.readTextColumn(routes.paths, row),
                 method: name,
-                service: integers.widen(memory.readColumnU32(
-                    in.services,
-                    row
-                ))
+                service: integers.widen(
+                    memory.readColumnU32(
+                        routes.services,
+                        row
+                    )
+                )
             })[0]
             state.row += 1
         },

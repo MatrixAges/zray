@@ -2,7 +2,6 @@ const std = @import("std");
 const rx = @import("rx");
 const frontend = @import("frontend");
 const prepare = @import("../../prepare.zig");
-const Attributes = @import("../../../call/attributes.zig");
 const target = @import("../../../call/target.zig");
 const Store = @import("../../../store.zig");
 const StoreCall = @import("../../../store/call.zig");
@@ -10,8 +9,9 @@ const availability = @import("../../../call/availability.zig");
 const Libraries = @import("../../../call/library_bindings.zig");
 const wrapper = @import("../../../call/compiled_wrapper.zig");
 const Graph = @import("../../source_graph/model.zig");
-const previous = @import("../previous_input.zig");
-const flow = @import("../flow/commit.zig");
+const result_names = @import("../../../result_name.zig");
+const void_type = @import("zx").ir.Scalar.void;
+const flow = @import("../../flow.zig");
 const Error = prepare.Loader.Error;
 const generated = @import("rx_options").generated_graph;
 const memory = @import("zx").memory;
@@ -75,6 +75,7 @@ pub const Invocation = struct {
         .verification = null,
         .publication = null,
         .previous = null,
+        .previous_type = null,
         .name = null,
         .flag = null,
     } else {},
@@ -97,8 +98,10 @@ pub const Invocation = struct {
             .ReadCall => {
                 const slots = effect.slots.?;
 
-                try readCall(state, slots.argument, slots.function, slots.module, slots.setter);
+                readCall(state, slots.argument, slots.function, slots.module, slots.setter);
             },
+            .ReadArgument => try readArgument(state),
+            .ReadGetters => try readGetters(state),
             .AuthorizeSetter => try authorizeSetter(state),
             .ReadTarget => state.admission = admission(state, &state.loader.references.edges[@intCast(effect.edge.?)]),
             .RejectCall => {
@@ -142,7 +145,10 @@ pub const Invocation = struct {
             .ReadPrevious => {
                 const source = effect.previous.?;
                 state.snapshot = effect.*;
-                state.snapshot.name = previous.name(state.loader, source.row, source.task);
+
+                const prior = previousResult(state.loader, source.row, source.task);
+                state.snapshot.name = prior.name;
+                state.snapshot.previous_type = prior.output_type;
             },
             .PublishPrevious => try publishPrevious(state, effect.name.?),
         }
@@ -187,6 +193,7 @@ pub const Invocation = struct {
 
         self.input = .{
             .attributes = &self.attribute_view,
+            .has_store_reads = self.loader.stores.names.len != 0,
             .edges = &self.edges,
             .admission = &self.admission,
             .compiled = &self.compiled_view,
@@ -212,7 +219,7 @@ pub const Invocation = struct {
             self.attribute_view.count = self.names.count;
             self.edges.first = self.loader.references.position;
             self.input.previous_end = previous_end;
-            self.input.previous_kind = if (previous_end != 0) previous.kind(self.loader, previous_end - 1) else null;
+            self.input.previous_kind = if (previous_end != 0) self.loader.plan.rows.items(.kind)[previous_end - 1] else null;
         }
     }
 };
@@ -233,6 +240,7 @@ pub fn bind(loader: *prepare.Loader, source: rx.ast.Node, previous_end: u32) Err
         state.attributes = Attributes.seed(state.node.attributes);
 
         try readArgument(&state);
+        if (state.parsed != null and loader.stores.names.len != 0) try readGetters(&state);
         if (state.attributes.setter != null) try authorizeSetter(&state);
 
         const row = loader.references.seedRow(.call);
@@ -246,7 +254,7 @@ pub fn bind(loader: *prepare.Loader, source: rx.ast.Node, previous_end: u32) Err
         const accepts_previous = try publishCall(&state, row, route, callee.callee, callee.module, callee.signature, callee.member, route == .Source or route == .NamedSource);
 
         if (previous_end != 0 and accepts_previous) {
-            try previous.seed(loader, index, previous_end - 1);
+            try seedPrevious(loader, index, previous_end - 1);
         }
     }
 
@@ -254,7 +262,7 @@ pub fn bind(loader: *prepare.Loader, source: rx.ast.Node, previous_end: u32) Err
 }
 
 fn beginCall(state: *Invocation, header: anytype, implicit_header: anytype, payload: anytype, previous_end: u32) std.mem.Allocator.Error!void {
-    try flow.apply(state.loader, &state.cursors, header, implicit_header, payload);
+    try flow.install(&state.loader.plan, &state.cursors, header, implicit_header, payload, state.loader.allocator);
 
     if (payload.node) |bytes| {
         std.debug.assert(state.loader.calls.len == header.item);
@@ -273,11 +281,9 @@ fn borrowNode(bytes: []const u8) *const rx.ast.Node {
     return @ptrCast(@alignCast(bytes.ptr));
 }
 
-fn readCall(state: *Invocation, argument: ?u64, function: ?u64, module: ?u64, setter: ?u64) Error!void {
+fn readCall(state: *Invocation, argument: ?u64, function: ?u64, module: ?u64, setter: ?u64) void {
     const nodes = state.node.attributes;
     state.attributes = .{ .argument = at(nodes, argument), .function = at(nodes, function), .module = at(nodes, module), .setter = at(nodes, setter) };
-
-    try readArgument(state);
 }
 
 fn at(nodes: []const rx.ast.Attribute, slot: ?u64) ?*const rx.ast.Attribute {
@@ -292,7 +298,11 @@ fn readArgument(state: *Invocation) Error!void {
     if (parsed.diagnostic()) |issue| return loader.fail(rx.attributeLocation(attribute.*, issue.span.start) orelse attribute.value_location, @tagName(issue.code), issue.message);
 
     state.parsed = parsed;
-    state.getters = try StoreCall.reads(loader.allocator, loader.backing, parsed, loader.stores);
+}
+
+fn readGetters(state: *Invocation) Error!void {
+    const loader = state.loader;
+    state.getters = try StoreCall.reads(loader.allocator, loader.backing, state.parsed.?, loader.stores);
 }
 
 fn authorizeSetter(state: *Invocation) Error!void {
@@ -468,7 +478,7 @@ fn publishCall(state: *Invocation, row: u64, route: Route, kind: Callee, module_
 
     if (state.parsed) |parsed| try loader.recordArgument(index, parsed);
 
-    return attributes.argument == null and (callee != .signature or callee.signature.input_type != previous.void_type);
+    return attributes.argument == null and (callee != .signature or @backingInt(callee.signature.input_type) != @backingInt(void_type));
 }
 
 fn loadSource(state: *const Invocation, edge: rx.ast.Location, named: bool, kind: Callee, module: ?u64, signature: ?u64, member: ?u64) Error!prepare.Callee {
@@ -495,5 +505,192 @@ fn loadSource(state: *const Invocation, edge: rx.ast.Location, named: bool, kind
 fn publishPrevious(state: *Invocation, value: []const u8) std.mem.Allocator.Error!void {
     const owned = try state.loader.allocator.dupe(u8, value);
 
-    try previous.publish(state.loader, state.loader.calls.len - 1, owned);
+    try installPrevious(state.loader, state.loader.calls.len - 1, owned);
+}
+
+fn previousResult(loader: *const prepare.Loader, row: u32, task_output: bool) struct { name: ?[]const u8, output_type: ?u32 = null } {
+    const item = loader.plan.rows.items(.item)[row];
+
+    if (task_output) {
+        const task = &loader.plan.tasks.items[item];
+
+        return .{ .name = if (task.output != null) result_names.resolve(task.node.*).name else null };
+    }
+
+    const producer = loader.calls.items(.callee)[item];
+
+    return .{
+        .name = result_names.resolveCall(loader.calls.items(.name_source)[item].*).name,
+        .output_type = if (producer == .signature) @backingInt(producer.signature.output_type) else null,
+    };
+}
+
+fn seedPrevious(loader: *prepare.Loader, index: usize, row: u32) std.mem.Allocator.Error!void {
+    const task = switch (loader.plan.rows.items(.kind)[row]) {
+        .Call => false,
+        .Task => true,
+        else => return,
+    };
+
+    const prior = previousResult(loader, row, task);
+
+    if (prior.output_type == @backingInt(void_type)) return;
+
+    const name = prior.name orelse return;
+    const value = try std.mem.concat(loader.allocator, u8, &.{ if (task) "$ctx.task." else "$ctx.", name });
+
+    try installPrevious(loader, index, value);
+}
+
+fn installPrevious(loader: *prepare.Loader, index: usize, value: []const u8) std.mem.Allocator.Error!void {
+    const location = loader.calls.items(.node)[index].location;
+    const attribute = try loader.allocator.create(rx.ast.Attribute);
+    attribute.* = .{ .name = "in", .value = value, .kind = .expression, .location = location, .value_location = location };
+
+    loader.calls.items(.input)[index] = attribute;
+
+    try loader.recordArgument(index, try loader.inputs.parse(attribute.*, loader.owner));
+}
+
+const Attributes = struct {
+    const Self = @This();
+
+    argument: ?*const rx.ast.Attribute = null,
+    function: ?*const rx.ast.Attribute = null,
+    module: ?*const rx.ast.Attribute = null,
+    setter: ?*const rx.ast.Attribute = null,
+    pub fn seed(attributes: []const rx.ast.Attribute) Self {
+        var found: Self = .{};
+
+        for (attributes) |*attribute| {
+            if (std.mem.eql(u8, attribute.name, "in")) {
+                found.argument = found.argument orelse attribute;
+            } else if (std.mem.eql(u8, attribute.name, "fn")) {
+                found.function = found.function orelse attribute;
+            } else if (std.mem.eql(u8, attribute.name, "module")) {
+                found.module = found.module orelse attribute;
+            } else if (std.mem.eql(u8, attribute.name, "setter")) {
+                found.setter = found.setter orelse attribute;
+            }
+        }
+
+        return found;
+    }
+};
+
+const FlowInput = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(entry.Input), "body")).optional.child);
+const FlowIndex = std.meta.Child(@FieldType(FlowInput, "index"));
+const FlowTree = std.meta.Child(@FieldType(FlowInput, "tree"));
+const FlowLayout = std.meta.Child(@FieldType(FlowTree, "layout"));
+const FlowCapacity = @FieldType(rx.IndexedFlow, "capacity");
+
+pub fn prepareIndexed(loader: *prepare.Loader, layout: rx.IndexedFlow) prepare.Loader.Error!flow.Plan {
+    const index: FlowIndex = .{
+        .facts = @ptrCast(layout.facts),
+        .events = @ptrCast(layout.events),
+        .unit_firsts = layout.unit_firsts,
+        .unit_counts = layout.unit_counts,
+        .step_rows = layout.step_rows,
+        .parallel_tasks = layout.parallel_tasks,
+    };
+
+    const tree: FlowTree = .{
+        .nodes = std.mem.sliceAsBytes(layout.base[0..layout.facts.len]),
+        .borrowed = null,
+        .layout = &comptime rx.astLayout(FlowLayout),
+    };
+
+    return prepareFlow(loader, &index, &tree, layout.capacity);
+}
+
+pub fn prepareBorrowed(loader: *prepare.Loader, node: *const rx.ast.Node) prepare.Loader.Error!flow.Plan {
+    if (node.children.len == 0) return .{};
+
+    const plan = @import("generated_rx_prepare_raw_flow");
+    const Request = std.meta.Child(plan.Input);
+    var scratch = std.heap.ArenaAllocator.init(loader.backing);
+
+    defer scratch.deinit();
+
+    const request: Request = .{
+        .root = std.mem.asBytes(node),
+        .layout = &comptime rx.astLayout(std.meta.Child(@FieldType(Request, "layout"))),
+    };
+
+    const result = plan.executeValue(scratch.allocator(), &request) catch |err| return prepare.loadError(err);
+
+    const index: FlowIndex = .{
+        .facts = result.facts,
+        .events = result.events,
+        .unit_firsts = result.unit_firsts,
+        .unit_counts = result.unit_counts,
+        .step_rows = result.step_rows,
+        .parallel_tasks = result.parallel_tasks,
+    };
+
+    const tree: FlowTree = .{
+        .nodes = &.{},
+        .borrowed = &.{ .nodes = result.tree.nodes, .children = result.tree.children },
+        .layout = &comptime rx.astLayout(FlowLayout),
+    };
+
+    var capacity: FlowCapacity = undefined;
+
+    inline for (@typeInfo(FlowCapacity).@"struct".field_names) |name| {
+        @field(capacity, name) = std.math.cast(u32, @field(result.capacity, name)) orelse return error.OutOfMemory;
+    }
+
+    return prepareFlow(loader, &index, &tree, capacity);
+}
+
+fn prepareFlow(loader: *prepare.Loader, index: *const FlowIndex, tree: *const FlowTree, capacity: FlowCapacity) prepare.Loader.Error!flow.Plan {
+    const allocator = loader.allocator;
+    loader.plan = try flow.Builder.init(allocator, capacity);
+
+    try loader.calls.setCapacity(allocator, capacity.calls);
+
+    var invocation: Invocation = .{ .loader = loader };
+    const view = invocation.view();
+    const Rows = std.meta.Child(@FieldType(FlowInput, "rows"));
+
+    const rows: Rows = .{
+        .cursors = &invocation.cursors,
+        .codes = &.{
+            .call = @backingInt(flow.Kind.Call),
+            .result = @backingInt(flow.Kind.Result),
+            .task = @backingInt(flow.Kind.Task),
+            .parallel_task = @backingInt(flow.Kind.ParallelTask),
+            .parallel = @backingInt(flow.Kind.Parallel),
+            .selection = @backingInt(flow.Kind.Selection),
+        },
+    };
+
+    var scratch = std.heap.ArenaAllocator.init(loader.backing);
+
+    defer scratch.deinit();
+
+    entry.executeIn(scratch.allocator(), &.{
+        .invocation = view,
+        .body = &.{
+            .index = index,
+            .rows = &rows,
+            .tree = tree,
+            .labels = &.{
+                .ordinary = @backingInt(flow.Case.Label.Kind.Case),
+                .affirmative = @backingInt(flow.Case.Label.Kind.Affirmative),
+                .fallback = @backingInt(flow.Case.Label.Kind.Default),
+            },
+        },
+        .remaining = index.events.len,
+    }, &invocation) catch |err| return prepare.loadError(err);
+
+    std.debug.assert(std.mem.eql(u32, &invocation.cursors, &.{
+        capacity.calls,
+        capacity.results,
+        capacity.tasks,
+        capacity.groups,
+        capacity.selections,
+    }));
+
+    return loader.plan.finish(.{ .first = index.unit_firsts[0], .count = index.unit_counts[0] });
 }

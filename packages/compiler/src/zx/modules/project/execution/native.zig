@@ -27,7 +27,7 @@ pub fn register(project: *Project, source: []const u8, identity: ?[]const u8, na
 
     var buffer: [512]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-    const selected = rule.executeIn(scratch.allocator(), &input) catch |err| return @import("invoke.zig").errorSet(err);
+    const selected = rule.executeIn(scratch.allocator(), &input) catch |err| return @import("../../project.zig").executionError(err);
 
     if (!selected.valid) return project.reporter.fail(.module, span, "native import names must be nonempty UTF-8 strings");
 
@@ -75,7 +75,7 @@ pub fn load(project: *Project, native: *const Native, module: zx.ir.NativeModule
 
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-        const plan = entry.executeIn(scratch.allocator(), &input) catch |err| return @import("invoke.zig").errorSet(err);
+        const plan = entry.executeIn(scratch.allocator(), &input) catch |err| return @import("../../project.zig").executionError(err);
 
         const loaded = switch (plan.loader) {
             .Fresh => try @import("../../native/delivery/host.zig").load(project, native, module, span),

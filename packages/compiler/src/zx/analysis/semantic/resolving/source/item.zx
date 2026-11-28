@@ -14,11 +14,15 @@ export default function (in: Input): Output {
         return native.items[in.position - 1]
     }
 
+    const { types, order } = in.source.indexed
+
+    const index = in.position - 1
+
     return {
         value: {
             enumeration: false,
-            index: in.source.indexed.types.items[in.position - 1].value
+            index: types.items[index].value
         },
-        next: in.source.indexed.order.items[in.position - 1]
+        next: order[types.nodes.length + types.fields.length + index]
     }
 }

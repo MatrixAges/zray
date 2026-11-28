@@ -1,40 +1,37 @@
 <Module>
-    <Type from="index" as="Discovery" />
+    <Type from="model" as="State" />
 
-    <Args in={[Discovery.Input, string]} out={void} />
+    <Args in={State.SourceImport} out={void} />
 
-    <Store from="seen" as="seen" />
-
-    <Call fn="index.selectImportFile" in={$in} />
-
-    <If on={$ctx.selectImportFile != null}>
+    <If on={$in.resolved.file}>
         <Call
-            fn="has_seen"
-            in={{
-                paths: $store.seen.state.paths,
-                path: $ctx.selectImportFile
-            }}
+            fn="index.selectImportFile"
+            in={[
+                $in.discovery,
+                $in.owner,
+                $in.resolved.path,
+                $in.reference
+            ]}
         />
 
-        <If on={!$ctx.has_seen}>
+        <If on={$ctx.selectImportFile != null}>
             <Call
-                fn="index.loadImportText"
+                module="register_text"
                 in={[
-                    $in[0],
+                    $in.discovery,
                     $ctx.selectImportFile
                 ]}
             />
-
-            <If on={$ctx.loadImportText}>
-                <Call
-                    fn="record_seen"
-                    in={{
-                        state: $store.seen.state,
-                        path: $ctx.selectImportFile
-                    }}
-                    setter={[$store.seen.state]}
-                />
-            </If>
         </If>
+
+        <Else>
+            <Call
+                module="register_text"
+                in={[
+                    $in.discovery,
+                    $in.resolved.path
+                ]}
+            />
+        </Else>
     </If>
 </Module>

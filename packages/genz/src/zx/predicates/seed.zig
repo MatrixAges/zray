@@ -20,13 +20,13 @@ pub fn lower(self: *Lower, value: ir.Transform) Lower.Error!node.ExpressionId {
         .no = .{},
     } };
 
-    try @import("../transform/context.zig").bind(self, &body, value);
+    try @import("../transform.zig").bindSeedContext(self, &body, value);
 
     var loop: std.ArrayList(node.Statement) = .empty;
 
     try loop.append(self.allocator, decision);
 
-    const capture = try @import("../state_value/elements.zig").captureName(self, &loop, self.program.expression(value.target).type_id, element);
+    const capture = try @import("../state_value/elements_seed.zig").captureName(self, &loop, self.program.expression(value.target).type_id, element);
 
     try body.append(self.allocator, .{ .for_loop = .{
         .iterable = source,

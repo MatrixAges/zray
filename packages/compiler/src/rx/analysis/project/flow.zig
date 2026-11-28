@@ -178,3 +178,78 @@ pub const BranchExits = struct {
         return .{ .returns = self.any_return, .terminates = self.has_default and self.all_terminate };
     }
 };
+
+const seed = @import("flow/traversal/seed.zig");
+const host = @import("flow/traversal/host.zig");
+pub const Region = if (generated) @FieldType(host.View, "region") else seed.Region;
+
+pub const Cursor = struct {
+    first: usize,
+    end: usize,
+    pub fn body(unit: Unit) Cursor {
+        return .{ .first = unit.first, .end = @as(usize, unit.first) + unit.count };
+    }
+    pub fn cases(count: usize) Cursor {
+        return .{ .first = 0, .end = count };
+    }
+};
+
+pub fn traverse(state: anytype, plan: *const Plan) @TypeOf(state.closeCase()) {
+    if (comptime generated) return host.run(state, plan);
+
+    return seed.run(state, plan);
+}
+
+pub const Cursors = [5]u32;
+
+pub fn install(plan: *Builder, cursors: *Cursors, header: anytype, implicit_header: anytype, payload: anytype, allocator: std.mem.Allocator) std.mem.Allocator.Error!void {
+    storeHeader(plan, cursors, header);
+
+    if (implicit_header) |row| storeHeader(plan, cursors, row);
+
+    if (payload.result) |row| {
+        plan.results.items[row.row] = borrow(rx.ast.Attribute, row.attribute).*;
+    }
+
+    if (payload.task) |row| {
+        plan.tasks.items[row.row] = .{
+            .id = row.id,
+            .node = borrow(rx.ast.Node, row.node),
+            .output = if (row.output) |attribute| borrow(rx.ast.Attribute, attribute) else null,
+            .body = rowUnit(row),
+        };
+    }
+
+    if (payload.group) |row| plan.groups.items[row.row] = rowUnit(row);
+
+    if (payload.selection) |row| {
+        const cases = try allocator.alloc(Case, row.cases.len);
+
+        for (cases, row.cases) |*target, branch| {
+            target.* = .{
+                .label = .{
+                    .kind = @fromBackingInt(branch.kind),
+                    .source = if (branch.source) |attribute| borrow(rx.ast.Attribute, attribute) else null,
+                },
+                .body = rowUnit(branch),
+            };
+        }
+
+        plan.selections.items[row.row] = .{ .subject = borrow(rx.ast.Attribute, row.subject), .cases = cases };
+    }
+}
+
+fn storeHeader(plan: *Builder, cursors: *Cursors, row: anytype) void {
+    plan.rows.set(row.position, .{ .kind = @fromBackingInt(@intCast(row.code)), .item = row.item });
+    cursors[@intCast(row.lane)] = row.next;
+}
+
+fn rowUnit(row: anytype) Unit {
+    return .{ .first = row.first, .count = row.count };
+}
+
+fn borrow(comptime Value: type, bytes: []const u8) *const Value {
+    std.debug.assert(bytes.len == @sizeOf(Value));
+
+    return @ptrCast(@alignCast(bytes.ptr));
+}

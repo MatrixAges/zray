@@ -10,13 +10,20 @@ export type Input = {
     order: u64[],
     first: u64,
     end: u64,
-    kind: Kind
+    kind: Kind,
+    subject?: u32,
+    result?: u32
 }
 
-export type Output = u64[]
+export type Operand = {
+    row: u64,
+    expected?: u32
+}
+
+export type Output = Operand[]
 
 export default function (in: Input): Output {
-    const empty: u64[] = []
+    const empty: Output = []
 
     return loop({
         next: in.first,
@@ -30,13 +37,21 @@ export default function (in: Input): Output {
                 const part = in.tree.parts[row]
 
                 if (part.expression) {
-                    state.values = state.values.push(part.value)[0]
+                    state.values = state.values.push({
+                        row: part.value
+                    })[0]
                 }
             } else {
                 const arm = in.tree.arms[row]
 
-                state.values = state.values.push(arm.condition)[0]
-                state.values = state.values.push(arm.result)[0]
+                state.values = state.values.push({
+                    row: arm.condition,
+                    expected: in.subject
+                })[0]
+                state.values = state.values.push({
+                    row: arm.result,
+                    expected: in.result
+                })[0]
             }
 
             state.next += 1

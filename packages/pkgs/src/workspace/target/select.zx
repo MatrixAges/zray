@@ -31,7 +31,8 @@ export default function (in: Input): Output {
         ...in.omit([
             "versions",
             "range",
-            "limit"
+            "limit",
+            "base"
         ]),
         kind: checked_path ? Key.RelativePath : in.kind
     })
@@ -44,12 +45,13 @@ export default function (in: Input): Output {
     }
 
     const row = position ?? 0
+    const absolute = row + (in.base ?? 0)
     const range = in.range
 
     if (range == null) {
         return {
             status: Status.Found,
-            row
+            row: absolute
         }
     }
 
@@ -60,6 +62,6 @@ export default function (in: Input): Output {
             range: range ?? "",
             limit: in.limit
         }),
-        row
+        row: absolute
     }
 }

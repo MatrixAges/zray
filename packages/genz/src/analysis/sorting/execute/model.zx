@@ -1,4 +1,4 @@
-import type { AstSequence, AstWriter } from "ast_rows"
+import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { Source as ElementStorage } from "../../state/elements/storage"
 
@@ -6,7 +6,6 @@ export type Input = {
     id: u32,
     writer: AstWriter,
     lower: Lowering,
-    body: AstSequence,
     target: u32,
     environment: u32,
     list_type: u32,
@@ -21,7 +20,6 @@ export type Output = u32
 export type Target = {
     lower: Lowering,
     writer: AstWriter,
-    body: AstSequence,
     target: u32,
     selected: bool
 }
@@ -29,13 +27,12 @@ export type Target = {
 export type Reuse = Input.Pick(
     "lower",
     "writer",
-    "body",
     "target",
     "selected",
     "reusable"
 )
 
-export type Environment = Input.Pick("lower", "writer", "body", "environment")
+export type Environment = Input.Pick("lower", "writer", "environment")
 
 export type Header = {
     writer: AstWriter,

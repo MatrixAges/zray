@@ -1,1 +1,17 @@
-<Module fn="check" />
+<Module>
+    <Type from="model" as="File" />
+
+    <Args in={File.Input} out={File.Admission} />
+
+    <Call fn="check" in={$in.basename} />
+
+    <Call
+        fn="root"
+        in={{
+            kind: $ctx.check,
+            element: $in.element
+        }}
+    />
+
+    <Return value={$ctx.root} />
+</Module>

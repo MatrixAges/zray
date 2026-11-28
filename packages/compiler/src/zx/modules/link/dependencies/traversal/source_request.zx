@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         provider: {
             executable: providers.functions[target] != null,
             members: {
-                names: memory.selectListText(null, source.names, target),
+                names: memory.selectListColumn(null, source.names, target),
                 namespaces: memory.selectListColumn(null, source.namespaces, target),
                 ids: memory.selectListColumn(null, source.ids, target),
                 inputs: memory.selectListColumn(null, source.inputs, target),
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
                 count: memory.listLength(source.ids, target)
             },
             signatures: {
-                files: memory.selectListText(null, signatures.files, target),
+                files: memory.selectListColumn(null, signatures.files, target),
                 input_types:
                     memory.selectListColumn(null, signatures.input_types, target),
                 output_types:
@@ -67,13 +67,13 @@ export default function (in: Input): Output {
                 )
             },
             aliases: {
-                names: memory.selectListText(null, aliases.names, target),
+                names: memory.selectListColumn(null, aliases.names, target),
                 ids: memory.selectListColumn(null, aliases.ids, target),
                 count: memory.listLength(aliases.ids, target)
             },
             kinds: memory.selectListColumn(null, providers.kinds, target),
             constants: {
-                names: memory.selectListText(null, constants.names, target),
+                names: memory.selectListColumn(null, constants.names, target),
                 types: memory.selectListColumn(null, constants.types, target),
                 values: memory.selectListColumn(null, constants.values, target),
                 count: memory.listLength(constants.names, target)

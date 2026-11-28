@@ -1,7 +1,8 @@
 export type Input = {
     operand: u32,
     operand_type: u32,
-    value: u32
+    value: u32,
+    span: u64
 }
 
 export type Output = void
@@ -9,5 +10,10 @@ export type Output = void
 export default function (in: Input, {
     $store
 }): Output {
-    $store.argument.binding = in
+    $store.argument.binding = {
+        ...in,
+        read: false,
+        parts: [],
+        last: 0
+    }
 }

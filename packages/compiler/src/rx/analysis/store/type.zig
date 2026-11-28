@@ -28,7 +28,7 @@ pub fn resolve(allocator: std.mem.Allocator, temporary: std.mem.Allocator, owner
             const output = indexed.output;
 
             if (comptime generated) {
-                const admission = @import("../project/contracts/validate.zig").indexed(indexed.source, output, layout.names, layout.ends);
+                const admission = @import("../project/contracts.zig").validateIndexed(indexed.source, output, layout.names, layout.ends);
 
                 if (!admission.valid) break :indexed invalid(temporary, layout);
 

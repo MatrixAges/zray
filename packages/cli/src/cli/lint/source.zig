@@ -6,7 +6,7 @@ const zx = @import("zx");
 const Compile = @import("../compile.zig");
 const layouts = @import("cli_abi").layouts.@"zig:lint_workflow_host";
 const Issue = layouts.SourceIssue;
-const state = @import("../sources/effects.zig").state;
+const columns = zx.columns;
 const Error = std.mem.Allocator.Error;
 
 pub fn check(context: Compile.Context, source: []const u8) !Compile.Status {
@@ -15,13 +15,8 @@ pub fn check(context: Compile.Context, source: []const u8) !Compile.Status {
     defer arena.deinit();
 
     const path = context.options.input;
-    var parsed: ?rx.document.Parsed = null;
-    const document = &parsed;
-
-    defer rx.document.release(&parsed);
 
     const outcome = try @import("cli_source").lint_source.executeIn(arena.allocator(), &.{
-        .document = @ptrCast(&document),
         .input_path = path,
         .source = source,
         .maximum_lines = context.options.max_lines,
@@ -46,23 +41,95 @@ fn issueRow(allocator: std.mem.Allocator, line: usize, column: usize, code: []co
     return row;
 }
 
-pub fn parseLintRx(allocator: std.mem.Allocator, handle: *const anyopaque, source: []const u8) Error!?*const Issue {
-    const parsed = state(?rx.document.Parsed, handle);
+pub fn parseLintRx(allocator: std.mem.Allocator, source: []const u8) Error!*const layouts.ParsedSource {
+    var parsed = try rx.document.parse(allocator, source, true);
 
-    rx.document.release(parsed);
+    errdefer parsed.deinit();
 
-    parsed.* = try rx.document.parse(allocator, source, true);
+    const result = try allocator.create(layouts.ParsedSource);
 
-    if (parsed.*.?.value != .diagnostic) return null;
+    if (parsed.value == .diagnostic) {
+        const issue = parsed.value.diagnostic;
 
-    const issue = parsed.*.?.value.diagnostic;
+        result.* = .{
+            .document = null,
+            .issue = try issueRow(allocator, issue.location.line, issue.location.column, @tagName(issue.code), issue.message),
+        };
 
-    return try issueRow(allocator, issue.location.line, issue.location.column, @tagName(issue.code), issue.message);
+        parsed.deinit();
+
+        return result;
+    }
+
+    const document = parsed.value.document;
+    const tree = document.syntax.tree;
+    const view = try allocator.create(layouts.XmlDocument);
+
+    // Lint entries use a caller arena. The returned rows borrow its parser allocations.
+    view.* = .{
+        .source = document.source,
+        .root = document.syntax.control.result,
+        .nodes = columns.slice(@FieldType(layouts.XmlDocument, "nodes"), tree.nodes),
+        .attributes = columns.slice(@FieldType(layouts.XmlDocument, "attributes"), tree.attributes),
+        .text = columns.slice(@FieldType(layouts.XmlDocument, "text"), tree.text),
+        .first = document.first,
+        .next = document.next,
+        .decoded = document.decoded,
+    };
+
+    result.* = .{ .document = view, .issue = null };
+
+    return result;
 }
 
-pub fn validateLintRx(allocator: std.mem.Allocator, handle: *const anyopaque, path: []const u8) Error!?*const Issue {
-    const parsed = state(?rx.document.Parsed, handle);
-    var checked = try rx.validateView(allocator, path, rx.document.schemaRoot(&parsed.*.?));
+const Document = @FieldType(@FieldType(rx.document.Parsed, "value"), "document");
+const Syntax = std.meta.Child(@FieldType(Document, "syntax"));
+const Tree = std.meta.Child(@FieldType(Syntax, "tree"));
+const Control = std.meta.Child(@FieldType(Syntax, "control"));
+
+const BorrowedDocument = struct {
+    parsed: ?rx.document.Parsed = null,
+    tree: Tree = undefined,
+    control: Control = undefined,
+    syntax: Syntax = undefined,
+    fn bind(self: *BorrowedDocument, allocator: std.mem.Allocator, model: *const layouts.XmlDocument) void {
+        self.tree = .{
+            .nodes = columns.slice(@FieldType(Tree, "nodes"), model.nodes),
+            .attributes = columns.slice(@FieldType(Tree, "attributes"), model.attributes),
+            .text = columns.slice(@FieldType(Tree, "text"), model.text),
+            .parts = &.{},
+        };
+
+        self.control = undefined;
+        self.control.result = model.root;
+
+        self.syntax = .{
+            .source = model.source,
+            .tree = &self.tree,
+            .frames = &.{},
+            .frame = undefined,
+            .control = &self.control,
+        };
+
+        self.parsed = .{
+            .arena = .init(allocator),
+            .value = .{ .document = .{
+                .source = model.source,
+                .syntax = &self.syntax,
+                .first = model.first,
+                .next = model.next,
+                .decoded = model.decoded,
+            } },
+        };
+    }
+};
+
+pub fn validateLintRx(allocator: std.mem.Allocator, document: *const layouts.XmlDocument, path: []const u8) Error!?*const Issue {
+    var borrowed: BorrowedDocument = .{};
+
+    borrowed.bind(allocator, document);
+
+    var checked = try rx.validateView(allocator, path, rx.document.schemaRoot(&borrowed.parsed.?));
 
     defer checked.deinit();
 
@@ -73,9 +140,12 @@ pub fn validateLintRx(allocator: std.mem.Allocator, handle: *const anyopaque, pa
     return try issueRow(allocator, issue.location.line, issue.location.column, @tagName(issue.code), issue.message);
 }
 
-pub fn checkLintRxValues(allocator: std.mem.Allocator, handle: *const anyopaque, path: []const u8) Error!?*const Issue {
-    const parsed = state(?rx.document.Parsed, handle);
-    const node = rx.document.schemaRoot(&parsed.*.?);
+pub fn checkLintRxValues(allocator: std.mem.Allocator, document: *const layouts.XmlDocument, path: []const u8) Error!?*const Issue {
+    var borrowed: BorrowedDocument = .{};
+
+    borrowed.bind(allocator, document);
+
+    const node = rx.document.schemaRoot(&borrowed.parsed.?);
     const diagnostic = (try @import("rx_analysis").expression.checkValues(allocator, node, path)) orelse return null;
 
     defer diagnostic.issue.deinit();
@@ -83,10 +153,12 @@ pub fn checkLintRxValues(allocator: std.mem.Allocator, handle: *const anyopaque,
     return try issueRow(allocator, diagnostic.location.line, diagnostic.location.column, @tagName(diagnostic.issue.code), diagnostic.issue.message);
 }
 
-pub fn formatLintRx(allocator: std.mem.Allocator, handle: *const anyopaque, source: []const u8) Error![]const u8 {
-    const parsed = state(?rx.document.Parsed, handle);
+pub fn formatLintRx(allocator: std.mem.Allocator, document: *const layouts.XmlDocument) Error![]const u8 {
+    var borrowed: BorrowedDocument = .{};
 
-    return rx.document.formatParsed(allocator, source, parsed);
+    borrowed.bind(allocator, document);
+
+    return rx.document.formatParsed(allocator, document.source, &borrowed.parsed);
 }
 
 pub fn checkLintZx(allocator: std.mem.Allocator, source: []const u8, path: []const u8) Error!?*const Issue {

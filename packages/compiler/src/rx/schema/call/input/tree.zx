@@ -22,13 +22,17 @@ export type Frame = {
     available: bool
 }
 
-export type Output = Cursor?
+export type Finding = Cursor & {
+    message: string
+}
+
+export type Output = Finding?
 
 export default function (in: Input): Output {
     const { tree } = in
 
     const parents: Frame[] = []
-    const finding: Output = null
+    const finding: Cursor? = null
 
     return loop({
         frame: {
@@ -107,6 +111,12 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => state.finding
+        return: state => match {
+            state.finding != null => {
+                ...state.finding,
+                message: "Call.fn needs in or a preceding output in the same sequence"
+            },
+            _ => null
+        }
     })
 }

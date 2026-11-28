@@ -1,4 +1,5 @@
 <Module>
+    <Type from="index" as="Elements" />
     <Type from="model" as="Transform" />
     <Type from="../publication/model" as="Publication" />
 
@@ -16,7 +17,6 @@
         fn="index.convertInitial"
         in={{
             writer: $in.ast.writer,
-            sequence: $in.ast.body,
             result_type: $in.result_type,
             value: $ctx.reduce_initial,
             active: $in.state_active
@@ -41,7 +41,6 @@
         fn="index.convertCallback"
         in={{
             writer: $in.ast.writer,
-            sequence: $in.ast.loop,
             result_type: $in.result_type,
             value: $in.callback,
             active: $in.state_active
@@ -49,11 +48,12 @@
     />
 
     <Call
-        fn="index.bindTransformElement"
+        fn="index.captureElement"
         in={[
             $in.ast.writer,
-            $in.ast.binding,
             $in.source_type,
+            Elements.ElementAction.Capture,
+            0,
             $in.element_symbol
         ]}
     />
@@ -70,7 +70,13 @@
         fn="index.outerBlock"
         in={[
             $in.ast.writer,
-            $in.ast.body,
+            [],
+            [],
+            [
+                $in.source.span,
+                $ctx.convertInitial.binding
+            ],
+            $ctx.convertInitial.body,
             false
         ]}
     />
@@ -79,7 +85,10 @@
         fn="index.callbackBlock"
         in={[
             $in.ast.writer,
-            $in.ast.loop,
+            [],
+            [],
+            [$ctx.convertCallback.binding],
+            $ctx.convertCallback.body,
             false
         ]}
     />
@@ -88,7 +97,10 @@
         fn="index.elementBlock"
         in={[
             $in.ast.writer,
-            $in.ast.binding,
+            [],
+            [],
+            [$ctx.captureElement.binding],
+            $ctx.captureElement.body,
             false
         ]}
     />
@@ -134,7 +146,6 @@
         module="../reduce/build"
         in={{
             ...$in.pick([
-                "source",
                 "layout",
                 "accumulator"
             ]),
@@ -146,9 +157,10 @@
                 "before",
                 "after"
             ]),
-            initial: $ctx.convertInitial,
-            callback: $ctx.convertCallback,
-            capture: $ctx.bindTransformElement,
+            source: $in.source.root,
+            initial: $ctx.convertInitial.root,
+            callback: $ctx.convertCallback.root,
+            capture: $ctx.captureElement.name,
             label: $ctx.block_name,
             entered_start: $ctx.enteredRange.start,
             entered_count: $ctx.enteredRange.count,

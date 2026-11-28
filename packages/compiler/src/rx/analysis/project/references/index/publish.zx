@@ -1,60 +1,50 @@
 import { max_u64 } from "core/const"
 import memory from "memory"
 
+import zeroes from "../../source_graph/zeroes"
 import forward from "../forward"
 
-import type { ForwardUpdate, Input, Output } from "./model"
+import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
     const { modules, forwarding } = in
 
-    const indices = in.indices
-    const forwards: ForwardUpdate[] = []
+    const indices = zeroes(in.source_count)
+    const forwards: u64[] = []
 
     return loop({
-        row: in.start,
-        needs_forwards: false,
+        row: 0,
         indices,
         forwards
     }, {
-        while: state => state.row < modules.count && !state.needs_forwards,
+        while: state => state.row < modules.count,
         next: state => {
             const row = state.row
             const owner = modules.sources[row * modules.word_stride]
 
             if (state.indices[owner] == 0) {
                 const offset = row * modules.byte_stride
-                const deferred = modules.deferred[offset] != 0
+                const has_store = modules.store[offset] != 0
 
-                if (deferred && !in.with_forwards) {
-                    state.needs_forwards = true
-                } else {
-                    const has_store = modules.store[offset] != 0
-                    const ordinal = has_store ? max_u64 - row : row + 1
+                state.indices[owner] = has_store ? max_u64 - row : row + 1
 
-                    state.indices[owner] = ordinal
-
-                    if (deferred && in.with_forwards) {
-                        const target = forward({
-                            ...forwarding,
-                            path: memory.readTextColumn(modules.paths, row)
-                        })
-                        const encoded = target == null ? max_u64 : target + 1
-
-                        state.forwards = state.forwards.push({
-                            row,
-                            encoded
-                        })[0]
+                if (modules.deferred[offset] != 0) {
+                    if (state.forwards.length == 0) {
+                        state.forwards = zeroes(modules.count)
                     }
+
+                    const target = forward({
+                        ...forwarding,
+                        path: memory.readTextColumn(modules.paths, row)
+                    })
+
+                    state.forwards[row] = target == null ? max_u64 : target + 1
                 }
             }
 
-            if (!state.needs_forwards) {
-                state.row += 1
-            }
+            state.row += 1
         },
         return: state => ({
-            row: state.row,
             indices: state.indices,
             forwards: state.forwards
         })

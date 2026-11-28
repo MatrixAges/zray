@@ -17,5 +17,5 @@ fn checkSwitch(allocator: std.mem.Allocator, data: SwitchBase.Data, input: anyty
 
     try checks.validate(.Common, data.attributes, node, reporter);
 
-    return @import("../schema/selection/adapter.zig").checkSwitch(allocator, node, reporter);
+    return checks.checkSwitch(allocator, node, reporter);
 }

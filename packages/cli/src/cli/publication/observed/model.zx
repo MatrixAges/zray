@@ -1,4 +1,5 @@
-import type { Verification } from "publication_host"
+import type { Captured, ScanResult } from "../../observation/model"
+import type { ObservedPaths } from "../target/model"
 
 export type Bindings = {
     module: string,
@@ -8,7 +9,8 @@ export type Bindings = {
 }
 
 export type Input = {
-    verification: Verification,
+    snapshot: Captured,
+    inputs: ObservedPaths,
     versioned: bool,
     succeeded: bool,
     complete: bool,
@@ -20,9 +22,16 @@ export type Input = {
     bindings?: Bindings
 }
 
-export enum Output {
+export enum StatusCode {
     Skipped,
     ConflictingPaths,
     ForeignFile,
+    MissingParent,
+    Overlap,
     Published
+}
+
+export type Output = {
+    status: StatusCode,
+    scan?: ScanResult
 }

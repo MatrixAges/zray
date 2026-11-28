@@ -3,6 +3,10 @@
 
     <Args in={Functions.Shared} out={Functions.Reuse} />
 
+    <If on={$in.has_suffix}>
+        <Return value={Functions.Reuse.Invalid} />
+    </If>
+
     <Call fn="header" in={$in} />
 
     <If on={!$ctx.header}>
@@ -21,7 +25,13 @@
         <Return value={Functions.Reuse.Invalid} />
     </If>
 
-    <If on={$in.initializers_shared}>
+    <If
+        on={$in.initializers.count == 0 ||
+            (
+                $in.initializers.same_storage &&
+                    $in.initializers.count <= $in.initializers.verified
+            )}
+    >
         <Return value={Functions.Reuse.Checked} />
     </If>
 

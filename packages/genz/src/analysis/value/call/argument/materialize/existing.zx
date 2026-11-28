@@ -5,22 +5,22 @@ import { lowerExpression } from "lowering_host"
 import { Property } from "../../../../state/queries/model"
 import query from "../../../../state/queries/read"
 
+import type { StateConversion } from "ast_rows"
 import type { Input as Argument } from "./model"
 
 export type Input = Argument.Pick(
     "lowering",
     "writer",
-    "sequence",
     "id",
     "type_id",
     "state_active",
     "queries"
 )
 
-export type Output = u32
+export type Output = StateConversion
 
 export default function (in: Input): Output {
-    const { lowering, writer, sequence, id, type_id, state_active, queries } = in
+    const { lowering, writer, id, type_id, state_active, queries } = in
 
     const value = lowerExpression(lowering, id, false, null)
 
@@ -28,12 +28,15 @@ export default function (in: Input): Output {
         value: queries[integers.widen(type_id)],
         property: Property.Represented
     })) {
-        return value
+        return {
+            root: value,
+            parts: [],
+            last: 0
+        }
     }
 
     return convertStateValue(
         writer,
-        sequence,
         type_id,
         value,
         StateValueMode.Borrow,

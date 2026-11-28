@@ -2,10 +2,17 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const Lower = @import("../lower.zig");
-const Change = @import("../object_update.zig").Change;
+
+pub const Change = struct {
+    previous: ir.SymbolId,
+    reference: ir.ExprId,
+    field: ir.ObjectField,
+    type_id: ir.TypeId,
+    object: ?ir.ExprId = null,
+    multiple: bool = false,
+};
 
 pub const Plan = struct { change: Change, positions: []const u32 };
-
 const entry = @import("generated_object_update_candidate");
 const Input = std.meta.Child(entry.Input);
 const Reuse = std.meta.Child(@import("generated_scope_reuse").Input);

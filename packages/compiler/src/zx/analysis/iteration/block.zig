@@ -4,8 +4,7 @@ const syntax = zx.syntax.borrow;
 const ir = zx.ir;
 const Analyzer = @import("../analyzer.zig");
 const Types = @import("../types.zig");
-const numbers = @import("../numbers.zig");
-const selection = @import("../switch.zig");
+const statements = @import("../statements.zig");
 const Self = @This();
 
 analyzer: *Analyzer,
@@ -120,18 +119,18 @@ fn statement(self: *Self, source: anytype) zx.Error!void {
                 return;
             }
 
-            const place = try @import("update.zig").prepare(self, location, update.operator != null);
+            const place = try prepareUpdate(self, location, update.operator != null);
             const target = place.value;
             const type_id = analyzer.node(target).type_id;
             var value = try analyzer.expression(update.value, type_id);
 
             if (update.operator) |operator| {
-                if (!numbers.isInteger(type_id) and !numbers.isFloat(type_id)) return analyzer.reporter.fail(.type_mismatch, source.span, "compound updates require numeric state values");
+                if (!Types.isInteger(type_id) and !Types.isFloat(type_id)) return analyzer.reporter.fail(.type_mismatch, source.span, "compound updates require numeric state values");
 
                 value = try analyzer.append(.{ .span = source.span, .type_id = type_id, .value = .{ .binary = .{ .operator = operator, .left = target, .right = value } } });
             }
 
-            try self.advance(try @import("update.zig").replace(analyzer, place, value), source.span);
+            try self.advance(try replaceUpdate(analyzer, place, value), source.span);
         },
         .branch => |branch| {
             const condition = try analyzer.expression(branch.condition, Types.scalarId(.bool));
@@ -165,7 +164,7 @@ fn switchStatement(self: *Self, source: anytype, span: zx.Span) zx.Error!void {
     const type_id = analyzer.node(subject).type_id;
     const target = analyzer.types.get(type_id);
 
-    if (target != .enumeration and target != .error_set and !numbers.isInteger(type_id) and type_id != Types.scalarId(.bool) and type_id != Types.scalarId(.string)) return analyzer.reporter.fail(.type_mismatch, source.subject.span, "switch requires an enum, finite error, integer, bool or string");
+    if (!statements.isSwitchSubject(type_id, target)) return analyzer.reporter.fail(.type_mismatch, source.subject.span, "switch requires an enum, finite error, integer, bool or string");
 
     var arms: std.ArrayList(ir.MatchArm) = .empty;
     var fallback: ?ir.ExprId = null;
@@ -176,8 +175,8 @@ fn switchStatement(self: *Self, source: anytype, span: zx.Span) zx.Error!void {
         if (case.value) |label_source| {
             const label = try analyzer.expression(label_source, type_id);
 
-            if (!selection.isConstant(analyzer.node(label).value)) return analyzer.reporter.fail(.type_mismatch, label_source.span, "case labels must be literals, enum members or finite errors");
-            for (arms.items) |arm| if (selection.equal(analyzer.node(arm.condition).value, analyzer.node(label).value)) return analyzer.reporter.fail(.name, label_source.span, "duplicate switch case");
+            if (!statements.isCaseConstant(analyzer.node(label).value)) return analyzer.reporter.fail(.type_mismatch, label_source.span, "case labels must be literals, enum members or finite errors");
+            for (arms.items) |arm| if (statements.equalCaseConstants(analyzer.node(arm.condition).value, analyzer.node(label).value)) return analyzer.reporter.fail(.name, label_source.span, "duplicate switch case");
             try arms.append(analyzer.allocator, .{ .condition = label, .result = try analyze(analyzer, case.body, self.state) });
         } else {
             if (fallback != null) return analyzer.reporter.fail(.name, case.span, "duplicate switch default");
@@ -236,4 +235,88 @@ fn advance(self: *Self, value: ir.ExprId, span: zx.Span) zx.Error!void {
     const name = self.analyzer.symbols.at(@backingInt(self.state)).name;
 
     self.state = try self.bind(.{ .text = name, .span = span }, value, self.analyzer.active.items.len);
+}
+
+const Place = struct {
+    value: ir.ExprId,
+    parent: ?*const Place,
+    projection: union(enum) { root, field: u32, tuple_field: u32, index: ir.ExprId },
+};
+
+fn prepareUpdate(loop_block: *Self, target: ir.ExprId, read_value: bool) zx.Error!*const Place {
+    const analyzer = loop_block.analyzer;
+    const source = analyzer.node(target);
+    var place: Place = undefined;
+
+    switch (source.value) {
+        .reference => |symbol| {
+            if (symbol != loop_block.state) return analyzer.reporter.fail(.ownership, source.span, "only the loop state parameter can be updated");
+
+            place = .{ .value = target, .parent = null, .projection = .root };
+        },
+        .field, .tuple_field => |field| {
+            const parent = try prepareUpdate(loop_block, field.target, analyzer.node(field.target).value == .index);
+            const projected = ir.Projection{ .target = parent.value, .index = field.index };
+            const value = try analyzer.append(.{ .span = source.span, .type_id = source.type_id, .value = if (source.value == .field) .{ .field = projected } else .{ .tuple_field = projected } });
+
+            place = .{ .value = value, .parent = parent, .projection = if (source.value == .field) .{ .field = field.index } else .{ .tuple_field = field.index } };
+        },
+        .index => |item| {
+            if (analyzer.types.get(analyzer.node(item.target).type_id) != .list) return analyzer.reporter.fail(.ownership, source.span, "string bytes are immutable");
+
+            const parent = try prepareUpdate(loop_block, item.target, true);
+            const index = try loop_block.temporary(item.index);
+            const value = try analyzer.append(.{ .span = source.span, .type_id = source.type_id, .value = .{ .index = .{ .target = parent.value, .index = index } } });
+
+            place = .{ .value = value, .parent = parent, .projection = .{ .index = index } };
+        },
+        else => return analyzer.reporter.fail(.ownership, source.span, "state updates require a field, index or the state parameter"),
+    }
+
+    if (read_value) place.value = try loop_block.temporary(place.value);
+
+    const result = try analyzer.allocator.create(Place);
+
+    result.* = place;
+
+    return result;
+}
+
+fn replaceUpdate(self: *Analyzer, place: *const Place, value: ir.ExprId) zx.Error!ir.ExprId {
+    const parent = place.parent orelse return value;
+    const container = self.node(parent.value);
+
+    const replacement = switch (place.projection) {
+        .root => unreachable,
+        .index => |index| try self.append(.{ .span = container.span, .type_id = container.type_id, .value = .{ .list_update = .{ .target = parent.value, .index = index, .value = value } } }),
+        .field => |selected| result: {
+            const fields = self.types.get(container.type_id).object;
+            const updated = try self.allocator.alloc(ir.ObjectField, fields.len);
+
+            for (updated, 0..) |*entry, index| entry.* = .{
+                .index = @intCast(index),
+                .value = if (index == selected) value else try self.append(.{
+                    .span = container.span,
+                    .type_id = fields.at(index).type_id,
+                    .value = .{ .field = .{ .target = parent.value, .index = @intCast(index) } },
+                }),
+            };
+
+            break :result try self.append(.{ .span = container.span, .type_id = container.type_id, .value = .{ .object = .{ .fields = updated, .evaluation = &.{} } } });
+        },
+        .tuple_field => |selected| result: {
+            const elements = self.types.get(container.type_id).tuple;
+            const updated = try self.allocator.alloc(ir.ExprId, elements.len);
+
+            for (updated, 0..) |*entry, index| entry.* = if (index == selected) value else try self.append(.{
+                .span = container.span,
+                .type_id = elements.at(index),
+                .value = .{ .tuple_field = .{ .target = parent.value, .index = @intCast(index) } },
+            });
+
+            break :result try self.append(.{ .span = container.span, .type_id = container.type_id, .value = .{ .tuple = updated } });
+        },
+    };
+
+    return replaceUpdate(self, parent, replacement);
 }

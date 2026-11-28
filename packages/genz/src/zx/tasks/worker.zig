@@ -8,6 +8,21 @@ const reuse = @import("../scope/reuse.zig");
 const scope = @import("../functions/scope.zig");
 const evaluation = @import("../expressions/evaluate.zig");
 const Api = evaluation.Api;
+const entry = @import("generated_execute_task_worker");
+const Captures = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
+
+const CaptureNames = struct {
+    lowering: *Lower,
+    store_0: *Captures,
+    pub fn commit(self: *@This(), pending: anytype) Lower.Error!void {
+        const captures = pending.store_0 orelse return;
+        const names = self.lowering.builder.nodes.field_columns.fields.name.values.items;
+
+        reuse.setNames(self.lowering, captures.symbols, names[captures.first..][0..captures.symbols.len]);
+
+        self.store_0.* = captures;
+    }
+};
 
 pub fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!node.ExpressionId {
     if (!@import("genz_options").generated_analysis) return @import("worker_seed.zig").lower(self, id, process);
@@ -15,7 +30,6 @@ pub fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!node.Expres
     const expression = self.program.expression(id);
     const task = expression.value.task;
     const task_type = self.program.typeOf(expression.type_id).task;
-    const entry = @import("generated_execute_task_worker");
     const Input = std.meta.Child(entry.Input);
     var scratch: std.heap.ArenaAllocator = .init(self.workspace);
     var buffer: [std.heap.page_size_min]u8 = undefined;
@@ -43,16 +57,11 @@ pub fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!node.Expres
         .process = process,
     };
 
-    const result = entry.executeIn(memory.allocator(), &input) catch |err| return rows.failure(err);
+    var captures: Captures = &.{ .symbols = &.{}, .first = 0 };
+    var bindings: CaptureNames = .{ .lowering = self, .store_0 = &captures };
+    const result = entry.executeIn(memory.allocator(), &input, &bindings) catch |err| return rows.failure(err);
 
     return @fromBackingInt(result);
-}
-
-pub fn bindTaskCaptureNames(frame: *anyopaque, captures: []const u32, first: u32) void {
-    const lowering = evaluation.borrow(frame);
-    const names = lowering.builder.nodes.field_columns.fields.name.values.items;
-
-    reuse.setNames(lowering, captures, names[first..][0..captures.len]);
 }
 
 pub fn readWorkerState(allocator: std.mem.Allocator, handle: *anyopaque) Lower.Error!*const Api.WorkerState {

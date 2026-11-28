@@ -38,7 +38,7 @@ pub fn finish(self: *Self, allocator: std.mem.Allocator) std.mem.Allocator.Error
     return result;
 }
 
-pub fn append(self: *Self, allocator: std.mem.Allocator, value: @import("value.zig").Value) Error!void {
+pub fn append(self: *Self, allocator: std.mem.Allocator, value: @import("model.zig").Value) Error!void {
     const fields: model.Fields = if (value == .object) value.object else .{ .names = &.{}, .types = &.{}, .len = 0 };
     const children: []const model.TypeId = if (value == .tuple) value.tuple else &.{};
 
@@ -128,7 +128,7 @@ pub fn appendDelta(self: *Self, allocator: std.mem.Allocator, delta: Table) Erro
     const name_offset: u32 = @intCast(self.names.items.len);
 
     if (comptime schema.generated) {
-        try @import("publication.zig").writeFirst(allocator, &delta, firsts, child_offset, field_offset, name_offset);
+        try Table.writeFirst(allocator, &delta, firsts, child_offset, field_offset, name_offset);
     } else {
         for (delta.kinds, delta.first, firsts) |code, first, *destination| {
             const kind: model.Kind = @fromBackingInt(@intCast(code));

@@ -4,7 +4,7 @@ const Inputs = @import("watch_inputs").Inputs;
 const Options = @import("../options.zig").Options;
 const Response = @import("backend_protocol").Result;
 const Self = @This();
-const host = @import("backend_input_host");
+const Registration = @import("watch_inputs").observation.registration.Context;
 const source = @import("cli_source");
 const NodeBindings = @import("cli_abi").layouts.@"zig:native_build_host".NodeBindings;
 const constants = source.backend_cache_constants.@"zx.constants";
@@ -86,7 +86,7 @@ pub fn resolveBatches(io: std.Io, response: *Response, translations: []const Res
         batch.* = value;
     }
 
-    var context: host.Registration = .{ .inputs = inputs };
+    var context: Registration = .{ .inputs = inputs };
     const registration = &context;
 
     const observation = Entry.executeIn(path_allocator, &.{
@@ -124,19 +124,12 @@ pub fn resolveBatches(io: std.Io, response: *Response, translations: []const Res
 
 pub fn publish(self: *const Self, io: std.Io, allocator: std.mem.Allocator, inputs: *Inputs, options: Options, bindings: ?*const NodeBindings) !bool {
     const host_publication = @import("publication_host");
-    var failure: host_publication.Failure = .{};
+    const observation = @import("watch_inputs").observation;
+    var retained = false;
+    var snapshot = try inputs.observed(if (inputs.retain_versions) inputs.arena.child_allocator else allocator);
 
-    var verification: host_publication.verification = .{
-        .io = io,
-        .allocator = allocator,
-        .snapshot_allocator = if (inputs.retain_versions) inputs.arena.child_allocator else allocator,
-        .inputs = inputs,
-        .failure = &failure,
-    };
+    defer if (!retained) snapshot.deinit();
 
-    defer verification.deinit();
-
-    const observation = &verification;
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -151,23 +144,43 @@ pub fn publish(self: *const Self, io: std.Io, allocator: std.mem.Allocator, inpu
         .declaration_source = files.declaration_source,
     } else undefined;
 
-    const result = Entry.executeIn(arena.allocator(), &.{
+    const scratch = arena.allocator();
+    const paths = try host_publication.output.collectPaths(scratch, inputs);
+    const rows = try observation.scan.projectRows(scratch, snapshot, false);
+
+    const result = try Entry.executeIn(scratch, &.{
         .binary_source = self.binary,
         .binary_target = options.output.?,
         .assembly_source = self.assembly,
         .assembly_target = options.assembly,
-        .verification = @ptrCast(&observation),
+        .snapshot = &.{ .rows = rows, .consistent = snapshot.consistent },
+        .inputs = &.{ .cwd = inputs.cwd, .logical_inputs = paths.logical, .physical_inputs = paths.physical },
         .versioned = inputs.retain_versions,
         .succeeded = self.response.succeeded,
         .complete = self.response.inputs_complete,
         .new_inputs = self.new_inputs,
         .bindings = if (bindings != null) &binding else null,
-    }, io) catch |err| return failure.unwrap(err);
+    }, io);
 
-    return switch (result) {
+    if (result.scan) |scan| {
+        if (scan.failure) |failure| return observation.read.failure(failure);
+
+        if (result.status == .Published and inputs.retain_versions) {
+            observation.scan.applyUpdates(snapshot, scan.updates);
+
+            std.debug.assert(inputs.published == null);
+
+            inputs.published = snapshot;
+            retained = true;
+        }
+    }
+
+    return switch (result.status) {
         .Skipped => false,
         .ConflictingPaths => error.ConflictingOutputPaths,
         .ForeignFile => error.NodeBindingWouldOverwriteFile,
+        .MissingParent => error.FileNotFound,
+        .Overlap => error.OutputOverlapsInput,
         .Published => true,
     };
 }

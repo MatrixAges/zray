@@ -1,6 +1,6 @@
 const std = @import("std");
 const ir = @import("zx").ir;
-const projection = @import("borrow.zig");
+const projection = @import("function.zig").Projection;
 const Initializer = @import("../../modules/source_store_initializer.zig");
 const empty_contracts: ir.ContractTable = .{};
 
@@ -66,7 +66,7 @@ pub fn source(table: *const ir.FunctionTable, row: u32, initial: Initializer.Bor
     const input_right = right_columns.view(std.meta.Child(@FieldType(Columns, "right")));
     const columns: Columns = .{ .left = &input_left, .right = &input_right, .masks = &projection.Function.masks };
     const Contracts = std.meta.Child(@typeInfo(@FieldType(Input, "contracts")).optional.child);
-    var contract_view: @import("referenced/host.zig").ContractView(Contracts) = undefined;
+    var contract_view: projection.ContractView(Contracts) = undefined;
     const nested = table.contracts[row].count() != 0;
 
     if (nested) contract_view.init(table.contracts[row], &empty_contracts);

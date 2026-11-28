@@ -62,18 +62,9 @@ pub fn openNativeScopeArtifact(handle: *const anyopaque, path: []const u8) effec
     self.owner.compiled = true;
 }
 
-pub fn reserveNativeScopeInterfaces(handle: *const anyopaque) std.mem.Allocator.Error!void {
+pub fn readNativeScopeInterface(allocator: std.mem.Allocator, handle: *const anyopaque, row: u64) effects.Error!*const abi.LoadedInterface {
     const self = State.get(handle);
-
-    self.native = try self.allocator.alloc(compiler.project.NativeInterface, self.config().native_interfaces.len);
-
-    self.declaration_views.init(self.native);
-}
-
-pub fn readNativeScopeInterface(handle: *const anyopaque, row: u64) effects.Error!void {
-    const self = State.get(handle);
-    const index: usize = @intCast(row);
-    const declaration = &self.config().native_interfaces[index];
+    const declaration = &self.config().native_interfaces[@intCast(row)];
     const path = std.fs.path.resolve(self.allocator, &.{ self.scope().root, declaration.path }) catch |err| return self.failure.save(err);
 
     if (self.inputs) |observed| observed.add(self.io, path) catch |err| return self.failure.save(err);
@@ -82,13 +73,16 @@ pub fn readNativeScopeInterface(handle: *const anyopaque, row: u64) effects.Erro
 
     if (self.inputs) |observed| observed.record(self.io, path, source.bytes) catch |err| return self.failure.save(err);
 
-    self.native[index] = .{
+    const loaded = allocator.create(abi.LoadedInterface) catch |err| return self.failure.save(err);
+
+    loaded.* = .{
         .specifier = declaration.specifier,
         .path = path,
         .source = source.bytes,
-        .module = declaration.module,
         .namespace = declaration.namespace,
     };
+
+    return loaded;
 }
 
 fn borrowModules(self: *State, modules: []const @import("../../../package/manifest/model.zig").NativeModule, default_includes: []const []const u8) void {
@@ -134,9 +128,19 @@ pub fn finishNativeScopeDeclarations(handle: *const anyopaque, declarations: []c
     const owner = self.allocator;
     const scope = self.scope();
 
+    self.native = owner.alloc(compiler.project.NativeInterface, declarations.len) catch |err| return self.failure.save(err);
+
     for (self.native, declarations, bindings[0..declarations.len]) |*declaration, published, binding| {
-        declaration.identity = dupeText(owner, published.specifier) catch |err| return self.failure.save(err);
-        declaration.module = ownedModule(owner, published.module, binding.copy_module) catch |err| return self.failure.save(err);
+        const source = published.source;
+
+        declaration.* = .{
+            .specifier = source.specifier,
+            .identity = dupeText(owner, published.identity) catch |err| return self.failure.save(err),
+            .path = source.path,
+            .source = source.source,
+            .module = ownedModule(owner, published.module, binding.copy_module) catch |err| return self.failure.save(err),
+            .namespace = source.namespace,
+        };
     }
 
     self.legacy = owner.dupe(compiler.project.External, self.config().externals) catch |err| return self.failure.save(err);
@@ -158,12 +162,12 @@ pub fn finishNativeScopeDeclarations(handle: *const anyopaque, declarations: []c
 
     const exported = self.declarations.addManyAsSlice(owner, declarations.len) catch |err| return self.failure.save(err);
 
-    for (declarations, self.native, exported) |item, native, *published| {
+    for (self.native, exported) |native, *published| {
         published.* = .{
             .specifier = native.identity.?,
-            .path = item.path,
+            .path = native.path,
             .module = native.module,
-            .namespace = item.namespace,
+            .namespace = native.namespace,
         };
     }
 

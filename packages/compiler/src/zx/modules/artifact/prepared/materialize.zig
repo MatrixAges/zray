@@ -68,7 +68,7 @@ pub fn publishedSurface(self: *const Self, imports: []const Binding, members: []
 }
 
 const DependencyInput = struct {
-    const Header = @import("../../module_record/columns.zig");
+    const Header = @import("../../module_record.zig").Columns;
 
     header: Header,
     header_view: std.meta.Child(@FieldType(Dependencies, "header")),

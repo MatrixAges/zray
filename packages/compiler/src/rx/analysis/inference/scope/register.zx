@@ -42,9 +42,10 @@ export default function (in: Input): Output {
                 state.next = pair.next
             }
         },
-        return: state => state.pick([
-            "deferred",
-            "conflict_row"
-        ])
+        return: state => ({
+            deferred: state.deferred,
+            conflict_row: state.conflict_row,
+            accepted: state.conflict_row ?? incoming.names.length
+        })
     })
 }

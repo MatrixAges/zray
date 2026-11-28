@@ -9,11 +9,16 @@ import type { Index as Output } from "core/integer/index/model"
 import type { Facts } from "./model"
 
 export type Input = Facts & {
-    symbols: u32[]
+    symbols: u32[],
+    active: bool
 }
 
 export default function (in: Input): Output {
     const { symbols, symbol_types, queries } = in
+
+    if (!in.active) {
+        return empty({})
+    }
 
     return loop({
         index: empty({}),

@@ -1,5 +1,5 @@
 const std = @import("std");
-const ir = @import("../hardware/ir.zig");
+const ir = hardware.ir;
 const hardware = @import("../hardware/root.zig");
 
 pub fn emit(allocator: std.mem.Allocator, module: ir.Module, clocked: bool) ![]u8 {
@@ -23,15 +23,7 @@ fn renderModule(allocator: std.mem.Allocator, module: anytype, clocked: bool) ![
     const render = @import("generated_render_verilog");
     const Input = std.meta.Child(render.Input);
     const circuit = view.scan();
-
-    const layout: std.meta.Child(@FieldType(Input, "layout")) = .{
-        .inputs = &view.inputs,
-        .outputs = &view.outputs,
-        .safe = view.graph.safe,
-        .clocked = clocked,
-    };
-
-    const input: Input = .{ .layout = &layout, .circuit = &circuit };
+    const input: Input = .{ .circuit = &circuit, .clocked = clocked };
 
     const rendered = render.executeIn(temporary.allocator(), &input) catch |err| return switch (err) {
         error.OutOfMemory => error.OutOfMemory,

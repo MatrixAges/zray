@@ -8,7 +8,6 @@ const Graph = @import("types.zig");
 const Scope = @import("scope.zig");
 const condition = @import("../condition.zig");
 const operators = @import("operators.zig");
-const composition = @import("expression/composition.zig");
 const Self = @This();
 const path_buffer_size = 128;
 
@@ -77,7 +76,7 @@ fn inferNode(self: *Self, node: anytype, expression: anytype, span: zx.Span, exp
         .number => |text| try self.graph.number(text, false, span),
         .boolean => try self.graph.scalar(.bool, span),
         .string => try self.graph.scalar(.string, span),
-        .template => |parts| try composition.template(self, parts, span),
+        .template => |parts| try self.template(parts, span),
         .null_value => try self.graph.addContainers(null, .optional, 1, span),
         .object => |fields| try @import("objects.zig").infer(self, fields, hint, span),
         .list => |items| try @import("sequences.zig").infer(self, items, hint, span),
@@ -85,7 +84,7 @@ fn inferNode(self: *Self, node: anytype, expression: anytype, span: zx.Span, exp
         .unary => |unary| try operators.inferUnary(self, unary, span),
         .binary => |binary| try operators.inferBinary(self, binary, hint, span),
         .conditional => |branch| try operators.inferConditional(self, branch, expected, span),
-        .match_expr => |selection| try composition.matching(self, selection, expected, span),
+        .match_expr => |selection| try self.matching(selection, expected, span),
         .call => |call| try @import("selection.zig").infer(self, expression, call, span),
         .pipeline, .lambda, .state_block, .capture, .task, .await_task, .cancel_task => return self.graph.reporter.fail(.unsupported, span, @import("../value_rules.zig").message),
     };
@@ -179,4 +178,73 @@ fn findEnumMember(self: *const Self, owner: paths.Path, name: []const u8) struct
     const result = zx.columns.invoke(generated.executeValue, empty.allocator(), &input) catch unreachable;
 
     return .{ .type_id = if (result.type_id) |id| @fromBackingInt(id) else null, .member = result.member };
+}
+
+const Composition = enum { Template, Match };
+
+fn template(self: *Self, parts: anytype, span: zx.Span) zx.Error!Graph.Id {
+    try visit(.Template, self, parts, null);
+
+    return self.graph.scalar(.string, span);
+}
+
+fn matching(self: *Self, selection: anytype, expected: ?Graph.Id, span: zx.Span) zx.Error!Graph.Id {
+    const result = expected orelse try self.graph.add(.unknown, span);
+    const subject = if (selection.subject) |item| try self.infer(item, null) else try self.graph.scalar(.bool, span);
+
+    try visit(.Match, self, selection.arms, .{ .subject = subject, .result = result });
+
+    _ = try self.infer(selection.fallback, result);
+
+    return result;
+}
+
+const Hints = struct { subject: Graph.Id, result: Graph.Id };
+
+fn visit(comptime kind: Composition, self: *Self, items: anytype, hints: if (kind == .Match) Hints else @TypeOf(null)) zx.Error!void {
+    if (comptime @import("rx_options").generated_graph and @typeInfo(@TypeOf(items)) == .@"struct") {
+        if (items.len == 0) return;
+
+        const rule = @import("generated_rx_inference_operands");
+        const Input = std.meta.Child(rule.Input);
+        const context = items.context;
+        var arena = std.heap.ArenaAllocator.init(self.graph.allocator);
+
+        defer arena.deinit();
+
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+
+        const input: Input = .{
+            .tree = zx.columns.pointer(@FieldType(Input, "tree"), context.storage.expressions),
+            .order = context.order.edges,
+            .first = items.first,
+            .end = items.first + items.len,
+            .kind = if (kind == .Template) .Template else .Match,
+            .subject = if (kind == .Match) @backingInt(hints.subject) else null,
+            .result = if (kind == .Match) @backingInt(hints.result) else null,
+        };
+
+        const values = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        for (values) |operand| {
+            _ = try self.infer(context.expression(operand.row), if (operand.expected) |id| @fromBackingInt(id) else null);
+        }
+
+        return;
+    }
+
+    for (0..items.len) |index| {
+        const item = syntax.item(items, index);
+
+        if (kind == .Template) {
+            if (item == .expression) _ = try self.infer(item.expression, null);
+        } else {
+            _ = try self.infer(item.condition, hints.subject);
+            _ = try self.infer(item.result, hints.result);
+        }
+    }
 }

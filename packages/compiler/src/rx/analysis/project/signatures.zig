@@ -1,8 +1,8 @@
+const std = @import("std");
 const zx = @import("zx");
 const Module = @import("../module.zig");
 const Graph = @import("../inference/types.zig");
 const Ports = @import("constraints.zig").Ports;
-const Requests = @import("signatures/requests.zig");
 
 pub const Signature = struct {
     input_type: zx.ir.TypeId,
@@ -79,3 +79,59 @@ pub fn resolveSeed(graph: *Graph, ports: Ports, requests: Requests) zx.Error!Tab
 
     return borrow(ports, requests);
 }
+
+const Kind = @import("../inference/nodes.zig").Kind;
+const Input = @import("workflow/solve/abi.zig").Signatures;
+const Columns = std.meta.Child(@FieldType(Input, "columns"));
+const Nodes = std.meta.Child(@FieldType(Columns, "nodes"));
+
+pub const Frame = struct {
+    table: Table = .{},
+    input: Input = undefined,
+    columns: Columns = undefined,
+    nodes: Nodes = undefined,
+    ports: std.meta.Child(@FieldType(Columns, "ports")) = undefined,
+    pub fn bind(self: *Frame, graph: *const Graph, table: Table, resolver: @FieldType(Input, "resolver")) void {
+        const rows = graph.nodes.slice();
+        const kinds: []const Kind = rows.items(.kind);
+        self.table = table;
+
+        self.nodes = .{
+            .parents = graph.parents(),
+            .kinds = zx.columns.slice(@FieldType(Nodes, "kinds"), kinds),
+            .arguments = rows.items(.argument),
+        };
+
+        self.ports = .{
+            .inputs = table.inputs,
+            .outputs = table.outputs,
+            .binding_ends = table.binding_ends,
+            .task_ends = table.task_ends,
+            .binding_values = table.binding_types,
+            .task_offsets = table.task_types,
+        };
+
+        self.columns = .{ .nodes = &self.nodes, .ports = &self.ports };
+        self.input = .{ .resolver = resolver, .columns = &self.columns };
+    }
+};
+
+pub const Requests = struct {
+    const Binding = struct { name: []const u8, value: Graph.Id };
+
+    bindings: std.MultiArrayList(Binding) = .empty,
+    tasks: std.ArrayList(u32) = .empty,
+    /// Task ids follow declaration order. Nested tasks publish their bindings in completion order.
+    pub fn recordTask(self: *@This(), allocator: std.mem.Allocator, first: usize, id: usize, binding: usize) std.mem.Allocator.Error!void {
+        const row = std.math.add(usize, first, id) catch return error.OutOfMemory;
+        const position = std.math.cast(u32, binding) orelse return error.OutOfMemory;
+
+        if (row >= self.tasks.items.len) {
+            const end = std.math.add(usize, row, 1) catch return error.OutOfMemory;
+
+            try self.tasks.resize(allocator, end);
+        }
+
+        self.tasks.items[row] = position;
+    }
+};

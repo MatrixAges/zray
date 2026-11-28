@@ -29,17 +29,24 @@
     </If>
 
     <Call
+        fn="payload/borrow"
+        in={{
+            source: $in.source,
+            start: $ctx.inspect.start
+        }}
+    />
+
+    <Call
         fn="payload/current"
         in={{
-            payload: $in.source,
-            start: $ctx.inspect.start,
+            payload: $ctx.borrow,
             expected: $in.ir_version
         }}
     />
 
     <Return
         value={{
-            start: $ctx.inspect.start,
+            bytes: $ctx.borrow,
             maximum_depth: $ctx.inspect.maximum_depth,
             legacy: $ctx.inspect.legacy,
             current_ir: $ctx.current

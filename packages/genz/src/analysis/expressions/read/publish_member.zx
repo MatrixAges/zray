@@ -11,7 +11,9 @@ import emitField from "../../access/projection/read/field"
 import memberName from "../../access/projection/read/name"
 import selectResult from "../../access/projection/result"
 import emitBorrowed from "../../state/list/emit_borrowed"
+import readElement from "./element"
 import { ReadAction } from "./model"
+import readRepresented from "./represented"
 
 import type { LoopFields, Member } from "./model"
 
@@ -89,8 +91,18 @@ export default function (in: Input): Output {
             type_id,
             value: built.root
         }),
-        Result.Value => host.readRepresentedValue(frame, type_id, built.root),
-        Result.Element => host.readElement(frame, target_type, built.root),
+        Result.Value => readRepresented({
+            frame,
+            writer,
+            type_id: type_id,
+            value: built.root
+        }),
+        Result.Element => readElement({
+            frame,
+            writer,
+            list_type: target_type,
+            value: built.root
+        }),
         _ => built.root
     }
 }

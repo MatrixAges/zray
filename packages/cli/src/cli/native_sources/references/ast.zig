@@ -1,23 +1,19 @@
 const std = @import("std");
-const storage = @import("../storage.zig");
-const Context = storage.Context;
-const Error = storage.Error;
 const BuiltinLayout = @import("native_resource_abi").layouts.@"zig:native_resource_host".Builtin;
 const Builtin = @import("native_resource_abi").native.@"zig:native_resource_host".Builtin;
 
-pub fn scanBuiltins(handle: *const anyopaque, content: []const u8) Error![]const Builtin {
-    const self = Context.get(handle);
+pub fn scanBuiltins(allocator: std.mem.Allocator, content: []const u8) error{InvalidNativeSource, OutOfMemory}![]const Builtin {
     // readPending owns a zero-terminated buffer and the Store retains its slice.
     const source = content.ptr[0..content.len :0];
-    var tree = std.zig.Ast.parse(self.allocator, source, .{}) catch |err| return self.fail(err);
+    var tree = try std.zig.Ast.parse(allocator, source, .{});
 
-    defer tree.deinit(self.allocator);
+    defer tree.deinit(allocator);
 
-    if (tree.errors.len != 0) return self.fail(error.InvalidNativeSource);
+    if (tree.errors.len != 0) return error.InvalidNativeSource;
 
     var items: std.ArrayList(BuiltinLayout) = .empty;
 
-    errdefer items.deinit(self.allocator);
+    errdefer items.deinit(allocator);
 
     var node_index: usize = 0;
 
@@ -32,15 +28,15 @@ pub fn scanBuiltins(handle: *const anyopaque, content: []const u8) Error![]const
         else
             null;
 
-        items.append(self.allocator, .{
+        try items.append(allocator, .{
             .name = tree.tokenSlice(tree.nodeMainToken(node)),
             .arguments = arguments.len,
             .literal = literal,
-        }) catch |err| return self.fail(err);
+        });
     }
 
-    const values = items.toOwnedSlice(self.allocator) catch |err| return self.fail(err);
-    const ptrs = self.allocator.alloc(Builtin, values.len) catch |err| return self.fail(err);
+    const values = try items.toOwnedSlice(allocator);
+    const ptrs = try allocator.alloc(Builtin, values.len);
 
     for (values, ptrs) |*value, *slot| {
         slot.* = value;
@@ -49,8 +45,6 @@ pub fn scanBuiltins(handle: *const anyopaque, content: []const u8) Error![]const
     return ptrs;
 }
 
-pub fn decodeLiteral(handle: *const anyopaque, raw: []const u8) Error![]const u8 {
-    const self = Context.get(handle);
-
-    return std.zig.string_literal.parseAlloc(self.allocator, raw) catch |err| return self.fail(err);
+pub fn decodeLiteral(allocator: std.mem.Allocator, raw: []const u8) std.zig.string_literal.ParseError![]const u8 {
+    return std.zig.string_literal.parseAlloc(allocator, raw);
 }

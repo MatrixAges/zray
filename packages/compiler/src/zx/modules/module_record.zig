@@ -1,6 +1,44 @@
 const std = @import("std");
 const zx = @import("zx");
-pub const Target = @import("module_record/target.zig");
+
+pub const Target = struct {
+    pub const Kind = enum(u8) { source, compiled, native, external, intrinsic };
+
+    pub const Wire = union(Kind) {
+        source: []const u8,
+        compiled: @import("compiled.zig").Target,
+        native,
+        external,
+        intrinsic,
+    };
+    kind: Kind,
+    path: []const u8 = &.{},
+    instance: []const u8 = &.{},
+    member: []const u8 = &.{},
+    pub fn from(value: Wire) Target {
+        return switch (value) {
+            .source => |path| .{ .kind = .source, .path = path },
+            .compiled => |target| .{ .kind = .compiled, .path = target.artifact, .instance = target.instance, .member = target.name },
+            .native, .external, .intrinsic => .{ .kind = std.meta.activeTag(value) },
+        };
+    }
+    pub fn jsonStringify(self: Target, writer: anytype) !void {
+        const wire: Wire = switch (self.kind) {
+            .source => .{ .source = self.path },
+            .compiled => .{ .compiled = .{ .instance = self.instance, .artifact = self.path, .name = self.member } },
+            .native => .native,
+            .external => .external,
+            .intrinsic => .intrinsic,
+        };
+
+        try writer.write(wire);
+    }
+
+    pub fn jsonParse(allocator: std.mem.Allocator, source: anytype, options: std.json.ParseOptions) std.json.ParseError(@TypeOf(source.*))!Target {
+        return from(try std.json.innerParse(Wire, allocator, source, options));
+    }
+};
+
 pub const Reexports = struct { types: []const zx.ir.Export = &.{}, constants: []const zx.ir.Constant = &.{}, functions: []const @import("function_import.zig") = &.{} };
 
 pub const Import = struct {
@@ -50,3 +88,30 @@ pub fn copyImport(allocator: std.mem.Allocator, item: anytype, target: Target.Wi
         }),
     };
 }
+
+pub const Columns = struct {
+    const memory = zx.memory;
+
+    specifier: memory.TextColumn,
+    identity: memory.ReadColumn,
+    target_kind: memory.ReadColumn,
+    pub fn borrow(items: []const Import) Columns {
+        return .{
+            .specifier = memory.borrowTextColumn("specifier", items),
+            .identity = memory.borrowReadColumn(?[]const u8, "identity", items),
+            .target_kind = memory.borrowNestedColumn(Target.Kind, &.{ "target", "kind" }, items),
+        };
+    }
+
+    pub fn view(self: *const Columns, comptime Header: type) Header {
+        return .{
+            .specifier = @ptrCast(&self.specifier),
+            .identity = @ptrCast(&self.identity),
+            .target_kind = @ptrCast(&self.target_kind),
+            .count = self.specifier.count,
+            .source_kind = @intFromEnum(Target.Kind.source),
+            .native_kind = @intFromEnum(Target.Kind.native),
+            .compiled_kind = @intFromEnum(Target.Kind.compiled),
+        };
+    }
+};

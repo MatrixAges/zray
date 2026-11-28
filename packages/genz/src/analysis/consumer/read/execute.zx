@@ -2,7 +2,9 @@ import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import host from "lowering_host"
 
+import readElement from "../../expressions/read/element"
 import emitIndex from "../../expressions/read/emit_index"
+import readRepresented from "../../expressions/read/represented"
 import emitBorrowed from "../../state/list/emit_borrowed"
 import { Representation } from "./model"
 
@@ -63,15 +65,23 @@ export default function (in: Input): Output {
                     value
                 }),
                 Representation.ReadElement =>
-                    host.readElement(
+                    readElement({
                         frame,
-                        table.types[integers.widen(
-                            table.index_targets[payload]
-                        )],
+                        writer,
+                        list_type:
+                            table
+                            .types[integers.widen(
+                                table.index_targets[payload]
+                            )],
                         value
-                    ),
+                    }),
                 _ =>
-                    host.readRepresentedValue(frame, table.types[row_index], value),
+                    readRepresented({
+                        frame,
+                        writer,
+                        type_id: table.types[row_index],
+                        value: value
+                    }),
             }
             state.index = index
         },

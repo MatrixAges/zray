@@ -104,9 +104,6 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
     const row_inputs = zx.columns.borrow(Rows, control_source);
     const input: Input = .{ .rows = &row_inputs, .first = values.first, .count = values.len };
     const plan = zx.columns.invoke(entry.executeValue, scratch, &input) catch |err| return failure(err);
-    var sequence = self.builder.statementSequence(self.workspace);
-
-    defer sequence.deinit();
 
     const baseline: Registered = .{
         .state = self.state_symbols.checkpoint(),
@@ -148,7 +145,6 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
     const context: Context = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
-        .sequence = @ptrCast(&sequence),
         .control = &control,
         .expressions = &expressions,
         .types = &types,

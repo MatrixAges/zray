@@ -1,5 +1,3 @@
-import memory from "memory"
-
 import select from "../../../path/alias/select"
 import { crossed_package, missing_owner } from "../const"
 import check from "../scope/check"
@@ -10,8 +8,7 @@ import type { FileProbe as Input, FileSelection as Output } from "../model"
 export default function (in: Input): Output {
     const selected = select(in.pick([
         "path",
-        "index",
-        "release"
+        "index"
     ]))
 
     const fallback = selected.fallback
@@ -20,7 +17,6 @@ export default function (in: Input): Output {
     const boundary = check({
         ...in.omit([
             "index",
-            "release",
             "path"
         ]),
         path
@@ -33,24 +29,23 @@ export default function (in: Input): Output {
     }
 
     if (issue != null) {
-        if (fallback != null) {
-            memory.freeOwnedText(in.release, fallback)
+        const discarded: string? = match {
+            fallback != null => fallback,
+            _ => selected.discarded
         }
 
         return {
             path: in.path,
             row: null,
-            issue
+            issue,
+            discarded
         }
-    }
-
-    if (fallback != null) {
-        memory.freeOwnedText(in.release, in.path)
     }
 
     return {
         path,
         row: selected.row,
-        issue: null
+        issue: null,
+        discarded: fallback != null ? in.path : selected.discarded
     }
 }

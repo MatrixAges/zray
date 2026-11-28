@@ -1,28 +1,26 @@
 import path from "std:path"
-import memory from "memory"
 
 import within from "../../native_sources/path/within"
 import relativeFrom from "../../standard/path/relative_from"
 
-import type { TextColumn } from "memory"
 import type { Input as Request } from "./model"
 
-export type Input = Request.Pick("destination", "observed", "separator") & {
-    count: u64
+export type Input = Request.Pick("destination", "separator") & {
+    observed: string[]
 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const { count, destination, observed, separator } = in
+    const { destination, observed, separator } = in
 
     return loop({
         index: 0,
         disjoint: true
     }, {
-        while: state => state.disjoint && state.index < count,
+        while: state => state.disjoint && state.index < observed.length,
         next: state => {
-            const observed_path = memory.readTextColumn(observed, state.index)
+            const observed_path = observed[state.index]
             const relative = relativeFrom([
                 destination,
                 observed_path

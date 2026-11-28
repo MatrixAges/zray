@@ -1,29 +1,21 @@
 import encoding from "std:encoding"
 import strings from "std:string"
-import memory from "memory"
 
 import select from "../alias/select"
 import { module_extension } from "../const"
 
-import type { Input as Lookup } from "../alias/model"
+import type { Input as Lookup, SourceSelection as Output } from "../alias/model"
 
 export type Input = Lookup & {
     member_width: u64
 }
 
-export type Output = {
-    row?: u64,
-    named: bool,
-    owned?: string
-}
-
 export default function (in: Input): Output {
-    const { path, index, release } = in
+    const { path, index } = in
 
     const full = select(in.pick([
         "path",
-        "index",
-        "release"
+        "index"
     ]))
 
     if (full.row != null) {
@@ -43,25 +35,14 @@ export default function (in: Input): Output {
 
     const selected = select({
         path: owner,
-        index,
-        release
+        index
     })
 
     const indexed = selected.fallback
 
-    if (indexed != null) {
-        memory.freeOwnedText(release, owner)
-
-        return {
-            row: selected.row,
-            named: true,
-            owned: indexed
-        }
-    }
-
     return {
         row: selected.row,
         named: true,
-        owned: owner
+        owned: indexed ?? owner
     }
 }

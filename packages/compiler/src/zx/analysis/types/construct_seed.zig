@@ -34,7 +34,7 @@ pub fn tuple(self: *Types, children: []const ir.TypeId) zx.Error!ir.TypeId {
 pub fn errorSet(self: *Types, members: []const []const u8) zx.Error!ir.TypeId {
     const names = try self.allocator.dupe([]const u8, members);
 
-    try @import("../semantic/ordering.zig").sort(names, null);
+    Fields.sortNames(names);
 
     if (try lookup.find(self.items.view(), .{ .error_set = names })) |id| {
         self.allocator.free(names);

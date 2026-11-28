@@ -11,10 +11,10 @@ export type Input = {
 export default function (in: Input): Output {
     const { cases, units, slot } = in
 
-    return {
-        firsts: cases.firsts.push(units.unit_firsts[slot])[0],
-        counts: cases.counts.push(units.unit_counts[slot])[0],
-        kinds: cases.kinds.push(in.tag)[0],
-        sources: cases.sources.push(in.attribute ?? [])[0]
-    }
+    return cases.push({
+        first: units.unit_firsts[slot],
+        count: units.unit_counts[slot],
+        kind: in.tag,
+        source: in.attribute
+    })[0]
 }

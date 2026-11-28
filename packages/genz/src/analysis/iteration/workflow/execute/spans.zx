@@ -1,10 +1,18 @@
 export enum Target {
     Body,
     Projected,
-    Update
+    Update,
+    Skipped
 }
 
 export type Publication = {
     target: Target,
-    spans: u64[]
+    spans: u64[],
+    last?: u64,
+    drain?: bool
+}
+
+export type Snapshot = {
+    parts: u64[],
+    last: u64
 }

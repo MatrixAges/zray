@@ -1,7 +1,16 @@
 const std = @import("std");
 const ir = @import("zx").ir;
-const View = @import("remapping/view.zig");
-pub const Mapping = View.Mapping;
+
+pub const Mapping = union(enum) {
+    dense: []const ir.TypeId,
+    sparse: []const ?ir.TypeId,
+    pub fn at(self: Mapping, index: u32) ir.TypeId {
+        return switch (self) {
+            .dense => |values| values[index],
+            .sparse => |values| values[index].?,
+        };
+    }
+};
 
 pub fn value(allocator: std.mem.Allocator, types: ir.TypeTable, index: usize, mapping: Mapping) std.mem.Allocator.Error!ir.TypeValue {
     const source = types.at(index);
@@ -16,7 +25,7 @@ pub fn value(allocator: std.mem.Allocator, types: ir.TypeTable, index: usize, ma
     errdefer if (source == .tuple or source == .object) allocator.free(target);
     seed(source, mapping, target);
 
-    return View.borrow(source, target);
+    return borrowValue(source, target);
 }
 
 fn seed(source: ir.Type, mapping: Mapping, target: []u32) void {
@@ -34,4 +43,18 @@ fn seed(source: ir.Type, mapping: Mapping, target: []u32) void {
         },
         .scalar, .enumeration, .error_set, .native_reference => {},
     }
+}
+
+fn borrowValue(source: ir.Type, target: []const u32) ir.TypeValue {
+    return switch (source) {
+        .scalar => |item| .{ .scalar = item },
+        .enumeration => |item| .{ .enumeration = .{ .name = item.name, .members = item.members } },
+        .error_set => |names| .{ .error_set = names },
+        .native_reference => |name| .{ .native_reference = name },
+        .optional => .{ .optional = @fromBackingInt(target[0]) },
+        .list => .{ .list = @fromBackingInt(target[0]) },
+        .task => .{ .task = .{ .result = @fromBackingInt(target[0]), .errors = @fromBackingInt(target[1]) } },
+        .tuple => .{ .tuple = @as([*]const ir.TypeId, @ptrCast(target.ptr))[0..target.len] },
+        .object => |fields| .{ .object = .{ .names = fields.names, .types = target, .len = fields.len } },
+    };
 }

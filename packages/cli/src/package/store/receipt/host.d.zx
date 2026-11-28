@@ -1,5 +1,3 @@
-export type Receipt = opaque
-
 export enum TreeKind {
     Directory,
     File,
@@ -28,12 +26,21 @@ export type HashedFile = {
     digest: string
 }
 
-export declare function receiptIsFile(receipt: Receipt): bool throws { ReceiptHostFailure }
-export declare function loadReceipt(allocator, receipt: Receipt): LoadedReceipt throws {
-    ReceiptHostFailure
+export type Tree = {
+    inode: u64,
+    entries: TreeEntry[]
 }
-export declare function nextTreeEntry(receipt: Receipt): TreeEntry? throws { ReceiptHostFailure }
-export declare function openTreeFile(receipt: Receipt, path: string): bool? throws { ReceiptHostFailure }
-export declare function hashTreeFile(receipt: Receipt, remaining: u64): HashedFile? throws {
-    ReceiptHostFailure
-}
+
+export declare function receiptIsFile(io, root: string): bool throws
+export declare function loadReceipt(allocator, io, root: string): LoadedReceipt throws
+export declare function listReceiptTree(allocator, io, root: string): Tree throws
+export declare function openTreeFile(io, root: string, inode: u64, path: string): bool? throws
+export declare function hashTreeFile(
+    allocator,
+    io,
+    root: string,
+    inode: u64,
+    path: string,
+    remaining: u64,
+    executable: bool
+): HashedFile? throws

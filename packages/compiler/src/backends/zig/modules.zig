@@ -161,9 +161,59 @@ fn functionFilesPlanned(owned: std.mem.Allocator, batch: *const Batch, graph: re
 /// The files of function `units` from their generated `sources`, once the `roots` that call them are known.
 pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: []generating.FunctionUnit, sources: [][]const u8, roots: []const []const u8, native_names: []const []const u8, initializers: []const File) Error![]const File {
     if (comptime !@import("parser_options").generated_parser) return @import("function_files_seed.zig").create(owned, batch, units, sources, roots, initializers);
-    try @import("regular_calls.zig").complete(owned, batch, roots, initializers, units, sources);
+    try @import("function_sources.zig").completeRegularCalls(owned, batch, roots, initializers, units, sources);
 
-    return @import("function_files.zig").create(owned, batch.backing, &batch.program.functions, batch.names.functions, units, sources, native_names, initializers);
+    return registerFunctionFiles(owned, batch, units, sources, native_names, initializers);
+}
+
+fn registerFunctionFiles(owned: std.mem.Allocator, batch: *const Batch, units: []const generating.FunctionUnit, sources: []const []const u8, native_names: []const []const u8, initializers: []const File) Error![]const File {
+    if (units.len == 0) return initializers;
+
+    const zx = @import("zx");
+    const registration = @import("generated_function_files_register");
+    const functions = &batch.program.functions;
+    const function_names = batch.names.functions;
+    var scratch = std.heap.ArenaAllocator.init(batch.backing);
+
+    defer scratch.deinit();
+
+    const Input = std.meta.Child(registration.Input);
+    const Functions = std.meta.Child(@FieldType(Input, "functions"));
+    const ids = zx.memory.borrowReadColumn(zx.ir.FunctionId, "id", units);
+    const initializer_names = zx.memory.borrowTextColumn("name", initializers);
+    const initializer_sources = zx.memory.borrowTextColumn("source", initializers);
+    const initializer_imports = zx.memory.borrowReadColumn([]const []const u8, "imports", initializers);
+
+    const input: Input = .{
+        .registry = &.{ .keys = function_names, .ids = @ptrCast(&ids), .sources = sources },
+        .functions = &.{
+            .expressions = zx.columns.slice(@FieldType(Functions, "expressions"), functions.expressions),
+            .contracts = zx.columns.slice(@FieldType(Functions, "contracts"), functions.contracts),
+        },
+        .names = function_names,
+        .initializers = &.{ .names = @ptrCast(&initializer_names), .sources = @ptrCast(&initializer_sources), .imports = @ptrCast(&initializer_imports), .count = initializers.len },
+        .native_ids = functions.native_modules,
+        .native_names = native_names,
+    };
+
+    const result = zx.columns.invoke(registration.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    if (!result.valid) return error.ConflictingFunction;
+
+    const output = try owned.alloc(File, result.files.len);
+
+    for (result.files, 0..) |item, i| {
+        output[i] = .{
+            .name = item.name,
+            .source = item.source,
+            .imports = if (item.imports.len == 0) &.{} else try owned.dupe([]const u8, item.imports),
+        };
+    }
+
+    return output;
 }
 
 pub fn typeNames(owned: std.mem.Allocator, program: @import("zx").ir.Program, identities: generating.Names) std.mem.Allocator.Error![]const []const u8 {
@@ -182,7 +232,92 @@ pub fn typeNamesAnalyzed(owned: std.mem.Allocator, workspace: std.mem.Allocator,
 }
 
 pub fn nativeModules(owned: std.mem.Allocator, program: @import("zx").ir.Program) std.mem.Allocator.Error!@import("zx").ir.NativeModuleTable {
-    return @import("native_catalog.zig").create(owned, program.native_modules);
+    const zx = @import("zx");
+    const modules = program.native_modules;
+    const count = modules.count();
+
+    if (count == 0) return .{};
+    if (comptime !@import("parser_options").generated_parser) return nativeModulesSeed(owned, modules);
+
+    const write = @import("generated_native_catalog_write");
+    const Names = std.meta.Child(write.Input);
+    const source: Names = .{ .identities = modules.identities, .import_names = modules.import_names, .specifiers = modules.specifiers };
+    var arena = std.heap.ArenaAllocator.init(owned);
+
+    defer arena.deinit();
+
+    var buffer: [4096]u8 = undefined;
+    var buffered = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+
+    const result = zx.columns.invoke(write.executeValue, buffered.allocator(), &source) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    const data = try owned.dupe(u8, result.data);
+
+    errdefer owned.free(data);
+
+    const identities = try owned.alloc(?[]const u8, count);
+
+    errdefer owned.free(identities);
+
+    const view_count = std.math.mul(usize, count, 2) catch return error.OutOfMemory;
+    const views = try owned.alloc([]const u8, view_count);
+
+    errdefer owned.free(views);
+
+    const specifiers = views[0..count];
+    const import_names = views[count..];
+    var offset: usize = 0;
+
+    for (0..count) |index| {
+        const specifier_end: usize = @intCast(result.specifier_ends[index]);
+        const import_end: usize = @intCast(result.import_ends[index]);
+        const identity_end: ?usize = if (result.identity_ends[index]) |end| @intCast(end) else null;
+
+        specifiers[index] = data[offset..specifier_end];
+        import_names[index] = data[specifier_end..import_end];
+        identities[index] = if (identity_end) |end| data[import_end..end] else null;
+        offset = identity_end orelse import_end;
+    }
+
+    const empty_names = try owned.alloc([]const []const u8, count);
+
+    errdefer owned.free(empty_names);
+
+    const empty_ids = try owned.alloc([]const u32, count);
+
+    @memset(empty_names, &.{});
+    @memset(empty_ids, &.{});
+
+    return .{
+        .identities = identities,
+        .import_names = import_names,
+        .specifiers = specifiers,
+        .type_ids = empty_ids,
+        .type_names = empty_names,
+        .type_namespaces = empty_names,
+    };
+}
+
+fn nativeModulesSeed(owned: std.mem.Allocator, modules: @import("zx").ir.NativeModuleTable) std.mem.Allocator.Error!@import("zx").ir.NativeModuleTable {
+    const ir = @import("zx").ir;
+    var storage: ir.NativeModuleStorage = .{};
+
+    errdefer storage.deinit(owned);
+
+    for (0..modules.count()) |index| {
+        const module = modules.at(index);
+
+        try storage.append(owned, .{
+            .specifier = try owned.dupe(u8, module.specifier),
+            .identity = if (module.identity) |identity| try owned.dupe(u8, identity) else null,
+            .import_name = try owned.dupe(u8, module.import_name),
+        });
+    }
+
+    return storage.finish(owned);
 }
 
 pub fn publishFunctionUnits(allocator: std.mem.Allocator, graph: @import("genz").zx.references.Reachability, regular: []const u8) std.mem.Allocator.Error![]generating.FunctionUnit {

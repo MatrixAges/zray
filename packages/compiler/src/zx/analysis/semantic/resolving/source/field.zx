@@ -16,7 +16,10 @@ export default function (in: Input): Output {
         return native.fields[in.position - 1]
     }
 
-    const field = in.source.indexed.types.fields[in.position - 1]
+    const { types, order } = in.source.indexed
+
+    const index = in.position - 1
+    const field = types.fields[index]
 
     return {
         name: text({
@@ -27,6 +30,6 @@ export default function (in: Input): Output {
             enumeration: false,
             index: field.value
         },
-        next: in.source.indexed.order.fields[in.position - 1]
+        next: order[types.nodes.length + index]
     }
 }

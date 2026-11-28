@@ -4,7 +4,7 @@ const rx = @import("rx");
 const Module = @import("../module.zig");
 const Frame = @import("history.zig").Frame;
 const State = @import("mixed/state.zig");
-const Inputs = @import("call_inputs.zig");
+const Inputs = @import("prepare.zig").CallInputs;
 const Ahead = @import("mixed/ahead.zig");
 const Rx = @import("mixed/rx.zig");
 const Zx = @import("mixed/zx.zig");
@@ -235,7 +235,7 @@ const Transaction = struct {
     }
 
     fn publishExports(self: *Transaction) Error!void {
-        self.output.exports = try @import("mixed/exports.zig").collect(self.state, self.exports, self.derived.export_roots);
+        self.output.exports = try collectExports(self.state, self.exports, self.derived.export_roots);
     }
 
     fn reject(self: *Transaction, index: usize) error{InvalidSourceGraph} {
@@ -284,3 +284,86 @@ const Transaction = struct {
         if (metadata) |entry| self.entry = entry;
     }
 };
+
+const Surface = frontend.project.artifact.source_link.Surface;
+const generated_exports = @import("rx_options").generated_graph and @bitSizeOf(usize) == 64 and @alignOf(usize) >= @alignOf(u64);
+const invalid_name = "public module names must be nonempty and unique";
+const missing_root = "public module was not compiled in the shared source graph";
+
+fn collectExports(state: *State, requested: []const Export, roots: []const usize) State.Error![]const frontend.project.compiled.Export {
+    if (requested.len == 0) return &.{};
+
+    const location: rx.ast.Location = .{ .offset = 0, .line = 1, .column = 1 };
+
+    if (!state.scratch.reset(.retain_capacity)) return error.OutOfMemory;
+
+    if (comptime generated_exports) {
+        const rule = @import("generated_rx_mixed_exports");
+        const memory = @import("zx").memory;
+        const names = memory.borrowTextColumn("name", requested);
+        const empty_rows: []const struct { name: []const u8, id: ?u32 } = &.{};
+        const unused_names = memory.borrowTextColumn("name", empty_rows);
+        const unused_ids = memory.borrowOptionalU32Column("id", empty_rows);
+
+        const input: std.meta.Child(rule.Input) = .{
+            .roots = @ptrCast(roots),
+            .compiled = state.finished.present,
+            .names = &.{
+                .keys = &.{
+                    .first = @ptrCast(&names),
+                    .second = @ptrCast(&unused_names),
+                    .third = @ptrCast(&unused_names),
+                    .second_start = requested.len,
+                    .third_start = requested.len,
+                    .count = requested.len,
+                },
+                .roots = true,
+                .own = null,
+                .ids = @ptrCast(&unused_ids),
+                .signature = null,
+            },
+        };
+
+        const plan = @import("zx").columns.invoke(rule.executeValue, state.scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        const count: usize = @intCast(plan.count);
+        const result = try state.allocator.alloc(frontend.project.compiled.Export, requested.len);
+
+        for (requested[0..count], roots[0..count], result[0..count]) |exported, root, *item| {
+            const loaded = state.finished.getAssumePresent(root);
+
+            item.* = try materialize(state, exported, state.finished.function(root), loaded);
+        }
+
+        if (plan.message) |message| return state.fail(location, message);
+
+        return result;
+    }
+
+    const invalid = try frontend.project.public_exports.invalidRootName(state.scratch.allocator(), requested);
+    const result = try state.allocator.alloc(frontend.project.compiled.Export, requested.len);
+
+    for (requested, roots, result, 0..) |exported, root, *item, index| {
+        if (invalid == index) return state.fail(location, invalid_name);
+
+        const loaded = state.finished.get(root) orelse return state.fail(location, missing_root);
+
+        item.* = try materialize(state, exported, state.finished.function(root), loaded);
+    }
+
+    return result;
+}
+
+fn materialize(state: *const State, exported: Export, function: ?@import("zx").ir.FunctionId, loaded: *const Surface) std.mem.Allocator.Error!frontend.project.compiled.Export {
+    return .{
+        .name = try state.allocator.dupe(u8, exported.name),
+        .path = try state.allocator.dupe(u8, exported.path),
+        .function = function,
+        .types = loaded.exports,
+        .constants = loaded.constant_exports,
+        .members = loaded.members,
+    };
+}

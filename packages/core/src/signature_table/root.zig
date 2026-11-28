@@ -91,3 +91,11 @@ pub fn borrow(comptime Target: type, source: anytype) Target {
 
     return result;
 }
+
+pub const Signature = struct {
+    file_name: []const u8,
+    input_type: ir.TypeId,
+    output_type: ir.TypeId,
+    output_ownership: ir.Ownership,
+    external: ?ir.External,
+};

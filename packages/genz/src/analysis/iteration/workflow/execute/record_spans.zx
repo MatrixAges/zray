@@ -5,6 +5,8 @@ export type Input = Publication & {
         has_seed: bool,
         seed: u32,
         changed_name?: u8[],
+        parts: u64[],
+        last: u64,
         publication?: Publication
     }
 }
@@ -16,9 +18,13 @@ export default function (in: Input, {
 }): Output {
     $store.loop_state.state = {
         ...in.state,
+        parts: [],
+        last: 0,
         publication: in.pick([
             "target",
-            "spans"
+            "spans",
+            "last",
+            "drain"
         ])
     }
 }

@@ -1,24 +1,25 @@
-import type { AstSequence, AstWriter } from "ast_rows"
+import type { AstWriter, StatementValue } from "ast_rows"
 import type { TransformKind } from "core/expression_table/kinds"
 import type { Lowering } from "lowering_host"
 import type { Source as RenewalSource } from "../../iteration/deferred/model"
+import type { Input as Simd } from "../../simd/execute/model"
 import type { Input as Sort } from "../../sorting/execute/model"
 import type { Source as ElementStorage } from "../../state/elements/storage"
+import type { Parameters } from "../../state/locals/model"
 
 export { TransformKind } from "core/expression_table/kinds"
 
 export type Ast = {
     writer: AstWriter,
     lower: Lowering,
-    body: AstSequence,
-    loop: AstSequence,
-    binding: AstSequence,
     elements: ElementStorage
 }
 
 export type Input = {
     ast: Ast,
     sort?: Sort,
+    simd: Simd,
+    parameters: Parameters,
     kind: TransformKind,
     id: u32,
     target: u32,
@@ -68,7 +69,7 @@ export type Collection =
         "element_symbol",
         "element_name"
     ) & {
-        source: u32,
+        source: StatementValue,
         callback: u32
     }
 
@@ -84,7 +85,7 @@ export type Reduce = Input.Pick(
     "inline_lists",
     "accumulator"
 ) & {
-    source: u32,
+    source: StatementValue,
     callback: u32,
     layout: u32
 }

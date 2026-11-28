@@ -1,0 +1,30 @@
+import type { Edge } from "installation_host"
+
+export type Input = {
+    batches: Edge[][],
+    batch: Edge[],
+    target?: u64
+}
+
+export type Output = Edge[][]
+
+export default function (in: Input): Output {
+    const { batches, batch, target } = in
+
+    if (batch.length == 0) {
+        return batches
+    }
+
+    if (target != null) {
+        const index = batch.length - 1
+
+        const accepted = {
+            ...batch[index],
+            target
+        }
+
+        return batches.push(batch.with(index, accepted))[0]
+    }
+
+    return batches.push(batch)[0]
+}

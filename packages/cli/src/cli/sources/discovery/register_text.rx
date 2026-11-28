@@ -1,0 +1,30 @@
+<Module>
+    <Type from="index" as="Discovery" />
+
+    <Args in={[Discovery.Input, string]} out={void} />
+
+    <Store from="seen" as="seen" />
+
+    <Call
+        fn="has_seen"
+        in={{
+            paths: $store.seen.state.paths,
+            path: $in[1]
+        }}
+    />
+
+    <If on={!$ctx.has_seen}>
+        <Call fn="index.loadImportText" in={$in} />
+
+        <If on={$ctx.loadImportText}>
+            <Call
+                fn="record_seen"
+                in={{
+                    state: $store.seen.state,
+                    path: $in[1]
+                }}
+                setter={[$store.seen.state]}
+            />
+        </If>
+    </If>
+</Module>

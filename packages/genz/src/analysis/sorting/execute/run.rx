@@ -68,7 +68,6 @@
         in={$in.pick([
             "lower",
             "writer",
-            "body",
             "target",
             "selected"
         ])}
@@ -78,7 +77,7 @@
         fn="../../state/list/bound_items"
         in={{
             writer: $in.writer,
-            value: $ctx.bind_target,
+            value: $ctx.bind_target.root,
             represented: $in.selected
         }}
     />
@@ -89,11 +88,10 @@
             ...$in.pick([
                 "lower",
                 "writer",
-                "body",
                 "selected",
                 "reusable"
             ]),
-            target: $ctx.bind_target
+            target: $ctx.bind_target.root
         }}
     />
 
@@ -102,7 +100,6 @@
         in={$in.pick([
             "lower",
             "writer",
-            "body",
             "environment"
         ])}
     />
@@ -111,7 +108,7 @@
         fn="read_header"
         in={{
             writer: $in.writer,
-            target: $ctx.bind_target,
+            target: $ctx.bind_target.root,
             selected: $in.selected
         }}
     />
@@ -121,11 +118,10 @@
         in={{
             writer: $in.writer,
             lower: $in.lower,
-            body: $in.body,
             name: $ctx.reserve_slot,
             source: $ctx.bound_items,
-            reuse: $ctx.bind_reuse,
-            environment: $ctx.bind_environment,
+            reuse: $ctx.bind_reuse.root,
+            environment: $ctx.bind_environment.root,
             errors: $in.errors,
             io: $ctx.buildSortComparator.io,
             process: $ctx.buildSortComparator.process,
@@ -148,14 +144,33 @@
     />
 
     <Call
-        fn="../../aggregate/execute/finish_block"
+        fn="../../statements/rows.collectAstStatements"
+        in={[
+            $in.writer,
+            [],
+            [],
+            [
+                $ctx.bind_target.binding,
+                $ctx.bind_target.body,
+                $ctx.bind_target.span,
+                $ctx.bind_reuse.span,
+                $ctx.bind_environment.span
+            ],
+            $ctx.execute.span,
+            true
+        ]}
+    />
+
+    <Call
+        fn="../../aggregate/execute/finish_stored"
         in={{
             frame: $in.lower,
             writer: $in.writer,
-            sequence: $in.body,
-            value: $ctx.emit_owned
+            span: $ctx.collectAstStatements,
+            value: $ctx.emit_owned,
+            guard: null
         }}
     />
 
-    <Return value={$ctx.finish_block} />
+    <Return value={$ctx.finish_stored} />
 </Module>

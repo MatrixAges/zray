@@ -6,8 +6,7 @@ const Builder = @import("../build.zig");
 const Constants = @import("../../../analysis/constants/columns.zig").Rows;
 const member_fields = @import("../../function_import.zig").member_fields;
 const BindingColumns = memory.ReadFields(member_fields);
-const Edges = @import("traversal/view.zig").Columns;
-pub const Binding = @import("../artifact/binding/abi.zig").Binding;
+pub const Binding = @import("../artifact/binding/host.zig").Binding;
 const Input = std.meta.Child(@FieldType(Binding, "dependencies"));
 const Walk = std.meta.Child(@FieldType(Input, "walk"));
 const Checks = std.meta.Child(@FieldType(Walk, "checks"));
@@ -193,6 +192,39 @@ pub const Providers = struct {
             .kinds = @ptrCast(self.sources.getPtrConst(.type_kinds)),
             .types = @ptrCast(builder.type_mappings),
             .functions = @ptrCast(builder.module_functions),
+        };
+    }
+};
+
+const Record = @import("../../module_record.zig");
+const Target = Record.Target.Kind;
+const Import = @FieldType(Record.Import, "kind");
+
+pub const Edges = struct {
+    targets: []const u64,
+    target_kinds: memory.ReadColumn,
+    kinds: memory.ReadColumn,
+    pub fn borrow(source: []const Record.Import, targets: []const u64) Edges {
+        return .{
+            .targets = targets,
+            .target_kinds = memory.borrowNestedColumn(Target, &.{ "target", "kind" }, source),
+            .kinds = memory.borrowReadColumn(Import, "kind", source),
+        };
+    }
+
+    pub fn view(self: *const Edges, comptime Shape: type) Shape {
+        return .{
+            .targets = self.targets,
+            .target_kinds = @ptrCast(&self.target_kinds),
+            .kinds = @ptrCast(&self.kinds),
+            .count = self.kinds.count,
+            .codes = &.{
+                .source = @backingInt(Target.source),
+                .intrinsic = @backingInt(Target.intrinsic),
+                .type_only = @backingInt(Import.type_only),
+                .function = @backingInt(Import.function),
+                .enumeration = @backingInt(Import.enumeration),
+            },
         };
     }
 };

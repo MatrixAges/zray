@@ -90,10 +90,18 @@
     </If>
 
     <Call
-        fn="index.takeAstSequence"
+        module="snapshot"
+        in={$in.projected ? Statements.Target.Projected : Statements.Target.Body}
+    />
+
+    <Call
+        fn="index.collectAstStatements"
         in={[
             $in.writer,
-            $in.projected ? $in.projected_seq : $in.body_seq,
+            [],
+            [],
+            $ctx.snapshot.parts,
+            $ctx.snapshot.last,
             false
         ]}
     />
@@ -103,7 +111,6 @@
         in={$in.pick([
             "frame",
             "writer",
-            "loop_seq",
             "body",
             "schedule",
             "update",
@@ -144,7 +151,6 @@
                 "writer",
                 "state",
                 "type_id",
-                "projected_seq",
                 "assignment_facts",
                 "fields"
             ]),
@@ -158,10 +164,6 @@
             ...$in.pick([
                 "frame",
                 "writer",
-                "body_seq",
-                "projected_seq",
-                "skipped_seq",
-                "wrap_seq",
                 "consumer",
                 "discard",
                 "type_id",
@@ -176,7 +178,7 @@
             seed: $store.loop_state.state.seed,
             spans: {
                 renewals: $in.projected ? $ctx.growth : 0,
-                declarations: $ctx.takeAstSequence,
+                declarations: $ctx.collectAstStatements,
                 frame: $ctx.build
             }
         }}

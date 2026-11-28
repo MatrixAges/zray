@@ -40,7 +40,7 @@ fn checkModule(allocator: std.mem.Allocator, data: ModuleBase.Data, input: anyty
     try checks.validate(.Module, data.attributes, node, reporter);
 
     if (data.attributes.@"fn" != null) return;
-    try @import("../schema/call/sequence.zig").check(allocator, node, context, reporter);
+    try checks.checkCallSequence(allocator, node, context, reporter);
 
-    return @import("../schema/module/adapter.zig").check(allocator, node, reporter);
+    return checks.checkModule(allocator, node, reporter);
 }

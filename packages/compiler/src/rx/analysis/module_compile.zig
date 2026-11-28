@@ -22,7 +22,7 @@ pub const Options = struct {
     module: rx.ModuleSource,
     calls: @import("project/prepare.zig").Calls.Slice,
     ids: []const zx.ir.FunctionId,
-    arguments: @import("project/call_inputs.zig").Module,
+    arguments: @import("project/prepare.zig").CallInputs.Module,
     plan: @import("project/flow.zig").Plan,
     bindings: Module.Bindings,
     tasks: []const zx.ir.TypeId = &.{},

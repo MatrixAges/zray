@@ -1,3 +1,5 @@
+import { Target } from "./spans"
+
 import type { Input as Output } from "../../result/finish/execute/model"
 import type { Finish } from "./emission_model"
 
@@ -8,18 +10,17 @@ export type Input = Finish & {
 export default function (in: Input): Output {
     const { consumer, discard, frame, writer, initial_plan, skipped } = in
 
-    const body = match {
-        skipped => in.skipped_seq,
-        in.projected => in.projected_seq,
-        _ => in.body_seq
+    const target = match {
+        skipped => Target.Skipped,
+        in.projected => Target.Projected,
+        _ => Target.Body
     }
 
     return {
         consumer,
         frame,
         writer,
-        body,
-        wrap: in.wrap_seq,
+        target,
         changed_name: in.changed_name ?? [],
         type_id: in.type_id,
         state: skipped ? in.seed : in.state,

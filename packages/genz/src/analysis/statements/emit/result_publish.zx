@@ -1,37 +1,35 @@
 import {
     AstPayloadOwnership,
-    AstSequenceMode,
     appendExpressionRows,
-    appendStatementSequence,
-    readAstOrigin,
-    takeAstSequence
+    collectAstStatements,
+    readAstOrigin
 } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import { astFieldCount } from "../../../ast/rows/counts"
-import emptyVariables from "../../../ast/statements/empty_variables"
+import publishSpan from "../../../ast/statements/publish_span"
 import commit from "../result/commit"
 import finish from "../result/finish"
 import initialize from "../result/initialize"
 import ordinary from "../result/ordinary"
 import save from "../result/save"
 
-import type { AstSequence, AstWriter } from "ast_rows"
+import type { AstWriter, StatementSpan } from "ast_rows"
 import type { Lowering } from "lowering_host"
 
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
-    sequence: AstSequence,
+    parts: StatementSpan[],
     transaction: bool,
     value?: u32
 }
 
-export type Output = u64
+export type Output = StatementSpan
 
 export default function (in: Input): Output {
-    const { frame, writer, sequence, transaction, value } = in
+    const { frame, writer, parts, transaction, value } = in
 
     const current = readAstOrigin(writer)
     const field_base = astFieldCount(writer)
@@ -69,15 +67,14 @@ export default function (in: Input): Output {
         )
     }
 
-    appendStatementSequence(
+    const span = publishSpan({
         writer,
-        sequence,
-        built.statements,
-        emptyVariables({}),
-        AstSequenceMode.BorrowingText
-    )
+        rows: built.statements,
+        variables: null,
+        ownership: AstPayloadOwnership.BorrowingText
+    })
 
     host.finishGeneratedAst(frame, built.serial, false)
 
-    return takeAstSequence(writer, sequence, true)
+    return collectAstStatements(writer, [], [], parts, span, true)
 }

@@ -4,7 +4,7 @@ const memory_columns = "memory/columns";
 const lexical_path = "lexical_path";
 const lowering_declarations = "analysis/expressions/evaluate/";
 
-pub const Sources = struct { standard_abi: std.Build.LazyPath, main: std.Build.LazyPath, checks: std.Build.LazyPath, collections: std.Build.LazyPath, growth: std.Build.LazyPath, execution: std.Build.LazyPath, host: std.Build.LazyPath };
+pub const Sources = struct { standard_abi: std.Build.LazyPath, main: std.Build.LazyPath, collections: std.Build.LazyPath, growth: std.Build.LazyPath, execution: std.Build.LazyPath, host: std.Build.LazyPath };
 
 pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []const u8, partitions: u32, executable: *std.Build.Step.Compile) Sources {
     const target = b.graph.host;
@@ -38,7 +38,7 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
     const manifest = @import("generation_manifest.zig");
     const internal = @import("memory_interfaces.zig");
     const ast_directory = b.addWriteFiles();
-    const ast_rows = ast_directory.add("rows.d.zx", internal.join(b, genz_dependency.builder, "src/ast/rows", &.{ "expressions.d.zx", "statements.d.zx", "declarations.d.zx", "operands.d.zx", "value_expressions.d.zx", "write.d.zx", "statement_sequence.d.zx", "write_values.d.zx" }));
+    const ast_rows = ast_directory.add("rows.d.zx", internal.join(b, genz_dependency.builder, "src/ast/rows", &.{ "expressions.d.zx", "statements.d.zx", "declarations.d.zx", "operands.d.zx", "value_expressions.d.zx", "write.d.zx", "write_values.d.zx" }));
     const ast_prefix = b.fmt("{s}/ast/rows/", .{directories[3]});
     const execution_interfaces_dir = b.addWriteFiles();
     const lowering = execution_interfaces_dir.add("lowering.d.zx", internal.join(b, genz_dependency.builder, "src/" ++ lowering_declarations, &.{ "frames.d.zx", "native.d.zx", "read.d.zx", "scope.d.zx", "aggregate.d.zx", "match.d.zx", "call.d.zx", "consumer.d.zx", "iteration.d.zx", "transform.d.zx", "optimization.d.zx", "function.d.zx", "module.d.zx", "resources.d.zx", "collections.d.zx", "publication.d.zx" }));
@@ -52,7 +52,7 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
     const rx_project_interface = b.addWriteFiles();
 
     const rx_project_host = rx_project_interface.add("host.d.zx", internal.join(b, b, "src/" ++ rx_project_directory ++ "/host", &.{
-        "types.d.zx", "call_types.d.zx", "project.d.zx",
+        "types.d.zx", "call_types.d.zx",
     }));
 
     const declarations = internal.create(b, core_dependency, manifests.getDirectory(), directories[2], &.{
@@ -113,8 +113,8 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
         .{ .path = b.fmt("{s}/inputs/generation/request/host.d.zx", .{directories[0]}), .module = "generation_host", .resolve_members = true },
     };
 
-    // Each entry set runs as its own step, so builds that never import the checks do not generate them.
-    for ([_]entries.Set{ .main, .checks, .constant_seed, .snapshot_seed, .partition_seed, .collections, .growth, .execution, .host }) |set| {
+    // Each entry set runs as its own step, so builds only generate the entries they need.
+    for ([_]entries.Set{ .main, .constant_seed, .snapshot_seed, .partition_seed, .collections, .growth, .execution, .host }) |set| {
         const run = generatorRun(b, executable, stage0);
 
         const project = manifest.Project{
@@ -250,7 +250,6 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
         } else {
             switch (set) {
                 .main => sources.main = directory,
-                .checks => sources.checks = directory,
                 .collections => sources.collections = directory,
                 .growth => sources.growth = directory,
                 .execution => sources.execution = directory,
@@ -335,7 +334,7 @@ fn lessThan(_: void, left: []const u8, right: []const u8) bool {
 /// layout of Zig's own types only agrees within one backend, and only Apple's linker turns them into a runnable
 /// executable on macOS; artifacts that cannot meet both keep `objects`. Each set compiles only when an artifact uses it.
 /// They come as one directory holding `zxc_partition_<n>.o` for each partition.
-pub const Shared = struct { generated: *std.Build.Module, checks: *std.Build.Module, collections: *std.Build.Module, growth: *std.Build.Module, execution: *std.Build.Module, objects: ?*std.Build.Module, self_hosted_objects: ?std.Build.LazyPath };
+pub const Shared = struct { generated: *std.Build.Module, collections: *std.Build.Module, growth: *std.Build.Module, execution: *std.Build.Module, objects: ?*std.Build.Module, self_hosted_objects: ?std.Build.LazyPath };
 
 pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, source: Sources, strip: ?bool, partitions: u32) Shared {
     const abi = b.createModule(.{ .root_source_file = source.main.path(b, "types.zig"), .target = target, .optimize = optimize, .strip = strip });
@@ -428,18 +427,6 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         if (optimize == .debug and target.result.cpu.arch == .x86_64 and target.query.isNative()) self_hosted_objects = cachedObjects(b, optimize, source, partitions, strip, false);
     }
 
-    const check_modules = b.createModule(.{
-        .root_source_file = source.checks.path(b, "root.zig"),
-        .target = target,
-        .optimize = optimize,
-        .strip = strip,
-        .imports = &.{
-            .{ .name = "zxc_abi", .module = b.createModule(.{ .root_source_file = source.checks.path(b, "types.zig"), .target = target, .optimize = optimize, .strip = strip }) },
-            .{ .name = "zxc_standard", .module = standard },
-            .{ .name = "memory", .module = memory },
-        },
-    });
-
     const collections_abi = b.createModule(.{ .root_source_file = source.collections.path(b, "types.zig"), .target = target, .optimize = optimize, .strip = strip });
 
     const collections = b.createModule(.{
@@ -486,7 +473,7 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         },
     });
 
-    return .{ .generated = generated, .checks = check_modules, .collections = collections, .growth = growth, .execution = execution, .objects = objects, .self_hosted_objects = self_hosted_objects };
+    return .{ .generated = generated, .collections = collections, .growth = growth, .execution = execution, .objects = objects, .self_hosted_objects = self_hosted_objects };
 }
 
 /// Each partition is its own compilation unit; final artifacts link them by importing the returned module.
@@ -637,21 +624,4 @@ pub fn modules(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
         .standard = natives.generated.import_table.get("zxc_standard").?,
         .host_metadata = @import("host_metadata.zig").create(b, source.host),
     };
-}
-
-/// Individual checkers only test builds import; they hang off one module's import table so tests can merge them.
-pub fn checks(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, source: Sources, natives: Shared, strip: ?bool) *std.Build.Module {
-    const module = b.createModule(.{ .root_source_file = b.addWriteFiles().add("checks.zig", ""), .target = target, .optimize = optimize });
-
-    inline for (entries.checks) |entry| {
-        module.addImport("generated_" ++ entry.name, b.createModule(.{
-            .root_source_file = source.checks.path(b, entry.name ++ ".zig"),
-            .strip = strip,
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{.{ .name = "generated", .module = natives.checks }},
-        }));
-    }
-
-    return module;
 }

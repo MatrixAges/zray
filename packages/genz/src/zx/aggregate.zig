@@ -50,7 +50,8 @@ fn objectMode(self: *Lower, id: ir.ExprId, value: @FieldType(@FieldType(ir.Expre
         .references = references,
     };
 
-    const updated = try @import("object_update.zig").lower(self, temporary, id, &body);
+    const update = @import("object_update/seed.zig");
+    const updated = if (update.matchEvaluated(self, id)) |change| try update.lower(self, change, &body) else null;
     const type_id = self.program.expression(id).type_id;
 
     const plan = try @import("aggregate/layout.zig").plan(self, temporary, .{

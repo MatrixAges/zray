@@ -1,0 +1,41 @@
+import { Kind } from "./model"
+
+import type { Admission } from "./model"
+
+export type Input = {
+    kind: Kind,
+    element: string
+}
+
+export type Output = Admission
+
+export default function (in: Input): Output {
+    const kind = in.kind
+
+    if (kind == Kind.App) {
+        return {
+            message: "app.rx schema has not been defined"
+        }
+    }
+
+    if (kind == Kind.Invalid) {
+        return {
+            message: "RX source file must have the .rx extension"
+        }
+    }
+
+    const expected = match kind {
+        Kind.Gateway => "Gateway",
+        Kind.Store => "Store",
+        _ => "Module"
+    }
+
+    if (in.element != expected) {
+        return {
+            expected,
+            message: "Root element does not match the RX file kind"
+        }
+    }
+
+    return {}
+}

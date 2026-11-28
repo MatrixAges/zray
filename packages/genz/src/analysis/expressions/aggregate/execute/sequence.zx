@@ -1,23 +1,27 @@
 import integers from "std:integer"
-import { convertStateValue, StateValueMode, writeCollectionElement } from "ast_rows"
+import {
+    ElementAction,
+    convertStateValue,
+    StateValueMode,
+    publishCollectionElement
+} from "ast_rows"
 import { appendExpressionRows, AstPayloadOwnership } from "ast_rows"
 import host from "lowering_host"
 
 import { astExpressionCount } from "../../../../ast/rows/counts"
 import operandsColumns from "../../../../ast/rows/operands_columns"
 import { ExpressionsKind } from "../../../../printer/model/expressions"
-import bindOperand from "../../../aggregate/execute/bind_operand"
+import publishOperand from "../../../aggregate/execute/publish_operand"
 import policy from "../../../aggregate/sequence"
 import { Element, Result } from "../../../aggregate/sequence"
 
-import type { AstSequence, AstWriter } from "ast_rows"
+import type { AstWriter, StatementSpan } from "ast_rows"
 import type { ExpressionKind } from "core/expression_table/kinds"
 import type { Lowering } from "lowering_host"
 
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
-    sequence: AstSequence,
     type_id: u32,
     expression_types: u32[],
     kind: ExpressionKind,
@@ -30,11 +34,12 @@ export type Input = {
 export type Output = {
     result: Result,
     tuple?: u32,
-    expressions: u32[]
+    expressions: u32[],
+    spans: StatementSpan[]
 }
 
 export default function (in: Input): Output {
-    const { frame, writer, sequence, items } = in
+    const { frame, writer, items } = in
 
     const plan = policy({
         kind: in.kind,
@@ -43,43 +48,65 @@ export default function (in: Input): Output {
         selected: in.selected
     })
 
-    const empty: u32[] = []
+    const values: u32[] = []
+    const spans: StatementSpan[] = []
 
-    const expressions = loop({
+    const evaluated = loop({
         index: 0,
-        values: empty
+        values,
+        spans
     }, {
         while: state => state.index < items.length,
         next: state => {
             const item = items[state.index]
             const value = host.lowerExpression(frame, item, false, null)
 
-            const bound = bindOperand({
+            const bound = publishOperand({
                 frame,
                 writer,
-                sequence,
                 value
             })
 
-            const element = match plan.element {
-                Element.Direct => bound,
-                Element.List =>
-                    writeCollectionElement(writer, sequence, in.type_id, bound),
-                _ => convertStateValue(
+            state.spans = state.spans.push(bound.span)[0]
+
+            if (plan.element == Element.Pointer) {
+                const converted = convertStateValue(
                     writer,
-                    sequence,
                     in.expression_types[integers.widen(item)],
-                    bound,
+                    bound.root,
                     StateValueMode.Pointer,
                     false
                 )
+
+                state.spans = state.spans.concat(converted.parts)[0]
+                state.spans = state.spans.push(converted.last)[0]
+                state.values = state.values.push(converted.root)[0]
+            } else if (plan.element == Element.List) {
+                const written =
+                    publishCollectionElement(
+                        writer,
+                        in.type_id,
+                        ElementAction.Write,
+                        bound.root,
+                        null
+                    )
+
+                state.spans = state.spans.push(written.binding)[0]
+                state.spans = state.spans.push(written.body)[0]
+                state.values = state.values.push(written.root)[0]
+            } else {
+                state.values = state.values.push(bound.root)[0]
             }
 
-            state.values = state.values.push(element)[0]
             state.index += 1
         },
-        return: state => state.values
+        return: state => ({
+            expressions: state.values,
+            spans: state.spans
+        })
     })
+
+    const { expressions } = evaluated
 
     if (plan.result == Result.Tuple || plan.result == Result.LayoutTuple) {
         const base = astExpressionCount(writer)
@@ -107,13 +134,13 @@ export default function (in: Input): Output {
         return {
             result: plan.result,
             tuple: base,
-            expressions
+            ...evaluated
         }
     }
 
     return {
         result: plan.result,
         tuple: null,
-        expressions
+        ...evaluated
     }
 }

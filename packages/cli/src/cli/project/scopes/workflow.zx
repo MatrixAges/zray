@@ -3,11 +3,11 @@ import type { Rows } from "compiler_rules/project/target/select"
 import type { ReadColumn, TextColumn } from "memory"
 import type {
     Admission,
+    LoadedInterface,
     NativeScopeLoad,
     Resolved,
     ScopeWindow
 } from "native_scope_host"
-import type { Publication } from "./model"
 import type { Modules } from "./rules/admission/model"
 import type { Registry } from "./rules/naming/model"
 
@@ -17,8 +17,7 @@ export type Workspace = {
     interfaces: InterfacePaths,
     modules: Modules,
     binding: Binding,
-    traversal: Traversal,
-    declarations: Publication
+    traversal: Traversal
 }
 
 export type Input = {
@@ -59,6 +58,7 @@ export type InterfacePaths = {
 export type InterfaceRead = {
     window: ScopeWindow,
     interfaces: InterfacePaths,
+    loaded: LoadedInterface[],
     row: u64,
     status: Admission
 }

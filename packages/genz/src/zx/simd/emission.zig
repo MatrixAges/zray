@@ -14,25 +14,30 @@ const Host = struct {
     lowering: *Lower,
     pub fn commit(self: Host, pending: anytype) Lower.Error!void {
         const state = pending.store_0 orelse return;
-        const append = state.append orelse unreachable;
 
-        if (append.expressions) |rows| {
-            const source = zx.columns.pointer(*const Ast.ExpressionRows, rows);
-
-            try publication.appendExpressionRows(self.lowering, source, null, .Owned);
-        }
-
-        if (append.statements) |rows| {
-            const source = zx.columns.pointer(*const Ast.StatementRows, rows);
-
-            try publication.appendStatementRows(self.lowering, source, null, .Owned);
-        }
-
-        if (append.serial) |serial| {
-            @import("../expressions/evaluate/native.zig").finishGeneratedAst(self.lowering, serial, append.uses_allocator);
-        }
+        try publish(self.lowering, state);
     }
 };
+
+pub fn publish(lowering: *Lower, state: anytype) Lower.Error!void {
+    const append = state.append orelse unreachable;
+
+    if (append.expressions) |rows| {
+        const source = zx.columns.pointer(*const Ast.ExpressionRows, rows);
+
+        try publication.appendExpressionRows(lowering, source, null, .Owned);
+    }
+
+    if (append.statements) |rows| {
+        const source = zx.columns.pointer(*const Ast.StatementRows, rows);
+
+        try publication.appendStatementRows(lowering, source, null, .Owned);
+    }
+
+    if (append.serial) |serial| {
+        @import("../expressions/evaluate/native.zig").finishGeneratedAst(lowering, serial, append.uses_allocator);
+    }
+}
 
 pub fn lower(self: *Lower, id: ir.ExprId, consumer: ?Consumer) Lower.Error!?node.ExpressionId {
     var scratch = std.heap.ArenaAllocator.init(self.workspace);

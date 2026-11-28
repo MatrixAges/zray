@@ -1,7 +1,44 @@
 const std = @import("std");
 const columns = @import("zx").columns;
 pub const Map = if (@import("parser_options").generated_parser) @import("source_index/fixed.zig") else @import("source_index/seed.zig");
-pub const Owned = @import("source_index/owned.zig");
+
+pub const Owned = struct {
+    const generated = @import("parser_options").generated_parser;
+    const claim = if (generated) @import("generated_library_index_claim").executeState else void;
+    const Parameter = if (generated) @typeInfo(@TypeOf(claim)).@"fn".param_types[1].? else void;
+    const Input = if (generated and @typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
+    const State = if (generated) @FieldType(Input, "index") else std.StringHashMapUnmanaged(u32);
+
+    state: State = if (generated) emptyGenerated(State) else .empty,
+    pub fn register(self: *Owned, allocator: std.mem.Allocator, key: []const u8, row: usize) std.mem.Allocator.Error!?u32 {
+        const id = std.math.cast(u32, row) orelse return error.OutOfMemory;
+
+        if (comptime !generated) {
+            const entry = try self.state.getOrPut(allocator, key);
+
+            if (entry.found_existing) return entry.value_ptr.*;
+
+            entry.value_ptr.* = id;
+
+            return null;
+        }
+
+        const input: Input = .{
+            .index = self.state,
+            .key = if (@typeInfo(@FieldType(Input, "key")) == .pointer) key else .{ .items = key, .storage = .plain },
+            .value = id,
+        };
+
+        const result = claim(allocator, if (@typeInfo(Parameter) == .pointer) &input else input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        self.state = result.index;
+
+        return result.previous;
+    }
+};
 
 pub fn emptyGenerated(comptime State: type) State {
     const indirect = @typeInfo(State) == .pointer;

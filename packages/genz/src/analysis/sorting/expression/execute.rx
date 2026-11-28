@@ -12,8 +12,7 @@
         in={{
             ...$in.omit([
                 "writer",
-                "lower",
-                "body"
+                "lower"
             ]),
             bases: {
                 ...$ctx.readAstOrigin,
@@ -33,30 +32,22 @@
     />
 
     <Call
-        fn="../rows.astColumnCount"
-        in={[
-            $in.writer,
-            AST.AstColumn.Identifiers
-        ]}
+        fn="retain_name"
+        in={{
+            expressions: $ctx.build.expressions,
+            slot: $ctx.build.name_slot,
+            name: $ctx.retainLoweringText
+        }}
     />
 
     <Call
         fn="../rows.appendExtendedExpressions"
         in={[
             $in.writer,
-            $ctx.build.expressions,
+            $ctx.retain_name,
             $ctx.build.forms,
             $ctx.build.extra,
             null
-        ]}
-    />
-
-    <Call
-        fn="../rows.replaceAstIdentifier"
-        in={[
-            $in.writer,
-            $ctx.astColumnCount + $ctx.build.name_slot,
-            $ctx.retainLoweringText
         ]}
     />
 
@@ -70,17 +61,16 @@
     />
 
     <Call
-        fn="../rows.appendStatementSequence"
-        in={[
-            $in.writer,
-            $in.body,
-            $ctx.build.statements,
-            {
+        fn="../../../ast/statements/publish_span"
+        in={{
+            writer: $in.writer,
+            rows: $ctx.build.statements,
+            variables: {
                 ...$ctx.build.variables,
                 variable_name: [$ctx.retainLoweringText]
             },
-            Sort.AstSequenceMode.BorrowingText
-        ]}
+            ownership: AST.AstPayloadOwnership.BorrowingText
+        }}
     />
 
     <Call
@@ -95,7 +85,8 @@
     <Return
         value={{
             root: $ctx.build.root,
-            headered: $ctx.build.headered
+            headered: $ctx.build.headered,
+            span: $ctx.publish_span
         }}
     />
 </Module>

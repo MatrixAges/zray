@@ -1,0 +1,39 @@
+import {
+    ascii_carriage_return,
+    ascii_line_feed,
+    ascii_minus,
+    ascii_space,
+    ascii_tab
+} from "core/ascii/const"
+
+export type Input = u8[]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const text = in
+
+    if (text.length == 0 || text[text.length - 1] != ascii_minus) {
+        return false
+    }
+
+    return loop({
+        index: text.length - 1,
+        blank: true
+    }, {
+        while: state => state.blank && state.index > 0,
+        next: state => {
+            state.index -= 1
+            const value = text[state.index]
+
+            if (value == ascii_line_feed) {
+                state.index = 0
+            } else {
+                const space = value == ascii_space || value == ascii_tab
+
+                state.blank = space || value == ascii_carriage_return
+            }
+        },
+        return: state => state.blank
+    })
+}

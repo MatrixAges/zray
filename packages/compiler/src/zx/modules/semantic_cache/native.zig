@@ -2,10 +2,30 @@ const std = @import("std");
 const zx = @import("zx");
 const Native = @import("../interface.zig").Native;
 const Loaded = @import("../native.zig");
-const restoring = @import("native_restore.zig");
+const ir = zx.ir;
+const Artifact = @import("../artifact/model.zig");
+const Types = @import("../link/types.zig");
+const Origins = @import("../nominal_origins.zig");
 const entries = @import("entries.zig");
 const Self = @This();
-pub const Current = restoring.Current;
+
+pub const Current = struct {
+    module: ir.NativeModuleId,
+    types: *ir.TypeStorage,
+    origins: *Origins,
+    functions: *ir.FunctionStorage,
+    modules: *ir.NativeModuleStorage,
+    backing: std.mem.Allocator,
+};
+
+pub const RestoreError = Types.Error || Artifact.Error;
+
+fn restore(allocator: std.mem.Allocator, artifact: *const Artifact.Module, entry: Native, current: Current, admitted: bool) RestoreError!Loaded.Result {
+    if (!@import("parser_options").generated_parser) return @import("seed_native_restore.zig").restore(allocator, artifact.*, entry, current);
+
+    return @import("host/native.zig").restore(allocator, artifact, entry, current, admitted);
+}
+
 pub const empty_context: [32]u8 = @splat(0);
 
 allocator: std.mem.Allocator,
@@ -70,7 +90,7 @@ pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: C
 
         var buffer: [256]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-        const errorSet = @import("../project/execution/invoke.zig").errorSet;
+        const errorSet = @import("../project.zig").executionError;
         const found = generated.executeIn(scratch.allocator(), &input) catch |err| return errorSet(err);
         const restored = found.candidate and try restoreEntry(&request, cached.?);
 
@@ -133,7 +153,7 @@ fn seed(request: *Request) zx.Error!void {
 fn restoreEntry(request: *Request, cached: *const entries.Entry) std.mem.Allocator.Error!bool {
     const entry = request.native.*;
 
-    request.result = restoring.restore(request.allocator, &cached.result.value, entry, request.current, cached.native_admitted) catch |err| switch (err) {
+    request.result = restore(request.allocator, &cached.result.value, entry, request.current, cached.native_admitted) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return false,
     };
@@ -154,7 +174,7 @@ fn buildNativeCacheEntry(request: *Request) zx.Error!void {
 fn validateNativeCacheEntry(request: *Request) zx.Error!void {
     const artifact = &request.slot.value.?.result.value;
 
-    request.result = restoring.restore(request.allocator, artifact, request.native.*, request.current, false) catch |err| switch (err) {
+    request.result = restore(request.allocator, artifact, request.native.*, request.current, false) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.InvalidIr => return request.reporter.fail(.module, request.span, "native declarations produced invalid interface IR"),
         else => return request.reporter.fail(.module, request.span, "native interface artifact could not be mapped into the project"),

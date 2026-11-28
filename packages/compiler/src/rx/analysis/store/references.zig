@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const frontend = @import("frontend");
 const rx = @import("rx");
 const Store = @import("../store.zig");
@@ -85,7 +86,7 @@ const Work = struct {
     }
     fn publish(self: *Work, item: *const Store.Definition, from: *const rx.ast.Attribute, namespace: []const u8) Declarations.Error!void {
         const published = if (comptime generated)
-            try @import("references/publish.zig").append(self.allocator, self.temporary, namespace, item.objects, self.bindings)
+            try publishGenerated(self.allocator, self.temporary, namespace, item.objects, self.bindings)
         else
             try publishSeed(self.allocator, self.temporary, namespace, item.objects, self.bindings);
 
@@ -105,7 +106,7 @@ fn publishSeed(allocator: std.mem.Allocator, storage: std.mem.Allocator, scope: 
         if (!seedIdentifier(object.name)) return false;
 
         try bindings.append(storage, .{
-            .name = try @import("names.zig").qualify(allocator, scope, object.name, .reference),
+            .name = try std.fmt.allocPrint(allocator, "$store.{s}.{s}", .{ scope, object.name }),
             .path = object.identity,
             .type_id = @backingInt(object.initial.output_type),
         });
@@ -116,4 +117,47 @@ fn publishSeed(allocator: std.mem.Allocator, storage: std.mem.Allocator, scope: 
 
 fn seedIdentifier(name: []const u8) bool {
     return frontend.binding_path.valid(name) and std.mem.indexOfAny(u8, name, ".$") == null;
+}
+
+const memory = zx.memory;
+const binding_rule = @import("generated_rx_store_reference_bindings");
+const Input = std.meta.Child(binding_rule.Input);
+const Object = Store.Object;
+
+fn publishGenerated(allocator: std.mem.Allocator, storage: std.mem.Allocator, scope: []const u8, objects: []const Object, bindings: *Storage) std.mem.Allocator.Error!bool {
+    if (objects.len == 0) return true;
+
+    const names = memory.borrowTextColumn("name", objects);
+    const identities = memory.borrowTextColumn("identity", objects);
+    const ids = memory.borrowNestedColumn(zx.ir.TypeId, &.{ "initial", "output_type" }, objects);
+
+    const input: Input = .{
+        .scope = scope,
+        .objects = &.{ .names = @ptrCast(&names), .identities = @ptrCast(&identities), .ids = @ptrCast(&ids), .count = objects.len },
+    };
+
+    const result = zx.columns.invoke(binding_rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    defer if (result.rows.len != 0) allocator.free(result.rows);
+
+    if (!result.valid) {
+        for (result.rows) |row| allocator.free(row.name);
+
+        return false;
+    }
+
+    try bindings.ensureUnusedCapacity(storage, result.rows.len);
+
+    for (result.rows) |row| {
+        bindings.appendAssumeCapacity(.{
+            .name = row.name,
+            .path = row.path,
+            .type_id = row.type_id,
+        });
+    }
+
+    return true;
 }

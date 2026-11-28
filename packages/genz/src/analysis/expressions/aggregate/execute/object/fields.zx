@@ -2,17 +2,16 @@ import integers from "std:integer"
 import { convertStateValue, StateValueMode } from "ast_rows"
 import host from "lowering_host"
 
-import bindOperand from "../../../../aggregate/execute/bind_operand"
 import borrowedField from "../../../../aggregate/execute/borrowed_field"
+import publishOperand from "../../../../aggregate/execute/publish_operand"
 import { Route } from "../../../../aggregate/layout/fields"
 
-import type { AstSequence, AstWriter } from "ast_rows"
+import type { AstWriter, StatementSpan } from "ast_rows"
 import type { Lowering } from "lowering_host"
 
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
-    sequence: AstSequence,
     expression_types: u32[],
     fields: u32[],
     field_indices: u32[],
@@ -22,13 +21,15 @@ export type Input = {
     projection_seed?: u32
 }
 
-export type Output = u32[]
+export type Output = {
+    values: u32[],
+    spans: StatementSpan[]
+}
 
 export default function (in: Input): Output {
     const {
         frame,
         writer,
-        sequence,
         expression_types,
         fields,
         field_indices,
@@ -39,9 +40,11 @@ export default function (in: Input): Output {
     } = in
 
     const initial: u32[] = []
+    const spans: StatementSpan[] = []
 
     return loop({
         values: initial,
+        spans,
         index: 0
     }, {
         while: state => state.index < fields.length,
@@ -70,27 +73,28 @@ export default function (in: Input): Output {
 
                 state.values = state.values.push(borrowed)[0]
             } else {
-                const bound = bindOperand({
+                const bound = publishOperand({
                     frame,
                     writer,
-                    sequence,
                     value
                 })
 
                 const pointer = convertStateValue(
                     writer,
-                    sequence,
                     expression_types[integers.widen(item)],
-                    bound,
+                    bound.root,
                     StateValueMode.Pointer,
                     false
                 )
 
-                state.values = state.values.push(pointer)[0]
+                state.spans = state.spans.push(bound.span)[0]
+                state.spans = state.spans.concat(pointer.parts)[0]
+                state.spans = state.spans.push(pointer.last)[0]
+                state.values = state.values.push(pointer.root)[0]
             }
 
             state.index += 1
         },
-        return: state => state.values
+        return: state => state.omit(["index"])
     })
 }

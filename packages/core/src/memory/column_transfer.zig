@@ -180,10 +180,6 @@ pub fn publish(columns: []const Column, count: usize) void {
     for (columns) |column| column.storage.items.len += count;
 }
 
-pub fn cloneTextList(resource: *const anyopaque, source: []const Bytes) ?[]const Bytes {
-    return clone(borrowAllocator(resource), source, false) catch null;
-}
-
 pub fn reserveOne(resource: *const anyopaque, target: *const anyopaque, count: u64) std.mem.Allocator.Error!u64 {
     const length = std.math.cast(usize, count) orelse return error.OutOfMemory;
 
@@ -199,7 +195,7 @@ pub inline fn copyRange(target: *const anyopaque, offset: u64, row: u64, count: 
     column.copyAt(first, start, length);
 }
 
-pub fn retainItem(resource: *const anyopaque, target: *const anyopaque, from: u64, to: u64, retained: ?[]const Bytes) bool {
+pub fn retainItem(resource: *const anyopaque, target: *const anyopaque, from: u64, to: u64, texts: ?[]const Bytes) bool {
     const column = columnFrom(target);
     const row = column.storage.items.len + @as(usize, @intCast(to));
     const allocator = borrowAllocator(resource);
@@ -211,8 +207,8 @@ pub fn retainItem(resource: *const anyopaque, target: *const anyopaque, from: u6
             const destination: [*]payload.Value = @ptrCast(@alignCast(column.storage.items.ptr));
 
             destination[row] = switch (format) {
-                .texts => retained.?,
-                .optional_texts => retained,
+                .texts => clone(allocator, texts.?, false) catch return false,
+                .optional_texts => clone(allocator, texts, false) catch return false,
                 else => item: {
                     const source: [*]const payload.Value = @ptrCast(@alignCast(column.source));
 
@@ -373,4 +369,31 @@ pub fn borrowAllocator(resource: *const anyopaque) std.mem.Allocator {
     const allocator: *const std.mem.Allocator = @ptrCast(@alignCast(resource));
 
     return allocator.*;
+}
+
+pub const Lengths = []const *usize;
+
+pub fn borrowLengths(storage: anytype) [@typeInfo(std.meta.Child(@TypeOf(storage))).@"struct".field_names.len]*usize {
+    const fields = @typeInfo(std.meta.Child(@TypeOf(storage))).@"struct".field_names;
+    var lengths: [fields.len]*usize = undefined;
+
+    inline for (fields, &lengths) |name, *length| {
+        length.* = &@field(storage, name).items.len;
+    }
+
+    return lengths;
+}
+
+fn lengthView(target: *const anyopaque) Lengths {
+    const lengths: *const Lengths = @ptrCast(@alignCast(target));
+
+    return lengths.*;
+}
+
+pub inline fn readLength(target: *const anyopaque, index: u64) u64 {
+    return lengthView(target)[@intCast(index)].*;
+}
+
+pub inline fn advanceLength(target: *const anyopaque, index: u64, added: u64) void {
+    lengthView(target)[@intCast(index)].* += @intCast(added);
 }

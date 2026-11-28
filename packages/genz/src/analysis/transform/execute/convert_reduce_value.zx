@@ -1,21 +1,24 @@
 import { clipStateOwnership } from "ast_rows"
 
-import type { AstSequence, AstWriter } from "ast_rows"
+import type { AstWriter, ConvertedValue } from "ast_rows"
 
 export type Input = {
     writer: AstWriter,
-    sequence: AstSequence,
     result_type: u32,
     value: u32,
     active: bool
 }
 
-export type Output = u32
+export type Output = ConvertedValue
 
 export default function (in: Input): Output {
     if (!in.active) {
-        return in.value
+        return {
+            root: in.value,
+            binding: 0,
+            body: 0
+        }
     }
 
-    return clipStateOwnership(in.writer, in.sequence, null, in.value, in.result_type)
+    return clipStateOwnership(in.writer, null, in.value, in.result_type)
 }

@@ -7,7 +7,7 @@ pub const Input = std.meta.Child(rule.Input);
 const Plan = std.meta.Child(@typeInfo(@FieldType(Input, "plan")).optional.child);
 const Publication = std.meta.Child(@FieldType(Input, "publication"));
 const Table = std.meta.Child(@FieldType(Publication, "source"));
-const strings = @import("../../compiled/host/native.zig").strings;
+const strings = @import("../../native/members.zig").copyStrings;
 
 pub const View = struct {
     input: Input,

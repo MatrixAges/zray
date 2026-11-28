@@ -1,4 +1,6 @@
-const ir = @import("zx").ir;
+const zx = @import("zx");
+const ir = zx.ir;
+const generated = @import("parser_options").generated_parser;
 const std = @import("std");
 const Origins = @import("nominal_origins.zig");
 pub const Target = struct { instance: []const u8, artifact: []const u8, name: []const u8 };
@@ -27,12 +29,89 @@ pub const Library = struct {
 };
 
 pub const Loaded = struct { types: ir.TypeTable, nominal_types: Origins.Table, exports: []const Export, store_initializers: []const StoreInitializer = &.{} };
-pub const identity = @import("compiled/identity.zig");
+
+pub const identity = struct {
+    pub fn scope(allocator: std.mem.Allocator, instance: []const u8, value: []const u8) std.mem.Allocator.Error![]const u8 {
+        if (comptime generated) {
+            const entry = @import("generated_compiled_scope_identity");
+            const input: std.meta.Child(entry.Input) = .{ .instance = instance, .value = value };
+
+            return zx.columns.invoke(entry.executeValue, allocator, &input) catch return error.OutOfMemory;
+        }
+
+        return std.fmt.allocPrint(allocator, "library:{d}:{s}:{s}", .{ instance.len, instance, value });
+    }
+    pub fn store(allocator: std.mem.Allocator, instance: []const u8, path: []const u8) std.mem.Allocator.Error![]const u8 {
+        return std.fmt.allocPrint(allocator, "$store.library:{d}:{s}:{s}", .{ instance.len, instance, path["$store.".len..] });
+    }
+
+    pub fn nativeKey(allocator: std.mem.Allocator, library: Library, key: []const u8) std.mem.Allocator.Error![]const u8 {
+        for (0..library.program.native_modules.count()) |module_row| {
+            const module = library.program.native_modules.at(module_row);
+
+            if (std.mem.eql(u8, module.key(), key) and std.mem.startsWith(u8, module.specifier, "std:")) return key;
+        }
+
+        return scope(allocator, library.instance, key);
+    }
+    pub fn nativeName(allocator: std.mem.Allocator, instance: []const u8, name: []const u8) std.mem.Allocator.Error![]const u8 {
+        const key = try scope(allocator, instance, name);
+
+        defer allocator.free(key);
+
+        var digest: [32]u8 = undefined;
+
+        zx.Sha256.hash(key, &digest, .{});
+
+        const prefix = if (generated) @import("generated_compiled_identity_constants").@"zx.constants".library_native_prefix else "library_native_";
+        const encoded = std.fmt.bytesToHex(digest, .lower);
+
+        return std.mem.concat(allocator, u8, &.{ prefix, &encoded });
+    }
+};
+
 pub const resolve = @import("compiled/resolve.zig");
 pub const imports = @import("compiled/imports.zig");
 pub const ExportIndex = @import("compiled/imports/index.zig");
 pub const load = @import("compiled/load.zig").load;
-pub const CallWorkspace = @import("compiled/calls.zig");
+
+pub const CallWorkspace = struct {
+    const Context = @import("../analysis/analyze.zig").Context;
+    const loader = @import("compiled/load.zig");
+    types: ir.TypeStorage,
+    origins: Origins,
+    natives: ir.NativeModuleStorage,
+    checked: bool = false,
+    pub fn init(allocator: std.mem.Allocator, context: *const Context) !CallWorkspace {
+        const types = try @import("../analysis/type_table.zig").storage(allocator, context.types);
+
+        var origins: Origins = if (comptime generated)
+            try Origins.copy(allocator, context.nominal_types)
+        else
+            .{ .allocator = allocator };
+
+        if (comptime !generated) try origins.seed(types.view(), context.nominal_types);
+
+        return .{ .types = types, .origins = origins, .natives = try @import("native_context.zig").storage(allocator, context.native_modules) };
+    }
+    pub fn link(self: *CallWorkspace, allocator: std.mem.Allocator, library: Library, functions: *ir.FunctionStorage, scratch: loader.CallScratch) !void {
+        const destination: loader.Destination = .{ .types = &self.types, .origins = &self.origins, .functions = functions, .native_modules = &self.natives };
+
+        if (comptime generated) {
+            try @import("compiled/host/root.zig").loadCalls(allocator, library, destination, scratch, !self.checked);
+        } else {
+            _ = try loader.loadInto(allocator, library, destination);
+        }
+    }
+
+    pub fn publish(self: *CallWorkspace, context: *Context) void {
+        context.types = self.types.view();
+        context.nominal_types = self.origins.items.view();
+        context.native_modules = self.natives.view();
+        self.checked = true;
+    }
+};
+
 pub const loadInto = @import("compiled/load.zig").loadInto;
 pub const validateHeader = @import("compiled/validate.zig").validateHeader;
 pub const validate = @import("compiled/validate.zig").validate;

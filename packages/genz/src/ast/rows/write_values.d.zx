@@ -8,23 +8,23 @@ export declare function projectLoopField(
 ): StatementValue throws { OutOfMemory }
 
 export declare function materializeBorrowedObject(
+    allocator,
     writer: AstWriter,
-    body: AstSequence,
     id: u32
-): u32 throws { OutOfMemory }
+): StateConversion throws { OutOfMemory }
 
 export declare function lowerBorrowedOperand(
+    allocator,
     writer: AstWriter,
-    body: AstSequence,
     id: u32
-): u32 throws { OutOfMemory }
+): StateConversion throws { OutOfMemory }
 
 export declare function emitBorrowedCall(
+    allocator,
     writer: AstWriter,
-    body: AstSequence,
     id: u32,
     value: u32
-): u32 throws { OutOfMemory }
+): StateConversion throws { OutOfMemory }
 
 export declare function prepareScopeBinding(
     allocator,
@@ -37,45 +37,39 @@ export declare function prepareScopeBinding(
 export declare function prepareObjectFields(
     allocator,
     writer: AstWriter,
-    body: AstSequence,
     id: u32
-): u32? throws { OutOfMemory }
+): StateConversion? throws { OutOfMemory }
 
 export declare function clipStateOwnership(
+    allocator,
     writer: AstWriter,
-    body: AstSequence,
     origin: u32?,
     value: u32,
     type_id: u32?
-): u32 throws { OutOfMemory }
+): ConvertedValue throws { OutOfMemory }
 
-export declare function writeCollectionElement(
+export declare function publishCollectionElement(
+    allocator,
     writer: AstWriter,
-    body: AstSequence,
     list_type: u32,
-    value: u32
-): u32 throws { OutOfMemory }
+    action: ElementAction,
+    value: u32,
+    symbol: u32?
+): ElementStatements throws { OutOfMemory }
 
 export declare function emitLoweredCall(
+    allocator,
     writer: AstWriter,
-    body: AstSequence,
     target: CallTarget,
     value: u32,
     store: u32?
-): u32 throws { OutOfMemory }
+): StatementValue throws { OutOfMemory }
 
 export declare function convertStateValue(
+    allocator,
     writer: AstWriter,
-    body: AstSequence?,
     type_id: u32,
     value: u32,
     mode: StateValueMode,
     bind: bool
-): u32 throws { OutOfMemory }
-
-export declare function bindTransformElement(
-    writer: AstWriter,
-    sequence: AstSequence,
-    source_type: u32,
-    symbol: u32
-): u8[] throws { OutOfMemory }
+): StateConversion throws { OutOfMemory }

@@ -1,6 +1,6 @@
 const std = @import("std");
 const memory = @import("zx").memory;
-const ir = @import("../ir.zig");
+const ir = @import("../root.zig").ir;
 const validate_graph = @import("generated_validate_hardware_graph");
 pub const Scan = std.meta.Child(validate_graph.Input);
 const Graph = std.meta.Child(@FieldType(Scan, "graph"));

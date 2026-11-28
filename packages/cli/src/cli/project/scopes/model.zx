@@ -1,16 +1,8 @@
-import type { ReadColumn, TextColumn } from "memory"
-import type { Resolved } from "native_scope_host"
+import type { LoadedInterface, PublishedDeclaration, Resolved } from "native_scope_host"
 
 export type DeclarationBinding = {
     specifier: string,
     module: string
-}
-
-export type PublishedDeclaration = {
-    specifier: string,
-    path: string,
-    module: string,
-    namespace: string[]
 }
 
 export type PublishedSetting = {
@@ -24,19 +16,8 @@ export type Published = {
     externals: string[]
 }
 
-export type DeclarationRows = {
-    paths: TextColumn,
-    namespaces: ReadColumn,
-    count: u64
-}
-
-export type Declarations = DeclarationRows
-
-export type Publication = {
-    declarations: Declarations
-}
-
-export type PublishInput = Publication & {
+export type PublishInput = {
+    declarations: LoadedInterface[],
     resolved: Resolved[]
 }
 

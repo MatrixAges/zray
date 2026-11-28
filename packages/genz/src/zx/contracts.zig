@@ -1,12 +1,9 @@
 const Lower = @import("lower.zig");
 const scope = @import("functions/scope.zig");
-const borrow = @import("expressions/evaluate.zig").borrow;
 
-pub fn openPreconditionScope(parent: *anyopaque, child: *anyopaque, index: u64) Lower.Error!void {
-    const self = borrow(parent);
+pub fn open(self: *Lower, predicate: *Lower, index: u64) Lower.Error!void {
     const contracts = &self.program.contracts;
     const row: usize = @intCast(index);
-    const predicate = borrow(child);
 
     predicate.* = scope.inherit(self, .Predicate);
 
@@ -16,6 +13,6 @@ pub fn openPreconditionScope(parent: *anyopaque, child: *anyopaque, index: u64) 
     try scope.reserve(predicate, self.allocator, .Predicate);
 }
 
-pub fn publishPreconditionScope(parent: *anyopaque, child: *anyopaque) void {
-    scope.publish(borrow(parent), borrow(child), .Predicate);
+pub fn publish(parent: *Lower, predicate: *const Lower) void {
+    scope.publish(parent, predicate, .Predicate);
 }

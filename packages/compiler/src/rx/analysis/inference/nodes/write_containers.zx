@@ -1,29 +1,31 @@
 import integers from "std:integer"
 
+import { Kind } from "../unification/model"
+
 export type Input = {
     first: u64,
     end: u64,
     payload?: u32,
-    container: u8,
-    unknown: u8
+    list: bool
 }
 
 export type Row = {
     parent: u32,
-    kind: u8,
+    kind: Kind,
     argument: u32
 }
 
 export type Output = Row[]
 
 export default function (in: Input): Output {
+    const container = in.list ? Kind.List : Kind.Optional
     const start = in.first
     const seed = in.payload ?? integers.narrow(start)
     const empty: Row[] = []
 
     const seed_rows: Row[] = [{
         parent: seed,
-        kind: in.unknown,
+        kind: Kind.Unknown,
         argument: 0
     }]
 
@@ -42,7 +44,7 @@ export default function (in: Input): Output {
 
             state.rows = state.rows.push({
                 parent: id,
-                kind: in.container,
+                kind: container,
                 argument: state.payload
             })[0]
 

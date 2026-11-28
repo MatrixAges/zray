@@ -24,5 +24,5 @@ fn checkIf(allocator: std.mem.Allocator, data: IfBase.Data, input: anytype, _: a
 
     try checks.validate(.Common, data.attributes, node, reporter);
 
-    return @import("../schema/selection/adapter.zig").checkIf(allocator, node, reporter);
+    return checks.checkIf(allocator, node, reporter);
 }

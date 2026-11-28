@@ -31,13 +31,9 @@ pub fn pointerInvocation(self: *Lower, value: @FieldType(@FieldType(ir.Expressio
 pub fn borrowInvocation(self: *Lower, body: if (generated) *Sequence else *std.ArrayList(node.Statement), value: @FieldType(@FieldType(ir.ExpressionRow, "value"), "call")) Lower.Error!node.ExpressionId {
     if (!generated) return seed.borrowInvocation(self, body, value);
 
-    return @import("../invocation/execute.zig").value(self, body, value, true, false);
+    return @import("../invocation/execute.zig").value(self, body, value, false);
 }
 
 fn invokeBlock(self: *Lower, value: @FieldType(@FieldType(ir.ExpressionRow, "value"), "call"), pointer: bool) Lower.Error!node.ExpressionId {
-    var body = self.builder.statementSequence(self.workspace);
-
-    defer body.deinit();
-
-    return @import("../invocation/execute.zig").value(self, &body, value, false, pointer);
+    return @import("../invocation/execute.zig").value(self, null, value, pointer);
 }

@@ -4,6 +4,8 @@
 
     <Args in={Worker.Input} out={Worker.Output} />
 
+    <Store from="captures" as="captures" />
+
     <Call fn="../../rows.auxiliaryDeclarationCount" in={$in.writer} />
 
     <Call
@@ -62,12 +64,12 @@
     />
 
     <Call
-        fn="index.bindTaskCaptureNames"
-        in={[
-            $in.lower,
-            $in.captures,
-            $ctx.prepare.capture_first
-        ]}
+        fn="bind_captures"
+        in={{
+            symbols: $in.captures,
+            first: $ctx.prepare.capture_first
+        }}
+        setter={[$store.captures.names]}
     />
 
     <Call

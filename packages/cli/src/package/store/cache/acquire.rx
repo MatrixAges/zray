@@ -3,13 +3,7 @@
 
     <Args in={Cache.Archive} out={Cache.Payload} />
 
-    <Call
-        fn="index.readBlob"
-        in={[
-            $in.cache,
-            $in.path
-        ]}
-    />
+    <Call fn="index.readBlob" in={$in.path} />
 
     <If on={$ctx.readBlob != null}>
         <Return
@@ -31,7 +25,6 @@
     <Call
         fn="index.download"
         in={[
-            $in.cache,
             $in.source,
             $in.base
         ]}

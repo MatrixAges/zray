@@ -1,6 +1,5 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
-const api = @import("observed");
 const Fixture = @import("fixture.zig");
 const io = std.testing.io;
 const allocator = std.testing.allocator;
@@ -101,11 +100,17 @@ fn checkResources(gpa: std.mem.Allocator, relative: []const u8) !void {
 
     defer allocator.free(path);
 
-    const checked = try api.Output.check(io, gpa, &fixture.inputs, path);
+    fixture.options.output = path;
+    fixture.options.assembly = null;
+    fixture.result.binary = null;
 
-    defer gpa.free(checked);
+    const published = fixture.result.publish(io, gpa, &fixture.inputs, fixture.options, null) catch |err| switch (err) {
+        // Path normalization reports allocation failures from its writer as WriteFailed.
+        error.WriteFailed => return error.OutOfMemory,
+        else => return err,
+    };
 
-    try std.testing.expectEqualStrings(path, checked);
+    try std.testing.expect(!published);
 }
 
 fn expectFile(fixture: *Fixture, path: []const u8, expected: []const u8) !void {

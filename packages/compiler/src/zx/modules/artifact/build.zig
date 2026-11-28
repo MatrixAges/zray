@@ -28,7 +28,7 @@ pub fn init(allocator: std.mem.Allocator, temporary: std.mem.Allocator, analysis
 }
 
 pub fn extract(self: *Self, record: Record) Error!model.Module {
-    var roots = try @import("roots.zig").collect(self.types.temporary, self.program, record);
+    var roots = try collectRoots(self.types.temporary, self.program, record);
 
     defer roots.deinit();
 
@@ -233,4 +233,22 @@ fn bindings(self: *Self, source: []const FunctionImport) Error![]const FunctionI
     }
 
     return function_imports;
+}
+
+const RootSelection = struct {
+    arena: std.heap.ArenaAllocator,
+    needed: []const bool,
+    pub fn deinit(self: *RootSelection) void {
+        self.arena.deinit();
+    }
+};
+
+fn collectRoots(allocator: std.mem.Allocator, program: ir.Program, record: Record) Error!RootSelection {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    errdefer arena.deinit();
+
+    const needed = try @import("roots/seed.zig").collect(arena.allocator(), program, record);
+
+    return .{ .arena = arena, .needed = needed };
 }

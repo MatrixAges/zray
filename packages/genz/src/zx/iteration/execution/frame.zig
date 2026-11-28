@@ -42,7 +42,6 @@ body: Context.Statements,
 loop: Context.Statements,
 projected_body: Context.Statements,
 skipped_body: Context.Statements,
-wrap_body: Context.Statements,
 name: []const u8 = undefined,
 state: node.ExpressionId = undefined,
 selection: Selection = undefined,
@@ -80,7 +79,6 @@ pub fn create(lowering: *Lower, id: ir.ExprId, iteration: ir.Iteration, mode: Re
         .loop = statements(lowering),
         .projected_body = statements(lowering),
         .skipped_body = statements(lowering),
-        .wrap_body = statements(lowering),
     };
 }
 
@@ -112,7 +110,6 @@ pub fn release(self: *Self) void {
     if (self.initial_scope) |saved| saved.restore();
 
     self.restoreGuardName();
-    self.wrap_body.deinit();
     self.skipped_body.deinit();
     self.projected_body.deinit();
     restoreParameterContext(self);

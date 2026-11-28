@@ -1,1 +1,32 @@
-<Module fn="register" />
+<Module>
+    <Type from="model" as="Registration" />
+
+    <Args in={Registration.Request} out={Registration.Result} />
+
+    <Store from="registration" as="registration" />
+
+    <Call fn="register" in={$in} />
+
+    <Loop on={$in.row < $in.keys.length}>
+        <Call
+            module="decode"
+            in={{
+                keys: $ctx.register.keys,
+                row: 0
+            }}
+        />
+    </Loop>
+
+    <If on={$ctx.register.issue != null}>
+        <Call
+            fn="stage"
+            in={{
+                row: $ctx.register.keys.length,
+                message: $ctx.register.issue
+            }}
+            setter={[$store.registration.effect]}
+        />
+    </If>
+
+    <Return value={$ctx.register} />
+</Module>

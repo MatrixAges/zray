@@ -1,38 +1,50 @@
-import { convertStateValue, StateValueMode } from "ast_rows"
+import { collectAstStatements, convertStateValue, StateValueMode } from "ast_rows"
 
-import bindOperand from "../../aggregate/execute/bind_operand"
-import finishBlock from "../../aggregate/execute/finish_block"
+import finishStored from "../../aggregate/execute/finish_stored"
+import publishOperand from "../../aggregate/execute/publish_operand"
 
+import type { StatementSpan } from "ast_rows"
 import type { Iteration } from "./model"
 
 export type Input =
-    Iteration.Pick("frame", "writer", "body", "result_type") & {
-        value: u32
+    Iteration.Pick("frame", "writer", "result_type") & {
+        value: u32,
+        parts: StatementSpan[],
+        last: StatementSpan
     }
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { frame, writer, body, result_type, value } = in
+    const { frame, writer, parts, last, result_type, value } = in
 
-    const bound = bindOperand({
+    const bound = publishOperand({
         frame,
         writer,
-        sequence: body,
         value
     })
 
-    return finishBlock({
+    const converted = convertStateValue(
+        writer,
+        result_type,
+        bound.root,
+        StateValueMode.IterationCall,
+        false
+    )
+
+    return finishStored({
         frame,
         writer,
-        sequence: body,
-        value: convertStateValue(
-            writer,
-            null,
-            result_type,
-            bound,
-            StateValueMode.IterationCall,
-            false
-        )
+        span:
+            collectAstStatements(
+                writer,
+                [],
+                [],
+                parts.push(last)[0],
+                bound.span,
+                true
+            ),
+        value: converted.root,
+        guard: null
     })
 }

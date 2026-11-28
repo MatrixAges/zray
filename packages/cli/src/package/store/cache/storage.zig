@@ -5,114 +5,71 @@ const archive = store.archive;
 const receipt = store.receipt;
 const transfer = @import("../download.zig");
 const constants = store.constants;
-pub const Error = error{PackageCacheFailure};
+const StagingDirectory = @import("cli_abi").layouts.@"zig:package_cache_host".StagingDirectory;
 
-pub const State = struct {
-    io: std.Io,
-    allocator: std.mem.Allocator,
-    temporary: std.mem.Allocator,
-    bytes: ?[]const u8 = null,
-    downloaded: ?transfer.Downloaded = null,
-    staging: ?[]const u8 = null,
-    failure: ?anyerror = null,
-    pub fn deinit(self: *State) void {
-        if (self.staging) |staging| std.Io.Dir.cwd().deleteTree(self.io, staging) catch {};
-
-        if (self.downloaded) |*payload| {
-            payload.deinit();
-        } else if (self.bytes) |bytes| {
-            self.allocator.free(bytes);
-        }
-    }
-
-    fn get(handle: *const anyopaque) *State {
-        const reference: *const *State = @ptrCast(@alignCast(handle));
-
-        return reference.*;
-    }
-    fn fail(self: *State, err: anyerror) Error {
-        self.failure = err;
-
-        return error.PackageCacheFailure;
-    }
-};
-
-pub fn cached(handle: *const anyopaque, destination: []const u8, hex: []const u8) Error!bool {
-    const self = State.get(handle);
-    const io = self.io;
-
-    var directory = std.Io.Dir.cwd().openDir(io, destination, .{ .follow_symlinks = false }) catch |err| switch (err) {
+pub fn cached(allocator: std.mem.Allocator, io: std.Io, destination: []const u8, hex: []const u8) !bool {
+    const directory = std.Io.Dir.cwd().openDir(io, destination, .{ .follow_symlinks = false }) catch |err| switch (err) {
         error.FileNotFound => return false,
-        else => return self.fail(err),
+        else => return err,
     };
 
-    defer directory.close(io);
-    receipt.verify(io, self.temporary, directory, hex) catch |err| return self.fail(err);
+    directory.close(io);
+
+    try receipt.verify(io, allocator, destination, hex);
 
     return true;
 }
 
-pub fn readBlob(handle: *const anyopaque, path: []const u8) Error!?[]const u8 {
-    const self = State.get(handle);
-
-    self.bytes = std.Io.Dir.cwd().readFileAlloc(self.io, path, self.allocator, .limited(archive.maximum_archive + 1)) catch |err| switch (err) {
-        error.FileNotFound => return null,
-        else => return self.fail(err),
+pub fn readBlob(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !?[]const u8 {
+    return std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(archive.maximum_archive + 1)) catch |err| switch (err) {
+        error.FileNotFound => null,
+        else => return err,
     };
-
-    return self.bytes;
 }
 
-pub fn download(handle: *const anyopaque, source: []const u8, base: []const u8) Error![]const u8 {
-    const self = State.get(handle);
+pub fn download(allocator: std.mem.Allocator, io: std.Io, source: []const u8, base: []const u8) ![]const u8 {
+    const payload = try transfer.read(io, allocator, source, base);
 
-    self.downloaded = transfer.read(self.io, self.allocator, source, base) catch |err| return self.fail(err);
-
-    return self.downloaded.?.bytes;
+    return payload.bytes;
 }
 
-pub fn createStaging(handle: *const anyopaque, root: []const u8) Error![]const u8 {
-    const self = State.get(handle);
-    const io = self.io;
-    const temporary = self.temporary;
+pub fn createStaging(allocator: std.mem.Allocator, io: std.Io, root: []const u8) !*const StagingDirectory {
+    const cwd: std.Io.Dir = .cwd();
+    const staging = try allocator.create(StagingDirectory);
     var random: [16]u8 = undefined;
 
     std.Io.random(io, &random);
 
-    const staging = std.fmt.allocPrint(temporary, "{s}/{s}/.prepare-{s}", .{ root, constants.content_directory, std.fmt.bytesToHex(random, .lower) }) catch |err| return self.fail(err);
-    const content = std.fs.path.join(temporary, &.{ root, constants.content_directory }) catch |err| return self.fail(err);
+    const path = try std.fmt.allocPrint(allocator, "{s}/{s}/.prepare-{s}", .{ root, constants.content_directory, std.fmt.bytesToHex(random, .lower) });
+    const content = try std.fs.path.join(allocator, &.{ root, constants.content_directory });
 
-    std.Io.Dir.cwd().createDirPath(io, content) catch |err| return self.fail(err);
-    std.Io.Dir.cwd().createDir(io, staging, .default_dir) catch |err| return self.fail(err);
+    staging.* = .{ .path = path };
 
-    self.staging = staging;
+    try cwd.createDirPath(io, content);
+    try cwd.createDir(io, path, .default_dir);
 
     return staging;
 }
 
-pub fn unpack(handle: *const anyopaque, staging: []const u8, bytes: []const u8, hex: []const u8) Error![]const u8 {
-    const self = State.get(handle);
-    const io = self.io;
-    const directory = std.Io.Dir.cwd().openDir(io, staging, .{ .follow_symlinks = false }) catch |err| return self.fail(err);
+pub fn unpack(allocator: std.mem.Allocator, io: std.Io, staging: []const u8, bytes: []const u8, hex: []const u8) ![]const u8 {
+    const directory = try std.Io.Dir.cwd().openDir(io, staging, .{ .follow_symlinks = false });
 
     defer directory.close(io);
-    directory.createDir(io, constants.package_directory, .default_dir) catch |err| return self.fail(err);
 
-    var package = directory.openDir(io, constants.package_directory, .{}) catch |err| return self.fail(err);
+    try directory.createDir(io, constants.package_directory, .default_dir);
+
+    const package = try directory.openDir(io, constants.package_directory, .{});
 
     defer package.close(io);
 
-    var extracted = archive.unpack(io, self.allocator, .{ .source = bytes }, package) catch |err| return self.fail(err);
+    var extracted = try archive.unpack(io, allocator, .{ .source = bytes }, package);
 
     defer extracted.deinit();
 
-    return std.json.Stringify.valueAlloc(self.temporary, receipt.Receipt{ .archive_sha256 = hex, .files = extracted.files }, .{}) catch |err| self.fail(err);
+    return std.json.Stringify.valueAlloc(allocator, receipt.Receipt{ .archive_sha256 = hex, .files = extracted.files }, .{});
 }
 
-pub fn publishStaging(handle: *const anyopaque, staging: []const u8, destination: []const u8) Error!bool {
-    const self = State.get(handle);
-    const io = self.io;
-
+pub fn publishStaging(io: std.Io, staging: []const u8, destination: []const u8) !bool {
     const moved: std.Io.Dir.RenamePreserveError!void = if (builtin.os.tag == .windows or builtin.os.tag == .linux)
         std.Io.Dir.cwd().renamePreserve(staging, .cwd(), destination, io)
 
@@ -121,7 +78,7 @@ pub fn publishStaging(handle: *const anyopaque, staging: []const u8, destination
 
     moved catch |err| switch (err) {
         error.PathAlreadyExists, error.DirNotEmpty => return false,
-        else => return self.fail(err),
+        else => return err,
     };
 
     return true;

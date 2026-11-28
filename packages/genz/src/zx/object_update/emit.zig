@@ -6,7 +6,7 @@ const rows = @import("../../node/import_rows.zig");
 const fields = @import("../../node/import_fields.zig");
 const aggregate = @import("../aggregate.zig");
 const Lower = @import("../lower.zig");
-const Change = @import("../object_update.zig").Change;
+const Change = @import("matching.zig").Change;
 const Plan = @import("matching.zig").Plan;
 const Sequence = @import("../../node/blocks.zig").Sequence;
 

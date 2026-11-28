@@ -1,15 +1,17 @@
 import {
     AstPayloadOwnership,
+    ElementAction,
     appendExpressionRows,
-    writeCollectionElement
+    publishCollectionElement
 } from "ast_rows"
 
 import { astExpressionCount } from "../../../ast/rows/counts"
 import identifierRows from "../../aggregate/binding/identifier_rows"
-import bindOperand from "../../aggregate/execute/bind_operand"
+import publishOperand from "../../aggregate/execute/publish_operand"
 import { index } from "./const"
 import freshName from "./fresh_name"
 
+import type { StatementSpan } from "ast_rows"
 import type { Publish } from "../collect/model"
 import type { Collection } from "./model"
 
@@ -24,16 +26,20 @@ export type Input =
         map: bool
     }
 
-export type Output = Publish.Pick("result", "value", "index")
+export type Output = Publish.Pick("result", "value", "index") & {
+    outer: StatementSpan,
+    callback_binding: StatementSpan,
+    element_binding: StatementSpan,
+    element_body: StatementSpan
+}
 
 export default function (in: Input): Output {
     const { ast, callback, result_type } = in
 
     if (in.map) {
-        const result = bindOperand({
+        const result = publishOperand({
             frame: ast.lower,
             writer: ast.writer,
-            sequence: ast.body,
             value: in.result
         })
 
@@ -43,19 +49,29 @@ export default function (in: Input): Output {
             prefix: index
         })
 
-        const bound = bindOperand({
+        const bound = publishOperand({
             frame: ast.lower,
             writer: ast.writer,
-            sequence: ast.loop,
             value: callback
         })
 
-        const value = writeCollectionElement(ast.writer, ast.loop, result_type, bound)
+        const value =
+            publishCollectionElement(
+                ast.writer,
+                result_type,
+                ElementAction.Write,
+                bound.root,
+                null
+            )
 
         return {
-            result,
-            value,
-            index: name
+            result: result.root,
+            value: value.root,
+            index: name,
+            outer: result.span,
+            callback_binding: bound.span,
+            element_binding: value.binding,
+            element_body: value.body
         }
     }
 
@@ -68,16 +84,21 @@ export default function (in: Input): Output {
         AstPayloadOwnership.Borrowed
     )
 
-    const value = writeCollectionElement(
+    const value = publishCollectionElement(
         ast.writer,
-        ast.loop,
         result_type,
-        identifier
+        ElementAction.Write,
+        identifier,
+        null
     )
 
     return {
         result: in.result,
-        value,
-        index: null
+        value: value.root,
+        index: null,
+        outer: 0,
+        callback_binding: 0,
+        element_binding: value.binding,
+        element_body: value.body
     }
 }

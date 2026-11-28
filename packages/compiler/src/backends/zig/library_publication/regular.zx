@@ -1,0 +1,29 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+export type Input = {
+    ids: u32[],
+    count: u64
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    if (in.ids.length == 0) {
+        return []
+    }
+
+    return loop({
+        row: 0,
+        flags: bytes.repeat(in.count, 0)
+    }, {
+        while: state => state.row < in.ids.length,
+        next: state => {
+            const id = integers.widen(in.ids[state.row])
+
+            state.flags[id] = 1
+            state.row += 1
+        },
+        return: state => state.flags
+    })
+}

@@ -31,7 +31,7 @@ const Route = enum {
 
 const Plan = struct { route: Route, value: u32 = 0 };
 const TypeKind = std.meta.Tag(zx.ir.Type);
-const length_name = @import("access.zig").length_name;
+const length_name = @import("host.zig").length_name;
 
 pub fn at(graph: *Graph, target: Graph.Id, root: Graph.Id, name: []const u8, span: zx.Span) zx.Error!Graph.Id {
     const index = @backingInt(root);

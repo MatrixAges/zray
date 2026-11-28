@@ -1,13 +1,9 @@
 import type {
 
-    AstSequence,
-    AstSequenceMode,
     AstWriter,
+    StatementSpan,
     ExpressionExtensions as Extra
 } from "ast_rows"
-
-export { AstSequenceMode } from "ast_rows"
-
 import type { Lowering } from "lowering_host"
 import type {
     Input as Bases,
@@ -63,8 +59,9 @@ export type Output = {
 
 export type Execute = Input.Omit("bases") & {
     writer: AstWriter,
-    lower: Lowering,
-    body: AstSequence
+    lower: Lowering
 }
 
-export type Result = Output.Pick("root", "headered")
+export type Result = Output.Pick("root", "headered") & {
+    span: StatementSpan
+}

@@ -1,7 +1,8 @@
 const std = @import("std");
 const zx = @import("zx");
 const Context = @import("context.zig");
-const model = @import("model.zig");
+const model = Context.Abi;
+const borrow = @import("../../../../ir/canonical/borrow.zig");
 pub const Result = struct { syntax: *const model.Syntax, native: *const model.Native };
 
 pub fn convert(comptime contents: enum { header, full }, allocator: std.mem.Allocator, program: zx.ast.Program) std.mem.Allocator.Error!Result {
@@ -68,14 +69,14 @@ pub fn convert(comptime contents: enum { header, full }, allocator: std.mem.Allo
         .annotation = root.annotation,
         .value = root.value,
         .types = &model.empty_types,
-        .type_order = &model.empty_order,
+        .type_order = &.{},
         .expressions = tables.expressions,
         .blocks = tables.blocks,
     });
 
     const fields = .{
         .types = &model.empty_types,
-        .type_order = &model.empty_order,
+        .type_order = &.{},
         .expressions = tables.expressions,
         .blocks = tables.blocks,
         .tokens = @as(@FieldType(model.Syntax, "tokens"), &.{}),
@@ -105,4 +106,28 @@ pub fn convert(comptime contents: enum { header, full }, allocator: std.mem.Allo
     const syntax = try context.keep(model.Syntax, syntax_value);
 
     return .{ .syntax = syntax, .native = tables.native };
+}
+
+const ExpressionInput = std.meta.Child(@import("generated_expression_analysis").Input);
+const ExpressionSyntax = std.meta.Child(@FieldType(ExpressionInput, "syntax"));
+pub const ExpressionResult = struct { syntax: *const ExpressionSyntax, native: @FieldType(ExpressionInput, "native") };
+
+pub fn convertExpression(allocator: std.mem.Allocator, expression: *const zx.ast.Expression) std.mem.Allocator.Error!ExpressionResult {
+    var context = Context{ .allocator = allocator, .types = .{ .allocator = allocator } };
+    const result = try context.expression(expression);
+    const tables = try context.finish(&.{}, &.{}, null);
+    const syntax = try allocator.create(ExpressionSyntax);
+
+    syntax.* = .{
+        .types = borrow.pointer(@FieldType(ExpressionSyntax, "types"), &model.empty_types),
+        .type_order = &.{},
+        .expressions = borrow.pointer(@FieldType(ExpressionSyntax, "expressions"), tables.expressions),
+        .blocks = borrow.pointer(@FieldType(ExpressionSyntax, "blocks"), tables.blocks),
+        .tokens = &.{},
+        .comments = &.{},
+        .result = result,
+        .diagnostic = null,
+    };
+
+    return .{ .syntax = syntax, .native = borrow.pointer(@typeInfo(@FieldType(ExpressionInput, "native")).optional.child, tables.native) };
 }

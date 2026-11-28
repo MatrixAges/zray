@@ -1,7 +1,6 @@
 const std = @import("std");
 const ir = @import("zx").ir;
 const Types = @import("../analysis/types.zig");
-const numbers = @import("../analysis/numbers.zig");
 const bool_type = Types.scalarId(.bool);
 const string_type = Types.scalarId(.string);
 const void_type = Types.scalarId(.void);
@@ -69,11 +68,11 @@ pub fn validate(program: ir.Program, expression: ir.ExpressionRow, index: usize)
             break :blk fields == (if (target == .object) target.object.len else @as(usize, 0));
         },
         .integer, .negative_integer => |magnitude| blk: {
-            if (!numbers.isInteger(type_id)) break :blk false;
+            if (!Types.isInteger(type_id)) break :blk false;
 
             const negative = expression.value == .negative_integer;
 
-            if (negative and !numbers.isSigned(type_id)) break :blk false;
+            if (negative and !Types.isSigned(type_id)) break :blk false;
 
             const maximum: u64 = switch (target.scalar) {
                 .u8 => std.math.maxInt(u8),
@@ -87,7 +86,7 @@ pub fn validate(program: ir.Program, expression: ir.ExpressionRow, index: usize)
 
             break :blk magnitude <= maximum;
         },
-        .float => |value| numbers.isFloat(type_id) and std.math.isFinite(value) and (type_id != Types.scalarId(.f32) or @as(f64, @as(f32, @floatCast(value))) == value),
+        .float => |value| Types.isFloat(type_id) and std.math.isFinite(value) and (type_id != Types.scalarId(.f32) or @as(f64, @as(f32, @floatCast(value))) == value),
         .string => type_id == string_type,
         .boolean => type_id == bool_type,
         .unit => type_id == void_type,
@@ -185,7 +184,7 @@ pub fn validate(program: ir.Program, expression: ir.ExpressionRow, index: usize)
 
             break :blk true;
         },
-        .unary => |unary| check.typed(unary.operand, type_id) and (if (unary.operator == .not) type_id == bool_type else numbers.isSigned(type_id) or numbers.isFloat(type_id)),
+        .unary => |unary| check.typed(unary.operand, type_id) and (if (unary.operator == .not) type_id == bool_type else Types.isSigned(type_id) or Types.isFloat(type_id)),
         .binary => |binary| check.binary(binary, type_id),
         .conditional => |value| check.typed(value.condition, bool_type) and check.typed(value.yes, type_id) and check.typed(value.no, type_id),
         .match_expr => |selection| blk: {
@@ -254,7 +253,7 @@ const Check = struct {
         if (left != right) return false;
         if ((value.operator == .equal or value.operator == .not_equal) and target == .optional and !comparable(self.program, left) and self.program.expression(value.left).value != .none and self.program.expression(value.right).value != .none) return false;
 
-        const numeric = numbers.isInteger(left) or numbers.isFloat(left);
+        const numeric = Types.isInteger(left) or Types.isFloat(left);
 
         return switch (value.operator) {
             .logical_and, .logical_or => left == bool_type and result == bool_type,
@@ -289,7 +288,7 @@ const Check = struct {
 
             const body = self.program.expression(value.body).type_id;
 
-            return result == source_id and (numbers.isInteger(body) or numbers.isFloat(body));
+            return result == source_id and (Types.isInteger(body) or Types.isFloat(body));
         }
 
         if (source != .list or value.parameters.len != @as(usize, if (value.initial != null) 2 else 1)) return false;
@@ -348,7 +347,7 @@ const Check = struct {
         return switch (value.kind) {
             .pop => business == .optional and business.optional == source.list,
             .splice => result.tuple.at(1) == source_id,
-            .sort => result.tuple.at(1) == void_type and (numbers.isInteger(source.list) or numbers.isFloat(source.list) or source.list == string_type),
+            .sort => result.tuple.at(1) == void_type and (Types.isInteger(source.list) or Types.isFloat(source.list) or source.list == string_type),
             else => result.tuple.at(1) == void_type,
         };
     }

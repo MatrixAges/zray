@@ -3,19 +3,13 @@
 
     <Args in={Lint.SourceDocument} out={Lint.SourceResult} />
 
-    <Call
-        fn="../index.parseLintRx"
-        in={[
-            $in.document,
-            $in.source
-        ]}
-    />
+    <Call fn="../index.parseLintRx" in={$in.source} />
 
-    <If on={$ctx.parseLintRx == null}>
+    <If on={$ctx.parseLintRx.document != null}>
         <Call
             fn="../index.validateLintRx"
             in={[
-                $in.document,
+                $ctx.parseLintRx.document,
                 $in.input_path
             ]}
         />
@@ -32,7 +26,7 @@
         <Call
             fn="../index.checkLintRxValues"
             in={[
-                $in.document,
+                $ctx.parseLintRx.document,
                 $in.input_path
             ]}
         />
@@ -46,13 +40,7 @@
             />
         </If>
 
-        <Call
-            fn="../index.formatLintRx"
-            in={[
-                $in.document,
-                $in.source
-            ]}
-        />
+        <Call fn="../index.formatLintRx" in={$ctx.parseLintRx.document} />
 
         <Call
             fn="same_format"
@@ -80,7 +68,7 @@
     <Return
         value={{
             status: Lint.SourceOutcome.Invalid,
-            issue: $ctx.parseLintRx
+            issue: $ctx.parseLintRx.issue
         }}
     />
 </Module>

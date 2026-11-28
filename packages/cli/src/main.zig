@@ -3,7 +3,6 @@ pub const native_lookup = @import("zx").native_lookup;
 
 pub const resolveNative = native_lookup.Resolver(&.{
     @This(),
-    @import("package/graph/host.zig"),
     @import("package/graph/installed/storage.zig"),
     @import("package/install/fresh/archive_io.zig"),
     @import("package/install/fresh/storage.zig"),
@@ -51,6 +50,7 @@ pub const resolveNative = native_lookup.Resolver(&.{
     @import("cli/compilation/emit.zig"),
     @import("cli/cache.zig"),
     @import("cli/fpga.zig"),
+    @import("cli/toolchain/workflow/storage.zig"),
     watch.driver,
     watch.driver.build,
     watch.driver.wait,
@@ -58,7 +58,6 @@ pub const resolveNative = native_lookup.Resolver(&.{
 }).resolve;
 
 pub const watch = @import("cli/watch.zig");
-pub const toolchain = @import("cli/toolchain.zig");
 
 pub fn main(init: std.process.Init) !void {
     const allocator = init.arena.allocator();

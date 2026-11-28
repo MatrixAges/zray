@@ -1,7 +1,8 @@
 import host from "lowering_host"
 
-import bindOperand from "../../aggregate/execute/bind_operand"
+import publishOperand from "../../aggregate/execute/publish_operand"
 
+import type { StatementValue } from "ast_rows"
 import type { Ast } from "./model"
 
 export type Input = {
@@ -9,17 +10,21 @@ export type Input = {
     target: u32
 }
 
-export type Output = u32
+export type Output = StatementValue
 
 export default function (in: Input): Output {
     const { ast, target } = in
 
     const value = host.readList(ast.lower, target)
 
-    return bindOperand({
+    const bound = publishOperand({
         frame: ast.lower,
         writer: ast.writer,
-        sequence: ast.body,
         value
     })
+
+    return bound.pick([
+        "root",
+        "span"
+    ])
 }

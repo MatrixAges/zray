@@ -4,7 +4,6 @@ const ir = zx.ir;
 const Builder = @import("../builder.zig");
 const symbol_link = @import("symbols.zig");
 const literal_link = @import("literals/host.zig");
-const headers = @import("headers.zig");
 const operands = @import("operands/host.zig");
 const entry = @import("generated_rx_inline_expression");
 pub const Request = std.meta.Child(entry.Input);
@@ -128,7 +127,7 @@ pub fn run(builder: *Builder, program: *const ir.Program, borrow_text: bool, all
         _ = arena.reset(.retain_capacity);
     }
 
-    headers.commit(storage, table, initial.ranges, count);
+    commitHeaders(storage, table, initial.ranges, count);
 
     return @fromBackingInt(initial.returned);
 }
@@ -140,4 +139,17 @@ fn execute(allocator: std.mem.Allocator, input: *const Request) Error!Output {
         error.IndexOutOfBounds, error.InvalidModule => error.InvalidModule,
         else => unreachable,
     };
+}
+
+fn commitHeaders(storage: *ir.ExpressionStorage, source: *const ir.ExpressionTable, ranges: anytype, count: usize) void {
+    for (ranges) |range| {
+        const start: usize = @intCast(range.start);
+        const end: usize = @intCast(range.end);
+
+        inline for (.{ "kinds", "types", "span_start", "span_end" }) |name| {
+            @field(storage, name).appendSliceAssumeCapacity(@field(source, name)[start..end]);
+        }
+    }
+
+    storage.payloads.items.len += count;
 }

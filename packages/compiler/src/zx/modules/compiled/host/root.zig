@@ -5,8 +5,8 @@ const Destination = load_model.Destination;
 const generated = @import("generated_compiled_library");
 const generated_publish = @import("generated_compiled_library_publish");
 const Input = @import("input.zig");
-const Installation = @import("installation.zig");
-const FunctionStorage = @import("zx").ir.FunctionStorage;
+const zx = @import("zx");
+const FunctionStorage = zx.ir.FunctionStorage;
 const function_rows = @import("../../artifact/materializing/publication/host.zig");
 const StoreState = std.meta.Child(@FieldType(generated.zx_pending, "store_0"));
 
@@ -130,7 +130,7 @@ pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: D
     errdefer if (installation.needs_interface) installation.public.release(installation.owner, plan.selection);
 
     {
-        defer @import("../../column_lengths.zig").publish(destination.functions, publish_host.completed);
+        defer function_rows.publishLengths(destination.functions, publish_host.completed);
 
         generated_publish.executeIn(installation.owner, &publication, &publish_host) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
@@ -146,3 +146,65 @@ pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: D
 
     return installation.result(destination, library.program.functions.count());
 }
+
+pub const Layout = std.meta.Child(@FieldType(std.meta.Child(generated.Input), "installation"));
+
+const Installation = struct {
+    const function = @import("function.zig");
+    const interface = @import("interface.zig");
+    const native = @import("../../link/native/host.zig");
+    const TypeView = @import("../../../analysis/semantic/merging/publication/view.zig");
+
+    functions: function.View,
+    offsets: TypeView.Offsets,
+    types: TypeView,
+    natives: native.View,
+    public: interface.View,
+    owner: std.mem.Allocator,
+    first: usize,
+    needs_interface: bool,
+    reserve: std.meta.Child(@FieldType(Layout, "reserve")),
+    input: Layout,
+    pub fn init(self: *Installation, allocator: *const std.mem.Allocator, input: *const Input, library: *const model.Library, destination: Destination, call_scratch: ?load_model.CallScratch, initializer_tail: ?[]model.StoreInitializer) void {
+        self.owner = if (call_scratch) |scratch| scratch.functions else allocator.*;
+        self.first = destination.functions.count();
+        self.needs_interface = call_scratch == null;
+
+        const source = library.program.functions;
+
+        self.functions.init(source, self.first, library.instance);
+
+        self.offsets = TypeView.offsets(destination.types);
+
+        self.types.init(.{
+            .allocator = allocator.*,
+            .payload = allocator.*,
+            .types = destination.types,
+            .origins = &destination.origins.items,
+            .offsets = &self.offsets,
+        });
+
+        self.natives.init(allocator, destination.native_modules, .{}, &.{}, false);
+
+        if (self.needs_interface) self.public.init(input, library.instance, self.first, initializer_tail);
+
+        self.reserve = .{ .current = self.first, .count = source.count() };
+
+        const types: *const TypeView.Target = &self.types.target;
+
+        self.input = .{
+            .types = zx.columns.pointer(@FieldType(Layout, "types"), types),
+            .reserve = &self.reserve,
+            .functions = &self.functions.input,
+            .interface = if (self.needs_interface) &self.public.request else null,
+        };
+    }
+
+    pub fn result(self: *const Installation, destination: Destination, count: usize) model.Loaded {
+        std.debug.assert(destination.functions.count() - self.first == count);
+
+        const exports = if (self.needs_interface) self.public.result() else interface.Interface{};
+
+        return .{ .types = destination.types.view(), .nominal_types = destination.origins.items.view(), .exports = exports.exports, .store_initializers = exports.initializers };
+    }
+};

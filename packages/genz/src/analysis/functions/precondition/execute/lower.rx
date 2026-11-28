@@ -3,6 +3,8 @@
 
     <Args in={Contract.Lower} out={u64} />
 
+    <Store from="scope" as="scope" />
+
     <Call
         fn="index.lowerExpression"
         in={[
@@ -35,11 +37,9 @@
     />
 
     <Call
-        fn="index.publishPreconditionScope"
-        in={[
-            $in.parent,
-            $in.predicate
-        ]}
+        fn="set_scope"
+        in={null}
+        setter={[$store.scope.transition]}
     />
 
     <Return value={$ctx.append} />

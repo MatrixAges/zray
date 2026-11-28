@@ -1,7 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../../types.zig");
-const Plan = @import("../plan.zig");
 const merge = @import("../../unify/seed.zig").merge;
 const missing_message = @import("../fields.zig").missing_message;
 
@@ -21,7 +20,7 @@ pub fn combine(graph: *Graph, left: Graph.Fields.View, right: Graph.Fields.View,
     var additions: std.ArrayList(Graph.Field) = .empty;
 
     for (right.names(), right.values()) |name, value| {
-        if (Plan.position(names, name)) |position| {
+        if (memberPosition(names, name)) |position| {
             try merge(graph, values[position], value, span, depth);
         } else {
             try additions.append(allocator, .{ .name = name, .value = value });
@@ -43,9 +42,17 @@ pub fn applyKnown(graph: *Graph, inferred: Graph.Fields.View, known: zx.ir.TypeF
     const names = known.names[0..known.len];
 
     for (inferred.names(), inferred.values()) |name, field| {
-        const index = Plan.position(names, name) orelse return graph.reporter.fail(.type_mismatch, span, missing_message);
+        const index = memberPosition(names, name) orelse return graph.reporter.fail(.type_mismatch, span, missing_message);
         const value = try graph.known(known.at(index).type_id, span);
 
         try merge(graph, field, value, span, depth);
     }
+}
+
+fn memberPosition(names: []const []const u8, key: []const u8) ?usize {
+    for (names, 0..) |name, index| {
+        if (std.mem.eql(u8, name, key)) return index;
+    }
+
+    return null;
 }

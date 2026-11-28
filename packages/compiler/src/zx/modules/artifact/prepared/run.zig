@@ -6,15 +6,15 @@ const Origins = @import("../../nominal_origins.zig");
 const Error = @import("../model.zig").Error;
 const borrow = @import("../../../ir/canonical/borrow.zig");
 const generated = @import("generated_artifact_extract");
-const projection = @import("../roots/record.zig");
-const source_view = @import("../roots/run.zig");
+const names = @import("../../../ir/canonical/validation/names/view.zig");
+const Binding = @import("../../function_import.zig");
 const Input = std.meta.Child(@FieldType(std.meta.Child(generated.Input), "preparation"));
 const Source = std.meta.Child(@FieldType(Input, "source"));
 const Constants = std.meta.Child(@typeInfo(@FieldType(Input, "constants")).optional.child);
 const Projected = std.meta.Child(@FieldType(Source, "record"));
 const Self = @This();
 
-view: projection.View(Projected),
+view: RecordView(Projected),
 table: std.meta.Child(@FieldType(Source, "table")),
 origins: std.meta.Child(@FieldType(Input, "origins")),
 functions: std.meta.Child(@FieldType(Source, "functions")),
@@ -32,8 +32,8 @@ pub fn bind(self: *Self, temporary: std.mem.Allocator, analysis: *const Analysis
 
     self.table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Source, "table")), program.types);
     self.origins = Origins.Table.borrow(std.meta.Child(@FieldType(Input, "origins")), analysis.nominal_types);
-    self.functions = source_view.functions(std.meta.Child(@FieldType(Source, "functions")), program);
-    self.entry = source_view.body(std.meta.Child(@FieldType(Source, "entry")), program);
+    self.functions = borrowFunctions(std.meta.Child(@FieldType(Source, "functions")), program);
+    self.entry = borrowBody(std.meta.Child(@FieldType(Source, "entry")), program);
 
     self.source = .{
         .file_name = program.file_name,
@@ -67,5 +67,95 @@ pub fn bind(self: *Self, temporary: std.mem.Allocator, analysis: *const Analysis
         .constants = if (has_constants) &self.constants.input else null,
         .scalar_count = std.enums.values(ir.Scalar).len,
         .maximum_count = std.math.maxInt(u32),
+    };
+}
+
+fn borrowFunctions(comptime Functions: type, program: *const ir.Program) Functions {
+    return .{
+        .count = program.functions.count(),
+        .files = program.functions.files,
+        .input_types = program.functions.input_types,
+        .output_types = program.functions.output_types,
+        .native_modules = program.functions.native_modules,
+        .symbols = borrow.slice(@FieldType(Functions, "symbols"), program.functions.symbols),
+        .expressions = borrow.slice(@FieldType(Functions, "expressions"), program.functions.expressions),
+        .contracts = borrow.slice(@FieldType(Functions, "contracts"), program.functions.contracts),
+        .stores = borrow.slice(@FieldType(Functions, "stores"), program.functions.stores),
+    };
+}
+
+fn borrowBody(comptime Body: type, program: *const ir.Program) Body {
+    return .{
+        .input_type = @backingInt(program.input_type),
+        .output_type = @backingInt(program.output_type),
+        .symbols = borrow.pointer(@FieldType(Body, "symbols"), &program.symbols),
+        .expressions = borrow.pointer(@FieldType(Body, "expressions"), &program.expressions),
+        .contracts = borrow.pointer(@FieldType(Body, "contracts"), &program.contracts),
+        .stores = borrow.pointer(@FieldType(Body, "stores"), &program.stores),
+    };
+}
+
+fn RecordView(comptime Target: type) type {
+    const Aliases = std.meta.Child(@FieldType(Target, "exports"));
+    const ColumnsView = std.meta.Child(@FieldType(Target, "constant_exports"));
+    const Dependencies = std.meta.Child(@FieldType(Target, "dependencies"));
+    const Ports = std.meta.Child(@FieldType(Target, "function_imports"));
+
+    return struct {
+        export_rows: names.Rows,
+        import_rows: names.Rows,
+        exports: Aliases,
+        imports: Aliases,
+        dependency_columns: Record.Columns,
+        dependencies: Dependencies,
+        constants: ColumnsView,
+        constant_imports: ColumnsView,
+        import_ports: Binding.Readable,
+        export_ports: Binding.Readable,
+        function_imports: Ports,
+        function_exports: Ports,
+        plan: Target,
+        pub fn init(self: *@This(), record: Record) void {
+            self.import_ports = .borrowRows(record.function_imports);
+            self.export_ports = .borrowRows(record.reexports.functions);
+            self.function_imports = self.import_ports.view(Ports);
+            self.function_exports = self.export_ports.view(Ports);
+            self.dependency_columns = .borrow(record.imports);
+            self.dependencies = self.dependency_columns.view(Dependencies);
+            self.export_rows = names.borrow(record.exports);
+            self.import_rows = names.borrow(record.type_imports);
+            self.exports = names.view(Aliases, &self.export_rows);
+            self.imports = names.view(Aliases, &self.import_rows);
+            self.constants = constantRows(record.constant_exports, ColumnsView);
+            self.constant_imports = constantRows(record.constant_imports, ColumnsView);
+
+            self.plan = .{
+                .path = record.path,
+                .start = record.type_range.start,
+                .end = record.type_range.end,
+                .exports = &self.exports,
+                .constant_exports = &self.constants,
+                .constant_imports = &self.constant_imports,
+                .type_imports = &self.imports,
+                .function_imports = &self.function_imports,
+                .function_exports = &self.function_exports,
+                .dependencies = &self.dependencies,
+                .has_body = record.body != .types,
+                .function_id = if (record.body == .function) @backingInt(record.body.function) else null,
+                .own_function = if (record.own_function) |id| @backingInt(id) else null,
+            };
+        }
+    };
+}
+
+fn constantRows(source: []const ir.Constant, comptime Target: type) Target {
+    comptime std.debug.assert(@typeInfo(ir.TypeId).@"enum".tag_type == u32);
+
+    return .{
+        .data = std.mem.sliceAsBytes(source),
+        .rows = source.len,
+        .stride = @sizeOf(ir.Constant),
+        .field = @offsetOf(ir.Constant, "type_id"),
+        .little_endian = @import("builtin").target.cpu.arch.endian() == .little,
     };
 }

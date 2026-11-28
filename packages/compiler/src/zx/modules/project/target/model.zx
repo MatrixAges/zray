@@ -1,5 +1,4 @@
 import type { Table } from "core/bytes/index/slot"
-import type { Allocator } from "memory"
 import type { Input as Scope } from "./scope/check"
 
 export enum Route {
@@ -48,14 +47,14 @@ export type FileTarget = {
 }
 
 export type FileProbe = Scope & {
-    index: Table,
-    release: Allocator
+    index: Table
 }
 
 export type FileSelection = {
     path: string,
     row?: u64,
-    issue?: string
+    issue?: string,
+    discarded?: string
 }
 
 export enum PackageShape {

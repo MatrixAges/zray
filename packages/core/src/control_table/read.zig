@@ -1,6 +1,5 @@
 const ir = @import("../ir.zig");
 const model = @import("model.zig");
-const views = @import("views.zig");
 
 pub const Block = struct {
     control: *const model.Table,
@@ -26,10 +25,10 @@ pub const Block = struct {
 pub const Statement = union(enum) {
     evaluate: ir.ExprId,
     constant: @FieldType(ir.Statement, "constant"),
-    parallel: views.Invocations,
-    destructure: struct { symbols: views.Symbols, value: ir.ExprId },
+    parallel: Invocations,
+    destructure: struct { symbols: Symbols, value: ir.ExprId },
     branch: struct { condition: ir.ExprId, yes: Block, no: Block },
-    switch_stmt: struct { subject: ir.ExprId, cases: views.Cases, exhaustive: bool },
+    switch_stmt: struct { subject: ir.ExprId, cases: Cases, exhaustive: bool },
     store_set: @FieldType(ir.Statement, "store_set"),
     result: ?ir.ExprId,
 };
@@ -67,3 +66,30 @@ fn statement(control: *const model.Table, kind: model.Kind, payload: u32) Statem
         .Result => .{ .result = if (control.results[payload]) |id| @fromBackingInt(id) else null },
     };
 }
+
+pub const Invocations = struct {
+    symbols: []const ?u32,
+    values: []const u32,
+    len: usize,
+    pub fn at(self: Invocations, index: usize) ir.ParallelCall {
+        return .{ .symbol = if (self.symbols[index]) |id| @fromBackingInt(id) else null, .value = @fromBackingInt(self.values[index]) };
+    }
+};
+
+pub const Symbols = struct {
+    values: []const ?u32,
+    len: usize,
+    pub fn at(self: Symbols, index: usize) ?ir.SymbolId {
+        return if (self.values[index]) |id| @fromBackingInt(id) else null;
+    }
+};
+
+pub const Cases = struct {
+    control: *const model.Table,
+    values: []const ?u32,
+    bodies: []const u32,
+    len: usize,
+    pub fn at(self: Cases, index: usize) struct { value: ?ir.ExprId, body: Block } {
+        return .{ .value = if (self.values[index]) |id| @fromBackingInt(id) else null, .body = block(self.control, @fromBackingInt(self.bodies[index])) };
+    }
+};

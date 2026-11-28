@@ -61,7 +61,7 @@ pub fn open(source: []const u8, compiler_digest: [32]u8) ?Payload {
     }) orelse return null;
 
     return .{
-        .bytes = source[@intCast(payload.start)..],
+        .bytes = payload.bytes,
         .maximum_depth = @intCast(payload.maximum_depth),
         .current_ir = payload.current_ir,
     };

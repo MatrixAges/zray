@@ -3,7 +3,7 @@ const frontend = @import("frontend");
 const rx = @import("rx");
 const target = @import("../call/target.zig");
 const Libraries = @import("../call/library_bindings.zig");
-const Inputs = @import("call_inputs.zig");
+const Inputs = CallInputs;
 const Store = @import("../store.zig");
 const StoreReferences = @import("../store/references.zig");
 const Flow = @import("flow.zig");
@@ -140,11 +140,11 @@ pub const Loader = struct {
         if (target.optionalAttribute(node, "fn") != null) return self.shortcut(node);
 
         if (comptime generated) {
-            const body = @import("prepare/indexed.zig");
+            const body = @import("prepare/invocation/host.zig");
 
-            if (source.indexedFlow()) |flow| return body.indexed(self, flow);
+            if (source.indexedFlow()) |flow| return body.prepareIndexed(self, flow);
 
-            return body.borrowed(self, &source.node);
+            return body.prepareBorrowed(self, &source.node);
         }
 
         const root = Flow.Unit{ .first = try self.plan.reserve(self.allocator, node.children.len) };
@@ -330,3 +330,39 @@ fn seedAction(name: []const u8) Action {
         else => .unsupported,
     };
 }
+
+/// Prepared Call arguments are shared by inference and lowering.
+pub const CallInputs = struct {
+    const Self = @This();
+    const Parsed = frontend.ExpressionInput.Result;
+    pub const Module = []const ?*const Parsed;
+
+    arena: std.heap.ArenaAllocator,
+    modules: []Self.Module = &.{},
+    pub fn parse(self: *Self, attribute: rx.ast.Attribute, owner: []const u8) std.mem.Allocator.Error!*const Parsed {
+        const allocator = self.arena.allocator();
+        const result = try allocator.create(Parsed);
+        result.* = try @import("../attribute.zig").parseBorrowed(allocator, attribute, owner);
+
+        return result;
+    }
+    pub fn publish(self: *Self, count: usize, index: usize, inputs: Self.Module) std.mem.Allocator.Error!void {
+        if (inputs.len == 0) return;
+
+        if (self.modules.len == 0) {
+            self.modules = try self.arena.allocator().alloc(Self.Module, count);
+
+            @memset(self.modules, &.{});
+        }
+
+        self.modules[index] = inputs;
+    }
+
+    pub fn module(self: *const Self, index: usize) Self.Module {
+        return if (self.modules.len != 0) self.modules[index] else &.{};
+    }
+
+    pub fn input(inputs: Self.Module, index: usize) ?*const Parsed {
+        return if (index < inputs.len) inputs[index] else null;
+    }
+};

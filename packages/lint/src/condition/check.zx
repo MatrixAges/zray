@@ -1,3 +1,7 @@
+import bytes from "std:bytes"
+import { ascii_carriage_return, ascii_line_feed } from "core/ascii/const"
+
+import startsBullet from "./bullet"
 import {
     if_terms,
     shortcut_terms,
@@ -20,7 +24,8 @@ export enum Mode {
     Branch,
     Pipeline,
     Item,
-    Ternary
+    Ternary,
+    Bullet
 }
 
 export type Input = {
@@ -29,15 +34,30 @@ export type Input = {
     list: bool,
     steps: u64,
     width: u64,
-    multiline: bool,
+    text: u8[],
     nested: bool
 }
 
 export type Output = string?
 
 export default function (in: Input): Output {
+    if (in.mode == Mode.Bullet) {
+        return startsBullet(in.text) ? "-" : null
+    }
+
+    if (in.mode == Mode.Branch) {
+        return in.terms > if_terms ? complex_if : null
+    }
+
+    if (in.mode == Mode.Shortcut) {
+        return !in.list && in.terms > shortcut_terms ? complex_shortcut : null
+    }
+
+    const multiline = bytes.indexOfScalar(in.text, 0, ascii_line_feed) != null ||
+        bytes.indexOfScalar(in.text, 0, ascii_carriage_return) != null
+
     if (in.mode == Mode.Ternary) {
-        return in.multiline || in.nested ? complex_ternary : null
+        return in.nested || multiline ? complex_ternary : null
     }
 
     if (in.mode == Mode.Pipeline) {
@@ -45,32 +65,24 @@ export default function (in: Input): Output {
             return short_pipeline
         }
 
-        if (in.multiline) {
+        if (multiline) {
             return multiline_pipeline
         }
 
         return in.width > expression_width ? wide_pipeline : null
     }
 
-    if (in.mode == Mode.Item) {
-        if (in.nested) {
-            return nested_condition
-        }
-
-        if (in.multiline) {
-            return multiline_condition
-        }
-
-        if (in.width > expression_width) {
-            return wide_condition
-        }
-
-        return in.terms > shortcut_terms ? complex_condition : null
+    if (in.nested) {
+        return nested_condition
     }
 
-    if (in.mode == Mode.Branch) {
-        return in.terms > if_terms ? complex_if : null
+    if (multiline) {
+        return multiline_condition
     }
 
-    return !in.list && in.terms > shortcut_terms ? complex_shortcut : null
+    if (in.width > expression_width) {
+        return wide_condition
+    }
+
+    return in.terms > shortcut_terms ? complex_condition : null
 }

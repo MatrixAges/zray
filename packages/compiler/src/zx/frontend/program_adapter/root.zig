@@ -1,16 +1,10 @@
 const std = @import("std");
 const zx = @import("zx");
-const Context = @import("context.zig");
 
 pub fn convert(allocator: std.mem.Allocator, source: []const u8, output: anytype) !zx.ast.Program {
     const program = output;
-    const context = try Context.init(allocator, source, program);
+    const context = try convertTables(allocator, source, program);
     const header = @import("../syntax/header.zig").View(@TypeOf(program)){ .source = source, .storage = program };
-
-    try @import("types.zig").fill(context);
-    try @import("blocks.zig").fill(context);
-    try @import("expressions.zig").fill(context);
-
     const imports = try allocator.alloc(zx.ast.Import, program.imports.len);
 
     for (program.imports, imports) |item, *value| {
@@ -59,11 +53,7 @@ pub fn convert(allocator: std.mem.Allocator, source: []const u8, output: anytype
     const constants = try allocator.alloc(zx.ast.Constant, program.constants.len);
 
     for (program.constants, constants) |item, *value| {
-        const constant = try Context.init(allocator, source, item);
-
-        try @import("types.zig").fill(constant);
-        try @import("blocks.zig").fill(constant);
-        try @import("expressions.zig").fill(constant);
+        const constant = try convertTables(allocator, source, item);
 
         value.* = .{
             .name = constant.name(item.name),
@@ -114,11 +104,119 @@ pub fn lexed(allocator: std.mem.Allocator, input: anytype) !zx.syntax.Lexed {
 }
 
 pub fn expression(allocator: std.mem.Allocator, source: []const u8, output: anytype) !*const zx.ast.Expression {
-    const context = try Context.init(allocator, source, output);
+    const context = try convertTables(allocator, source, output);
 
-    try @import("types.zig").fill(context);
+    return context.expression(output.result);
+}
+
+pub const Context = struct {
+    fn init(allocator: std.mem.Allocator, source: []const u8, tables: anytype) !Tables(@TypeOf(tables)) {
+        return .{
+            .allocator = allocator,
+            .source = source,
+            .tables = tables,
+            .types = try allocator.alloc(zx.ast.Type, tables.types.nodes.len),
+            .expressions = try allocator.alloc(zx.ast.Expression, tables.expressions.nodes.len),
+            .blocks = try allocator.alloc(zx.ast.Block, tables.blocks.blocks.len),
+            .patterns = try allocator.alloc(zx.ast.BindingPattern, tables.blocks.names.len),
+        };
+    }
+    fn Tables(comptime Storage: type) type {
+        return struct {
+            allocator: std.mem.Allocator,
+            source: []const u8,
+            tables: Storage,
+            types: []zx.ast.Type,
+            expressions: []zx.ast.Expression,
+            blocks: []zx.ast.Block,
+            patterns: []zx.ast.BindingPattern,
+            pub fn text(self: @This(), value: anytype) []const u8 {
+                return self.source[@intCast(value.start)..@intCast(value.end)];
+            }
+            pub fn name(self: @This(), value: anytype) zx.ast.Name {
+                return .{ .text = self.text(value), .span = span(value) };
+            }
+            pub fn expression(self: @This(), index: u64) *const zx.ast.Expression {
+                return &self.expressions[@intCast(index)];
+            }
+            pub fn typeValue(self: @This(), index: u64) *const zx.ast.Type {
+                return &self.types[@intCast(index)];
+            }
+            pub fn block(self: @This(), index: u64) zx.ast.Block {
+                return self.blocks[@intCast(index)];
+            }
+        };
+    }
+    pub fn span(value: anytype) zx.Span {
+        return .{ .start = @intCast(value.start), .end = @intCast(value.end) };
+    }
+
+    pub const operator = @import("../syntax/operator.zig").get;
+};
+
+fn fillTypes(context: anytype) !void {
+    const tree = context.tables.types;
+    const order = context.tables.type_order;
+    const fields_start = tree.nodes.len;
+    const items_start = fields_start + tree.fields.len;
+
+    for (tree.nodes, context.types, order[0..fields_start]) |node, *value, first| {
+        value.* = switch (node.kind) {
+            .Named => .{ .named = context.name(node.name) },
+            .Optional => .{ .optional = context.typeValue(node.child) },
+            .List => .{ .list = context.typeValue(node.child) },
+            .Application => .{ .application = .{ .name = context.name(node.name), .argument = context.typeValue(node.child) } },
+            .Intersection => .{ .intersection = .{ .left = context.typeValue(node.child), .right = context.typeValue(node.head), .span = .{ .start = @intCast(node.name.start), .end = @intCast(node.name.end) } } },
+            .Selection => blk: {
+                const keys = try context.allocator.alloc(zx.ast.Name, @intCast(node.count));
+                var head = first;
+
+                for (keys) |*key| {
+                    const index: usize = @intCast(head - 1);
+                    const edge = tree.items[index];
+                    key.* = context.name(tree.nodes[@intCast(edge.value)].name);
+                    head = order[items_start + index];
+                }
+
+                break :blk .{ .selection = .{ .name = context.name(node.name), .base = context.typeValue(node.child), .keys = keys } };
+            },
+            .Group => unreachable,
+            .Object => blk: {
+                const fields = try context.allocator.alloc(zx.ast.TypeField, @intCast(node.count));
+                var head = first;
+
+                for (fields) |*field| {
+                    const index: usize = @intCast(head - 1);
+                    const edge = tree.fields[index];
+                    field.* = .{ .name = context.name(edge.name), .value = context.typeValue(edge.value) };
+                    head = order[fields_start + index];
+                }
+
+                break :blk .{ .object = fields };
+            },
+            .Tuple => blk: {
+                const items = try context.allocator.alloc(*const zx.ast.Type, @intCast(node.count));
+                var head = first;
+
+                for (items) |*item| {
+                    const index: usize = @intCast(head - 1);
+                    const edge = tree.items[index];
+                    item.* = context.typeValue(edge.value);
+                    head = order[items_start + index];
+                }
+
+                break :blk .{ .tuple = items };
+            },
+        };
+    }
+}
+
+fn convertTables(allocator: std.mem.Allocator, source: []const u8, tables: anytype) !Context.Tables(@TypeOf(tables)) {
+    const context = try Context.init(allocator, source, tables);
+
+    try fillTypes(context);
     try @import("blocks.zig").fill(context);
     try @import("expressions.zig").fill(context);
 
-    return context.expression(output.result);
+    return context;
 }

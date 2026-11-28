@@ -1,14 +1,13 @@
 const std = @import("std");
 const zx = @import("zx");
 const Cache = @import("../cache.zig");
-const planning = @import("../function_sources_plan.zig");
-const Plan = planning.Plan;
+const planning = @import("../function_sources.zig");
 const copying = @import("generated_function_sources_copy_worker");
 const Copy = std.meta.Child(copying.Input);
 const chunk_size = 16;
 pub const Result = struct { source: ?[]const u8, owned: ?[]u8 = null };
 
-pub fn restore(owned: std.mem.Allocator, fetched: []const Cache.Fetched, plan: Plan, target: [][]const u8) std.mem.Allocator.Error!void {
+pub fn restore(owned: std.mem.Allocator, fetched: []const Cache.Fetched, plan: planning.SourcePlan, target: [][]const u8) std.mem.Allocator.Error!void {
     const items = zx.memory.borrowReadColumn(?[]u8, "source", fetched);
 
     try publish(owned, .{
@@ -16,21 +15,30 @@ pub fn restore(owned: std.mem.Allocator, fetched: []const Cache.Fetched, plan: P
         .contiguous = false,
         .positions = plan.reused,
         .offsets = plan.offsets,
-    }, plan.size, target);
+    }, @intCast(plan.size), target);
 }
 
 pub fn generated(owned: std.mem.Allocator, scratch: std.mem.Allocator, results: []const Result, positions: ?[]const u64, target: [][]const u8) std.mem.Allocator.Error!void {
     if (results.len == 0) return;
 
     const items = zx.memory.borrowReadColumn(?[]const u8, "source", results);
-    const laid_out = try planning.layout(scratch, &items, results.len);
+
+    const laid_out = try planning.runSourcePlan(scratch, .{
+        .count = results.len,
+        .sources = @ptrCast(&items),
+        .limit = std.math.maxInt(usize),
+        .collect_lookup = false,
+        .disk = null,
+    });
+
+    std.debug.assert(laid_out.pending_count == 0);
 
     try publish(owned, .{
         .items = @ptrCast(&items),
         .contiguous = true,
         .positions = positions,
         .offsets = laid_out.offsets,
-    }, laid_out.size, target);
+    }, @intCast(laid_out.size), target);
 }
 
 const Sources = struct {

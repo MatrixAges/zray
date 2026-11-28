@@ -150,7 +150,7 @@ fn compileObject(frame: *Frame, row: u64) Error!void {
 
     frame.objects[@intCast(row)] = .{
         .name = try frame.allocator.dupe(u8, name),
-        .identity = try @import("../names.zig").qualify(frame.allocator, frame.path, name, .identity),
+        .identity = try objectIdentity(frame.allocator, frame.path, name),
         .initial = initialized.program,
     };
 }
@@ -192,4 +192,18 @@ fn seed(frame: *Frame) Error!void {
     frame.complete = frame.types.view();
 
     try publish(frame);
+}
+
+fn objectIdentity(allocator: std.mem.Allocator, scope: []const u8, object: []const u8) std.mem.Allocator.Error![]const u8 {
+    if (comptime !@import("rx_options").generated_graph) {
+        return std.fmt.allocPrint(allocator, "$store.{s}:{s}", .{ scope, object });
+    }
+
+    const rule = @import("generated_rx_store_slot_name");
+    const input: std.meta.Child(rule.Input) = .{ .scope = scope, .object = object, .identity = true };
+
+    return zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
 }

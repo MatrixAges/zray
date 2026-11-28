@@ -1,11 +1,16 @@
-import type { Allocator } from "memory"
 import type { Input as Lookup } from "./find"
 
-export type Input = Lookup & {
-    release: Allocator
-}
+export type Input = Lookup
 
 export type Output = {
     row?: u64,
-    fallback?: string
+    fallback?: string,
+    discarded?: string
+}
+
+export type SourceSelection = {
+    row?: u64,
+    named: bool,
+    owned?: string,
+    discarded?: string
 }

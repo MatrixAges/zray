@@ -7,7 +7,6 @@ import versionEnd from "./version_end"
 
 export type Input = {
     payload: string,
-    start: u64,
     expected: u32
 }
 
@@ -16,15 +15,15 @@ export type Output = bool
 export default function (in: Input): Output {
     const source = bytes.fromText(in.payload)
 
-    const { start, expected } = in
+    const { expected } = in
 
-    if (!bytes.startsWithText(source, start, library_version_key)) {
+    if (!bytes.startsWithText(source, 0, library_version_key)) {
         return false
     }
 
     const outer_end = versionEnd({
         source,
-        start: start + library_version_key.length,
+        start: library_version_key.length,
         expected
     })
 

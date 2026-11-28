@@ -9,16 +9,41 @@
     <Call
         fn="stage"
         in={{
-            step: Unification.Step.Publish,
+            step: Unification.Step.PublishShape,
             parent: $in.frame.parent,
             child: $in.frame.child,
-            first_allowed: $in.frame.first_allowed,
-            second_allowed: $in.frame.second_allowed,
-            first_fallback: $in.frame.first_fallback,
-            second_fallback: $in.frame.second_fallback,
             kind: $in.frame.kind,
             argument: $in.frame.argument,
             members: $in.members
+        }}
+        setter={[$store.unification.effect]}
+    />
+
+    <Call
+        fn="constraint_pair"
+        in={$in.frame.pick([
+            "first_allowed",
+            "second_allowed",
+            "first_fallback",
+            "second_fallback"
+        ])}
+    />
+
+    <Call
+        module="../unification/commit"
+        in={{
+            graph: $in.scalar,
+            parent: $in.frame.parent,
+            ...$ctx.constraint_pair
+        }}
+    />
+
+    <Call
+        fn="stage"
+        in={{
+            step: Unification.Step.PublishConstraints,
+            parent: $in.frame.parent,
+            ...$ctx.commit
         }}
         setter={[$store.unification.effect]}
     />

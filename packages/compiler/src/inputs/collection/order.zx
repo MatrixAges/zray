@@ -7,13 +7,22 @@ import type { TextColumn } from "memory"
 
 export type Input = {
     paths: TextColumn,
-    rows: u64[]
+    count: u64
 }
 
 export type Output = u64[]
 
 export default function (in: Input): Output {
-    const { paths, rows } = in
+    const { paths, count } = in
+
+    const empty: u64[] = []
+
+    const rows = loop(empty, {
+        while: values => values.length < count,
+        next: values => {
+            values = values.push(values.length)[0]
+        }
+    })
 
     return rows.sort(
         (left, right) => {

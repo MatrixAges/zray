@@ -1,12 +1,16 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
+import type { Facts } from "../../../state/locals/model"
 import type { Input as WorkerInput, Output as WorkerOutput } from "../model"
 
 export type Input = WorkerInput.Pick("child", "errors") & {
     writer: AstWriter,
     lower: Lowering,
     worker: Lowering,
+    worker_writer: AstWriter,
     parameters: u32[],
+    facts: Facts,
+    state_active: bool,
     list_type: u32,
     body_expr: u32,
     output_type: u32
@@ -20,7 +24,7 @@ export type Publication = {
 }
 
 export type OperandCursor = {
-    worker: Lowering,
+    worker_writer: AstWriter,
     list_type: u32,
     operand_used: bool[],
     elements: u32[],
@@ -30,4 +34,9 @@ export type OperandCursor = {
     count: u64,
     row: u64,
     running: bool
+}
+
+export type Operand = {
+    value: u32,
+    span: u64
 }

@@ -1,4 +1,5 @@
 <Module>
+    <Type from="index" as="Elements" />
     <Type from="model" as="Transform" />
     <Type from="../publication/model" as="Publication" />
 
@@ -35,7 +36,7 @@
         in={{
             ...$ctx.prepare_collection,
             bases: $ctx.initialBases,
-            source: $in.source
+            source: $in.source.root
         }}
     />
 
@@ -52,14 +53,13 @@
     />
 
     <Call
-        fn="index.appendStatementSequence"
-        in={[
-            $in.ast.writer,
-            $in.ast.body,
-            $ctx.prepare.state.statements,
-            $ctx.prepare.state.variables,
-            Publication.AstSequenceMode.BorrowingText
-        ]}
+        fn="../../../ast/statements/publish_span"
+        in={{
+            writer: $in.ast.writer,
+            rows: $ctx.prepare.state.statements,
+            variables: $ctx.prepare.state.variables,
+            ownership: Publication.AstPayloadOwnership.BorrowingText
+        }}
     />
 
     <If on={$ctx.prepare_collection.map}>
@@ -96,20 +96,13 @@
     />
 
     <Call
-        fn="index.bindTransformElement"
+        fn="index.captureElement"
         in={[
             $in.ast.writer,
-            $in.ast.binding,
             $in.source_type,
+            Elements.ElementAction.Capture,
+            0,
             $in.element_symbol
-        ]}
-    />
-
-    <Call
-        fn="index.extendStatementSequence"
-        in={[
-            $in.ast.binding,
-            $in.ast.loop
         ]}
     />
 
@@ -117,7 +110,15 @@
         fn="index.outerBlock"
         in={[
             $in.ast.writer,
-            $in.ast.body,
+            [],
+            [],
+            [
+                $in.source.span,
+                $ctx.context,
+                $ctx.publish_span,
+                $ctx.store_collection.outer
+            ],
+            0,
             false
         ]}
     />
@@ -126,7 +127,16 @@
         fn="index.elementBlock"
         in={[
             $in.ast.writer,
-            $in.ast.binding,
+            [],
+            [],
+            [
+                $ctx.captureElement.binding,
+                $ctx.captureElement.body,
+                $ctx.store_collection.callback_binding,
+                $ctx.store_collection.element_binding,
+                $ctx.store_collection.element_body
+            ],
+            0,
             false
         ]}
     />
@@ -140,13 +150,15 @@
     <Call
         module="../collect/publish"
         in={{
-            ...$in.pick([
-                "source",
-                "callback"
+            source: $in.source.root,
+            callback: $in.callback,
+            ...$ctx.store_collection.pick([
+                "result",
+                "value",
+                "index"
             ]),
-            ...$ctx.store_collection,
             bases: $ctx.finalBases,
-            capture: $ctx.bindTransformElement,
+            capture: $ctx.captureElement.name,
             name: $ctx.prepare_collection.name,
             element_start: $ctx.elementRange.start,
             element_count: $ctx.elementRange.count,

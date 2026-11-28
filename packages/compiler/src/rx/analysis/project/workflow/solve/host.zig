@@ -6,15 +6,12 @@ const SourceMap = @import("../../../source_map.zig");
 const Constraints = @import("../../constraints.zig");
 const Contracts = @import("../../contracts.zig");
 const Ports = @import("../../constraints/ports.zig");
-const PortPublication = @import("../../constraints/ports/publish.zig");
-const PortBatch = @import("rx_execution_abi").layouts.@"zig:rx_project_host".PortBatch;
 const Collection = @import("../../constraints/collection.zig");
 const CollectionHost = @import("../../constraints/collection/host.zig");
 const Projection = @import("../../../inference/projections/publish.zig");
 const Inference = @import("../../../inference/solve/host.zig").Frame;
 const Signatures = @import("../../signatures.zig");
-const SignatureHost = @import("../../signatures/host.zig");
-const Requests = @import("../../signatures/requests.zig");
+const Requests = Signatures.Requests;
 const abi = @import("abi.zig");
 const workflow = @import("../errors.zig");
 const execution = @import("../execute.zig");
@@ -97,7 +94,7 @@ pub fn run(derivation: *Derivation) Error!void {
 
         const flow_snapshot: Flow = .{
             .flow_step = .OpenPorts,
-            .batches = &.{},
+            .batch = null,
             .signatures = null,
         };
 
@@ -143,7 +140,8 @@ pub fn run(derivation: *Derivation) Error!void {
 
                 if (@field(pending, FlowSlot)) |effect| switch (effect.flow_step) {
                     .OpenPorts => try openFlowPorts(work),
-                    .PublishPorts => try commitFlowPorts(work, zx.columns.slice([]const *const PortBatch, effect.batches)),
+                    .PublishPorts => try Ports.publishBatch(&work.graph, work.ports, effect.batch.?),
+                    .ReleasePorts => releaseFlowPorts(work),
                     .OpenCollection => openFlowCollection(work),
                     .ReleaseCollection => releaseFlowCollection(work),
                     .OpenSolver => openFlowSolver(work),
@@ -195,7 +193,7 @@ const Stages = struct {
     collection: CollectionHost.Frame = .{},
     collection_scratch: std.heap.ArenaAllocator,
     inference: Inference,
-    signatures: SignatureHost.Frame = .{},
+    signatures: Signatures.Frame = .{},
     fn deinit(self: *Stages) void {
         self.inference.deinit(&self.scope);
         self.collection_scratch.deinit();
@@ -282,10 +280,8 @@ fn openFlowPorts(state: *State) Error!void {
     };
 }
 
-fn commitFlowPorts(state: *State, batches: []const *const PortBatch) Error!void {
+fn releaseFlowPorts(state: *State) void {
     const stages = state.stages;
-
-    try PortPublication.apply(&state.graph, state.ports, batches);
 
     stages.scope.active = stages.idle;
 

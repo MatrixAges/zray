@@ -15,7 +15,7 @@ pub const Entry = struct {
     }
 };
 
-pub const Set = enum { main, checks, constant_seed, snapshot_seed, partition_seed, collections, growth, execution, host };
+pub const Set = enum { main, constant_seed, snapshot_seed, partition_seed, collections, growth, execution, host };
 const constant_fold = Entry{ .path = "zx/analysis/constants/evaluate.rx", .name = "constant_fold" };
 const input_snapshot = Entry{ .path = "inputs/snapshot/reuse.rx", .name = "input_snapshot", .owner = .compiler };
 const partition_groups = Entry{ .path = "genz/analysis/partition/plan.rx", .name = "partition_groups", .owner = .genz };
@@ -135,7 +135,6 @@ pub const main = [_]Entry{
     .{ .path = "rx/analysis/inference/expression/operands.zx", .name = "rx_inference_operands", .owner = .rx_analysis },
     .{ .path = "rx/analysis/inference/scope/rooted.zx", .name = "rx_scope_rooted", .owner = .rx_analysis },
     .{ .path = "rx/analysis/value_rules/walk.zx", .name = "rx_value_policy", .owner = .rx_analysis },
-    .{ .path = "rx/analysis/inference/unification/commit.rx", .name = "rx_unification_commit", .owner = .rx_analysis },
     .{ .path = "rx/analysis/inference/nodes/write_containers.zx", .name = "rx_inference_containers", .owner = .rx_analysis },
     .{ .path = "rx/analysis/inference/forest/borrowed_root.zx", .name = "rx_forest_root", .owner = .rx_analysis },
     .{ .path = "rx/analysis/inference/scalar/domain.zx", .name = "rx_scalar_domain", .owner = .rx_analysis },
@@ -175,7 +174,6 @@ pub const main = [_]Entry{
     .{ .path = "zx/modules/project/exports/plan.rx", .name = "project_public_exports" },
     .{ .path = "zx/analysis/integer/decode.rx", .name = "integer" },
     constant_fold,
-    .{ .path = "zx/analysis/constants/bindings.rx", .name = "constant_bindings" },
     .{ .path = "zx/analysis/semantic/origins.rx", .name = "origin_validation" },
     .{ .path = "zx/modules/nominal_origins/materialize.rx", .name = "origin_materialization" },
     .{ .path = "zx/modules/nominal_origins/release.zx", .name = "origin_materialization_release" },
@@ -204,7 +202,6 @@ pub const main = [_]Entry{
     .{ .path = "zx/modules/artifact/surface/constants.zx", .name = "artifact_surface_constants" },
     .{ .path = "zx/modules/artifact/remapping/columns.rx", .name = "artifact_remap" },
     .{ .path = "zx/modules/artifact/materializing/own_function.rx", .name = "artifact_linked_function" },
-    .{ .path = "zx/ir/canonical/validation/function_columns.rx", .name = "ir_function_columns" },
     .{ .path = "zx/modules/link/registration/register.rx", .name = "artifact_type_registration" },
     .{ .path = "zx/modules/forward_entry/build.rx", .name = "recursive_forward_entry" },
     .{ .path = "zx/analysis/analyzer/analyze.rx", .name = "analyzer" },
@@ -575,8 +572,6 @@ pub const growth = [_]Entry{
 };
 
 pub const collections = [_]Entry{
-    .{ .path = "genz/analysis/state/locals/owned.zx", .name = "state_locals_owned", .owner = .genz },
-    .{ .path = "genz/analysis/state/locals/parameters.rx", .name = "state_locals_parameters", .owner = .genz },
     .{ .path = "genz/analysis/iteration/transfer/history/append.zx", .name = "transfer_append", .owner = .genz },
     .{ .path = "core/integer/counter/increment.zx", .name = "counter_increment", .owner = .genz },
     .{ .path = "core/integer/counter/get.zx", .name = "counter_get", .owner = .genz },
@@ -687,7 +682,6 @@ pub const execution = [_]Entry{
     .{ .path = "rx/analysis/inference/assignment/registration/batch.rx", .name = "rx_register_assignment_series", .owner = .rx_analysis },
     .{ .path = "rx/analysis/inference/scope/register.zx", .name = "rx_scope_register", .owner = .rx_analysis },
     .{ .path = "rx/analysis/inference/scope/read.rx", .name = "rx_scope_lookup", .owner = .rx_analysis },
-    .{ .path = "rx/analysis/inference/unify/run.rx", .name = "rx_walk_unification", .owner = .rx_analysis },
     .{ .path = "rx/analysis/inference/unify/merge.rx", .name = "rx_merge_unification", .owner = .rx_analysis },
     .{ .path = "rx/analysis/inference/unify/snapshot.zx", .name = "rx_prepare_unification_frame", .owner = .rx_analysis },
     .{ .path = "rx/analysis/inference/unify/plan.zx", .name = "rx_plan_unification_frame", .owner = .rx_analysis },
@@ -774,14 +768,12 @@ pub const execution = [_]Entry{
     .{ .path = "genz/analysis/consumer/execute/run.rx", .name = "lower_loop_consumer", .owner = .genz },
     .{ .path = "genz/analysis/consumer/read/run.rx", .name = "consumer_read", .owner = .genz },
     .{ .path = "genz/analysis/iteration/fields/ownership/execute.rx", .name = "rebuild_loop_fields", .owner = .genz },
-    .{ .path = "genz/analysis/iteration/result/finish/execute/run.rx", .name = "publish_loop_result", .owner = .genz },
     .{ .path = "genz/analysis/iteration/workflow/execute/run.rx", .name = "lower_loop", .owner = .genz },
     .{ .path = "genz/analysis/match/execute.rx", .name = "lower_match_result", .owner = .genz },
     .{ .path = "genz/analysis/scope/bindings/run.rx", .name = "lower_scope_bindings", .owner = .genz },
     .{ .path = "genz/analysis/iteration/literals/build.rx", .name = "iteration_literals", .owner = .genz },
     .{ .path = "genz/analysis/aggregate/binding/result.rx", .name = "result_block", .owner = .genz },
     .{ .path = "genz/analysis/aggregate/binding/operand.rx", .name = "operand_binding", .owner = .genz },
-    .{ .path = "genz/analysis/aggregate/binding/publish_reference.rx", .name = "operand_reference", .owner = .genz },
     .{ .path = "genz/analysis/expressions/aggregate/execute/sequence.zx", .name = "lower_sequence_elements", .owner = .genz },
     .{ .path = "genz/analysis/expressions/aggregate/execute/object.zx", .name = "lower_object_elements", .owner = .genz },
     .{ .path = "genz/analysis/expressions/aggregate/execute/iteration.zx", .name = "lower_iteration_elements", .owner = .genz },
@@ -829,17 +821,9 @@ pub const host = [_]Entry{
     .{ .path = "genz/analysis/partition/cache/workflow/run.rx", .name = "partition_objects" },
 } ++ host_bindings;
 
-/// Individual checkers that zxc reaches through the unified IR validation instead; only test builds import them.
-pub const checks = [_]Entry{
-    .{ .path = "zx/analysis/semantic/lookup.rx", .name = "type_lookup" },
-    .{ .path = "zx/analysis/semantic/nominal.rx", .name = "nominal_lookup" },
-    .{ .path = "zx/modules/native_names.rx", .name = "native_names" },
-};
-
 pub fn of(set: Set) []const Entry {
     return switch (set) {
         .main => &main,
-        .checks => &checks,
         .collections => &collections,
         .growth => &growth,
         .execution => &execution,

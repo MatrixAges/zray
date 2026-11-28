@@ -1,4 +1,3 @@
-import { AstColumn } from "ast_rows"
 import ast from "ast_rows"
 import { AstPayloadOwnership } from "ast_rows"
 import host from "lowering_host"
@@ -26,8 +25,6 @@ export default function (in: Input): Output {
         }
     }
 
-    const first = ast.astColumnCount(writer, AstColumn.Identifiers)
-
     const function_name: u8[]? = match {
         output.request => host.retainLoweringText(
             frame,
@@ -43,20 +40,27 @@ export default function (in: Input): Output {
         _ => null
     }
 
+    const generated = output.context.expressions
+
+    const references = match {
+        function_name != null => generated.identifier.with(0, function_name),
+        _ => generated.identifier
+    }
+
+    const identifiers = match {
+        operand_name != null => references.with(output.name_index, operand_name),
+        _ => references
+    }
+
     ast.appendExpressionRows(
         writer,
-        output.context.expressions,
+        {
+            ...generated,
+            identifier: identifiers
+        },
         output.context.forms,
         AstPayloadOwnership.BorrowingText
     )
-
-    if (function_name != null) {
-        ast.replaceAstIdentifier(writer, first, function_name)
-    }
-
-    if (operand_name != null) {
-        ast.replaceAstIdentifier(writer, first + output.name_index, operand_name)
-    }
 
     const statements = match {
         operand_name != null && output.body.constant_name.length != 0 => ({

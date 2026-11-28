@@ -1,6 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
-const model = @import("model.zig");
+const model = Abi;
 const NativeTypes = @import("../../../semantic/resolving/host/native.zig");
 const TypeModel = @import("../../../semantic/resolving/host/model.zig");
 const Self = @This();
@@ -135,3 +135,35 @@ pub fn finish(context: *Self, declarations: []const zx.ast.Declaration, import_n
 
     return .{ .expressions = expressions, .blocks = blocks, .native = native };
 }
+
+pub const Abi = struct {
+    const Input = @import("../root.zig").Abi.Input;
+    pub const Syntax = std.meta.Child(@FieldType(Input, "syntax"));
+    pub const Native = std.meta.Child(@typeInfo(@FieldType(Input, "native")).optional.child);
+    pub const Text = std.meta.Child(@FieldType(Native, "text"));
+    pub const Expressions = std.meta.Child(@FieldType(Syntax, "expressions"));
+    pub const Blocks = std.meta.Child(@FieldType(Syntax, "blocks"));
+    pub const Node = Item(Expressions, "nodes");
+    pub const Edge = Item(Expressions, "items");
+    pub const Field = Item(Expressions, "fields");
+    pub const Parameter = Item(Expressions, "parameters");
+    pub const Part = Item(Expressions, "parts");
+    pub const Arm = Item(Expressions, "arms");
+    pub const Statement = Item(Blocks, "statements");
+    pub const Block = Item(Blocks, "blocks");
+    pub const BlockItem = Item(Blocks, "items");
+    pub const Name = Item(Blocks, "names");
+    pub const Case = Item(Blocks, "cases");
+    pub const Import = Item(Syntax, "imports");
+    pub const Declaration = Item(Syntax, "declarations");
+    pub const Constant = Item(Syntax, "constants");
+    pub const Contract = Item(Syntax, "contracts");
+    pub const Span = std.meta.Child(@FieldType(Node, "span"));
+    pub const Operator = @FieldType(Node, "operator");
+    pub const empty_span: Span = .{ .start = 0, .end = 0 };
+    pub const empty_types: std.meta.Child(@FieldType(Syntax, "types")) = .{ .nodes = &.{}, .fields = &.{}, .items = &.{} };
+
+    fn Item(comptime Table: type, comptime field: []const u8) type {
+        return std.meta.Child(std.meta.Child(@FieldType(Table, field)));
+    }
+};

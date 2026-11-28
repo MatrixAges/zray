@@ -5,7 +5,6 @@ const aliases = @import("aliases.zig");
 const Inputs = @import("watch_inputs").Inputs;
 const model = @import("../../../package/manifest/model.zig");
 const memory = @import("zx").memory;
-const projections = @import("projections.zig");
 const abi = @import("cli_abi").layouts.@"zig:native_scope_host";
 const Self = @This();
 const name_workspace_slots = 32;
@@ -16,7 +15,7 @@ const Workspace = std.meta.Child(@FieldType(Request, "workspace"));
 const Modules = std.meta.Child(@FieldType(Workspace, "modules"));
 const Binding = std.meta.Child(@FieldType(Workspace, "binding"));
 const Traversal = std.meta.Child(@FieldType(Workspace, "traversal"));
-pub const NativeSettings = projections.NativeSettings;
+pub const NativeSettings = struct { name: []const u8, root: []const u8, include_paths: []const []const u8 };
 pub const Result = struct { config: model.Manifest, interfaces: []const compiler.project.NativeInterface, settings: []const NativeSettings };
 
 io: std.Io,
@@ -66,7 +65,6 @@ naming_index: std.meta.Child(@FieldType(std.meta.Child(@FieldType(Binding, "regi
 workspace: Workspace = undefined,
 binding: Binding = undefined,
 traversal: Traversal = undefined,
-declaration_views: projections.Declarations = undefined,
 registry_view: std.meta.Child(@FieldType(Binding, "registry")) = undefined,
 external_rows: std.meta.Child(@FieldType(Workspace, "externals")) = undefined,
 interface_rows: std.meta.Child(@FieldType(Workspace, "interfaces")) = undefined,

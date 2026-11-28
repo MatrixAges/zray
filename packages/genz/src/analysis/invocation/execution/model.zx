@@ -1,4 +1,10 @@
-import type { AstSequence, AstWriter, CallTarget, StateValueMode } from "ast_rows"
+import type {
+    AstWriter,
+    CallTarget,
+    StateConversion,
+    StatementSpan,
+    StateValueMode
+} from "ast_rows"
 import type {
     CallArgument,
     Lowering
@@ -10,7 +16,6 @@ export { Representation } from "lowering_host"
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
-    body: AstSequence,
     target: CallTarget,
     operand: u32,
     operand_type: u32,
@@ -25,32 +30,32 @@ export type Input = {
     unwrap_empty: bool
 }
 
-export type Output = u32
+export type Output = StateConversion
 
 export type Invocation = {
     expression: u32,
-    uses_context: bool
+    uses_context: bool,
+    parts: StatementSpan[],
+    last: StatementSpan
 }
 
 export type Emission =
     Input.Pick(
         "frame",
         "writer",
-        "body",
         "target",
         "output_type",
         "convert",
         "finish",
         "unwrap_empty"
     ) & {
-        value: u32,
+        argument: StateConversion,
         store?: u32
     }
 
 export type Iteration = {
     frame: Lowering,
     writer: AstWriter,
-    body: AstSequence,
     call_id: u32,
     operand: u32,
     operand_type: u32,

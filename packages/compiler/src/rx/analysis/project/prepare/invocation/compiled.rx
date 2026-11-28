@@ -75,8 +75,18 @@
 
     <Call fn="../../../call/compiled_admission" in={$in.compiled.admission} />
 
-    <If on={$ctx.compiled_admission != Admission.CompiledCallStatus.Ready}>
-        <Call module="reject_library" in={$ctx.compiled_admission} />
+    <If on={$ctx.compiled_admission.message != null}>
+        <Call
+            fn="stage"
+            in={{
+                step: Effect.Step.RejectLibrary,
+                library_issue: {
+                    code: $ctx.compiled_admission.code,
+                    message: $ctx.compiled_admission.message
+                }
+            }}
+            setter={[$store.invocation.effect]}
+        />
     </If>
 
     <Call fn="verification/check" in={$in.compiled.check} />

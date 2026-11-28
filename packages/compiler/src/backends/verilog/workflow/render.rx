@@ -9,10 +9,27 @@
         <Return value={null} />
     </If>
 
-    <Call fn="../layout/header" in={$in.layout} />
+    <Call
+        fn="../layout/header"
+        in={{
+            inputs: $in.circuit.graph.inputs,
+            outputs: $in.circuit.graph.outputs,
+            safe: $in.circuit.graph.safe,
+            clocked: $in.clocked
+        }}
+    />
+
     <Call fn="nodes" in={$in.circuit} />
 
-    <Call module="../layout/finish" in={$in.layout} />
+    <Call
+        module="../layout/finish"
+        in={{
+            inputs: $in.circuit.graph.inputs,
+            outputs: $in.circuit.graph.outputs,
+            safe: $in.circuit.graph.safe,
+            clocked: $in.clocked
+        }}
+    />
 
     <Call
         fn="../layout/join"

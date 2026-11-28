@@ -3,14 +3,14 @@ const zx = @import("zx");
 const Native = @import("../../interface.zig").Native;
 const Loaded = @import("../../native.zig");
 const Artifact = @import("../../artifact/model.zig");
-const restoring = @import("../native_restore.zig");
+const restoring = @import("../native.zig");
 const generated = @import("generated_native_restore");
 const publishing = @import("generated_native_restore_publish");
 const Input = @import("native_input.zig");
 const Target = @import("native_publish.zig");
 const PublishInput = std.meta.Child(publishing.Input);
 
-pub fn restore(allocator: std.mem.Allocator, artifact: *const Artifact.Module, entry: Native, current: restoring.Current, admitted: bool) restoring.Error!Loaded.Result {
+pub fn restore(allocator: std.mem.Allocator, artifact: *const Artifact.Module, entry: Native, current: restoring.Current, admitted: bool) restoring.RestoreError!Loaded.Result {
     var arena = std.heap.ArenaAllocator.init(current.backing);
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
@@ -55,7 +55,7 @@ pub fn restore(allocator: std.mem.Allocator, artifact: *const Artifact.Module, e
     return target.commit(allocator, current, published.installation orelse unreachable);
 }
 
-fn mapStatus(status: anytype) restoring.Error!void {
+fn mapStatus(status: anytype) restoring.RestoreError!void {
     return switch (status) {
         .Ready => {},
         .InvalidModule => error.InvalidModule,

@@ -25,7 +25,6 @@ pub fn select(allocator: std.mem.Allocator, candidate: []const u8, known: anytyp
 
 pub fn callMember(reference: []const u8) ?[]const u8 {
     const name = std.fs.path.basename(reference);
-    const dot = std.mem.lastIndexOfScalar(u8, name, '.') orelse return null;
 
     if (std.mem.endsWith(u8, reference, "/")) return null;
 
@@ -36,6 +35,8 @@ pub fn callMember(reference: []const u8) ?[]const u8 {
 
         return if (start) |offset| name[@intCast(offset)..] else null;
     }
+
+    const dot = std.mem.lastIndexOfScalar(u8, name, '.') orelse return null;
 
     if (dot == 0 or dot + 1 == name.len) return null;
     if (std.mem.eql(u8, name[0..dot], ".") or std.mem.eql(u8, name[0..dot], "..")) return null;
@@ -52,7 +53,7 @@ pub const CallSource = struct { path: []const u8, named: bool };
 /// The candidate is the normalized file path for the complete dotted spelling.
 pub fn selectQualified(allocator: std.mem.Allocator, candidate: []const u8, member: []const u8, known: anytype) !CallSource {
     if (comptime generated and @TypeOf(known) == @import("source_index.zig").Known) {
-        const selected = try @import("path/selection.zig").select(allocator, candidate, known.paths, member.len);
+        const selected = try selectIndexed(allocator, candidate, known.paths, member.len);
 
         if (known.matched_row) |row| row.* = selected.row;
 
@@ -116,4 +117,47 @@ fn indexFor(allocator: std.mem.Allocator, path: []const u8, rx: bool) std.mem.Al
     }
 
     return std.fs.path.join(allocator, &.{ path, if (rx) "index.rx" else "index.zx" });
+}
+
+pub const Selection = struct { path: []const u8, row: ?usize = null, named: bool = false };
+
+pub fn selectIndexed(allocator: std.mem.Allocator, candidate: []const u8, sources: *const @import("source_index.zig").Map, member_width: ?usize) std.mem.Allocator.Error!Selection {
+    // A qualified lookup can allocate both a directory fallback and a member owner.
+    var scratch = std.heap.ArenaAllocator.init(allocator);
+
+    defer scratch.deinit();
+
+    const rule = @import("generated_project_source_selection");
+    const workspace = if (member_width != null) scratch.allocator() else allocator;
+
+    const input: std.meta.Child(rule.Input) = .{
+        .path = candidate,
+        .member_width = member_width,
+        .release = @ptrCast(&workspace),
+        .index = &.{
+            .keys = sources.keys,
+            .buckets = @ptrCast(&sources.buckets),
+            .capacity = sources.buckets.len,
+        },
+    };
+
+    const result = zx.columns.invoke(rule.executeValue, workspace, &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    if (member_width == null) {
+        if (result.discarded) |discarded| allocator.free(discarded);
+    }
+
+    const path = if (result.owned) |owned|
+        if (member_width != null) try allocator.dupe(u8, owned) else owned
+    else
+        candidate;
+
+    return .{
+        .path = path,
+        .row = if (result.row) |row| @intCast(row) else null,
+        .named = result.named,
+    };
 }

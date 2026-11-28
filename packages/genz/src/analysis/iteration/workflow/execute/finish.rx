@@ -1,5 +1,6 @@
 <Module>
     <Type from="emission_model" as="Loop" />
+    <Type from="spans" as="Statements" />
 
     <Args in={Loop.Finish} out={u32} />
 
@@ -15,13 +16,31 @@
 
     <If on={$in.projected && $in.update.first != null}>
         <Call module="skipped_result" in={$in} />
+        <Call module="snapshot" in={Statements.Target.Body} />
 
         <Call
             fn="finish_value"
             in={{
                 ...$in,
                 value: $ctx.run,
-                fallback: $ctx.skipped_result
+                fallback: $ctx.skipped_result,
+                outer: $ctx.snapshot
+            }}
+        />
+
+        <Return value={$ctx.finish_value} />
+    </If>
+
+    <If on={$in.projected}>
+        <Call module="snapshot" in={Statements.Target.Body} />
+
+        <Call
+            fn="finish_value"
+            in={{
+                ...$in,
+                value: $ctx.run,
+                fallback: null,
+                outer: $ctx.snapshot
             }}
         />
 
@@ -33,7 +52,11 @@
         in={{
             ...$in,
             value: $ctx.run,
-            fallback: null
+            fallback: null,
+            outer: {
+                parts: [],
+                last: 0
+            }
         }}
     />
 

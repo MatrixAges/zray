@@ -72,7 +72,7 @@ pub fn resolve(temporary: std.mem.Allocator, graph: *Graph, modules: []const Pre
 }
 
 fn validIndexed(source: Source, text: []const u8, output: anytype) bool {
-    const admission = @import("contracts/validate.zig").indexed(text, output, source.names, null);
+    const admission = validateIndexed(text, output, source.names, null);
 
     return admission.valid and admission.mismatch == null;
 }
@@ -175,4 +175,33 @@ fn invalid(graph: *Graph, source: Source, source_map: SourceMap) zx.Error {
 
 fn fail(graph: *Graph, source: Source, source_map: SourceMap, issue: zx.Diagnostic) zx.Error {
     return graph.reporter.fail(issue.code, source.span(source_map, issue.span.start), try graph.allocator.dupe(u8, issue.message));
+}
+
+const validation = @import("generated_rx_args_validate");
+const ValidationInput = std.meta.Child(validation.Input);
+const Names = std.meta.Child(@FieldType(ValidationInput, "names"));
+
+pub const Admission = struct { valid: bool, mismatch: ?usize };
+
+pub fn validateIndexed(text: []const u8, output: anytype, expected: []const []const u8, ends: ?[]const u64) Admission {
+    const names: Names = .{
+        .text = text,
+        .expected = expected,
+        .declarations = zx.columns.slice(@FieldType(Names, "declarations"), output.declarations),
+        .ends = ends,
+    };
+
+    const input: ValidationInput = .{
+        .has_imports = output.imports.len != 0,
+        .has_constants = output.constants.len != 0,
+        .has_contracts = output.contracts.len != 0,
+        .has_body = output.body != null,
+        .has_store = output.has_store,
+        .names = &names,
+    };
+
+    var empty = std.heap.FixedBufferAllocator.init(&.{});
+    const result = zx.columns.invoke(validation.executeValue, empty.allocator(), &input) catch unreachable;
+
+    return .{ .valid = result.valid, .mismatch = if (result.mismatch) |row| @intCast(row) else null };
 }

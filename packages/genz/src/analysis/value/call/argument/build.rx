@@ -2,14 +2,13 @@
     <Type from="model" as="Borrow" />
     <Type from="rows" as="AST" />
 
-    <Args in={Borrow.Publication} out={u32} />
+    <Args in={Borrow.Publication} out={AST.StatementValue} />
 
     <Call
         fn="prepare"
         in={$in.omit([
             "writer",
-            "frame",
-            "sequence"
+            "frame"
         ])}
     />
 
@@ -55,17 +54,12 @@
         />
     </If>
 
-    <Call fn="rows.bindingColumns" in={$ctx.operand_rows.statements} />
-
     <Call
-        fn="rows.appendStatementSequence"
-        in={[
-            $in.writer,
-            $in.sequence,
-            $ctx.bindingColumns.rows,
-            $ctx.bindingColumns.variables,
-            AST.AstSequenceMode.BorrowingText
-        ]}
+        fn="../../../../ast/statements/publish_binding"
+        in={{
+            writer: $in.writer,
+            rows: $ctx.operand_rows.statements
+        }}
     />
 
     <Call
@@ -87,5 +81,10 @@
         ]}
     />
 
-    <Return value={$ctx.result.root} />
+    <Return
+        value={{
+            root: $ctx.result.root,
+            span: $ctx.publish_binding
+        }}
+    />
 </Module>

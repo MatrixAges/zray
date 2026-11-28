@@ -7,6 +7,7 @@ import { astExpressionCount } from "../../../ast/rows/counts"
 import { Result } from "../../access/model"
 import storeAccess from "../../access/store"
 import emitBorrowed from "../../state/list/emit_borrowed"
+import readRepresented from "../read/represented"
 
 import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
@@ -49,6 +50,11 @@ export default function (in: Input): Output {
             type_id,
             value: emitted.root
         }),
-        _ => host.readRepresentedValue(frame, type_id, emitted.root)
+        _ => readRepresented({
+            frame,
+            writer,
+            type_id: type_id,
+            value: emitted.root
+        })
     }
 }

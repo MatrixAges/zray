@@ -7,11 +7,11 @@
 
     <If on={$in.entry_path != null}>
         <Call
-            fn="../index.observeResourcePath"
-            in={[
-                $in.collection,
-                $in.entry_path
-            ]}
+            module="observe_path"
+            in={{
+                registration: $in.registration,
+                path: $in.entry_path
+            }}
         />
     </If>
 
@@ -42,7 +42,7 @@
             <Call
                 module="seed_bundle"
                 in={{
-                    collection: $in.collection,
+                    registration: $in.registration,
                     root: $in.root,
                     separator: $in.separator,
                     canonical_root: $ctx.resolvePublicationPath,
@@ -69,7 +69,7 @@
         <Call
             module="walk"
             in={{
-                collection: $in.collection,
+                registration: $in.registration,
                 root: $in.root,
                 separator: $in.separator,
                 canonical_root: $ctx.resolvePublicationPath,

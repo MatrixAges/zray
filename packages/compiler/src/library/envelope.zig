@@ -23,7 +23,7 @@ pub fn open(source: []const u8) ?Payload {
         std.debug.panic("library header could not be checked: {s}", .{@errorName(err)});
     }) orelse return null;
 
-    return .{ .bytes = source[@intCast(payload.start)..], .maximum_depth = @intCast(payload.maximum_depth), .legacy = payload.legacy, .current_ir = payload.current_ir };
+    return .{ .bytes = payload.bytes, .maximum_depth = @intCast(payload.maximum_depth), .legacy = payload.legacy, .current_ir = payload.current_ir };
 }
 
 pub fn encode(allocator: std.mem.Allocator, payload: anytype) std.mem.Allocator.Error![]u8 {

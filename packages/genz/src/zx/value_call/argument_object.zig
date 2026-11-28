@@ -3,8 +3,9 @@ const Lower = @import("../lower.zig");
 const borrow = @import("../expressions/evaluate.zig").borrow;
 const publication = @import("../construction/publication.zig");
 const Error = Lower.Error;
+const StateConversion = @import("execution_abi").layouts.@"zig:ast_rows".StateConversion;
 
-pub fn materializeBorrowedObject(writer: *anyopaque, sequence: *anyopaque, id: u32) Error!u32 {
+pub fn materializeBorrowedObject(allocator: std.mem.Allocator, writer: *anyopaque, id: u32) Error!*const StateConversion {
     const self = borrow(writer);
     const expression = self.program.expression(@fromBackingInt(id));
     const source = expression.value.object;
@@ -25,7 +26,6 @@ pub fn materializeBorrowedObject(writer: *anyopaque, sequence: *anyopaque, id: u
     const input: Input = .{
         .lowering = @ptrCast(self),
         .writer = @ptrCast(self),
-        .sequence = @ptrCast(sequence),
         .type_id = @backingInt(expression.type_id),
         .evaluation = @ptrCast(source.evaluation),
         .fields = source.fields.values[0..source.fields.len],
@@ -37,7 +37,12 @@ pub fn materializeBorrowedObject(writer: *anyopaque, sequence: *anyopaque, id: u
         .cache_reads = self.cache_reads,
     };
 
-    return entry.executeIn(temporary, &input) catch |err| return publication.failure(err);
+    const output = entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
+    const result = try allocator.create(StateConversion);
+
+    result.* = .{ .root = output.root, .parts = output.parts, .last = output.last };
+
+    return result;
 }
 
 pub fn cacheLoweredOperand(handle: *anyopaque, id: u32, value: u32) Error!void {

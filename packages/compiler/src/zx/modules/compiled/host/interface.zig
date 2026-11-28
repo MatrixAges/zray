@@ -4,7 +4,7 @@ const ir = zx.ir;
 const model = @import("../../compiled.zig");
 const Input = @import("input.zig");
 const surface = @import("../../artifact/surface.zig");
-const Layout = @import("installation.zig").Layout;
+const Layout = @import("root.zig").Layout;
 const Request = std.meta.Child(@typeInfo(@FieldType(Layout, "interface")).optional.child);
 
 pub const Interface = struct {

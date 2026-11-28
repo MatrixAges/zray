@@ -1,7 +1,7 @@
 const Export = @import("../../library/root.zig").Export;
-const Plan = @import("library_publication.zig").Plan;
+const Plan = @import("library.zig").PublicationPlan;
 
-pub fn collect(exports: []const Export, target: Plan) Plan {
+pub fn collect(exports: []const Export, target: Plan, regular: []u8) Plan {
     var roots: usize = 0;
     var members: usize = 0;
 
@@ -20,7 +20,7 @@ pub fn collect(exports: []const Export, target: Plan) Plan {
             target.member_ids[members] = id;
             target.members[members] = .{ .name = member.name, .function = id };
 
-            target.regular[@backingInt(id)] = 1;
+            regular[@backingInt(id)] = 1;
 
             roots += 1;
             members += 1;

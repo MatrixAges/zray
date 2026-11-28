@@ -1,4 +1,5 @@
 import { CompiledCallStatus } from "./admission_model"
+import explain from "./compiled_issue"
 
 export type Input = {
     executable: bool,
@@ -7,13 +8,32 @@ export type Input = {
     orchestration: bool
 }
 
-export type Output = CompiledCallStatus
+export type Output = {
+    status: CompiledCallStatus,
+    code: string,
+    message?: string
+}
 
 export default function (in: Input): Output {
-    return match {
+    const status = match {
         !in.executable => CompiledCallStatus.MissingFunction,
         in.setter => CompiledCallStatus.Setter,
         in.has_stores && !in.orchestration => CompiledCallStatus.Transaction,
         _ => CompiledCallStatus.Ready
+    }
+
+    if (status == CompiledCallStatus.Ready) {
+        return {
+            status,
+            code: ""
+        }
+    }
+
+    const issue = explain(status)
+
+    return {
+        status,
+        code: issue.code,
+        message: issue.message
     }
 }

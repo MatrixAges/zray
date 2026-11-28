@@ -2,7 +2,8 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../../node.zig");
-const Sequence = @import("../../node/blocks.zig").Sequence;
+const publication = @import("../construction/publication.zig");
+const StateConversion = @import("execution_abi").layouts.@"zig:ast_rows".StateConversion;
 const Lower = @import("../lower.zig");
 const evaluation = @import("../expressions/evaluate.zig");
 const generated = @import("genz_options").generated_analysis;
@@ -11,10 +12,26 @@ const Error = Lower.Error;
 pub fn borrow(self: *Lower, body: anytype, id: ir.ExprId) Error!node.ExpressionId {
     if (comptime !generated) return @import("argument_seed.zig").borrow(self, body, id);
 
+    var scratch = std.heap.ArenaAllocator.init(self.workspace);
+    var buffer: [512]u8 = undefined;
+    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+    defer scratch.deinit();
+
+    const output = try lowerBorrowedOperand(memory.allocator(), @ptrCast(self), @backingInt(id));
+
+    for (output.parts) |span| try body.append(publication.unpackSpan(span));
+    try body.append(publication.unpackSpan(output.last));
+
+    return @fromBackingInt(output.root);
+}
+
+pub fn lowerBorrowedOperand(allocator: std.mem.Allocator, writer: *anyopaque, id: u32) Error!*const StateConversion {
+    const self = evaluation.borrow(writer);
     const entry = @import("generated_materialize_borrowed_argument");
     const Input = std.meta.Child(entry.Input);
     const Routing = std.meta.Child(@FieldType(Input, "route"));
-    const row = @backingInt(id);
+    const row = id;
     const expressions = &self.program.expressions;
     const callee = expressions.callee(row);
 
@@ -34,13 +51,13 @@ pub fn borrow(self: *Lower, body: anytype, id: ir.ExprId) Error!node.ExpressionI
     };
 
     const operand: ?u32 = if (expressions.kinds[row] == .Call)
-        @backingInt(self.program.expression(id).value.call.argument)
+        @backingInt(self.program.expression(@fromBackingInt(id)).value.call.argument)
 
     else
         null;
 
     const items: []const u32 = if (expressions.kinds[row] == .Tuple)
-        @ptrCast(self.program.expression(id).value.tuple)
+        @ptrCast(self.program.expression(@fromBackingInt(id)).value.tuple)
 
     else
         &.{};
@@ -48,7 +65,6 @@ pub fn borrow(self: *Lower, body: anytype, id: ir.ExprId) Error!node.ExpressionI
     const input: Input = .{
         .lowering = @ptrCast(self),
         .writer = @ptrCast(self),
-        .sequence = @ptrCast(body),
         .route = &route,
         .id = row,
         .type_id = expressions.types[row],
@@ -58,19 +74,16 @@ pub fn borrow(self: *Lower, body: anytype, id: ir.ExprId) Error!node.ExpressionI
         .queries = zx.columns.slice(@FieldType(Input, "queries"), self.state_plan.queries),
     };
 
-    return evaluation.invokeWith(self, entry, &input);
+    const output = entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
+    const result = try allocator.create(StateConversion);
+
+    result.* = .{ .root = output.root, .parts = output.parts, .last = output.last };
+
+    return result;
 }
 
-pub fn lowerBorrowedOperand(writer: *anyopaque, sequence: *anyopaque, id: u32) Error!u32 {
+pub fn emitBorrowedCall(allocator: std.mem.Allocator, writer: *anyopaque, id: u32, value: u32) Error!*const StateConversion {
     const self = evaluation.borrow(writer);
-    const body: *Sequence = @ptrCast(@alignCast(sequence));
-
-    return @backingInt(try borrow(self, body, @fromBackingInt(id)));
-}
-
-pub fn emitBorrowedCall(writer: *anyopaque, sequence: *anyopaque, id: u32, value: u32) Error!u32 {
-    const self = evaluation.borrow(writer);
-    const body: *Sequence = @ptrCast(@alignCast(sequence));
     const invocation = self.program.expression(@fromBackingInt(id)).value.call;
     const scope = @import("../state_value/root.zig").enterBorrowed(self);
 
@@ -80,5 +93,5 @@ pub fn emitBorrowedCall(writer: *anyopaque, sequence: *anyopaque, id: u32, value
 
     defer cached.restore();
 
-    return @backingInt(try @import("root.zig").borrowInvocation(self, body, invocation));
+    return @import("../invocation/execute.zig").borrowed(allocator, self, invocation);
 }

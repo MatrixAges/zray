@@ -117,3 +117,39 @@ inline fn field(comptime T: type, item: [*]const u8, offset: u64) IndexError!*co
 
     return @ptrCast(@alignCast(item + position));
 }
+
+pub const Column = struct {
+    items: []const [*]const u8,
+    offset: usize,
+    size: usize,
+    pub inline fn borrow(comptime name: []const u8, items: anytype) Column {
+        const Pointer = @typeInfo(std.meta.Child(@TypeOf(items))).pointer;
+        const Field = @FieldType(Pointer.child, name);
+
+        comptime {
+            if (Pointer.size != .one or Pointer.attrs.@"allowzero") @compileError("Expected non-null row pointers");
+
+            if (Field != ?[]const u8 and (@typeInfo(Field) != .array or @typeInfo(Field).array.child != u8)) {
+                @compileError("Expected optional text or an inline byte array");
+            }
+        }
+
+        return .{
+            .items = @ptrCast(items),
+            .offset = @offsetOf(Pointer.child, name),
+            .size = @sizeOf(Field),
+        };
+    }
+    pub inline fn readBytes(source: *const anyopaque, index: u64) IndexError![]const u8 {
+        const descriptor: *const Column = @ptrCast(@alignCast(source));
+        const item = try descriptor.at(index);
+
+        return item[0..descriptor.size];
+    }
+
+    inline fn at(self: *const Column, index: u64) IndexError![*]const u8 {
+        if (index >= self.items.len) return error.IndexOutOfBounds;
+
+        return self.items[@intCast(index)] + self.offset;
+    }
+};

@@ -3,7 +3,7 @@ const rx = @import("rx");
 const project = @import("frontend").project;
 const Reference = @import("model.zig").Reference;
 const dependency = rx.dependency_reference;
-const position = @import("position.zig");
+const Edge = @import("model.zig").Edge;
 const Collector = @import("collect.zig");
 const generated = @import("rx_options").generated_graph;
 pub const collect = if (generated) @import("references/scan.zig").collect else collectSeed;
@@ -89,6 +89,6 @@ fn collectZxSeed(collector: anytype, header: anytype) @TypeOf(collector.*).Error
     for (0..header.importCount()) |index| {
         const item = header.importAt(index);
 
-        try collector.import(item.path, position.imported(item.span.start, @TypeOf(collector) != *Collector), .dependency, null);
+        try collector.import(item.path, Edge.atOffset(item.span.start, @TypeOf(collector) != *Collector), .dependency, null);
     }
 }

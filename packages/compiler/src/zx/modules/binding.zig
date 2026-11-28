@@ -2,14 +2,14 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const memory = zx.memory;
-const Context = @import("binding/context.zig");
+const Context = @import("binding/members.zig").Context;
 const FunctionImport = @import("function_import.zig");
 pub const Request = @import("binding/input.zig");
 const Publisher = @import("binding/publication/host.zig");
 const Reexports = @import("binding/publication/reexports.zig");
 pub const Members = @import("binding/members.zig");
-pub const Symbols = @import("binding/symbols.zig").Symbols;
-const Selection = @import("binding/symbols.zig").Selection;
+pub const Symbols = @import("binding/members.zig").Symbols;
+const Selection = @import("binding/members.zig").Selection;
 pub const selectSeed = @import("binding/seed.zig").select;
 
 pub const Lists = struct {

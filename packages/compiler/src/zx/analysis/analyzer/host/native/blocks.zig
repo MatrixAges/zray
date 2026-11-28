@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const Context = @import("context.zig");
-const model = @import("model.zig");
+const model = Context.Abi;
 const operator = @import("../../../../frontend/syntax/operator.zig");
 
 pub fn fill(context: *Context, pending: Context.Body) std.mem.Allocator.Error!void {

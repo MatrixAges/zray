@@ -1,8 +1,7 @@
 <Module>
     <Type from="model" as="Flow" />
-    <Type from="../publication/model" as="Publication" />
 
-    <Args in={Flow.ContextBinding} out={void} />
+    <Args in={Flow.ContextBinding} out={u64} />
 
     <If on={$in.initial != null}>
         <Call
@@ -35,43 +34,37 @@
                 }}
             />
 
-            <Call fn="index.bindingColumns" />
-
             <Call
-                fn="index.appendStatementSequence"
-                in={[
-                    $in.ast.writer,
-                    $in.ast.body,
-                    $ctx.bindingColumns.rows,
-                    $ctx.bindingColumns.variables,
-                    Publication.AstSequenceMode.BorrowingText
-                ]}
+                fn="../../../ast/statements/publish_binding"
+                in={{
+                    writer: $in.ast.writer,
+                    rows: $ctx.bind_context
+                }}
             />
 
-            <Else>
-                <Call
-                    fn="bind_context"
-                    in={{
-                        context_used: false,
-                        context_name: $in.context_name,
-                        type_expr: null,
-                        value: $ctx.lowerExpression
-                    }}
-                />
-
-                <Call fn="index.bindingColumns" />
-
-                <Call
-                    fn="index.appendStatementSequence"
-                    in={[
-                        $in.ast.writer,
-                        $in.ast.body,
-                        $ctx.bindingColumns.rows,
-                        $ctx.bindingColumns.variables,
-                        Publication.AstSequenceMode.BorrowingText
-                    ]}
-                />
-            </Else>
+            <Return value={$ctx.publish_binding} />
         </If>
+
+        <Call
+            fn="bind_context"
+            in={{
+                context_used: false,
+                context_name: $in.context_name,
+                type_expr: null,
+                value: $ctx.lowerExpression
+            }}
+        />
+
+        <Call
+            fn="../../../ast/statements/publish_binding"
+            in={{
+                writer: $in.ast.writer,
+                rows: $ctx.bind_context
+            }}
+        />
+
+        <Return value={$ctx.publish_binding} />
     </If>
+
+    <Return value={0} />
 </Module>

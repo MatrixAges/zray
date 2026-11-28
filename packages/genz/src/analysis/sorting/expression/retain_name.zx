@@ -1,0 +1,18 @@
+import type { Columns } from "../../../ast/expressions/model"
+
+export type Input = {
+    expressions: Columns,
+    slot: u64,
+    name: u8[]
+}
+
+export type Output = Columns
+
+export default function (in: Input): Output {
+    const { expressions, slot, name } = in
+
+    return {
+        ...expressions,
+        identifier: expressions.identifier.with(slot, name)
+    }
+}

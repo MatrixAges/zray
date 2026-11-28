@@ -10,14 +10,20 @@
         fn="index.resolveImport"
         in={[
             $in.discovery,
-            $in.index,
+            $in.imports[$in.index],
             $in.owner
         ]}
     />
 
     <If on={$ctx.resolveImport.target != Discovery.Target.Deferred}>
-        <If on={$ctx.resolveImport.target == Discovery.Target.Compiled}>
-            <Call fn="index.admitCompiledImport" in={$in.discovery} />
+        <If on={$ctx.resolveImport.compiled != null}>
+            <Call
+                fn="index.admitCompiledImport"
+                in={[
+                    $in.discovery,
+                    $ctx.resolveImport.compiled
+                ]}
+            />
 
             <Else>
                 <Call fn="../path/is_rx" in={$ctx.resolveImport.path} />
@@ -32,10 +38,12 @@
                     <Else>
                         <Call
                             module="load_source"
-                            in={[
-                                $in.discovery,
-                                $in.owner
-                            ]}
+                            in={{
+                                discovery: $in.discovery,
+                                owner: $in.owner,
+                                reference: $in.imports[$in.index],
+                                resolved: $ctx.resolveImport
+                            }}
                         />
                     </Else>
                 </If>
@@ -47,7 +55,7 @@
         value={{
             ...$in,
             index: $in.index + 1,
-            running: $in.index + 1 < $in.count
+            running: $in.index + 1 < $in.imports.length
         }}
     />
 </Module>

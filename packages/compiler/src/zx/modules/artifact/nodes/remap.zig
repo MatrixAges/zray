@@ -4,9 +4,10 @@ const ir = zx.ir;
 const generated = @import("generated_artifact_remap");
 const extract = @import("generated_artifact_extract");
 const functions = @import("generated_artifact_linked_function");
+const remapped = @import("generated_artifact_remap_stores");
 const Nodes = @import("../nodes.zig");
 const Error = @import("../model.zig").Error;
-const external_host = @import("../materializing/external_host.zig");
+const external_host = @import("../materializing/descriptor.zig");
 const Input = std.meta.Child(generated.Input);
 const Mapping = std.meta.Child(@FieldType(Input, "type_mapping"));
 const Output = @typeInfo(@TypeOf(generated.executeValue(undefined, undefined))).error_union.payload;
@@ -65,7 +66,7 @@ pub const FunctionRequest = struct {
             .max_offset = std.math.maxInt(usize),
         };
 
-        self.abi = if (source.signature.external) |value| external_host.borrow(External, value) else null;
+        self.abi = if (source.signature.external) |value| external_host.borrowExternal(External, value) else null;
         self.metadata = .{ .file = source.signature.file_name, .external = if (self.abi) |*value| value else null };
         self.attributes = attributes(Attributes, source, source.store_mode);
 
@@ -142,14 +143,6 @@ pub fn FunctionView(comptime T: type) type {
     };
 }
 
-pub fn validFunctionColumns(value: *const ir.Function) bool {
-    const rule = @import("generated_ir_function_columns");
-    const input = functionColumns(std.meta.Child(rule.Input), value);
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
-
-    return zx.columns.invoke(rule.executeValue, empty.allocator(), &input) catch false;
-}
-
 pub fn functionColumns(comptime Columns: type, value: *const ir.Function) Columns {
     return .{
         .stores = zx.columns.pointer(@FieldType(Columns, "stores"), &value.stores),
@@ -182,4 +175,15 @@ fn failure(err: anyerror) Error {
         error.OutOfMemory => error.OutOfMemory,
         else => error.InvalidModule,
     };
+}
+
+pub fn stores(nodes: *const Nodes, source: *const ir.StoreTable) Error!ir.StoreTable {
+    const StoreInput = std.meta.Child(remapped.Input);
+    const Source = @FieldType(StoreInput, "source");
+    const StoreMapping = std.meta.Child(@FieldType(StoreInput, "mapping"));
+    const mapping = typeMapping(StoreMapping, nodes.types);
+    const input: StoreInput = .{ .source = zx.columns.pointer(Source, source), .mapping = &mapping };
+    const result = zx.columns.invoke(remapped.executeValue, nodes.allocator, &input) catch |err| return failure(err);
+
+    return zx.columns.view(ir.StoreTable, result orelse return error.InvalidModule);
 }

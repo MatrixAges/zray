@@ -1,10 +1,7 @@
-import memory from "memory"
-
-import type { Resolved } from "native_scope_host"
-import type { DeclarationRows, PublishedDeclaration } from "./model"
+import type { LoadedInterface, PublishedDeclaration, Resolved } from "native_scope_host"
 
 export type Input = {
-    rows: DeclarationRows,
+    rows: LoadedInterface[],
     resolved: Resolved[]
 }
 
@@ -19,18 +16,15 @@ export default function (in: Input): Output {
         row: 0,
         items: empty
     }, {
-        while: state => state.row < rows.count,
+        while: state => state.row < rows.length,
         next: state => {
             const { row } = state
             const { identity, module } = resolved[row]
-            const path = memory.readTextColumn(rows.paths, row)
-            const namespace = memory.readTextListColumn(rows.namespaces, row)
 
             state.items = state.items.push({
-                specifier: identity,
-                path,
-                module,
-                namespace
+                source: rows[row],
+                identity,
+                module
             })[0]
             state.row += 1
         },

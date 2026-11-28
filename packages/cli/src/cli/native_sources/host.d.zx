@@ -1,15 +1,15 @@
-export type Context = opaque
-
 export type Builtin = {
     name: string,
     arguments: u64,
     literal?: string
 }
 
-export declare function observeResourcePath(collection: Context, path: string): void
-    throws { NativeResourceFailure }
-export declare function readBundle(collection: Context, path: string): string[] throws { NativeResourceFailure }
-export declare function readPending(collection: Context, path: string): string throws { NativeResourceFailure }
-export declare function observePending(collection: Context, path: string, content: string): void throws { NativeResourceFailure }
-export declare function scanBuiltins(collection: Context, content: string): Builtin[] throws { NativeResourceFailure }
-export declare function decodeLiteral(collection: Context, raw: string): string throws { NativeResourceFailure }
+export declare function readPending(allocator, io, path: string): string throws
+export declare function scanBuiltins(allocator, content: string): Builtin[] throws {
+    InvalidNativeSource,
+    OutOfMemory
+}
+export declare function decodeLiteral(allocator, raw: string): string throws {
+    InvalidLiteral,
+    OutOfMemory
+}

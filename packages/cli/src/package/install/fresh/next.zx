@@ -1,23 +1,43 @@
+import appendEdges from "./append_edges"
+
+import type { Advance } from "installation_host"
 import type { ArchiveOutcome } from "../model"
 import type { Dependency as Output } from "./model"
 
 export type Input = {
     dependency: Output,
+    advance: Advance,
     archive: ArchiveOutcome
 }
 
 export default function (in: Input): Output {
-    const { dependency, archive } = in
+    const { dependency, advance, archive } = in
 
     const path = archive.path
     const target = archive.target
 
-    if (path == null || target == null) {
+    if (target == null) {
         return dependency
+    }
+
+    const batches = appendEdges({
+        batches: dependency.batches,
+        batch: advance.edges,
+        target
+    })
+
+    if (path == null) {
+        return {
+            ...dependency,
+            cursor: advance.cursor + 1,
+            batches
+        }
     }
 
     return {
         ...dependency,
+        cursor: advance.cursor + 1,
+        batches,
         count: target + 1,
         paths: dependency.paths.push(path)[0]
     }

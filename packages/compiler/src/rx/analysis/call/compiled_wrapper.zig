@@ -46,13 +46,21 @@ pub fn build(allocator: std.mem.Allocator, input: Input) std.mem.Allocator.Error
 
 pub const Rejection = struct { code: []const u8, message: []const u8 };
 const generated = @import("rx_options").generated_graph;
+const rule = if (generated) @import("generated_rx_compiled_admission") else void;
+const Admission = if (generated) @typeInfo(@TypeOf(rule.executeValue(undefined, undefined))).error_union.payload else void;
 
 pub const Status = if (generated)
-    @import("generated_rx_compiled_admission").Output
+    @FieldType(Admission, "status")
 else
     enum { Ready, Missing, Conflict, Unlinked, MissingExport, MissingFunction, Setter, Transaction };
 
 pub fn reject(function: ?ir.FunctionId, functions: *const ir.FunctionStorage, setter: bool) ?Rejection {
+    if (comptime generated) {
+        const inspected = admit(function, functions, setter);
+
+        return if (inspected.message) |message| .{ .code = inspected.code, .message = message } else null;
+    }
+
     const status = check(function, functions, setter);
 
     return if (status == .Ready) null else rejection(status);
@@ -72,13 +80,7 @@ pub fn rejection(kind: Status) Rejection {
 }
 
 pub fn check(function: ?zx.ir.FunctionId, functions: *const zx.ir.FunctionStorage, setter: bool) Status {
-    if (comptime generated) {
-        const rule = @import("generated_rx_compiled_admission");
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
-        const input = facts(std.meta.Child(rule.Input), function, functions, setter);
-
-        return zx.columns.invoke(rule.executeValue, empty.allocator(), &input) catch unreachable;
-    }
+    if (comptime generated) return admit(function, functions, setter).status;
 
     const row = @backingInt(function orelse return .MissingFunction);
 
@@ -97,4 +99,12 @@ pub fn facts(comptime Facts: type, function: ?ir.FunctionId, functions: *const i
         .has_stores = if (row) |index| functions.stores.items[index].count() != 0 else false,
         .orchestration = if (row) |index| functions.store_modes.items[index] == .orchestration else false,
     };
+}
+
+fn admit(function: ?ir.FunctionId, functions: *const ir.FunctionStorage, setter: bool) Admission {
+    var bytes: [256]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&bytes);
+    const input = facts(std.meta.Child(rule.Input), function, functions, setter);
+
+    return zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
 }

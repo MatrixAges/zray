@@ -5,7 +5,6 @@ import emptyKeys from "../keys/empty"
 import attribute from "../tree/attribute"
 import name from "../tree/name"
 import next from "../tree/next"
-import { Issue } from "./model"
 
 import type { Input as Children } from "../tree/model"
 import type { Finding, Output } from "./model"
@@ -35,7 +34,7 @@ export default function (in: Input): Output {
             if (name(visit) == default_tag) {
                 if (state.seen_default && state.repeated_default == null) {
                     state.repeated_default = {
-                        issue: Issue.DuplicateDefault,
+                        message: "Switch allows at most one Default",
                         index: state.index
                     }
                 }
@@ -60,7 +59,8 @@ export default function (in: Input): Output {
 
                     if (entered.previous != null) {
                         state.repeated_case = {
-                            issue: Issue.DuplicateCase,
+                            key: value_attribute,
+                            message: "Duplicate RX declaration",
                             index: state.index
                         }
                     }

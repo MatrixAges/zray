@@ -89,7 +89,7 @@ pub fn identify(self: *const Self, scratch: std.mem.Allocator, unit: generating.
 
             return .{
                 .name = name,
-                .key = try @import("fingerprint/source.zig").members(local.allocator(), &key, self.public_members, self.names.functions),
+                .key = try fingerprint.Source.members(local.allocator(), &key, self.public_members, self.names.functions),
                 .source = null,
             };
         }

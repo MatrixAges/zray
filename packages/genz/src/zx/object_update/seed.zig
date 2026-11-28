@@ -3,7 +3,7 @@ const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const aggregate = @import("../aggregate.zig");
-const Change = @import("../object_update.zig").Change;
+const Change = @import("matching.zig").Change;
 
 pub fn lower(lowering: *Lower, change: Change, parent: *std.ArrayList(node.Statement)) Lower.Error!node.ExpressionId {
     if (!lowering.state_plan.selected[@backingInt(change.type_id)]) return boxed(lowering, change, parent);

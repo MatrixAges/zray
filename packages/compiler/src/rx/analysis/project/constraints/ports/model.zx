@@ -1,5 +1,4 @@
 import type { ReadColumn } from "memory"
-import type { DeclaredPort } from "rx_project_host"
 import type { Input as Declarations } from "../../contracts/ports"
 
 export type Origins = {
@@ -22,4 +21,21 @@ export type Range = {
     declared?: DeclaredPort,
     next_module: u64,
     next: u64
+}
+
+export type Cursor = State & {
+    row: u64
+}
+
+export type DeclaredPort = {
+    row: u64,
+    offset: u64,
+    input: u32,
+    output: u32
+}
+
+export type Batch = {
+    first: u64,
+    offsets: u64[],
+    declared?: DeclaredPort
 }

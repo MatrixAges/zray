@@ -1,0 +1,23 @@
+import publishBinding from "../../../ast/statements/publish_binding"
+
+import type { AstWriter, BindingRows } from "ast_rows"
+
+export type Input = {
+    writer: AstWriter,
+    rows?: BindingRows
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const { writer, rows } = in
+
+    if (rows == null) {
+        return 0
+    }
+
+    return publishBinding({
+        writer,
+        rows
+    })
+}

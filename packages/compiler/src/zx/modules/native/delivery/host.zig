@@ -6,7 +6,7 @@ const Loaded = @import("../../native.zig");
 const Origins = @import("../../nominal_origins.zig");
 const Project = @import("../../project.zig").Project;
 const publication = @import("../publication/host.zig");
-const destination = @import("../../link/signature/publication/destination.zig");
+const destination = @import("../../artifact/materializing/descriptor.zig");
 const TypeTail = @import("../../../analysis/semantic/merging/publication/view.zig");
 const loading = @import("generated_native_interface_load");
 const generated = @import("generated_native_interface_delivery");
@@ -53,7 +53,7 @@ pub fn load(project: *Project, entry: *const Native, module: ir.NativeModuleId, 
         .types = zx.columns.pointer(@FieldType(Input, "types"), @as(*const TypeTail.Target, &types.target)),
         .member_targets = &.{
             .first = project.functions.count(),
-            .empty = &destination.empty(std.meta.Child(@FieldType(Members, "empty"))),
+            .empty = &destination.emptyBody(std.meta.Child(@FieldType(Members, "empty"))),
         },
     };
 

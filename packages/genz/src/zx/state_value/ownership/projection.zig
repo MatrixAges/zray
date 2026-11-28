@@ -3,8 +3,19 @@ const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../../../node.zig");
 const Lower = @import("../../lower.zig");
+const Converted = @import("execution_abi").layouts.@"zig:ast_rows".ConvertedValue;
 
 pub fn lower(self: *Lower, body: anytype, id: ir.ExprId, type_id: ir.TypeId, value: node.ExpressionId, slot: u32, required: bool) Lower.Error!node.ExpressionId {
+    const output = try publish(self, id, type_id, value, slot, required);
+    const unpackSpan = @import("../../construction/publication.zig").unpackSpan;
+
+    try body.append(unpackSpan(output.binding));
+    try body.append(unpackSpan(output.body));
+
+    return @fromBackingInt(output.root);
+}
+
+pub fn publish(self: *Lower, id: ir.ExprId, type_id: ir.TypeId, value: node.ExpressionId, slot: u32, required: bool) Lower.Error!Converted {
     const preparation = @import("generated_prepare_ownership_projection");
     const Request = std.meta.Child(preparation.Input);
     const PlanInput = std.meta.Child(@FieldType(Request, "plan"));
@@ -34,7 +45,7 @@ pub fn lower(self: *Lower, body: anytype, id: ir.ExprId, type_id: ir.TypeId, val
     defer scratch.deinit();
 
     const temporary = buffered.allocator();
-    const prepared = (preparation.executeIn(temporary, &request) catch |err| return failure(err)) orelse return value;
+    const prepared = (preparation.executeIn(temporary, &request) catch |err| return failure(err)) orelse return .{ .root = @backingInt(value), .binding = 0, .body = 0 };
     const emitter = @import("generated_ownership_projection");
     const CallRequest = std.meta.Child(emitter.Input);
     const Input = std.meta.Child(@FieldType(CallRequest, "projection"));
@@ -64,12 +75,8 @@ pub fn lower(self: *Lower, body: anytype, id: ir.ExprId, type_id: ir.TypeId, val
     };
 
     const published = emitter.executeIn(temporary, &call) catch |err| return failure(err);
-    const unpackSpan = @import("../../construction/publication.zig").unpackSpan;
 
-    try body.append(unpackSpan(published.binding));
-    try body.append(unpackSpan(published.body));
-
-    return @fromBackingInt(published.root);
+    return .{ .root = published.root, .binding = published.binding, .body = published.body };
 }
 
 fn failure(err: anyerror) Lower.Error {

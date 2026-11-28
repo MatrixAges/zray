@@ -64,19 +64,19 @@ pub const Members = struct {
         };
     }
     pub fn select(self: *const Members, spec: Specifier, owner: []const u8) !usize {
-        return (try self.lookup(spec, owner, &.{}, true)) orelse error.InvalidLockWorkspaceTarget;
+        return (try self.lookup(spec, owner, &.{}, true, 0)) orelse error.InvalidLockWorkspaceTarget;
     }
     pub fn absolute(self: *const Members, root: []const u8, path: []const u8) ?usize {
-        return self.search(.HostPath, path, root, null, &.{}) catch unreachable;
+        return self.search(.HostPath, path, root, null, &.{}, 0) catch unreachable;
     }
-    fn lookup(self: *const Members, spec: Specifier, owner: []const u8, local: []const u8, check_owner: bool) !?usize {
+    fn lookup(self: *const Members, spec: Specifier, owner: []const u8, local: []const u8, check_owner: bool, base: usize) !?usize {
         return switch (spec) {
-            .path => |path| self.search(if (check_owner) .CheckedRelativePath else .RelativePath, path, owner, null, local),
-            .named => |named| self.search(.Name, named.name, owner, named.range, local),
-            .invalid, .external => self.search(.Invalid, "", owner, null, local),
+            .path => |path| self.search(if (check_owner) .CheckedRelativePath else .RelativePath, path, owner, null, local, base),
+            .named => |named| self.search(.Name, named.name, owner, named.range, local, base),
+            .invalid, .external => self.search(.Invalid, "", owner, null, local, base),
         };
     }
-    fn search(self: *const Members, kind: Key, value: []const u8, owner: []const u8, range: ?[]const u8, local: []const u8) !?usize {
+    fn search(self: *const Members, kind: Key, value: []const u8, owner: []const u8, range: ?[]const u8, local: []const u8, base: usize) !?usize {
         var empty = std.heap.FixedBufferAllocator.init(&.{});
 
         const selected = selection.executeValue(empty.allocator(), .{
@@ -85,6 +85,7 @@ pub const Members = struct {
             .paths = @ptrCast(&self.paths),
             .versions = @ptrCast(&self.versions),
             .local = local,
+            .base = base,
             .kind = kind,
             .value = value,
             .owner = owner,
@@ -120,7 +121,7 @@ pub fn find(spec: Specifier, packages: []const Lock.Package, owner: usize) !usiz
         if (window.count != 0) {
             const view = Members.locked(rows);
 
-            if (try view.lookup(spec, path, window.local, check_owner)) |row| return first + row;
+            if (try view.lookup(spec, path, window.local, check_owner, first)) |row| return row;
 
             check_owner = false;
         }
@@ -136,7 +137,7 @@ pub fn matches(spec: Specifier, owner: []const u8, target: Lock.Package) !bool {
 
     const member = Members.locked(&.{target});
 
-    return (try member.lookup(spec, owner, &.{}, false)) != null;
+    return (try member.lookup(spec, owner, &.{}, false, 0)) != null;
 }
 
 const LockRows = struct {
@@ -305,5 +306,95 @@ pub const manifest = struct {
         }
 
         return ordinal == members.len;
+    }
+};
+
+pub const graph = struct {
+    const traversal = rules.dependency_graph;
+    pub const depth_limit = 256;
+    pub const Input = @typeInfo(traversal.Input).pointer.child;
+    const Result = @typeInfo(@TypeOf(traversal.executeValue(undefined, undefined))).error_union.payload;
+    const Mode = enum { workspace, lock };
+
+    pub fn prepare(storage: []u8, packages: anytype, comptime mode: Mode) void {
+        if (mode == .lock) {
+            for (packages, storage) |package, *mark| mark.* = @intFromBool(package.source == .workspace);
+        } else {
+            @memset(storage, @intFromBool(true));
+        }
+    }
+
+    pub fn check(allocator: std.mem.Allocator, packages: anytype, comptime mode: Mode) !Result {
+        const marks = if (mode == .lock) try allocator.alloc(u8, packages.len) else null;
+
+        defer if (marks) |storage| allocator.free(storage);
+
+        if (marks) |storage| prepare(storage, packages, .lock);
+
+        const targets = memory.borrowListColumn(usize, "dependencies", "target", packages);
+        var arena = std.heap.ArenaAllocator.init(allocator);
+
+        defer arena.deinit();
+
+        const query: Input = .{
+            .targets = @ptrCast(&targets),
+            .count = packages.len,
+            .limit = null,
+            .ranked = mode == .lock,
+            .initial_marks = marks,
+        };
+
+        return traversal.executeValue(arena.allocator(), &query);
+    }
+
+    const assembly = @import("pkgs_source").workspace_graph;
+    const AssemblyResult = @typeInfo(@TypeOf(assembly.executeValue(undefined, undefined))).error_union.payload;
+    pub const AssemblyOutcome = struct { owner: u64, edge: u64, status: @FieldType(AssemblyResult, "status") };
+
+    pub fn assemble(allocator: std.mem.Allocator, root: []const u8, packages: anytype, edges: anytype, capacity: u64) error{OutOfMemory}!AssemblyOutcome {
+        _ = capacity;
+
+        const manifests = manifest.Manifests.borrow(&.{"manifest"}, packages);
+        const paths = memory.borrowTextColumn("path", packages);
+        var temporary: std.heap.ArenaAllocator = .init(allocator);
+
+        defer temporary.deinit();
+
+        const scratch = temporary.allocator();
+
+        const portable_root = if (comptime std.fs.path.sep == '/') root else path: {
+            const native = try std.fs.path.resolve(scratch, &.{root});
+
+            std.mem.replaceScalar(u8, native, std.fs.path.sep, '/');
+
+            break :path native;
+        };
+
+        const result = assembly.executeValue(scratch, .{
+            .manifests = &manifests.input(),
+            .paths = @ptrCast(&paths),
+            .root = portable_root,
+            .count = packages.len,
+            .limit = std.math.maxInt(usize),
+        }) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        if (result.status == .Valid) {
+            for (result.edges, edges) |src, *dst| {
+                dst.* = .{
+                    .name = src.name,
+                    .target = @intCast(src.target),
+                    .development = src.development,
+                };
+            }
+        }
+
+        return .{
+            .owner = result.owner,
+            .edge = result.edge,
+            .status = result.status,
+        };
     }
 };

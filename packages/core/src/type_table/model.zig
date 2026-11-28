@@ -50,3 +50,22 @@ pub const Type = union(Kind) {
         };
     }
 };
+
+pub const Value = union(Kind) {
+    scalar: Scalar,
+    object: Fields,
+    optional: TypeId,
+    list: TypeId,
+    tuple: []const TypeId,
+    error_set: []const []const u8,
+    task: struct { result: TypeId, errors: TypeId },
+    enumeration: struct { name: []const u8, members: []const []const u8 },
+    native_reference: []const u8,
+    pub fn nominalName(self: Value) ?[]const u8 {
+        return switch (self) {
+            .enumeration => |value| value.name,
+            .native_reference => |name| name,
+            else => null,
+        };
+    }
+};

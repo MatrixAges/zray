@@ -133,6 +133,20 @@ pub fn invalidLink(self: *Self) zx.Error {
     return self.reporter.fail(.contract, span, "Store initializer expression cannot be linked");
 }
 
+pub fn finishObject(self: *Self, positions: []const u32) std.mem.Allocator.Error!void {
+    const storage = &self.builder.expressions;
+    const count = positions.len;
+
+    try storage.reserveObject(self.builder.allocator, count, count);
+
+    const payload = zx.ir.ExpressionStorage.aggregate_payload.objectHeader(storage, count, count);
+
+    storage.object_field_indices.appendSliceAssumeCapacity(positions);
+    storage.object_field_values.appendSliceAssumeCapacity(self.evaluation);
+    storage.object_evaluation_values.appendSliceAssumeCapacity(self.evaluation);
+    try self.finishProgram(@fromBackingInt(storage.appendHeader(.Object, payload, self.output, span)));
+}
+
 pub fn finishProgram(self: *Self, root: zx.ir.ExprId) std.mem.Allocator.Error!void {
     self.program = .{
         .file_name = self.options.owner,

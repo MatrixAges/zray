@@ -1,4 +1,4 @@
-import type { Discovery } from "source_loader_host"
+import type { Discovery, HeaderImport, ResolvedImport } from "source_loader_host"
 
 export type SeenState = {
     paths: string[],
@@ -36,7 +36,7 @@ export type SourceRow = {
 export type Header = {
     discovery: Discovery,
     owner: string,
-    count: u64,
+    imports: HeaderImport[],
     index: u64,
     running: bool
 }
@@ -44,4 +44,11 @@ export type Header = {
 export type Walk = Range.Omit("first") & {
     index: u64,
     running: bool
+}
+
+export type SourceImport = {
+    discovery: Discovery,
+    owner: string,
+    reference: HeaderImport,
+    resolved: ResolvedImport
 }

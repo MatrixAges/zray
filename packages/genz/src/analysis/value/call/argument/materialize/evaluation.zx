@@ -2,49 +2,61 @@ import integers from "std:integer"
 import { convertStateValue, lowerBorrowedOperand, StateValueMode } from "ast_rows"
 import host from "lowering_host"
 
-import bindOperand from "../../../../aggregate/execute/bind_operand"
+import publishOperand from "../../../../aggregate/execute/publish_operand"
 
+import type { StateConversion, StatementSpan } from "ast_rows"
 import type { Object as Input, Observed as Output } from "./model"
 
 export default function (in: Input): Output {
     const evaluated: u32[] = []
     const counts: u64[] = []
+    const parts: StatementSpan[] = []
 
     return loop({
         evaluated,
         counts,
+        parts,
         index: 0
     }, {
         while: state => state.index < in.evaluation.length,
         next: state => {
             const id = in.evaluation[state.index]
             const row = integers.widen(id)
-            const value = lowerBorrowedOperand(in.writer, in.sequence, id)
+            const value = lowerBorrowedOperand(in.writer, id)
 
-            const bound = bindOperand({
+            const bound = publishOperand({
                 frame: in.lowering,
                 writer: in.writer,
-                sequence: in.sequence,
-                value
+                value: value.root
             })
+
+            state.parts = state.parts.concat(value.parts)[0]
+            state.parts = state.parts.push(value.last)[0]
+            state.parts = state.parts.push(bound.span)[0]
 
             const prior = in.cache_reads[row]
 
-            const cached = match {
+            const cached: StateConversion = match {
                 in.state_active => convertStateValue(
                     in.writer,
-                    in.sequence,
                     in.expression_types[row],
-                    bound,
+                    bound.root,
                     StateValueMode.Value,
                     false
                 ),
-                _ => bound
+                _ => {
+                    root: bound.root,
+                    parts: [],
+                    last: 0
+                }
             }
 
-            host.cacheLoweredOperand(in.lowering, id, cached)
+            host.cacheLoweredOperand(in.lowering, id, cached.root)
 
-            state.evaluated = state.evaluated.push(bound)[0]
+            state.parts = state.parts.concat(cached.parts)[0]
+            state.parts = state.parts.push(cached.last)[0]
+
+            state.evaluated = state.evaluated.push(bound.root)[0]
             state.counts = state.counts.push(prior)[0]
             state.index += 1
         },

@@ -1,6 +1,12 @@
 const std = @import("std");
 const Cache = @import("cache.zig");
-const Plan = @import("function_sources_plan.zig").Plan;
+
+const Plan = struct {
+    reused: []const u64,
+    pending: []const u64,
+    offsets: []const u64,
+    size: usize,
+};
 
 pub fn create(allocator: std.mem.Allocator, fetched: []const Cache.Fetched) std.mem.Allocator.Error!Plan {
     var reused: std.ArrayList(u64) = .empty;

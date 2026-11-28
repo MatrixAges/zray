@@ -240,7 +240,7 @@ fn buildSeedProgram(allocator: std.mem.Allocator, parsed: anytype, options: Opti
         if (!linking) return reporter.fail(.contract, span, "external branch facts require expression linking");
 
         for (options.nonnull_bindings) |name| {
-            try @import("expression_program/facts.zig").add(&analyzer, options, name, span);
+            try @import("refinement.zig").addFact(&analyzer, options, name, span);
         }
     }
 

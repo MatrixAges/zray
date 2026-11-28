@@ -4,20 +4,13 @@
 
     <Args in={Fresh.Edges} out={Fresh.EdgeResult} />
 
-    <Call
-        fn="../effects.beginDependencies"
-        in={[
-            $in.catalog.build,
-            $in.owner,
-            $in.owner < $in.members
-        ]}
-    />
-
     <Loop on={$in.running}>
         <Call
             module="dependency"
             in={{
-                ...$in.omit(["owner"]),
+                ...$in,
+                cursor: 0,
+                batches: [],
                 running: true,
                 status: Installation.Status.Installed
             }}
@@ -39,7 +32,9 @@
         fn="../effects.finishDependencies"
         in={[
             $in.catalog.build,
-            $in.owner
+            $in.owner,
+            $ctx.dependency.batches,
+            $ctx.dependency.cursor
         ]}
     />
 

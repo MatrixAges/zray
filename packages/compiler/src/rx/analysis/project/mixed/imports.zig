@@ -59,7 +59,7 @@ const Bindings = struct {
                 break :source_block .{ state.finished.function(source), loaded.exports, loaded.constant_exports, loaded.members };
             },
             .compiled => |target| compiled_block: {
-                const loaded = try @import("library.zig").load(state, target, edge.location, self.source_text);
+                const loaded = try state.loadLibrary(target, edge.location, self.source_text);
 
                 break :compiled_block .{ loaded.function, loaded.types, loaded.constants, loaded.members };
             },

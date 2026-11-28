@@ -15,12 +15,12 @@ pub fn lower(self: *Lower, id: ir.ExprId, value: ir.Transform) Lower.Error!node.
 fn lowerSeed(self: *Lower, id: ir.ExprId, value: ir.Transform) Lower.Error!node.ExpressionId {
     if (value.kind == .sort) return @import("sorting/root_seed.zig").lower(self, id, value);
 
-    const state_symbols = try @import("state_value/locals.zig").parameters(self, value);
+    const state_symbols = try @import("state_value/locals_seed.zig").parameters(self, value);
 
     defer self.state_symbols.restore(state_symbols);
 
     if (value.kind == .every or value.kind == .some) return @import("predicates/seed.zig").lower(self, value);
-    if (try @import("simd/root.zig").lower(self, id, value)) |result| return result;
+    if (try @import("simd/seed/root.zig").lower(self, id, value)) |result| return result;
 
     var body: Statements = .empty;
     const source = try aggregate.bind(self, &body, try @import("state_value/list.zig").expression(self, value.target));
@@ -42,7 +42,7 @@ fn lowerSeed(self: *Lower, id: ir.ExprId, value: ir.Transform) Lower.Error!node.
     var result: node.ExpressionId = undefined;
     var index_capture: ?[]const u8 = null;
 
-    try @import("transform/context.zig").bind(self, &body, value);
+    try bindSeedContext(self, &body, value);
 
     if (value.kind == .map) {
         const allocation = try self.call(try self.field(try self.builder.identifier("allocator"), "alloc"), &.{ try @import("state_value/elements.zig").typeExpr(self, self.program.expression(id).type_id), try self.field(source, "len") }, true);
@@ -69,9 +69,28 @@ fn lowerSeed(self: *Lower, id: ir.ExprId, value: ir.Transform) Lower.Error!node.
         result = try self.call(try self.field(try self.builder.identifier(name), "toOwnedSlice"), &.{try self.builder.identifier("allocator")}, true);
     }
 
-    const element_capture = try @import("state_value/elements.zig").captureName(self, &loop, self.program.expression(value.target).type_id, element);
+    const element_capture = try @import("state_value/elements_seed.zig").captureName(self, &loop, self.program.expression(value.target).type_id, element);
 
     try body.append(self.allocator, .{ .for_loop = .{ .iterable = source, .capture = element_capture, .body = try self.builder.statements(loop.items), .index_capture = index_capture } });
 
     return aggregate.finish(self, &body, try @import("state_value/list.zig").owned(self, self.program.expression(id).type_id, result, try self.builder.expression(.{ .boolean = false })));
+}
+
+pub fn bindSeedContext(self: *Lower, body: *Statements, value: ir.Transform) Lower.Error!void {
+    if (value.initial) |initial| {
+        const context = try self.expr(initial);
+        const symbol = @backingInt(value.parameters[1]);
+
+        const statement: node.Statement = if (self.used[symbol])
+            .{ .constant = .{
+                .name = self.names[symbol],
+                .type_expr = try self.typeExpr(self.program.symbols.at(symbol).type_id),
+                .value = context,
+            } }
+
+        else
+            .{ .discard = context };
+
+        try body.append(self.allocator, statement);
+    }
 }

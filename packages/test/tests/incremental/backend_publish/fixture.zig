@@ -61,7 +61,7 @@ pub fn deinit(self: *Self) void {
 }
 
 pub fn publish(self: *Self) !bool {
-    return self.result.publish(io, allocator, &self.inputs, self.options);
+    return self.result.publish(io, allocator, &self.inputs, self.options, null);
 }
 
 pub fn expectOutputs(self: *Self, binary: []const u8, assembly: []const u8) !void {

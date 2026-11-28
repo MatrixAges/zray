@@ -3,7 +3,7 @@ const rules = @import("pkgs_source");
 const memory = @import("memory");
 pub const Lock = @import("lock.zig");
 pub const workspace = @import("workspace.zig");
-pub const graph = @import("graph.zig");
+pub const graph = workspace.graph;
 pub const install = @import("install.zig");
 
 pub fn validName(name: []const u8) bool {

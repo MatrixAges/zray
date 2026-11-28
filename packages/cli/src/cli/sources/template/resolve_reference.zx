@@ -1,0 +1,94 @@
+import bytes from "std:bytes"
+import {
+    ascii_backslash,
+    ascii_carriage_return,
+    ascii_line_feed,
+    ascii_null,
+    ascii_tab
+} from "core/ascii/const"
+
+import parent from "../../standard/path/parent"
+import resolve from "../../standard/path/resolve"
+import slice from "../../standard/path/slice"
+import scopeOwner from "./scope_owner"
+
+import type { ReferencePath as Input } from "./model"
+
+export type Output = {
+    path: string,
+    scope_root?: string
+}?
+
+export default function (in: Input): Output {
+    const { owner, path, root, roots } = in
+
+    const scope = scopeOwner({
+        roots,
+        path: owner
+    })
+
+    if (roots.length != 0 && scope == null) {
+        return null
+    }
+
+    const data = bytes.fromText(path)
+    const suffix = ".tpl"
+
+    if (data.length < suffix.length) {
+        return null
+    }
+
+    if (!bytes.startsWithText(data, data.length - suffix.length, suffix)) {
+        return null
+    }
+
+    const invalid = data.some(
+        byte => match byte {
+            ascii_backslash => true,
+            ascii_null => true,
+            ascii_carriage_return => true,
+            ascii_line_feed => true,
+            ascii_tab => true,
+            _ => false
+        }
+    )
+
+    if (invalid) {
+        return null
+    }
+
+    const scope_root: string? = scope != null ? roots[scope] : null
+
+    const target = match {
+        bytes.startsWithText(data, 0, "@/") => resolve([
+            scope_root ?? root,
+            slice([
+                path,
+                2,
+                data.length
+            ])
+        ]),
+        bytes.startsWithText(data, 0, "./") || bytes.startsWithText(data, 0, "../") =>
+            resolve([
+                parent(owner) ?? ".",
+                path
+            ]),
+        _ => ""
+    }
+
+    if (target == "") {
+        return null
+    }
+
+    if (scope != null && scopeOwner({
+        roots,
+        path: target
+    }) != scope) {
+        return null
+    }
+
+    return {
+        path: target,
+        scope_root
+    }
+}

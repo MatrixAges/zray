@@ -17,7 +17,7 @@ pub fn values(allocator: std.mem.Allocator, types: zx.ir.TypeTable, imports: []c
     var result: expressions.BindingStorage = .empty;
 
     if (comptime generated) {
-        try @import("type_imports/publish.zig").append(allocator, allocator, imports, types.kinds, &result, null);
+        try appendGenerated(allocator, allocator, imports, types.kinds, &result, null);
     } else {
         for (imports) |alias| {
             if (valueKind(types.kinds[@backingInt(alias.type_id)])) {
@@ -83,7 +83,7 @@ const Work = struct {
         try self.types.ensureUnusedCapacity(self.allocator, exports.len);
 
         if (comptime generated) {
-            try @import("type_imports/publish.zig").append(self.allocator, self.value_allocator, exports, self.kinds, self.visible, .{
+            try appendGenerated(self.allocator, self.value_allocator, exports, self.kinds, self.visible, .{
                 .alias = alias.value,
                 .rows = self.types.unusedCapacitySlice()[0..exports.len],
             });
@@ -117,4 +117,46 @@ const Work = struct {
 
 fn valueKind(kind: u8) bool {
     return kind == @backingInt(std.meta.Tag(zx.ir.Type).enumeration);
+}
+
+const memory = zx.memory;
+const entry = @import("generated_rx_publish_type_imports");
+const Export = zx.ir.Export;
+const Publication = struct { alias: []const u8, rows: []Export };
+
+fn appendGenerated(allocator: std.mem.Allocator, value_allocator: std.mem.Allocator, exports: []const Export, kinds: []const u8, visible: *expressions.BindingStorage, destination: ?Publication) std.mem.Allocator.Error!void {
+    if (exports.len == 0) return;
+
+    const rows = memory.borrowNamedRows("type_id", exports);
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    var buffer: [4096]u8 = undefined;
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+
+    const result = entry.executeIn(scratch.allocator(), &.{
+        .rows = @ptrCast(&rows),
+        .length = rows.len,
+        .kinds = kinds,
+        .alias = if (destination) |output| output.alias else null,
+    }) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    if (destination) |output| {
+        for (output.rows, result.qualified) |*slot, row| {
+            slot.* = .{ .name = try allocator.dupe(u8, row.name), .type_id = @fromBackingInt(row.id) };
+        }
+    }
+
+    try visible.ensureUnusedCapacity(value_allocator, result.visible.len);
+
+    for (result.visible) |row| {
+        visible.appendAssumeCapacity(.{
+            .name = if (destination != null) try value_allocator.dupe(u8, row.name) else row.name,
+            .type_id = @fromBackingInt(row.id),
+        });
+    }
 }

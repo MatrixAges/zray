@@ -4,7 +4,6 @@ const syntax = zx.syntax.borrow;
 const ir = zx.ir;
 const Analyzer = @import("analyzer.zig");
 const Types = @import("types.zig");
-const numbers = @import("numbers.zig");
 const aggregates = @import("aggregates.zig");
 const string_literal = @import("../frontend/string_literal.zig");
 
@@ -20,7 +19,7 @@ pub fn analyze(self: *Analyzer, expression: anytype, expected: ?ir.TypeId) zx.Er
     }
 
     switch (syntax.value(expression)) {
-        .number => |text| return numbers.literal(self, text, span, aggregates.payload(self, expected), false),
+        .number => |text| return numericLiteral(self, text, span, aggregates.payload(self, expected), false),
         .string => |text| return self.append(.{ .span = span, .type_id = Types.scalarId(.string), .value = .{ .string = try string_literal.decode(self.allocator, text[1 .. text.len - 1]) } }),
         .boolean => |value| return self.append(.{ .span = span, .type_id = Types.scalarId(.bool), .value = .{ .boolean = value } }),
         .identifier => |name| {
@@ -55,7 +54,7 @@ pub fn analyze(self: *Analyzer, expression: anytype, expected: ?ir.TypeId) zx.Er
 
             if (self.lookup(name.text)) |symbol| return @import("refinement.zig").reference(self, symbol, span);
 
-            if (@import("constants/lookup.zig").find(self, name.text)) |constant| {
+            if (@import("expression_binding.zig").findConstant(self, name.text)) |constant| {
                 var literal = @import("constants/input.zig").value(@FieldType(ir.Expression, "value"), constant.value);
 
                 if (literal == .string) literal.string = try self.allocator.dupe(u8, literal.string);
@@ -77,7 +76,7 @@ pub fn analyze(self: *Analyzer, expression: anytype, expected: ?ir.TypeId) zx.Er
             if (target_value == .identifier) {
                 const name = target_value.identifier.text;
 
-                if (std.mem.eql(u8, name, "error") and self.lookup(name) == null and @import("constants/lookup.zig").find(self, name) == null) return @import("capture.zig").member(self, field.name, span, aggregates.payload(self, expected));
+                if (std.mem.eql(u8, name, "error") and self.lookup(name) == null and @import("expression_binding.zig").findConstant(self, name) == null) return errorMember(self, field.name, span, aggregates.payload(self, expected));
             }
 
             if (@import("expression_binding.zig").resolveEnumeration(self, field.target)) |type_id| {
@@ -113,21 +112,21 @@ pub fn analyze(self: *Analyzer, expression: anytype, expected: ?ir.TypeId) zx.Er
 
             return self.reporter.fail(.name, field.name.span, "unknown object field");
         },
-        .capture => |child| return @import("capture.zig").analyze(self, child, span),
+        .capture => |child| return captureError(self, child, span),
         .task => |child| return @import("tasks.zig").start(self, child, span),
         .await_task => |child| return @import("tasks.zig").wait(self, child, span),
         .cancel_task => |child| return @import("tasks.zig").cancel(self, child, span),
         .unary => |unary| {
-            if (unary.operator == .negate and syntax.value(unary.operand) == .number) return numbers.literal(self, syntax.value(unary.operand).number, span, aggregates.payload(self, expected), true);
+            if (unary.operator == .negate and syntax.value(unary.operand) == .number) return numericLiteral(self, syntax.value(unary.operand).number, span, aggregates.payload(self, expected), true);
 
             const operand = try self.expression(unary.operand, if (unary.operator == .not) Types.scalarId(.bool) else aggregates.payload(self, expected));
             const type_id = self.node(operand).type_id;
 
-            if (unary.operator == .negate and !numbers.isSigned(type_id) and !numbers.isFloat(type_id)) return self.reporter.fail(.type_mismatch, span, "negation requires a signed integer or float");
+            if (unary.operator == .negate and !Types.isSigned(type_id) and !Types.isFloat(type_id)) return self.reporter.fail(.type_mismatch, span, "negation requires a signed integer or float");
 
             return self.append(.{ .span = span, .type_id = type_id, .value = .{ .unary = .{ .operator = if (unary.operator == .not) .not else .negate, .operand = operand } } });
         },
-        .pipeline => return @import("pipeline.zig").analyze(self, expression, expected),
+        .pipeline => return @import("expression_binding.zig").analyzePipeline(self, expression, expected),
         .binary => |binary| {
             if (binary.operator == .coalesce) {
                 var left = try self.expression(binary.left, null);
@@ -162,7 +161,7 @@ pub fn analyze(self: *Analyzer, expression: anytype, expected: ?ir.TypeId) zx.Er
 
             self.refinement.restore(facts);
 
-            const numeric = numbers.isInteger(operand_type) or numbers.isFloat(operand_type);
+            const numeric = Types.isInteger(operand_type) or Types.isFloat(operand_type);
             const equality = binary.operator == .equal or binary.operator == .not_equal;
 
             if (equality and self.types.get(operand_type) == .optional and !comparable(self, operand_type) and self.node(left).value != .none and self.node(right).value != .none) return self.reporter.fail(.type_mismatch, span, "optional aggregates can only be compared with null");
@@ -263,7 +262,7 @@ fn probeType(self: *const Analyzer, value: anytype, declared: bool) ?ir.TypeId {
 
             break :blk if (target == .task) target.task.result else null;
         },
-        .identifier => |name| if (if (self.pipeline != null) @import("pipeline.zig").probeSymbol(self, value) else self.lookup(name.text)) |id| (if (declared) self.symbols.at(@backingInt(id)).type_id else @import("refinement.zig").typeOf(self, id)) else if (@import("constants/lookup.zig").find(self, name.text)) |constant| constant.type_id else null,
+        .identifier => |name| if (if (self.pipeline != null) @import("expression_binding.zig").probeSymbol(self, value) else self.lookup(name.text)) |id| (if (declared) self.symbols.at(@backingInt(id)).type_id else @import("refinement.zig").typeOf(self, id)) else if (@import("expression_binding.zig").findConstant(self, name.text)) |constant| constant.type_id else null,
         .field => |field| blk: {
             const target_value = syntax.value(field.target);
 
@@ -312,7 +311,7 @@ fn probeType(self: *const Analyzer, value: anytype, declared: bool) ?ir.TypeId {
             const callee = syntax.value(call.callee);
 
             if (callee == .identifier) {
-                if (self.lookup(callee.identifier.text) != null or @import("constants/lookup.zig").find(self, callee.identifier.text) != null) break :blk null;
+                if (self.lookup(callee.identifier.text) != null or @import("expression_binding.zig").findConstant(self, callee.identifier.text) != null) break :blk null;
 
                 for (self.function_imports) |function| {
                     if (function.namespace == null and std.mem.eql(u8, function.name, callee.identifier.text)) break :blk function.output_type;
@@ -321,7 +320,7 @@ fn probeType(self: *const Analyzer, value: anytype, declared: bool) ?ir.TypeId {
                 const field = callee.field;
                 const owner = syntax.value(field.target).identifier.text;
 
-                if (self.lookup(owner) != null or @import("constants/lookup.zig").find(self, owner) != null) break :blk null;
+                if (self.lookup(owner) != null or @import("expression_binding.zig").findConstant(self, owner) != null) break :blk null;
 
                 for (self.function_imports) |function| {
                     const namespace = function.namespace orelse continue;
@@ -394,4 +393,79 @@ fn template(self: *Analyzer, expression: anytype) zx.Error!ir.ExprId {
     }
 
     return self.append(.{ .span = expression.span, .type_id = Types.scalarId(.string), .value = .{ .template = parts } });
+}
+
+fn numericLiteral(analyzer: *Analyzer, text: []const u8, span: zx.Span, expected: ?ir.TypeId, negative: bool) zx.Error!ir.ExprId {
+    const floating = std.mem.indexOfAny(u8, text, ".eE") != null;
+    const type_id = expected orelse Types.scalarId(if (floating) .f64 else if (negative) .i64 else .u64);
+
+    if (!Types.isFloat(type_id) and !Types.isInteger(type_id)) return analyzer.reporter.fail(.type_mismatch, span, "a numeric literal requires a numeric type");
+
+    if (Types.isFloat(type_id)) {
+        var clean: std.ArrayList(u8) = .empty;
+
+        for (text) |byte| {
+            if (byte != '_') try clean.append(analyzer.allocator, byte);
+        }
+
+        var value: f64 = switch (type_id) {
+            Types.scalarId(.f32) => std.fmt.parseFloat(f32, clean.items) catch return analyzer.reporter.fail(.type_mismatch, span, "invalid floating-point literal"),
+            else => std.fmt.parseFloat(f64, clean.items) catch return analyzer.reporter.fail(.type_mismatch, span, "invalid floating-point literal"),
+        };
+
+        if (negative) value = -value;
+        if (!std.math.isFinite(value)) return analyzer.reporter.fail(.type_mismatch, span, "floating-point literal is outside the target range");
+
+        if (!floating) {
+            const exact = std.fmt.parseInt(u1024, clean.items, 10) catch return analyzer.reporter.fail(.type_mismatch, span, "integer literal is outside the floating-point range");
+            const significant_bits = 1024 - @clz(exact);
+            const precision: u11 = if (type_id == Types.scalarId(.f32)) 24 else 53;
+
+            if (significant_bits > precision and @ctz(exact) < significant_bits - precision) return analyzer.reporter.fail(.type_mismatch, span, "integer literal cannot be represented exactly by its floating-point type");
+        }
+
+        return analyzer.append(.{ .span = span, .type_id = type_id, .value = .{ .float = value } });
+    }
+
+    if (floating) return analyzer.reporter.fail(.type_mismatch, span, "floating-point literals cannot be implicitly converted to integers");
+
+    const value = (try @import("integer.zig").parse(analyzer.allocator, text)) orelse return analyzer.reporter.fail(.type_mismatch, span, "integer literal is outside the supported range");
+    const scalar = analyzer.types.items.view().at(@backingInt(type_id)).scalar;
+
+    const maximum: u64 = switch (scalar) {
+        .u8 => std.math.maxInt(u8),
+        .u16 => std.math.maxInt(u16),
+        .u32 => std.math.maxInt(u32),
+        .u64 => std.math.maxInt(u64),
+        .i32 => @as(u64, std.math.maxInt(i32)) + @intFromBool(negative),
+        .i64 => @as(u64, std.math.maxInt(i64)) + @intFromBool(negative),
+        else => unreachable,
+    };
+
+    if (value > maximum or (negative and !Types.isSigned(type_id))) return analyzer.reporter.fail(.type_mismatch, span, "integer literal does not fit its type");
+
+    return analyzer.append(.{ .span = span, .type_id = type_id, .value = if (negative) .{ .negative_integer = value } else .{ .integer = value } });
+}
+
+fn captureError(self: *Analyzer, child: anytype, span: zx.Span) zx.Error!ir.ExprId {
+    const operand = try self.expression(child, null);
+    const members = try zx.error_effects.expression(self.allocator, self.types.items.view(), self.functions, self.nodes.view(), operand) orelse return self.reporter.fail(.type_mismatch, span, "try requires a finite error contract; declare the native function's throws members");
+    const errors = try self.types.wrap(.optional, try self.types.errorSet(members));
+    const payload = self.node(operand).type_id;
+    const result = if (payload == Types.scalarId(.void)) payload else try self.types.wrap(.optional, payload);
+
+    return self.append(.{ .span = span, .type_id = try self.types.tuple(&.{ errors, result }), .value = .{ .capture = operand } });
+}
+
+fn errorMember(self: *Analyzer, name: zx.ast.Name, span: zx.Span, expected: ?ir.TypeId) zx.Error!ir.ExprId {
+    const type_id = expected orelse return self.reporter.fail(.type_mismatch, span, "an error member requires a finite error-set context");
+    const target = self.types.get(type_id);
+
+    if (target != .error_set) return self.reporter.fail(.type_mismatch, span, "an error member requires a finite error-set context");
+
+    for (target.error_set, 0..) |value, index| {
+        if (std.mem.eql(u8, value, name.text)) return self.append(.{ .span = span, .type_id = type_id, .value = .{ .error_value = @intCast(index) } });
+    }
+
+    return self.reporter.fail(.name, name.span, "error is not a member of this expression's finite error set");
 }

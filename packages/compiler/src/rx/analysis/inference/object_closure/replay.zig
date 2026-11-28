@@ -2,6 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../types.zig");
 const Fields = @import("../fields/replay.zig");
+const FieldView = @import("../fields/view.zig");
 const Readiness = @import("host.zig");
 const RowMemory = @import("../scoped_scratch.zig").Buffer(std.heap.page_size_min);
 const Construction = @import("../construction/object.zig");
@@ -89,7 +90,7 @@ pub fn commit(self: *Self, effect: anytype, reply: anytype) zx.Error!void {
     switch (effect.object_step) {
         .UpdateReadiness => reply.ready = try Readiness.updateReadiness(&self.readiness, effect.rebuild.?, effect.position.?, effect.spread.?, effect.shared.?),
         .OpenConstruction => Construction.openRow(self, effect.row.?, effect.root.?, effect.final.?),
-        .OpenSelection => @import("../selection/host.zig").openRow(self, effect.row.?, effect.root.?),
+        .OpenSelection => self.openSelection(effect.row.?, effect.root.?),
         .FinishRow => {
             self.memory.close(self.scope);
             self.refresh();
@@ -97,4 +98,22 @@ pub fn commit(self: *Self, effect: anytype, reply: anytype) zx.Error!void {
         .ReserveSpreads, .BindSpread, .CommitSpread, .RegisterSource, .DescribeTarget, .InferField, .RejectConstruction => try Construction.apply(&self.constructed, effect, reply),
         else => try Fields.apply(&self.fields, effect, reply),
     }
+}
+
+fn openSelection(frame: *Self, row: u64, root: u32) void {
+    const graph = frame.graph;
+    const selection = graph.pending.selections.get(@intCast(row));
+    const source = FieldView.read(graph, @fromBackingInt(root));
+
+    _ = frame.memory.open(frame.scope, graph.scratch);
+    frame.fields = .{ .graph = graph, .result = selection.result, .span = selection.span };
+    frame.source = .{ .names = source.names, .values = source.values };
+
+    frame.selection = .{
+        .field_view = &frame.fields.view,
+        .source = &frame.source,
+        .mode = zx.columns.view(@FieldType(SelectionRow, "mode"), source.mode),
+        .keys = selection.keys,
+        .omit = selection.omit,
+    };
 }

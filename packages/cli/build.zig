@@ -24,6 +24,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
             .{ .name = "lint", .module = compiler.module("lint") },
             .{ .name = "pkgs", .module = pkgs.module("pkgs") },
+            .{ .name = "pkgs_source", .module = pkgs.module("pkgs").import_table.get("pkgs_source").? },
             .{ .name = "compiler", .module = module },
             .{ .name = "napi_resources", .module = b.dependency("napi", .{ .target = target, .optimize = optimize }).module("resources") },
             .{ .name = "napi_declarations", .module = b.dependency("napi", .{ .target = target, .optimize = optimize }).module("declarations") },
@@ -38,18 +39,6 @@ pub fn build(b: *std.Build) void {
     host.addImport("watch_inputs", @import("build/source.zig").observations(b, compiler, core, target, optimize, cli_source));
     host.addImport("artifact_io", b.modules.get("artifact_io").?);
 
-    const dependency_host = b.addModule("backend_input_host", .{
-        .root_source_file = b.path("src/cli/build/dependencies/host.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{
-            .{ .name = "watch_inputs", .module = host.import_table.get("watch_inputs").? },
-            .{ .name = "backend_protocol", .module = host.import_table.get("backend_protocol").? },
-        },
-    });
-
-    host.addImport("backend_input_host", dependency_host);
-
     const publication = b.addModule("publication_host", .{
         .root_source_file = b.path("src/cli/publication.zig"),
         .target = target,
@@ -63,6 +52,7 @@ pub fn build(b: *std.Build) void {
     });
 
     host.addImport("publication_host", publication);
+    host.import_table.get("watch_inputs").?.addImport("publication_host", publication);
     host.import_table.get("cli_source").?.addImport("publication_host", publication);
     publication.addImport("publication_abi", host.import_table.get("cli_source").?.import_table.get("zxc_abi").?);
 
@@ -86,6 +76,7 @@ pub fn build(b: *std.Build) void {
     for ([_][]const u8{
         "installation_host",
         "package_graph_host",
+        "toolchain_host",
         "watch_host",
         "library_stage_host",
         "library_workflow_host",

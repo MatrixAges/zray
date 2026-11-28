@@ -63,12 +63,12 @@ pub const Frame = struct {
     }
 };
 
-pub fn read(graph: *Graph, target: Graph.Id, root: Graph.Id, name: []const u8, span: zx.Span, open: bool) zx.Error!Graph.Id {
+fn read(graph: *Graph, target: Graph.Id, root: Graph.Id, name: []const u8, span: zx.Span, allow_open: bool) zx.Error!Graph.Id {
     var frame: Frame = .{ .graph = graph, .target = target, .root = root, .span = span };
 
     _ = frame.bind();
 
-    const input: Input = .{ .site = &frame.site, .name = name, .open = open };
+    const input: Input = .{ .site = &frame.site, .name = name, .open = allow_open };
     const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
 
     const Host = struct {
@@ -136,4 +136,20 @@ fn appendLengthProjection(frame: *Frame, value: u32) std.mem.Allocator.Error!voi
         .value = @fromBackingInt(value),
         .span = frame.span,
     });
+}
+
+pub const length_name = "length";
+
+pub fn field(graph: *Graph, target: Graph.Id, name: []const u8, span: zx.Span) zx.Error!Graph.Id {
+    return at(graph, target, graph.root(target), name, span);
+}
+
+pub fn at(graph: *Graph, target: Graph.Id, root: Graph.Id, name: []const u8, span: zx.Span) zx.Error!Graph.Id {
+    if (comptime !@import("rx_options").generated_graph) return @import("seed.zig").at(graph, target, root, name, span);
+
+    return read(graph, target, root, name, span, false);
+}
+
+pub fn open(graph: *Graph, root: Graph.Id, name: []const u8, span: zx.Span) zx.Error!Graph.Id {
+    return read(graph, root, root, name, span, true);
 }

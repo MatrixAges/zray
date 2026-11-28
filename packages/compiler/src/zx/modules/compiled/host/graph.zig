@@ -8,7 +8,7 @@ pub fn View(comptime Graph: type) type {
     return struct {
         program: @import("../../../ir/canonical/validation/input.zig").Storage(std.meta.Child(@FieldType(Graph, "program"))),
         origins: std.meta.Child(@FieldType(Graph, "origins")),
-        exports: @import("input/exports.zig").View(std.meta.Child(@FieldType(Graph, "exports"))),
+        exports: ExportView(std.meta.Child(@FieldType(Graph, "exports"))),
         initializer_rows: memory.ReadFields(initializer_fields),
         initializers: std.meta.Child(@FieldType(Graph, "initializers")),
         input: Graph,
@@ -29,6 +29,47 @@ pub fn View(comptime Graph: type) type {
                 .exports = &self.exports.input,
                 .initializers = &self.initializers,
             };
+        }
+    };
+}
+
+const member_fields = @import("../../function_import.zig").member_fields;
+const header_fields = .{ .names = "name", .paths = "path", .functions = "function" };
+const type_fields = .{ .type_names = "name", .type_ids = "type_id" };
+const constant_fields = .{ .names = "name", .types = "type_id", .values = "value" };
+
+fn ExportView(comptime Target: type) type {
+    const Constants = std.meta.Child(@FieldType(Target, "constants"));
+
+    return struct {
+        header: memory.ReadFields(header_fields),
+        types: memory.ListFields(type_fields),
+        members: std.meta.Child(@FieldType(Target, "members")),
+        member_lists: memory.ListFields(member_fields),
+        constant_lists: memory.ListFields(constant_fields),
+        constants: Constants,
+        scratch: std.mem.Allocator,
+        input: Target,
+        pub fn init(self: *@This(), exports: []const model.Export, scratch: std.mem.Allocator) void {
+            self.header = memory.borrowReadFields(header_fields, exports);
+            self.types = memory.borrowListFields(&.{"types"}, type_fields, exports);
+            self.member_lists = memory.borrowListFields(&.{"members"}, member_fields, exports);
+            self.members = self.member_lists.bind(@TypeOf(self.members));
+            self.constant_lists = memory.borrowListFields(&.{"constants"}, constant_fields, exports);
+            self.scratch = scratch;
+
+            self.constants = .{
+                .names = @ptrCast(self.constant_lists.column("names")),
+                .types = @ptrCast(self.constant_lists.column("types")),
+                .values = @ptrCast(self.constant_lists.column("values")),
+                .scratch = @ptrCast(&self.scratch),
+            };
+
+            self.header.fill(&self.input);
+            self.types.fill(&self.input);
+
+            self.input.members = &self.members;
+            self.input.constants = &self.constants;
         }
     };
 }

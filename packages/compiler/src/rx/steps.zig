@@ -2,7 +2,6 @@ const std = @import("std");
 const dsl = @import("dsl");
 const schema = @import("schema.zig").builders;
 const flow = @import("flow.zig");
-const execution = @import("schema/execution/adapter.zig");
 
 pub const Step = union(enum) {
     call: flow.Call.Data,
@@ -15,8 +14,6 @@ pub const Step = union(enum) {
     @"return": flow.Return.Data,
 };
 
-const Scope = execution.Scope;
-
 pub fn children(comptime scope: Scope) type {
     return schema.list(child(scope), .{ .min = 1 });
 }
@@ -28,7 +25,7 @@ pub fn child(comptime scope: Scope) type {
         pub fn decode(allocator: std.mem.Allocator, input: anytype, reporter: *dsl.Reporter, context: anytype) dsl.Error!Data {
             const node = dsl.ast.view(input);
 
-            return switch (execution.admit(node.name(), scope)) {
+            return switch (admit(node.name(), scope)) {
                 .Call => .{ .call = try flow.Call.decode(allocator, input, reporter, context) },
                 .Task => .{ .task = try flow.Task.decode(allocator, input, reporter, context) },
                 .Parallel => .{ .parallel = try flow.Parallel.decode(allocator, input, reporter, context) },
@@ -45,5 +42,55 @@ pub fn child(comptime scope: Scope) type {
                 }),
             };
         }
+    };
+}
+
+const generated = @import("rx_options").generated_rules;
+const rule = if (generated) @import("generated_rx_execution_tag") else void;
+
+pub const Tag = if (generated) rule.Output else enum {
+    Unknown,
+    Module,
+    Type,
+    Args,
+    Store,
+    Import,
+    Call,
+    Task,
+    Parallel,
+    Switch,
+    If,
+    Else,
+    Case,
+    Default,
+    Emit,
+    Return,
+    Route,
+    Loop,
+};
+
+const Input = if (generated) std.meta.Child(rule.Input) else void;
+pub const Scope = if (generated) @FieldType(Input, "scope") else enum { Any, Body, Task, Parallel };
+
+pub fn admit(name: []const u8, scope: Scope) Tag {
+    if (comptime generated) {
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+        return rule.executeValue(empty.allocator(), &.{ .name = name, .scope = scope }) catch unreachable;
+    }
+
+    const tag = std.meta.stringToEnum(Tag, name) orelse return .Unknown;
+
+    return switch (scope) {
+        .Any => tag,
+        .Parallel => switch (tag) {
+            .Call, .Task => tag,
+            else => .Unknown,
+        },
+        .Task, .Body => switch (tag) {
+            .Call, .Parallel, .Switch, .If, .Loop, .Emit, .Return => tag,
+            .Task => if (scope == .Body) tag else .Unknown,
+            else => .Unknown,
+        },
     };
 }

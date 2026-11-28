@@ -5,18 +5,20 @@
 
     <Call
         module="load"
-        in={[
-            $in.source,
-            $in.owner,
-            $in.index
-        ]}
+        in={{
+            registration: $in.registration,
+            owner: $in.owner,
+            path: $in.request.references[$in.index].path,
+            root: $in.request.root,
+            roots: $in.request.roots
+        }}
     />
 
     <Return
         value={{
             ...$in,
             index: $in.index + 1,
-            running: $in.index + 1 < $in.count
+            running: $in.index + 1 < $in.request.references.length
         }}
     />
 </Module>

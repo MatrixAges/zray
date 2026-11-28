@@ -1,10 +1,9 @@
-import type { AstSequence, AstWriter } from "ast_rows"
+import type { AstWriter, StatementSpan } from "ast_rows"
 import type { Lowering } from "lowering_host"
 
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
-    sequence: AstSequence,
     expression_types: u32[],
     id: u32,
     type_id: u32,
@@ -24,5 +23,6 @@ export type Input = {
 
 export type Observed = {
     references: u32[],
-    prior: u64[]
+    prior: u64[],
+    span: StatementSpan
 }

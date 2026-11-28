@@ -19,7 +19,7 @@ fn Store(comptime field: []const u8) type {
 
 const StoreValues = if (generated) struct {
     store_0: Store("store_0") = &.{ .active = false, .guard_name = null },
-    store_1: Store("store_1") = &.{ .has_seed = false, .seed = 0, .changed_name = null, .publication = null },
+    store_1: Store("store_1") = &.{ .has_seed = false, .seed = 0, .changed_name = null, .parts = &.{}, .last = 0, .publication = null },
     store_2: Store("store_2") = &.{ .active = false },
     store_3: Store("store_3") = &.{
         .name = &.{},
@@ -45,6 +45,8 @@ const StoreHost = if (generated) struct {
     store_3: *Store("store_3"),
     store_4: *Store("store_4"),
     store_5: *Store("store_5"),
+    drained_parts: std.ArrayList(u64) = .empty,
+    drained: std.meta.Child(Store("store_1")) = undefined,
     pub fn commit(self: *@This(), pending: anytype) Lower.Error!void {
         const frame = self.frame;
 
@@ -77,14 +79,30 @@ const StoreHost = if (generated) struct {
                     .Body => &frame.body,
                     .Projected => &frame.projected_body,
                     .Update => &frame.loop,
+                    .Skipped => &frame.skipped_body,
                 };
 
-                for (publication.spans) |span| {
-                    try target.append(@import("construction/publication.zig").unpackSpan(span));
-                }
-            }
+                if (publication.drain orelse false) {
+                    std.mem.swap(std.ArrayList(u64), &self.drained_parts, &target.parts);
 
-            self.store_1.* = next;
+                    self.drained = next.*;
+                    self.drained.parts = self.drained_parts.items;
+                    self.drained.last = target.last;
+
+                    target.clearRetainingCapacity();
+
+                    self.store_1.* = &self.drained;
+                } else {
+                    const unpackSpan = @import("construction/publication.zig").unpackSpan;
+
+                    for (publication.spans) |span| try target.append(unpackSpan(span));
+                    if (publication.last) |span| try target.append(unpackSpan(span));
+
+                    self.store_1.* = next;
+                }
+            } else {
+                self.store_1.* = next;
+            }
         }
 
         if (pending.store_3) |next| {
@@ -242,6 +260,8 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
         .store_5 = &stores.store_5,
     };
 
+    defer host.drained_parts.deinit(self.workspace);
+
     const Facts = std.meta.Child(@FieldType(Input, "assignment_facts"));
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Facts, "types")), self.program.types);
     const facts: Facts = .{ .types = &types, .selected = self.state_plan.selected };
@@ -259,11 +279,6 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
         .admission = admission,
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
-        .body_seq = @ptrCast(&frame.body),
-        .loop_seq = @ptrCast(&frame.loop),
-        .projected_seq = @ptrCast(&frame.projected_body),
-        .skipped_seq = @ptrCast(&frame.skipped_body),
-        .wrap_seq = @ptrCast(&frame.wrap_body),
         .consumer = if (frame.consumer) |consumer| &.{
             .symbol = @backingInt(consumer.symbol),
             .result = @backingInt(consumer.result),

@@ -3,41 +3,43 @@ import {
     convertStateValue,
     readAstOrigin,
     StateValueMode,
-    takeAstSequence
+    collectAstStatements
 } from "ast_rows"
 import host from "lowering_host"
 
-import bindOperand from "../../../../aggregate/execute/bind_operand"
+import withoutStatements from "../../../../../ast/statements/without_statements"
 import finishStored from "../../../../aggregate/execute/finish_stored"
+import publishOperand from "../../../../aggregate/execute/publish_operand"
 import emitUnit from "../../../../collections/workflow/emit_unit"
 import { word_radix } from "../../../../node_headers/block/const"
 import { Preparation } from "../model"
 
+import type { StateConversion } from "ast_rows"
 import type { Actions as Input } from "./model"
 
-export type Output = u32
+export type Output = StateConversion
 
 export default function (in: Input): Output {
-    const { consumer, frame, writer, body, wrap, state, type_id } = in
+    const { consumer, frame, writer, state, type_id } = in
 
     if (in.preparation == Preparation.Reserve) {
         const current = readAstOrigin(writer)
 
         host.finishGeneratedAst(frame, current.serial + 1, false)
 
-        return state
+        return withoutStatements(state)
     }
 
     if (in.preparation == Preparation.Block) {
         const current = readAstOrigin(writer)
 
-        return finishStored({
+        return withoutStatements(finishStored({
             frame,
             writer,
             span: integers.widen(current.statement_base) * word_radix,
             value: state,
             guard: null
-        })
+        }))
     }
 
     if (consumer != null) {
@@ -49,28 +51,32 @@ export default function (in: Input): Output {
             host.projectIterationResult(frame, buffered, consumer, state, row)
 
         if (in.preparation == Preparation.ConvertedConsumer) {
-            const bound = bindOperand({
+            const bound = publishOperand({
                 frame,
                 writer,
-                sequence: body,
                 value: projected
             })
 
-            return convertStateValue(
+            const converted = convertStateValue(
                 writer,
-                body,
                 consumer.result_type,
-                bound,
+                bound.root,
                 StateValueMode.Pointer,
                 false
             )
+
+            return {
+                root: converted.root,
+                parts: [bound.span].concat(converted.parts)[0],
+                last: converted.last
+            }
         }
 
-        return projected
+        return withoutStatements(projected)
     }
 
     if (in.preparation == Preparation.Unit) {
-        return emitUnit(writer)
+        return withoutStatements(emitUnit(writer))
     }
 
     const mode = match in.preparation {
@@ -78,13 +84,21 @@ export default function (in: Input): Output {
         _ => StateValueMode.Pointer
     }
 
-    const value = convertStateValue(writer, wrap, type_id, state, mode, false)
+    const converted = convertStateValue(writer, type_id, state, mode, false)
 
-    return finishStored({
+    return withoutStatements(finishStored({
         frame,
         writer,
-        value,
-        span: takeAstSequence(writer, wrap, true),
+        value: converted.root,
+        span:
+            collectAstStatements(
+                writer,
+                [],
+                [],
+                converted.parts,
+                converted.last,
+                true
+            ),
         guard: null
-    })
+    }))
 }

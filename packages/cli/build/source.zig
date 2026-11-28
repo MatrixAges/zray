@@ -147,15 +147,6 @@ pub fn store(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.buil
 }
 
 pub fn toolchain(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, host: *std.Build.Module, cli_source: *std.Build.Module) void {
-    const effects = b.createModule(.{
-        .root_source_file = b.path("src/cli/toolchain/bindings.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "cli_host", .module = host }},
-    });
-
-    cli_source.addImport("toolchain_host", effects);
-
     const cache = b.addModule("toolchain_cache", .{
         .root_source_file = b.path("src/cli/toolchain/cache.zig"),
         .target = target,

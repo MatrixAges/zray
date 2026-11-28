@@ -5,7 +5,7 @@ const condition = @import("../../condition.zig");
 const Graph = @import("../../inference/types.zig");
 const Scope = @import("../../inference/scope.zig");
 const Flow = @import("../flow.zig");
-const traversal = @import("../flow/traversal.zig");
+const traversal = @import("../flow.zig");
 const Cursor = traversal.Cursor;
 const Region = traversal.Region;
 const inline_frames = 4;
@@ -213,5 +213,5 @@ pub fn run(walker: *Walker, body: Flow.Unit) zx.Error!void {
         state.stack.deinit(state.memory);
     }
 
-    try traversal.run(&state, &walker.module.plan);
+    try traversal.traverse(&state, &walker.module.plan);
 }

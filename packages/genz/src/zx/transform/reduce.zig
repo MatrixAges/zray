@@ -2,7 +2,6 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const elements = @import("../state_value/elements.zig");
 const ownership = @import("../state_value/ownership.zig");
 const borrow = @import("../expressions/evaluate.zig").borrow;
 const Statements = std.ArrayList(node.Statement);
@@ -39,7 +38,7 @@ pub fn lower(self: *Lower, body: *Statements, args: Request) Lower.Error!node.Ex
     try loop.append(self.allocator, .{ .assignment = .{ .target = try self.builder.identifier(accumulator), .value = callback } });
 
     const result = try self.builder.identifier(accumulator);
-    const capture = try elements.captureName(self, &loop, source_type, element);
+    const capture = try @import("../state_value/elements_seed.zig").captureName(self, &loop, source_type, element);
 
     try body.append(self.allocator, .{ .for_loop = .{ .iterable = args.source, .capture = capture, .body = try self.builder.statements(loop.items) } });
 

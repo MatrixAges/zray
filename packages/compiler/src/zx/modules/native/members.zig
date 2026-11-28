@@ -31,7 +31,7 @@ pub fn init(allocator: std.mem.Allocator, entry: Native, module: ir.NativeModule
 }
 
 pub fn fromPath(allocator: std.mem.Allocator, path: []const u8, parts: []const []const u8, module: ir.NativeModuleId) std.mem.Allocator.Error!Self {
-    const namespace = try @import("../compiled/host/native.zig").strings(allocator, parts);
+    const namespace = try copyStrings(allocator, parts);
 
     return .{ .allocator = allocator, .file_name = try allocator.dupe(u8, path), .namespace = namespace, .module = module };
 }
@@ -77,4 +77,19 @@ pub fn own(self: Self, source_name: []const u8, signature: ir.Signature) std.mem
     result.external = try @import("../compiled/host/function.zig").copyExternalDetails(allocator, external);
 
     return .{ .name = name, .signature = result };
+}
+
+pub fn copyStrings(allocator: std.mem.Allocator, source: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
+    const result = try allocator.alloc([]const u8, source.len);
+    var written: usize = 0;
+
+    errdefer allocator.free(result);
+    errdefer for (result[0..written]) |text| allocator.free(text);
+
+    for (source, result) |text, *owned| {
+        owned.* = try allocator.dupe(u8, text);
+        written += 1;
+    }
+
+    return result;
 }

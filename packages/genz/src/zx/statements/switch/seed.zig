@@ -2,7 +2,6 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../../../node.zig");
 const Lower = @import("../../lower.zig");
-const lower = @import("../../statements.zig").lower;
 
 pub fn lowerSwitch(self: *Lower, selection: @FieldType(ir.StatementRow, "switch_stmt")) Lower.Error!node.Block {
     const name = try self.fresh("switch");
@@ -21,7 +20,7 @@ pub fn lowerSwitch(self: *Lower, selection: @FieldType(ir.StatementRow, "switch_
         const case = selection.cases.at(case_index);
 
         if (case.value == null) {
-            tail = try lower(self, case.body);
+            tail = try self.statements(case.body);
         }
     }
 
@@ -44,7 +43,7 @@ pub fn lowerSwitch(self: *Lower, selection: @FieldType(ir.StatementRow, "switch_
             const label = case.value orelse continue;
             remaining -= 1;
 
-            const body = try lower(self, case.body);
+            const body = try self.statements(case.body);
 
             if (remaining + 1 == arms.len) {
                 const condition = try self.binary(.{ .operator = .equal, .left = selection.subject, .right = label });
@@ -68,7 +67,7 @@ pub fn lowerSwitch(self: *Lower, selection: @FieldType(ir.StatementRow, "switch_
         const case = selection.cases.at(index);
 
         if (case.value) |label| {
-            tail = try self.builder.statements(&.{.{ .branch = .{ .condition = try self.binary(.{ .operator = .equal, .left = selection.subject, .right = label }), .yes = try lower(self, case.body), .no = tail } }});
+            tail = try self.builder.statements(&.{.{ .branch = .{ .condition = try self.binary(.{ .operator = .equal, .left = selection.subject, .right = label }), .yes = try self.statements(case.body), .no = tail } }});
         }
     }
 

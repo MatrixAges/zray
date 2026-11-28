@@ -2,34 +2,26 @@ import {
     AstPayloadOwnership,
     appendExpressionRows,
     convertStateValue,
-    StateValueMode,
-    statementSequenceBlock,
-    collectAstStatements
+    StateValueMode
 } from "ast_rows"
 
 import { astExpressionCount } from "../../../../../ast/rows/counts"
 import identifierRows from "../../../../aggregate/binding/identifier_rows"
-import finishStored from "../../../../aggregate/execute/finish_stored"
 import { Completion } from "../model"
 
 import type { Guard } from "../../../../aggregate/binding/model"
-import type { Complete as Input } from "./model"
+import type { Complete as Input, Value } from "./model"
 
-export type Output = u32
+export type Output = Value
 
 export default function (in: Input): Output {
     const {
-        frame,
         writer,
-        body,
         changed_name,
         type_id,
         completion,
         state,
         initial,
-        renewals,
-        declarations,
-        frame_span,
         prepared
     } = in
 
@@ -54,37 +46,26 @@ export default function (in: Input): Output {
     }
 
     const value = match completion {
-        Completion.Prepared => prepared,
-        Completion.GuardPrepared => prepared,
+        Completion.Prepared => prepared.root,
+        Completion.GuardPrepared => prepared.root,
         Completion.GuardDeep =>
             convertStateValue(
                 writer,
-                body,
                 type_id,
                 state,
                 StateValueMode.IterationOutput,
                 false
-            ),
+            ).root,
         Completion.GuardConstruct =>
             convertStateValue(
                 writer,
-                body,
                 type_id,
                 state,
                 StateValueMode.Construct,
                 false
-            ),
+            ).root,
         _ => state
     }
-
-    const appended = statementSequenceBlock(writer, body, false)
-
-    const span = collectAstStatements(writer, [], [], [
-        renewals,
-        declarations,
-        frame_span,
-        appended
-    ], 0, true)
 
     const checked: Guard? = match {
         guard == null => null,
@@ -95,11 +76,8 @@ export default function (in: Input): Output {
         }
     }
 
-    return finishStored({
-        frame,
-        writer,
-        span,
-        value,
+    return {
+        root: value,
         guard: checked
-    })
+    }
 }

@@ -157,11 +157,11 @@ pub fn Indexed(comptime Storage: type) type {
             }
         };
         pub fn fields(self: Self, value: Ref) Edges(true) {
-            return .{ .view = self, .head = @intCast(self.storage.type_order.heads[value.node]), .length = @intCast(self.storage.types.nodes[value.node].count) };
+            return .{ .view = self, .head = @intCast(self.storage.type_order[value.node]), .length = @intCast(self.storage.types.nodes[value.node].count) };
         }
 
         pub fn children(self: Self, value: Ref) Edges(false) {
-            return .{ .view = self, .head = @intCast(self.storage.type_order.heads[value.node]), .length = @intCast(self.storage.types.nodes[value.node].count) };
+            return .{ .view = self, .head = @intCast(self.storage.type_order[value.node]), .length = @intCast(self.storage.types.nodes[value.node].count) };
         }
 
         pub fn members(self: Self, value: Ref) Members {
@@ -245,12 +245,17 @@ pub fn Indexed(comptime Storage: type) type {
                         if (self.view.head == 0) return null;
 
                         const index = self.view.head - 1;
-                        const links = if (field) self.view.view.storage.type_order.fields else self.view.view.storage.type_order.items;
-                        self.view.head = @intCast(links[index]);
+                        self.view.head = self.view.link(index);
 
                         return index;
                     }
                 };
+                fn link(self: @This(), index: usize) usize {
+                    const storage = self.view.storage;
+                    const first = storage.types.nodes.len + if (field) @as(usize, 0) else storage.types.fields.len;
+
+                    return @intCast(storage.type_order[first + index]);
+                }
                 pub fn atPosition(self: @This(), index: usize) (if (field) Field else Ref) {
                     const edges = if (field) self.view.storage.types.fields else self.view.storage.types.items;
                     const edge = edges[index];
@@ -262,8 +267,7 @@ pub fn Indexed(comptime Storage: type) type {
                     if (self.head == 0) return null;
 
                     const index = self.head - 1;
-                    const links = if (field) self.view.storage.type_order.fields else self.view.storage.type_order.items;
-                    self.head = @intCast(links[index]);
+                    self.head = self.link(index);
 
                     return self.atPosition(index);
                 }

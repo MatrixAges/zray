@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../types.zig");
 const Fields = @import("../unification/fields.zig");
-const Commit = @import("../unification/commit.zig");
+const Restriction = @import("../scalar/restriction.zig");
 const errors = @import("../../project/workflow/errors.zig");
 const execution = @import("../../project/workflow/execute.zig");
 const merge_rule = @import("generated_rx_merge_unification");
@@ -13,6 +13,7 @@ const Plan = std.meta.Child(prepare_rule.Input);
 const View = std.meta.Child(@FieldType(Plan, "view"));
 const Candidate = std.meta.Child(@FieldType(Merge, "candidate"));
 const Stack = std.meta.Child(@FieldType(Merge, "stack"));
+const Scalar = std.meta.Child(@FieldType(Merge, "scalar"));
 const Row = std.meta.Child(@FieldType(Stack, "frame"));
 const Frame = std.meta.Child(@FieldType(Candidate, "frame"));
 const Known = std.meta.Child(@FieldType(Stack, "known"));
@@ -24,6 +25,7 @@ const Target = struct {
     span: zx.Span,
     parents: []u32 = undefined,
     view: View = undefined,
+    scalar: Scalar = undefined,
     nodes: std.meta.Child(@FieldType(View, "graph")) = undefined,
     types: std.meta.Child(@FieldType(View, "types")) = undefined,
     pending: Frame = undefined,
@@ -35,7 +37,7 @@ const Target = struct {
         const types = &graph.types.items;
 
         self.parents = graph.parents();
-
+        self.scalar = zx.columns.view(Scalar, Restriction.borrow(graph, self.parents));
         const kinds: []const @import("../nodes.zig").Kind = rows.items(.kind);
 
         self.nodes = .{
@@ -105,6 +107,7 @@ pub fn merge(graph: *Graph, left: Graph.Id, right: Graph.Id, span: zx.Span, dept
         .right = @backingInt(right),
         .candidate = &target.candidate,
         .stack = &walk.view,
+        .scalar = &target.scalar,
         .depth = depth,
     };
 
@@ -125,7 +128,8 @@ pub fn merge(graph: *Graph, left: Graph.Id, right: Graph.Id, span: zx.Span, dept
                 .Align => try alignFields(work.walk, effect.existing_names, effect.existing_values.?, effect.incoming_values.?, effect.closed.?),
                 .Pop => popFrame(work.walk),
                 .MergeFields => host.reply.merged = try publishFields(work),
-                .Publish => try commitFrame(work, effect),
+                .PublishShape => publishShape(work, effect),
+                .PublishConstraints => try publishConstraints(work, effect),
                 .Intern => host.reply.id = try internType(work, effect.type_id.?),
             }
         }
@@ -220,16 +224,31 @@ fn publishFields(target: *Target) std.mem.Allocator.Error![]const u32 {
     return @ptrCast(published.values());
 }
 
-fn commitFrame(target: *Target, effect: anytype) zx.Error!void {
-    try Commit.publish(
-        target.graph,
-        @fromBackingInt(effect.parent.?),
-        @fromBackingInt(effect.child.?),
-        .{ .allowed = effect.first_allowed, .fallback = effect.first_fallback },
-        .{ .allowed = effect.second_allowed, .fallback = effect.second_fallback },
-        .{ .kind = @fromBackingInt(@intCast(effect.kind.?)), .argument = effect.argument.?, .members = effect.members.? },
-        target.span,
-    );
+fn publishShape(target: *Target, effect: anytype) void {
+    const rows = target.graph.nodes.slice();
+    const parent = effect.parent.?;
+    const child = effect.child.?;
+
+    rows.items(.kind)[parent] = @fromBackingInt(@intCast(effect.kind.?));
+    rows.items(.argument)[parent] = effect.argument.?;
+    rows.items(.members)[parent] = effect.members.?;
+
+    if (parent != child) target.parents[child] = parent;
+}
+
+fn publishConstraints(target: *Target, effect: anytype) zx.Error!void {
+    const graph = target.graph;
+    const rows = graph.nodes.slice();
+    const parent = effect.parent.?;
+
+    rows.items(.fallback)[parent] = effect.fallback;
+
+    if (effect.allowed) |mask| rows.items(.allowed)[parent] = mask;
+
+    graph.revision += 1;
+    graph.object_revision += 1;
+
+    if (effect.message) |message| return graph.reporter.fail(.type_mismatch, target.span, message);
 }
 
 fn internType(target: *Target, type_id: u32) zx.Error!u32 {

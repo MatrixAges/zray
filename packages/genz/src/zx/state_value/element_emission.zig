@@ -12,6 +12,7 @@ const Sequence = @import("../../node/blocks.zig").Sequence;
 const emitter = @import("generated_state_element_emit");
 const Call = std.meta.Child(emitter.Input);
 const Decision = @typeInfo(@typeInfo(@TypeOf(querying.executeValue)).@"fn".return_type.?).error_union.payload;
+const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
 pub const StoredTable = @FieldType(Decision, "table");
 
 pub fn inlineStored(self: *const Lower, list: ir.TypeId) bool {
@@ -31,15 +32,43 @@ pub fn typeExpr(self: *Lower, list: ir.TypeId) Lower.Error!node.ExpressionId {
 }
 
 pub fn read(self: *Lower, body: *Sequence, list: ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-    return @fromBackingInt((try run(self, body, list, .Read, @backingInt(value), null)).root);
+    const result = try run(self, list, .Read, @backingInt(value), null);
+
+    try append(body, result);
+
+    return @fromBackingInt(result.root);
 }
 
 pub fn write(self: *Lower, body: *Sequence, list: ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-    return @fromBackingInt((try run(self, body, list, .Write, @backingInt(value), null)).root);
+    const result = try run(self, list, .Write, @backingInt(value), null);
+
+    try append(body, result);
+
+    return @fromBackingInt(result.root);
 }
 
-pub fn captureName(self: *Lower, body: *Sequence, list: ir.TypeId, symbol: ir.SymbolId) Lower.Error![]const u8 {
-    return (try run(self, body, list, .Capture, 0, symbol)).name;
+fn append(body: *Sequence, result: Ast.ElementStatements) Lower.Error!void {
+    const unpackSpan = @import("../construction/publication.zig").unpackSpan;
+
+    try body.append(unpackSpan(result.binding));
+    try body.append(unpackSpan(result.body));
+}
+
+pub fn publishCollectionElement(allocator: std.mem.Allocator, frame: *anyopaque, list: u32, action: Ast.ElementAction, value: u32, symbol: ?u32) Lower.Error!*const Ast.ElementStatements {
+    const self = @import("../expressions/evaluate.zig").borrow(frame);
+
+    const operation: Operation = switch (action) {
+        .Read => .Read,
+        .Write => .Write,
+        .Capture => .Capture,
+    };
+
+    const capture: ?ir.SymbolId = if (symbol) |id| @fromBackingInt(id) else null;
+    const result = try allocator.create(Ast.ElementStatements);
+
+    result.* = try run(self, @fromBackingInt(list), operation, value, capture);
+
+    return result;
 }
 
 pub fn choice(self: *const Lower, list: ir.TypeId, operation: Operation, used: bool) Decision {
@@ -60,7 +89,7 @@ pub fn choice(self: *const Lower, list: ir.TypeId, operation: Operation, used: b
     return zx.columns.invoke(querying.executeValue, fixed.allocator(), &input) catch @panic("invalid element query");
 }
 
-fn run(self: *Lower, body: *Sequence, list: ir.TypeId, operation: Operation, value: u32, symbol: ?ir.SymbolId) Lower.Error!emitter.Output {
+fn run(self: *Lower, list: ir.TypeId, operation: Operation, value: u32, symbol: ?ir.SymbolId) Lower.Error!Ast.ElementStatements {
     const used = if (symbol) |id| self.used[@backingInt(id)] else false;
     const decision = choice(self, list, operation, used);
     const bound = zx.columns.view(std.meta.Child(@FieldType(Call, "choice")), decision);
@@ -85,12 +114,8 @@ fn run(self: *Lower, body: *Sequence, list: ir.TypeId, operation: Operation, val
     };
 
     const result = emitter.executeIn(allocator, &call) catch |err| return failure(err);
-    const unpackSpan = @import("../construction/publication.zig").unpackSpan;
 
-    try body.append(unpackSpan(result.binding));
-    try body.append(unpackSpan(result.body));
-
-    return result;
+    return .{ .root = result.root, .binding = result.binding, .body = result.body, .name = result.name };
 }
 
 pub fn storedLayout(self: *Lower, decision: Decision) Lower.Error!u32 {

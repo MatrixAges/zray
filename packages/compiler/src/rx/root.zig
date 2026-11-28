@@ -20,7 +20,6 @@ pub const parseModules = @import("text.zig").parseModules;
 pub const parseReachableModules = @import("text.zig").parseReachableModules;
 pub const module_reference = @import("module_reference.zig");
 pub const dependency_reference = @import("dependency_graph/reference.zig");
-pub const graph_registration = @import("dependency_graph/registration/host.zig");
 pub const resolveModulePath = @import("paths.zig").resolve;
 pub const validateSourcePath = @import("paths.zig").validateSource;
 pub const normalizeModulePath = @import("paths.zig").normalize;
@@ -32,7 +31,7 @@ pub const Diagnostic = dsl.Diagnostic;
 pub const flow = @import("flow.zig");
 pub const gateway = @import("features/gateway/root.zig");
 pub const store = @import("features/store/root.zig");
-pub const execution = @import("schema/execution/adapter.zig");
+pub const execution = @import("steps.zig");
 pub const Step = @import("steps.zig").Step;
 pub const Module = flow.Module;
 pub const Gateway = gateway.Gateway;
@@ -71,33 +70,44 @@ const File = struct {
     pub fn decode(allocator: std.mem.Allocator, input: anytype, reporter: *dsl.Reporter, context: Context) dsl.Error!Data {
         const node = dsl.ast.view(input);
         const basename = std.fs.path.basename(context.path);
+        const admission = fileAdmission(basename, node.name());
 
-        const expected: []const u8 = switch (@import("schema/file/adapter.zig").classify(basename)) {
-            .App => return reporter.fail(.{
-                .code = .context,
-                .location = node.location(),
-                .element = node.name(),
-                .message = "app.rx schema has not been defined",
-            }),
-            .Gateway => "Gateway",
-            .Store => "Store",
-            .Module => "Module",
-            .Invalid => return reporter.fail(.{
-                .code = .context,
-                .location = node.location(),
-                .element = node.name(),
-                .message = "RX source file must have the .rx extension",
-            }),
-        };
-
-        if (!std.mem.eql(u8, node.name(), expected)) return reporter.fail(.{
-            .code = .unexpected_element,
+        if (admission.message) |message| return reporter.fail(.{
+            .code = if (admission.expected == null) .context else .unexpected_element,
             .location = node.location(),
             .element = node.name(),
-            .expected = expected,
-            .message = "Root element does not match the RX file kind",
+            .expected = admission.expected,
+            .message = message,
         });
 
         return Document.decode(allocator, input, reporter, context.sequence);
     }
 };
+
+const FileAdmission = struct { expected: ?[]const u8 = null, message: ?[]const u8 = null };
+
+fn fileAdmission(basename: []const u8, element: []const u8) FileAdmission {
+    if (comptime @import("rx_options").generated_rules) {
+        const rule = @import("generated_file_kind");
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        const result = rule.executeValue(empty.allocator(), &.{ .basename = basename, .element = element }) catch unreachable;
+
+        return .{ .expected = result.expected, .message = result.message };
+    }
+
+    if (std.mem.eql(u8, basename, "app.rx")) return .{ .message = "app.rx schema has not been defined" };
+
+    const expected: []const u8 = if (std.mem.endsWith(u8, basename, ".gateway.rx"))
+        "Gateway"
+
+    else if (std.mem.endsWith(u8, basename, ".store.rx"))
+        "Store"
+    else if (std.mem.endsWith(u8, basename, ".rx"))
+        "Module"
+    else
+        return .{ .message = "RX source file must have the .rx extension" };
+
+    if (std.mem.eql(u8, element, expected)) return .{};
+
+    return .{ .expected = expected, .message = "Root element does not match the RX file kind" };
+}

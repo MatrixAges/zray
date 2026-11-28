@@ -16,19 +16,14 @@ export default function (in: Input): Output {
     const { tree, units, labels, facts, branches } = in
     const { layout } = tree
 
-    const cases: Output = {
-        firsts: [],
-        counts: [],
-        kinds: [],
-        sources: []
-    }
+    const cases: Output = []
 
     const mask = integers.widen(alternate)
 
     return loop(cases, {
-        while: values => values.kinds.length < branches.child_count,
+        while: values => values.length < branches.child_count,
         next: values => {
-            const row = values.kinds.length
+            const row = values.length
             const slot = branches.first_child + row
             const flags = integers.widen(facts[slot])
             const fallback = integers.andBits(flags, mask) != 0

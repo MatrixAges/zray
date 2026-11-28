@@ -40,7 +40,7 @@ pub fn expression(table: *const model.Table, index: usize) @import("row.zig").Ex
         .Scope => blk: {
             const first = table.scope_first[payload];
             const count = table.scope_count[payload];
-            const bindings = @import("views.zig").Bindings{ .symbols = table.scope_symbols[first..][0..count], .values = table.scope_values[first..][0..count], .borrows = table.scope_borrows[first..][0..count], .len = count };
+            const bindings = @import("row.zig").Bindings{ .symbols = table.scope_symbols[first..][0..count], .values = table.scope_values[first..][0..count], .borrows = table.scope_borrows[first..][0..count], .len = count };
 
             break :blk .{ .scope = .{ .bindings = bindings, .result = @fromBackingInt(table.scope_results[payload]) } };
         },
@@ -53,14 +53,14 @@ pub fn expression(table: *const model.Table, index: usize) @import("row.zig").Ex
         .Match => blk: {
             const first = table.match_first[payload];
             const count = table.match_count[payload];
-            const arms = @import("views.zig").MatchArms{ .conditions = table.match_conditions[first..][0..count], .results = table.match_results[first..][0..count], .len = count };
+            const arms = @import("row.zig").MatchArms{ .conditions = table.match_conditions[first..][0..count], .results = table.match_results[first..][0..count], .len = count };
 
             break :blk .{ .match_expr = .{ .subject = if (table.match_subjects[payload]) |id| @fromBackingInt(id) else null, .arms = arms, .fallback = @fromBackingInt(table.match_fallbacks[payload]) } };
         },
         .Object => blk: {
             const first = table.object_first[payload];
             const count = table.object_count[payload];
-            const fields = @import("views.zig").ObjectFields{ .indices = table.object_field_indices[first..][0..count], .values = table.object_field_values[first..][0..count], .len = count };
+            const fields = @import("row.zig").ObjectFields{ .indices = table.object_field_indices[first..][0..count], .values = table.object_field_values[first..][0..count], .len = count };
 
             break :blk .{ .object = .{ .fields = fields, .evaluation = ids(ir.ExprId, table.object_evaluation_values, table.object_evaluation_first[payload], table.object_evaluation_count[payload]) } };
         },
@@ -77,7 +77,7 @@ fn ids(comptime Id: type, values: []const u32, first: u32, count: u32) []const I
 
 fn reverse(comptime Target: type, value: anytype) Target {
     inline for (@typeInfo(Target).@"enum".field_names) |name| {
-        if (@import("enumeration.zig").convert(@TypeOf(value), @field(Target, name)) == value) return @field(Target, name);
+        if (@import("model.zig").convertEnum(@TypeOf(value), @field(Target, name)) == value) return @field(Target, name);
     }
 
     unreachable;

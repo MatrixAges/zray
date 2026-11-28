@@ -5,6 +5,8 @@
 
     <Args in={Loop.AssignmentValue} out={u32} />
 
+    <Store from="state" as="loop_state" />
+
     <If on={$in.assignment == Step.Assignment.Projected && $in.fields != null}>
         <Call
             module="bind_field_value"
@@ -30,14 +32,24 @@
             fn="index.clipStateOwnership"
             in={[
                 $in.writer,
-                $in.loop_seq,
                 $in.body,
                 $in.value,
                 null
             ]}
         />
 
-        <Return value={$ctx.clipStateOwnership} />
+        <Call
+            fn="record_spans"
+            in={{
+                state: $store.loop_state.state,
+                target: Statements.Target.Update,
+                spans: [$ctx.clipStateOwnership.binding],
+                last: $ctx.clipStateOwnership.body
+            }}
+            setter={[$store.loop_state.state]}
+        />
+
+        <Return value={$ctx.clipStateOwnership.root} />
     </If>
 
     <Return value={$in.value} />

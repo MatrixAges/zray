@@ -3,27 +3,25 @@ import { appendExpressionRows, AstPayloadOwnership } from "ast_rows"
 import addressColumns from "../../../ast/rows/address_columns"
 import { astExpressionCount } from "../../../ast/rows/counts"
 import { ExpressionsKind } from "../../../printer/model/expressions"
-import bindOperand from "../../aggregate/execute/bind_operand"
+import publishOperand from "../../aggregate/execute/publish_operand"
 
-import type { AstSequence, AstWriter } from "ast_rows"
+import type { AstWriter, StateConversion } from "ast_rows"
 import type { Lowering } from "lowering_host"
 
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
-    sequence: AstSequence,
     value: u32
 }
 
-export type Output = u32
+export type Output = StateConversion
 
 export default function (in: Input): Output {
     const { writer } = in
 
-    const bound = bindOperand({
+    const bound = publishOperand({
         frame: in.frame,
         writer,
-        sequence: in.sequence,
         value: in.value
     })
 
@@ -34,7 +32,7 @@ export default function (in: Input): Output {
         offsets: [0],
         field_target: [],
         field_name: [],
-        address_of: [bound]
+        address_of: [bound.root]
     })
 
     appendExpressionRows(
@@ -44,5 +42,9 @@ export default function (in: Input): Output {
         AstPayloadOwnership.Borrowed
     )
 
-    return address
+    return {
+        root: address,
+        parts: [],
+        last: bound.span
+    }
 }

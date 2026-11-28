@@ -18,6 +18,26 @@
         setter={[$store.invocation.effect]}
     />
 
+    <If on={$ctx.scan.argument != null}>
+        <Call
+            fn="stage"
+            in={{
+                step: Effect.Step.ReadArgument
+            }}
+            setter={[$store.invocation.effect]}
+        />
+
+        <If on={$in.has_store_reads}>
+            <Call
+                fn="stage"
+                in={{
+                    step: Effect.Step.ReadGetters
+                }}
+                setter={[$store.invocation.effect]}
+            />
+        </If>
+    </If>
+
     <If on={$ctx.scan.setter != null}>
         <Call
             fn="stage"

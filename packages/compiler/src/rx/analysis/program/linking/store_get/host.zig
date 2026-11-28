@@ -61,11 +61,10 @@ pub fn publish(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, gette
     }
 
     for (result.expressions) |row| {
-        expressions.kinds.appendAssumeCapacity(@fromBackingInt(@as(@typeInfo(Kind).@"enum".tag_type, @intCast(row.kind))));
-        expressions.payloads.appendAssumeCapacity(row.payload);
-        expressions.types.appendAssumeCapacity(row.type_id);
-        expressions.span_start.appendAssumeCapacity(row.start);
-        expressions.span_end.appendAssumeCapacity(row.end);
+        _ = expressions.appendHeader(@fromBackingInt(@intCast(row.kind)), row.payload, @fromBackingInt(row.type_id), .{
+            .start = @intCast(row.start),
+            .end = @intCast(row.end),
+        });
     }
 
     expressions.stores.items.len += count;

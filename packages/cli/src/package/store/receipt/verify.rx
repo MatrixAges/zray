@@ -3,13 +3,13 @@
 
     <Args in={Receipt.Input} out={Receipt.Output} />
 
-    <Call fn="index.receiptIsFile" in={$in.receipt} />
+    <Call fn="index.receiptIsFile" in={$in.root} />
 
     <If on={!$ctx.receiptIsFile}>
         <Return value={Receipt.Status.InvalidPackageReceipt} />
     </If>
 
-    <Call fn="index.loadReceipt" in={$in.receipt} />
+    <Call fn="index.loadReceipt" in={$in.root} />
 
     <Call
         fn="header"
@@ -32,7 +32,7 @@
     <Call
         module="scan"
         in={{
-            receipt: $in.receipt,
+            root: $in.root,
             entries: $ctx.loadReceipt.entries
         }}
     />

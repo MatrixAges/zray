@@ -57,6 +57,8 @@ export default function (in: Input): Output {
         }
     })
 
+    memory.requireAllocation(result.size <= in.limit)
+
     const has_ordered_error = (
         - result.stored.length != 0
         - and result.last_failure != null
