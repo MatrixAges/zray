@@ -1,35 +1,64 @@
 <Module>
     <Type from="model" as="Library" />
 
-    <Args in={Library.Input} out={Library.Status} />
+    <Args in={Library.Input} out={Library.Selection} />
 
-    <If on={$in.duplicate}>
-        <Return value={Library.Status.Conflict} />
-    </If>
+    <Call
+        fn="lookup"
+        in={{
+            ...$in.omit([
+                "requested",
+                "root"
+            ]),
+            check_duplicates: $in.root != null
+        }}
+    />
 
-    <If on={$in.registered != null}>
+    <If on={$ctx.lookup.path != null}>
         <If on={$in.root != null}>
             <Call
                 fn="../../path/resolve"
                 in={{
                     root: $in.root,
-                    path: $in.registered
+                    path: $ctx.lookup.path
                 }}
             />
 
             <If on={$ctx.resolve == $in.requested}>
-                <Return value={Library.Status.Found} />
+                <Return
+                    value={{
+                        row: $ctx.lookup.row,
+                        conflict: false
+                    }}
+                />
             </If>
 
-            <Return value={Library.Status.Conflict} />
+            <Return
+                value={{
+                    conflict: true
+                }}
+            />
         </If>
 
-        <If on={$in.registered == $in.requested}>
-            <Return value={Library.Status.Found} />
+        <If on={$ctx.lookup.path == $in.requested}>
+            <Return
+                value={{
+                    row: $ctx.lookup.row,
+                    conflict: false
+                }}
+            />
         </If>
 
-        <Return value={Library.Status.Conflict} />
+        <Return
+            value={{
+                conflict: true
+            }}
+        />
     </If>
 
-    <Return value={Library.Status.Missing} />
+    <Return
+        value={{
+            conflict: $ctx.lookup.conflict
+        }}
+    />
 </Module>

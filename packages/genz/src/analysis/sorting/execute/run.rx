@@ -3,6 +3,8 @@
 
     <Args in={Sort.Input} out={Sort.Output} />
 
+    <Store from="../../functions/effects" as="effects" />
+
     <Call fn="../rows.auxiliaryDeclarationCount" in={$in.writer} />
 
     <Call
@@ -54,13 +56,13 @@
     />
 
     <Call
-        fn="index.publishTaskEffects"
-        in={[
-            $in.lower,
-            true,
-            $ctx.buildSortComparator.io,
-            $ctx.buildSortComparator.process
-        ]}
+        fn="../../functions/publish_effects"
+        in={{
+            allocation: true,
+            io: $ctx.buildSortComparator.io,
+            process: $ctx.buildSortComparator.process
+        }}
+        setter={[$store.effects.flags]}
     />
 
     <Call

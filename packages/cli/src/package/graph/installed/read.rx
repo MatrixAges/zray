@@ -19,7 +19,7 @@
         />
 
         <Else>
-            <If on={!$ctx.openLock}>
+            <If on={!$ctx.openLock.current}>
                 <Return
                     value={{
                         status: Project.Status.LockFileOutdated
@@ -27,11 +27,22 @@
                 />
             </If>
 
+            <Call fn="lock_digest" in={$ctx.openLock.source} />
+
+            <Call
+                fn="mapping_path"
+                in={{
+                    root: $in.root,
+                    digest: $ctx.lock_digest
+                }}
+            />
+
             <Call
                 fn="../effects.openMapping"
                 in={[
                     $in.graph,
-                    $in.root
+                    $in.root,
+                    $ctx.mapping_path
                 ]}
             />
 
@@ -40,7 +51,8 @@
                     module="loaded"
                     in={{
                         ...$in.omit(["root"]),
-                        mapping: $ctx.openMapping
+                        mapping: $ctx.openMapping,
+                        expected: $ctx.lock_digest
                     }}
                 />
 

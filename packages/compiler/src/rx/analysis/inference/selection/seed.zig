@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../types.zig");
-const Selection = @import("../selection.zig").Selection;
+const Selection = @import("../objects.zig").Projection.Selection;
 
 pub fn apply(graph: *Graph, value: Selection, final: bool) zx.Error!void {
     var fields: std.ArrayList(Graph.Field) = .empty;

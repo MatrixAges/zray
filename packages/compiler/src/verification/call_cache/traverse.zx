@@ -4,7 +4,8 @@ import columns from "memory/columns"
 import type { Layout } from "../terms/layout"
 
 export type Input = {
-    value: u8[],
+    text?: string,
+    children: u8[],
     layout: Layout,
     terms: string[]
 }
@@ -12,16 +13,13 @@ export type Input = {
 export type Output = string[]
 
 export default function traverse(in: Input): Output {
-    const { value, layout } = in
-
-    const text = columns.readBorrowedRowOptionalText(value, layout.text)
+    const { text, children, layout } = in
 
     if (text != null) {
         return in.terms.push(text)[0]
     }
 
     const width = layout.width
-    const children = columns.readBorrowedRowList(value, layout.children, width)
 
     return loop({
         offset: 0,
@@ -29,11 +27,19 @@ export default function traverse(in: Input): Output {
     }, {
         while: state => state.offset < children.length,
         next: state => {
-            state.terms = traverse({
-                value: memory.borrowU8Range(children, state.offset, width),
-                layout,
-                terms: state.terms
-            })
+            const value = memory.borrowU8Range(children, state.offset, width)
+            const text = columns.readBorrowedRowOptionalText(value, layout.text)
+
+            if (text == null) {
+                state.terms = traverse({
+                    children:
+                        columns.readBorrowedRowList(value, layout.children, width),
+                    layout,
+                    terms: state.terms
+                })
+            } else {
+                state.terms = state.terms.push(text)[0]
+            }
 
             state.offset += width
         },

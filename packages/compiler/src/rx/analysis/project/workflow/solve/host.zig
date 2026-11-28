@@ -12,8 +12,6 @@ const Projection = @import("../../../inference/projections/publish.zig");
 const Inference = @import("../../../inference/solve/host.zig").Frame;
 const Signatures = @import("../../signatures.zig");
 const Requests = Signatures.Requests;
-const abi = @import("abi.zig");
-const workflow = @import("../errors.zig");
 const execution = @import("../execute.zig");
 const Error = zx.Error;
 const generated = @import("rx_options").generated_graph;
@@ -72,25 +70,25 @@ pub fn run(derivation: *Derivation) Error!void {
 
         state.stages = &stages;
 
-        const input: abi.Input = .{
+        const input: Input = .{
             .ports = &stages.ports,
             .collection = &stages.collection.input,
             .solve = &stages.inference.input,
             .signatures = &stages.signatures.input,
         };
 
-        const FlowSlot = comptime abi.slot("flow_step");
-        const ReplaySlot = comptime abi.slot("step");
-        const ProjectionSlot = comptime abi.slot("projection_step");
-        const ObjectSlot = comptime abi.slot("object_step");
-        const CollectionSlot = comptime abi.slot("collection_step");
-        const ResolveSlot = comptime abi.slot("resolve_step");
-        const Flow = std.meta.Child(abi.Store(FlowSlot));
-        const Replay = std.meta.Child(abi.Store(ReplaySlot));
-        const Projected = std.meta.Child(abi.Store(ProjectionSlot));
-        const Object = std.meta.Child(abi.Store(ObjectSlot));
-        const Collected = std.meta.Child(abi.Store(CollectionSlot));
-        const Resolution = std.meta.Child(abi.Store(ResolveSlot));
+        const FlowSlot = comptime slot("flow_step");
+        const ReplaySlot = comptime slot("step");
+        const ProjectionSlot = comptime slot("projection_step");
+        const ObjectSlot = comptime slot("object_step");
+        const CollectionSlot = comptime slot("collection_step");
+        const ResolveSlot = comptime slot("resolve_step");
+        const Flow = std.meta.Child(Store(FlowSlot));
+        const Replay = std.meta.Child(Store(ReplaySlot));
+        const Projected = std.meta.Child(Store(ProjectionSlot));
+        const Object = std.meta.Child(Store(ObjectSlot));
+        const Collected = std.meta.Child(Store(CollectionSlot));
+        const Resolution = std.meta.Child(Store(ResolveSlot));
 
         const flow_snapshot: Flow = .{
             .flow_step = .OpenPorts,
@@ -114,12 +112,12 @@ pub fn run(derivation: *Derivation) Error!void {
         });
 
         const resolution_snapshot = execution.snapshot(Resolution, .{ .resolve_step = .Record });
-        var flow: abi.Store(FlowSlot) = &flow_snapshot;
-        var replay: abi.Store(ReplaySlot) = &replay_snapshot;
-        var projection: abi.Store(ProjectionSlot) = &projection_snapshot;
-        var object: abi.Store(ObjectSlot) = &object_snapshot;
-        var collection: abi.Store(CollectionSlot) = &collection_snapshot;
-        var resolution: abi.Store(ResolveSlot) = &resolution_snapshot;
+        var flow: Store(FlowSlot) = &flow_snapshot;
+        var replay: Store(ReplaySlot) = &replay_snapshot;
+        var projection: Store(ProjectionSlot) = &projection_snapshot;
+        var object: Store(ObjectSlot) = &object_snapshot;
+        var collection: Store(CollectionSlot) = &collection_snapshot;
+        var resolution: Store(ResolveSlot) = &resolution_snapshot;
 
         const Host = struct {
             state: *State,
@@ -127,13 +125,13 @@ pub fn run(derivation: *Derivation) Error!void {
             projection_snapshot: *Projected,
             object_snapshot: *Object,
             collection_snapshot: *Collected,
-            store_0: *abi.Store("store_0") = undefined,
-            store_1: *abi.Store("store_1") = undefined,
-            store_2: *abi.Store("store_2") = undefined,
-            store_3: *abi.Store("store_3") = undefined,
-            store_4: *abi.Store("store_4") = undefined,
-            store_5: *abi.Store("store_5") = undefined,
-            pub fn commit(host: *@This(), pending: abi.entry.zx_pending) Error!void {
+            store_0: *Store("store_0") = undefined,
+            store_1: *Store("store_1") = undefined,
+            store_2: *Store("store_2") = undefined,
+            store_3: *Store("store_3") = undefined,
+            store_4: *Store("store_4") = undefined,
+            store_5: *Store("store_5") = undefined,
+            pub fn commit(host: *@This(), pending: constraint_rule.zx_pending) Error!void {
                 const work = host.state;
                 const current = work.stages;
                 const frame = &current.inference;
@@ -173,9 +171,9 @@ pub fn run(derivation: *Derivation) Error!void {
         @field(host, CollectionSlot) = &collection;
         @field(host, ResolveSlot) = &resolution;
 
-        return abi.entry.executeIn(stages.scope.allocator(), &input, &host) catch |err| state.report(switch (@as(anyerror, err)) {
+        return constraint_rule.executeIn(stages.scope.allocator(), &input, &host) catch |err| state.report(switch (@as(anyerror, err)) {
             error.Overflow, error.IntegerOverflow => error.OutOfMemory,
-            else => workflow.errorSet(err),
+            else => @import("frontend").project.executionError(err),
         });
     }
 
@@ -186,8 +184,8 @@ const Stages = struct {
     idle: std.mem.Allocator,
     scope: zx.memory.ArenaScope,
     declarations: zx.Arena,
-    ports: abi.Ports = undefined,
-    port_origins: std.meta.Child(@FieldType(abi.Ports, "origins")) = undefined,
+    ports: PortsInput = undefined,
+    port_origins: std.meta.Child(@FieldType(PortsInput, "origins")) = undefined,
     port_locations: zx.memory.ReadColumn = undefined,
     body: Collection,
     collection: CollectionHost.Frame = .{},
@@ -347,4 +345,23 @@ fn publishFlowSignatures(state: *State, signatures: anytype) void {
     _ = stages.inference.workspace.reset(.free_all);
 
     state.publish(table);
+}
+
+pub const constraint_rule = @import("generated_rx_execute_constraints");
+pub const Input = std.meta.Child(constraint_rule.Input);
+pub const PortsInput = std.meta.Child(@FieldType(Input, "ports"));
+pub const CollectionInput = std.meta.Child(@FieldType(Input, "collection"));
+pub const Solve = std.meta.Child(@FieldType(Input, "solve"));
+pub const SignaturesInput = std.meta.Child(@FieldType(Input, "signatures"));
+
+pub fn slot(comptime marker: []const u8) []const u8 {
+    inline for (@typeInfo(constraint_rule.zx_pending).@"struct".field_names) |name| {
+        if (@hasField(std.meta.Child(Store(name)), marker)) return name;
+    }
+
+    @compileError("Missing constraint store field: " ++ marker);
+}
+
+pub fn Store(comptime name: []const u8) type {
+    return std.meta.Child(@FieldType(constraint_rule.zx_pending, name));
 }

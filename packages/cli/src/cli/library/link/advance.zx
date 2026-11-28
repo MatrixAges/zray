@@ -1,0 +1,11 @@
+import type { Step as Input, Walk as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { state, selected } = in
+
+    return {
+        ...state,
+        initializers: state.initializers.push(selected)[0],
+        index: state.index + 1
+    }
+}

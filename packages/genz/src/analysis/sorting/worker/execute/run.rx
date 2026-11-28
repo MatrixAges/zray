@@ -97,7 +97,17 @@
         }}
     />
 
-    <Call fn="index.collectLoweredReferences" in={$in.worker} />
+    <Call
+        fn="index.collectAstStatements"
+        in={[
+            $in.worker_writer,
+            [],
+            [],
+            $ctx.effects.references,
+            0,
+            false
+        ]}
+    />
 
     <Call fn="index.reference" />
 

@@ -1,19 +1,56 @@
-import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
 
 import { ExprKind } from "../../frontend/parser/expressions/state/model"
+import layout from "./layout"
 
 import type { ExprNode } from "../../frontend/parser/expressions/state/model"
 
 export type Input = {
-    source: u8[],
+    source: string,
     nodes: ExprNode[],
-    node: u64
+    node: u64,
+    force_render: bool
 }
 
-export type Output = u8[]
+export type Path = {
+    text: string,
+    borrowed: bool
+}
+
+export type Output = Path?
 
 export default function (in: Input): Output {
-    const empty: u8[][] = []
+    if (!in.force_render) {
+        const node = in.nodes[in.node]
+
+        if (node.kind != ExprKind.Identifier && node.kind != ExprKind.Field) {
+            return null
+        }
+
+        const range = layout({
+            nodes: in.nodes,
+            node: in.node
+        })
+
+        if (range == null) {
+            return null
+        }
+
+        if (range.contiguous) {
+            return {
+                text:
+                    encoding.sliceBytes(
+                        in.source,
+                        range.start,
+                        range.start + range.length
+                    ),
+                borrowed: true
+            }
+        }
+    }
+
+    const empty: string[] = []
 
     const reversed = loop({
         node: in.node,
@@ -24,7 +61,7 @@ export default function (in: Input): Output {
         next: state => {
             const node = in.nodes[state.node]
             const span = node.name
-            const segment = bytes.readU8s(in.source, span.start, span.end)
+            const segment = encoding.sliceBytes(in.source, span.start, span.end)
 
             state.parts = state.parts.push(segment)[0]
 
@@ -49,5 +86,8 @@ export default function (in: Input): Output {
         return: state => state.parts
     })
 
-    return bytes.join(bytes.fromText("."), ordered)
+    return {
+        text: strings.join(".", ordered),
+        borrowed: false
+    }
 }

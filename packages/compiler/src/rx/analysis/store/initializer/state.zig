@@ -99,7 +99,7 @@ pub fn recordField(self: *Self, position: usize, comptime seed: bool) std.mem.Al
 }
 
 pub fn linkField(self: *Self, position: usize) std.mem.Allocator.Error!bool {
-    const linked = @import("../../program/expression.zig").inlineValue(&self.builder, self.field.initial.?.value.ir, false) catch |err| {
+    const linked = @import("../../program/linking/host.zig").inlineValue(&self.builder, self.field.initial.?.value.ir, false) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
 
         return false;

@@ -1,5 +1,5 @@
 import check from "../schema/scalar"
-import { empty_text } from "./const"
+import { empty_text, string_tag } from "./const"
 import issue from "./issue"
 
 import type { Diagnostic, Input } from "./value"
@@ -7,7 +7,7 @@ import type { Diagnostic, Input } from "./value"
 export type Output = [string, Diagnostic?]
 
 export default function (in: Input): Output {
-    const text = in.node.scalar
+    const text = in.node.tag == string_tag ? in.node.scalar : null
 
     const problem = check({
         text

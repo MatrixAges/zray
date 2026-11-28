@@ -64,7 +64,7 @@ const Members = struct {
             return;
         }
 
-        try @import("../../exports/signatures/rows.zig").commit(allocator, self.storage, self.forwarded, row);
+        try @import("../../../source_signature.zig").Publication.commit(allocator, self.storage, self.forwarded, row);
     }
 
     fn request(self: *const Members, signature: *const Signature.Result, bindings: @FieldType(Shape, "bindings"), declaration: @FieldType(Shape, "callable"), facts: @FieldType(Shape, "signature")) Shape {

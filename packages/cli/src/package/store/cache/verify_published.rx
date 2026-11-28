@@ -1,0 +1,16 @@
+<Module>
+    <Type from="model" as="Cache" />
+    <Type from="../receipt/model" as="Receipt" />
+
+    <Args in={Receipt.Input} out={Cache.Status} />
+
+    <Call module="../receipt/verify" in={$in} />
+
+    <Call fn="receipt_status" />
+
+    <If on={$ctx.receipt_status == Cache.Status.PackageNotCached}>
+        <Return value={Cache.Status.CorruptPackageStore} />
+    </If>
+
+    <Return value={$ctx.receipt_status} />
+</Module>

@@ -5,8 +5,8 @@ pub const SourceKind = enum { module, store };
 
 pub fn validateSource(allocator: std.mem.Allocator, path: []const u8, kind: SourceKind) Error!void {
     if (generated_paths) return switch (kind) {
-        .module => @import("path_segments/adapter.zig").validate(path, .ModuleFile, ""),
-        .store => @import("path_segments/adapter.zig").validate(path, .SpecialFile, ".store.rx"),
+        .module => Generated.validate(path, .ModuleFile, ""),
+        .store => Generated.validate(path, .SpecialFile, ".store.rx"),
     };
 
     const normalized = try switch (kind) {
@@ -18,7 +18,7 @@ pub fn validateSource(allocator: std.mem.Allocator, path: []const u8, kind: Sour
 }
 
 pub fn isModuleFile(path: []const u8) bool {
-    if (generated_paths) return @import("path_kind/adapter.zig").check(path, &.{}, .ModuleFile);
+    if (generated_paths) return Generated.check(path, &.{}, .ModuleFile);
 
     const name = std.fs.path.basename(path);
 
@@ -31,7 +31,7 @@ pub fn isModuleFile(path: []const u8) bool {
 }
 
 pub fn normalize(allocator: std.mem.Allocator, path: []const u8) Error![]const u8 {
-    if (generated_paths) return @import("path_segments/adapter.zig").normalize(allocator, path, .ModuleFile, "");
+    if (generated_paths) return Generated.resolvePath(allocator, &.{}, path, .ModuleFile, "");
     if (!isModuleFile(path)) return error.InvalidPath;
 
     return normalizeSegments(allocator, path);
@@ -46,7 +46,7 @@ pub fn normalizeStore(allocator: std.mem.Allocator, path: []const u8) Error![]co
 }
 
 fn normalizeSpecial(allocator: std.mem.Allocator, path: []const u8, suffix: []const u8) Error![]const u8 {
-    if (generated_paths) return @import("path_segments/adapter.zig").normalize(allocator, path, .SpecialFile, suffix);
+    if (generated_paths) return Generated.resolvePath(allocator, &.{}, path, .SpecialFile, suffix);
 
     const name = std.fs.path.basename(path);
 
@@ -78,7 +78,7 @@ fn normalizeSegments(allocator: std.mem.Allocator, path: []const u8) Error![]con
 }
 
 pub fn isModuleReference(path: []const u8) bool {
-    if (generated_paths) return @import("path_kind/adapter.zig").check(path, &.{}, .ModuleReference);
+    if (generated_paths) return Generated.check(path, &.{}, .ModuleReference);
     if (std.mem.endsWith(u8, path, ".rx")) return isModuleFile(path);
 
     const name = std.fs.path.basename(path);
@@ -93,7 +93,7 @@ pub fn isModuleReference(path: []const u8) bool {
 pub fn resolve(allocator: std.mem.Allocator, owner: []const u8, reference: []const u8) Error![]const u8 {
     const directory = std.fs.path.dirname(owner) orelse ".";
 
-    if (generated_paths) return @import("path_segments/adapter.zig").resolve(allocator, directory, reference, .ModuleReference, "");
+    if (generated_paths) return Generated.resolvePath(allocator, directory, reference, .ModuleReference, "");
     if (!isModuleReference(reference)) return error.InvalidPath;
 
     const joined = try std.fmt.allocPrint(allocator, "{s}/{s}{s}", .{
@@ -110,7 +110,7 @@ pub fn resolve(allocator: std.mem.Allocator, owner: []const u8, reference: []con
 pub fn resolveStore(allocator: std.mem.Allocator, owner: []const u8, reference: []const u8) Error![]const u8 {
     const directory = std.fs.path.dirname(owner) orelse ".";
 
-    if (generated_paths) return @import("path_segments/adapter.zig").resolve(allocator, directory, reference, .StoreReference, "");
+    if (generated_paths) return Generated.resolvePath(allocator, directory, reference, .StoreReference, "");
 
     const name = std.fs.path.basename(reference);
 
@@ -135,7 +135,7 @@ pub fn resolveStore(allocator: std.mem.Allocator, owner: []const u8, reference: 
 
 pub fn isFunctionReference(reference: []const u8) bool {
     if (generated_paths) {
-        return @import("path_kind/adapter.zig").check(reference, &.{}, .FunctionReference);
+        return Generated.check(reference, &.{}, .FunctionReference);
     }
 
     return reference.len != 0 and reference[0] != '/' and
@@ -146,7 +146,7 @@ pub fn isFunctionReference(reference: []const u8) bool {
 pub fn resolveFunction(allocator: std.mem.Allocator, owner: []const u8, reference: []const u8) Error![]const u8 {
     const directory = std.fs.path.dirname(owner) orelse ".";
 
-    if (generated_paths) return @import("path_segments/adapter.zig").resolve(allocator, directory, reference, .FunctionReference, "");
+    if (generated_paths) return Generated.resolvePath(allocator, directory, reference, .FunctionReference, "");
     if (!isFunctionReference(reference)) return error.InvalidPath;
 
     const joined = try std.fmt.allocPrint(allocator, "{s}/{s}{s}", .{
@@ -159,3 +159,45 @@ pub fn resolveFunction(allocator: std.mem.Allocator, owner: []const u8, referenc
 
     return normalizeSpecial(allocator, joined, ".zx");
 }
+
+const Generated = struct {
+    const check_rule = @import("generated_path_kind");
+    const path_rule = @import("generated_paths");
+    const PathParameter = @typeInfo(@TypeOf(path_rule.executeValue)).@"fn".param_types[1].?;
+    const Request = if (@typeInfo(PathParameter) == .pointer) std.meta.Child(PathParameter) else PathParameter;
+    const Kind = @FieldType(Request, "kind");
+    const CheckKind = @FieldType(std.meta.Child(check_rule.Input), "kind");
+    const Result = @typeInfo(@TypeOf(path_rule.executeValue(undefined, undefined))).error_union.payload;
+
+    fn check(path: []const u8, suffix: []const u8, kind: CheckKind) bool {
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+        return check_rule.executeValue(empty.allocator(), &.{ .path = path, .suffix = suffix, .kind = kind }) catch unreachable;
+    }
+    fn validate(path: []const u8, kind: Kind, suffix: []const u8) Error!void {
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+        _ = try run(empty.allocator(), &.{ .directory = &.{}, .path = path, .kind = kind, .suffix = suffix, .collect = false });
+    }
+    fn resolvePath(allocator: std.mem.Allocator, directory: []const u8, path: []const u8, kind: Kind, suffix: []const u8) Error![]const u8 {
+        var arena = std.heap.ArenaAllocator.init(allocator);
+
+        defer arena.deinit();
+
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+        const result = try run(scratch.allocator(), &.{ .directory = directory, .path = path, .kind = kind, .suffix = suffix, .collect = true });
+
+        return allocator.dupe(u8, result.text);
+    }
+    fn run(allocator: std.mem.Allocator, input: *const Request) Error!Result {
+        const result = path_rule.executeValue(allocator, if (@typeInfo(PathParameter) == .pointer) input else input.*) catch |err| switch (@as(anyerror, err)) {
+            error.Overflow, error.OutOfMemory => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        if (!result.valid) return error.InvalidPath;
+
+        return result;
+    }
+};

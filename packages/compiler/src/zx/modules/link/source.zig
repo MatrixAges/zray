@@ -120,8 +120,8 @@ fn finish(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTable, type_
         const result = output.surface;
 
         result.exports, result.constant_exports = try publishSeedDeclarations(nodes, program);
-        result.store_initializers = try @import("source/initializers.zig").link(nodes, values, body.shared_initializers);
-        const surface = try @import("source/members.zig").link(nodes, input.members, entry);
+        result.store_initializers = try SeedInitializers.link(nodes, values, body.shared_initializers);
+        const surface = try SeedMembers.link(nodes, input.members, entry);
         result.members = surface.members;
         output.function.* = if (surface.entry) |id| @backingInt(id) else null;
 
@@ -158,3 +158,79 @@ fn publishSeedDeclarations(nodes: *Nodes, program: *const ir.Program) program_li
 
     return .{ aliases, try nodes.constants(program.constant_exports) };
 }
+
+const SeedInitializers = struct {
+    const Error = @import("../artifact/model.zig").Error;
+
+    pub fn link(nodes: *Nodes, values: []const Initializer, shared: []const Initializer) Error![]const Initializer {
+        if (values.len == 0) return &.{};
+
+        const borrowed = if (nodes.functions == .range) reuse(values, shared, nodes.functions.range.prefix) else 0;
+
+        if (borrowed == values.len) return shared[0..borrowed];
+
+        const initializers = try nodes.allocator.alloc(Initializer, values.len);
+
+        @memcpy(initializers[0..borrowed], shared[0..borrowed]);
+
+        for (values[borrowed..], initializers[borrowed..]) |source, *initializer| {
+            initializer.* = .{
+                .identity = try nodes.allocator.dupe(u8, source.identity),
+                .schema_version = source.schema_version,
+                .function = try nodes.functionId(source.function),
+            };
+        }
+
+        return initializers;
+    }
+    fn reuse(values: []const Initializer, shared: []const Initializer, prefix: u32) usize {
+        const count = @min(values.len, shared.len);
+
+        if (count == 0) return 0;
+
+        const same_rows = values.ptr == shared.ptr;
+
+        for (values[0..count], shared[0..count], 0..) |source, owned, index| {
+            if (@backingInt(source.function) >= prefix or (!same_rows and !std.meta.eql(source, owned))) return index;
+        }
+
+        return count;
+    }
+};
+
+const SeedMembers = struct {
+    const Binding = @import("../function_import.zig");
+    const Error = @import("program.zig").Error;
+    const Result = struct { members: []const Binding, entry: ?ir.FunctionId };
+    const Member = struct { binding: Binding, entry: bool };
+
+    pub fn link(nodes: *Nodes, source: []const Binding, entry: ?ir.FunctionId) Error!Result {
+        if (source.len == 0) return .{ .members = &.{}, .entry = entry };
+
+        var members: std.ArrayList(Binding) = .empty;
+        var function = entry;
+
+        for (source) |item| {
+            const member = try seed(nodes, item);
+
+            if (member.entry) {
+                if (function != null) return error.InvalidModule;
+
+                function = member.binding.id;
+            } else try members.append(nodes.allocator, member.binding);
+        }
+
+        return .{ .members = members.items, .entry = function };
+    }
+    fn seed(nodes: *Nodes, item: Binding) Error!Member {
+        var member = item;
+
+        member.id = if (item.id) |id| try nodes.functionId(id) else null;
+        member.input_type = if (item.input_type) |id| try nodes.types.include(id) else null;
+        member.output_type = if (item.output_type) |id| try nodes.types.include(id) else null;
+        member.name = try nodes.allocator.dupe(u8, item.name);
+        member.namespace = null;
+
+        return .{ .binding = member, .entry = member.name.len == 0 and member.intrinsic == null };
+    }
+};

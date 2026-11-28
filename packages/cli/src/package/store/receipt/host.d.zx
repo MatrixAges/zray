@@ -31,10 +31,18 @@ export type Tree = {
     entries: TreeEntry[]
 }
 
-export declare function receiptIsFile(io, root: string): bool throws
-export declare function loadReceipt(allocator, io, root: string): LoadedReceipt throws
+export type ReceiptLoad = {
+    root_missing: bool,
+    receipt?: LoadedReceipt
+}
+
+export declare function loadReceipt(
+    allocator,
+    io,
+    root: string,
+    allow_missing: bool
+): ReceiptLoad throws
 export declare function listReceiptTree(allocator, io, root: string): Tree throws
-export declare function openTreeFile(io, root: string, inode: u64, path: string): bool? throws
 export declare function hashTreeFile(
     allocator,
     io,

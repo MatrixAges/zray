@@ -16,7 +16,6 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Depen
         .strip = if (optimize == .safe) true else null,
         .imports = &.{
             .{ .name = "cli_source", .module = cli.module("cli_source") },
-            .{ .name = "manifest_yaml_document", .module = cli.module("manifest_yaml_document") },
             .{ .name = "compiler", .module = compiler.module("compiler") },
             .{ .name = "zx", .module = compiler.module("compiler").import_table.get("zx").? },
             .{ .name = "pkgs", .module = pkgs },
@@ -24,7 +23,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Depen
     });
 
     manifest.addIncludePath(yaml.path("include"));
-    manifest.addImport("yaml", cli.module("manifest_yaml_document").import_table.get("yaml").?);
+    manifest.addImport("yaml", cli.module("manifest_yaml"));
 
     const yaml_module = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true });
 

@@ -1,7 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../../types.zig");
-const errors = @import("../../../project/workflow/errors.zig");
 const single = @import("generated_rx_register_assignment");
 const series = @import("generated_rx_register_assignment_series");
 const Single = std.meta.Child(single.Input);
@@ -128,7 +127,7 @@ fn execute(comptime entry: type, frame: *Frame, allocator: std.mem.Allocator, in
 
     entry.executeIn(allocator, input, &host) catch |err| switch (@as(anyerror, err)) {
         error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-        else => return errors.errorSet(err),
+        else => return @import("frontend").project.executionError(err),
     };
 }
 

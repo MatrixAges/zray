@@ -81,7 +81,7 @@ fn resolve(io: std.Io, result: *Result, original: workspace.Request, captured: ?
 
     result.root = try allocator.dupe(u8, discovered.root);
 
-    const host = @import("graph/host.zig");
+    const storage = @import("graph/installed/storage.zig");
     const location = pkgs.workspace.manifest.inspect(discovered.packages);
     const missing = if (location.found) &discovered.packages[@intCast(location.row)] else null;
 
@@ -91,21 +91,17 @@ fn resolve(io: std.Io, result: *Result, original: workspace.Request, captured: ?
         break :label declarations[@intCast(location.edge)].name;
     } else "";
 
-    var failure: ?anyerror = null;
-
-    var context: host.Context = .{
-        .io = io,
+    var context: storage.Context = .{
         .members = discovered.packages,
         .inputs = original.inputs,
         .manifests = manifests,
-        .failure = &failure,
     };
 
     const reference = &context;
     const member_paths = memory.borrowTextColumn("path", discovered.packages);
     const declarations = pkgs.workspace.manifest.Manifests.borrow(&.{"manifest"}, discovered.packages);
 
-    const outcome = @import("cli_source").graph_load.executeIn(allocator, &.{
+    const outcome = try @import("cli_source").graph_load.executeIn(allocator, &.{
         .graph = @ptrCast(&reference),
         .member_paths = @ptrCast(&member_paths),
         .member_count = discovered.packages.len,
@@ -122,10 +118,7 @@ fn resolve(io: std.Io, result: *Result, original: workspace.Request, captured: ?
             .development_names = @ptrCast(&declarations.development_names),
             .development_requirements = @ptrCast(&declarations.development_requirements),
         },
-    }, io) catch |err| switch (err) {
-        error.PackageGraphHostFailure => return failure.?,
-        else => return err,
-    };
+    }, io);
 
     result.diagnostic = outcome.diagnostic;
 
@@ -166,11 +159,13 @@ fn resolve(io: std.Io, result: *Result, original: workspace.Request, captured: ?
         for (installed, packages) |row, *package| {
             if (row.member) |member| {
                 package.* = .{ .path = row.path, .manifest = discovered.packages[@intCast(member)].manifest };
+            } else {
+                package.path = row.path;
             }
         }
 
         result.packages = packages;
-        result.locked = context.lock.?.lock.packages;
+        result.locked = context.lock.?.packages;
     }
 
     switch (outcome.status) {

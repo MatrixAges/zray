@@ -12,7 +12,6 @@ const State = @import("state.zig");
 const history = @import("../history.zig");
 const columns = @import("../history/columns.zig");
 const project = @import("frontend").project;
-const alignment = @import("history/alignment.zig");
 const Graph = @FieldType(State, "graph");
 const generated = @import("rx_options").generated_graph;
 const Self = @This();
@@ -156,7 +155,7 @@ pub fn analyzed(self: *Self, state: *State, index: usize, position: usize) std.m
 
     const earlier = previous.boundaries[position..][0..2];
 
-    self.aligned = alignment.matchesSeed(state, previous, start, &earlier[1], end);
+    self.aligned = alignmentMatchesSeed(state, previous, start, &earlier[1], end);
 
     if (!self.aligned or self.reaches(state, index)) return;
 
@@ -251,7 +250,7 @@ fn matchesSeed(state: *const State, previous: *const history.Retained, shape: *c
     const current = state.graph;
 
     if (!matchesGraph(earlier, current, &previous.shape, shape, &previous.boundaries[0], initial)) return false;
-    if (!alignment.matchesSeed(state, previous, &history.Checkpoint.zero, initial, initial)) return false;
+    if (!alignmentMatchesSeed(state, previous, &history.Checkpoint.zero, initial, initial)) return false;
 
     return signatures(previous.functions, state.functions.view(), initial.functions);
 }
@@ -290,4 +289,12 @@ fn writeSeed(state: *const State, target: *history.Checkpoint) void {
         .initializers = state.initializers.items.len,
         .libraries = state.libraries.count(),
     };
+}
+
+fn alignmentMatchesSeed(state: *const State, previous: *const history.Retained, start: *const history.Checkpoint, earlier: *const history.Checkpoint, current: *const history.Checkpoint) bool {
+    return earlier.functions == current.functions and earlier.native_modules == current.native_modules and
+        earlier.initializers == current.initializers and earlier.libraries == current.libraries and
+
+        columns.equal(previous.types, start.types, earlier.types, state.types.items.view(), start.types, current.types) and
+        columns.equal(previous.origins, start.origins, earlier.origins, state.types.origins.items.view(), start.origins, current.origins);
 }

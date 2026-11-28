@@ -1,7 +1,8 @@
 <Module>
     <Type from="model" as="Analysis" />
+    <Type from="index" as="Host" />
 
-    <Args in={Analysis.EntryInput} out={bool} />
+    <Args in={Analysis.EntryInput} out={Host.Inference} />
 
     <Call module="discover" in={$in} />
 
@@ -10,27 +11,23 @@
             fn="index.inferLibraryRx"
             in={[
                 $in.analysis,
+                $in.index,
                 $in.entry.name,
                 $in.entry.path
             ]}
         />
 
-        <If on={!$ctx.inferLibraryRx}>
-            <Return value={false} />
-        </If>
-
-        <Else>
-            <Call
-                fn="index.inferLibraryZx"
-                in={[
-                    $in.analysis,
-                    $in.entry.name
-                ]}
-            />
-        </Else>
+        <Return value={$ctx.inferLibraryRx} />
     </If>
 
-    <Call fn="index.recordLibraryAnalysis" in={$in.analysis} />
+    <Call
+        fn="index.inferLibraryZx"
+        in={[
+            $in.analysis,
+            $in.index,
+            $in.entry.name
+        ]}
+    />
 
-    <Return value={$ctx.recordLibraryAnalysis} />
+    <Return value={$ctx.inferLibraryZx} />
 </Module>

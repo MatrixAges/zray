@@ -2,6 +2,8 @@ import type { Contracts } from "core/contract_table/model"
 import type { Body } from "core/ir/body"
 import type { Mode } from "../../analyzer/admission/model"
 import type { ModuleOutput } from "../../analyzer/output"
+import type { Output as ConstantRows } from "../constants/write"
+import type { Row as ExportRow } from "../exports"
 
 export type Input = {
     analysis: ModuleOutput,
@@ -13,13 +15,13 @@ export type Input = {
 export enum Action {
     InitializeOwned,
     InitializeBorrowed,
-    AppendTypes,
-    Exports,
-    Constants
+    AppendTypes
 }
 
 export type Output = {
     body: Body,
     contracts?: Contracts,
     file_name: string,
+    exports: ExportRow[],
+    constants?: ConstantRows
 }

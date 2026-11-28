@@ -57,7 +57,8 @@ fn lowerMode(self: *Lower, selection: ir.MatchRow, layout: bool) Lower.Error!nod
         .positions = @ptrCast(&positions),
     };
 
-    const output = zx.columns.invoke(entry.executeIn, allocator, &input) catch |err| return failure(err);
+    const publisher: @import("expressions/evaluate.zig").CachePublisher = .{ .lowering = self };
+    const output = entry.executeIn(allocator, &input, publisher) catch |err| return failure(err);
 
     if (!output.valid) return error.OutOfMemory;
 

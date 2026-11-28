@@ -1,6 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
-const Shape = @import("../flow.zig");
+const Shape = @import("../../program.zig").Flow;
 const Error = @import("../builder.zig").Error;
 const enabled = @import("rx_options").generated_graph;
 const Self = @This();

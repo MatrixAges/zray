@@ -20,51 +20,43 @@ export type Output = {
 export default function (in: Input): Output {
     const { source, locals, originals } = in.names
 
-    const empty_locals: string[] = []
-    const empty_originals: string[] = []
+    const owned_locals = locals.map(
+        span => {
+            return strings.copy(
+                encoding.sliceBytes(
+                    source,
+                    span.start,
+                    span.end
+                )
+            )
+        }
+    )[0]
 
-    const copied = loop({
-        index: 0,
-        locals: empty_locals,
-        originals: empty_originals
-    }, {
-        while: state => state.index < locals.length,
-        next: state => {
-            const index = state.index
-            const span = locals[index]
-            const local = encoding.sliceBytes(source, span.start, span.end)
-            const owned = strings.copy(local)
-
-            state.locals = state.locals.push(owned)[0]
-
-            if (in.aliased) {
-                const original = originals[index]
+    const owned_originals: string[] = match {
+        in.aliased => originals.map(
+            (original, index) => {
+                const span = locals[index]
+                const local = owned_locals[index]
                 const same_span = original.start == span.start && original.end == span.end
+                const text = match {
+                    same_span => local,
+                    _ => encoding.sliceBytes(source, original.start, original.end)
+                }
 
-                if (same_span) {
-                    state.originals = state.originals.push(owned)[0]
-                } else {
-                    const text =
-                        encoding.sliceBytes(source, original.start, original.end)
-                    const value = match {
-                        text == local => owned,
-                        _ => strings.copy(text)
-                    }
-
-                    state.originals = state.originals.push(value)[0]
+                return match {
+                    text == local => local,
+                    _ => strings.copy(text)
                 }
             }
-
-            state.index += 1
-        },
-        return: state => state
-    })
+        )[0],
+        _ => []
+    }
 
     const identity = in.identity
 
     return {
-        locals: copied.locals,
-        originals: copied.originals,
+        locals: owned_locals,
+        originals: owned_originals,
         specifier: strings.copy(in.specifier),
         identity: identity == null ? null : strings.copy(identity)
     }

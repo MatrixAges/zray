@@ -16,6 +16,10 @@ pub fn types(allocator: std.mem.Allocator, names: []const []const u8, ids: []con
         else => unreachable,
     };
 
+    return exportRows(allocator, rows);
+}
+
+pub fn exportRows(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]const zx.ir.Export {
     if (rows.len == 0) return &.{};
 
     const result = try allocator.alloc(zx.ir.Export, rows.len);
@@ -42,6 +46,10 @@ pub fn constants(allocator: std.mem.Allocator, scope: anytype, first: u64) std.m
         else => unreachable,
     };
 
+    return constantRows(allocator, output);
+}
+
+pub fn constantRows(allocator: std.mem.Allocator, output: anytype) std.mem.Allocator.Error![]const zx.ir.Constant {
     if (!output.valid) unreachable;
     if (output.rows.len == 0) return &.{};
 

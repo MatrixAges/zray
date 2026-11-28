@@ -3,12 +3,6 @@ const archive = @import("../archive.zig");
 const constants = @import("cli_source").store_constants.@"zx.constants";
 const abi = @import("cli_abi").layouts.@"zig:package_receipt_host";
 
-pub const Receipt = struct {
-    format_version: u32 = constants.receipt_version,
-    archive_sha256: []const u8,
-    files: []const archive.File,
-};
-
 pub fn verify(io: std.Io, allocator: std.mem.Allocator, root: []const u8, expected: []const u8) !void {
     var scratch = std.heap.ArenaAllocator.init(allocator);
 
@@ -17,28 +11,28 @@ pub fn verify(io: std.Io, allocator: std.mem.Allocator, root: []const u8, expect
     const status = try @import("cli_source").receipt.executeIn(scratch.allocator(), &.{
         .root = root,
         .expected = expected,
+        .allow_missing = false,
     }, io);
 
     switch (status) {
         .Valid => {},
+        .Missing => unreachable,
         inline else => |reason| return @field(anyerror, @tagName(reason)),
     }
 }
 
-pub fn receiptIsFile(io: std.Io, root: []const u8) !bool {
-    const directory = try std.Io.Dir.cwd().openDir(io, root, .{ .follow_symlinks = false });
+pub fn loadReceipt(allocator: std.mem.Allocator, io: std.Io, root: []const u8, allow_missing: bool) !*const abi.ReceiptLoad {
+    const directory = std.Io.Dir.cwd().openDir(io, root, .{ .follow_symlinks = false }) catch |err| {
+        if (allow_missing and err == error.FileNotFound) return &.{ .root_missing = true, .receipt = null };
+
+        return err;
+    };
 
     defer directory.close(io);
 
     const stat = try directory.statFile(io, constants.receipt_file, .{ .follow_symlinks = false });
 
-    return stat.kind == .file;
-}
-
-pub fn loadReceipt(allocator: std.mem.Allocator, io: std.Io, root: []const u8) !*const abi.LoadedReceipt {
-    const directory = try std.Io.Dir.cwd().openDir(io, root, .{ .follow_symlinks = false });
-
-    defer directory.close(io);
+    if (stat.kind != .file) return &.{ .root_missing = false, .receipt = null };
 
     const file = try directory.openFile(io, constants.receipt_file, .{ .follow_symlinks = false });
 
@@ -55,11 +49,16 @@ pub fn loadReceipt(allocator: std.mem.Allocator, io: std.Io, root: []const u8) !
     }, allocator, bytes, .{});
 
     const entries = try @import("zx").columns.pointers(@FieldType(abi.LoadedReceipt, "entries"), allocator, content.files);
-    const view = try allocator.create(abi.LoadedReceipt);
 
-    view.* = .{ .format_version = content.format_version, .archive_hash = content.archive_sha256, .entries = entries };
+    const view = try allocator.create(struct {
+        result: abi.ReceiptLoad,
+        receipt: abi.LoadedReceipt,
+    });
 
-    return view;
+    view.receipt = .{ .format_version = content.format_version, .archive_hash = content.archive_sha256, .entries = entries };
+    view.result = .{ .root_missing = false, .receipt = &view.receipt };
+
+    return &view.result;
 }
 
 pub fn listReceiptTree(allocator: std.mem.Allocator, io: std.Io, root: []const u8) !*const abi.Tree {
@@ -122,14 +121,6 @@ fn executable(stat: std.Io.File.Stat) ?bool {
     if (comptime !std.Io.File.Permissions.has_executable_bit) return null;
 
     return stat.permissions.toMode() & 0o100 != 0;
-}
-
-pub fn openTreeFile(io: std.Io, root: []const u8, inode: u64, path: []const u8) !?bool {
-    const file = try openFile(io, root, inode, path);
-
-    defer file.close(io);
-
-    return executable(try file.stat(io));
 }
 
 pub fn hashTreeFile(allocator: std.mem.Allocator, io: std.Io, root: []const u8, inode: u64, path: []const u8, remaining: u64, expected_mode: bool) !?*const abi.HashedFile {

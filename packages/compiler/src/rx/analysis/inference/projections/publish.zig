@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../types.zig");
 const Access = @import("../fields/host.zig");
-const Index = @import("../index.zig").Projection;
+const Index = @import("../sequences.zig").Index;
 const Registration = @import("../assignment/registration/host.zig");
 
 pub fn commit(graph: *Graph, immediate: ?*const Index, effect: anytype, reply: anytype) zx.Error!void {
@@ -61,8 +61,8 @@ fn span(graph: *const Graph, immediate: ?*const Index, site: anytype) zx.Span {
 }
 
 const Nodes = @import("../nodes.zig");
-const Target = @import("../sequences/target.zig");
-const Solve = @import("../../project/workflow/solve/abi.zig").Solve;
+const Target = @import("../sequences.zig").Target;
+const Solve = @import("../../project/workflow/solve/host.zig").Solve;
 const Sequences = std.meta.Child(@FieldType(Solve, "sequences"));
 const Lengths = std.meta.Child(@FieldType(Solve, "lengths"));
 const Indexes = std.meta.Child(@FieldType(Solve, "indexes"));

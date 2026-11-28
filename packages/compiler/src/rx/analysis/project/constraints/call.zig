@@ -32,7 +32,7 @@ pub fn bindGetters(self: *const Self, walker: *Walker) zx.Error!void {
     const expression = walker.expression;
     expression.attribute = attribute.*;
 
-    try @import("../../store/bindings.zig").infer(expression.graph, &expression.bindings, expression.scope, self.invocation.getters, self.span);
+    try @import("../../store/references.zig").Bindings.infer(expression.graph, &expression.bindings, expression.scope, self.invocation.getters, self.span);
 }
 
 pub fn argument(self: *const Self, walker: *Walker) zx.Error!void {

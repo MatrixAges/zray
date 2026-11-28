@@ -1,0 +1,61 @@
+<Module>
+    <Type from="initial" as="Initial" />
+    <Type from="model" as="Model" />
+
+    <Args in={Initial.Input} out={Model.Result} />
+
+    <Call fn="initial" in={$in} />
+
+    <Call
+        module="types"
+        in={{
+            input: $in,
+            analysis: $ctx.initial
+        }}
+    />
+
+    <Call
+        module="environment"
+        in={{
+            input: $in,
+            analysis: $ctx.types
+        }}
+    />
+
+    <Call
+        module="bindings"
+        in={{
+            input: $in,
+            analysis: $ctx.environment
+        }}
+    />
+
+    <Call
+        module="facts"
+        in={{
+            input: $in,
+            analysis: $ctx.bindings
+        }}
+    />
+
+    <Call
+        module="evaluate"
+        in={{
+            input: $in,
+            analysis: $ctx.facts
+        }}
+    />
+
+    <Call module="finish" />
+
+    <Call
+        module="ownership"
+        in={{
+            analysis: $ctx.finish
+        }}
+    />
+
+    <Call fn="publish" />
+
+    <Return value={$ctx.publish} />
+</Module>

@@ -3,21 +3,30 @@ export type GraphIO = opaque
 export type Mapping = {
     version: u32,
     digest: string,
-    expected: string,
     paths: string[],
     is_archive: bool[],
     sources: string[],
     root: string
 }
 
-export declare function openLock(allocator, graph: GraphIO, root: string): bool?
-    throws { PackageGraphHostFailure }
+export type LockHeader = {
+    current: bool,
+    source: string
+}
 
-export declare function openMapping(allocator, graph: GraphIO, root: string): Mapping?
-    throws { PackageGraphHostFailure }
+export declare function openLock(allocator, io, graph: GraphIO, root: string): LockHeader?
+    throws
 
-export declare function verifyReceipt(allocator, graph: GraphIO, directory: string, digest: string): void
-    throws { PackageGraphHostFailure }
+export declare function openMapping(
+    allocator,
+    io,
+    graph: GraphIO,
+    root: string,
+    path: string
+): Mapping? throws
 
-export declare function readInstalledArchive(graph: GraphIO, row: u64, directory: string, path: string): bool
-    throws { PackageGraphHostFailure }
+export declare function verifyReceipt(allocator, io, graph: GraphIO, directory: string, digest: string): void
+    throws
+
+export declare function readInstalledArchive(io, graph: GraphIO, row: u64, path: string): bool
+    throws

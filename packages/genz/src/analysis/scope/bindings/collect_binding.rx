@@ -24,6 +24,41 @@
         <Return value={$ctx.advance} />
     </If>
 
+    <If on={$ctx.next.action == Collect.Action.Reuse}>
+        <Call
+            fn="select_reuse"
+            in={{
+                source: $in.source,
+                binding: $ctx.next
+            }}
+        />
+
+        <If on={$ctx.select_reuse != null}>
+            <Call
+                module="reuse"
+                in={{
+                    ...$in.source.pick([
+                        "frame",
+                        "writer",
+                        "types"
+                    ]),
+                    change: $ctx.select_reuse
+                }}
+            />
+
+            <Call
+                fn="advance"
+                in={{
+                    cursor: $in,
+                    position: $ctx.next.position,
+                    span: $ctx.reuse
+                }}
+            />
+
+            <Return value={$ctx.advance} />
+        </If>
+    </If>
+
     <Call
         fn="execute"
         in={{

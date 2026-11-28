@@ -132,7 +132,7 @@ fn importLibrary(state: *State, owner: usize, edge: usize, location: rx.ast.Loca
 fn loadLibrary(state: *State, owner: usize, edge: usize, location: rx.ast.Location, setter: bool) State.Error!ir.FunctionId {
     const function = try importLibrary(state, owner, edge, location);
 
-    return switch (@import("../../call/compiled_wrapper.zig").check(function, &state.functions, setter)) {
+    return switch (@import("../../call/library_bindings.zig").check(function, &state.functions, setter)) {
         .Ready => function.?,
         .MissingFunction => state.fail(location, "Call.module requires an executable public module"),
         .Setter, .Transaction => state.fail(location, "compiled Store transactions require an explicit authorized RX module"),

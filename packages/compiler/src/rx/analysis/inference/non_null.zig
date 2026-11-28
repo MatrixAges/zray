@@ -2,14 +2,23 @@ const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("types.zig");
 const optional_seed = @import("optional/seed.zig");
+const generated = @import("rx_options").generated_graph;
 
 pub const Projection = struct { source: Graph.Id, value: Graph.Id, span: zx.Span };
 
 pub fn read(graph: *Graph, source: Graph.Id, span: zx.Span) zx.Error!Graph.Id {
-    if (comptime @import("rx_options").generated_graph) return readGenerated(graph, source, span);
-    if (try optional_seed.guarded(graph, source, span)) |value| return value;
+    const payload = if (comptime generated)
+        try query(graph, source, .Guard, span)
+    else
+        try optional_seed.guarded(graph, source, span);
+
+    if (payload) |value| return value;
 
     const value = try graph.add(.unknown, span);
+
+    errdefer {
+        if (comptime generated) graph.nodes.len -= 1;
+    }
 
     try graph.pending.nonnull.append(graph.pending.allocator, .{ .source = source, .value = value, .span = span });
 
@@ -38,7 +47,7 @@ fn infer(graph: *Graph, projection: Projection) zx.Error!void {
 
 const Nodes = @import("nodes.zig");
 const Topology = Graph.OptionalTopology;
-const Solve = @import("../project/workflow/solve/abi.zig").Solve;
+const Solve = @import("../project/workflow/solve/host.zig").Solve;
 const Replay = std.meta.Child(@FieldType(Solve, "non_null"));
 
 pub const Frame = struct {
@@ -83,36 +92,79 @@ pub const Frame = struct {
     }
 };
 
-const entry = @import("generated_rx_read_non_null");
-const Input = std.meta.Child(entry.Input);
+const Known = @import("known.zig");
+const query_rule = @import("generated_rx_optional_query");
+const QueryInput = std.meta.Child(query_rule.Input);
+const QueryView = std.meta.Child(@FieldType(QueryInput, "view"));
+const QueryStore = std.meta.Child(@FieldType(query_rule.zx_pending, "store_0"));
+const QueryEffect = std.meta.Child(QueryStore);
 
-fn readGenerated(graph: *Graph, source: Graph.Id, span: zx.Span) zx.Error!Graph.Id {
-    var topology: Topology(Input) = undefined;
+const QueryFrame = struct {
+    graph: *Graph,
+    topology: Topology(QueryView) = undefined,
+    view: QueryView = undefined,
+    spans: []const zx.Span = undefined,
+    fn bind(self: *QueryFrame) void {
+        const rows = self.graph.nodes.slice();
 
-    topology.bind(graph);
+        self.topology.bind(self.graph);
 
-    const input: Input = .{
-        .graph = &topology.graph,
-        .known = &topology.known,
-        .parents = topology.parents,
+        self.spans = rows.items(.span);
+
+        self.view = .{
+            .graph = &self.topology.graph,
+            .known = &self.topology.known,
+            .parents = self.topology.parents,
+            .allowed = rows.items(.allowed),
+        };
+    }
+};
+
+pub fn hint(graph: *Graph, source: Graph.Id) zx.Error!?Graph.Id {
+    if (comptime !generated) return optional_seed.hint(graph, source);
+
+    return query(graph, source, .Hint, null);
+}
+
+fn query(graph: *Graph, source: Graph.Id, mode: @FieldType(QueryInput, "mode"), span: ?zx.Span) zx.Error!?Graph.Id {
+    var frame: QueryFrame = .{ .graph = graph };
+
+    frame.bind();
+
+    const input: QueryInput = .{
+        .view = &frame.view,
+        .mode = mode,
         .value = @backingInt(source),
     };
 
-    var bytes: [256]u8 = undefined;
-    var scratch = std.heap.FixedBufferAllocator.init(&bytes);
-    const guard = zx.columns.invoke(entry.executeValue, scratch.allocator(), &input) catch unreachable;
+    const Host = struct {
+        frame: *QueryFrame,
+        span: ?zx.Span,
+        reply: *QueryEffect,
+        store_0: *QueryStore,
+        pub fn commit(host: *@This(), pending: query_rule.zx_pending) zx.Error!void {
+            const command = pending.store_0 orelse return;
+            const current = host.frame;
+            const result = try Known.registerPayload(current.graph, command.value, command.remaining, host.span orelse current.spans[command.root]);
 
-    if (guard.registration) |request| {
-        return (try @import("known.zig").registerPayload(graph, request.type_id, request.remaining, span)).node;
-    }
+            current.bind();
 
-    if (guard.value) |value| return @fromBackingInt(value);
+            host.reply.* = .{
+                .root = command.root,
+                .value = @backingInt(result.node),
+                .remaining = result.remaining,
+            };
+        }
+    };
 
-    const value = try graph.add(.unknown, span);
+    var reply: QueryEffect = .{ .root = 0, .value = 0, .remaining = 0 };
+    var store: QueryStore = &reply;
+    var host: Host = .{ .frame = &frame, .span = span, .reply = &reply, .store_0 = &store };
+    var buffer: [512]u8 = undefined;
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, graph.scratch);
+    const result = query_rule.executeIn(scratch.allocator(), &input, &host) catch |err| return @import("frontend").project.executionError(err);
 
-    errdefer graph.nodes.len -= 1;
+    if (result.diagnostic) |issue| return graph.reporter.fail(.unsupported, frame.spans[issue.root], issue.message);
 
-    try graph.pending.nonnull.append(graph.pending.allocator, .{ .source = source, .value = value, .span = span });
-
-    return value;
+    return if (result.value) |id| @fromBackingInt(id) else null;
 }

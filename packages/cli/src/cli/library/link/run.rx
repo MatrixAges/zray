@@ -1,24 +1,33 @@
 <Module>
     <Type from="model" as="Link" />
 
-    <Args in={Link.Input} out={bool} />
+    <Args in={Link.Input} out={Link.Output} />
 
     <If on={$in.has_compiled}>
-        <Return value={true} />
+        <Return
+            value={{
+                status: Link.Status.Reuse,
+                initializers: []
+            }}
+        />
     </If>
 
-    <Loop on={$in.index < $in.count}>
+    <Loop on={$in.valid && $in.index < $in.modules.length}>
         <Call
             module="collect"
             in={{
-                link: $in.link,
-                count: $in.count,
-                index: 0
+                modules: $in.modules,
+                initializers: [],
+                index: 0,
+                valid: true
             }}
         />
     </Loop>
 
-    <Call fn="index.linkLibraryInputs" in={$in.link} />
-
-    <Return value={false} />
+    <Return
+        value={{
+            status: $ctx.collect.valid ? Link.Status.Ready : Link.Status.Invalid,
+            initializers: $ctx.collect.initializers
+        }}
+    />
 </Module>

@@ -1,0 +1,68 @@
+<Module>
+    <Type from="context" as="Context" />
+    <Type from="output" as="Output" />
+
+    <Args in={Context.ModuleInput} out={Output.ModuleOutput} />
+
+    <Call module="admission" in={$in} />
+
+    <If on={$ctx.admission.message != ""}>
+        <Call
+            fn="admission/failure"
+            in={{
+                diagnostic: $ctx.admission,
+                type_only: $in.syntax.body == null
+            }}
+        />
+
+        <Return value={$ctx.failure} />
+    </If>
+
+    <Call module="prepare" in={$in} />
+
+    <Call
+        fn="module/initial"
+        in={{
+            state: $ctx.prepare,
+            type_only: $in.syntax.body == null
+        }}
+    />
+
+    <Call
+        module="module/constants"
+        in={{
+            module: $in,
+            analysis: $ctx.initial
+        }}
+    />
+
+    <Call
+        module="module/body"
+        in={{
+            module: $in,
+            analysis: $ctx.constants
+        }}
+    />
+
+    <Call module="module/exports" />
+
+    <Call
+        module="module/contracts"
+        in={{
+            module: $in,
+            analysis: $ctx.exports
+        }}
+    />
+
+    <Call
+        module="module/ownership"
+        in={{
+            module: $in,
+            analysis: $ctx.contracts
+        }}
+    />
+
+    <Call fn="module/publish" />
+
+    <Return value={$ctx.publish} />
+</Module>

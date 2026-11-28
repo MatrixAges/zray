@@ -103,6 +103,14 @@ pub fn lowerFunctionStatements(frame: *anyopaque) Error!u64 {
     return publication.packSpan(try self.statements(self.program.body.block()));
 }
 
-pub fn lowerFunctionPrelude(frame: *anyopaque, exported: bool, io: bool, process: bool) Error!u64 {
-    return publication.packSpan(try prelude.lower(borrow(frame), .{ .exported = exported, .io = io, .process = process }));
+const PreludeSection = @import("../expressions/evaluate.zig").Api.PreludeSection;
+
+pub fn lowerFunctionPrelude(allocator: std.mem.Allocator, frame: *anyopaque, exported: bool, io: bool, process: bool) Error!*const PreludeSection {
+    const self = borrow(frame);
+    const span = try prelude.lower(self, .{ .exported = exported, .io = io, .process = process });
+    const section = try allocator.create(PreludeSection);
+
+    section.* = .{ .span = publication.packSpan(span), .references = self.reference_storage.items };
+
+    return section;
 }

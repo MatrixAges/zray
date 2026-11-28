@@ -150,3 +150,139 @@ fn record(comptime Target: type, fields: anytype) valueType(Target) {
 
     return value;
 }
+
+pub const Destinations = struct {
+    const ir = zx.ir;
+    const Binding = @import("../function_import.zig");
+    const BindingMembers = @import("members.zig");
+    const generated = @import("generated_project_binding_delivery");
+    const DeliveryInput = std.meta.Child(generated.Input);
+    const DeliveryDestinations = std.meta.Child(@FieldType(DeliveryInput, "destinations"));
+    const Aliases = std.meta.Child(@FieldType(DeliveryDestinations, "aliases"));
+    const Functions = std.meta.Child(@typeInfo(@FieldType(DeliveryDestinations, "functions")).optional.child);
+    const FunctionSource = std.meta.Child(@FieldType(Functions, "named"));
+    const Fallback = std.meta.Child(@typeInfo(@FieldType(Functions, "fallback")).optional.child);
+
+    pub const TypeLists = struct {
+        exports: []const ir.Export,
+        values: []const ir.Constant,
+        aliases: *std.ArrayList(ir.Export),
+        constants: *std.ArrayList(ir.Constant),
+    };
+
+    pub const FunctionList = struct { members: BindingMembers, imports: *std.ArrayList(Binding) };
+
+    pub const Publication = struct {
+        alias_source: []const memory.NamedId,
+        member_ports: Binding.Readable,
+        member_source: FunctionSource,
+        fallback: Fallback,
+        aliases_input: Aliases,
+        functions_input: Functions,
+        destinations: DeliveryDestinations,
+        pub fn init(self: *Publication, types: TypeLists, functions: ?FunctionList) void {
+            self.alias_source = memory.borrowNamedRows("type_id", types.exports);
+            self.aliases_input = .{ .source = @ptrCast(&self.alias_source) };
+
+            if (functions) |list| {
+                self.member_ports = Binding.Readable.borrowRows(list.members.named);
+                self.member_source = self.member_ports.view(FunctionSource);
+
+                if (list.members.default) |member| self.fallback = member.borrow(Fallback);
+
+                self.functions_input = .{
+                    .named = &self.member_source,
+                    .fallback = if (list.members.default != null) &self.fallback else null,
+                };
+            }
+
+            self.destinations = .{
+                .aliases = &self.aliases_input,
+                .functions = if (functions != null) &self.functions_input else null,
+            };
+        }
+    };
+};
+
+pub const Reexports = struct {
+    const ir = @import("zx").ir;
+    const Signature = @import("../source_signature.zig");
+    const FunctionImport = @import("../function_import.zig");
+    const BindingMembers = @import("members.zig");
+    const rule = @import("generated_project_binding_delivery");
+    const DeliveryInput = std.meta.Child(rule.Input);
+    const Rows = std.meta.Child(@typeInfo(@FieldType(DeliveryInput, "reexports")).optional.child);
+    const Facts = std.meta.Child(@FieldType(Rows, "facts"));
+    const Source = std.meta.Child(@FieldType(Facts, "members"));
+    const Named = std.meta.Child(@FieldType(Source, "named"));
+    const Fallback = std.meta.Child(@typeInfo(@FieldType(Source, "fallback")).optional.child);
+    const Kinds = std.meta.Child(@FieldType(Rows, "kinds"));
+    const kinds = Signature.kinds(Kinds);
+    const Self = @This();
+
+    pub const List = struct {
+        signatures: []const Signature.Member,
+        bindings: BindingMembers,
+        stores: []const *const ir.StoreTable,
+        rows: *std.ArrayList(Signature.Member),
+        backing: std.mem.Allocator,
+    };
+    rows: *std.ArrayList(Signature.Member),
+    signatures: []const Signature.Member,
+    member_ports: FunctionImport.Readable,
+    named: Named,
+    fallback: Fallback,
+    source: Source,
+    facts: Facts,
+    backing: std.mem.Allocator,
+    owner: std.mem.Allocator,
+    written: usize,
+    input: Rows,
+    pub fn init(self: *Self, list: List, owner: std.mem.Allocator) void {
+        self.rows = list.rows;
+        self.signatures = list.signatures;
+        self.member_ports = FunctionImport.Readable.borrowRows(list.bindings.named);
+        self.named = self.member_ports.view(Named);
+
+        if (list.bindings.default) |member| self.fallback = member.borrow(Fallback);
+
+        self.source = .{
+            .named = &self.named,
+            .fallback = if (list.bindings.default != null) &self.fallback else null,
+        };
+
+        self.facts = Signature.bindingFacts(Facts, &self.source, list.stores);
+        self.backing = list.backing;
+        self.owner = owner;
+        self.written = 0;
+
+        self.input = .{
+            .used = self.rows.items.len,
+            .capacity = self.rows.capacity,
+            .base = @max(1, std.atomic.cache_line / @sizeOf(Signature.Member)),
+            .signatures = list.signatures.len,
+            .facts = &self.facts,
+            .kinds = &kinds,
+        };
+    }
+
+    pub fn discard(self: *Self) void {
+        for (self.rows.unusedCapacitySlice()[0..self.written]) |row| self.owner.free(row.name);
+    }
+
+    pub fn settle(self: *Self, count: u64) void {
+        self.rows.items.len = @intCast(count);
+    }
+
+    pub fn commit(self: *Self, pending: anytype) std.mem.Allocator.Error!void {
+        if (pending.store_0) |row| {
+            if (row.action == .Reserve) {
+                return self.rows.ensureTotalCapacityPrecise(self.backing, @intCast(row.row));
+            }
+
+            try @import("../source_signature.zig").Publication.commit(self.owner, self.rows.allocatedSlice(), self.signatures, row);
+
+            self.written += 1;
+        }
+    }
+};

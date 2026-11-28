@@ -1,4 +1,8 @@
-import type { Compiled, Request } from "compiler_rules/compiled/identity/aliases/model"
+import type {
+    Compiled,
+    Configured,
+    Declarations
+} from "compiler_rules/compiled/identity/aliases/model"
 import type { Rows } from "compiler_rules/project/target/select"
 import type { ReadColumn, TextColumn } from "memory"
 import type {
@@ -16,8 +20,9 @@ export type Workspace = {
     external_modules: TextColumn,
     interfaces: InterfacePaths,
     modules: Modules,
-    binding: Binding,
-    traversal: Traversal
+    library: Compiled,
+    sources: ModuleSources,
+    aliases: AliasRows
 }
 
 export type Input = {
@@ -46,7 +51,7 @@ export type Traversal = {
     sources: ModuleSources,
     row: u64,
     status: Admission,
-    aliases: Request
+    aliases: AliasRows
 }
 
 export type InterfacePaths = {
@@ -64,8 +69,14 @@ export type InterfaceRead = {
 }
 
 export type BindingWalk =
-    Workspace.Pick("externals", "external_modules", "interfaces", "binding") & {
+    Workspace.Pick("externals", "external_modules", "interfaces") & {
+        binding: Binding,
         index: u64,
         status: Admission,
         resolved: Resolved[]
     }
+
+export type AliasRows = {
+    source: Declarations,
+    configured: Configured?[]
+}

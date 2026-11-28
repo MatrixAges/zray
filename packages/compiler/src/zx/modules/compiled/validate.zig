@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const model = @import("../compiled.zig");
-const View = @import("host/graph.zig").View;
+const View = @import("host/input.zig").GraphView.View;
 pub const Error = std.mem.Allocator.Error || error{InvalidLibrary};
 pub const LinkError = Error || error{ InvalidIr, ConflictingStore };
 

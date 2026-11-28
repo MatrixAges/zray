@@ -1,5 +1,6 @@
 <Module>
     <Type from="model" as="Transform" />
+    <Type from="../../growth/const" as="Growth" />
 
     <Args in={Transform.Renewal} out={u64} />
 
@@ -15,20 +16,52 @@
         />
 
         <If on={$ctx.check.emit}>
+            <Call fn="index.readAstOrigin" in={$in.ast.writer} />
+
             <Call
-                fn="index.emitReduceRenewals"
-                in={[
-                    $in.frame,
-                    $in.result_type,
-                    $in.accumulator,
-                    $ctx.check.first,
-                    $ctx.check.end,
-                    $ctx.check.skipped,
-                    $in.inline_lists
-                ]}
+                module="../../growth/delivery/execute"
+                in={{
+                    frame: $in.ast.lower,
+                    writer: $in.ast.writer,
+                    request: {
+                        entry: {
+                            source: {
+                                ...$ctx.readAstOrigin,
+                                operation: Growth.Operation.Renew,
+                                element: 0,
+                                value: 0,
+                                count: 0,
+                                minimum: 0,
+                                flag: !$in.may_grow,
+                                shared: $in.shared
+                            },
+                            types: $in.renewal_source.facts.types,
+                            type_id: $in.result_type,
+                            records: $in.renewal_source.records,
+                            inline_lists: $in.inline_lists,
+                            range: {
+                                first: $ctx.check.first,
+                                end: $ctx.check.end
+                            },
+                            skipped: $ctx.check.skipped,
+                            name: $in.accumulator,
+                            entry_rows: true,
+                            filtered_inline: $in.inline_lists
+                        },
+                        uses_allocator: false
+                    }
+                }}
             />
 
-            <Return value={$ctx.emitReduceRenewals} />
+            <Call
+                fn="../../growth/delivery/span"
+                in={$ctx.execute.pick([
+                    "start",
+                    "count"
+                ])}
+            />
+
+            <Return value={$ctx.span} />
         </If>
     </If>
 

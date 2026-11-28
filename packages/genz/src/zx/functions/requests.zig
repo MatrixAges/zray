@@ -49,6 +49,25 @@ pub const Item = struct { id: ir.FunctionId, variant: Variant, first: bool };
 pub const Form = if (generated) @FieldType(std.meta.Child(taking.Output), "form") else enum { Done, Native, FirstRegular, Regular, FirstValue, Value };
 pub const Request = struct { id: ir.FunctionId, form: Form };
 
+pub const Publisher = struct {
+    lowering: *@import("../lower.zig"),
+    pub fn commit(self: Publisher, pending: anytype) std.mem.Allocator.Error!void {
+        inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |slot| {
+            if (@field(pending, slot)) |change| {
+                const Record = std.meta.Child(@TypeOf(change));
+
+                if (comptime @hasField(Record, "regular")) {
+                    const variant: Variant = if (change.regular) .regular else .value;
+
+                    try self.lowering.function_requests.add(self.lowering.allocator, @fromBackingInt(change.id), variant);
+                } else {
+                    self.lowering.recordEffects(change);
+                }
+            }
+        }
+    }
+};
+
 state: State,
 pub fn init(allocator: std.mem.Allocator, size: usize) std.mem.Allocator.Error!Self {
     if (!generated) return .{ .state = try Seed.init(allocator, size) };

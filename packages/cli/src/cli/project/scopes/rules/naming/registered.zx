@@ -7,10 +7,14 @@ export type Input = {
     value: string
 }
 
-export type Output = string?
+export type Output = u64?
 
 export default function (in: Input): Output {
     const { registry, value } = in
+
+    if (registry.names.length == 0) {
+        return null
+    }
 
     const found = slot({
         ...registry.index,
@@ -19,6 +23,6 @@ export default function (in: Input): Output {
 
     return match found.entry {
         0 => null,
-        _ => registry.names[found.entry - 1]
+        _ => found.entry - 1
     }
 }

@@ -48,7 +48,6 @@ pub const State = struct {
         row: usize,
         absolute: []const u8,
         path: []const u8,
-        real: []const u8 = undefined,
         text: Text.Read = undefined,
         documents: ?*Text.Cache = null,
         module: rx.ModuleSource = undefined,

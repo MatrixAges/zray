@@ -28,31 +28,39 @@
         fn="index.unpack"
         in={[
             $ctx.open_stage,
-            $in.bytes,
-            $in.hex
+            $in.bytes
         ]}
+    />
+
+    <Call
+        fn="render_receipt"
+        in={{
+            digest: $in.hex,
+            files: $ctx.unpack
+        }}
     />
 
     <Call
         module="../../workspace_files/write_bytes"
         in={{
             path: $ctx.receipt_path,
-            data: $ctx.unpack
+            data: $ctx.render_receipt
         }}
     />
 
     <Call
-        fn="index.checkStaging"
-        in={[
-            $ctx.open_stage,
-            $in.hex
-        ]}
+        module="verify_published"
+        in={{
+            root: $ctx.open_stage,
+            expected: $in.hex,
+            allow_missing: true
+        }}
     />
 
-    <If on={!$ctx.checkStaging}>
+    <If on={$ctx.verify_published != Cache.Status.Ready}>
         <Return
             value={{
-                status: Cache.Status.CorruptPackageStore,
+                status: $ctx.verify_published,
                 staging: ""
             }}
         />

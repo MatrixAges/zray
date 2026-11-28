@@ -1,11 +1,13 @@
 import bytes from "std:bytes"
 import { resolvePathParts } from "lexical_path"
 
-import type { Rendered } from "installation_host"
+import mappingPath from "../../graph/installed/mapping_path"
 
 export type Input = {
     root: string,
-    rendered: Rendered
+    lock: string,
+    mapping: string,
+    digest: string
 }
 
 export type Artifact = {
@@ -19,24 +21,22 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { root, rendered } = in
+    const { root } = in
 
     return {
         mapping: {
-            path: resolvePathParts([
+            path: mappingPath({
                 root,
-                ".zxc",
-                "packages",
-                `${rendered.digest}.json`
-            ]),
-            data: bytes.fromText(rendered.mapping)
+                digest: in.digest
+            }),
+            data: bytes.fromText(in.mapping)
         },
         lock: {
             path: resolvePathParts([
                 root,
                 "pkg.lock.json"
             ]),
-            data: bytes.fromText(rendered.lock)
+            data: bytes.fromText(in.lock)
         }
     }
 }

@@ -106,8 +106,7 @@ fn lookupSeed(graph: *Graph, rows: Storage.Slice, name: []const u8, span: zx.Spa
     return value;
 }
 
-const binding_host = @import("bindings/host.zig");
-const errors = @import("../project/workflow/errors.zig");
+const binding_host = @import("bindings.zig");
 const registration = @import("generated_rx_scope_register");
 const Input = std.meta.Child(registration.Input);
 const Topology = std.meta.Child(@FieldType(Input, "topology"));
@@ -149,7 +148,7 @@ fn register(graph: *Graph, active: Active, incoming: Active, spans: []const zx.S
     defer arena.deinit();
 
     var scratch = std.heap.BufferFirstAllocator.init(&buf, arena.allocator());
-    const result = zx.columns.invoke(registration.executeValue, scratch.allocator(), &input) catch |err| return errors.errorSet(err);
+    const result = zx.columns.invoke(registration.executeValue, scratch.allocator(), &input) catch |err| return @import("frontend").project.executionError(err);
 
     for (result.deferred) |item| {
         try graph.pending.binding_collisions.append(graph.pending.allocator, .{
@@ -193,7 +192,7 @@ fn readGenerated(graph: *Graph, rows: Storage.Slice, facts: []const []const u8, 
         .identifier = identifier,
     };
 
-    const result = zx.columns.invoke(lookup.executeValue, graph.pending.allocator, &query) catch |err| return errors.errorSet(err);
+    const result = zx.columns.invoke(lookup.executeValue, graph.pending.allocator, &query) catch |err| return @import("frontend").project.executionError(err);
 
     if (result.candidates) |list| {
         const value = try graph.add(.unknown, span);

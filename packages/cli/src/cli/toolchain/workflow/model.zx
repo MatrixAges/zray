@@ -1,17 +1,10 @@
-import type { Toolchain } from "toolchain_host"
-import type { Input as CacheConfig } from "../cache/model"
+import type { Status } from "toolchain_host"
 
-export enum Status {
-    Ready,
-    IncompleteToolchainCache,
-    ZxcZigNotFound,
-    ZxcZigLibraryNotFound,
-    CorruptBundledToolchain,
-    InvalidZxcCacheDirectory,
-    MissingUserCacheDirectory,
-    InvalidUserCacheDirectory,
-    OutOfMemory
-}
+export { Status } from "toolchain_host"
+
+export type { CachePaths, CacheInput } from "toolchain_host"
+
+import type { Input as CacheConfig } from "../cache/model"
 
 export type LibrarySuffixes = {
     official: string,
@@ -20,7 +13,6 @@ export type LibrarySuffixes = {
 }
 
 export type Input = {
-    toolchain: Toolchain,
     cache_config: CacheConfig,
     override?: string,
     windows: bool,
@@ -45,23 +37,16 @@ export type Probe = {
     suffixes: LibrarySuffixes
 }
 
-export type CachePaths = {
-    parent: string,
-    root: string,
-    lock: string,
-    staging: string,
-    marker: string,
-    zig_source: string,
-    zig_destination: string
-}
-
-export type CacheInput = Input & {
-    paths: CachePaths
-}
-
 export type CacheOutput = Output.Pick("status", "root")
 
 export type Readiness =
-    Input.Pick("toolchain", "expected_marker", "override", "windows") & {
+    Input.Pick("expected_marker", "override", "windows") & {
         directory: string
     }
+
+export type Archive = {
+    directory: string,
+    archive: u8[],
+    expected: string,
+    zip: bool
+}

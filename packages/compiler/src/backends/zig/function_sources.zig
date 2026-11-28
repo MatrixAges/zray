@@ -1,9 +1,7 @@
 const std = @import("std");
 const generating = @import("genz").zx.modules;
-const Batch = @import("batch.zig");
+const Batch = @import("modules.zig").Batch;
 const Cache = @import("cache.zig");
-const publication = @import("function_sources/publication.zig");
-const cache_updates = @import("function_sources/cache_updates.zig");
 const generated = @import("parser_options").generated_parser;
 const zx = @import("zx");
 /// One unit to generate and the batch whose program and facts it comes from.
@@ -141,7 +139,7 @@ const SearchWorker = struct {
 const Work = struct {
     jobs: *const Jobs,
     pending: ?[]const u64,
-    results: []publication.Result,
+    results: []Publication.Result,
     next: std.atomic.Value(usize) = .init(0),
     failure: std.atomic.Value(u32) = .init(0),
     fn run(self: *Work, arena: *std.heap.ArenaAllocator) void {
@@ -232,6 +230,7 @@ pub fn createJobs(owned: std.mem.Allocator, jobs: Jobs) generating.Error![][]con
                 .Account => frame.account(),
                 .Generate => try frame.generate(),
                 .Publish => try frame.publish(),
+                .Commit => try frame.commit(),
             };
 
             if (!fetched) break;
@@ -265,7 +264,7 @@ pub fn createJobs(owned: std.mem.Allocator, jobs: Jobs) generating.Error![][]con
 
 fn produceSeed(owned: std.mem.Allocator, temporary: std.mem.Allocator, jobs: *const Jobs, pending: ?[]const u64, lookups: ?[]const Batch.Lookup, arenas: []std.heap.ArenaAllocator, sources: [][]const u8) generating.Error!void {
     const count = if (pending) |positions| positions.len else sources.len;
-    const results = try temporary.alloc(publication.Result, count);
+    const results = try temporary.alloc(Publication.Result, count);
     var work = Work{ .jobs = jobs, .pending = pending, .results = results };
 
     try spread(Work, &work, arenas[0..@min(arenas.len, count)]);
@@ -315,8 +314,15 @@ pub fn runSourcePlan(allocator: std.mem.Allocator, input: SourcePlanInput) std.m
 }
 
 const CacheWork = struct {
-    rows: cache_updates.CachedRows,
+    cache: *Cache,
+    lookups: []const Batch.Lookup,
+    fetched: []Cache.Fetched,
     plan: SourcePlan = undefined,
+    fn record(self: *const CacheWork, first: usize, end: usize) std.mem.Allocator.Error!void {
+        for (self.lookups[first..end], self.fetched[first..end]) |found, *fetched| {
+            _ = try self.cache.record(found.name, found.key, fetched);
+        }
+    }
 };
 
 const Frame = struct {
@@ -326,10 +332,10 @@ const Frame = struct {
     arenas: []std.heap.ArenaAllocator,
     sources: [][]const u8,
     cached: ?CacheWork = null,
-    results: []publication.Result = &.{},
+    results: []Publication.Result = &.{},
     fn release(self: *const Frame) void {
         if (self.cached) |*cached| {
-            for (cached.rows.fetched) |fetched| cached.rows.cache.releaseFetched(fetched);
+            for (cached.fetched) |fetched| cached.cache.releaseFetched(fetched);
 
             for (self.results) |result| {
                 if (result.source) |source| std.heap.smp_allocator.free(source);
@@ -348,24 +354,24 @@ const Frame = struct {
 
         @memset(search.fetched, .{});
 
-        self.cached = .{ .rows = .{ .cache = cache, .lookups = search.lookups, .fetched = search.fetched } };
+        self.cached = .{ .cache = cache, .lookups = search.lookups, .fetched = search.fetched };
 
         try spread(Search, &search, self.arenas[0..@min(self.arenas.len, count)]);
 
         self.cached.?.plan = try planSources(self.temporary, search.fetched, cache);
     }
     fn record(self: *const Frame, plan: anytype) std.mem.Allocator.Error!void {
-        const rows = &self.cached.?.rows;
+        const cached = &self.cached.?;
 
-        if (plan.order == .All) return cache_updates.record(rows, 0, self.sources.len);
+        if (plan.order == .All) return cached.record(0, self.sources.len);
 
         var reverse = std.mem.reverseIterator(plan.stored);
 
         while (reverse.next()) |row| {
             const index: usize = @intCast(row);
 
-            cache_updates.record(rows, index, index + 1) catch |err| {
-                cache_updates.record(rows, 0, index) catch {};
+            cached.record(index, index + 1) catch |err| {
+                cached.record(0, index) catch {};
 
                 return err;
             };
@@ -374,22 +380,22 @@ const Frame = struct {
     fn account(self: *const Frame) void {
         const cached = &self.cached.?;
         const plan = cached.plan;
-        const cache = cached.rows.cache;
+        const cache = cached.cache;
         cache.reused += @intCast(plan.held);
         cache.discarded += @intCast(plan.discarded);
         cache.io_errors += @intCast(plan.failures);
 
-        if (plan.last_failure) |index| cache.last_io_error = cached.rows.fetched[@intCast(index)].failure.?;
+        if (plan.last_failure) |index| cache.last_io_error = cached.fetched[@intCast(index)].failure.?;
     }
     fn restore(self: *const Frame) std.mem.Allocator.Error!void {
         const cached = &self.cached.?;
 
-        return publication.restore(self.owned, cached.rows.fetched, cached.plan, self.sources);
+        return Publication.restore(self.owned, cached.fetched, cached.plan, self.sources);
     }
     fn generate(self: *Frame) generating.Error!void {
         const pending = if (self.cached) |*cached| cached.plan.pending else null;
         const count = if (pending) |positions| positions.len else self.sources.len;
-        const results = try self.temporary.alloc(publication.Result, count);
+        const results = try self.temporary.alloc(Publication.Result, count);
 
         if (pending != null) @memset(results, .{ .source = null });
 
@@ -399,13 +405,23 @@ const Frame = struct {
 
         return spread(Work, &work, self.arenas[0..@min(self.arenas.len, count)]);
     }
-    fn publish(self: *Frame) std.mem.Allocator.Error!void {
+    fn publish(self: *const Frame) std.mem.Allocator.Error!void {
         const pending = if (self.cached) |*cached| cached.plan.pending else null;
 
-        try publication.generated(self.owned, self.temporary, self.results, pending, self.sources);
+        return Publication.publishGenerated(self.owned, self.temporary, self.results, pending, self.sources);
+    }
+    fn commit(self: *const Frame) std.mem.Allocator.Error!void {
+        const cached = &self.cached.?;
 
-        if (self.cached) |*cached| {
-            try cache_updates.commit(cached.rows.cache, cached.rows.lookups, self.results, cached.plan.pending);
+        for (cached.plan.pending, self.results) |row, *result| {
+            const found = cached.lookups[@intCast(row)];
+
+            cached.cache.generated += 1;
+
+            try cached.cache.putShared(found.name, found.key, result.owned.?);
+
+            result.source = null;
+            result.owned = null;
         }
     }
 };
@@ -557,3 +573,127 @@ fn demandFailure(err: anyerror) std.mem.Allocator.Error {
         else => @panic("invalid regular call demand"),
     };
 }
+
+const Publication = struct {
+    const copying = @import("generated_function_sources_copy_worker");
+    const Copy = std.meta.Child(copying.Input);
+    const chunk_size = 16;
+    pub const Result = struct { source: ?[]const u8, owned: ?[]u8 = null };
+
+    pub fn restore(owned: std.mem.Allocator, fetched: []const Cache.Fetched, plan: SourcePlan, target: [][]const u8) std.mem.Allocator.Error!void {
+        const items = zx.memory.borrowReadColumn(?[]u8, "source", fetched);
+
+        try publish(owned, .{
+            .items = @ptrCast(&items),
+            .contiguous = false,
+            .positions = plan.reused,
+            .offsets = plan.offsets,
+        }, @intCast(plan.size), target);
+    }
+
+    fn publishGenerated(owned: std.mem.Allocator, scratch: std.mem.Allocator, results: []const Result, positions: ?[]const u64, target: [][]const u8) std.mem.Allocator.Error!void {
+        if (results.len == 0) return;
+
+        const items = zx.memory.borrowReadColumn(?[]const u8, "source", results);
+
+        const laid_out = try runSourcePlan(scratch, .{
+            .count = results.len,
+            .sources = @ptrCast(&items),
+            .limit = std.math.maxInt(usize),
+            .collect_lookup = false,
+            .disk = null,
+        });
+
+        std.debug.assert(laid_out.pending_count == 0);
+
+        try publish(owned, .{
+            .items = @ptrCast(&items),
+            .contiguous = true,
+            .positions = positions,
+            .offsets = laid_out.offsets,
+        }, @intCast(laid_out.size), target);
+    }
+
+    const Sources = struct {
+        items: @FieldType(Copy, "items"),
+        contiguous: bool,
+        positions: ?[]const u64,
+        offsets: []const u64,
+    };
+    fn publish(owned: std.mem.Allocator, sources: Sources, size: usize, target_arg: [][]const u8) std.mem.Allocator.Error!void {
+        if (sources.offsets.len == 0) return;
+
+        const data = try owned.alloc(u8, size);
+
+        errdefer owned.free(data);
+
+        var workers: Workers = .{
+            .input = .{
+                .items = sources.items,
+                .contiguous = sources.contiguous,
+                .positions = sources.positions,
+                .offsets = sources.offsets,
+                .first = 0,
+                .end = 0,
+            },
+            .data = data,
+            .target = target_arg,
+            .count = sources.offsets.len,
+        };
+
+        const chunks = std.math.divCeil(usize, sources.offsets.len, chunk_size) catch unreachable;
+
+        zx.parallel.spread(Workers, &workers, Workers.run, @min(zx.parallel.width(), chunks));
+
+        const code = workers.error_code.load(.monotonic);
+
+        if (code != 0) return @errorCast(@errorFromInt(@as(u16, @intCast(code))));
+    }
+    const Workers = struct {
+        input: Copy,
+        data: []u8,
+        target: [][]const u8,
+        count: usize,
+        next: std.atomic.Value(usize) = .init(0),
+        error_code: std.atomic.Value(u32) = .init(0),
+        fn run(self: *Workers, _: usize) void {
+            var scratch_bytes: [8192]u8 = undefined;
+            var fba = std.heap.FixedBufferAllocator.init(&scratch_bytes);
+
+            while (self.error_code.load(.monotonic) == 0) {
+                const first = self.next.fetchAdd(chunk_size, .monotonic);
+
+                if (first >= self.count) return;
+
+                fba.reset();
+
+                var input = self.input;
+
+                input.first = first;
+                input.end = first + @min(chunk_size, self.count - first);
+
+                const result = copying.executeValue(fba.allocator(), &input) catch |err| {
+                    _ = self.error_code.cmpxchgStrong(0, @intFromError(failure(err)), .monotonic, .monotonic);
+
+                    return;
+                };
+
+                if (!result.valid) unreachable;
+
+                for (result.entries) |entry| {
+                    const slice = self.data[@intCast(entry.offset)..][0..entry.source.len];
+
+                    @memcpy(slice, entry.source);
+                    self.target[@intCast(entry.position)] = slice;
+                }
+            }
+        }
+    };
+
+    fn failure(err: anyerror) std.mem.Allocator.Error {
+        return switch (err) {
+            error.OutOfMemory, error.Overflow => error.OutOfMemory,
+            else => @panic("invalid function source publication"),
+        };
+    }
+};

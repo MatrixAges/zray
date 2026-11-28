@@ -1,0 +1,23 @@
+<Module>
+    <Type from="model" as="Argument" />
+
+    <Args in={Argument.Object} out={Argument.Observed} />
+
+    <Loop on={$in.running}>
+        <Call
+            module="observe_next"
+            in={{
+                source: $in,
+                index: 0,
+                running: $in.evaluation.length != 0,
+                observed: {
+                    evaluated: [],
+                    counts: [],
+                    parts: []
+                }
+            }}
+        />
+    </Loop>
+
+    <Return value={$ctx.observe_next.observed} />
+</Module>

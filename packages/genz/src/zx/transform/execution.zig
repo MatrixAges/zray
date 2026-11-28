@@ -9,7 +9,7 @@ const Ast = std.meta.Child(@FieldType(Input, "ast"));
 const Elements = std.meta.Child(@FieldType(Ast, "elements"));
 const Sort = std.meta.Child(std.meta.Child(@FieldType(Input, "sort")));
 const RenewalSource = std.meta.Child(std.meta.Child(@FieldType(Input, "renewal_source")));
-const RenewalWorkspace = @import("../growth/renew_workspace.zig");
+const RenewalWorkspace = @import("../growth.zig").RenewalWorkspace;
 const Error = Lower.Error;
 
 const Effects = struct {
@@ -21,6 +21,8 @@ const Effects = struct {
 
                 if (comptime @hasField(Change, "append")) {
                     try @import("../simd/emission.zig").publish(self.lowering, next);
+                } else if (comptime @hasField(Change, "allocation")) {
+                    self.lowering.recordEffects(next);
                 } else if (comptime @hasField(Change, "symbol")) {
                     self.lowering.used[next.symbol] = true;
                 } else {
@@ -173,6 +175,8 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
         .element_name = if (transform.kind == .filter) self.names[element_symbol] else &.{},
         .state_active = self.state_active,
         .inline_lists = if (self.iteration_value) |iteration| iteration.inline_lists else false,
+        .may_grow = self.may_grow,
+        .shared = self.shared_types,
         .accumulator = if (transform.kind == .reduce) self.names[@backingInt(transform.parameters[0])] else &.{},
         .renewal_source = renewal_source,
     };

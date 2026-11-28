@@ -34,8 +34,9 @@ export default function (in: Input): Output {
 
     const mode = classify({
         kind,
-        type_kind: kind == Kind.Known ? columns.type_kinds[argument] : 0
-    })
+        type_kind: kind == Kind.Known ? columns.type_kinds[argument] : 0,
+        count: 0
+    }).mode
 
     const empty = match mode {
         Mode.Inferred => columns.members[index].length == 0,

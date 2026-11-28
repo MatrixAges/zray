@@ -38,5 +38,14 @@ export type Request = {
 
 export type Prepare = Request.Pick("frame", "writer", "state") & {
     table: Expressions,
+    members: Table.Pick("first", "field_names"),
     plan: Output
+}
+
+export type Runnable = Request.Pick("frame", "writer", "state") & {
+    table: Expressions,
+    members: Table.Pick("first", "field_names"),
+    rows: u32[],
+    representations: Representation[],
+    length_type?: u32
 }

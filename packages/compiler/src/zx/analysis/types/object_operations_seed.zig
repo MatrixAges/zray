@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const Types = @import("../types.zig");
 const node = @import("resolve_seed.zig").node;
-const literal = @import("../../frontend/string_literal.zig");
+const literal = @import("../../frontend/parser.zig").StringLiteral;
 
 pub fn resolve(types: *Types, view: anytype, value: @TypeOf(view).Ref) zx.Error!zx.ir.TypeId {
     const name = view.name(value);

@@ -4,15 +4,18 @@
     <Args in={Cache.Input} out={Cache.Output} />
 
     <Call
-        fn="index.cached"
-        in={[
-            $in.destination,
-            $in.hex
-        ]}
+        module="../receipt/verify"
+        in={{
+            root: $in.destination,
+            expected: $in.hex,
+            allow_missing: true
+        }}
     />
 
-    <If on={$ctx.cached}>
-        <Return value={Cache.Status.Ready} />
+    <Call fn="receipt_status" />
+
+    <If on={$ctx.receipt_status != Cache.Status.PackageNotCached}>
+        <Return value={$ctx.receipt_status} />
     </If>
 
     <Call
@@ -71,16 +74,15 @@
 
         <If on={!$ctx.publishStaging}>
             <Call
-                fn="index.winnerAvailable"
-                in={[
-                    $in.destination,
-                    $in.hex
-                ]}
+                module="verify_published"
+                in={{
+                    root: $in.destination,
+                    expected: $in.hex,
+                    allow_missing: true
+                }}
             />
 
-            <If on={!$ctx.winnerAvailable}>
-                <Return value={Cache.Status.CorruptPackageStore} />
-            </If>
+            <Return value={$ctx.verify_published} />
         </If>
 
         <Return value={Cache.Status.Ready} />

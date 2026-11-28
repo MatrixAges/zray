@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Routes" />
 
-    <Args in={Routes.Input} out={Routes.Output} />
+    <Args in={Routes.Input} out={Routes.Layout} />
 
     <Call
         fn="validate"
@@ -20,5 +20,18 @@
         }}
     />
 
-    <Return value={$ctx.measure} />
+    <Call
+        fn="write"
+        in={{
+            ...$in,
+            lengths: $ctx.measure.lengths
+        }}
+    />
+
+    <Return
+        value={{
+            ...$ctx.measure,
+            paths: $ctx.write
+        }}
+    />
 </Module>

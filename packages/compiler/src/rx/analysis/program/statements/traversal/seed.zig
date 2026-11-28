@@ -1,9 +1,9 @@
 const std = @import("std");
 const ir = @import("zx").ir;
-const Flow = @import("../../flow.zig");
+const Flow = @import("../../../program.zig").Flow;
 const Statements = @import("../../statements.zig");
 const Writer = @import("../../control/writer.zig");
-const inlineValue = @import("../../expression.zig").inlineValue;
+const inlineValue = @import("../../linking/host.zig").inlineValue;
 pub const Region = enum { Root, Task, Selection, Case };
 
 const Action = enum {

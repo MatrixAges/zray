@@ -4,7 +4,8 @@ const rule = @import("cli_source").library_stage_write;
 const constants = @import("cli_source").library_publication_constants.@"zx.constants";
 const storage = @import("stage/storage.zig");
 const Error = storage.Error;
-const Layout = @import("cli_abi").layouts.@"zig:library_stage_host".PublicationLayout;
+const stage_abi = @import("cli_abi").layouts.@"zig:library_stage_host";
+const Layout = stage_abi.PublicationLayout;
 const Export = @import("../../package/manifest/model.zig").Export;
 const Module = @import("compiler").zig.host.library.Module;
 pub const Request = storage.Request;
@@ -82,7 +83,7 @@ pub fn prepareStageAbi(handle: *const anyopaque) Error!void {
     self.abi = @import("../abi.zig").create(request.allocator, request.bundle, request.loaded) catch |err| return self.failure.save(err);
 }
 
-pub fn prepareStageLayout(handle: *const anyopaque, plan: *const Layout, library_paths: []const []const u8) Error!void {
+pub fn prepareStageLayout(handle: *const anyopaque, plan: *const Layout, library_paths: []const []const u8, unbundled: []const *const stage_abi.UnbundledModule) Error!void {
     const self = storage.State.get(handle);
     const request = self.request;
     const config = request.loaded.config;
@@ -95,6 +96,14 @@ pub fn prepareStageLayout(handle: *const anyopaque, plan: *const Layout, library
 
     for (plan.exports, exports) |item, *slot| {
         slot.* = .{ .path = item.path, .module = item.module, .source = item.source };
+    }
+
+    for (unbundled) |item| {
+        const row: usize = @intCast(item.index);
+        const module = &self.resources.native_modules[row];
+
+        module.include_paths = item.includes;
+        self.resources.dependencies[row] = .{ .name = module.name, .header = module.header, .c_imports = item.c_imports };
     }
 
     self.config = .{

@@ -27,7 +27,7 @@ comptime {
     std.debug.assert(@backingInt(Role.TypeImport) == @backingInt(Reference.type_import));
 }
 
-pub fn collect(collector: anytype, source: rx.ModuleSource) @TypeOf(collector.*).Error!void {
+fn collectGenerated(collector: anytype, source: rx.ModuleSource) @TypeOf(collector.*).Error!void {
     const indexed = source.indexedReferences();
 
     if (indexed != null and indexed.?.len == 0) return;
@@ -75,7 +75,7 @@ pub fn collect(collector: anytype, source: rx.ModuleSource) @TypeOf(collector.*)
     });
 }
 
-pub fn collectZx(collector: anytype, header: anytype) @TypeOf(collector.*).Error!void {
+fn collectIndexedZx(collector: anytype, header: anytype) @TypeOf(collector.*).Error!void {
     const imports = header.storage.imports;
 
     if (imports.len == 0) return;
@@ -175,4 +175,26 @@ fn internalView(columns: *const zx.memory.ReadFields(internal_fields)) Registry 
     registry.length = columns.count;
 
     return registry;
+}
+
+const generated = @import("rx_options").generated_graph;
+pub const collect = if (generated) collectGenerated else @import("../seed.zig").collectSeed;
+
+pub fn collectZx(collector: anytype, parsed: *const project.ParseCache.ModuleResult) @TypeOf(collector.*).Error!void {
+    switch (parsed.*) {
+        .native => |*native| {
+            const program = native.value.parsed.ast;
+
+            if (comptime generated) return collectNativeZx(collector, program.imports);
+
+            return @import("../seed.zig").collectZxSeed(collector, zx.syntax.header.Native{ .program = program });
+        },
+        .indexed => |*indexed| if (project.ParseCache.indexed_enabled) {
+            const header = indexed.header();
+
+            if (comptime generated) return collectIndexedZx(collector, header);
+
+            return @import("../seed.zig").collectZxSeed(collector, header);
+        } else unreachable,
+    }
 }

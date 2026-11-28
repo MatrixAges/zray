@@ -110,7 +110,7 @@ pub const Loader = struct {
     pub const Error = std.mem.Allocator.Error || error{InvalidFlow};
 
     fn shortcut(self: *Loader, node: rx.ast.Node) Error!Flow.Plan {
-        const shorthand = @import("shorthand.zig");
+        const shorthand = @import("flow.zig").Shorthand;
         const invocation = shorthand.call(node);
         const index = try self.call(invocation, 0);
 

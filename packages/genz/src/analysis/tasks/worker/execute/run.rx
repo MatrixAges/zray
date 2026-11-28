@@ -105,7 +105,17 @@
         }}
     />
 
-    <Call fn="index.collectLoweredReferences" in={$in.worker} />
+    <Call
+        fn="index.collectReferenceSpans"
+        in={[
+            $in.writer,
+            [],
+            [],
+            $ctx.readWorkerState.references,
+            0,
+            false
+        ]}
+    />
 
     <Call fn="reference" />
 

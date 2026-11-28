@@ -1,6 +1,5 @@
 import {
     AstPayloadOwnership,
-    publishAstBasicStatements,
     appendExpressionRows,
     readAstOrigin,
     collectAstStatements
@@ -8,6 +7,7 @@ import {
 import { requireAllocation } from "memory"
 
 import { astFieldCount } from "../../../ast/rows/counts"
+import publishBasic from "../../../ast/statements/publish_basic"
 import finishStored from "../../aggregate/execute/finish_stored"
 import emptyStatements from "../../statements/basic/empty"
 import futureCall from "../../tasks/future/call"
@@ -71,13 +71,13 @@ export default function (in: Input): Output {
         return built.root
     }
 
-    const completed = publishAstBasicStatements(
+    const completed = publishBasic([
         writer,
         {
             ...emptyStatements({}),
             ...built.statements
         }
-    )
+    ])
 
     const span = collectAstStatements(writer, [], [], [
         started,

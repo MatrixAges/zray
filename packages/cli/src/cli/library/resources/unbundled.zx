@@ -1,0 +1,20 @@
+import type { UnbundledModule } from "library_stage_host"
+
+export type Input = UnbundledModule & {
+    rows: UnbundledModule[],
+    bundled: bool
+}
+
+export type Output = UnbundledModule[]
+
+export default function (in: Input): Output {
+    if (in.bundled) {
+        return in.rows
+    }
+
+    return in.rows.push(in.pick([
+        "index",
+        "includes",
+        "c_imports"
+    ]))[0]
+}

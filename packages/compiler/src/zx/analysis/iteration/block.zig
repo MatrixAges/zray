@@ -4,7 +4,7 @@ const syntax = zx.syntax.borrow;
 const ir = zx.ir;
 const Analyzer = @import("../analyzer.zig");
 const Types = @import("../types.zig");
-const statements = @import("../statements.zig");
+const statements = @import("../analyzer.zig").Statements;
 const Self = @This();
 
 analyzer: *Analyzer,
@@ -66,7 +66,7 @@ fn statement(self: *Self, source: anytype) zx.Error!void {
     const analyzer = self.analyzer;
 
     switch (source.value) {
-        .evaluate => |value| try self.bindings.append(analyzer.allocator, .{ .symbol = null, .value = try @import("../statements.zig").evaluate(analyzer, value) }),
+        .evaluate => |value| try self.bindings.append(analyzer.allocator, .{ .symbol = null, .value = try @import("../analyzer.zig").Statements.evaluate(analyzer, value) }),
         .constant => |binding| {
             try self.bindingName(binding.name);
 
@@ -79,7 +79,7 @@ fn statement(self: *Self, source: anytype) zx.Error!void {
             const target = analyzer.types.get(analyzer.node(value).type_id);
 
             if (binding.pattern) |pattern| {
-                const patterns = @import("../bindings/pattern.zig");
+                const patterns = @import("../analyzer.zig").BindingPattern;
                 const is_flat = patterns.flat(pattern);
 
                 if (analyzer.node(value).value == .capture and !is_flat) return analyzer.reporter.fail(.type_mismatch, source.span, "try destructuring requires a flat complete tuple binding");
@@ -195,7 +195,7 @@ fn switchStatement(self: *Self, source: anytype, span: zx.Span) zx.Error!void {
 }
 
 pub fn bindingName(self: *Self, name: zx.ast.Name) zx.Error!void {
-    try @import("../statements.zig").bindingName(self.analyzer, name);
+    try @import("../analyzer.zig").Statements.bindingName(self.analyzer, name);
     if (std.mem.eql(u8, name.text, self.analyzer.symbols.at(@backingInt(self.state)).name)) return self.analyzer.reporter.fail(.name, name.span, "the loop state parameter cannot be redeclared");
 }
 

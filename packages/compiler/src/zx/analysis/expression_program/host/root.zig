@@ -71,15 +71,16 @@ fn execute(comptime mode: Mode, scratch: *std.heap.ArenaAllocator, allocator: st
     else
         .{ .syntax = borrow.pointer(@FieldType(Input, "syntax"), parsed.output), .native = @as(@FieldType(Input, "native"), null) };
 
-    const ConstantTable = std.meta.Child(@typeInfo(@FieldType(Input, "constant_values")).optional.child);
-    const constants = try @import("../../constants/input.zig").marshal(ConstantTable, scratch.allocator(), options.constants);
+    const ConstantTable = std.meta.Child(@FieldType(Input, "constant_rows"));
+    const constant_rows = @import("../../constants/columns.zig").Rows.borrow(options.constants);
+    const constants = constant_rows.view(ConstantTable);
 
     const input = Input{
         .bytes = parsed.source,
         .syntax = source.syntax,
         .native = source.native,
         .type_base = &types,
-        .constant_values = constants,
+        .constant_rows = &constants,
         .binding_names = bindings.names,
         .binding_types = @ptrCast(bindings.types),
         .aliases = &aliases,

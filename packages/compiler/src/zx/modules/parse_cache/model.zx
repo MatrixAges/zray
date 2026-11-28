@@ -9,11 +9,16 @@ export type Format = {
     indexed: bool
 }
 
-export type Probe = {
-    format: Format,
-    source: u8[],
+export type Cached = {
     text?: u8[],
-    stored?: u8[]
+    digest: u8[],
+    indexed: bool
+}
+
+export type Probe = {
+    source: u8[],
+    native: bool,
+    cached?: Cached
 }
 
 export type Result = {

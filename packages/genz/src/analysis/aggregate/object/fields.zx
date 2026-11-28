@@ -1,13 +1,22 @@
+import bytes from "std:bytes"
 import integers from "std:integer"
 
-import type { Selection as Input, Fields as Output } from "./model"
+import type { FieldRows as Output } from "ast_rows"
+import type { Selection as Input } from "./model"
+
+export type { FieldRows as Output } from "ast_rows"
 
 export default function (in: Input): Output {
     const first = integers.widen(in.first)
     const names = in.names
 
     return {
-        name: in.indices.map(index => names[first + integers.widen(index)])[0],
-        value: in.values
+        name:
+            in.indices.map(
+                index => bytes.fromText(names[first + integers.widen(index)])
+            )[0],
+        value: in.values,
+        default_value: [],
+        comptime_parameter: []
     }
 }

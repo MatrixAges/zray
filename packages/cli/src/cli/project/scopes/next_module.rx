@@ -9,16 +9,12 @@
 
     <If on={$ctx.prepare_module != null}>
         <Call
-            fn="index.prepareNativeScopeAliases"
-            in={[
-                $in.binding.window.frame,
-                $in.row
-            ]}
-        />
-
-        <Call
             module="../compiler_rules/compiled/identity/aliases/build"
-            in={$in.aliases}
+            in={{
+                compiled: $in.binding.window.scope.compiled ? $in.binding.library : null,
+                source: $in.binding.window.scope.compiled ? null : $in.aliases.source,
+                configured: $in.aliases.configured[$in.row]
+            }}
         />
 
         <Switch on={$ctx.build.status}>

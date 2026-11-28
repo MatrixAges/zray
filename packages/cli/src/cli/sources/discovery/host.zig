@@ -19,8 +19,6 @@ const StoreHost = struct {
 const State = struct {
     traversal: *Traversal,
     project: compiler.project.Options,
-    entry: []const u8,
-    recorded: bool,
     failure: effects.Failure = .{},
     resolved_view: abi.ResolvedImport = undefined,
     compiled_view: abi.CompiledImport = undefined,
@@ -30,7 +28,7 @@ pub fn run(traversal: *Traversal, path: []const u8, source: []const u8, recorded
     var project = traversal.project;
     project.entry = path;
 
-    var load: State = .{ .traversal = traversal, .project = project, .entry = source, .recorded = recorded };
+    var load: State = .{ .traversal = traversal, .project = project };
     const reference = &load;
 
     if (traversal.seen_arena == null) traversal.seen_arena = std.heap.ArenaAllocator.init(traversal.allocator);
@@ -42,7 +40,9 @@ pub fn run(traversal: *Traversal, path: []const u8, source: []const u8, recorded
     rule.execute(&traversal.seen_arena.?, &.{
         .discovery = @ptrCast(&reference),
         .path = path,
+        .source = source,
         .root = project.root_dir,
+        .recorded = recorded,
     }, &host) catch |err| return load.failure.unwrap(err);
 
     traversal.seen_paths = state_ptr.paths;
@@ -50,19 +50,18 @@ pub fn run(traversal: *Traversal, path: []const u8, source: []const u8, recorded
     return state_ptr.has_rx;
 }
 
-pub fn registerRoot(handle: *const anyopaque) Error!u64 {
+pub fn registerRoot(handle: *const anyopaque, path: []const u8, source: []const u8, recorded: bool) Error!u64 {
     const self = effects.state(State, handle);
     const traversal = self.traversal;
-    const path = self.project.entry;
 
     if (traversal.inputs) |inputs| inputs.add(traversal.io, path) catch |err| return self.failure.save(err);
     @import("../../../package/source.zig").validateWithInputs(traversal.io, traversal.allocator, path, self.project.package_scopes, traversal.inputs) catch |err| return self.failure.save(err);
 
-    if (!self.recorded) if (traversal.inputs) |inputs| inputs.record(traversal.io, path, self.entry) catch |err| return self.failure.save(err);
+    if (!recorded) if (traversal.inputs) |inputs| inputs.record(traversal.io, path, source) catch |err| return self.failure.save(err);
 
     const first = traversal.sources.items.len;
 
-    traversal.append(.{ .path = path, .source = self.entry }) catch |err| return self.failure.save(err);
+    traversal.append(.{ .path = path, .source = source }) catch |err| return self.failure.save(err);
 
     return first;
 }

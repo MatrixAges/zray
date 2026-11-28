@@ -1,6 +1,7 @@
 const std = @import("std");
 const Lower = @import("../lower.zig");
-const borrow = @import("../expressions/evaluate.zig").borrow;
+const evaluation = @import("../expressions/evaluate.zig");
+const borrow = evaluation.borrow;
 const publication = @import("../construction/publication.zig");
 const Error = Lower.Error;
 const StateConversion = @import("execution_abi").layouts.@"zig:ast_rows".StateConversion;
@@ -37,16 +38,11 @@ pub fn materializeBorrowedObject(allocator: std.mem.Allocator, writer: *anyopaqu
         .cache_reads = self.cache_reads,
     };
 
-    const output = entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
+    const publisher: evaluation.CachePublisher = .{ .lowering = self };
+    const output = entry.executeIn(allocator, &input, publisher) catch |err| return publication.failure(err);
     const result = try allocator.create(StateConversion);
 
     result.* = .{ .root = output.root, .parts = output.parts, .last = output.last };
 
     return result;
-}
-
-pub fn cacheLoweredOperand(handle: *anyopaque, id: u32, value: u32) Error!void {
-    const self = borrow(handle);
-
-    try self.cache.put(self.allocator, @fromBackingInt(id), @fromBackingInt(value));
 }

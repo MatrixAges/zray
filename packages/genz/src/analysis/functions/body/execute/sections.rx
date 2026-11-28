@@ -17,7 +17,17 @@
         ]}
     />
 
-    <Call fn="index.collectLoweredReferences" in={$in.frame} />
+    <Call
+        fn="index.collectReferenceSpans"
+        in={[
+            $in.writer,
+            [],
+            [],
+            $ctx.lowerFunctionPrelude.references,
+            0,
+            false
+        ]}
+    />
 
     <If on={$in.store_count != 0}>
         <Call
@@ -49,9 +59,9 @@
             in={{
                 writer: $in.writer,
                 spans: [
-                    $ctx.lowerFunctionPrelude,
+                    $ctx.lowerFunctionPrelude.span,
                     $ctx.initialize,
-                    $ctx.collectLoweredReferences,
+                    $ctx.collectReferenceSpans,
                     $ctx.walk,
                     $ctx.lowerFunctionStatements,
                     $ctx.fallthrough
@@ -67,8 +77,8 @@
                 in={{
                     writer: $in.writer,
                     spans: [
-                        $ctx.lowerFunctionPrelude,
-                        $ctx.collectLoweredReferences,
+                        $ctx.lowerFunctionPrelude.span,
+                        $ctx.collectReferenceSpans,
                         $ctx.walk,
                         $ctx.lowerFunctionStatements
                     ]

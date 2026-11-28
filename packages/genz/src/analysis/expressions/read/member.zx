@@ -1,9 +1,11 @@
 import host from "lowering_host"
+import { Representation } from "lowering_host"
 
 import anchor from "./anchor"
 import { ReadAction } from "./model"
 import publish from "./publish_member"
 import rawProjection from "./raw_projection"
+import readsRemoved from "./splice_removed"
 
 import type { Member as Input } from "./model"
 
@@ -12,11 +14,20 @@ export type Output = u32
 export default function (in: Input): Output {
     const { frame, writer, operand, index, iteration } = in
 
-    if (in.action == ReadAction.TupleField) {
-        const previous = host.readTupleResult(frame, operand, index)
+    if (in.action == ReadAction.TupleField && index == 1) {
+        const removed = readsRemoved(in.pick([
+            "operand",
+            "expressions",
+            "splice"
+        ]))
 
-        if (previous != null) {
-            return previous
+        if (removed) {
+            return host.lowerCollection(
+                frame,
+                operand,
+                Representation.Regular,
+                true
+            )
         }
     }
 

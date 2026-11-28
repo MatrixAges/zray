@@ -1,7 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const parser = @import("../frontend/parse.zig");
-const probe = @import("parse_cache/probe.zig");
 const retention = @import("cache_retention.zig");
 const Index = @import("source_index/growing.zig").Map(*Entry);
 const Self = @This();
@@ -431,21 +430,23 @@ const ParseWork = struct {
 
         const staged = work.staging[participant].allocator();
         const entries = &work.cache.entries;
-        const cached_text = memory.borrowReferenceColumn("text", entries.values.items);
-        const cached_digest = memory.borrowReferenceColumn("digest", entries.values.items);
         const input_type = std.meta.Child(rule.Input);
+        const Cache = std.meta.Child(@FieldType(input_type, "cache"));
+        const Column = std.meta.Child(@FieldType(Cache, "texts"));
+        const cached_text = memory.borrowReferenceColumnAs(Column, "text", entries.values.items);
+        const cached_digest = memory.borrowReferenceColumnAs(Column, "digest", entries.values.items);
         var batch_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer batch_arena.deinit();
 
         const width = @min(max_parse_batch, @max(1, work.results.len / work.staging.len));
 
-        const cache_view: std.meta.Child(@FieldType(input_type, "cache")) = .{
+        const cache_view: Cache = .{
             .keys = entries.keys.items,
             .buckets = @ptrCast(&entries.buckets),
             .capacity = entries.buckets.len,
-            .texts = @ptrCast(&cached_text),
-            .digests = @ptrCast(&cached_digest),
+            .texts = &cached_text,
+            .digests = &cached_digest,
         };
 
         const sources_view: std.meta.Child(@FieldType(input_type, "sources")) = .{
@@ -668,8 +669,41 @@ fn getEntry(self: *Self, comptime native: bool, source: []const u8, path: []cons
     return self.adopt(path, found, &prepared);
 }
 
-fn lookup(entry: ?*const Entry, source: []const u8, native: bool, digest: *[32]u8) probe.Action {
-    const kept = entry orelse return probe.run(source, null, null, native, false, digest);
+const Probe = if (generated) @import("generated_parse_cache_probe") else void;
+const Action = if (generated) @FieldType(@typeInfo(@TypeOf(Probe.executeValue(undefined, undefined))).error_union.payload, "action") else enum { Reuse, Upgrade, Parse };
 
-    return probe.run(source, kept.text, &kept.digest, native, kept.result == .indexed, digest);
+fn lookup(entry: ?*const Entry, source: []const u8, native: bool, digest: *Digest) Action {
+    if (comptime generated) {
+        const Input = std.meta.Child(Probe.Input);
+        const Cached = std.meta.Child(@typeInfo(@FieldType(Input, "cached")).optional.child);
+
+        const cached: Cached = if (entry) |value| .{
+            .text = value.text,
+            .digest = &value.digest,
+            .indexed = value.result == .indexed,
+        } else undefined;
+
+        const input: Input = .{ .source = source, .native = native, .cached = if (entry != null) &cached else null };
+        var buffer: [256]u8 = undefined;
+        var fixed = std.heap.FixedBufferAllocator.init(&buffer);
+        const result = zx.columns.invoke(Probe.executeValue, fixed.allocator(), &input) catch unreachable;
+
+        if (result.digest) |value| digest.* = value[0..digest.len].*;
+
+        return result.action;
+    }
+
+    if (entry) |cached| {
+        if (cached.text) |text| {
+            if (zx.bytes.equal(text, source)) return if (native and cached.result == .indexed) .Upgrade else .Reuse;
+        }
+    }
+
+    zx.Sha256.hash(source, digest, .{});
+
+    const previous = entry orelse return .Parse;
+
+    if (!std.mem.eql(u8, &previous.digest, digest)) return .Parse;
+
+    return if (native and previous.result == .indexed) .Upgrade else .Reuse;
 }

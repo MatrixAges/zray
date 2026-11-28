@@ -110,13 +110,13 @@ fn analyzeIn(allocator: std.mem.Allocator, parsed: Parsed, options: Options, rep
     try analyzer.types.initialize();
     if (!@import("constants/input.zig").nativeValid(analyzer.types.items.view(), options.constants)) return reporter.fail(.contract, parsed.expression.span, "invalid typed constant bindings");
     try checkAliases(aliases, analyzer.types.items.count(), reporter, parsed.expression.span);
-    for (options.unit_bindings) |name| try @import("expression_binding.zig").bindUnit(&analyzer, .{ .text = name, .span = parsed.expression.span });
+    for (options.unit_bindings) |name| try @import("analyzer.zig").ExpressionBindings.bindUnit(&analyzer, .{ .text = name, .span = parsed.expression.span });
 
     for (0..options.bindingCount()) |index| {
         const binding = options.bindingAt(index);
 
         if (@backingInt(binding.type_id) >= analyzer.types.items.count()) return reporter.fail(.contract, parsed.expression.span, "expression binding type is missing from the shared type table");
-        try @import("expression_binding.zig").bind(&analyzer, .{ .text = binding.name, .span = parsed.expression.span }, binding.type_id);
+        try @import("analyzer.zig").ExpressionBindings.bind(&analyzer, .{ .text = binding.name, .span = parsed.expression.span }, binding.type_id);
     }
 
     if (options.expected) |expected| {
@@ -223,12 +223,12 @@ fn buildSeedProgram(allocator: std.mem.Allocator, parsed: anytype, options: Opti
     const input = try analyzer.append(.{ .span = span, .type_id = input_type, .value = .{ .reference = input_symbol } });
     var body: std.ArrayList(ir.Statement) = .empty;
 
-    for (options.unit_bindings) |name| try @import("expression_binding.zig").bindUnit(&analyzer, .{ .text = name, .span = span });
+    for (options.unit_bindings) |name| try @import("analyzer.zig").ExpressionBindings.bindUnit(&analyzer, .{ .text = name, .span = span });
 
     for (0..options.bindingCount()) |index| {
         const binding = options.bindingAt(index);
 
-        try @import("expression_binding.zig").bind(&analyzer, .{ .text = binding.name, .span = span }, binding.type_id);
+        try @import("analyzer.zig").ExpressionBindings.bind(&analyzer, .{ .text = binding.name, .span = span }, binding.type_id);
 
         const symbol = analyzer.expression_bindings.items[index];
         const value = try analyzer.append(.{ .span = span, .type_id = binding.type_id, .value = .{ .tuple_field = .{ .target = input, .index = @intCast(index) } } });
@@ -240,7 +240,7 @@ fn buildSeedProgram(allocator: std.mem.Allocator, parsed: anytype, options: Opti
         if (!linking) return reporter.fail(.contract, span, "external branch facts require expression linking");
 
         for (options.nonnull_bindings) |name| {
-            try @import("refinement.zig").addFact(&analyzer, options, name, span);
+            try @import("analyzer.zig").Refinement.addFact(&analyzer, options, name, span);
         }
     }
 

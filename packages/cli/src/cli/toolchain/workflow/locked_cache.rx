@@ -1,0 +1,27 @@
+<Module>
+    <Type from="model" as="Toolchain" />
+
+    <Args in={Toolchain.CacheInput} out={Toolchain.Status} />
+
+    <Call fn="index.openCache" in={$in.paths.root} />
+
+    <If on={$ctx.openCache}>
+        <Call
+            fn="ready"
+            in={{
+                ...$in.pick([
+                    "expected_marker",
+                    "override",
+                    "windows"
+                ]),
+                directory: $in.paths.root
+            }}
+        />
+
+        <Return value={$ctx.ready} />
+    </If>
+
+    <Call module="extract" in={$in} />
+
+    <Return value={$ctx.extract} />
+</Module>

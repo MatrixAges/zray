@@ -67,20 +67,6 @@ fn launch(self: *Lower, id: ir.ExprId, concurrent: bool, name: ?[]const u8) Lowe
     return .{ .value = @fromBackingInt(output.value), .block = .{ .start = output.first, .len = output.count } };
 }
 
-pub fn publishTaskEffects(handle: *anyopaque, allocator: bool, io: bool, process: bool) void {
-    const self = evaluate.borrow(handle);
-
-    self.uses_allocator = self.uses_allocator or allocator;
-    self.uses_io = self.uses_io or io;
-    self.uses_process = self.uses_process or process;
-}
-
 pub fn startInlineTask(handle: *anyopaque, task: u32, name: []const u8, concurrent: bool) Lower.Error!u64 {
     return rows.packSpan(try bind(evaluate.borrow(handle), name, @fromBackingInt(task), concurrent));
-}
-
-pub fn parallel(self: *Lower, type_id: ir.TypeId, branches: @FieldType(@FieldType(ir.ExpressionRow, "value"), "parallel")) Lower.Error!node.ExpressionId {
-    if (!generated) return seed.parallel(self, type_id, branches);
-
-    return @import("parallel.zig").lower(self, type_id, branches);
 }

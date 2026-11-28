@@ -4,7 +4,7 @@ const structure = @import("../../../schema.zig").builders;
 const checks = @import("../../../checks.zig");
 const Object = @import("Object.zig").Object;
 const Type = @import("../../../labels/Type.zig").Type;
-const tree = @import("../../../schema/tree/adapter.zig");
+const tree = @import("../../../schema.zig").Tree;
 
 pub const Groups = struct {
     first: usize,

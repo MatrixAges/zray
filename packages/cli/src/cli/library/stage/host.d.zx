@@ -25,8 +25,19 @@ export type PublicationLayout = {
     public: StageModule[]
 }
 
+export type UnbundledModule = {
+    index: u64,
+    includes: string[],
+    c_imports: bool
+}
+
 export declare function prepareStageAbi(stage: Stage): void throws { PublicationFailure }
-export declare function prepareStageLayout(stage: Stage, layout: PublicationLayout, library_paths: string[]): void throws { PublicationFailure }
+export declare function prepareStageLayout(
+    stage: Stage,
+    layout: PublicationLayout,
+    library_paths: string[],
+    unbundled: UnbundledModule[]
+): void throws { PublicationFailure }
 export declare function writeStageArtifact(stage: Stage): void throws { PublicationFailure }
 export declare function writeStageManifest(stage: Stage): void throws { PublicationFailure }
 export declare function renderStageBuild(allocator, stage: Stage): string
@@ -38,14 +49,11 @@ export declare function writeStageInventory(
     digests: string[]
 ): void throws { PublicationFailure }
 
-export declare function bindLibraryModule(
-    stage: Stage,
-    index: u64,
-    root: string,
-    includes: string[]
-): void
 export declare function bundleNativeModule(
     resources: Stage,
+    index: u64,
+    root: string,
+    includes: string[],
     record_bundle: bool
 ): string[] throws { PublicationFailure }
 export declare function renderLibraryNativeAdapter(allocator): string throws { OutOfMemory }

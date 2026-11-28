@@ -1,7 +1,7 @@
 import integers from "std:integer"
 import probe from "core/bytes/index/borrowed/probe_slice"
 import { max_u32 } from "core/const"
-import columns from "memory/columns"
+import memory from "memory"
 
 import { Status } from "./model"
 
@@ -16,11 +16,11 @@ export default function (in: Input): Output {
 
     if (found.entry != 0) {
         const previous = found.entry - 1
-        const version = columns.readColumnU32(in.source.schema_version, previous)
+        const version = memory.readColumnU32(in.source.schema_version, previous)
 
         return {
             status: version == in.version ? Status.Compare : Status.Conflict,
-            function: columns.readColumnU32(in.source.function, previous),
+            function: memory.readColumnU32(in.source.function, previous),
             slot: found.slot
         }
     }

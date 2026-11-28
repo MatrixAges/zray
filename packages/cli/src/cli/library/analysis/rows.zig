@@ -5,13 +5,12 @@ const Export = @import("../../../package/manifest/model.zig").Export;
 const Text = @import("../../sources/text.zig");
 const Libraries = @import("../inputs.zig");
 const analysis = @import("../analyze.zig");
-const effects = @import("../workflow/effects.zig");
-const Error = effects.Error;
+const state = @import("publication_host").effects.state;
+const abi = @import("cli_abi").layouts.@"zig:library_workflow_host";
 
 pub const State = struct {
     allocator: std.mem.Allocator,
     options: *const analysis.Options,
-    failure: effects.Failure = .{},
     result: ?analysis.Result = null,
     count: usize = 0,
     cache: *compiler.project.ParseCache = undefined,
@@ -40,33 +39,30 @@ pub const State = struct {
         return self.result.?.arena.allocator();
     }
 
-    fn module(self: *State) *analysis.Module {
-        return &self.result.?.modules[self.count];
-    }
-
     fn exports(self: *const State) []const Export {
         return self.options.loaded.config.exports;
     }
 };
 
-pub fn loadCompiledLibrary(handle: *const anyopaque) Error!void {
-    const self = effects.state(State, handle);
-    self.result = @import("../compiled.zig").load(self.allocator, self.options.*) catch |err| return self.failure.save(err);
+pub fn loadCompiledLibrary(handle: *const anyopaque) anyerror!void {
+    const self = state(State, handle);
+
+    self.result = try @import("../compiled.zig").load(self.allocator, self.options.*);
 }
 
-pub fn beginLibraryAnalysis(handle: *const anyopaque) Error!void {
-    const self = effects.state(State, handle);
+pub fn beginLibraryAnalysis(handle: *const anyopaque) anyerror!void {
+    const self = state(State, handle);
     const allocator = self.allocator;
-    const arena = allocator.create(std.heap.ArenaAllocator) catch |err| return self.failure.save(err);
+    const arena = try allocator.create(std.heap.ArenaAllocator);
     arena.* = .init(allocator);
     self.result = .{ .arena = arena, .modules = &.{} };
 
     const owned = arena.allocator();
 
-    self.result.?.modules = owned.alloc(analysis.Module, self.exports().len) catch |err| return self.failure.save(err);
+    self.result.?.modules = try owned.alloc(analysis.Module, self.exports().len);
 
     self.cache = self.options.parse_cache orelse local: {
-        const cache = owned.create(compiler.project.ParseCache) catch |err| return self.failure.save(err);
+        const cache = try owned.create(compiler.project.ParseCache);
         cache.* = .{ .allocator = allocator, .keeps_replaced = true };
         self.result.?.parse_cache = cache;
 
@@ -77,13 +73,13 @@ pub fn beginLibraryAnalysis(handle: *const anyopaque) Error!void {
     self.texts = .{ .allocator = owned };
 }
 
-pub fn readLibraryDependencies(handle: *const anyopaque, path: []const u8) Error!bool {
-    const self = effects.state(State, handle);
+pub fn readLibraryDependencies(handle: *const anyopaque, path: []const u8) anyerror!bool {
+    const self = state(State, handle);
     var project = self.options.loaded.project;
-    project.entry = self.memory().dupe(u8, path) catch |err| return self.failure.save(err);
+    project.entry = try self.memory().dupe(u8, path);
 
     const options = self.options;
-    const stored = @import("../../sources.zig").readLibrary(options.io, self.memory(), project, self.cache, options.inputs, &self.libraries.?, &self.texts.?) catch |err| return self.failure.save(err);
+    const stored = try @import("../../sources.zig").readLibrary(options.io, self.memory(), project, self.cache, options.inputs, &self.libraries.?, &self.texts.?);
 
     project.compiled_libraries = self.libraries.?.libraries.items;
     self.active = project;
@@ -92,22 +88,21 @@ pub fn readLibraryDependencies(handle: *const anyopaque, path: []const u8) Error
     return stored.has_rx;
 }
 
-pub fn inferLibraryRx(handle: *const anyopaque, name: []const u8, path: []const u8) Error!bool {
-    const self = effects.state(State, handle);
+pub fn inferLibraryRx(handle: *const anyopaque, row: u64, name: []const u8, path: []const u8) anyerror!*const abi.Inference {
+    const self = state(State, handle);
     const options = self.options;
-    const module = self.module();
 
     const project = self.active orelse direct: {
         var direct = options.loaded.project;
 
-        direct.entry = self.memory().dupe(u8, path) catch |err| return self.failure.save(err);
+        direct.entry = try self.memory().dupe(u8, path);
 
         break :direct direct;
     };
 
     self.active = null;
 
-    const prepared = (@import("../../rx/analyze.zig").run(self.memory(), .{
+    const prepared = (try @import("../../rx/analyze.zig").run(self.memory(), .{
         .io = options.io,
         .project = project,
         .writer = options.writer,
@@ -115,41 +110,50 @@ pub fn inferLibraryRx(handle: *const anyopaque, name: []const u8, path: []const 
         .inputs = options.inputs,
         .exports = &.{.{ .name = name, .path = project.entry }},
         .texts = &self.texts.?,
-    }) catch |err| return self.failure.save(err)) orelse return false;
+    })) orelse return &.{ .valid = false, .issue = null };
 
-    module.name = name;
-    module.analysis = prepared.analysis;
-    module.sources = prepared.sources;
-    module.store_definitions = prepared.store_definitions;
-
-    return true;
+    return append(self, row, .{
+        .name = name,
+        .analysis = prepared.analysis,
+        .sources = prepared.sources,
+        .store_definitions = prepared.store_definitions,
+    });
 }
 
-pub fn inferLibraryZx(handle: *const anyopaque, name: []const u8) Error!void {
-    const self = effects.state(State, handle);
-    const module = self.module();
+pub fn inferLibraryZx(handle: *const anyopaque, row: u64, name: []const u8) anyerror!*const abi.Inference {
+    const self = state(State, handle);
+    const inferred = try compiler.analyzeProjectWithCache(self.memory(), self.detected, self.active.?, self.cache);
 
-    module.name = name;
-    module.analysis = compiler.analyzeProjectWithCache(self.memory(), self.detected, self.active.?, self.cache) catch |err| return self.failure.save(err);
     self.active = null;
-    module.sources = self.detected;
-    module.store_definitions = &.{};
+
+    return append(self, row, .{ .name = name, .analysis = inferred, .sources = self.detected });
 }
 
-pub fn recordLibraryAnalysis(handle: *const anyopaque) Error!bool {
-    const self = effects.state(State, handle);
-    const module = self.module();
+fn append(self: *State, row: u64, value: analysis.Module) !*const abi.Inference {
+    const module = &self.result.?.modules[@intCast(row)];
+    const allocator = self.memory();
 
+    module.* = value;
     self.count += 1;
-    module.name = self.memory().dupe(u8, module.name) catch |err| return self.failure.save(err);
+    module.name = try allocator.dupe(u8, value.name);
 
-    if (module.analysis.value != .diagnostic) return true;
+    if (module.analysis.value != .diagnostic) return &.{ .valid = true, .issue = null };
 
     const issue = module.analysis.value.diagnostic;
     const source = module.sources[issue.source_index orelse 0];
     const location = zx.source.locate(source.original orelse source.source, issue.span.start);
+    const diagnostic = try allocator.create(abi.AnalysisIssue);
+    const outcome = try allocator.create(abi.Inference);
 
-    self.options.writer.print("{s}:{d}:{d}: {t}: {s}\n", .{ source.path, location.line, location.column, issue.code, issue.message }) catch |err| return self.failure.save(err);
+    diagnostic.* = .{
+        .path = source.path,
+        .line = location.line,
+        .column = location.column,
+        .code = @tagName(issue.code),
+        .message = issue.message,
+    };
 
-    return false;
+    outcome.* = .{ .valid = false, .issue = diagnostic };
+
+    return outcome;
 }

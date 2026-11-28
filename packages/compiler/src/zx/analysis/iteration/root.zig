@@ -47,7 +47,7 @@ pub fn analyze(self: *Analyzer, expression: anytype, expected: ?ir.TypeId) zx.Er
 
     if (condition == null or step == null) return self.reporter.fail(.type_mismatch, rules.span, "loop requires while and exactly one next or do step");
 
-    const initial_value = try self.expression(syntax.item(arguments, 0), if (output != null) null else @import("../aggregates.zig").payload(self, expected));
+    const initial_value = try self.expression(syntax.item(arguments, 0), if (output != null) null else @import("../analyzer.zig").Aggregates.payload(self, expected));
     const type_id = self.node(initial_value).type_id;
 
     if (type_id == Types.scalarId(.void)) return self.reporter.fail(.type_mismatch, syntax.item(arguments, 0).span, "loop state cannot be void");

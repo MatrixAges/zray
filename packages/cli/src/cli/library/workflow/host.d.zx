@@ -1,13 +1,25 @@
 export type Analysis = opaque
 
-export type Link = opaque
+export type AnalysisIssue = {
+    path: string,
+    line: u64,
+    column: u64,
+    code: string,
+    message: string
+}
 
-export declare function loadCompiledLibrary(analysis: Analysis): void throws { LibraryWorkflowFailure }
-export declare function beginLibraryAnalysis(analysis: Analysis): void throws { LibraryWorkflowFailure }
-export declare function readLibraryDependencies(analysis: Analysis, path: string): bool throws { LibraryWorkflowFailure }
-export declare function inferLibraryRx(analysis: Analysis, name: string, path: string): bool throws { LibraryWorkflowFailure }
-export declare function inferLibraryZx(analysis: Analysis, name: string): void throws { LibraryWorkflowFailure }
-export declare function recordLibraryAnalysis(analysis: Analysis): bool throws { LibraryWorkflowFailure }
+export type Inference = {
+    valid: bool,
+    issue?: AnalysisIssue
+}
 
-export declare function prepareLibraryLinkInput(link: Link, index: u64): void throws { LibraryWorkflowFailure }
-export declare function linkLibraryInputs(link: Link): void throws { LibraryWorkflowFailure }
+export declare function loadCompiledLibrary(analysis: Analysis): void throws
+export declare function beginLibraryAnalysis(analysis: Analysis): void throws
+export declare function readLibraryDependencies(analysis: Analysis, path: string): bool throws
+export declare function inferLibraryRx(
+    analysis: Analysis,
+    row: u64,
+    name: string,
+    path: string
+): Inference throws
+export declare function inferLibraryZx(analysis: Analysis, row: u64, name: string): Inference throws

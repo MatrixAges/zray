@@ -1,7 +1,7 @@
 const std = @import("std");
 const rules = @import("pkgs_source");
 const memory = @import("memory");
-const Lock = @import("lock.zig");
+const Lock = @import("root.zig").Lock;
 const selection = rules.workspace_select;
 const SelectionInput = std.meta.Child(selection.Input);
 const Key = @FieldType(SelectionInput, "kind");

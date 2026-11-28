@@ -1,4 +1,4 @@
-const model = @import("model.zig");
+const model = @import("root.zig");
 const Self = @This();
 
 ids: []const u32 = &.{},

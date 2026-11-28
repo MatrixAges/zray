@@ -1,5 +1,5 @@
 import check from "../schema/boolean"
-import { empty_text } from "./const"
+import { boolean_tag, empty_text, string_tag } from "./const"
 import issue from "./issue"
 
 import type { Diagnostic, Input } from "./value"
@@ -7,12 +7,14 @@ import type { Diagnostic, Input } from "./value"
 export type Output = [bool, Diagnostic?]
 
 export default function (in: Input): Output {
-    const plain = in.node.plain
+    const { plain, scalar, tag } = in.node
+
+    const allowed_tag = tag == string_tag || tag == boolean_tag
 
     const result = check({
         plain,
-        allowed_tag: plain && in.node.boolean_tag,
-        text: plain ? in.node.text : empty_text
+        allowed_tag: plain && allowed_tag,
+        text: plain ? (scalar ?? empty_text) : empty_text
     })
 
     const problem = result.diagnostic

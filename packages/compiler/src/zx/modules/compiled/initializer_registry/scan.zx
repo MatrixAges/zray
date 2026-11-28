@@ -1,7 +1,6 @@
 import integers from "std:integer"
 import empty from "core/integer/wide_index/empty"
 import memory from "memory"
-import columns from "memory/columns"
 
 import compare from "../../../ir/compare/linked/compare"
 import append from "./append"
@@ -27,7 +26,7 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.next
             const identity = memory.readTextColumn(source.identity, row)
-            const version = columns.readColumnU32(source.schema_version, row)
+            const version = memory.readColumnU32(source.schema_version, row)
 
             const selected = select({
                 registry,
@@ -35,7 +34,7 @@ export default function (in: Input): Output {
                 range,
                 identity,
                 version,
-                id: columns.readColumnU32(source.function, row)
+                id: memory.readColumnU32(source.function, row)
             })
 
             if (selected.action == Action.Append) {

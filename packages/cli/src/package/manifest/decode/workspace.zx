@@ -3,7 +3,8 @@ import { Field, Mapping } from "../schema/model"
 import {
     mapping_size,
     missing_workspace_packages,
-    unknown_workspace_field
+    unknown_workspace_field,
+    empty_text
 } from "./const"
 import issue from "./issue"
 import mapping from "./mapping"
@@ -41,7 +42,7 @@ export default function (in: Input): Output {
 
     if (field({
         mapping: Mapping.Workspace,
-        key: key.text
+        key: (key.scalar ?? empty_text)
     }) != Field.Packages) {
         return [
             [],

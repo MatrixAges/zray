@@ -53,7 +53,7 @@ pub fn lower(self: *Lower, invocation: @FieldType(@FieldType(ir.ExpressionRow, "
         .return_type = try self.builder.expression(.{ .error_union = .{ .payload = try self.builder.expression(.{ .primitive = .void }) } }),
         .body = try self.builder.statements(&.{.{ .result = commit }}),
         .exported = true,
-    } }, try @import("begin_adapter.zig").declaration(self, mapping) });
+    } }, try @import("begin_seed.zig").Adapter.declaration(self, mapping) });
 
     const name = try self.fresh("StoreContext");
     const result = try self.builder.expression(.{ .object = .{ .type_expr = try self.builder.identifier(name), .fields = values } });

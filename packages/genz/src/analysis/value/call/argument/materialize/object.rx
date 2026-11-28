@@ -3,15 +3,16 @@
 
     <Args in={Argument.Object} out={Argument.Output} />
 
-    <Call fn="evaluation" in={$in} />
+    <Call module="observe" in={$in} />
+
     <Call fn="fields" in={$in} />
 
     <Call
         fn="../../../../aggregate/execute/retire_operands"
         in={{
             evaluation: $in.evaluation,
-            prior: $ctx.evaluation.counts,
-            references: $ctx.evaluation.evaluated,
+            prior: $ctx.observe.counts,
+            references: $ctx.observe.evaluated,
             cache_reads: $in.cache_reads
         }}
     />
@@ -43,7 +44,7 @@
         fn="object_spans"
         in={{
             root: $ctx.build.root,
-            evaluation: $ctx.evaluation.parts,
+            evaluation: $ctx.observe.parts,
             fields: $ctx.fields.parts,
             retired: $ctx.publish_retired,
             body: $ctx.build.span

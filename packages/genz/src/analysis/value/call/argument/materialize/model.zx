@@ -39,6 +39,26 @@ export type Observed = {
     parts: StatementSpan[]
 }
 
+export type ObservationCursor = {
+    source: Object,
+    index: u64,
+    running: bool,
+    observed: Observed
+}
+
+export type Operand = {
+    id: u32,
+    prior: u64,
+    root: u32,
+    parts: StatementSpan[],
+    cached: StateConversion
+}
+
+export type ObservationStep = {
+    cursor: ObservationCursor,
+    operand: Operand
+}
+
 export type ObjectBorrow = {
     source: Object,
     values: u32[]

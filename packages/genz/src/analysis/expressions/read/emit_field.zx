@@ -9,7 +9,8 @@ import type { AstWriter } from "ast_rows"
 export type Input = {
     writer: AstWriter,
     target: u32,
-    name: u8[]
+    name: u8[],
+    owned_name?: bool
 }
 
 export type Output = u32
@@ -32,11 +33,16 @@ export default function (in: Input): Output {
         arguments: []
     })
 
+    const ownership = match {
+        in.owned_name ?? false => AstPayloadOwnership.Owned,
+        _ => AstPayloadOwnership.Borrowed
+    }
+
     appendExpressionRows(
         in.writer,
         columns.rows,
         columns.forms,
-        AstPayloadOwnership.Borrowed
+        ownership
     )
 
     return root

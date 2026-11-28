@@ -19,12 +19,11 @@ export default function (in: Input): Output {
         while: state => state.row < rows.length,
         next: state => {
             const { row } = state
-            const { identity, module } = resolved[row]
+            const { identity } = resolved[row]
 
             state.items = state.items.push({
                 source: rows[row],
-                identity,
-                module
+                identity
             })[0]
             state.row += 1
         },

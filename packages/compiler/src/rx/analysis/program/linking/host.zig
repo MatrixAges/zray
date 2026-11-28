@@ -2,8 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const Builder = @import("../builder.zig");
-const symbol_link = @import("symbols.zig");
-const literal_link = @import("literals/host.zig");
 const operands = @import("operands/host.zig");
 const entry = @import("generated_rx_inline_expression");
 pub const Request = std.meta.Child(entry.Input);
@@ -75,9 +73,8 @@ pub fn run(builder: *Builder, program: *const ir.Program, borrow_text: bool, all
     try storage.reserveHeaders(builder.allocator, count);
 
     input.plan = null;
-
-    var symbols: symbol_link.Frame = .{};
-    var literals: literal_link.Frame = .{};
+    var symbols: SymbolColumns.Frame = .{};
+    var literals: LiteralColumns.Frame = .{};
 
     if (try symbols.prepare(builder, &program.symbols, initial.bindings.len + 1, borrow_text)) input.symbols = &symbols.input;
     if (try literals.prepare(builder, table, borrow_text)) input.literals = &literals.input;
@@ -85,8 +82,8 @@ pub fn run(builder: *Builder, program: *const ir.Program, borrow_text: bool, all
     if (input.symbols != null or input.literals != null) {
         const publication = (try execute(allocator, &input)).publication.?;
 
-        if (publication.symbols) |rows| try symbol_link.publish(builder, rows);
-        if (publication.literals) |rows| try literal_link.publish(builder, rows);
+        if (publication.symbols) |rows| try SymbolColumns.publish(builder, rows);
+        if (publication.literals) |rows| try LiteralColumns.publish(builder, rows);
     }
 
     const target_payloads = storage.payloads.unusedCapacitySlice()[0..count];
@@ -153,3 +150,143 @@ fn commitHeaders(storage: *ir.ExpressionStorage, source: *const ir.ExpressionTab
 
     storage.payloads.items.len += count;
 }
+
+const generated = @import("rx_options").generated_graph;
+
+/// Borrowed symbol names and string literals must live as long as the destination program.
+pub fn inlineValue(builder: *Builder, program: ir.Program, borrow_text: bool) Builder.Error!ir.ExprId {
+    var buffer: [std.heap.page_size_min / 4]u8 = undefined;
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, builder.linking_scratch.allocator());
+    defer _ = builder.linking_scratch.reset(.retain_capacity);
+
+    if (comptime generated) {
+        return run(builder, &program, borrow_text, scratch.allocator());
+    }
+
+    return @import("seed.zig").inlineValue(builder, program, borrow_text, scratch.allocator());
+}
+
+pub fn writeText(allocator: std.mem.Allocator, target: [][]const u8, text: anytype) std.mem.Allocator.Error!void {
+    if (text.borrowed) {
+        @memcpy(target, text.values);
+
+        return;
+    }
+
+    var initialized: usize = 0;
+
+    errdefer for (target[0..initialized]) |value| allocator.free(value);
+
+    for (target, text.values) |*slot, value| {
+        slot.* = try allocator.dupe(u8, value);
+        initialized += 1;
+    }
+}
+
+const LiteralColumns = struct {
+    const Input = std.meta.Child(@typeInfo(@FieldType(Request, "literals")).optional.child);
+    const Bases = std.meta.Child(@FieldType(Payload, "literals"));
+    const names = @typeInfo(Bases).@"struct".field_names;
+
+    pub const Frame = struct {
+        input: Input = undefined,
+        bases: Bases = undefined,
+        strings: std.meta.Child(@FieldType(Input, "strings")) = undefined,
+        pub fn prepare(self: *Frame, builder: *Builder, source: *const ir.ExpressionTable, borrow_text: bool) Builder.Error!bool {
+            const storage = &builder.expressions;
+            var populated = false;
+
+            inline for (names) |name| {
+                const values = @field(source, name);
+                const target = &@field(storage, name);
+
+                @field(self.bases, name) = target.items.len;
+
+                if (values.len != 0) {
+                    try storage.reserveColumns(builder.allocator, &.{name}, values.len);
+
+                    populated = true;
+                }
+
+                if (comptime std.mem.eql(u8, name, "strings")) {
+                    self.strings = .{ .values = values, .borrowed = borrow_text };
+                    self.input.strings = &self.strings;
+                } else {
+                    @field(self.input, name) = values;
+                }
+            }
+
+            return populated;
+        }
+    };
+    pub fn publish(builder: *Builder, rows: *const Input) Builder.Error!void {
+        const storage = &builder.expressions;
+        const strings = rows.strings.values.len;
+
+        try writeText(builder.allocator, storage.strings.unusedCapacitySlice()[0..strings], rows.strings);
+
+        inline for (names) |name| {
+            if (comptime !std.mem.eql(u8, name, "strings")) {
+                @field(storage, name).appendSliceAssumeCapacity(@field(rows, name));
+            }
+        }
+
+        storage.strings.items.len += strings;
+    }
+};
+
+const SymbolColumns = struct {
+    const Input = std.meta.Child(@typeInfo(@FieldType(Request, "symbols")).optional.child);
+    const fields = @typeInfo(ir.SymbolStorage).@"struct".field_names;
+    const metadata = .{ "types", "span_start", "span_end" };
+    pub const Frame = struct {
+        input: Input = undefined,
+        names: std.meta.Child(@FieldType(Input, "names")) = undefined,
+        ownership: std.meta.Child(@FieldType(Input, "ownership")) = undefined,
+        pub fn prepare(self: *Frame, builder: *Builder, source: *const ir.SymbolTable, first: usize, borrow_names: bool) Builder.Error!bool {
+            const length = source.count() - first;
+            const storage = &builder.symbols;
+
+            if (length == 0) return false;
+            if (length > std.math.maxInt(u32) - storage.count()) return error.OutOfMemory;
+
+            inline for (fields) |name| {
+                try @field(storage, name).ensureUnusedCapacity(builder.allocator, length);
+            }
+
+            self.names = .{
+                .values = source.names[first..],
+                .borrowed = borrow_names,
+            };
+
+            self.ownership = .{
+                .count = length,
+                .copy_tag = @backingInt(ir.SymbolTable.Ownership.Copy),
+            };
+
+            self.input = .{
+                .names = &self.names,
+                .types = source.types[first..],
+                .span_start = source.span_start[first..],
+                .span_end = source.span_end[first..],
+                .ownership = &self.ownership,
+            };
+
+            return true;
+        }
+    };
+    pub fn publish(builder: *Builder, rows: anytype) Builder.Error!void {
+        const storage = &builder.symbols;
+        const count = rows.names.values.len;
+
+        try writeText(builder.allocator, storage.names.unusedCapacitySlice()[0..count], rows.names);
+
+        inline for (metadata) |name| {
+            @field(storage, name).appendSliceAssumeCapacity(@field(rows, name));
+        }
+
+        storage.ownership.appendSliceAssumeCapacity(@ptrCast(rows.ownership));
+
+        storage.names.items.len += count;
+    }
+};

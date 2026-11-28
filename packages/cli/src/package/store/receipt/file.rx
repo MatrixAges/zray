@@ -4,19 +4,6 @@
     <Args in={Receipt.FileInput} out={u64?} />
 
     <Call
-        fn="index.openTreeFile"
-        in={[
-            $in.root,
-            $in.inode,
-            $in.path
-        ]}
-    />
-
-    <If on={$ctx.openTreeFile != null && $ctx.openTreeFile != $in.executable}>
-        <Return value={null} />
-    </If>
-
-    <Call
         fn="index.hashTreeFile"
         in={[
             $in.root,

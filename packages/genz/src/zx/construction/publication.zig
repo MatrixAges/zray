@@ -177,12 +177,6 @@ fn appendRows(self: *Lower, target: anytype, source: anytype, mode: Ast.AstPaylo
     return result catch |err| failure(err);
 }
 
-pub fn appendAstObjectFields(writer: *anyopaque, source: *const Ast.AstObjectFields) Lower.Error!void {
-    const self = borrow(writer);
-
-    return fields.appendObject(self.allocator, &self.builder.nodes.field_columns, source);
-}
-
 const Span = packed struct(u64) { count: u32, start: u32 };
 
 pub fn packSpan(block: node.Block) u64 {
@@ -208,10 +202,6 @@ pub fn appendAuxiliaryFunction(writer: *anyopaque, functions: *const Ast.Functio
     const rows = view.join(functions.*, .{ .tags = @as([]const Tag, &.{.Function}) });
 
     try self.task_declarations.appendFunction(self.allocator, &rows, imported.start);
-}
-
-pub fn publishAstBasicStatements(writer: *anyopaque, source: *const Ast.BasicStatementRows) Lower.Error!u64 {
-    return packSpan(try borrow(writer).builder.publishStatements(source));
 }
 
 pub fn executeSpan(self: *Lower, comptime fragment: type, input: fragment.Input) Lower.Error!node.Block {

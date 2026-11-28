@@ -74,11 +74,8 @@ pub fn readWorkerState(allocator: std.mem.Allocator, handle: *anyopaque) Lower.E
         .uses_process = worker.uses_process,
         .used = worker.used,
         .names = worker.names,
+        .references = worker.reference_storage.items,
     };
 
     return body;
-}
-
-pub fn collectLoweredReferences(handle: *anyopaque) Lower.Error!u64 {
-    return rows.packSpan(try evaluation.borrow(handle).referenceBlock());
 }

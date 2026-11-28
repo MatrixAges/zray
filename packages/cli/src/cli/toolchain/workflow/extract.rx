@@ -3,49 +3,30 @@
 
     <Args in={Toolchain.CacheInput} out={Toolchain.Status} />
 
+    <Store from="staging" as="staging" />
+
     <Call
-        fn="index.createStaging"
-        in={[
-            $in.toolchain,
-            $in.paths.staging
-        ]}
+        fn="record_staging"
+        in={{
+            path: $in.paths.staging
+        }}
+        setter={[$store.staging.lease]}
     />
 
-    <If on={$in.override == null}>
-        <Call fn="index.loadZig" in={$in.toolchain} />
+    <Call fn="index.createStaging" in={$in.paths.staging} />
 
+    <If on={$in.override == null}>
         <Call
-            fn="hash"
-            in={{
-                archive: $ctx.loadZig,
-                expected: $in.zig_digest
-            }}
+            fn="index.withZigArchive"
+            in={[
+                $in.paths.staging,
+                $in.zig_digest,
+                $in.zip
+            ]}
         />
 
-        <If on={!$ctx.hash}>
-            <Return value={Toolchain.Status.CorruptBundledToolchain} />
-        </If>
-
-        <If on={$in.zip}>
-            <Call
-                fn="index.extractZip"
-                in={[
-                    $in.toolchain,
-                    $in.paths.staging,
-                    $ctx.loadZig
-                ]}
-            />
-
-            <Else>
-                <Call
-                    fn="index.extractTar"
-                    in={[
-                        $in.toolchain,
-                        $in.paths.staging,
-                        $ctx.loadZig
-                    ]}
-                />
-            </Else>
+        <If on={$ctx.withZigArchive != Toolchain.Status.Ready}>
+            <Return value={$ctx.withZigArchive} />
         </If>
 
         <Call
@@ -71,13 +52,7 @@
         }}
     />
 
-    <Call
-        fn="index.openStaging"
-        in={[
-            $in.toolchain,
-            $in.paths.staging
-        ]}
-    />
+    <Call fn="index.openStaging" in={$in.paths.staging} />
 
     <If on={!$ctx.openStaging}>
         <Return value={Toolchain.Status.IncompleteToolchainCache} />
@@ -87,7 +62,6 @@
         fn="ready"
         in={{
             ...$in.pick([
-                "toolchain",
                 "expected_marker",
                 "override",
                 "windows"

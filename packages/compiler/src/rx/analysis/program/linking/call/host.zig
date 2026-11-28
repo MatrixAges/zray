@@ -149,7 +149,7 @@ fn inlineCondition(builder: *Builder, predicate: *const ir.Program, symbol: ir.S
     builder.bindings.items.len = active.len;
     defer builder.bindings = previous;
 
-    return @import("../../expression.zig").inlineValue(builder, predicate.*, false);
+    return @import("../host.zig").inlineValue(builder, predicate.*, false);
 }
 
 fn parameter(builder: *Builder, name: []const u8, state_type: ir.TypeId, span: zx.Span) Builder.Error!struct { symbol: ir.SymbolId, reference: ir.ExprId } {

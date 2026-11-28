@@ -1,0 +1,41 @@
+import memory from "memory"
+
+import select from "../../project/target/select"
+
+import type { Input as Request, Selection } from "./model"
+
+export type Input = Request.Omit("requested", "root") & {
+    check_duplicates: bool
+}
+
+export type Output = Selection & {
+    path?: string
+}
+
+export default function (in: Input): Output {
+    const selection = select({
+        specifiers: in.instances,
+        name: in.instance,
+        check_duplicates: in.check_duplicates
+    })
+
+    if (selection.duplicate) {
+        return {
+            conflict: true
+        }
+    }
+
+    const row = selection.first
+
+    if (row == null) {
+        return {
+            conflict: false
+        }
+    }
+
+    return {
+        row,
+        path: memory.readTextColumn(in.artifacts, row),
+        conflict: false
+    }
+}

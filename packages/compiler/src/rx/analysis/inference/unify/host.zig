@@ -2,8 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../types.zig");
 const Fields = @import("../unification/fields.zig");
-const Restriction = @import("../scalar/restriction.zig");
-const errors = @import("../../project/workflow/errors.zig");
+const Restriction = @import("../scalar.zig");
 const execution = @import("../../project/workflow/execute.zig");
 const merge_rule = @import("generated_rx_merge_unification");
 const prepare_rule = @import("generated_rx_prepare_unification_frame");
@@ -37,7 +36,7 @@ const Target = struct {
         const types = &graph.types.items;
 
         self.parents = graph.parents();
-        self.scalar = zx.columns.view(Scalar, Restriction.borrow(graph, self.parents));
+        self.scalar = zx.columns.view(Scalar, Restriction.borrowRestriction(graph, self.parents));
         const kinds: []const @import("../nodes.zig").Kind = rows.items(.kind);
 
         self.nodes = .{
@@ -152,7 +151,7 @@ pub fn merge(graph: *Graph, left: Graph.Id, right: Graph.Id, span: zx.Span, dept
 
     const result = merge_rule.executeIn(cursor_memory.allocator(), &input, &host) catch |err| return switch (@as(anyerror, err)) {
         error.Overflow, error.IntegerOverflow => error.OutOfMemory,
-        else => errors.errorSet(err),
+        else => @import("frontend").project.executionError(err),
     };
 
     if (result) |issue| return graph.reporter.fail(if (issue.depth) .unsupported else .type_mismatch, span, issue.message);

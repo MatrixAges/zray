@@ -1,6 +1,6 @@
 const std = @import("std");
 const Table = @import("table.zig");
-const model = @import("model.zig");
+const model = @import("root.zig");
 const Self = @This();
 
 ids: std.ArrayList(u32) = .empty,

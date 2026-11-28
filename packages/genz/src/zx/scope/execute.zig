@@ -8,15 +8,23 @@ const reuse = @import("reuse.zig");
 const evaluation = @import("../expressions/evaluate.zig");
 const entry = @import("generated_lower_scope_bindings");
 const Error = Lower.Error;
-const packSpan = @import("../construction/publication.zig").packSpan;
 const inline_span_count = 32;
 const inline_preparation_words = 4;
+
+const Host = struct {
+    lowering: *Lower,
+    pub fn commit(self: Host, pending: anytype) Error!void {
+        const reused = pending.store_0 orelse return;
+        self.lowering.used[reused.id] = true;
+    }
+};
 
 fn run(lowering: *Lower, temporary: std.mem.Allocator, scope: ir.ScopeRow, layout: bool, aliases: ?*const reuse, comptime iteration_mode: bool) Error!node.ExpressionId {
     const Input = std.meta.Child(entry.Input);
     const Selection = std.meta.Child(@FieldType(Input, "selection"));
     const expressions = &lowering.program.expressions;
     const stack = lowering.stack_symbols.current();
+    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), lowering.program.types);
 
     const selection: Selection = .{
         .symbols = scope.bindings.symbols,
@@ -39,6 +47,7 @@ fn run(lowering: *Lower, temporary: std.mem.Allocator, scope: ir.ScopeRow, layou
         .selection = &selection,
         .candidates = if (aliases) |active| zx.columns.pointer(std.meta.Child(@FieldType(Input, "candidates")), active.state.candidates) else null,
         .variables = if (aliases) |active| active.variables else &.{},
+        .types = &types,
         .names = lowering.names,
         .symbol_types = lowering.program.symbols.types,
         .loop_fields = if (lowering.loop_fields) |fields| &.{
@@ -47,7 +56,7 @@ fn run(lowering: *Lower, temporary: std.mem.Allocator, scope: ir.ScopeRow, layou
         } else null,
     };
 
-    const output = entry.executeIn(temporary, &input) catch |err| return @import("../construction/publication.zig").failure(err);
+    const output = entry.executeIn(temporary, &input, Host{ .lowering = lowering }) catch |err| return @import("../construction/publication.zig").failure(err);
 
     return @fromBackingInt(output);
 }
@@ -68,19 +77,6 @@ pub fn consumeScopeResult(handle: *anyopaque, symbol: u32, value: u32, result: u
     const consumed = try @import("../iteration_consumer.zig").lower(lowering, @fromBackingInt(symbol), @fromBackingInt(value), @fromBackingInt(result), layout);
 
     return if (consumed) |id| @backingInt(id) else null;
-}
-
-pub fn reuseScopeBinding(handle: *anyopaque, previous: u32, reference: u32, type_id: u32, field_index: u32, field_value: u32) Error!u64 {
-    const lowering = evaluation.borrow(handle);
-
-    const block = try @import("../object_update/emit.zig").statementBlock(lowering, .{
-        .previous = @fromBackingInt(previous),
-        .reference = @fromBackingInt(reference),
-        .field = .{ .index = field_index, .value = @fromBackingInt(field_value) },
-        .type_id = @fromBackingInt(type_id),
-    });
-
-    return packSpan(block);
 }
 
 const Prepared = @import("execution_abi").layouts.@"zig:ast_rows".PreparedBinding;

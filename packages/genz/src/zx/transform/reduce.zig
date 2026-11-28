@@ -3,7 +3,6 @@ const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const ownership = @import("../state_value/ownership.zig");
-const borrow = @import("../expressions/evaluate.zig").borrow;
 const Statements = std.ArrayList(node.Statement);
 
 pub const Request = struct {
@@ -43,15 +42,4 @@ pub fn lower(self: *Lower, body: *Statements, args: Request) Lower.Error!node.Ex
     try body.append(self.allocator, .{ .for_loop = .{ .iterable = args.source, .capture = capture, .body = try self.builder.statements(loop.items) } });
 
     return @import("../aggregate.zig").finish(self, body, result);
-}
-
-pub fn emitReduceRenewals(frame: *anyopaque, result_type: u32, accumulator: []const u8, first: u64, end: u64, skipped: []const u64, filtered_inline: bool) Lower.Error!u64 {
-    return @import("../construction/publication.zig").packSpan(try @import("../growth/delivery.zig").entry(borrow(frame), .{
-        .type_id = @fromBackingInt(result_type),
-        .target = .{ .name = accumulator },
-        .first = @intCast(first),
-        .end = @intCast(end),
-        .skipped = skipped,
-        .filtered_inline = filtered_inline,
-    }));
 }

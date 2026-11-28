@@ -9,20 +9,19 @@ pub const native_lookup = zx.native_lookup;
 pub const resolveNative = native_lookup.Resolver(&.{
     @This(),
     @import("verification/execution/block.zig"),
-    @import("verification/execution/call.zig"),
-    @import("verification/execution/context.zig"),
+    verification.ContractExecution,
     @import("verification/execution/expression.zig"),
 }).resolve;
 
 pub const parallel = zx.parallel;
-pub const input_snapshot = @import("inputs/snapshot.zig");
-pub const input_fingerprint = @import("inputs/fingerprint.zig");
+pub const input_snapshot = input_generation.Snapshot;
+pub const input_fingerprint = input_generation.Fingerprint;
 pub const input_generation = @import("inputs/generation.zig");
-pub const file_versions = @import("inputs/file_versions.zig");
+pub const file_versions = input_generation.FileVersions;
 pub const source_inputs = @import("inputs/collection.zig");
 pub const SourceIndex = frontend.SourceIndex;
 pub const cache_retention = frontend.cache_retention;
-pub const resident_modules = @import("inputs/module_versions.zig");
+pub const resident_modules = input_generation.ModuleVersions;
 pub const resident_protocol = @import("inputs/resident.zig");
 pub const Sha256 = zx.Sha256;
 pub const parse = frontend.parse;

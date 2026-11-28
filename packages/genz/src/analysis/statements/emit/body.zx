@@ -1,6 +1,6 @@
 import integers from "std:integer"
-import { publishAstBasicStatements } from "ast_rows"
 
+import publishBasic from "../../../ast/statements/publish_basic"
 import lowerDiscarded from "../../expressions/evaluate/discard"
 import discard from "../basic/discard"
 import {
@@ -37,12 +37,12 @@ export default function (in: Input): Output {
         })
 
         return {
-            span: publishAstBasicStatements(
+            span: publishBasic([
                 context.writer,
                 discard({
                     value: lowered
                 })
-            ),
+            ]),
             consumed_previous: false
         }
     }

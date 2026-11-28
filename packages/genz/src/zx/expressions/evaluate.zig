@@ -16,10 +16,21 @@ pub inline fn borrow(frame: *anyopaque) *Lower {
     return @ptrCast(@alignCast(frame));
 }
 
+pub const CachePublisher = struct {
+    lowering: *Lower,
+    pub fn commit(self: CachePublisher, pending: anytype) Lower.Error!void {
+        const entry = pending.store_0 orelse return;
+
+        try self.lowering.cache.put(self.lowering.allocator, @fromBackingInt(entry.id), @fromBackingInt(entry.value));
+    }
+};
+
 pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     const Input = std.meta.Child(regular_entry.Input);
     const Store = std.meta.Child(@FieldType(Input, "store"));
     const Projection = std.meta.Child(@FieldType(Input, "projection"));
+    const Splice = std.meta.Child(@FieldType(Input, "splice"));
+    const ActiveCache = std.meta.Child(@typeInfo(@FieldType(Splice, "iteration")).optional.child);
     const Storage = std.meta.Child(@FieldType(Projection, "storage"));
     const Expressions = std.meta.Child(@FieldType(Input, "expressions"));
     const Types = std.meta.Child(@FieldType(Input, "types"));
@@ -92,6 +103,10 @@ pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         .writer = @ptrCast(self),
         .store = &store,
         .projection = &projection,
+        .splice = &.{
+            .regular = zx.columns.pointer(@FieldType(Splice, "regular"), &cache),
+            .iteration = if (self.iteration_value) |context| &context.cache.view(ActiveCache) else null,
+        },
         .expressions = &expressions,
         .types = &types,
         .id = row,
@@ -108,6 +123,7 @@ pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     const output = regular_entry.executeIn(memory.allocator(), &input) catch |err| return executionFailure(err);
 
     self.uses_context = self.uses_context or output.uses_context;
+    self.uses_io = self.uses_io or output.uses_io;
 
     return @fromBackingInt(output.expression);
 }
@@ -137,6 +153,9 @@ pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
 pub fn iteration(self: *Iteration, id: ir.ExprId, plan: anytype) Lower.Error!node.ExpressionId {
     const Input = std.meta.Child(iteration_entry.Input);
     const Expressions = std.meta.Child(@FieldType(Input, "expressions"));
+    const Splice = std.meta.Child(@FieldType(Input, "splice"));
+    const RegularCache = std.meta.Child(@FieldType(Splice, "regular"));
+    const ActiveCache = std.meta.Child(@typeInfo(@FieldType(Splice, "iteration")).optional.child);
     const expressions = zx.columns.borrow(Expressions, @as(*const ir.ExpressionTable, &self.lowering.program.expressions));
 
     comptime view.compatible(@TypeOf(plan.route), @FieldType(Input, "route"));
@@ -150,6 +169,10 @@ pub fn iteration(self: *Iteration, id: ir.ExprId, plan: anytype) Lower.Error!nod
         .members = &.{
             .field_names = self.lowering.program.types.field_names,
             .type_first = self.lowering.program.types.first,
+        },
+        .splice = &.{
+            .regular = &self.lowering.cache.view(RegularCache),
+            .iteration = if (self.lowering.iteration_value) |context| &context.cache.view(ActiveCache) else null,
         },
         .id = @backingInt(id),
         .route = @fromBackingInt(@backingInt(plan.route)),
@@ -201,8 +224,12 @@ pub fn invoke(comptime entry: type, input: entry.Input) Lower.Error!node.Express
 }
 
 pub fn invokeWith(self: *Lower, comptime entry: type, input: entry.Input) Lower.Error!node.ExpressionId {
+    return invokeBuffered(self, entry, input, 512);
+}
+
+pub fn invokeBuffered(self: *Lower, comptime entry: type, input: entry.Input, comptime capacity: usize) Lower.Error!node.ExpressionId {
     var scratch = std.heap.ArenaAllocator.init(self.workspace);
-    var buffer: [512]u8 = undefined;
+    var buffer: [capacity]u8 = undefined;
     var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
 
     defer scratch.deinit();

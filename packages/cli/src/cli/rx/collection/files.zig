@@ -44,7 +44,7 @@ pub fn resolveCollectionPhysicalPath(handle: *const anyopaque) Error!*const Phys
 
     if (options.inputs) |inputs| inputs.add(options.io, absolute) catch |err| return self.failure.save(err);
 
-    self.file.real = std.Io.Dir.cwd().realPathFileAlloc(options.io, absolute, self.allocator) catch |err| {
+    const real = std.Io.Dir.cwd().realPathFileAlloc(options.io, absolute, self.allocator) catch |err| {
         const problem = try self.fileUnavailable(err);
 
         self.physical_view = .{
@@ -57,11 +57,11 @@ pub fn resolveCollectionPhysicalPath(handle: *const anyopaque) Error!*const Phys
         return &self.physical_view;
     };
 
-    const relative = std.fs.path.relative(self.allocator, self.physical_root, null, self.physical_root, self.file.real) catch |err| return self.failure.save(err);
+    const relative = std.fs.path.relative(self.allocator, self.physical_root, null, self.physical_root, real) catch |err| return self.failure.save(err);
 
     self.physical_view = .{
         .availability = .Ready,
-        .real = self.file.real,
+        .real = real,
         .relative = relative,
         .problem = "",
     };

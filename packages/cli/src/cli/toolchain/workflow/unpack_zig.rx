@@ -1,0 +1,39 @@
+<Module>
+    <Type from="model" as="Toolchain" />
+
+    <Args in={Toolchain.Archive} out={Toolchain.Status} />
+
+    <Call
+        fn="hash"
+        in={$in.pick([
+            "archive",
+            "expected"
+        ])}
+    />
+
+    <If on={!$ctx.hash}>
+        <Return value={Toolchain.Status.CorruptBundledToolchain} />
+    </If>
+
+    <If on={$in.zip}>
+        <Call
+            fn="index.extractZip"
+            in={[
+                $in.directory,
+                $in.archive
+            ]}
+        />
+
+        <Else>
+            <Call
+                fn="index.extractTar"
+                in={[
+                    $in.directory,
+                    $in.archive
+                ]}
+            />
+        </Else>
+    </If>
+
+    <Return value={Toolchain.Status.Ready} />
+</Module>

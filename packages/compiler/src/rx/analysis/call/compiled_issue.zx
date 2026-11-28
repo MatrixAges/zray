@@ -11,6 +11,18 @@ export type Output = Rejection
 
 export default function (in: Input): Output {
     return match in {
+        CompiledCallStatus.Missing => {
+            code: "module",
+            message: "compiled library is missing from the input set"
+        },
+        CompiledCallStatus.Conflict => {
+            code: "module",
+            message: "compiled package instance has conflicting artifacts"
+        },
+        CompiledCallStatus.Unlinked => {
+            code: "module",
+            message: "compiled library cannot be linked to the shared type table"
+        },
         CompiledCallStatus.MissingExport => {
             code: "module",
             message: "compiled package does not export the requested public module"

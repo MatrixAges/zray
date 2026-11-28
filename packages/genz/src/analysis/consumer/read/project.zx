@@ -1,0 +1,69 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+import host from "lowering_host"
+
+import memberName from "../../access/projection/read/name"
+import emitField from "../../expressions/read/emit_field"
+import emitIndex from "../../expressions/read/emit_index"
+import emitLength from "../../expressions/read/emit_length"
+
+import type { Runnable as Source } from "./model"
+
+export type Input =
+    Source.Pick("frame", "writer", "table", "members", "length_type") & {
+        kind: ExpressionKind,
+        payload: u64,
+        value: u32
+    }
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { frame, writer, table, members, kind, payload, value } = in
+
+    if (kind == ExpressionKind.Index) {
+        const items = host.readList(frame, table.index_targets[payload], value)
+
+        return emitIndex({
+            frame,
+            writer,
+            values: items,
+            position:
+                host.lowerExpression(
+                    frame,
+                    table.index_values[payload],
+                    false,
+                    null
+                )
+        })
+    }
+
+    if (kind == ExpressionKind.Length) {
+        const items = host.readList(frame, table.lengths[payload], value)
+
+        return emitLength({
+            writer,
+            source: items,
+            type_expr: in.length_type ?? host.invalidLowering(),
+            buffered: false
+        })
+    }
+
+    const tuple = kind == ExpressionKind.TupleField
+    const operand = table.projection_targets[payload]
+    const type_id = table.types[integers.widen(operand)]
+
+    const name = memberName({
+        names: members.field_names,
+        first: members.first[integers.widen(type_id)],
+        position: table.projection_indices[payload],
+        tuple
+    })
+
+    return emitField({
+        writer,
+        target: value,
+        name,
+        owned_name: tuple
+    })
+}

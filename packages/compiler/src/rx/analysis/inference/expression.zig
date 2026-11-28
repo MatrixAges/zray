@@ -7,7 +7,6 @@ const paths = frontend.binding_path;
 const Graph = @import("types.zig");
 const Scope = @import("scope.zig");
 const condition = @import("../condition.zig");
-const operators = @import("operators.zig");
 const Self = @This();
 const path_buffer_size = 128;
 
@@ -80,18 +79,18 @@ fn inferNode(self: *Self, node: anytype, expression: anytype, span: zx.Span, exp
         .null_value => try self.graph.addContainers(null, .optional, 1, span),
         .object => |fields| try @import("objects.zig").infer(self, fields, hint, span),
         .list => |items| try @import("sequences.zig").infer(self, items, hint, span),
-        .index => |item| try @import("index.zig").infer(self, item, span),
-        .unary => |unary| try operators.inferUnary(self, unary, span),
-        .binary => |binary| try operators.inferBinary(self, binary, hint, span),
-        .conditional => |branch| try operators.inferConditional(self, branch, expected, span),
+        .index => |item| try @import("sequences.zig").inferIndex(self, item, span),
+        .unary => |unary| try inferUnary(self, unary, span),
+        .binary => |binary| try inferBinary(self, binary, hint, span),
+        .conditional => |branch| try inferConditional(self, branch, expected, span),
         .match_expr => |selection| try self.matching(selection, expected, span),
-        .call => |call| try @import("selection.zig").infer(self, expression, call, span),
-        .pipeline, .lambda, .state_block, .capture, .task, .await_task, .cancel_task => return self.graph.reporter.fail(.unsupported, span, @import("../value_rules.zig").message),
+        .call => |call| try @import("objects.zig").Projection.infer(self, expression, call, span),
+        .pipeline, .lambda, .state_block, .capture, .task, .await_task, .cancel_task => return self.graph.reporter.fail(.unsupported, span, @import("../attribute.zig").ValuePolicy.message),
     };
 }
 
 pub fn payload(self: *Self, expected: ?Graph.Id) zx.Error!?Graph.Id {
-    return @import("optional/host.zig").hint(self.graph, expected orelse return null);
+    return @import("non_null.zig").hint(self.graph, expected orelse return null);
 }
 
 pub fn sourceSpan(self: *const Self, value: zx.Span) zx.Span {
@@ -247,4 +246,89 @@ fn visit(comptime kind: Composition, self: *Self, items: anytype, hints: if (kin
             _ = try self.infer(item.result, hints.result);
         }
     }
+}
+
+const Scalar = @import("scalar.zig");
+const Form = Scalar.Form;
+
+fn inferBinary(self: *Self, binary: anytype, expected: ?Graph.Id, span: zx.Span) zx.Error!Graph.Id {
+    const operands = .{ binary.left, binary.right };
+
+    return switch (binary.operator) {
+        inline else => |tag| block: {
+            const operator = comptime Scalar.operator(tag);
+
+            break :block applyOperator(operator.form, self, operands, span, if (operator.use_hint) expected else null, operator.allowed);
+        },
+    };
+}
+
+fn inferUnary(self: *Self, unary: anytype, span: zx.Span) zx.Error!Graph.Id {
+    const operands = .{unary.operand};
+
+    if (unary.operator == .not) return applyOperator(.Not, self, operands, span, null, null);
+    if (syntax.value(unary.operand) == .number) return applyOperator(.NegativeLiteral, self, operands, span, null, null);
+
+    return applyOperator(.Negative, self, operands, span, null, Scalar.domain(.signed));
+}
+
+fn inferConditional(self: *Self, branch: anytype, expected: ?Graph.Id, span: zx.Span) zx.Error!Graph.Id {
+    return applyOperator(.Conditional, self, .{ branch.condition, branch.yes, branch.no }, span, expected, null);
+}
+
+fn applyOperator(comptime form: Form, self: *Self, operands: anytype, span: zx.Span, expected: ?Graph.Id, allowed: ?Scalar.Mask) zx.Error!Graph.Id {
+    const graph = self.graph;
+
+    return switch (form) {
+        .And, .Or, .Not => result: {
+            const value = try graph.scalar(.bool, span);
+
+            _ = try self.infer(operands[0], value);
+
+            if (form != .Not) try inferGuarded(self, operands[0], form == .And, operands[1], value);
+
+            break :result value;
+        },
+        .Coalesce => result: {
+            const value = try graph.payload(try self.declared(operands[0]), .optional, span);
+
+            if (expected) |hint| try graph.expect(value, hint, span);
+
+            _ = try self.infer(operands[1], value);
+
+            break :result value;
+        },
+        .Compare, .Arithmetic, .Negative => result: {
+            const value = if (form == .Arithmetic) expected orelse try graph.add(.unknown, span) else try graph.add(.unknown, span);
+
+            if (allowed) |mask| try graph.restrict(value, mask, span);
+
+            _ = try self.infer(operands[0], value);
+
+            if (form != .Negative) _ = try self.infer(operands[1], value);
+
+            break :result if (form == .Compare) try graph.scalar(.bool, span) else value;
+        },
+        .NegativeLiteral => graph.number(syntax.value(operands[0]).number, true, span),
+        .Conditional => result: {
+            const value = expected orelse try graph.add(.unknown, span);
+
+            _ = try self.infer(operands[0], try graph.scalar(.bool, span));
+
+            try inferGuarded(self, operands[0], true, operands[1], value);
+            try inferGuarded(self, operands[0], false, operands[2], value);
+
+            break :result value;
+        },
+    };
+}
+
+fn inferGuarded(self: *Self, predicate: anytype, present: bool, operand: @TypeOf(predicate), expected: Graph.Id) zx.Error!void {
+    const facts = self.nonnull.items.len;
+
+    defer self.nonnull.shrinkRetainingCapacity(facts);
+
+    try condition.assumeValue(self.graph.scratch, predicate, present, self.conditionScope());
+
+    _ = try self.infer(operand, expected);
 }

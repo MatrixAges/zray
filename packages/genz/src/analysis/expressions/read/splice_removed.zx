@@ -1,0 +1,45 @@
+import integers from "std:integer"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+import lookup from "core/integer/map/lookup"
+
+import type { Member } from "./model"
+
+export type Input = Member.Pick("operand", "expressions", "splice")
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { operand, expressions, splice } = in
+
+    const row = integers.widen(operand)
+
+    if (expressions.kinds[row] != ExpressionKind.ListOperation) {
+        return false
+    }
+
+    const payload = integers.widen(expressions.payloads[row])
+
+    if (expressions.collection_kinds[payload] != CollectionKind.Splice) {
+        return false
+    }
+
+    const regular = lookup({
+        ...splice.regular.omit(["values"]),
+        key: operand
+    })
+
+    if (regular != null) {
+        return false
+    }
+
+    const iteration = splice.iteration
+
+    if (iteration == null) {
+        return true
+    }
+
+    return lookup({
+        ...iteration.omit(["values"]),
+        key: operand
+    }) == null
+}

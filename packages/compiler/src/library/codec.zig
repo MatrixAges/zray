@@ -6,8 +6,19 @@ const ExportIndex = @import("frontend").project.compiled.ExportIndex;
 const generated = @import("parser_options").generated_parser;
 const marker = "zxc.library.v2\n";
 const legacy_marker = "zxc.library.v1\n";
-const envelope = @import("envelope.zig");
-const Frame = envelope.Payload;
+const layout = @import("generated_library_envelope_layout");
+const opening = @import("generated_library_envelope_open");
+const sealing = @import("generated_library_envelope_seal");
+const header = @import("generated_library_envelope_header");
+const versions_rule = @import("generated_library_envelope_versions");
+
+const Frame = struct {
+    bytes: []const u8,
+    maximum_depth: usize,
+    legacy: bool,
+    current_ir: bool = false,
+};
+
 const Versions = struct { ir_version: u32, program: struct { version: u32 } };
 
 const Payload = struct {
@@ -25,7 +36,25 @@ pub fn encode(allocator: std.mem.Allocator, library: *const model.Result) Error!
 
     const value = payloadOf(library);
 
-    if (generated) return envelope.encode(allocator, value);
+    if (comptime generated) {
+        const width = headerSize();
+        var out = try @import("frontend").artifact_json.write(allocator, value, width);
+
+        errdefer out.deinit();
+
+        const encoded = out.writer.buffered();
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+
+        const text = sealing.executeValue(scratch.allocator(), encoded[width..]) catch |err| {
+            std.debug.panic("library header could not be written: {s}", .{@errorName(err)});
+        };
+
+        std.debug.assert(text.len == width);
+        @memcpy(encoded[0..width], text);
+
+        return out.toOwnedSlice();
+    }
 
     const payload = try std.json.Stringify.valueAlloc(allocator, value, .{});
 
@@ -48,7 +77,32 @@ pub fn writeFile(io: std.Io, file: std.Io.File, allocator: std.mem.Allocator, li
     }
 
     try compiled.validate(allocator, library.graph());
-    try envelope.writeFile(io, file, payloadOf(library));
+
+    const width = headerSize();
+    var writer = file.writer(io, &.{});
+
+    try writer.seekToUnbuffered(width);
+
+    var buffer: [16 * 1024]u8 = undefined;
+    var hashed = writer.interface.hashed(zx.Sha256.init(.{}), &buffer);
+
+    std.json.Stringify.value(payloadOf(library), .{}, &hashed.writer) catch return writer.err.?;
+    hashed.writer.flush() catch return writer.err.?;
+
+    const digest = hashed.hasher.finalResult();
+    var scratch_buffer: [256]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&scratch_buffer);
+    const text = header.executeValue(scratch.allocator(), &digest) catch unreachable;
+
+    std.debug.assert(text.len == width);
+
+    try file.writePositionalAll(io, text, 0);
+}
+
+fn headerSize() usize {
+    var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+    return @intCast(layout.executeValue(empty.allocator(), {}) catch unreachable);
 }
 
 fn payloadOf(library: *const model.Result) Payload {
@@ -79,7 +133,7 @@ pub fn decodeIndexed(allocator: std.mem.Allocator, bytes: []const u8) Error!Inde
 }
 
 fn decodePayload(allocator: std.mem.Allocator, bytes: []const u8, names: ?*ExportIndex) Error!model.Result {
-    const frame = (if (generated) envelope.open(bytes) else openSeed(bytes)) orelse return error.InvalidLibrary;
+    const frame = (if (generated) open(bytes) else openSeed(bytes)) orelse return error.InvalidLibrary;
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -126,12 +180,33 @@ fn checkVersions(allocator: std.mem.Allocator, frame: Frame) Error!void {
         else => return error.InvalidLibrary,
     };
 
-    const compatible = if (generated)
-        envelope.compatible(versions.ir_version, versions.program.version, zx.ir_version)
-    else
-        versions.ir_version == zx.ir_version and versions.program.version == zx.ir_version;
+    const compatible = if (generated) compatibleVersions(versions) else versions.ir_version == zx.ir_version and versions.program.version == zx.ir_version;
 
     if (!compatible) return error.IncompatibleLibraryVersion;
+}
+
+fn open(source: []const u8) ?Frame {
+    var buffer: [256]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+    const input: std.meta.Child(opening.Input) = .{ .source = source, .ir_version = zx.ir_version };
+
+    const payload = (zx.columns.invoke(opening.executeValue, scratch.allocator(), &input) catch |err| {
+        std.debug.panic("library header could not be checked: {s}", .{@errorName(err)});
+    }) orelse return null;
+
+    return .{ .bytes = payload.bytes, .maximum_depth = @intCast(payload.maximum_depth), .legacy = payload.legacy, .current_ir = payload.current_ir };
+}
+
+fn compatibleVersions(versions: Versions) bool {
+    var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+    const input: std.meta.Child(versions_rule.Input) = .{
+        .outer = versions.ir_version,
+        .program = versions.program.version,
+        .expected = zx.ir_version,
+    };
+
+    return versions_rule.executeValue(empty.allocator(), &input) catch unreachable;
 }
 
 fn openSeed(bytes: []const u8) ?Frame {

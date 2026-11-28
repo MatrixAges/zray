@@ -1,4 +1,4 @@
-const versions = @import("../file_versions.zig");
+const versions = @import("../generation.zig").FileVersions;
 const bytes = @import("zx").bytes;
 
 pub fn update(read: versions.Read) versions.Update {

@@ -1,7 +1,10 @@
 <Module>
     <Type from="execute_model" as="Emission" />
+    <Type from="../../../functions/requests/model" as="Requests" />
 
     <Args in={Emission.Execute} out={Emission.Published} />
+
+    <Store from="../../../functions/requests/pending" as="pending" />
 
     <Call
         module="build"
@@ -14,13 +17,28 @@
     />
 
     <Call
+        fn="execute_model.requireAllocation"
+        in={$ctx.build.context.valid}
+    />
+
+    <If on={$ctx.build.request && $in.target != null}>
+        <Call
+            fn="../../../functions/requests/enqueue"
+            in={{
+                id: $in.target.id,
+                regular: $in.target.variant == Requests.Variant.Regular
+            }}
+            setter={[$store.pending.request]}
+        />
+    </If>
+
+    <Call
         fn="publish_ast"
         in={{
             ...$in.pick([
                 "frame",
                 "writer",
-                "has_body",
-                "target"
+                "has_body"
             ]),
             output: $ctx.build
         }}

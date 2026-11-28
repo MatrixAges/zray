@@ -1,6 +1,6 @@
 const std = @import("std");
 const dsl = @import("dsl");
-const tree = @import("schema/tree/adapter.zig");
+const tree = @import("schema.zig").Tree;
 const rows = @import("schema.zig").AttributeRows;
 const generated = @import("rx_options").generated_rules;
 const rule = if (generated) @import("generated_rx_attribute_schema") else void;

@@ -1,5 +1,6 @@
 import type { AstWriter } from "ast_rows"
 import type { ExpressionKind } from "core/expression_table/kinds"
+import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
 import type { Candidates } from "../reuse/model"
 
@@ -45,9 +46,22 @@ export type Input = {
     selection: Selection,
     candidates?: Candidates,
     variables: bool[],
+    types: Table,
     names: u8[][],
     symbol_types: u32[],
     loop_fields?: LoopFields
+}
+
+export type Change = {
+    previous: u32,
+    target_name: u8[],
+    type_id: u32,
+    field: u32,
+    value: u32
+}
+
+export type Reuse = Input.Pick("frame", "writer", "types") & {
+    change: Change
 }
 
 export type LoopFields = {

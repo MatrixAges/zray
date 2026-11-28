@@ -3,7 +3,6 @@ const ir = @import("zx").ir;
 const node = @import("../../../node.zig");
 const Lower = @import("../../lower.zig");
 const list = @import("../../state_value/list.zig");
-const emit = @import("../emit.zig");
 const Route = enum { None, Anchor, Field, Index };
 const Plan = struct { route: Route, managed_parent: bool = false };
 
@@ -114,12 +113,12 @@ pub fn index(self: *Lower, id: ir.TypeId, target: ir.ExprId, key: ir.ExprId, ite
 }
 
 pub fn length(self: *Lower, child: ir.ExprId, type_expr: node.ExpressionId, iteration: bool) Lower.Error!node.ExpressionId {
-    if (iteration) return emit.length(self, try self.expr(child), type_expr, true);
+    const source = if (iteration)
+        try self.expr(child)
+    else
+        (try nested(self, child)) orelse try list.expression(self, child);
 
-    const source_path = try nested(self, child);
-    const source = source_path orelse try list.expression(self, child);
-
-    return emit.length(self, source, type_expr, false);
+    return self.cast(type_expr, try self.field(source, "len"));
 }
 
 fn member(self: *Lower, id: ir.TypeId, item: ir.Projection, tuple_member: bool, iteration: bool) Lower.Error!node.ExpressionId {
@@ -134,7 +133,7 @@ fn member(self: *Lower, id: ir.TypeId, item: ir.Projection, tuple_member: bool, 
         self.program.typeOf(target_type).object.at(item.index).name;
 
     const field_value = try self.field(source, name);
-    const value = if (borrowed(self, item.target, name)) try emit.dereference(self, field_value) else field_value;
+    const value = if (borrowed(self, item.target, name)) try self.dereference(field_value) else field_value;
 
     return finish(self, id, target_type, value, result(self, id, target_type, source_path != null, true));
 }

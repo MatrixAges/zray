@@ -45,10 +45,10 @@ pub fn prepare(io: std.Io, allocator: std.mem.Allocator, source: compiler.projec
     var loaded: StoreState = &.{ .paths = &.{}, .files = &.{} };
     var host: StoreHost = .{ .store_0 = &loaded };
 
-    const outcome = rule.executeIn(allocator, &.{
+    const outcome = try rule.executeIn(allocator, &.{
         .request = &.{ .source = source.source, .root = project.root_dir, .path = source.path, .roots = roots, .references = views },
         .registration = if (inputs != null) @ptrCast(&reference) else null,
-    }, &host, io) catch |err| return if (err == error.ObservationFailure) registration.failure.? else err;
+    }, &host, io);
 
     if (outcome.expanded) |expanded| {
         const origins = try allocator.alloc(resources.Origin, expanded.origins.len);

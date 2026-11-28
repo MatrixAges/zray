@@ -13,7 +13,6 @@ pub const resolveNative = native_lookup.Resolver(&.{
     @import("cli/library/resources.zig"),
     @import("cli/library/build.zig"),
     @import("cli/library/analysis/rows.zig"),
-    @import("cli/library/link/inputs.zig"),
     @import("cli/library/verify.zig"),
     @import("cli/sources/discovery/host.zig"),
     @import("cli/sources/templates.zig"),

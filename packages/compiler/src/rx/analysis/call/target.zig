@@ -173,7 +173,7 @@ fn loadIn(allocator: std.mem.Allocator, options: Options) std.mem.Allocator.Erro
 
         if (function.stores.count() != 0) return failure(allocator, .{ .path = options.owner, .location = target.value_location, .code = "capability", .message = "a named Call cannot invoke a Store transaction" });
 
-        callee = try @import("compiled_wrapper.zig").build(allocator, .{
+        callee = try @import("library_bindings.zig").build(allocator, .{
             .file_name = path,
             .offset = target.value_location.offset,
             .id = id,
@@ -220,7 +220,7 @@ pub fn failure(allocator: std.mem.Allocator, issue: Diagnostic) std.mem.Allocato
 }
 
 const compiled = frontend.project.compiled;
-const wrapper = @import("compiled_wrapper.zig");
+const wrapper = @import("library_bindings.zig");
 
 const CompiledOptions = struct {
     owner: []const u8,

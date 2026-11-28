@@ -1,0 +1,15 @@
+import bytes from "std:bytes"
+import { borrowTextRange } from "memory"
+import { decodeLiteral } from "native_resource_host"
+
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (bytes.indexOfText(bytes.fromText(in), 0, "\\") != null) {
+        return decodeLiteral(in)
+    }
+
+    return borrowTextRange(in, 1, in.length - 2)
+}

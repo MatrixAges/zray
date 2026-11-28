@@ -1,7 +1,7 @@
 const zx = @import("zx");
 const Graph = @import("../types.zig");
-const Projection = @import("../index.zig").Projection;
-const Target = @import("../sequences/target.zig");
+const Projection = @import("../sequences.zig").Index;
+const Target = @import("../sequences.zig").Target;
 const Projections = @import("../projections/seed.zig");
 
 pub fn propagate(graph: *Graph, projection: Projection) zx.Error!bool {

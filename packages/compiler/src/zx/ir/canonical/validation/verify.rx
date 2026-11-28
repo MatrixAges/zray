@@ -2,21 +2,29 @@
     <Type from="model" as="IR" />
     <Type from="prefix" as="Prefix" />
 
-    <Args in={IR.Program} out={Prefix.Output?} />
+    <Args in={IR.Verification} out={Prefix.Output?} />
 
-    <Call module="validate" in={$in} />
-
-    <If on={$ctx.validate != null}>
+    <If on={$in.comparison != null}>
         <Call
-            fn="prefix"
+            fn="../../verified_prefix/scan"
+            in={$in.comparison}
+        />
+
+        <Call
+            module="verify_program"
             in={{
-                context: $in.context,
-                stores_owned: $ctx.validate == true
+                ...$in.program,
+                context: {
+                    ...$in.program.context,
+                    verified: $ctx.scan
+                }
             }}
         />
 
-        <Return value={$ctx.prefix} />
+        <Return value={$ctx.verify_program} />
     </If>
 
-    <Return value={null} />
+    <Call module="verify_program" in={$in.program} />
+
+    <Return value={$ctx.verify_program} />
 </Module>

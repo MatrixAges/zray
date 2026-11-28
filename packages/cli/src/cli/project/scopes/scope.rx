@@ -82,15 +82,6 @@
         }}
     />
 
-    <Call
-        fn="index.publishNativeScopeNames"
-        in={[
-            $in.frame,
-            $ctx.checkModules.buckets,
-            $ctx.resolve_names
-        ]}
-    />
-
     <Loop
         on={$in.status == Host.Admission.Valid &&
             $in.index < $in.binding.window.declarations + $in.binding.window.externals}
@@ -99,11 +90,24 @@
             module="bind_row"
             in={{
                 ...$in.workspace.pick([
-                    "binding",
                     "externals",
                     "external_modules",
                     "interfaces"
                 ]),
+                binding: {
+                    window: $ctx.openNativeScope,
+                    library: $in.workspace.library,
+                    registry: {
+                        index: {
+                            names: $in.workspace.modules.names,
+                            buckets: {
+                                values: $ctx.checkModules.buckets
+                            },
+                            capacity: $ctx.checkModules.buckets.length
+                        },
+                        names: $ctx.resolve_names
+                    }
+                },
                 index: 0,
                 status: Host.Admission.Valid,
                 resolved: []
@@ -129,7 +133,8 @@
             $in.frame,
             $ctx.publish.declarations,
             $ctx.publish.externals,
-            $ctx.bind_row.resolved
+            $ctx.bind_row.resolved,
+            $ctx.resolve_names
         ]}
     />
 
@@ -142,7 +147,16 @@
     />
 
     <If on={$ctx.openNativeScope.modules != 0}>
-        <Call module="modules" in={$in.workspace.traversal} />
+        <Call
+            module="modules"
+            in={{
+                binding: $ctx.bind_row.binding,
+                sources: $in.workspace.sources,
+                row: 0,
+                status: Host.Admission.Valid,
+                aliases: $in.workspace.aliases
+            }}
+        />
 
         <If on={$ctx.modules != Host.Admission.Valid}>
             <Return value={$ctx.modules} />
@@ -152,9 +166,9 @@
     <Call
         fn="settings"
         in={{
-            names: $in.workspace.binding.registry.names,
+            names: $ctx.resolve_names,
             root: $ctx.openNativeScope.scope.owner,
-            includes: $in.workspace.traversal.sources.default_includes
+            includes: $in.workspace.sources.default_includes
         }}
     />
 

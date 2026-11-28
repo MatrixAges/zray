@@ -1,5 +1,5 @@
 const std = @import("std");
-const assembly = @import("assembly.zig");
+const assembly = @import("../output.zig").assembly;
 const Bundle = @import("../library.zig").Bundle;
 const File = @import("../partition.zig").File;
 pub const hash_batch = 32;

@@ -1,0 +1,28 @@
+<Module>
+    <Type from="model" as="Call" />
+
+    <Args in={Call.Emission} out={Call.Output} />
+
+    <Call
+        module="target"
+        in={{
+            ...$in.pick([
+                "frame",
+                "writer",
+                "target",
+                "store"
+            ]),
+            value: $in.argument.root
+        }}
+    />
+
+    <Call
+        fn="finish"
+        in={{
+            ...$in,
+            call: $ctx.target
+        }}
+    />
+
+    <Return value={$ctx.finish} />
+</Module>

@@ -1,0 +1,20 @@
+import type { ObservationCursor as Output, ObservationStep as Input } from "./model"
+
+export default function (in: Input): Output {
+    const { cursor, operand } = in
+    const { observed } = cursor
+
+    const parts = operand.parts.concat(operand.cached.parts)[0]
+    const index = cursor.index + 1
+
+    return {
+        ...cursor,
+        index,
+        running: index < cursor.source.evaluation.length,
+        observed: {
+            evaluated: observed.evaluated.push(operand.root)[0],
+            counts: observed.counts.push(operand.prior)[0],
+            parts: parts.push(operand.cached.last)[0]
+        }
+    }
+}

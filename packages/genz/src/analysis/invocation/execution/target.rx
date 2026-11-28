@@ -1,0 +1,55 @@
+<Module>
+    <Type from="model" as="Call" />
+
+    <Args in={Call.TargetInput} out={Call.TargetOutput} />
+
+    <Call fn="../../statements/rows.readAstOrigin" in={$in.writer} />
+
+    <If on={$in.target.value != null}>
+        <Call fn="../../statements/rows.astFieldCount" in={$in.writer} />
+
+        <Call
+            module="../../value/call/emit/execute"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer",
+                    "value"
+                ]),
+                context: {
+                    ...$ctx.readAstOrigin,
+                    field_base: $ctx.astFieldCount
+                },
+                has_body: true,
+                target: $in.target.reference,
+                plan: $in.target.value
+            }}
+        />
+
+        <Return value={$ctx.execute} />
+    </If>
+
+    <Call
+        module="../regular/emission/execute"
+        in={{
+            ...$in.pick([
+                "frame",
+                "writer",
+                "value",
+                "store"
+            ]),
+            base: $ctx.readAstOrigin.expression_base,
+            capture: $ctx.readAstOrigin.capture,
+            target: $in.target.reference,
+            io: $in.target.io,
+            process: $in.target.process
+        }}
+    />
+
+    <Return
+        value={{
+            root: $ctx.execute,
+            span: 0
+        }}
+    />
+</Module>

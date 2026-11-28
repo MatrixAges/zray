@@ -1,0 +1,31 @@
+import integers from "std:integer"
+
+import type { Binding, Change, Input as Scope } from "./model"
+
+export type Input = {
+    source: Scope,
+    binding: Binding
+}
+
+export type Output = Change?
+
+export default function (in: Input): Output {
+    const { candidates, selection } = in.source
+
+    const change = selection.changes[in.binding.position]
+
+    if (change == null || candidates == null) {
+        return null
+    }
+
+    const row = integers.widen(change)
+    const previous = candidates.previous[row]
+
+    return {
+        previous,
+        target_name: in.source.names[integers.widen(previous)],
+        type_id: candidates.types[row],
+        field: candidates.field_indices[row],
+        value: candidates.field_values[row]
+    }
+}

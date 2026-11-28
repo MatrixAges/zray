@@ -4,7 +4,7 @@ const rx = @import("rx");
 const zx = @import("zx");
 const Module = @import("module.zig");
 const Prepared = @import("project/flow.zig");
-const Flow = @import("program/flow.zig");
+const Flow = @import("program.zig").Flow;
 const expression = @import("expression.zig");
 const Captures = @import("task_captures.zig");
 const Self = @This();
@@ -117,7 +117,7 @@ fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, att
         frontend.expressions.BindingColumns.view(self.bindings.slice());
 
     const facts = if (loop_state == null) self.nonnull.items else &.{};
-    const scope = try @import("expression_scope.zig").select(scratch.allocator(), parsed, bindings, facts);
+    const scope = try @import("expression.zig").Scope.select(scratch.allocator(), parsed, bindings, facts);
     const backing = if (retain) self.allocator else self.binding_allocator;
 
     const compiled = try expression.compileParsed(backing, parsed, attribute, .{

@@ -25,6 +25,7 @@ pub const borrowNamedRows = rows.borrow;
 pub const TextColumn = rows.TextColumn;
 const reference_rows = @import("reference_rows.zig");
 pub const borrowReferenceColumn = reference_rows.Column.borrow;
+pub const borrowReferenceColumnAs = reference_rows.Column.borrowAs;
 pub const readReferencedBytes = reference_rows.Column.readBytes;
 pub const ReferenceRows = reference_rows.Rows;
 pub const borrowReferenceRows = reference_rows.borrow;

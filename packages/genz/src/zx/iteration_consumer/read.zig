@@ -3,8 +3,6 @@ const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const evaluation = @import("../expressions/evaluate.zig");
-const lists = @import("../state_value/list.zig");
 const rows = @import("../construction/publication.zig");
 const entry = @import("generated_consumer_read");
 const Input = std.meta.Child(entry.Input);
@@ -41,18 +39,4 @@ pub fn lower(self: *Lower, symbol: ir.SymbolId, root: ir.ExprId, state: node.Exp
     const output = entry.executeIn(scratch.allocator(), &input) catch |err| return rows.failure(err);
 
     return @fromBackingInt(output);
-}
-
-pub fn projectLoopPath(handle: *anyopaque, row: u32, target: u32, length_type: ?u32) Lower.Error!u32 {
-    const self = evaluation.borrow(handle);
-    const current: node.ExpressionId = @fromBackingInt(target);
-    const value = self.program.expression(@fromBackingInt(row));
-
-    return @backingInt(switch (value.value) {
-        .field => |field| try self.field(current, self.program.typeOf(self.program.expression(field.target).type_id).object.at(field.index).name),
-        .tuple_field => |field| try self.field(current, try std.fmt.allocPrint(self.allocator, "{d}", .{field.index})),
-        .index => |item| try lists.items(self, self.program.expression(item.target).type_id, current),
-        .length => |child| try self.cast(@fromBackingInt(length_type.?), try self.field(try lists.items(self, self.program.expression(child).type_id, current), "len")),
-        else => unreachable,
-    });
 }

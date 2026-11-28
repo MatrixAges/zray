@@ -3,9 +3,9 @@
 //! the decision is read back from the generated sources, where each such call reads `@import("<module>")).call(`.
 const std = @import("std");
 const generating = @import("genz").zx.modules;
-const Batch = @import("batch.zig");
+const Batch = @import("modules.zig").Batch;
 const function_sources = @import("function_sources.zig");
-const search = @import("search.zig");
+const search = @import("../zig.zig").search;
 const needle = "\")).call(";
 
 /// Gives `call` to every value function in `units` that `roots` or the files reach through it, regenerating those

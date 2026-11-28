@@ -1,4 +1,6 @@
 import type { AstWriter } from "ast_rows"
+import type { Expressions } from "core/expression_table/model"
+import type { State as Cache } from "core/integer/map/model"
 import type { Lowering } from "lowering_host"
 import type { Anchors, Input as Path } from "../../access/projection/model"
 import type { Storage } from "../../state/locals/storage"
@@ -24,6 +26,11 @@ export type Members = {
     type_first: u32[]
 }
 
+export type SpliceSource = {
+    regular: Cache,
+    iteration?: Cache
+}
+
 export enum ReadAction {
     Empty,
     Wrap,
@@ -35,7 +42,10 @@ export enum ReadAction {
     Length
 }
 
-export type ReadExpressions = {
+export type ReadExpressions = Expressions.Pick(
+    "kinds",
+    "collection_kinds"
+) & {
     types: u32[],
     payloads: u32[],
     some: u32[],
@@ -53,6 +63,7 @@ export type Input = {
     writer: AstWriter,
     projection?: Projection,
     members: Members,
+    splice: SpliceSource,
     expressions: ReadExpressions,
     row: u32,
     action: ReadAction,
@@ -68,6 +79,8 @@ export type Member = {
     iteration: bool,
     projection?: Projection,
     members: Members,
+    splice: SpliceSource,
+    expressions: ReadExpressions.Pick("kinds", "payloads", "collection_kinds"),
     operand: u32,
     target_type: u32,
     index: u32

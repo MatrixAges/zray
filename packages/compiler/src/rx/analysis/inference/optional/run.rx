@@ -1,8 +1,47 @@
 <Module>
     <Type from="request" as="Optional" />
     <Type from="lookup" as="Lookup" />
+    <Type from="query" as="Query" />
 
     <Args in={Optional.Request} out={Optional.Result} />
+
+    <Store from="publication" as="publication" />
+
+    <If on={$in.mode == Query.Mode.Guard}>
+        <Call
+            fn="../non_null/inspect"
+            in={{
+                ...$in.view.omit(["allowed"]),
+                value: $in.value
+            }}
+        />
+
+        <If on={$ctx.inspect.registration != null}>
+            <Call
+                fn="stage"
+                in={{
+                    root: $in.value,
+                    value: $ctx.inspect.registration.type_id,
+                    remaining: $ctx.inspect.registration.remaining
+                }}
+                setter={[$store.publication.effect]}
+            />
+
+            <Call fn="read" in={$store.publication.effect} />
+
+            <Return
+                value={{
+                    value: $ctx.read.value
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                value: $ctx.inspect.value
+            }}
+        />
+    </If>
 
     <Loop on={$in.action == Lookup.Action.Continue}>
         <Call

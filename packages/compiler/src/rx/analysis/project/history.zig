@@ -104,7 +104,7 @@ pub const Retained = struct {
     digests: SourceDigests,
     /// The initial extent, followed by each scheduled module's ending extent in dependency order.
     boundaries: []const Checkpoint,
-    finished: @import("mixed/finished.zig"),
+    finished: @import("mixed/state.zig").Finished,
     types: ir.TypeTable,
     origins: OriginTable,
     functions: ir.FunctionTable,

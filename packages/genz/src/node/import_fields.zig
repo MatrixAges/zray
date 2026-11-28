@@ -6,6 +6,8 @@ const transfer = zx.memory.column_transfer;
 const Fields = @import("stored.zig").Fields;
 const generated = @import("genz_options").generated_analysis;
 pub const Error = std.mem.Allocator.Error || error{InvalidAst};
+const default_value: ?node.ExpressionId = null;
+const comptime_parameter = false;
 
 /// Imports complete field columns and owns their text in the target allocator.
 pub fn append(allocator: std.mem.Allocator, target: anytype, source: anytype) Error!void {
@@ -15,35 +17,6 @@ pub fn append(allocator: std.mem.Allocator, target: anytype, source: anytype) Er
 /// Text must outlive the target; field descriptors receive owned column storage.
 pub fn appendBorrowingText(allocator: std.mem.Allocator, target: anytype, source: anytype) Error!Fields {
     return appendFields(allocator, target, source, true);
-}
-
-pub fn appendObject(allocator: std.mem.Allocator, target: anytype, source: anytype) std.mem.Allocator.Error!void {
-    if (generated) {
-        const default_value: ?node.ExpressionId = null;
-        const comptime_parameter = false;
-
-        const columns = [_]transfer.Column{
-            transfer.bind(&target.fields.name.values, source.name, false, true),
-            transfer.bind(&target.fields.value.values, source.value, false, true),
-            transfer.repeat(&target.fields.default_value.values, &default_value),
-            transfer.repeat(&target.fields.comptime_parameter.values, &comptime_parameter),
-        };
-
-        return payloads.Plain.append(allocator, &columns, source.name.len, target.count(), true) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.InvalidAst => unreachable,
-        };
-    }
-
-    std.debug.assert(source.name.len == source.value.len);
-
-    if (source.name.len > std.math.maxInt(u32) - target.count()) return error.OutOfMemory;
-    try target.reserve(allocator, source.name.len);
-
-    for (source.name, source.value) |name, value| target.append(node.Field{
-        .name = name,
-        .value = @fromBackingInt(value),
-    });
 }
 
 /// Materializes standalone fields; borrowed text must outlive the returned descriptors.
@@ -104,10 +77,9 @@ fn appendFields(allocator: std.mem.Allocator, target: anytype, source: anytype, 
         return .{ .start = @intCast(first), .len = @intCast(count) };
     }
 
-    inline for (@typeInfo(std.meta.Child(@TypeOf(source))).@"struct".field_names) |name| {
-        if (@field(source, name).len != count) return error.InvalidAst;
-    }
-
+    if (source.value.len != count) return error.InvalidAst;
+    if (source.default_value.len != 0 and source.default_value.len != count) return error.InvalidAst;
+    if (source.comptime_parameter.len != 0 and source.comptime_parameter.len != count) return error.InvalidAst;
     if (count > std.math.maxInt(u32) - target.count()) return error.OutOfMemory;
 
     const start: u32 = @intCast(target.count());
@@ -117,18 +89,27 @@ fn appendFields(allocator: std.mem.Allocator, target: anytype, source: anytype, 
     for (0..count) |index| target.append(node.Field{
         .name = if (comptime borrow_text) source.name[index] else try allocator.dupe(u8, source.name[index]),
         .value = @fromBackingInt(source.value[index]),
-        .default_value = if (source.default_value[index]) |id| @fromBackingInt(id) else null,
-        .comptime_parameter = source.comptime_parameter[index],
+        .default_value = if (source.default_value.len == 0) default_value else if (source.default_value[index]) |id| @fromBackingInt(id) else null,
+        .comptime_parameter = if (source.comptime_parameter.len == 0) comptime_parameter else source.comptime_parameter[index],
     });
 
     return .{ .start = start, .len = @intCast(count) };
 }
 
 pub fn bindColumns(target: anytype, source: anytype, comptime borrow_text: bool) [4]transfer.Column {
+    const defaults = &target.fields.default_value.values;
+    const parameters = &target.fields.comptime_parameter.values;
+
     return .{
         transfer.bind(&target.fields.name.values, source.name, true, borrow_text),
         transfer.bind(&target.fields.value.values, source.value, false, true),
-        transfer.bind(&target.fields.default_value.values, source.default_value, false, true),
-        transfer.bind(&target.fields.comptime_parameter.values, source.comptime_parameter, false, true),
+        if (source.default_value.len == 0 and source.name.len != 0)
+            transfer.repeat(defaults, &default_value)
+        else
+            transfer.bind(defaults, source.default_value, false, true),
+        if (source.comptime_parameter.len == 0 and source.name.len != 0)
+            transfer.repeat(parameters, &comptime_parameter)
+        else
+            transfer.bind(parameters, source.comptime_parameter, false, true),
     };
 }

@@ -1,7 +1,6 @@
 import ast from "ast_rows"
 import { AstPayloadOwnership } from "ast_rows"
 import host from "lowering_host"
-import { requireAllocation } from "memory"
 
 import emptyExpressions from "../../../../ast/expressions/empty"
 import emptyForms from "../../../../ast/expressions/forms/empty"
@@ -11,13 +10,7 @@ import type { Publish as Input } from "./execute_model"
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { frame, writer, target, output } = in
-
-    requireAllocation(output.valid)
-
-    if (output.request) {
-        host.requestFunction(frame, target.id, true)
-    }
+    const { frame, writer, output } = in
 
     const count = output.nodes.identifier.length
 
@@ -45,8 +38,6 @@ export default function (in: Input): Output {
     }
 
     ast.appendExpressionRows(writer, rows, forms, AstPayloadOwnership.BorrowingText)
-
-    host.publishTaskEffects(frame, true, in.io, in.process)
 
     return output.root
 }

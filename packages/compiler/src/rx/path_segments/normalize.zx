@@ -9,9 +9,7 @@ export default function (in: Input): Output {
     if (!ending.valid) {
         return {
             valid: false,
-            suffix: "",
-            attached: false,
-            length: 0
+            text: []
         }
     }
 
@@ -23,10 +21,23 @@ export default function (in: Input): Output {
         collect: false
     })
 
-    return {
-        valid: counted.parents == 0,
+    if (counted.parents != 0 || in.collect != true) {
+        return {
+            valid: counted.parents == 0,
+            text: []
+        }
+    }
+
+    const written = walk({
+        directory: in.directory,
+        path: in.path,
         suffix: ending.suffix,
         attached: ending.attached,
-        length: counted.length
+        collect: true
+    })
+
+    return {
+        valid: true,
+        text: written.text
     }
 }

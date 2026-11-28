@@ -4,18 +4,13 @@ import host from "lowering_host"
 
 import emptyExpressions from "../../../../ast/expressions/empty"
 import emptyForms from "../../../../ast/expressions/forms/empty"
-import { Variant } from "../model"
 
 import type { Publish as Input } from "./execute_model"
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { frame, writer, target, output } = in
-
-    if (output.request) {
-        host.requestFunction(frame, target.id, target.variant == Variant.Regular)
-    }
+    const { frame, writer, output } = in
 
     const count = output.nodes.identifier.length
 

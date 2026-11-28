@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const node = @import("../node.zig");
 const Builder = @import("../builder.zig");
-const access = @import("access/emit.zig");
 const projection_read = @import("access/projection/seed.zig");
 const ir = zx.ir;
 const Self = @This();
@@ -79,6 +78,12 @@ local_regular_function: bool = false,
 function_requests: *@import("functions/requests.zig") = undefined,
 comparisons: *@import("collections/workflow.zig").Comparisons = undefined,
 task_declarations: *@import("auxiliary.zig") = undefined,
+pub fn recordEffects(self: *Self, effects: anytype) void {
+    self.uses_allocator = self.uses_allocator or effects.allocation;
+    self.uses_io = self.uses_io or effects.io;
+    self.uses_process = self.uses_process or effects.process;
+}
+
 pub fn refreshEntry(self: *Self) Error!void {
     self.error_cache = null;
     self.entry_flags = try @import("entry_flags.zig").analyze(self.workspace, self.program, .{ .local = self.local_functions, .pure = self.pure_functions, .io = self.io_functions, .process = self.process_functions, .tasks = self.task_functions, .self_function = self.self_function });
@@ -196,7 +201,7 @@ pub fn exprWithCache(self: *Self, id: ir.ExprId, probe: Probe) Error!node.Expres
 
 inline fn evaluate(self: *Self, id: ir.ExprId, prior: ?Probe) Error!node.ExpressionId {
     if (self.iteration_value) |context| {
-        if (generated) return @import("iteration_value/evaluation.zig").lower(context, id, prior orelse .{});
+        if (generated) return @import("iteration_value/root.zig").Evaluation.lower(context, id, prior orelse .{});
         if (try @import("iteration_value/evaluation_seed.zig").lower(context, id)) |value| return value;
     }
 
@@ -231,11 +236,11 @@ fn lowerUncached(self: *Self, id: ir.ExprId) Error!node.ExpressionId {
         .task => @import("tasks/root.zig").start(self, id, false),
         .await_task => |child| @import("tasks/root_seed.zig").wait(self, child),
         .cancel_task => |child| @import("tasks/root_seed.zig").cancel(self, child),
-        .parallel => |branches| @import("tasks/root.zig").parallel(self, value.type_id, branches),
+        .parallel => |branches| @import("tasks/root_seed.zig").parallel(self, value.type_id, branches),
         .capture => |child| @import("capture.zig").lower(self, value.type_id, child),
-        .optional_value => |child| access.optional(self, null, try self.expr(child)),
+        .optional_value => |child| self.builder.expression(.{ .optional_unwrap = try self.expr(child) }),
         .integer, .negative_integer, .float, .boolean, .string, .unit, .none, .enum_value, .error_value => @import("literals/seed.zig").lower(self, value, value_type),
-        .some => |child| access.optional(self, value_type, try self.expr(child)),
+        .some => |child| self.cast(value_type, try self.expr(child)),
         .store_get => |slot| @import("access/store_seed.zig").lower(self, slot, value.type_id),
         .reference => |symbol| @import("access/reference.zig").lower(self, symbol, value.type_id),
         .field => |item| projection_read.field(self, value.type_id, item, false),
@@ -300,7 +305,15 @@ pub fn layoutExpr(self: *Self, id: ir.TypeId) Error!node.ExpressionId {
 }
 
 pub fn field(self: *Self, target: node.ExpressionId, name: []const u8) Error!node.ExpressionId {
-    return @import("access/emit.zig").field(self, target, name);
+    if (!generated) return self.builder.expression(.{ .field = .{ .target = target, .name = name } });
+
+    return self.publishExpression(@import("generated_field_access"), &.{ .target = @backingInt(target), .name = name });
+}
+
+pub fn dereference(self: *Self, value: node.ExpressionId) Error!node.ExpressionId {
+    if (!generated) return self.builder.expression(.{ .dereference = value });
+
+    return self.publishExpression(@import("generated_dereference_access"), &.{ .value = @backingInt(value) });
 }
 
 pub fn call(self: *Self, callee: node.ExpressionId, arguments: []const node.ExpressionId, fallible: bool) Error!node.ExpressionId {
@@ -312,7 +325,34 @@ pub fn call(self: *Self, callee: node.ExpressionId, arguments: []const node.Expr
 pub fn builtin(self: *Self, name: @FieldType(@FieldType(node.Expression, "builtin"), "name"), arguments: []const node.ExpressionId) Error!node.ExpressionId {
     if (!@import("genz_options").generated_analysis) return @import("invocation/seed.zig").builtin(self, name, arguments);
 
-    return @import("invocation/builtin.zig").lower(self, name, arguments);
+    const entry = @import("generated_invocation_builtin");
+    const Input = std.meta.Child(entry.Input);
+    const view = @import("../node/view.zig");
+
+    comptime view.compatible(@TypeOf(name), @FieldType(Input, "name"));
+
+    const owned = try self.allocator.dupe(node.ExpressionId, arguments);
+
+    return self.publishExpression(entry, &.{
+        .name = @fromBackingInt(@backingInt(name)),
+        .arguments = view.slice(@FieldType(Input, "arguments"), owned),
+    });
+}
+
+fn publishExpression(self: *Self, comptime entry: type, input: entry.Input) Error!node.ExpressionId {
+    var buffer: [std.heap.page_size_min]u8 = undefined;
+    var memory = std.heap.FixedBufferAllocator.init(&buffer);
+    const output = try zx.columns.invoke(entry.executeValue, memory.allocator(), input);
+    const rows = zx.columns.view(std.meta.Child(entry.Output), output);
+    const table = &self.builder.nodes.expressions;
+    const root = table.tags.items.len;
+
+    @import("../node/import_rows.zig").appendBorrowed(self.allocator, table, &rows) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.InvalidAst => unreachable,
+    };
+
+    return @fromBackingInt(@intCast(root));
 }
 
 pub fn cast(self: *Self, type_expr: node.ExpressionId, value: node.ExpressionId) Error!node.ExpressionId {

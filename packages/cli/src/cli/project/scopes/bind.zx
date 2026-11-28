@@ -52,17 +52,20 @@ export default function (in: Input): Output {
         value: module
     })
 
-    const resolved = known ?? backend({
-        scope,
-        value: module
-    })
+    const resolved = match {
+        known != null => binding.registry.names[known],
+        _ => backend({
+            scope,
+            value: module
+        })
+    }
 
     return {
         status: Admission.Valid,
         resolved: {
             identity,
             module: resolved,
-            copy_module: known == null
+            local_module: known
         }
     }
 }

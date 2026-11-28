@@ -24,48 +24,39 @@ pub const State = struct {
     native_modules: []project.NativeModule = &.{},
     bundled_files: std.ArrayList(native_sources.File) = .empty,
     dependencies: []Dependency = &.{},
-    current: *project.NativeModule = undefined,
-    dependency: *Dependency = undefined,
-    root: []const u8 = undefined,
 };
 
-pub fn bindLibraryModule(handle: *const anyopaque, index: u64, root: []const u8, includes: []const []const u8) void {
+pub fn bundleNativeModule(handle: *const anyopaque, index: u64, root: []const u8, includes: []const []const u8, record_bundle: bool) Error![]const []const u8 {
     const self = &Stage.get(handle).resources;
     const row: usize = @intCast(index);
     const native = &self.native_modules[row];
 
-    self.current = native;
-    self.dependency = &self.dependencies[row];
-    self.dependency.* = .{ .name = native.name, .header = native.header, .c_imports = native.header != null };
-    self.root = root;
-    native.include_paths = includes;
-}
-
-pub fn bundleNativeModule(handle: *const anyopaque, record_bundle: bool) Error![]const []const u8 {
-    const self = &Stage.get(handle).resources;
-    const native = self.current;
-
-    const bundled = native_sources.write(self.io, self.allocator, self.directory, self.root, .{
+    const bundled = native_sources.write(self.io, self.allocator, self.directory, root, .{
         .name = native.name,
         .path = native.path,
         .header = native.header,
         .bundle_files = native.bundle_files,
-        .include_paths = native.include_paths.?,
+        .include_paths = includes,
     }, self.inputs) catch |err| return self.failure.save(err);
 
     native.path = bundled.entry;
     native.include_paths = bundled.include_paths;
-    self.dependency.c_imports = bundled.c_imports;
-    self.dependency.dynamic_resources = bundled.dynamic_resources;
-    self.dependency.include_relocations = bundled.include_relocations;
+
+    self.dependencies[row] = .{
+        .name = native.name,
+        .header = native.header,
+        .c_imports = bundled.c_imports,
+        .dynamic_resources = bundled.dynamic_resources,
+        .include_relocations = bundled.include_relocations,
+    };
 
     self.bundled_files.appendSlice(self.allocator, bundled.files) catch |err| return self.failure.save(err);
 
     if (record_bundle) {
         const paths = self.allocator.alloc([]const u8, bundled.files.len) catch |err| return self.failure.save(err);
 
-        for (bundled.files, 0..) |file, index| {
-            paths[index] = file.path;
+        for (bundled.files, paths) |file, *path| {
+            path.* = file.path;
         }
 
         native.bundle_files = paths;

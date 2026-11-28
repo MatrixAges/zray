@@ -2,23 +2,10 @@ const std = @import("std");
 const builtin = @import("builtin");
 const store = @import("../../store.zig");
 const archive = store.archive;
-const receipt = store.receipt;
 const transfer = @import("../download.zig");
 const constants = store.constants;
-const StagingDirectory = @import("cli_abi").layouts.@"zig:package_cache_host".StagingDirectory;
-
-pub fn cached(allocator: std.mem.Allocator, io: std.Io, destination: []const u8, hex: []const u8) !bool {
-    const directory = std.Io.Dir.cwd().openDir(io, destination, .{ .follow_symlinks = false }) catch |err| switch (err) {
-        error.FileNotFound => return false,
-        else => return err,
-    };
-
-    directory.close(io);
-
-    try receipt.verify(io, allocator, destination, hex);
-
-    return true;
-}
+const abi = @import("cli_abi").native.@"zig:package_cache_host";
+const StagingDirectory = std.meta.Child(abi.StagingDirectory);
 
 pub fn readBlob(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !?[]const u8 {
     return std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(archive.maximum_archive + 1)) catch |err| switch (err) {
@@ -51,7 +38,7 @@ pub fn createStaging(allocator: std.mem.Allocator, io: std.Io, root: []const u8)
     return staging;
 }
 
-pub fn unpack(allocator: std.mem.Allocator, io: std.Io, staging: []const u8, bytes: []const u8, hex: []const u8) ![]const u8 {
+pub fn unpack(allocator: std.mem.Allocator, io: std.Io, staging: []const u8, bytes: []const u8) ![]const abi.ExtractedFile {
     const directory = try std.Io.Dir.cwd().openDir(io, staging, .{ .follow_symlinks = false });
 
     defer directory.close(io);
@@ -62,11 +49,9 @@ pub fn unpack(allocator: std.mem.Allocator, io: std.Io, staging: []const u8, byt
 
     defer package.close(io);
 
-    var extracted = try archive.unpack(io, allocator, .{ .source = bytes }, package);
+    const files = try archive.unpackInto(io, std.heap.smp_allocator, allocator, .{ .source = bytes }, package);
 
-    defer extracted.deinit();
-
-    return std.json.Stringify.valueAlloc(allocator, receipt.Receipt{ .archive_sha256 = hex, .files = extracted.files }, .{});
+    return @import("zx").columns.pointers([]const abi.ExtractedFile, allocator, files);
 }
 
 pub fn publishStaging(io: std.Io, staging: []const u8, destination: []const u8) !bool {

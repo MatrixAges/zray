@@ -23,7 +23,7 @@ pub fn renewValue(self: *Lower, id: ir.ExprId, value: node.ExpressionId) Lower.E
     const source = if (self.state_active) try @import("state_value/ownership.zig").clip(self, &body, id, value) else value;
 
     try body.append(try self.builder.statements(&.{.{ .variable = .{ .name = name, .value = source } }}));
-    try @import("growth/delivery.zig").appendValue(self, &body, id, renewed);
+    try Delivery.appendValue(self, &body, id, renewed);
 
     return aggregate.finish(self, &body, renewed);
 }
@@ -52,7 +52,155 @@ pub fn normalize(self: *Lower, id: ir.ExprId, value: node.ExpressionId) Lower.Er
 
     std.debug.assert(serial == self.serial);
 
-    const result = try @import("growth/delivery.zig").normalize(self, &body, element, qualified, selected, layout);
+    const result = try Delivery.normalize(self, &body, element, qualified, selected, layout);
 
     return aggregate.finish(self, &body, result);
 }
+
+pub const RenewalWorkspace = struct {
+    const zx = @import("zx");
+
+    pub const Request = struct {
+        type_id: ir.TypeId,
+        roots: []const u32,
+    };
+
+    pub noinline fn run(frame: anytype, comptime Source: type, request: Request, comptime execute: anytype) @typeInfo(@TypeOf(execute)).@"fn".return_type.? {
+        const self = frame.lowering;
+        const Facts = std.meta.Child(@FieldType(Source, "facts"));
+        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Facts, "types")), self.program.types);
+        const records = zx.columns.view(std.meta.Child(@FieldType(Source, "records")), self.plan.renewals);
+        const expressions: *const ir.ExpressionTable = &self.program.expressions;
+
+        const facts: Facts = .{
+            .expressions = zx.columns.pointer(@FieldType(Facts, "expressions"), expressions),
+            .types = &types,
+            .selected = self.state_plan.selected,
+            .referenced = self.state_plan.borrowed,
+            .roots = request.roots,
+            .state_type = @backingInt(request.type_id),
+        };
+
+        var scratch = std.heap.ArenaAllocator.init(self.workspace);
+
+        defer scratch.deinit();
+
+        var planning_buffer: [std.heap.page_size_min]u8 = undefined;
+        var planning = std.heap.BufferFirstAllocator.init(&planning_buffer, scratch.allocator());
+        const source: Source = .{ .facts = &facts, .records = &records };
+
+        return execute(frame, planning.allocator(), &source);
+    }
+};
+
+pub const Delivery = struct {
+    const zx = @import("zx");
+    const Sequence = @import("../node/blocks.zig").Sequence;
+    const publication = @import("construction/publication.zig");
+    const generated = @import("generated_growth_delivery");
+    const Call = std.meta.Child(generated.Input);
+    const Input = std.meta.Child(@FieldType(Call, "request"));
+    const Normalize = std.meta.Child(std.meta.Child(@FieldType(Input, "normalize")));
+    const Value = std.meta.Child(std.meta.Child(@FieldType(Input, "value")));
+    const Source = std.meta.Child(@FieldType(Normalize, "source"));
+    const Capture = std.meta.Child(std.meta.Child(@FieldType(Source, "capture")));
+    const Types = std.meta.Child(@FieldType(Value, "types"));
+    const Records = std.meta.Child(@FieldType(Value, "records"));
+
+    const Result = struct {
+        root: node.ExpressionId,
+        block: node.Block,
+    };
+    pub fn normalize(self: *Lower, body: *Sequence, element: node.ExpressionId, value: node.ExpressionId, selected: bool, layout: ?node.ExpressionId) Lower.Error!node.ExpressionId {
+        const capture = captureInput(self);
+        const source = prepare(self, .Reserve, element, value, false, &capture);
+
+        const request: Normalize = .{
+            .source = &source,
+            .selected = selected,
+            .layout = if (layout) |expression| @backingInt(expression) else 0,
+            .field_base = @intCast(self.builder.nodes.field_columns.count()),
+        };
+
+        const delivered = try deliver(self, body, .{
+            .normalize = &request,
+            .entry = null,
+            .value = null,
+            .uses_allocator = self.uses_allocator,
+        });
+
+        return delivered.root;
+    }
+    pub fn appendValue(self: *Lower, body: *Sequence, id: ir.ExprId, reference: node.ExpressionId) Lower.Error!void {
+        const capture = captureInput(self);
+        const source = prepare(self, .Renew, @fromBackingInt(0), reference, !self.may_grow, &capture);
+        const types = ir.TypeTable.borrow(Types, self.program.types);
+        const records = zx.columns.view(Records, self.plan.renewals);
+
+        const input: Value = .{
+            .source = &source,
+            .types = &types,
+            .type_id = @backingInt(self.program.expression(id).type_id),
+            .records = &records,
+            .owner = @backingInt(id),
+            .inline_lists = inlineLists(self),
+        };
+
+        _ = try deliver(self, body, .{
+            .normalize = null,
+            .entry = null,
+            .value = &input,
+            .uses_allocator = self.uses_allocator,
+        });
+    }
+
+    fn prepare(self: *const Lower, operation: @FieldType(Source, "operation"), element: node.ExpressionId, value: node.ExpressionId, flag: bool, capture: *const ?Capture) Source {
+        return .{
+            .operation = operation,
+            .element = @backingInt(element),
+            .value = @backingInt(value),
+            .count = 0,
+            .minimum = 0,
+            .flag = flag,
+            .shared = self.shared_types,
+            .capture = if (capture.*) |*boundary| boundary else null,
+            .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
+            .statement_base = @intCast(self.builder.nodes.statements.tags.items.len),
+            .serial = self.serial,
+        };
+    }
+    fn captureInput(self: *const Lower) ?Capture {
+        const capture = self.capture orelse return null;
+
+        return .{ .name = capture.name, .label = capture.label, .failure = @backingInt(capture.failure) };
+    }
+    fn inlineLists(self: *const Lower) bool {
+        const context = self.iteration_value orelse return false;
+
+        return context.inline_lists;
+    }
+    fn deliver(self: *Lower, body: ?*Sequence, input: Input) Lower.Error!Result {
+        var scratch = std.heap.ArenaAllocator.init(self.workspace);
+        var buffer: [std.heap.page_size_min]u8 = undefined;
+        var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+        defer scratch.deinit();
+
+        const call: Call = .{
+            .frame = @ptrCast(self),
+            .writer = @ptrCast(self),
+            .request = &input,
+        };
+
+        const published = generated.executeIn(memory.allocator(), &call) catch |err| return switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            else => unreachable,
+        };
+
+        const block: node.Block = .{ .start = @intCast(published.start), .len = @intCast(published.count) };
+
+        if (body) |sequence| try sequence.append(block);
+
+        return .{ .root = @fromBackingInt(published.root), .block = block };
+    }
+};

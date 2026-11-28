@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
 
+import { empty_text } from "../const"
 import nodeAt from "../node_at"
 
 import type { Document } from "../value"
@@ -34,7 +35,7 @@ export default function (in: Input): Output {
                     id: pairs[entry - 1]
                 })
 
-                if (candidate.text == key) {
+                if ((candidate.scalar ?? empty_text) == key) {
                     current.found = true
                 } else {
                     current.slot = (current.slot + 1) % slots.length

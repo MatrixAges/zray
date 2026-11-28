@@ -3,39 +3,47 @@
 
     <Args in={Receipt.Input} out={Receipt.Output} />
 
-    <Call fn="index.receiptIsFile" in={$in.root} />
-
-    <If on={!$ctx.receiptIsFile}>
-        <Return value={Receipt.Status.InvalidPackageReceipt} />
-    </If>
-
-    <Call fn="index.loadReceipt" in={$in.root} />
-
     <Call
-        fn="header"
-        in={{
-            loaded: $ctx.loadReceipt,
-            expected: $in.expected
-        }}
+        fn="index.loadReceipt"
+        in={[
+            $in.root,
+            $in.allow_missing
+        ]}
     />
 
-    <If on={!$ctx.header}>
-        <Return value={Receipt.Status.InvalidPackageReceipt} />
+    <If on={$ctx.loadReceipt.root_missing}>
+        <Return value={Receipt.Status.Missing} />
     </If>
 
-    <Call fn="paths" in={$ctx.loadReceipt.entries} />
+    <If on={$ctx.loadReceipt.receipt != null}>
+        <Call
+            fn="header"
+            in={{
+                loaded: $ctx.loadReceipt.receipt,
+                expected: $in.expected
+            }}
+        />
 
-    <If on={$ctx.paths != Receipt.Status.Valid}>
-        <Return value={$ctx.paths} />
+        <If on={!$ctx.header}>
+            <Return value={Receipt.Status.InvalidPackageReceipt} />
+        </If>
+
+        <Call fn="paths" in={$ctx.loadReceipt.receipt.entries} />
+
+        <If on={$ctx.paths != Receipt.Status.Valid}>
+            <Return value={$ctx.paths} />
+        </If>
+
+        <Call
+            module="scan"
+            in={{
+                root: $in.root,
+                entries: $ctx.loadReceipt.receipt.entries
+            }}
+        />
+
+        <Return value={$ctx.scan} />
     </If>
 
-    <Call
-        module="scan"
-        in={{
-            root: $in.root,
-            entries: $ctx.loadReceipt.entries
-        }}
-    />
-
-    <Return value={$ctx.scan} />
+    <Return value={Receipt.Status.InvalidPackageReceipt} />
 </Module>

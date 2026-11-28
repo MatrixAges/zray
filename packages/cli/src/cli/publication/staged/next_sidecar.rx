@@ -1,0 +1,54 @@
+<Module>
+    <Type from="model" as="Staged" />
+    <Type from="../library/entry_io" as="IO" />
+
+    <Args in={Staged.SidecarWalk} out={Staged.SidecarWalk} />
+
+    <Call fn="../library/entry_io.nextEntry" in={$in.directory} />
+
+    <If on={$ctx.nextEntry.kind == IO.ResourceKind.End}>
+        <Return
+            value={{
+                ...$in,
+                reading: false
+            }}
+        />
+    </If>
+
+    <If on={$ctx.nextEntry.path == $in.primary}>
+        <Return value={$in} />
+    </If>
+
+    <If on={$ctx.nextEntry.kind == IO.ResourceKind.Regular}>
+        <Call
+            fn="../../standard/path/join"
+            in={[
+                $in.destination,
+                $ctx.nextEntry.path
+            ]}
+        />
+
+        <Call
+            fn="../index.copyDirectoryFile"
+            in={[
+                $in.directory,
+                $ctx.nextEntry.path,
+                $ctx.join
+            ]}
+        />
+
+        <Return value={$in} />
+    </If>
+
+    <If on={$ctx.nextEntry.kind == IO.ResourceKind.Directory}>
+        <Return value={$in} />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            reading: false,
+            valid: false
+        }}
+    />
+</Module>

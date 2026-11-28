@@ -32,7 +32,7 @@ const Length = struct { target: Id, value: Id, span: zx.Span };
 const Constraints = struct {
     allocator: std.mem.Allocator,
     lengths: std.MultiArrayList(Length) = .empty,
-    indexes: std.MultiArrayList(@import("index.zig").Projection) = .empty,
+    indexes: std.MultiArrayList(@import("sequences.zig").Index) = .empty,
     value_uses: std.MultiArrayList(Bindings.Use) = .empty,
     binding_collisions: std.MultiArrayList(Bindings.Collision) = .empty,
     binding_lookups: std.MultiArrayList(Bindings.Lookup) = .empty,
@@ -40,7 +40,7 @@ const Constraints = struct {
     assignment_keys: Registration = .{},
     constructions: std.MultiArrayList(@import("objects.zig").Object) = .empty,
     construction_parts: std.MultiArrayList(@import("objects.zig").Part) = .empty,
-    selections: std.MultiArrayList(@import("selection.zig").Selection) = .empty,
+    selections: std.MultiArrayList(@import("objects.zig").Projection.Selection) = .empty,
     sequences: std.MultiArrayList(@import("sequences.zig").Sequence) = .empty,
     nonnull: std.MultiArrayList(@import("non_null.zig").Projection) = .empty,
     known_types: Known = .{},
@@ -126,7 +126,7 @@ pub fn requireValue(self: *Self, value: Id, span: zx.Span) zx.Error!void {
     return Bindings.requireValue(self, value, span);
 }
 
-pub const restrict = @import("scalar/restriction.zig").restrict;
+pub const restrict = @import("scalar.zig").restrict;
 
 pub fn number(self: *Self, text: []const u8, negative: bool, span: zx.Span) zx.Error!Id {
     const node = try self.add(.unknown, span);

@@ -1,4 +1,4 @@
-import type { Analysis } from "library_workflow_host"
+import type { Analysis, AnalysisIssue } from "library_workflow_host"
 import type { TextColumn } from "memory"
 
 export type Input = {
@@ -21,7 +21,8 @@ export type Entry = {
 
 export type EntryInput = {
     analysis: Analysis,
-    entry: Entry
+    entry: Entry,
+    index: u64
 }
 
 export type Entries = {
@@ -30,11 +31,17 @@ export type Entries = {
     count: u64,
     index: u64,
     valid: bool,
-    running: bool
+    running: bool,
+    issue?: AnalysisIssue
 }
 
 export enum Outcome {
     Ready,
     Invalid,
     MissingExports
+}
+
+export type Result = {
+    outcome: Outcome,
+    issue?: AnalysisIssue
 }

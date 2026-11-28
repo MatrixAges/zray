@@ -156,6 +156,7 @@ pub fn Map(comptime Value: type) type {
                         .buckets = @ptrCast(&view),
                         .capacity = view.len,
                         .row = row,
+                        .key = null,
                     };
 
                     const update = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;

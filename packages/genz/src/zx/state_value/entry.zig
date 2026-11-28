@@ -4,7 +4,7 @@ const ir = zx.ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const scope = @import("scope.zig");
-const conversion = @import("conversion_emission.zig");
+const conversion = @import("conversion.zig").Emission;
 const Cache = @import("../expression_map.zig").Map(ir.ExprId);
 
 pub fn enter(self: *Lower) Lower.Error!scope.Frame(.Represented) {

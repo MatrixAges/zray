@@ -63,7 +63,7 @@ fn writeSource(cache: *const project.ParseCache, paths: []const []const u8, sour
 
     var scratch_buf: [4096]u8 = undefined;
     var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
-    const rows = rule.executeValue(fallback.allocator(), &input) catch unreachable;
+    const rows = rule.executeIn(fallback.allocator(), &input) catch unreachable;
 
     writeRows(target, rows);
 }

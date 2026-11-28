@@ -10,19 +10,15 @@ pub const Paths = struct { root: []const u8, executable: []const u8, library: []
 pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std.process.Environ.Map) !Paths {
     const zig = environment.get(constants.zig_override);
     const windows = builtin.os.tag == .windows;
-    var state: workflow.State = .{ .io = io, .allocator = allocator };
     var scratch = std.heap.ArenaAllocator.init(allocator);
 
     defer scratch.deinit();
-    defer state.deinit();
 
     const Entry = source.resolve;
     const Config = std.meta.Child(@FieldType(std.meta.Child(Entry.Input), "cache_config"));
     const config = cache.config(Config, environment);
-    const resources = &state;
 
-    const outcome = Entry.executeIn(scratch.allocator(), &.{
-        .toolchain = @ptrCast(&resources),
+    const outcome = try Entry.executeIn(scratch.allocator(), &.{
         .cache_config = &config,
         .override = zig,
         .windows = windows,
@@ -37,7 +33,7 @@ pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std
             .system = constants.system_lib,
             .sibling = constants.sibling_lib,
         },
-    }, io) catch |err| return if (err == error.ToolchainHostFailure) state.failure.? else err;
+    }, io);
 
     switch (outcome.status) {
         .Ready => {},
@@ -50,8 +46,6 @@ pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std
         .InvalidUserCacheDirectory => return error.InvalidUserCacheDirectory,
         .OutOfMemory => return error.OutOfMemory,
     }
-
-    state.staging = null;
 
     const root = try allocator.dupe(u8, outcome.root.?);
 

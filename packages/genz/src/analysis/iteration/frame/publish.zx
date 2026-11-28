@@ -7,6 +7,7 @@ import { requireAllocation } from "memory"
 import emptyExpressions from "../../../ast/expressions/empty"
 import emptyForms from "../../../ast/expressions/forms/empty"
 import emptyStatements from "../../../ast/statements/empty"
+import publishBasic from "../../../ast/statements/publish_basic"
 import {
     ExpressionsKind,
     ExpressionsUnaryOperator
@@ -94,15 +95,18 @@ export default function (in: Input): Output {
             )
         ).start
 
-    const loop_span = ast.publishAstBasicStatements(source.writer, {
-        ...basicStatements({}),
-        tags: [StatementsKind.WhileLoop],
-        offsets: [0],
-        while_loop_condition: [in.loop.condition],
-        while_loop_body_start: [in.loop.start],
-        while_loop_body_len: [integers.narrow(in.loop.count)],
-        while_loop_capture: [null]
-    })
+    const loop_span = publishBasic([
+        source.writer,
+        {
+            ...basicStatements({}),
+            tags: [StatementsKind.WhileLoop],
+            offsets: [0],
+            while_loop_condition: [in.loop.condition],
+            while_loop_body_start: [in.loop.start],
+            while_loop_body_len: [integers.narrow(in.loop.count)],
+            while_loop_capture: [null]
+        }
+    ])
 
     if (entry == null && source.prefix_count == 0) {
         return loop_span

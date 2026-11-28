@@ -13,17 +13,23 @@
         />
     </If>
 
+    <Call fn="../effects.renderLock" in={$in.session} />
+
     <Call
-        fn="../effects.renderInstallation"
-        in={[
-            $in.session,
-            $in.paths
-        ]}
+        fn="../../graph/installed/lock_digest"
+    />
+
+    <Call
+        fn="mapping"
+        in={{
+            paths: $in.paths,
+            digest: $ctx.lock_digest
+        }}
     />
 
     <If
-        on={$ctx.renderInstallation.lock.length > $in.maximum_bytes ||
-            $ctx.renderInstallation.mapping.length > $in.maximum_bytes}
+        on={$ctx.renderLock.length > $in.maximum_bytes ||
+            $ctx.mapping.length > $in.maximum_bytes}
     >
         <Return
             value={{
@@ -36,7 +42,9 @@
         fn="artifacts"
         in={{
             root: $in.root,
-            rendered: $ctx.renderInstallation
+            lock: $ctx.renderLock,
+            mapping: $ctx.mapping,
+            digest: $ctx.lock_digest
         }}
     />
 

@@ -38,20 +38,12 @@
     />
 
     <Call
-        fn="index.bindLibraryModule"
-        in={[
-            $in.resources,
-            $in.index,
-            $ctx.root,
-            $ctx.includes
-        ]}
-    />
-
-    <Call
         module="module"
         in={{
             resources: $in.resources,
             directory: $in.directory,
+            index: $in.index,
+            root: $ctx.root,
             name: $ctx.native_module.name,
             includes: $ctx.includes,
             external_includes: $in.external_includes,
@@ -60,10 +52,22 @@
         }}
     />
 
+    <Call
+        fn="unbundled"
+        in={{
+            rows: $in.unbundled,
+            index: $in.index,
+            includes: $ctx.includes,
+            c_imports: $ctx.native_module.header != null,
+            bundled: $ctx.native_module.has_bundle
+        }}
+    />
+
     <Return
         value={{
             ...$in,
             external_includes: $ctx.module,
+            unbundled: $ctx.unbundled,
             index: $in.index + 1,
             running: $in.index + 1 < $in.count
         }}

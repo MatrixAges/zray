@@ -32,7 +32,9 @@
             value={{
                 body: $in.analysis.body,
                 contracts: $in.analysis.contracts,
-                file_name: $in.file_name
+                file_name: $in.file_name,
+                exports: [],
+                constants: null
             }}
         />
     </If>
@@ -40,25 +42,31 @@
     <Call module="../body" in={$in.analysis.body} />
 
     <Call
-        fn="stage"
-        in={Publication.Action.Exports}
-        setter={[$store.publication.state]}
+        fn="../exports"
+        in={{
+            names: $in.analysis.export_names,
+            ids: $in.analysis.export_types
+        }}
     />
 
     <Call fn="description" in={$in.file_name} />
     <Call fn="contract_rows" in={$in.analysis.contracts} />
 
     <Call
-        fn="stage"
-        in={Publication.Action.Constants}
-        setter={[$store.publication.state]}
+        fn="../constants/write"
+        in={{
+            scope: $in.analysis.constant_scope,
+            first: $in.analysis.constant_first
+        }}
     />
 
     <Return
         value={{
             body: $ctx.body,
             contracts: $ctx.contract_rows,
-            file_name: $ctx.description
+            file_name: $ctx.description,
+            exports: $ctx.exports,
+            constants: $ctx.write
         }}
     />
 </Module>

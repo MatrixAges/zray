@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import columns from "memory/columns"
+import memory from "memory"
 
 import decide from "../../../ir/compare/initializer/linked_action"
 import { Output as Decision } from "../../../ir/compare/initializer/linked_action"
@@ -58,13 +58,13 @@ export default function (in: Input): Output {
 
     const previous_function = match {
         previous < registry.count =>
-            columns.readColumnU32(published.function, previous),
+            memory.readColumnU32(published.function, previous),
         _ => pending.rows[previous - registry.count].function
     }
 
     const previous_version = match {
         previous < registry.count =>
-            columns.readColumnU32(published.schema_version, previous),
+            memory.readColumnU32(published.schema_version, previous),
         _ => pending.rows[previous - registry.count].version
     }
 

@@ -26,7 +26,7 @@ fn parseDocument(allocator: std.mem.Allocator, source: []const u8, comptime inde
 
     errdefer arena.deinit();
 
-    var parsed = try @import("xml_view.zig").parseSyntax(allocator, source);
+    var parsed = try @import("format_xml.zig").IndexedSyntax.parseSyntax(allocator, source);
 
     defer parsed.deinit();
 

@@ -42,61 +42,27 @@
         />
 
         <Call
-            fn="index.lockCache"
-            in={[
-                $in.toolchain,
-                $ctx.locations.parent,
-                $ctx.locations.lock
-            ]}
+            fn="index.withLockedCache"
+            in={{
+                ...$in.pick([
+                    "override",
+                    "windows",
+                    "expected_marker",
+                    "zip",
+                    "standard_archive",
+                    "standard_digest",
+                    "zig_digest"
+                ]),
+                paths: $ctx.locations
+            }}
         />
 
-        <Call
-            fn="index.openCache"
-            in={[
-                $in.toolchain,
-                $ctx.locations.root
-            ]}
-        />
-
-        <If on={$ctx.openCache}>
-            <Call
-                fn="ready"
-                in={{
-                    ...$in.pick([
-                        "toolchain",
-                        "expected_marker",
-                        "override",
-                        "windows"
-                    ]),
-                    directory: $ctx.locations.root
+        <If on={$ctx.withLockedCache != Toolchain.Status.Ready}>
+            <Return
+                value={{
+                    status: $ctx.withLockedCache
                 }}
             />
-
-            <If on={$ctx.ready != Toolchain.Status.Ready}>
-                <Return
-                    value={{
-                        status: $ctx.ready
-                    }}
-                />
-            </If>
-
-            <Else>
-                <Call
-                    module="extract"
-                    in={{
-                        ...$in,
-                        paths: $ctx.locations
-                    }}
-                />
-
-                <If on={$ctx.extract != Toolchain.Status.Ready}>
-                    <Return
-                        value={{
-                            status: $ctx.extract
-                        }}
-                    />
-                </If>
-            </Else>
         </If>
 
         <Return

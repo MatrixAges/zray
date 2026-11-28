@@ -1,12 +1,15 @@
-export enum Status {
-    Found,
-    Missing,
-    Conflict
-}
+import type { TextColumn } from "memory"
+import type { Rows } from "../../project/target/select"
 
 export type Input = {
-    duplicate: bool,
-    registered?: string,
+    instances: Rows,
+    artifacts: TextColumn,
+    instance: string,
     root?: string,
     requested: string
+}
+
+export type Selection = {
+    row?: u64,
+    conflict: bool
 }

@@ -260,3 +260,41 @@ pub const Fixed = struct {
         return index;
     }
 };
+
+pub fn inlineValue(builder: *Builder, program: ir.Program, borrow_text: bool, allocator: std.mem.Allocator) Builder.Error!ir.ExprId {
+    const layout = try plan(allocator, builder, program);
+    const storage = &builder.expressions;
+    const base = storage.count();
+
+    try storage.reserveHeaders(builder.allocator, layout.count);
+
+    const local_first = layout.bindings.len + 1;
+
+    var mapping = Mapping{
+        .bindings = layout.bindings,
+        .locals_base = builder.symbols.count(),
+        .symbol_count = program.symbols.count(),
+        .expressions = layout.rows,
+    };
+
+    const payloads = storage.payloads.unusedCapacitySlice()[0..layout.count];
+
+    try builder.symbols.appendFresh(builder.allocator, program.symbols, local_first, borrow_text);
+
+    for (layout.rows, 0..) |row, index| {
+        if (row == missing) continue;
+
+        mapping.available = index;
+
+        const payload = switch (program.expressions.kinds[index]) {
+            .List, .Tuple, .Template, .ListOperation, .Transform, .Scope, .Match, .Object => try @import("operands/seed.zig").append(builder, &mapping, &program.expressions, index),
+            else => try Fixed.append(builder, &mapping, &program.expressions, index, borrow_text),
+        };
+
+        payloads[row - base] = @intCast(payload);
+    }
+
+    publishHeaders(storage, &program.expressions, layout.rows, layout.count);
+
+    return layout.returned;
+}

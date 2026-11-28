@@ -3,6 +3,16 @@
 
     <Args in={Assembly.Input} out={Assembly.Output} />
 
+    <Call
+        fn="sections"
+        in={{
+            public_count: $in.public.count,
+            support_count: $in.support.count,
+            function_count: $in.function_count,
+            partitioned: $in.partitioned
+        }}
+    />
+
     <Call fn="headers" in={$in.types} />
     <Call fn="public_files" in={$in.public} />
     <Call fn="support" in={$in.support} />
@@ -14,6 +24,7 @@
             value={{
                 ...$ctx.headers,
                 ...$ctx.public_files,
+                sections: $ctx.sections,
                 support: $ctx.support,
                 signatures_file: $ctx.partition.signatures_file,
                 original_root_path: $ctx.partition.original_root_path
@@ -25,6 +36,7 @@
         value={{
             ...$ctx.headers,
             ...$ctx.public_files,
+            sections: $ctx.sections,
             support: $ctx.support,
             signatures_file: null,
             original_root_path: null

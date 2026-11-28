@@ -5,13 +5,11 @@ const ir = zx.ir;
 const Error = @import("../model.zig").Error;
 const TypePrefix = @import("../../../ir/validate.zig").TypePrefix;
 const PrefixState = @import("../../../ir/validate.zig").Verified;
-const validation = @import("generated_ir_validation");
 const verify_entry = @import("generated_artifact_validation");
-const Validation = std.meta.Child(validation.Input);
-const Context = std.meta.Child(@FieldType(Validation, "context"));
+pub const Input = std.meta.Child(verify_entry.Input);
+const Context = std.meta.Child(@FieldType(Input, "context"));
 const Table = std.meta.Child(@FieldType(Context, "table"));
 const Complete = std.meta.Child(@FieldType(Context, "functions"));
-pub const Input = std.meta.Child(verify_entry.Input);
 pub const Verified = @typeInfo(verify_entry.Output).optional.child;
 
 pub const State = struct {

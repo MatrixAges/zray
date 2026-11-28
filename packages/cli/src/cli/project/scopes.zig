@@ -51,18 +51,9 @@ pub fn load(io: std.Io, allocator: std.mem.Allocator, scopes: []compiler.project
         .external_modules = @ptrCast(&state.external_modules),
         .interfaces = &state.interface_rows,
         .modules = &state.module_rows,
-        .binding = &state.binding,
-        .traversal = &state.traversal,
-    };
-
-    state.binding = .{ .window = &state.window, .registry = &state.registry_view, .library = &state.compiled_view };
-
-    state.traversal = .{
-        .binding = &state.binding,
+        .library = &state.compiled_view,
         .sources = &state.module_sources,
-        .row = 0,
-        .aliases = &state.alias_input,
-        .status = .Valid,
+        .aliases = &state.alias_rows,
     };
 
     var publication: State.Publication = &.{ .paths = &.{}, .settings = &.{} };
@@ -75,7 +66,7 @@ pub fn load(io: std.Io, allocator: std.mem.Allocator, scopes: []compiler.project
         .workspace = &state.workspace,
         .status = .Valid,
     }, &host) catch |err| {
-        if (state.alias_active and (err == error.Overflow or err == error.IntegerOverflow)) return error.OutOfMemory;
+        if (err == error.Overflow or err == error.IntegerOverflow) return error.OutOfMemory;
 
         return state.failure.unwrap(err);
     };

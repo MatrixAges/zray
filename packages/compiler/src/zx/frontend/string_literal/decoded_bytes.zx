@@ -1,0 +1,69 @@
+export type Input = {
+    source: u8[],
+    template: bool
+}
+
+export type Output = u8[]?
+
+export default function (in: Input): Output {
+    const scan = loop({
+        source: in.source,
+        template: in.template,
+        index: 0,
+        rewrite: false
+    }, {
+        while: current => !current.rewrite && current.index < current.source.length,
+        next: current => {
+            const byte = current.source[current.index]
+
+            current.rewrite = byte == 92 || (current.template && byte == 13)
+            current.index += 1
+        }
+    })
+
+    if (!scan.rewrite) {
+        return null
+    }
+
+    const decoded: u8[] = []
+
+    const result = loop({
+        source: in.source,
+        template: in.template,
+        index: 0,
+        decoded
+    }, {
+        while: current => current.index < current.source.length,
+        next: current => {
+            const byte = current.source[current.index]
+
+            current.index += 1
+
+            if (current.template && byte == 13) {
+                if (
+                    current.index < current.source.length &&
+                        current.source[current.index] == 10
+                ) {
+                    current.index += 1
+                }
+
+                current.decoded = current.decoded.push(10)[0]
+            } else if (byte == 92 && current.index < current.source.length) {
+                const escaped = current.source[current.index]
+                const value: u8 = match escaped {
+                    110 => 10,
+                    114 => 13,
+                    116 => 9,
+                    _ => escaped,
+                }
+
+                current.decoded = current.decoded.push(value)[0]
+                current.index += 1
+            } else {
+                current.decoded = current.decoded.push(byte)[0]
+            }
+        }
+    })
+
+    return result.decoded
+}

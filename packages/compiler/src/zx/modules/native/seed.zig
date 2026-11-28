@@ -8,7 +8,7 @@ const Native = @import("../interface.zig").Native;
 pub fn analyze(arena: *std.heap.ArenaAllocator, types: *Types, entry: Native, module: zx.ir.NativeModuleId) zx.Error!@import("../native.zig").Result {
     const allocator = arena.allocator();
     const parsed = try @import("../declarations.zig").parse(allocator, entry.source, types.reporter);
-    const view = @import("view.zig").Native{ .value = parsed };
+    const view = View{ .value = parsed };
     const type_view = view.typeView();
 
     try @import("../../analysis/types/resolve.zig").initialize(types, type_view);
@@ -52,3 +52,19 @@ pub fn analyze(arena: *std.heap.ArenaAllocator, types: *Types, entry: Native, mo
 
     return .{ .types = types.items.view(), .exports = exports, .members = members };
 }
+
+const native_declarations = @import("../declarations.zig");
+
+const View = struct {
+    value: native_declarations.Program,
+    pub fn typeView(self: @This()) @import("type_views").Native {
+        return .{ .items = self.value.types };
+    }
+    pub fn functionCount(self: @This()) usize {
+        return self.value.functions.len;
+    }
+
+    pub fn functionAt(self: @This(), index: usize) native_declarations.Function {
+        return self.value.functions[index];
+    }
+};

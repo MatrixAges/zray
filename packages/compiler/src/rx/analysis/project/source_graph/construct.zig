@@ -4,7 +4,7 @@ const zx = @import("zx");
 const project = @import("frontend").project;
 const model = @import("model.zig");
 const Collector = @import("collect.zig");
-const Scan = @import("scan.zig").Scan;
+const Scan = Collector.Scan;
 const Index = project.source_index.Map;
 const native_width = @bitSizeOf(usize) == 64 and @alignOf(u64) >= @alignOf(usize);
 const Allocator = std.mem.Allocator;
@@ -329,7 +329,7 @@ const Build = struct {
         @memset(self.adjacency.starts, 0);
         @memset(self.adjacency.ends, 0);
 
-        try self.scanner.runSeed(&self.adjacency, self.roots, self.opts.prefetched != null);
+        try @import("seed.zig").scan(self.scanner, &self.adjacency, self.roots, self.opts.prefetched != null);
 
         const schedule = switch (try @import("seed.zig").build(self.allocator, self.scanner.collector.backing, self.modules, self.sources, self.roots, self.opts.sources)) {
             .schedule => |value| value,

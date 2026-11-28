@@ -1,8 +1,10 @@
 import bytes from "std:bytes"
-import crypto from "std:crypto"
 import slot from "core/bytes/index/slot"
 import memory from "memory"
 import columns from "memory/columns"
+
+import hash from "../hash"
+import matches from "../matches"
 
 import type { Classification as Input, ClassificationResult } from "./model"
 
@@ -54,23 +56,28 @@ export default function (in: Input): Output {
                 )
             }
 
-            if (text != null && bytes.equals(bytes.fromText(text), source)) {
+            const fresh = text != null && matches({
+                bytes: source,
+                cached: bytes.fromText(text)
+            })
+
+            if (fresh) {
                 const empty: u8[] = []
 
                 state.hits = state.hits.push(entry)[0]
                 state.digests = state.digests.push(empty)[0]
             } else {
-                const digest = crypto.sha256(source)
+                const digest = hash(source)
 
                 const matching = match entry {
                     0 => false,
-                    _ => bytes.equals(
-                        columns.readReferencedBytes(
+                    _ => matches({
+                        bytes: digest,
+                        cached: columns.readReferencedBytes(
                             cache.digests,
                             entry - 1
-                        ),
-                        digest
-                    )
+                        )
+                    })
                 }
 
                 state.hits = state.hits.push(matching ? entry : 0)[0]

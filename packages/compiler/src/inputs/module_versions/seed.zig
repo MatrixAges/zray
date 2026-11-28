@@ -1,6 +1,6 @@
 const std = @import("std");
 const bytes = @import("zx").bytes;
-const versions = @import("../module_versions.zig");
+const versions = @import("../generation.zig").ModuleVersions;
 
 pub fn prepare(allocator: std.mem.Allocator, before: anytype, sources: anytype, previous_packages: ?*const [32]u8, packages: *const [32]u8) !versions.Plan {
     var prefix: usize = 0;

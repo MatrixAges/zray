@@ -1,12 +1,12 @@
 import {
     appendExpressionRows,
-    AstPayloadOwnership,
-    publishAstBasicStatements
+    AstPayloadOwnership
 } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import { astExpressionCount } from "../../../ast/rows/counts"
+import publishBasic from "../../../ast/statements/publish_basic"
 import assignment from "../basic/assignment"
 import storeTarget from "../basic/store_target"
 
@@ -39,5 +39,8 @@ export default function (in: Input): Output {
         value
     })
 
-    return publishAstBasicStatements(in.writer, statement)
+    return publishBasic([
+        in.writer,
+        statement
+    ])
 }

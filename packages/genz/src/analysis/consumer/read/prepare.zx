@@ -2,8 +2,7 @@ import { invalidLowering } from "lowering_host"
 
 import lowerType from "../../types/type_expression"
 
-import type { Input as Output } from "./execute"
-import type { Prepare as Input } from "./model"
+import type { Prepare as Input, Runnable as Output } from "./model"
 
 export default function (in: Input): Output {
     const { frame, writer, table, plan, state } = in
@@ -27,6 +26,7 @@ export default function (in: Input): Output {
         frame,
         writer,
         table,
+        members: in.members,
         state,
         rows: plan.rows,
         representations: plan.representations,

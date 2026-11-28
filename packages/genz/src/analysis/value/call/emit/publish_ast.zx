@@ -1,29 +1,15 @@
 import ast from "ast_rows"
 import { AstPayloadOwnership } from "ast_rows"
 import host from "lowering_host"
-import { requireAllocation } from "memory"
 
 import publishSpan from "../../../../ast/statements/publish_span"
-import { Variant } from "../../../functions/requests/model"
 
 import type { PublishAst as Input, Published as Output } from "./execute_model"
 
 export type { Published as Output } from "./execute_model"
 
 export default function (in: Input): Output {
-    const { frame, writer, has_body, target, output } = in
-
-    requireAllocation(output.context.valid)
-
-    if (output.request) {
-        if (target != null) {
-            host.requestFunction(
-                frame,
-                target.id,
-                target.variant == Variant.Regular
-            )
-        }
-    }
+    const { frame, writer, has_body, output } = in
 
     const function_name: u8[]? = match {
         output.request => host.retainLoweringText(

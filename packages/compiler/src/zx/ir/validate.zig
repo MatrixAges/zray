@@ -6,7 +6,8 @@ pub const internal = @import("builtin").mode == .debug;
 pub const TypePrefix = if (@import("parser_options").generated_parser) blk: {
     const generated = @import("generated_ir_validation");
     const Input = std.meta.Child(generated.Input);
-    const Context = std.meta.Child(@FieldType(Input, "context"));
+    const Program = std.meta.Child(@FieldType(Input, "program"));
+    const Context = std.meta.Child(@FieldType(Program, "context"));
 
     break :blk std.meta.Child(@typeInfo(@FieldType(Context, "verified_types")).optional.child);
 } else struct {
@@ -27,6 +28,12 @@ pub fn validate(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Al
 }
 
 pub fn validateExtending(allocator: std.mem.Allocator, program: zx.ir.Program, verified: zx.ir.FunctionTable) std.mem.Allocator.Error!?zx.Diagnostic {
+    if (comptime @import("parser_options").generated_parser) {
+        if (try @import("canonical/validation/host.zig").verifyWithPrefix(allocator, &program, .{}, &verified) != null) return null;
+
+        return invalid;
+    }
+
     const trusted = @import("verified_prefix.zig").count(program.functions, verified);
 
     return validateProjectPrefix(allocator, program, .{ .functions = trusted });
@@ -37,5 +44,7 @@ pub fn validateProjectPrefix(allocator: std.mem.Allocator, program: zx.ir.Progra
     if (comptime !@import("parser_options").generated_parser) return @import("seed_validate.zig").validate(allocator, program, verified.functions);
     if (try @import("canonical/validation/host.zig").verify(allocator, &program, verified) != null) return null;
 
-    return .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = "invalid ZX IR version, structure, types or bindings" };
+    return invalid;
 }
+
+const invalid: zx.Diagnostic = .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = "invalid ZX IR version, structure, types or bindings" };

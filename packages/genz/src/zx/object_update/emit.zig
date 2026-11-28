@@ -6,7 +6,6 @@ const rows = @import("../../node/import_rows.zig");
 const fields = @import("../../node/import_fields.zig");
 const aggregate = @import("../aggregate.zig");
 const Lower = @import("../lower.zig");
-const Change = @import("matching.zig").Change;
 const Plan = @import("matching.zig").Plan;
 const Sequence = @import("../../node/blocks.zig").Sequence;
 
@@ -98,49 +97,6 @@ pub fn expression(self: *Lower, temporary: std.mem.Allocator, plan: Plan, body: 
     }
 
     return @fromBackingInt(output.root);
-}
-
-pub fn statementBlock(self: *Lower, change: Change) Lower.Error!node.Block {
-    const generated = @import("generated_object_update_statements");
-    const Input = std.meta.Child(generated.Input);
-    const value = try self.expr(change.field.value);
-    const name = try self.fresh("operand");
-    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
-
-    const input: Input = .{
-        .types = &types,
-        .type_id = @backingInt(change.type_id),
-        .field = change.field.index,
-        .target_name = self.names[@backingInt(change.previous)],
-        .value_name = name,
-        .value = @backingInt(value),
-        .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
-        .statement_base = @intCast(self.builder.nodes.statements.tags.items.len),
-        .clear_origin = true,
-        .changes = null,
-    };
-
-    var scratch = std.heap.ArenaAllocator.init(self.workspace);
-
-    defer scratch.deinit();
-
-    const output = generated.executeIn(scratch.allocator(), &input) catch |err| switch (err) {
-        error.OutOfMemory, error.IntegerOverflow => return error.OutOfMemory,
-        else => unreachable,
-    };
-
-    if (!output.valid) return error.OutOfMemory;
-
-    const expressions = view.join(output.expressions.*, output.forms.*);
-    const statements = view.join(output.statements.*, output.variables.*);
-
-    try append(self, &self.builder.nodes.expressions, &expressions);
-
-    const block = try self.builder.publishStatements(&statements);
-
-    self.used[@backingInt(change.previous)] = true;
-
-    return block;
 }
 
 fn append(self: *Lower, target: anytype, source: anytype) Lower.Error!void {

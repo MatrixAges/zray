@@ -1,4 +1,4 @@
-import type { Stage } from "library_stage_host"
+import type { Stage, UnbundledModule } from "library_stage_host"
 import type { NativeModules, Setup } from "../../command/scope/model"
 
 export type Preparation = {
@@ -11,11 +11,13 @@ export type Preparation = {
 
 export type Output = {
     library_paths: string[],
-    external_includes: string[]
+    external_includes: string[],
+    unbundled: UnbundledModule[]
 }
 
 export type Step = Preparation & {
     external_includes: string[],
+    unbundled: UnbundledModule[],
     index: u64,
     running: bool
 }
@@ -23,6 +25,8 @@ export type Step = Preparation & {
 export type ModuleInput = {
     resources: Stage,
     directory: string,
+    index: u64,
+    root: string,
     name: string,
     includes: string[],
     external_includes: string[],

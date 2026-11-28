@@ -1,4 +1,5 @@
 import bytes from "std:bytes"
+import encoding from "std:encoding"
 
 import { newline, newline_width } from "../../../artifact_codec/const"
 import { marker } from "./const"
@@ -16,14 +17,18 @@ export default function (in: Input): Output {
         return false
     }
 
-    const version_ok = bytes.startsWithText(source, 0, marker)
-    const compiler_ok = bytes.startsWith(source, layout.compiler_start, in.compiler)
+    if (!bytes.startsWithText(source, 0, marker)) {
+        return false
+    }
+
     const compiler_end = layout.digest_start - newline_width
     const digest_end = layout.payload_start - newline_width
-    const compiler_separator = source[compiler_end]
-    const digest_separator = source[digest_end]
 
-    const separators_ok = compiler_separator == newline && digest_separator == newline
+    if (source[compiler_end] != newline || source[digest_end] != newline) {
+        return false
+    }
 
-    return version_ok && compiler_ok && separators_ok
+    const compiler = encoding.encodeHex(in.compiler)
+
+    return bytes.startsWithText(source, layout.compiler_start, compiler)
 }

@@ -15,7 +15,7 @@ import store from "./store"
 import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
-import type { Projection } from "../read/model"
+import type { Projection, SpliceSource } from "../read/model"
 import type { Expressions, StoreContext } from "./model"
 
 export type Input = {
@@ -23,6 +23,7 @@ export type Input = {
     writer: AstWriter,
     store: StoreContext,
     projection: Projection,
+    splice: SpliceSource,
     expressions: Expressions,
     types: Table,
     id: u32,
@@ -32,7 +33,8 @@ export type Input = {
 
 export type Output = {
     expression: u32,
-    uses_context: bool
+    uses_context: bool,
+    uses_io: bool
 }
 
 export default function (in: Input): Output {
@@ -56,11 +58,35 @@ export default function (in: Input): Output {
                 slot: expressions.stores[payload],
                 type_id
             }),
-            uses_context: true
+            uses_context: true,
+            uses_io: false
+        }
+    }
+
+    if (kind == ExpressionKind.AwaitTask || kind == ExpressionKind.CancelTask) {
+        const canceling = kind == ExpressionKind.CancelTask
+
+        const child = match {
+            canceling => expressions.cancellations[payload],
+            _ => expressions.awaits[payload]
+        }
+
+        return {
+            expression: future({
+                frame,
+                writer,
+                kinds: expressions.kinds,
+                child,
+                cancel: canceling
+            }),
+            uses_context: false,
+            uses_io: true
         }
     }
 
     const read_expressions = expressions.pick([
+        "kinds",
+        "collection_kinds",
         "types",
         "payloads",
         "some",
@@ -97,6 +123,7 @@ export default function (in: Input): Output {
         frame,
         writer,
         projection: in.projection,
+        splice: in.splice,
         members: {
             field_names: types.field_names,
             type_first: types.first
@@ -145,20 +172,6 @@ export default function (in: Input): Output {
             action: ReadAction.Length
         }),
         ExpressionKind.Task => host.lowerTask(frame, id),
-        ExpressionKind.AwaitTask => future({
-            frame,
-            writer,
-            kinds: expressions.kinds,
-            child: expressions.awaits[payload],
-            cancel: false
-        }),
-        ExpressionKind.CancelTask => future({
-            frame,
-            writer,
-            kinds: expressions.kinds,
-            child: expressions.cancellations[payload],
-            cancel: true
-        }),
         ExpressionKind.Parallel => host.lowerParallel(frame, id),
         ExpressionKind.Capture => host.lowerCapture(frame, id, false),
         ExpressionKind.Unary => operator({
@@ -191,7 +204,7 @@ export default function (in: Input): Output {
         ExpressionKind.Template =>
             host.lowerAggregate(frame, id, Representation.Regular),
         ExpressionKind.ListOperation =>
-            host.lowerCollection(frame, id, Representation.Regular),
+            host.lowerCollection(frame, id, Representation.Regular, false),
         ExpressionKind.Transform => host.lowerTransform(frame, id),
         ExpressionKind.Scope => host.lowerScope(frame, id, Representation.Regular),
         ExpressionKind.Iteration =>
@@ -212,6 +225,7 @@ export default function (in: Input): Output {
 
     return {
         expression,
-        uses_context: false
+        uses_context: false,
+        uses_io: false
     }
 }

@@ -3,10 +3,16 @@
 
     <Args in={Cache.Probe} out={Cache.Result} />
 
-    <Call fn="content" in={$in.omit(["format"])} />
+    <Call fn="content" in={$in.omit(["native"])} />
 
     <If on={$ctx.content == null}>
-        <Call fn="reuse" in={$in.format} />
+        <Call
+            fn="reuse"
+            in={{
+                native: $in.native,
+                indexed: $in.cached != null && $in.cached.indexed
+            }}
+        />
 
         <Return
             value={{

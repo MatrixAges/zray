@@ -68,7 +68,43 @@ own_function: ?zx.ir.FunctionId = null,
 /// Source targets borrow the normalized unit path held by the project arena.
 pub fn copyImport(allocator: std.mem.Allocator, item: anytype, target: Target.Wire, identity: ?[]const u8) std.mem.Allocator.Error!Import {
     if (comptime @import("parser_options").generated_parser and @hasField(@TypeOf(item.header), "storage")) {
-        return @import("module_record/import.zig").copy(allocator, item, .from(target), identity);
+        const rule = @import("generated_module_record_import");
+        const storage = item.header.storage;
+        const row = storage.imports[item.index];
+        const first: usize = @intCast(row.first);
+        const count: usize = @intCast(row.count);
+        const Input = std.meta.Child(rule.Input);
+        const Names = std.meta.Child(@FieldType(Input, "names"));
+        const destination = Target.from(target);
+
+        const input: Input = .{
+            .names = &.{
+                .source = item.header.source,
+                .locals = zx.columns.slice(@FieldType(Names, "locals"), storage.import_names[first..][0..count]),
+                .originals = zx.columns.slice(@FieldType(Names, "originals"), storage.import_sources[first..][0..count]),
+            },
+            .specifier = item.path,
+            .identity = identity,
+            .target = &.{ .path = destination.path, .instance = destination.instance, .member = destination.member },
+            .compiled = destination.kind == .compiled,
+        };
+
+        const owned = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        return .{
+            .kind = item.kind,
+            .exported = item.exported,
+            .wildcard = item.wildcard,
+            .span = item.span,
+            .specifier = owned.specifier,
+            .identity = owned.identity,
+            .names = owned.locals,
+            .source_names = owned.originals,
+            .target = .{ .kind = destination.kind, .path = owned.path, .instance = owned.instance, .member = owned.member },
+        };
     }
 
     const names = try @import("module_record/names/host.zig").own(allocator, item, identity);

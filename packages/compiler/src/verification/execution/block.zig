@@ -1,10 +1,10 @@
 const std = @import("std");
 const zx = @import("zx");
-const Conditions = @import("../conditions.zig");
+const Conditions = @import("../root.zig").Conditions;
 const expression = @import("expression.zig");
 const Expressions = @import("expression.zig").Evaluator;
 const terms = @import("expression.zig");
-const Session = @import("context.zig");
+const Session = @import("../root.zig").ContractExecution;
 const walk = @import("generated_walk_symbolic_block");
 const Input = std.meta.Child(walk.Input);
 const Scope = std.meta.Child(@FieldType(Input, "scope"));

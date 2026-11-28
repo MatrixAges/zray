@@ -21,5 +21,31 @@ pub fn extract(allocator: std.mem.Allocator, analysis: *const Analysis.Result, m
 
     defer scratch.deinit();
 
-    return @import("artifact/extract.zig").validated(allocator, scratch.allocator(), analysis, analysis.modules[module_index]);
+    return extractValidated(allocator, scratch.allocator(), analysis, analysis.modules[module_index]);
+}
+
+const Record = @import("module_record.zig");
+
+/// The caller has validated this exact project IR, including its function and type tables.
+pub fn extractValidated(allocator: std.mem.Allocator, scratch: std.mem.Allocator, analysis: *const Analysis.Result, record: Record) Error!Result {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    errdefer arena.deinit();
+
+    if (comptime @import("parser_options").generated_parser) {
+        const value = try @import("artifact/prepared/root.zig").extract(arena.allocator(), scratch, analysis, record);
+
+        return .{ .arena = arena, .value = value };
+    }
+
+    const constants = @import("../analysis/constants/input.zig").nativeValid;
+    const types = analysis.value.ir.types;
+
+    if (!constants(types, record.constant_exports)) return error.InvalidModule;
+    if (!constants(types, record.constant_imports)) return error.InvalidModule;
+
+    var builder = try @import("artifact/build.zig").init(arena.allocator(), scratch, analysis);
+    const value = try builder.extract(record);
+
+    return .{ .arena = arena, .value = value };
 }

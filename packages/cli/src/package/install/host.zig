@@ -1,9 +1,10 @@
 const std = @import("std");
 const workspace = @import("../workspace.zig");
 const Options = @import("../install.zig").Options;
-const files = @import("files.zig");
 const pkgs = @import("pkgs");
-const Rendered = @import("cli_abi").layouts.@"zig:installation_host".Rendered;
+const Inputs = @import("watch_inputs").Inputs;
+pub const maximum_bytes = 32 * 1024 * 1024;
+pub const LoadedLock = struct { lock: pkgs.Lock, source: []const u8 };
 
 const SessionLock = struct {
     lock: pkgs.Lock,
@@ -61,14 +62,30 @@ pub fn currentWorkspaceMatches(handle: *const anyopaque) Error!bool {
     return current.diagnostic == null and pkgs.workspace.manifest.matchesWorkspace(self.lock.?.lock, current.packages);
 }
 
-pub fn renderInstallation(handle: *const anyopaque, paths: []const []const u8) Error!*const Rendered {
+pub fn renderLock(handle: *const anyopaque) Error![]const u8 {
     const self = Context.get(handle);
     const input = self.lock.?;
-    const publication = files.render(self.allocator, .{ .lock = input.lock, .paths = paths, .source = input.source }) catch |err| return self.fail(err);
-    const digest = self.allocator.dupe(u8, &publication.digest) catch |err| return self.fail(err);
-    const view = self.allocator.create(Rendered) catch |err| return self.fail(err);
 
-    view.* = .{ .lock = publication.lock, .mapping = publication.mapping, .digest = digest };
+    return input.source orelse (std.json.Stringify.valueAlloc(self.allocator, input.lock, .{ .whitespace = .indent_2 }) catch |err| return self.fail(err));
+}
 
-    return view;
+pub fn loadLock(io: std.Io, allocator: std.mem.Allocator, root: []const u8, inputs: ?*Inputs) !?LoadedLock {
+    const path = try std.fs.path.join(allocator, &.{ root, "pkg.lock.json" });
+    const source = (try readLockFile(io, allocator, path, inputs)) orelse return null;
+    const parsed = try pkgs.Lock.parse(allocator, source);
+
+    return .{ .lock = parsed.value, .source = source };
+}
+
+pub fn readLockFile(io: std.Io, allocator: std.mem.Allocator, path: []const u8, inputs: ?*Inputs) !?[]const u8 {
+    if (inputs) |observed| try observed.add(io, path);
+
+    const source = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(maximum_bytes)) catch |err| switch (err) {
+        error.FileNotFound => return null,
+        else => return err,
+    };
+
+    if (inputs) |observed| try observed.record(io, path, source);
+
+    return source;
 }

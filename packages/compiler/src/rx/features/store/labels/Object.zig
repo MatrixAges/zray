@@ -2,7 +2,7 @@ const std = @import("std");
 const dsl = @import("dsl");
 const schema = @import("../../../schema.zig").builders;
 const checks = @import("../../../checks.zig");
-const tree = @import("../../../schema/tree/adapter.zig");
+const tree = @import("../../../schema.zig").Tree;
 const Field = @import("Field.zig").Field;
 const ObjectBase = schema.element("Object", struct { name: []const u8 }, schema.list(Field, .{ .min = 1 }));
 pub const Object = dsl.refineAlloc(ObjectBase, checkObject);

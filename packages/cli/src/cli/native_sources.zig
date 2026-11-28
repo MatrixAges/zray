@@ -80,7 +80,7 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
         .windows = @import("builtin").os.tag == .windows,
     };
 
-    const raw = rule.execute(&arena, &input, &host, io) catch |err| return if (err == error.ObservationFailure) registration.failure.? else err;
+    const raw = try rule.execute(&arena, &input, &host, io);
     const result = if (@typeInfo(@TypeOf(raw)) == .pointer) raw.* else raw;
 
     switch (result.status) {

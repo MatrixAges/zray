@@ -33,7 +33,7 @@ pub fn lower(self: *Lower, selected: Consumer, iteration: ir.ExprId) Lower.Error
         switch (output.decision) {
             .None => return null,
             .Simd => {
-                if (try @import("../simd/iteration.zig").lower(self, iteration, selected)) |id| return id;
+                if (try @import("../simd/emission.zig").lower(self, iteration, selected)) |id| return id;
 
                 phase = .AfterSimd;
             },

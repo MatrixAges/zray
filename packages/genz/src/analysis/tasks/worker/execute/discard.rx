@@ -10,7 +10,13 @@
     <Call
         fn="../discard"
         in={{
-            ...$in.body,
+            ...$in.body.pick([
+                "uses_allocator",
+                "uses_io",
+                "uses_process",
+                "used",
+                "names"
+            ]),
             process: $in.process,
             captures: $in.captures,
             bases: {

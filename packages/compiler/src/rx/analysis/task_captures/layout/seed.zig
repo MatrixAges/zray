@@ -1,7 +1,7 @@
 const std = @import("std");
 const ir = @import("zx").ir;
 const Bindings = @import("frontend").expressions.BindingColumns;
-const Layout = @import("../layout.zig");
+const Layout = @import("../../task_captures.zig").Layout;
 
 pub fn plan(allocator: std.mem.Allocator, types: []const ir.TypeId, positions: []const u32, parameters: []const ir.TypeId) std.mem.Allocator.Error!Layout {
     const source_types = try allocator.alloc(ir.TypeId, positions.len);

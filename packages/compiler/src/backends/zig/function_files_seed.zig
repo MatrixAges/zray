@@ -1,6 +1,6 @@
 const std = @import("std");
 const generating = @import("genz").zx.modules;
-const Batch = @import("batch.zig");
+const Batch = @import("modules.zig").Batch;
 const references = @import("genz").zx.references;
 const modules = @import("modules.zig");
 const File = modules.File;

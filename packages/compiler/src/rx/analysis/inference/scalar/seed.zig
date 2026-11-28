@@ -62,3 +62,43 @@ pub fn default(allowed: ?Mask, fallback: zx.ir.Scalar) ?zx.ir.Scalar {
 
     return null;
 }
+
+const Graph = @import("../types.zig");
+const Nodes = @import("../nodes.zig");
+
+pub fn restrictGraph(graph: *Graph, id: Graph.Id, allowed: rules.Mask, span: zx.Span) zx.Error!void {
+    const index = @backingInt(graph.root(id));
+    const current = graph.shapeAt(index);
+    const rows = graph.nodes.slice();
+
+    const scalar: ?zx.ir.Scalar = if (current == .known) switch (graph.types.get(current.known)) {
+        .scalar => |value| value,
+        else => null,
+    } else null;
+
+    const shape: rules.Shape = switch (current) {
+        .unknown => .open,
+        .known => if (scalar != null) .scalar else .concrete,
+        else => .structure,
+    };
+
+    const merged = restrict(Nodes.allowed(rows, index), allowed, shape, scalar);
+
+    if (merged.issue != .none) return failure(graph, merged.issue, span);
+
+    const bits: u16 = @intCast(merged.allowed.bits.mask);
+    const previous = &rows.items(.allowed)[index];
+
+    if (previous.* == null or previous.*.? != bits) graph.revision += 1;
+
+    previous.* = bits;
+}
+
+fn failure(graph: *const Graph, issue: rules.Issue, span: zx.Span) zx.Error {
+    return graph.reporter.fail(.type_mismatch, span, switch (issue) {
+        .empty => "incompatible inferred scalar requirements",
+        .operator => "inferred type does not satisfy the operator",
+        .structure => "the operator requires a scalar value",
+        .none => unreachable,
+    });
+}

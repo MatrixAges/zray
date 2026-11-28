@@ -5,8 +5,8 @@ const zx = @import("zx");
 const Flow = @import("flow_compile.zig");
 const Branch = @import("project/flow.zig").Task;
 const Captures = @import("task_captures.zig");
-const Layout = @import("task_captures/layout.zig");
-const Capture = @import("program/capture.zig");
+const Layout = @import("task_captures.zig").Layout;
+const Capture = @import("program/capture/source.zig");
 const generated = @import("rx_options").generated_graph;
 
 const Work = struct {

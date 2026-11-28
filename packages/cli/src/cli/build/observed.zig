@@ -89,11 +89,11 @@ pub fn resolveBatches(io: std.Io, response: *Response, translations: []const Res
     var context: Registration = .{ .inputs = inputs };
     const registration = &context;
 
-    const observation = Entry.executeIn(path_allocator, &.{
+    const observation = try Entry.executeIn(path_allocator, &.{
         .registration = @ptrCast(&registration),
         .roots = &.{ .cwd = cache.cwd, .local = cache.local, .global = cache.global, .library = library },
         .batches = batches,
-    }, io) catch |err| return if (err == error.ObservationFailure) context.failure.? else err;
+    }, io);
 
     var binary: ?[]const u8 = null;
     var assembly: ?[]const u8 = null;

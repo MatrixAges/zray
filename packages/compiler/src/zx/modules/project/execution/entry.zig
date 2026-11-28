@@ -7,7 +7,7 @@ const publication = @import("../publication/host.zig");
 const cache_publication = @import("../../semantic_cache/publication.zig");
 const generated = @import("parser_options").generated_parser;
 const cache_entries = @import("../../semantic_cache/entries.zig");
-const Artifact = @import("../../artifact/extract.zig");
+const Artifact = @import("../../artifact.zig");
 const ABI = @import("project_execution_abi").layouts.@"zig:project_host";
 
 const Entry = struct {
@@ -234,7 +234,7 @@ fn extract(entry: *Entry, index: usize) std.mem.Allocator.Error!ABI.CacheWrite {
 
     defer entry.scratch.reset(std.math.maxInt(usize));
 
-    const artifact = Artifact.validated(cache.allocator, entry.scratch.allocator(), &entry.result, entry.result.modules[index]) catch |err| return switch (err) {
+    const artifact = Artifact.extractValidated(cache.allocator, entry.scratch.allocator(), &entry.result, entry.result.modules[index]) catch |err| return switch (err) {
         error.OutOfMemory => error.OutOfMemory,
         error.MissingNominalOrigin => .MissingOrigin,
         error.InvalidAnalysis, error.InvalidModule, error.InvalidIr => .Invalid,

@@ -129,7 +129,7 @@ pub fn merge(self: *Self, allocator: std.mem.Allocator, values: []const Entry, r
         .end = values.len,
     };
 
-    const result = zx.columns.invoke(rule.executeValue, arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+    const result = rule.executeIn(arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow => return error.OutOfMemory,
         else => return error.InvalidModule,
     };

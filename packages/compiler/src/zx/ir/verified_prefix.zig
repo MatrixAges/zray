@@ -2,13 +2,11 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const structure = @import("function_structure.zig");
-const generated = @import("parser_options").generated_parser;
 
 pub fn count(table: ir.FunctionTable, verified: ir.FunctionTable) usize {
     const limit = @min(table.count(), verified.count());
 
     if (limit == 0) return 0;
-    if (comptime generated) return @import("verified_prefix/host.zig").count(&table, &verified, limit);
     if (!structure.valid(&table) or !structure.valid(&verified)) return 0;
     if (sameColumns(&table, &verified)) return limit;
 

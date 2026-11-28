@@ -35,6 +35,8 @@ export type Input = {
     element_name: u8[],
     state_active: bool,
     inline_lists: bool,
+    may_grow: bool,
+    shared: bool,
     accumulator: u8[],
     renewal_source?: RenewalSource
 }
@@ -83,6 +85,8 @@ export type Reduce = Input.Pick(
     "initial",
     "state_active",
     "inline_lists",
+    "may_grow",
+    "shared",
     "accumulator"
 ) & {
     source: StatementValue,
@@ -90,9 +94,15 @@ export type Reduce = Input.Pick(
     layout: u32
 }
 
-export type Renewal =
-    Input.Pick("id", "result_type", "accumulator", "inline_lists", "renewal_source") & {
-        frame: Lowering
-    }
+export type Renewal = Input.Pick(
+    "ast",
+    "id",
+    "result_type",
+    "accumulator",
+    "inline_lists",
+    "may_grow",
+    "shared",
+    "renewal_source"
+)
 
 export type Output = u32?

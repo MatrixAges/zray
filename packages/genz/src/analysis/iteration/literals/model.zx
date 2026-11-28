@@ -1,9 +1,9 @@
+import type { FieldRows } from "ast_rows"
 import type { State as Counter } from "core/integer/counter/model"
 import type { Table } from "core/type_table/model"
 import type { Input as Bases, State as Context } from "../../../ast/context/model"
 import type { Columns as Forms } from "../../../ast/expressions/forms/model"
 import type { Columns as Expressions } from "../../../ast/expressions/model"
-import type { Fields } from "../../aggregate/object/model"
 import type { Statements } from "../../aggregate/operands/model"
 
 export enum Mode {
@@ -37,7 +37,7 @@ export type State = {
     source: Input,
     context: Context,
     statements: Statements,
-    fields: Fields,
+    fields: FieldRows,
     root: u32
 }
 
@@ -45,7 +45,7 @@ export type Value = {
     expressions: Expressions,
     forms: Forms,
     statements: Statements,
-    fields: Fields,
+    fields: FieldRows,
     root: u32,
     uses_allocator: bool,
     valid: bool

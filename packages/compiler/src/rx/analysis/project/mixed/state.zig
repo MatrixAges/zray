@@ -7,7 +7,6 @@ const ir = @import("zx").ir;
 const target = @import("../../call/target.zig");
 const SourceGraph = @import("../source_graph.zig").Graph;
 const Types = frontend.project.artifact.type_link.Table;
-const Finished = @import("finished.zig");
 const Self = @This();
 const generated = @import("rx_options").generated_graph;
 pub const Error = std.mem.Allocator.Error || error{InvalidSourceGraph};
@@ -273,3 +272,62 @@ pub fn loadLibrary(state: *@This(), external: Compiled.Target, location: rx.ast.
 
     return exported.*;
 }
+
+pub const Finished = struct {
+    const Rows = @This();
+    const Surface = Source.Surface;
+    pub const Destination = struct { value: Source.Output, present: ?*bool = null };
+    const Row = struct { surface: Surface, function: ?u32, present: bool };
+
+    surfaces: []Surface = &.{},
+    functions: []?u32 = &.{},
+    present: []bool = &.{},
+    pub fn init(allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error!Rows {
+        var storage: std.MultiArrayList(Row) = .empty;
+
+        try storage.setCapacity(allocator, count);
+
+        storage.len = count;
+
+        const slice = storage.slice();
+        const present = slice.items(.present);
+
+        @memset(present, false);
+
+        return .{ .surfaces = slice.items(.surface), .functions = slice.items(.function), .present = present };
+    }
+
+    pub fn get(self: Rows, index: usize) ?*const Surface {
+        return if (self.present[index]) self.getAssumePresent(index) else null;
+    }
+    pub fn getAssumePresent(self: Rows, index: usize) *const Surface {
+        std.debug.assert(self.present[index]);
+
+        return &self.surfaces[index];
+    }
+    pub fn function(self: Rows, index: usize) ?ir.FunctionId {
+        return if (self.functions[index]) |id| @fromBackingInt(id) else null;
+    }
+    pub fn namedFunction(self: Rows, index: usize, name: []const u8) ?ir.FunctionId {
+        if (!self.present[index]) return null;
+
+        return @import("../../call/named.zig").memberId(self.surfaces[index].members, name);
+    }
+
+    pub fn destination(self: Rows, index: usize) Destination {
+        return .{
+            .value = .{ .surface = &self.surfaces[index], .function = &self.functions[index] },
+            .present = &self.present[index],
+        };
+    }
+    pub fn retain(self: Rows, earlier: Rows, index: usize) void {
+        const present = earlier.present[index];
+
+        if (present) {
+            self.surfaces[index] = earlier.surfaces[index];
+            self.functions[index] = earlier.functions[index];
+        }
+
+        self.present[index] = present;
+    }
+};

@@ -1,4 +1,3 @@
-const std = @import("std");
 const ir = @import("zx").ir;
 const Lower = @import("../lower.zig");
 const evaluate = @import("evaluate.zig");
@@ -10,12 +9,13 @@ pub fn readReference(frame: *anyopaque, symbol: u32, result_type: u32, iteration
     return @backingInt(try @import("../access/reference.zig").lowerMode(borrow(frame), @fromBackingInt(symbol), @fromBackingInt(result_type), iteration));
 }
 
-pub fn readTupleResult(frame: *anyopaque, operand: u32, index: u32) Error!?u32 {
-    const value = try @import("../collections.zig").projection(borrow(frame), @fromBackingInt(operand), index);
+pub fn readList(frame: *anyopaque, operand: u32, value: ?u32) Error!u32 {
+    const self = borrow(frame);
+    const id: ir.ExprId = @fromBackingInt(operand);
 
-    return if (value) |id| @backingInt(id) else null;
-}
+    if (value) |root| {
+        return @backingInt(try list.items(self, self.program.expression(id).type_id, @fromBackingInt(root)));
+    }
 
-pub fn readList(frame: *anyopaque, operand: u32) Error!u32 {
-    return @backingInt(try list.expression(borrow(frame), @fromBackingInt(operand)));
+    return @backingInt(try list.expression(self, id));
 }

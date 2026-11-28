@@ -14,16 +14,36 @@ export enum Mode {
 
 export type Input = {
     kind: Shape,
-    type_kind: u8
+    type_kind: u8,
+    count: u64,
+    previous?: Extent
 }
 
-export type Output = Mode
+export type Extent = {
+    kind: Shape,
+    count: u64
+}
+
+export type Output = {
+    mode: Mode,
+    revised: bool
+}
 
 export default function (in: Input): Output {
-    return match in.kind {
+    const mode = match in.kind {
         Kind.Unknown => Mode.Unknown,
         Kind.Object => Mode.Inferred,
         Kind.Known => in.type_kind == kind_object ? Mode.Declared : Mode.InvalidDeclared,
         _ => Mode.Invalid
+    }
+
+    const { previous } = in
+
+    const revised = previous != null &&
+        (in.kind != previous.kind || in.count != previous.count)
+
+    return {
+        mode,
+        revised
     }
 }

@@ -23,8 +23,6 @@ export type Output = u32
 export default function (in: Input): Output {
     const { frame, writer, kinds, child, cancel: canceling } = in
 
-    host.publishTaskEffects(frame, false, true, false)
-
     const inline_task = kinds[integers.widen(child)] == ExpressionKind.Task
 
     if (inline_task) {

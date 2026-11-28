@@ -3,7 +3,7 @@ const ir = @import("zx").ir;
 const Analysis = @import("../../analysis/analyze.zig");
 const Record = @import("../module_record.zig");
 const FunctionImport = @import("../function_import.zig");
-const Types = @import("types.zig");
+const Types = TypeCollector;
 const Nodes = @import("nodes.zig");
 const model = @import("model.zig");
 const Error = model.Error;
@@ -252,3 +252,34 @@ fn collectRoots(allocator: std.mem.Allocator, program: ir.Program, record: Recor
 
     return .{ .arena = arena, .needed = needed };
 }
+
+pub const TypeCollector = struct {
+    const NominalOrigins = @import("../nominal_origins.zig");
+    const CollectionError = @import("model.zig").Error;
+    allocator: std.mem.Allocator,
+    temporary: std.mem.Allocator,
+    source: ir.TypeTable,
+    origins: NominalOrigins.Table,
+    mapping: []?ir.TypeId,
+    items: ir.TypeStorage = .{},
+    nominal_origins: NominalOrigins,
+    pub fn init(allocator: std.mem.Allocator, temporary: std.mem.Allocator, source: ir.TypeTable, origins: NominalOrigins.Table) CollectionError!TypeCollector {
+        if (!@import("../../ir/type_rules.zig").validate(source)) return error.InvalidIr;
+        if (!origins.hasValidShape()) return error.InvalidModule;
+
+        const mapping = try temporary.alloc(?ir.TypeId, source.count());
+        var self = TypeCollector{ .allocator = allocator, .temporary = temporary, .source = source, .origins = origins, .mapping = mapping, .nominal_origins = .{ .allocator = allocator } };
+        const count = std.enums.values(ir.Scalar).len;
+
+        @memset(mapping, null);
+
+        try self.items.appendDelta(allocator, source.prefix(count));
+        for (0..count) |index| mapping[index] = @fromBackingInt(@intCast(index));
+
+        return self;
+    }
+
+    pub fn include(self: *TypeCollector, id: ir.TypeId) CollectionError!ir.TypeId {
+        return @import("seed_types.zig").include(self, id);
+    }
+};

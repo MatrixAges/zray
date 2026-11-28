@@ -1,16 +1,49 @@
-export type Toolchain = opaque
+export enum Status {
+    Ready,
+    IncompleteToolchainCache,
+    ZxcZigNotFound,
+    ZxcZigLibraryNotFound,
+    CorruptBundledToolchain,
+    InvalidZxcCacheDirectory,
+    MissingUserCacheDirectory,
+    InvalidUserCacheDirectory,
+    OutOfMemory
+}
 
-export declare function lockCache(toolchain: Toolchain, parent: string, path: string): void throws {
-    ToolchainHostFailure
+export type CachePaths = {
+    parent: string,
+    root: string,
+    lock: string,
+    staging: string,
+    marker: string,
+    zig_source: string,
+    zig_destination: string
 }
-export declare function openCache(toolchain: Toolchain, path: string): bool throws {
-    ToolchainHostFailure
+
+export type CacheInput = {
+    paths: CachePaths,
+    override?: string,
+    windows: bool,
+    expected_marker: string,
+    zip: bool,
+    standard_archive: u8[],
+    standard_digest: string,
+    zig_digest: string
 }
-export declare function regularFile(toolchain: Toolchain, directory: string, path: string): bool throws {
-    ToolchainHostFailure
-}
-export declare function createStaging(toolchain: Toolchain, path: string): void throws { ToolchainHostFailure }
-export declare function loadZig(toolchain: Toolchain): u8[] throws { ToolchainHostFailure }
-export declare function extractZip(toolchain: Toolchain, directory: string, archive: u8[]): void throws { ToolchainHostFailure }
-export declare function extractTar(toolchain: Toolchain, directory: string, archive: u8[]): void throws { ToolchainHostFailure }
-export declare function extractStandard(toolchain: Toolchain, directory: string): void throws { ToolchainHostFailure }
+
+export declare function withLockedCache(allocator, io, input: CacheInput): Status throws
+export declare function openCache(io, path: string): bool throws
+export declare function regularFile(io, directory: string, path: string): bool throws
+export declare function createStaging(io, path: string): void throws
+
+export declare function withZigArchive(
+    allocator,
+    io,
+    directory: string,
+    expected: string,
+    zip: bool
+): Status throws
+
+export declare function extractZip(io, directory: string, archive: u8[]): void throws
+export declare function extractTar(allocator, io, directory: string, archive: u8[]): void throws
+export declare function extractStandard(allocator, io, directory: string): void throws

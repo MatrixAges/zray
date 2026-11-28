@@ -3,28 +3,32 @@ import matches from "./matches"
 
 import type { Probe } from "./model"
 
-export type Input = Probe.Omit("format")
+export type Input = Probe.Omit("native")
 
 export type Output = u8[]?
 
 export default function (in: Input): Output {
-    const { source, text, stored } = in
+    const { source, cached } = in
 
-    if (text != null) {
-        if (matches({
-            bytes: source,
-            cached: text
-        })) {
-            return null
+    if (cached != null) {
+        const text = cached.text
+
+        if (text != null) {
+            if (matches({
+                bytes: source,
+                cached: text
+            })) {
+                return null
+            }
         }
     }
 
     const digest = hash(source)
 
-    if (stored != null) {
+    if (cached != null) {
         if (matches({
             bytes: digest,
-            cached: stored
+            cached: cached.digest
         })) {
             return null
         }

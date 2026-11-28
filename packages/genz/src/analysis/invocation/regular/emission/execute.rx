@@ -3,6 +3,9 @@
 
     <Args in={Emission.Execute} out={u32} />
 
+    <Store from="../../../functions/requests/pending" as="pending" />
+    <Store from="../../../functions/effects" as="effects" />
+
     <Call
         module="build"
         in={$in.omit([
@@ -11,18 +14,38 @@
         ])}
     />
 
+    <Call fn="execute_model.requireAllocation" in={$ctx.build.valid} />
+
+    <If on={$ctx.build.request}>
+        <Call
+            fn="../../../functions/requests/enqueue"
+            in={{
+                id: $in.target.id,
+                regular: true
+            }}
+            setter={[$store.pending.request]}
+        />
+    </If>
+
     <Call
         fn="publish"
         in={{
             ...$in.pick([
                 "frame",
-                "writer",
-                "target",
-                "io",
-                "process"
+                "writer"
             ]),
             output: $ctx.build
         }}
+    />
+
+    <Call
+        fn="../../../functions/publish_effects"
+        in={{
+            allocation: true,
+            io: $in.io,
+            process: $in.process
+        }}
+        setter={[$store.effects.flags]}
     />
 
     <Return value={$ctx.publish} />

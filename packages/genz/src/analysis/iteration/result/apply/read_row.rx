@@ -3,6 +3,8 @@
 
     <Args in={Flow.ReadCursor} out={Flow.ReadCursor} />
 
+    <Store from="../../../expressions/cache/publication" as="cache" />
+
     <Call
         fn="model.projectIterationResult"
         in={[
@@ -15,12 +17,12 @@
     />
 
     <Call
-        fn="model.cacheLoweredOperand"
-        in={[
-            $in.lower,
-            $in.ids[$in.row],
-            $ctx.projectIterationResult
-        ]}
+        fn="../../../expressions/cache/publish"
+        in={{
+            id: $in.ids[$in.row],
+            value: $ctx.projectIterationResult
+        }}
+        setter={[$store.cache.entry]}
     />
 
     <Return

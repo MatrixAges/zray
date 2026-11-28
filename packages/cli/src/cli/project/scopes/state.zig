@@ -13,8 +13,6 @@ const Request = std.meta.Child(Entry.Input);
 pub const Publication = std.meta.Child(@FieldType(Entry.zx_pending, "store_0"));
 const Workspace = std.meta.Child(@FieldType(Request, "workspace"));
 const Modules = std.meta.Child(@FieldType(Workspace, "modules"));
-const Binding = std.meta.Child(@FieldType(Workspace, "binding"));
-const Traversal = std.meta.Child(@FieldType(Workspace, "traversal"));
 pub const NativeSettings = struct { name: []const u8, root: []const u8, include_paths: []const []const u8 };
 pub const Result = struct { config: model.Manifest, interfaces: []const compiler.project.NativeInterface, settings: []const NativeSettings };
 
@@ -41,15 +39,12 @@ compiled_view: aliases.Compiled = undefined,
 alias_declarations: aliases.Declarations = undefined,
 alias_native: aliases.Rows = undefined,
 alias_external: aliases.Rows = undefined,
-alias_input: aliases.Input = undefined,
-alias_configured: aliases.Configuration = undefined,
-alias_active: bool = false,
+alias_rows: aliases.RowsView = undefined,
 native: []compiler.project.NativeInterface = undefined,
 legacy: []compiler.project.External = undefined,
 slots: [name_workspace_slots][]const u8 = undefined,
 name_memory: std.heap.BufferFirstAllocator = undefined,
 names: [][]const u8 = &.{},
-buckets: []u64 = &.{},
 externals_view: memory.TextColumn = undefined,
 external_modules: memory.TextColumn = undefined,
 interface_specifiers: memory.TextColumn = undefined,
@@ -60,12 +55,8 @@ path_view: memory.ReadColumn = undefined,
 header_view: memory.ReadColumn = undefined,
 module_includes: memory.ReadColumn = undefined,
 module_dependencies: memory.ReadColumn = undefined,
-module_sources: std.meta.Child(@FieldType(Traversal, "sources")) = undefined,
-naming_index: std.meta.Child(@FieldType(std.meta.Child(@FieldType(Binding, "registry")), "index")) = undefined,
+module_sources: std.meta.Child(@FieldType(Workspace, "sources")) = undefined,
 workspace: Workspace = undefined,
-binding: Binding = undefined,
-traversal: Traversal = undefined,
-registry_view: std.meta.Child(@FieldType(Binding, "registry")) = undefined,
 external_rows: std.meta.Child(@FieldType(Workspace, "externals")) = undefined,
 interface_rows: std.meta.Child(@FieldType(Workspace, "interfaces")) = undefined,
 module_rows: Modules = undefined,
@@ -84,16 +75,10 @@ pub fn scope(self: *const Self) *compiler.project.PackageScope {
 }
 
 pub fn close(self: *Self) void {
-    self.alias_active = false;
-
-    if (self.names.len != 0 or self.buckets.len != 0) {
-        const temporary = self.name_memory.allocator();
-
-        temporary.free(self.names);
-        temporary.free(self.buckets);
+    if (self.names.len != 0) {
+        self.name_memory.allocator().free(self.names);
 
         self.names = &.{};
-        self.buckets = &.{};
     }
 
     if (self.compiled) |*binding| {
@@ -126,7 +111,7 @@ pub fn publish(self: *Self, value: Publication) std.mem.Allocator.Error!void {
 
     const settings = try self.settings.addManyAsSlice(allocator, value.settings.len);
 
-    for (value.settings, settings) |item, *setting| {
-        setting.* = .{ .name = item.name, .root = item.root, .include_paths = item.includes };
+    for (value.settings, self.names, settings) |item, name, *setting| {
+        setting.* = .{ .name = name, .root = item.root, .include_paths = item.includes };
     }
 }

@@ -5,7 +5,15 @@
 
     <Store from="seen" as="seen" />
 
-    <Call fn="index.registerRoot" in={$in.discovery} />
+    <Call
+        fn="index.registerRoot"
+        in={[
+            $in.discovery,
+            $in.path,
+            $in.source,
+            $in.recorded
+        ]}
+    />
 
     <Call
         fn="record_seen"

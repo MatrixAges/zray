@@ -23,7 +23,9 @@ pub inline fn range(source: *const anyopaque, first: u64, end: u64) IndexError![
 }
 
 pub inline fn column(source: *const anyopaque, offset: u64, shape: anytype) IndexError!std.meta.Child(@TypeOf(shape)) {
-    return @ptrCast(try field(u8, @ptrCast(source), offset));
+    const Pointer = std.meta.Child(@TypeOf(shape));
+
+    return field(std.meta.Child(Pointer), @ptrCast(source), offset);
 }
 
 pub inline fn byteRange(source: *const anyopaque, first: u64, end: u64, width: u64) IndexError![]const u8 {
@@ -120,9 +122,12 @@ inline fn field(comptime T: type, item: [*]const u8, offset: u64) IndexError!*co
 
 pub const Column = struct {
     items: []const [*]const u8,
-    offset: usize,
-    size: usize,
+    offset: u64,
+    size: u64,
     pub inline fn borrow(comptime name: []const u8, items: anytype) Column {
+        return borrowAs(Column, name, items);
+    }
+    pub inline fn borrowAs(comptime View: type, comptime name: []const u8, items: anytype) View {
         const Pointer = @typeInfo(std.meta.Child(@TypeOf(items))).pointer;
         const Field = @FieldType(Pointer.child, name);
 
@@ -132,6 +137,13 @@ pub const Column = struct {
             if (Field != ?[]const u8 and (@typeInfo(Field) != .array or @typeInfo(Field).array.child != u8)) {
                 @compileError("Expected optional text or an inline byte array");
             }
+            if (@sizeOf(View) != @sizeOf(Column) or @alignOf(View) != @alignOf(Column) or
+                @offsetOf(View, "items") != @offsetOf(Column, "items") or
+                @offsetOf(View, "offset") != @offsetOf(Column, "offset") or
+                @offsetOf(View, "size") != @offsetOf(Column, "size"))
+            {
+                @compileError("Incompatible referenced column descriptor");
+            }
         }
 
         return .{
@@ -140,16 +152,17 @@ pub const Column = struct {
             .size = @sizeOf(Field),
         };
     }
+
     pub inline fn readBytes(source: *const anyopaque, index: u64) IndexError![]const u8 {
         const descriptor: *const Column = @ptrCast(@alignCast(source));
         const item = try descriptor.at(index);
 
-        return item[0..descriptor.size];
+        return item[0..@intCast(descriptor.size)];
     }
 
     inline fn at(self: *const Column, index: u64) IndexError![*]const u8 {
         if (index >= self.items.len) return error.IndexOutOfBounds;
 
-        return self.items[@intCast(index)] + self.offset;
+        return self.items[@intCast(index)] + @as(usize, @intCast(self.offset));
     }
 };

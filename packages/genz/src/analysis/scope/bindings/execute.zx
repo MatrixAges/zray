@@ -21,28 +21,8 @@ export type Output = {
 
 export default function (in: Input): Output {
     const { source, binding, type_id } = in
-    const { frame, writer, candidates, selection, variables, names } = source
+    const { frame, writer, selection, variables, names } = source
     const { action, position, symbol, value } = binding
-
-    const change: u32? = match {
-        action == Action.Reuse => selection.changes[position],
-        _ => null
-    }
-
-    if (change != null && candidates != null) {
-        const candidate = integers.widen(change)
-
-        return {
-            span: host.reuseScopeBinding(
-                frame,
-                candidates.previous[candidate],
-                candidates.references[candidate],
-                candidates.types[candidate],
-                candidates.field_indices[candidate],
-                candidates.field_values[candidate]
-            )
-        }
-    }
 
     if (action == Action.Task) {
         return {

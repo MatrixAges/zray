@@ -70,9 +70,66 @@ pub const identity = struct {
     }
 };
 
-pub const resolve = @import("compiled/resolve.zig");
+pub const resolve = struct {
+    pub const Result = union(enum) { found: usize, missing, conflict };
+
+    pub fn cached(libraries: []const Library, target: Target) Result {
+        var buffer: [256]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+
+        return select(scratch.allocator(), libraries, null, target) catch unreachable;
+    }
+    pub fn library(allocator: std.mem.Allocator, libraries: []const Library, root: []const u8, target: Target) std.mem.Allocator.Error!Result {
+        var arena = std.heap.ArenaAllocator.init(allocator);
+
+        defer arena.deinit();
+
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+
+        return select(scratch.allocator(), libraries, root, target);
+    }
+    fn select(allocator: std.mem.Allocator, libraries: []const Library, root: ?[]const u8, target: Target) std.mem.Allocator.Error!Result {
+        if (comptime generated) {
+            const rule = @import("generated_compiled_import_resolution");
+            const instances = zx.memory.borrowTextColumn("instance", libraries);
+            const artifacts = zx.memory.borrowTextColumn("artifact", libraries);
+
+            const input: std.meta.Child(rule.Input) = .{
+                .instances = &.{ .items = @ptrCast(&instances), .length = instances.count },
+                .artifacts = @ptrCast(&artifacts),
+                .instance = target.instance,
+                .root = root,
+                .requested = target.artifact,
+            };
+
+            const result = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
+                else => unreachable,
+            };
+
+            if (result.conflict) return .conflict;
+
+            const row = result.row orelse return .missing;
+
+            return .{ .found = @intCast(row) };
+        }
+
+        const registry = @import("project/target/registry.zig");
+        const match = registry.select(libraries, "instance", target.instance, root != null);
+        const index = match.first orelse return .missing;
+
+        if (match.duplicate) return .conflict;
+
+        const registered = libraries[index].artifact;
+        const path = if (root) |base| try std.fs.path.resolve(allocator, &.{ base, registered }) else registered;
+
+        return if (zx.bytes.equal(path, target.artifact)) .{ .found = index } else .conflict;
+    }
+};
+
 pub const imports = @import("compiled/imports.zig");
-pub const ExportIndex = @import("compiled/imports/index.zig");
+pub const ExportIndex = @import("compiled/imports.zig").ExportIndex;
 pub const load = @import("compiled/load.zig").load;
 
 pub const CallWorkspace = struct {

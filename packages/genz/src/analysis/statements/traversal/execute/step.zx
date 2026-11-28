@@ -1,7 +1,7 @@
 import integers from "std:integer"
-import { publishAstBasicStatements } from "ast_rows"
 import host from "lowering_host"
 
+import publishBasic from "../../../../ast/statements/publish_basic"
 import unpackSpan from "../../../tasks/worker/execute/reference"
 import branch from "../../basic/branch"
 import { Action } from "../model"
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
         const yes_count = state.scope_yes_counts[scope]
         const no = unpackSpan(child)
 
-        const span = publishAstBasicStatements(
+        const span = publishBasic([
             context.writer,
             branch({
                 condition,
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
                 no_start: no.start,
                 no_count: no.count
             })
-        )
+        ])
 
         const joined = unpackSpan(span)
 

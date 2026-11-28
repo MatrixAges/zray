@@ -1,65 +1,48 @@
 import integers from "std:integer"
 import { convertStateValue, lowerBorrowedOperand, StateValueMode } from "ast_rows"
-import host from "lowering_host"
 
 import publishOperand from "../../../../aggregate/execute/publish_operand"
 
-import type { StateConversion, StatementSpan } from "ast_rows"
-import type { Object as Input, Observed as Output } from "./model"
+import type { StateConversion } from "ast_rows"
+import type { ObservationCursor as Input, Operand as Output } from "./model"
 
 export default function (in: Input): Output {
-    const evaluated: u32[] = []
-    const counts: u64[] = []
-    const parts: StatementSpan[] = []
+    const { source, observed } = in
 
-    return loop({
-        evaluated,
-        counts,
-        parts,
-        index: 0
-    }, {
-        while: state => state.index < in.evaluation.length,
-        next: state => {
-            const id = in.evaluation[state.index]
-            const row = integers.widen(id)
-            const value = lowerBorrowedOperand(in.writer, id)
+    const id = source.evaluation[in.index]
+    const row = integers.widen(id)
+    const value = lowerBorrowedOperand(source.writer, id)
 
-            const bound = publishOperand({
-                frame: in.lowering,
-                writer: in.writer,
-                value: value.root
-            })
-
-            state.parts = state.parts.concat(value.parts)[0]
-            state.parts = state.parts.push(value.last)[0]
-            state.parts = state.parts.push(bound.span)[0]
-
-            const prior = in.cache_reads[row]
-
-            const cached: StateConversion = match {
-                in.state_active => convertStateValue(
-                    in.writer,
-                    in.expression_types[row],
-                    bound.root,
-                    StateValueMode.Value,
-                    false
-                ),
-                _ => {
-                    root: bound.root,
-                    parts: [],
-                    last: 0
-                }
-            }
-
-            host.cacheLoweredOperand(in.lowering, id, cached.root)
-
-            state.parts = state.parts.concat(cached.parts)[0]
-            state.parts = state.parts.push(cached.last)[0]
-
-            state.evaluated = state.evaluated.push(bound.root)[0]
-            state.counts = state.counts.push(prior)[0]
-            state.index += 1
-        },
-        return: state => state.omit(["index"])
+    const bound = publishOperand({
+        frame: source.lowering,
+        writer: source.writer,
+        value: value.root
     })
+
+    const parts = observed.parts.concat(value.parts)[0].push(value.last)[0]
+    const combined = parts.push(bound.span)[0]
+    const prior = source.cache_reads[row]
+
+    const cached: StateConversion = match {
+        source.state_active => convertStateValue(
+            source.writer,
+            source.expression_types[row],
+            bound.root,
+            StateValueMode.Value,
+            false
+        ),
+        _ => {
+            root: bound.root,
+            parts: [],
+            last: 0
+        }
+    }
+
+    return {
+        id,
+        prior,
+        root: bound.root,
+        parts: combined,
+        cached
+    }
 }

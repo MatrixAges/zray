@@ -6,7 +6,6 @@ pub const ir = @import("ir.zig");
 pub const columns = @import("columns.zig");
 pub const memory = @import("memory");
 pub const error_effects = @import("error_effects.zig");
-pub const native_lookup = @import("native_lookup.zig");
 pub const parallel = @import("parallel.zig");
 pub const Arena = memory.ScratchArena;
 pub const bytes = @import("bytes.zig");
@@ -32,3 +31,32 @@ pub fn staticSequence(comptime rule: type, comptime input: rule.Input) []const s
         };
     }.order;
 }
+
+pub const native_lookup = struct {
+    pub const marker = "$zray";
+    pub const field = "resolveNative";
+
+    pub fn Resolver(comptime modules: []const type) type {
+        return struct {
+            pub fn resolve(comptime name: []const u8) @TypeOf(@field(owner(name), name)) {
+                return @field(owner(name), name);
+            }
+            fn owner(comptime name: []const u8) type {
+                @setEvalBranchQuota(10_000);
+
+                if (@hasDecl(modules[0], name)) return modules[0];
+
+                var match: ?type = null;
+
+                inline for (modules[1..]) |module| {
+                    if (@hasDecl(module, name)) {
+                        if (match != null) @compileError("More than one native module exports " ++ name);
+                        match = module;
+                    }
+                }
+
+                return match orelse @compileError("No native module exports " ++ name);
+            }
+        };
+    }
+};

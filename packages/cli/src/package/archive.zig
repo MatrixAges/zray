@@ -1,6 +1,6 @@
 const std = @import("std");
 const Sha256 = std.crypto.hash.sha2.Sha256;
-pub const File = struct { path: []const u8, sha256: []const u8, executable: bool };
+pub const File = @import("cli_abi").layouts.@"zig:package_receipt_host".ReceiptFile;
 
 pub const Result = struct {
     arena: std.heap.ArenaAllocator,
@@ -35,13 +35,19 @@ pub fn extract(io: std.Io, allocator: std.mem.Allocator, source: []const u8, exp
 }
 
 pub fn unpack(io: std.Io, allocator: std.mem.Allocator, verified: Verified, directory: std.Io.Dir) !Result {
-    const unpacked = try @import("archive/decode.zig").decode(allocator, verified.source, maximum_unpacked, maximum_entries);
-
-    defer allocator.free(unpacked);
-
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
+
+    const files = try unpackInto(io, allocator, arena.allocator(), verified, directory);
+
+    return .{ .arena = arena, .files = files };
+}
+
+pub fn unpackInto(io: std.Io, allocator: std.mem.Allocator, owned: std.mem.Allocator, verified: Verified, directory: std.Io.Dir) ![]const File {
+    const unpacked = try @import("archive/decode.zig").decode(allocator, verified.source, maximum_unpacked, maximum_entries);
+
+    defer allocator.free(unpacked);
 
     var store_arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -73,7 +79,6 @@ pub fn unpack(io: std.Io, allocator: std.mem.Allocator, verified: Verified, dire
         inline else => |reason| return @field(anyerror, @tagName(reason)),
     }
 
-    const owned = arena.allocator();
     const files = try owned.alloc(File, result.files.len);
 
     for (result.files, files) |entry, *file| {
@@ -84,7 +89,7 @@ pub fn unpack(io: std.Io, allocator: std.mem.Allocator, verified: Verified, dire
         };
     }
 
-    return .{ .arena = arena, .files = files };
+    return files;
 }
 
 pub const extraction = @import("archive/extract/storage.zig");

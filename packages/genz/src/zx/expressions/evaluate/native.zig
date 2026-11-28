@@ -1,5 +1,6 @@
 const std = @import("std");
-const ir = @import("zx").ir;
+const zx = @import("zx");
+const ir = zx.ir;
 const Lower = @import("../../lower.zig");
 const evaluate = @import("../evaluate.zig");
 const borrow = evaluate.borrow;
@@ -44,8 +45,18 @@ pub fn lowerTask(frame: *anyopaque, id: u32) Error!u32 {
 pub fn lowerParallel(frame: *anyopaque, id: u32) Error!u32 {
     const self = borrow(frame);
     const row = self.program.expression(@fromBackingInt(id));
+    const branches = row.value.parallel;
+    const output_type = self.program.typeOf(row.type_id);
+    const entry = @import("generated_lower_parallel");
 
-    return @backingInt(try tasks.parallel(self, row.type_id, row.value.parallel));
+    return @backingInt(try evaluate.invokeBuffered(self, entry, &.{
+        .frame = @ptrCast(frame),
+        .writer = @ptrCast(frame),
+        .type_id = @backingInt(row.type_id),
+        .tasks = branches.tasks[0..branches.len],
+        .fields = branches.fields[0..branches.len],
+        .object_names = if (output_type == .object) output_type.object.names else null,
+    }, std.heap.page_size_min));
 }
 
 pub fn lowerCapture(frame: *anyopaque, id: u32, value: bool) Error!u32 {
@@ -72,7 +83,7 @@ pub fn lowerAggregate(frame: *anyopaque, id: u32, mode: Mode) Error!u32 {
     if (mode == .Iteration) return @backingInt(if (row.value == .list)
         try @import("../../iteration_value/list.zig").lower(self.iteration_value.?, row.type_id, row.value.list)
     else
-        try @import("../../iteration_value/aggregate.zig").lower(self.iteration_value.?, expression));
+        try @import("../../iteration_value/list.zig").Aggregate.lower(self.iteration_value.?, expression));
 
     return @backingInt(switch (row.value) {
         .object => |value| if (mode == .Value) try aggregate.objectValue(self, expression) else try aggregate.object(self, expression, value),
@@ -81,9 +92,12 @@ pub fn lowerAggregate(frame: *anyopaque, id: u32, mode: Mode) Error!u32 {
     });
 }
 
-pub fn lowerCollection(frame: *anyopaque, id: u32, mode: Mode) Error!u32 {
+pub fn lowerCollection(frame: *anyopaque, id: u32, mode: Mode, removed_only: bool) Error!u32 {
     const self = borrow(frame);
     const expression: ir.ExprId = @fromBackingInt(id);
+
+    if (removed_only) return @backingInt(try collections.lowerRemoved(self, expression));
+
     const type_id: ir.TypeId = @fromBackingInt(self.program.expressions.types[id]);
 
     return @backingInt(switch (mode) {
@@ -142,13 +156,19 @@ pub fn lowerUpdate(frame: *anyopaque, id: u32) Error!u32 {
 }
 
 pub fn lowerMutation(frame: *anyopaque, id: u32) Error!u32 {
-    return @backingInt(try @import("../../iteration_value/mutation.zig").lower(borrow(frame).iteration_value.?, @fromBackingInt(id)));
-}
+    const self = borrow(frame).iteration_value.?.lowering;
+    const entry = @import("generated_execute_iteration_mutation");
+    const Input = std.meta.Child(entry.Input);
+    const Expressions = std.meta.Child(@FieldType(Input, "expressions"));
+    const table: *const ir.ExpressionTable = &self.program.expressions;
+    const expressions = zx.columns.borrow(Expressions, table);
 
-pub fn requestFunction(frame: *anyopaque, id: u32, regular: bool) Error!void {
-    const self = borrow(frame);
-
-    return self.function_requests.add(self.allocator, @fromBackingInt(id), if (regular) .regular else .value);
+    return @backingInt(try evaluate.invokeWith(self, entry, &.{
+        .lower = @ptrCast(self),
+        .writer = @ptrCast(self),
+        .expressions = &expressions,
+        .id = id,
+    }));
 }
 
 pub fn invalidLowering() u32 {

@@ -208,7 +208,7 @@ fn run(frame: *Frame) Lower.Error!?node.ExpressionId {
 fn runWithRenewals(frame: *Frame) Lower.Error!?node.ExpressionId {
     const roots = [_]u32{ @backingInt(frame.iteration.condition), @backingInt(frame.iteration.body) };
 
-    return @import("growth/renew_workspace.zig").run(frame, RenewalSource, .{
+    return @import("growth.zig").RenewalWorkspace.run(frame, RenewalSource, .{
         .type_id = @fromBackingInt(frame.lowering.program.expressions.types[@backingInt(frame.id)]),
         .roots = &roots,
     }, execute);

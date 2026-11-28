@@ -8,7 +8,7 @@ const zx = @import("zx");
 const memory = zx.memory;
 const abi = @import("cli_abi").layouts.@"zig:native_scope_host";
 
-pub fn openNativeScope(handle: *const anyopaque, index: u64) *const abi.ScopeWindow {
+pub fn openNativeScope(allocator: std.mem.Allocator, handle: *const anyopaque, index: u64) std.mem.Allocator.Error!*const abi.ScopeWindow {
     const self = State.get(handle);
 
     self.current = @intCast(index);
@@ -30,6 +30,11 @@ pub fn openNativeScope(handle: *const anyopaque, index: u64) *const abi.ScopeWin
     };
 
     borrowModules(self, config.native_modules, config.include_paths);
+
+    self.alias_rows = .{
+        .source = &self.alias_declarations,
+        .configured = try aliases.configured(allocator, config.native_modules),
+    };
 
     self.owner = .{ .owner = root, .entry_root = self.entry_root, .compiled = false };
 
@@ -107,26 +112,15 @@ fn borrowModules(self: *State, modules: []const @import("../../../package/manife
     };
 }
 
-pub fn publishNativeScopeNames(handle: *const anyopaque, buckets: []const u64, names: []const []const u8) std.mem.Allocator.Error!void {
-    const self = State.get(handle);
-
-    self.name_memory = std.heap.BufferFirstAllocator.init(std.mem.sliceAsBytes(&self.slots), self.allocator);
-
-    const temporary = self.name_memory.allocator();
-
-    self.buckets = if (buckets.len == 0) &.{} else try temporary.dupe(u64, buckets);
-    self.names = if (names.len == 0) &.{} else try temporary.alloc([]const u8, names.len);
-
-    for (names, 0..) |name, i| self.names[i] = try dupeText(self.allocator, name);
-
-    self.naming_index = .{ .names = @ptrCast(&self.names_view), .buckets = @ptrCast(&self.buckets), .capacity = self.buckets.len };
-    self.registry_view = .{ .index = &self.naming_index, .names = self.names };
-}
-
-pub fn finishNativeScopeDeclarations(handle: *const anyopaque, declarations: []const *const abi.PublishedDeclaration, externals: []const []const u8, bindings: []const *const abi.Resolved) effects.Error!void {
+pub fn finishNativeScopeDeclarations(handle: *const anyopaque, declarations: []const *const abi.PublishedDeclaration, externals: []const []const u8, bindings: []const *const abi.Resolved, names: []const []const u8) effects.Error!void {
     const self = State.get(handle);
     const owner = self.allocator;
     const scope = self.scope();
+
+    self.name_memory = std.heap.BufferFirstAllocator.init(std.mem.sliceAsBytes(&self.slots), owner);
+    self.names = if (names.len == 0) &.{} else self.name_memory.allocator().alloc([]const u8, names.len) catch |err| return self.failure.save(err);
+
+    for (names, self.names) |name, *owned| owned.* = dupeText(owner, name) catch |err| return self.failure.save(err);
 
     self.native = owner.alloc(compiler.project.NativeInterface, declarations.len) catch |err| return self.failure.save(err);
 
@@ -138,7 +132,7 @@ pub fn finishNativeScopeDeclarations(handle: *const anyopaque, declarations: []c
             .identity = dupeText(owner, published.identity) catch |err| return self.failure.save(err),
             .path = source.path,
             .source = source.source,
-            .module = ownedModule(owner, published.module, binding.copy_module) catch |err| return self.failure.save(err),
+            .module = ownedModule(self, binding) catch |err| return self.failure.save(err),
             .namespace = source.namespace,
         };
     }
@@ -147,7 +141,7 @@ pub fn finishNativeScopeDeclarations(handle: *const anyopaque, declarations: []c
 
     for (self.legacy, externals, bindings[declarations.len..]) |*declaration, specifier, binding| {
         declaration.identity = dupeText(owner, specifier) catch |err| return self.failure.save(err);
-        declaration.implementation.module = ownedModule(owner, binding.module, binding.copy_module) catch |err| return self.failure.save(err);
+        declaration.implementation.module = ownedModule(self, binding) catch |err| return self.failure.save(err);
     }
 
     if (self.compiled == null and self.config().native_modules.len != 0) {
@@ -184,26 +178,12 @@ pub fn finishNativeScopeDeclarations(handle: *const anyopaque, declarations: []c
     self.libraries.appendSlice(owner, self.config().libraries) catch |err| return self.failure.save(err);
 }
 
-pub fn prepareNativeScopeAliases(handle: *const anyopaque, row: u64) void {
-    const self = State.get(handle);
-    const configured = self.config().native_modules[@intCast(row)].abi_aliases;
-
-    if (configured) |entries| self.alias_configured.init(entries);
-
-    self.alias_input = .{
-        .compiled = if (self.compiled != null) &self.compiled_view else null,
-        .source = if (self.compiled == null) &self.alias_declarations else null,
-        .configured = if (configured != null) &self.alias_configured.view else null,
-    };
-
-    self.alias_active = true;
-}
-
 pub fn publishNativeScopeModule(handle: *const anyopaque, row: u64, prepared: *const abi.PreparedModule, names: []const []const u8, specifiers: []const []const u8) effects.Error!void {
     const self = State.get(handle);
     var module = self.config().native_modules[@intCast(row)];
     const allocator = self.allocator;
-    module.name = prepared.name;
+
+    module.name = self.names[@intCast(row)];
     module.path = if (prepared.path) |path| dupeText(allocator, path) catch |err| return self.failure.save(err) else null;
     module.dependencies = ownStrings(allocator, prepared.dependencies) catch |err| return self.failure.save(err);
     module.include_paths = ownStrings(allocator, prepared.includes) catch |err| return self.failure.save(err);
@@ -212,7 +192,6 @@ pub fn publishNativeScopeModule(handle: *const anyopaque, row: u64, prepared: *c
     if (previous != null) return self.failure.save(error.DuplicateNativeModule);
 
     module.abi_aliases = ownAliases(self.allocator, names, specifiers, self.compiled != null, module.abi_aliases == null) catch |err| return self.failure.save(err);
-    self.alias_active = false;
 
     self.modules.append(self.allocator, module) catch |err| return self.failure.save(err);
 }
@@ -261,8 +240,8 @@ pub fn closeNativeScope(handle: *const anyopaque) void {
     State.get(handle).close();
 }
 
-fn ownedModule(allocator: std.mem.Allocator, module: []const u8, copy: bool) std.mem.Allocator.Error![]const u8 {
-    return if (copy) try dupeText(allocator, module) else module;
+fn ownedModule(self: *const State, binding: *const abi.Resolved) std.mem.Allocator.Error![]const u8 {
+    return if (binding.local_module) |row| self.names[@intCast(row)] else dupeText(self.allocator, binding.module);
 }
 
 fn dupeText(allocator: std.mem.Allocator, value: []const u8) std.mem.Allocator.Error![]const u8 {

@@ -1,5 +1,6 @@
 const std = @import("std");
-const ir = @import("zx").ir;
+const zx = @import("zx");
+const ir = zx.ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const Sequence = @import("../../node/blocks.zig").Sequence;
@@ -13,6 +14,8 @@ const Input = std.meta.Child(entry.Input);
 const Error = Lower.Error;
 const Api = evaluation.Api;
 const Target = std.meta.Child(@FieldType(Input, "target"));
+const Reference = @FieldType(Target, "reference");
+const reference = @import("../functions/reference.zig");
 const Store = std.meta.Child(std.meta.Child(@FieldType(Input, "store")));
 
 pub fn regular(lowering: *Lower, operation: Operation, plan: Regular) Error!node.ExpressionId {
@@ -23,6 +26,14 @@ pub fn regular(lowering: *Lower, operation: Operation, plan: Regular) Error!node
     };
 
     const function_id = @backingInt(operation.function);
+    const function = reference.prepare(lowering, operation.function, .regular);
+
+    const target: Target = .{
+        .reference = zx.columns.pointer(Reference, &function),
+        .io = plan.io,
+        .process = plan.process,
+        .value = null,
+    };
 
     const store: Store = if (plan.stores) .{
         .writer = @ptrCast(lowering),
@@ -36,7 +47,7 @@ pub fn regular(lowering: *Lower, operation: Operation, plan: Regular) Error!node
     const input: Input = .{
         .frame = @ptrCast(lowering),
         .writer = @ptrCast(lowering),
-        .target = &.{ .function_id = function_id, .io = plan.io, .process = plan.process, .value = null },
+        .target = &target,
         .operand = @backingInt(operation.argument),
         .operand_type = @backingInt(lowering.program.expression(operation.argument).type_id),
         .input_type = lowering.program.functions.input_types[function_id],
@@ -93,6 +104,7 @@ pub fn borrowed(allocator: std.mem.Allocator, lowering: *Lower, operation: Opera
 fn runValue(lowering: *Lower, allocator: std.mem.Allocator, operation: Operation, borrowed_argument: bool, pointer: bool) Error!entry.Output {
     const plan = @import("../value_call/policy.zig").invocation(lowering, operation, borrowed_argument, pointer);
     const function_id = @backingInt(operation.function);
+    const function = reference.prepare(lowering, operation.function, if (plan.variant == .Regular) .regular else .value);
 
     const argument: Api.CallArgument = switch (plan.argument) {
         .BorrowObject => .Borrow,
@@ -101,12 +113,11 @@ fn runValue(lowering: *Lower, allocator: std.mem.Allocator, operation: Operation
     };
 
     const target: Target = .{
-        .function_id = function_id,
+        .reference = zx.columns.pointer(Reference, &function),
         .io = false,
         .process = false,
         .value = &.{
-            .regular = plan.variant == .Regular,
-            .result = @intCast(@backingInt(plan.result)),
+            .result = @fromBackingInt(@backingInt(plan.result)),
             .legacy = plan.legacy,
             .legacy_deref = plan.legacy_deref,
         },
@@ -143,33 +154,10 @@ fn runValue(lowering: *Lower, allocator: std.mem.Allocator, operation: Operation
 }
 
 fn run(lowering: *Lower, allocator: std.mem.Allocator, input: entry.Input) Error!entry.Output {
-    const output = entry.executeIn(allocator, input) catch |err| return publication.failure(err);
+    const publisher: @import("../functions/requests.zig").Publisher = .{ .lowering = lowering };
+    const output = entry.executeIn(allocator, input, publisher) catch |err| return publication.failure(err);
 
     lowering.uses_context = lowering.uses_context or output.uses_context;
 
     return output;
-}
-
-pub fn emitLoweredCall(allocator: std.mem.Allocator, frame: *anyopaque, target: *const Ast.CallTarget, value_id: u32, store: ?u32) Error!*const Ast.StatementValue {
-    const self = evaluation.borrow(frame);
-    const function: ir.FunctionId = @fromBackingInt(target.function_id);
-    const argument: node.ExpressionId = @fromBackingInt(value_id);
-    const result = try allocator.create(Ast.StatementValue);
-
-    result.* = if (target.value) |plan| try @import("../value_call/emission.zig").publish(self, .{
-        .function = function,
-        .value = argument,
-        .plan = plan,
-    }) else .{
-        .root = @backingInt(try @import("../regular_call/emission.zig").lower(self, .{
-            .function = function,
-            .value = argument,
-            .store = if (store) |id| @fromBackingInt(id) else null,
-            .io = target.io,
-            .process = target.process,
-        })),
-        .span = 0,
-    };
-
-    return result;
 }

@@ -1,0 +1,81 @@
+import {
+    scalar_boolean,
+    scalar_enumeration,
+    scalar_float,
+    scalar_integer,
+    scalar_negative_integer,
+    scalar_string
+} from "core/constant/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+import memory from "memory"
+
+import type { Literal, Values } from "core/constant/model"
+import type { Rows } from "core/constant/rows"
+
+export type Input = Rows
+
+export type Output = Values?
+
+export default function (in: Input): Output {
+    if (in.count == 0) {
+        return null
+    }
+
+    const names: string[] = []
+    const values: Literal[] = []
+
+    return loop({
+        row: 0,
+        names,
+        values
+    }, {
+        while: current => current.row < in.count,
+        next: current => {
+            const row = current.row
+            const type_id = memory.readColumnU32(in.types, row)
+            const name = memory.readTextColumn(in.names, row)
+            const source = in.values
+            const tag = memory.readScalarKind(source, row)
+            const integer = tag == scalar_integer || tag == scalar_negative_integer
+            const boolean =
+                tag == scalar_boolean && memory.readScalarBoolean(source, row)
+
+            const literal: Literal = {
+                type_id,
+                kind: match tag {
+                    scalar_integer => ExpressionKind.Integer,
+                    scalar_negative_integer => ExpressionKind.Integer,
+                    scalar_float => ExpressionKind.Float,
+                    scalar_string => ExpressionKind.String,
+                    scalar_boolean => ExpressionKind.Boolean,
+                    scalar_enumeration => ExpressionKind.EnumValue,
+                    _ => ExpressionKind.None,
+                },
+                integer: match {
+                    integer => memory.readScalarMagnitude(source, row),
+                    _ => 0,
+                },
+                negative: tag == scalar_negative_integer,
+                floating: match {
+                    tag == scalar_float => memory.readScalarFloat(source, row),
+                    _ => 0.0,
+                },
+                text: memory.readScalarText(source, row) ?? "",
+                boolean,
+                enumeration: match {
+                    tag == scalar_enumeration =>
+                        memory.readScalarEnumeration(source, row),
+                    _ => 0,
+                }
+            }
+
+            current.names = current.names.push(name)[0]
+            current.values = current.values.push(literal)[0]
+            current.row += 1
+        },
+        return: current => ({
+            names: current.names,
+            values: current.values
+        })
+    })
+}

@@ -1,4 +1,5 @@
 import type { Values } from "core/constant/model"
+import type { Rows } from "core/constant/rows"
 import type { Complete } from "core/function_table/complete"
 import type { Modules } from "core/native_module_table/model"
 import type { Table } from "core/type_table/model"
@@ -47,4 +48,12 @@ export type ModuleInput = {
     syntax: Program,
     native?: NativeModule,
     context: Context
+}
+
+export type HostContext = Context.Omit("constant_imports") & {
+    constant_rows: Rows
+}
+
+export type HostInput = ModuleInput.Omit("context") & {
+    context: HostContext
 }

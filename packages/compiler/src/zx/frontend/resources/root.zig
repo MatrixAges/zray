@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const project = @import("../../modules/project.zig");
 const generated = @import("generated_resource_scan");
-const literal = @import("../string_literal.zig");
+const literal = @import("../parser.zig").StringLiteral;
 pub const Reference = struct { span: zx.Span, path: []const u8 };
 pub const Origin = struct { expanded: zx.Span, reference: zx.Span, path: []const u8, source: []const u8 };
 pub const Location = struct { path: []const u8, source: []const u8, offset: usize, reference: ?zx.Span = null };
@@ -20,7 +20,7 @@ pub fn references(allocator: std.mem.Allocator, source: []const u8, reporter: *z
         item.* = value;
     }
 
-    const output = generated.executeIn(allocator, tokens) catch |err| switch (err) {
+    const output = generated.executeIn(allocator, tokens) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };
@@ -31,7 +31,10 @@ pub fn references(allocator: std.mem.Allocator, source: []const u8, reporter: *z
 
     for (output.references, result) |reference, *item| item.* = .{
         .span = .{ .start = @intCast(reference.start), .end = @intCast(reference.end) },
-        .path = try literal.decode(allocator, reference.literal[1 .. reference.literal.len - 1]),
+        .path = if (comptime @import("parser_options").generated_parser)
+            reference.path
+        else
+            try literal.decode(allocator, reference.literal[1 .. reference.literal.len - 1]),
     };
 
     return result;

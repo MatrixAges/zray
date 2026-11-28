@@ -1,6 +1,5 @@
 const std = @import("std");
 const zx = @import("zx");
-const errors = @import("errors.zig");
 
 pub fn snapshot(comptime Object: type, values: anytype) Object {
     var object: Object = undefined;
@@ -22,6 +21,6 @@ pub fn run(comptime entry: type, backing: std.mem.Allocator, input: entry.Input,
 
     return entry.executeIn(scratch.allocator(), input, host) catch |err| switch (@as(anyerror, err)) {
         error.Overflow, error.IntegerOverflow => error.OutOfMemory,
-        else => errors.errorSet(err),
+        else => @import("frontend").project.executionError(err),
     };
 }

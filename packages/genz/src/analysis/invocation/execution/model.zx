@@ -1,22 +1,31 @@
 import type {
     AstWriter,
-    CallTarget,
     StateConversion,
     StatementSpan,
-    StateValueMode
+    StateValueMode,
+    StatementValue
 } from "ast_rows"
 import type {
     CallArgument,
     Lowering
 } from "lowering_host"
+import type { Target as Reference } from "../../functions/requests/reference/model"
 import type { Input as StoreAdapter } from "../../store/adapter/execute"
+import type { Output as ValuePolicy } from "../../value/call/model"
 
 export { Representation } from "lowering_host"
+
+export type Target = {
+    reference: Reference,
+    io: bool,
+    process: bool,
+    value?: ValuePolicy.Pick("legacy", "legacy_deref", "result")
+}
 
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
-    target: CallTarget,
+    target: Target,
     operand: u32,
     operand_type: u32,
     input_type: u32,
@@ -52,6 +61,16 @@ export type Emission =
         argument: StateConversion,
         store?: u32
     }
+
+export type TargetInput = Emission.Pick("frame", "writer", "target", "store") & {
+    value: u32
+}
+
+export type TargetOutput = StatementValue
+
+export type Finish = Emission & {
+    call: StatementValue
+}
 
 export type Iteration = {
     frame: Lowering,

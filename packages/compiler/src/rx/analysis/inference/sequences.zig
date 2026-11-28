@@ -3,7 +3,6 @@ const zx = @import("zx");
 const syntax = zx.syntax.borrow;
 const Graph = @import("types.zig");
 const Expression = @import("expression.zig");
-const Target = @import("sequences/target.zig");
 
 pub const Sequence = struct { value: Graph.Id, elements: []const Graph.Id, spans: []const zx.Span, span: zx.Span };
 
@@ -87,4 +86,173 @@ fn lengthMismatch(graph: *const Graph, span: zx.Span) zx.Error {
 
 fn invalidSequence(graph: *const Graph, span: zx.Span) zx.Error {
     return graph.reporter.fail(.type_mismatch, span, "a sequence requires a list or tuple type");
+}
+
+pub const Target = struct {
+    const Kind = @import("nodes.zig").Kind;
+
+    pub fn borrow(comptime View: type, graph: *const Graph) View {
+        const rows = graph.nodes.slice();
+        const kinds: []const Kind = rows.items(.kind);
+        const types = &graph.types.items;
+
+        return .{
+            .kinds = zx.columns.slice(@FieldType(View, "kinds"), kinds),
+            .arguments = rows.items(.argument),
+            .members = rows.items(.members),
+            .type_kinds = types.kinds.items,
+            .type_first = types.first.items,
+            .type_second = types.second.items,
+            .type_children = types.children.items,
+        };
+    }
+
+    pub fn child(graph: *Graph, value: u32, declared: bool, span: zx.Span) zx.Error!Graph.Id {
+        return if (declared) graph.known(@fromBackingInt(value), span) else @fromBackingInt(value);
+    }
+
+    pub const Seed = union(enum) {
+        unknown,
+        sequence,
+        list: Graph.Id,
+        tuple: []const Graph.Id,
+        declared_list: zx.ir.TypeId,
+        declared_tuple: @FieldType(zx.ir.Type, "tuple"),
+        scalar: zx.ir.Scalar,
+        other,
+        const SequenceRoute = enum { Wait, List, Tuple, Length, Invalid };
+        const IndexRoute = enum { Wait, List, Tuple, String, MissingLiteral, OutOfBounds, Invalid };
+        pub const Child = struct { value: u32, declared: bool };
+
+        pub fn read(graph: *const Graph, id: Graph.Id) Seed {
+            return switch (graph.shape(id)) {
+                .unknown => .unknown,
+                .sequence => .sequence,
+                .list => |element| .{ .list = element },
+                .tuple => |children| .{ .tuple = children },
+                .known => |declared| switch (graph.types.get(declared)) {
+                    .list => |element| .{ .declared_list = element },
+                    .tuple => |children| .{ .declared_tuple = children },
+                    .scalar => |scalar| .{ .scalar = scalar },
+                    else => .other,
+                },
+                else => .other,
+            };
+        }
+        pub fn sequenceRoute(self: Seed, count: usize) SequenceRoute {
+            return switch (self) {
+                .sequence => .Wait,
+                .list, .declared_list => .List,
+                .tuple, .declared_tuple => if (self.tupleLength() == count) .Tuple else .Length,
+                else => if (count == 0) .Wait else .Invalid,
+            };
+        }
+
+        pub fn indexRoute(self: Seed, position: ?u64) IndexRoute {
+            return switch (self) {
+                .unknown, .sequence => .Wait,
+                .list, .declared_list => .List,
+                .tuple, .declared_tuple => if (position) |value| (if (value < self.tupleLength()) .Tuple else .OutOfBounds) else .MissingLiteral,
+                .scalar => |value| if (value == .string) .String else .Invalid,
+                .other => .Invalid,
+            };
+        }
+
+        pub fn member(self: Seed, position: usize) Child {
+            return switch (self) {
+                .list => |value| .{ .value = @backingInt(value), .declared = false },
+                .tuple => |children| .{ .value = @backingInt(children[position]), .declared = false },
+                .declared_list => |value| .{ .value = @backingInt(value), .declared = true },
+                .declared_tuple => |children| .{ .value = @backingInt(children.at(position)), .declared = true },
+                else => unreachable,
+            };
+        }
+        fn tupleLength(self: Seed) usize {
+            return switch (self) {
+                .tuple => |children| children.len,
+                .declared_tuple => |children| children.len,
+                else => unreachable,
+            };
+        }
+    };
+};
+
+const seed = @import("index/seed.zig");
+
+pub const Index = struct { target: Graph.Id, value: Graph.Id, position: ?u64, span: zx.Span, index_span: zx.Span, resolved: bool = false };
+
+pub fn inferIndex(self: *Expression, item: anytype, span: zx.Span) zx.Error!Graph.Id {
+    const target = try self.infer(item.target, null);
+
+    _ = try self.infer(item.index, try self.graph.scalar(.u64, span));
+
+    const value = try self.graph.add(.unknown, span);
+
+    const projection = Index{
+        .target = target,
+        .value = value,
+        .position = try literalIndex(self, item.index),
+        .span = span,
+        .index_span = self.sourceSpan(item.index.span),
+    };
+
+    if (comptime @import("rx_options").generated_graph) {
+        try register(self.graph, projection);
+    } else if (!try seed.propagate(self.graph, projection)) {
+        try self.graph.pending.indexes.append(self.graph.pending.allocator, projection);
+    }
+
+    return value;
+}
+
+fn literalIndex(self: *Expression, source: anytype) zx.Error!?u64 {
+    return switch (syntax.value(source)) {
+        .number => |number| try @import("frontend").parseInteger(self.graph.allocator, number),
+        else => null,
+    };
+}
+
+const rule = @import("generated_rx_resolve_index");
+const Input = std.meta.Child(rule.Input);
+const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
+const Effect = std.meta.Child(Store);
+const Execution = @import("../project/workflow/execute.zig");
+const Publication = @import("projections/publish.zig");
+
+fn register(graph: *Graph, pending: Index) zx.Error!void {
+    const view = Target.borrow(std.meta.Child(@FieldType(Input, "graph")), graph);
+
+    const site = std.meta.Child(@FieldType(Input, "site")){
+        .spans = .Index,
+        .row = 0,
+    };
+
+    const input: Input = .{
+        .site = &site,
+        .index_spans = .IndexPosition,
+        .graph = &view,
+        .target = @backingInt(pending.target),
+        .root = @backingInt(graph.root(pending.target)),
+        .value = @backingInt(pending.value),
+        .position = pending.position,
+    };
+
+    const Host = struct {
+        graph: *Graph,
+        index: *const Index,
+        reply: *Effect,
+        store_0: *Store,
+        pub fn commit(host: *@This(), changes: rule.zx_pending) zx.Error!void {
+            const effect = changes.store_0 orelse return;
+
+            try Publication.commit(host.graph, host.index, effect, host.reply);
+        }
+    };
+
+    var reply = Execution.snapshot(Effect, .{ .projection_step = .Merge, .id = 0 });
+    var store: Store = &reply;
+    var host: Host = .{ .graph = graph, .index = &pending, .reply = &reply, .store_0 = &store };
+    var buffer: [512]u8 = undefined;
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, graph.scratch);
+    _ = rule.executeIn(scratch.allocator(), &input, &host) catch |err| return @import("frontend").project.executionError(err);
 }

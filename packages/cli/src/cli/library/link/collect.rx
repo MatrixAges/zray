@@ -1,20 +1,58 @@
 <Module>
-    <Type from="model" as="Model" />
+    <Type from="model" as="Link" />
 
-    <Args in={Model.LinkWalk} out={Model.LinkWalk} />
+    <Args in={Link.Walk} out={Link.Walk} />
 
     <Call
-        fn="index.prepareLibraryLinkInput"
-        in={[
-            $in.link,
-            $in.index
-        ]}
+        fn="select_module"
+        in={$in.pick([
+            "modules",
+            "index"
+        ])}
     />
 
-    <Return
-        value={{
-            ...$in,
-            index: $in.index + 1
+    <If on={!$ctx.select_module.valid}>
+        <Return
+            value={{
+                ...$in,
+                valid: false
+            }}
+        />
+    </If>
+
+    <If on={$ctx.select_module.stores != null}>
+        <Call
+            fn="../../compiler_rules/store_selection/collect"
+            in={$ctx.select_module.stores}
+        />
+
+        <If on={!$ctx.collect.valid}>
+            <Return
+                value={{
+                    ...$in,
+                    valid: false
+                }}
+            />
+        </If>
+
+        <Call
+            fn="advance"
+            in={{
+                state: $in,
+                selected: $ctx.collect.items
+            }}
+        />
+
+        <Return value={$ctx.advance} />
+    </If>
+
+    <Call
+        fn="advance"
+        in={{
+            state: $in,
+            selected: []
         }}
     />
+
+    <Return value={$ctx.advance} />
 </Module>

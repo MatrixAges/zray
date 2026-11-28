@@ -11,7 +11,7 @@ pub fn emitCircuit(allocator: std.mem.Allocator, module: hardware.Circuit, clock
 }
 
 fn renderModule(allocator: std.mem.Allocator, module: anytype, clocked: bool) ![]u8 {
-    const View = @import("../hardware/graph/view.zig");
+    const View = hardware.GraphView;
     var temporary = std.heap.ArenaAllocator.init(allocator);
 
     defer temporary.deinit();

@@ -1,12 +1,12 @@
 const zx = @import("zx");
 const ir = zx.ir;
 const Builder = @import("builder.zig");
-const Flow = @import("flow.zig");
+const Flow = @import("../program.zig").Flow;
 const Module = @import("../module.zig");
 const Plan = @import("control/plan.zig");
 const Writer = @import("control/writer.zig");
-const Invocation = @import("statements/invocation.zig");
-const inlineValue = @import("expression.zig").inlineValue;
+const Invocation = @import("statements/traversal/call.zig").Invocation;
+const inlineValue = @import("linking/host.zig").inlineValue;
 const generated = @import("rx_options").generated_graph;
 const Self = @This();
 pub const Error = Builder.Error;
@@ -159,7 +159,7 @@ pub fn bindGetters(self: *const Self, cursor: *Writer.Cursor, invocation: *const
     const location = invocation.argument.symbols.at(0).span;
 
     if (getters.len == 0) return;
-    if (comptime generated) return @import("linking/store_get/host.zig").publish(builder, self.writer, cursor, getters, location);
+    if (comptime generated) return @import("store/bind.zig").publishGetters(builder, self.writer, cursor, getters, location);
 
     for (getters) |getter| {
         const slot = try builder.seedStore(getter.readSlot());

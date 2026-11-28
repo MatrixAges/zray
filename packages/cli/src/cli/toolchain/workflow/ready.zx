@@ -18,8 +18,6 @@ import type { Readiness as Input } from "./model"
 export type Output = Status
 
 export default function (in: Input): Output {
-    const toolchain = in.toolchain
-
     const path = join([
         in.directory,
         ready_file
@@ -47,16 +45,16 @@ export default function (in: Input): Output {
     if (in.override == null) {
         const executable = in.windows ? windows_zig_probe : zig_probe
 
-        if (!host.regularFile(toolchain, in.directory, executable)) {
+        if (!host.regularFile(in.directory, executable)) {
             return Status.IncompleteToolchainCache
         }
 
-        if (!host.regularFile(toolchain, in.directory, zig_library_probe)) {
+        if (!host.regularFile(in.directory, zig_library_probe)) {
             return Status.IncompleteToolchainCache
         }
     }
 
-    if (!host.regularFile(toolchain, in.directory, standard_probe)) {
+    if (!host.regularFile(in.directory, standard_probe)) {
         return Status.IncompleteToolchainCache
     }
 

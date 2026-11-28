@@ -97,3 +97,40 @@ fn call(comptime Entry: type, input: Entry.Input) Value(Entry.Output) {
 
     return if (@typeInfo(Entry.Output) == .pointer) result.* else result;
 }
+
+const Graph = @import("types.zig");
+const restriction = if (enabled) @import("generated_rx_scalar_restriction") else void;
+const RestrictionInput = if (enabled) std.meta.Child(restriction.Input) else void;
+const RestrictionTarget = if (enabled) std.meta.Child(@FieldType(RestrictionInput, "target")) else void;
+pub const RestrictionView = if (enabled) std.meta.Child(@FieldType(RestrictionTarget, "graph")) else void;
+
+pub fn borrowRestriction(graph: *const Graph, parents: []const u32) RestrictionView {
+    const rows = graph.nodes.slice();
+    const types = &graph.types.items;
+
+    return .{
+        .parents = parents,
+        .kinds = rows.items(.kind),
+        .arguments = rows.items(.argument),
+        .allowed = rows.items(.allowed),
+        .type_kinds = types.kinds.items,
+        .type_arguments = types.first.items,
+    };
+}
+
+pub fn restrict(graph: *Graph, id: Graph.Id, allowed: Mask, span: zx.Span) zx.Error!void {
+    if (!enabled) return seed.restrictGraph(graph, id, allowed, span);
+
+    var scratch = std.heap.FixedBufferAllocator.init(&.{});
+
+    const input: RestrictionInput = .{
+        .target = &.{ .graph = &borrowRestriction(graph, graph.parents()), .node = @backingInt(id) },
+        .requested = allowed.bits.mask,
+    };
+
+    const outcome = zx.columns.invoke(restriction.executeValue, scratch.allocator(), &input) catch unreachable;
+
+    if (outcome.allowed) |mask| graph.nodes.items(.allowed)[outcome.root] = mask;
+    if (outcome.changed) graph.revision += 1;
+    if (outcome.message) |text| return graph.reporter.fail(.type_mismatch, span, text);
+}

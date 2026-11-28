@@ -1,0 +1,25 @@
+import strings from "std:string"
+
+import { mapping_version } from "../../graph/const"
+import encodeSlice from "../../manifest/write/json/slice"
+
+export type Input = {
+    paths: string[],
+    digest: string
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const encoded = in.paths.map(path => encodeSlice({
+        value: path,
+        indent: "    "
+    }))[0]
+
+    const paths = match {
+        encoded.length == 0 => "[]",
+        _ => `[\n    ${strings.join(",\n    ", encoded)}\n  ]`
+    }
+
+    return `{\n  "format_version": ${mapping_version},\n  "lock_sha256": "${in.digest}",\n  "paths": ${paths}\n}`
+}

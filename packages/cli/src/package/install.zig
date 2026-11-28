@@ -42,10 +42,9 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, args: []const []const u8, e
 
 fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environment: *const std.process.Environ.Map) !usize {
     const host = @import("install/host.zig");
-    const files = @import("install/files.zig");
     var failure: ?anyerror = null;
     var session = try host.Context.init(io, allocator, options, environment, &failure);
-    const previous = try files.load(io, allocator, session.root, null);
+    const previous = try host.loadLock(io, allocator, session.root, null);
 
     if (previous) |lock| session.lock = .{ .lock = lock.lock, .source = lock.source };
 
@@ -79,7 +78,7 @@ fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
         .members = session.members.len,
         .maximum_edges = pkgs.Lock.maximum_dependencies,
         .maximum_packages = pkgs.Lock.maximum_packages,
-        .maximum_bytes = files.maximum_bytes,
+        .maximum_bytes = host.maximum_bytes,
         .root = session.root,
         .has_lock = previous != null,
         .locked_workspace = locked_workspace,

@@ -76,7 +76,7 @@ fn isPure(program: ir.Program, function: ir.Function, before: []const bool) bool
 }
 
 pub fn sharesAggregate(program: ir.Program, input: ir.TypeId, output: ir.TypeId) bool {
-    if (@import("genz_options").generated_analysis) return @import("relations.zig").shared(program, input, output);
+    if (@import("genz_options").generated_analysis) return Relations.shared(program, input, output);
 
     const value = program.typeOf(input);
 
@@ -99,7 +99,7 @@ pub fn sharesAggregate(program: ir.Program, input: ir.TypeId, output: ir.TypeId)
 }
 
 pub fn containsDescendant(program: ir.Program, parent: ir.TypeId, root: ir.TypeId) bool {
-    if (@import("genz_options").generated_analysis) return @import("relations.zig").descendant(program, parent, root);
+    if (@import("genz_options").generated_analysis) return Relations.descendant(program, parent, root);
 
     return switch (program.typeOf(parent)) {
         .optional, .list => |child| contains(program, child, root),
@@ -128,3 +128,33 @@ pub fn containsDescendant(program: ir.Program, parent: ir.TypeId, root: ir.TypeI
 fn contains(program: ir.Program, child: ir.TypeId, root: ir.TypeId) bool {
     return child == root or containsDescendant(program, child, root);
 }
+
+const Relations = struct {
+    const zx = @import("zx");
+
+    pub fn descendant(program: ir.Program, parent: ir.TypeId, root: ir.TypeId) bool {
+        return query(@import("generated_type_descendant"), program, .{ .parent = @backingInt(parent), .root = @backingInt(root) });
+    }
+
+    pub fn shared(program: ir.Program, input: ir.TypeId, output: ir.TypeId) bool {
+        return query(@import("generated_type_shared"), program, .{ .input = @backingInt(input), .output = @backingInt(output) });
+    }
+
+    fn query(comptime entry: type, program: ir.Program, arguments: anytype) bool {
+        const Input = std.meta.Child(entry.Input);
+        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), program.types);
+
+        const input: Input = input: {
+            var value: Input = undefined;
+            value.types = &types;
+
+            inline for (@typeInfo(@TypeOf(arguments)).@"struct".field_names) |name| @field(value, name) = @field(arguments, name);
+
+            break :input value;
+        };
+
+        var fixed = std.heap.FixedBufferAllocator.init(&.{});
+
+        return zx.columns.invoke(entry.executeValue, fixed.allocator(), &input) catch @panic("invalid type relation query");
+    }
+};

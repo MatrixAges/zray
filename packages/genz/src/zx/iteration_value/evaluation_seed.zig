@@ -4,7 +4,7 @@ const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const analysis = @import("../iteration_layout.zig");
 const Context = @import("root.zig");
-const unpack = @import("evaluation.zig").unpack;
+const unpack = @import("root.zig").Evaluation.unpack;
 
 pub fn lower(self: *Context, id: ir.ExprId) Lower.Error!?node.ExpressionId {
     const lowering = self.lowering;
@@ -57,7 +57,7 @@ pub fn lower(self: *Context, id: ir.ExprId) Lower.Error!?node.ExpressionId {
         .none => try lowering.cast(try @import("types.zig").get(self, value.type_id), try lowering.builder.expression(.null_value)),
         .some => |child| try lowering.cast(try @import("types.zig").get(self, value.type_id), try lowering.expr(child)),
         .binary => try lowering.regular(id),
-        .object, .tuple => try @import("aggregate.zig").lower(self, id),
+        .object, .tuple => try @import("list.zig").Aggregate.lower(self, id),
         .list_operation => try @import("../collections.zig").lowerValue(lowering, id, try @import("types.zig").get(self, value.type_id)),
         .conditional => |conditional| try lowering.builder.expression(.{ .conditional = .{
             .condition = try lowering.expr(conditional.condition),

@@ -165,3 +165,104 @@ pub const Frontier = struct {
         return owner;
     }
 };
+
+pub fn scan(scan_state: *@import("collect.zig").Scan, adjacency: *model.Adjacency, roots: []const u64, retain_parses: bool) @import("collect.zig").Error!void {
+    const collector = scan_state.collector;
+
+    try scan_state.prefetch();
+
+    var frontier = try Frontier.init(collector.backing, collector.modules.len);
+
+    defer frontier.deinit(collector.backing);
+
+    var next = frontier.advance(adjacency, .{ .targets = roots, .end = 0 });
+
+    while (next) |owner| {
+        switch (collector.sources.at(owner)) {
+            .zx => try scan_state.collectZX(owner),
+            .rx => |row| try scan_state.collectRX(owner, scan_state.modules[row]),
+            .store => |row| try scan_state.collectRX(owner, scan_state.stores[row]),
+        }
+
+        const targets = try scan_state.publish(owner);
+
+        next = frontier.advance(adjacency, .{ .targets = targets[frontier.edge_end..], .end = targets.len });
+    }
+
+    adjacency.targets = collector.targets.items;
+
+    scan_state.finish(retain_parses);
+}
+
+const zx = @import("zx");
+const rx = @import("rx");
+const project = @import("frontend").project;
+const Reference = @import("model.zig").Reference;
+const dependency = rx.dependency_reference;
+const Edge = @import("model.zig").Edge;
+
+pub fn collectSeed(collector: anytype, source: rx.ModuleSource) @TypeOf(collector.*).Error!void {
+    var references: dependency.Iterator = .{};
+    const temporary = collector.temporary.allocator();
+
+    defer references.deinit(temporary);
+    references.reset(&source.node, source.references);
+
+    while (try references.next(temporary, false)) |selection| {
+        const value = selection.attribute orelse return collector.fail(selection.node.location, "source dependency requires an explicit target");
+
+        try referenceSeed(collector, source.path, selection, value, Reference.fromXml(selection.role));
+    }
+}
+
+fn referenceSeed(collector: anytype, owner: []const u8, selection: dependency.Entry, value: *const rx.ast.Attribute, role: Reference) @TypeOf(collector.*).Error!void {
+    if (selection.package_allowed) {
+        const packages = collector.dependencies();
+        const selected = project.matchPackage(packages, value.value, true);
+
+        if (selected.first != null) return collector.import(value.value, value.value_location, role, selected);
+    }
+
+    const temporary = collector.temporary.allocator();
+
+    const path = switch (selection.target) {
+        .Module => rx.resolveModulePath(temporary, owner, value.value),
+        .Function => rx.resolveFunctionPath(temporary, owner, value.value),
+        .Store => rx.resolveStorePath(temporary, owner, value.value),
+    };
+
+    const resolved = path catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+
+        return invalidPath(collector, value.value_location);
+    };
+
+    defer temporary.free(resolved);
+
+    if (selection.target == .Store) return collector.store(resolved, value.value_location, owner);
+    try local(collector, resolved, selection);
+}
+
+fn local(collector: anytype, path: []const u8, entry: dependency.Entry) @TypeOf(collector.*).Error!void {
+    const attribute = entry.attribute.?;
+
+    if (entry.role == .Call and entry.target == .Function) {
+        if (project.module_path.callMember(attribute.value)) |member| {
+            return collector.qualified(path, member, attribute.value_location);
+        }
+    }
+
+    try collector.local(path, attribute.value_location, Reference.fromXml(entry.role));
+}
+
+fn invalidPath(collector: anytype, location: rx.ast.Location) @TypeOf(collector.*).Error {
+    return collector.fail(location, "source dependency escapes the project root or is not a valid module path");
+}
+
+pub fn collectZxSeed(collector: anytype, header: anytype) @TypeOf(collector.*).Error!void {
+    for (0..header.importCount()) |index| {
+        const item = header.importAt(index);
+
+        try collector.import(item.path, Edge.atOffset(item.span.start, @TypeOf(collector) != *@import("collect.zig")), .dependency, null);
+    }
+}

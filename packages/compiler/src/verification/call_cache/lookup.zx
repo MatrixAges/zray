@@ -5,7 +5,8 @@ import type { Layout } from "../terms/layout"
 import type { Digest as Output } from "./model"
 
 export type Input = {
-    argument: u8[],
+    text?: string,
+    fields: u8[],
     layout: Layout,
     target: u32
 }
@@ -14,7 +15,8 @@ export default function (in: Input): Output {
     const { target } = in
 
     const terms = traverse({
-        value: in.argument,
+        text: in.text,
+        children: in.fields,
         layout: in.layout,
         terms: []
     })

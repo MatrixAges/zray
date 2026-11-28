@@ -2,19 +2,11 @@ const std = @import("std");
 const model = @import("model.zig");
 const compiler = @import("compiler");
 const rule = @import("cli_source").manifest_decode;
-pub const Document = @import("manifest_yaml_document");
+pub const Nodes = @FieldType(std.meta.Child(rule.Input), "document");
 pub const Result = union(enum) { data: model.Manifest, diagnostic: model.Diagnostic };
 
-pub fn read(allocator: std.mem.Allocator, document: *const Document) std.mem.Allocator.Error!Result {
-    var scratch = std.heap.ArenaAllocator.init(allocator);
-
-    defer scratch.deinit();
-
-    const Entry = std.meta.Child(rule.Input);
-    const Node = std.meta.Child(@FieldType(Entry, "node"));
-    const nodes = try document.borrowNodes(scratch.allocator(), Node);
-
-    const decoded = rule.executeIn(scratch.allocator(), &.{
+pub fn read(allocator: std.mem.Allocator, temporary: std.mem.Allocator, nodes: Nodes) std.mem.Allocator.Error!Result {
+    const decoded = rule.executeIn(temporary, &.{
         .document = nodes,
         .node = nodes[0],
         .version_limit = std.math.maxInt(usize),

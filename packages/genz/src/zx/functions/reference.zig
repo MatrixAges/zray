@@ -2,7 +2,8 @@ const std = @import("std");
 const zx = @import("zx");
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const Variant = @import("requests.zig").Variant;
+const requests = @import("requests.zig");
+const Variant = requests.Variant;
 const entry = @import("generated_function_reference");
 const Input = std.meta.Child(entry.Input);
 const Target = std.meta.Child(@FieldType(Input, "target"));
@@ -38,7 +39,7 @@ pub fn lower(self: *Lower, id: zx.ir.FunctionId, variant: Variant) Lower.Error!n
     defer scratch.deinit();
 
     const temporary = memory.allocator();
-    const root = entry.executeIn(temporary, &input) catch |err| return failure(err);
+    const root = entry.executeIn(temporary, &input, requests.Publisher{ .lowering = self }) catch |err| return failure(err);
 
     return @fromBackingInt(root);
 }

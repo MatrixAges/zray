@@ -49,7 +49,7 @@ pub const Walker = struct {
     pub fn forwardShortcut(self: *Walker) zx.Error!void {
         const expression = self.expression;
         const graph = expression.graph;
-        const shortcut = self.module.calls.get(@import("shorthand.zig").call_index);
+        const shortcut = self.module.calls.get(@import("flow.zig").Shorthand.call_index);
         const target = shortcut.callee.module;
         const span = graph.nodes.items(.span)[@backingInt(expression.input)];
 

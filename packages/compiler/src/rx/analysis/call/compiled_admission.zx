@@ -2,6 +2,7 @@ import { CompiledCallStatus } from "./admission_model"
 import explain from "./compiled_issue"
 
 export type Input = {
+    failure?: CompiledCallStatus,
     executable: bool,
     setter: bool,
     has_stores: bool,
@@ -15,7 +16,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const status = match {
+    const status = in.failure ?? match {
         !in.executable => CompiledCallStatus.MissingFunction,
         in.setter => CompiledCallStatus.Setter,
         in.has_stores && !in.orchestration => CompiledCallStatus.Transaction,

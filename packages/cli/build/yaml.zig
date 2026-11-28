@@ -33,6 +33,7 @@ pub fn link(b: *std.Build, consumer: *std.Build.Module, target: std.Build.Resolv
     });
 
     consumer.addImport("yaml", translated.mod);
+    b.modules.put(b.allocator, "manifest_yaml", translated.mod) catch @panic("out of memory");
 
     const license = b.addInstallFile(source.path("License"), "share/zxc/licenses/libyaml.txt");
 

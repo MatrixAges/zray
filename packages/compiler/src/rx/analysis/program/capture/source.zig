@@ -3,15 +3,14 @@ const zx = @import("zx");
 const ir = zx.ir;
 const Builder = @import("../builder.zig");
 const Writer = @import("../control/writer.zig");
-const Parameters = @import("../capture.zig").Parameters;
-const Layout = @import("../../task_captures/layout.zig");
+const Layout = @import("../../task_captures.zig").Layout;
 const binding_rule = @import("generated_rx_capture_bind");
 const argument_rule = @import("generated_rx_capture_argument");
 const ExpressionKind = std.meta.Elem(@FieldType(ir.ExpressionTable, "kinds"));
 const StatementKind = std.meta.Elem(@FieldType(ir.ControlTable, "statement_kinds"));
 const Output = struct { input_type: ir.TypeId, parameters: []const ir.TypeId };
 
-pub fn bind(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, input_type: ir.TypeId, captures: Parameters, span: zx.Span) std.mem.Allocator.Error!void {
+fn bindGenerated(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, input_type: ir.TypeId, captures: Parameters, span: zx.Span) std.mem.Allocator.Error!void {
     std.debug.assert(builder.symbols.count() == 0 and builder.expressions.count() == 0 and builder.bindings.items.len == 0);
 
     const count = captures.positions.len;
@@ -39,7 +38,7 @@ pub fn bind(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, input_ty
     cursor.counts.constants += @intCast(count);
 }
 
-pub fn argument(allocator: std.mem.Allocator, owner: []const u8, types: ir.TypeTable, environment_type: ir.TypeId, input_type: ir.TypeId, symbol_names: []const []const u8, layout: Layout, span: zx.Span) std.mem.Allocator.Error!ir.Program {
+fn argumentGenerated(allocator: std.mem.Allocator, owner: []const u8, types: ir.TypeTable, environment_type: ir.TypeId, input_type: ir.TypeId, symbol_names: []const []const u8, layout: Layout, span: zx.Span) std.mem.Allocator.Error!ir.Program {
     const count = layout.positions.len;
     var builder = Builder{ .allocator = allocator, .types = types, .native_modules = .{} };
     var control: ir.ControlStorage = .{};
@@ -263,4 +262,24 @@ fn write(comptime is_argument: bool, builder: *Builder, control: *ir.ControlStor
             owned += 1;
         }
     }
+}
+
+const generated = @import("rx_options").generated_graph;
+
+pub const Parameters = struct {
+    names: []const []const u8,
+    positions: []const u32,
+    types: []const ir.TypeId,
+};
+
+pub fn bind(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, input_type: ir.TypeId, captures: Parameters, span: zx.Span) std.mem.Allocator.Error!void {
+    if (comptime generated) return bindGenerated(builder, writer, cursor, input_type, captures, span);
+
+    return @import("../control/seed.zig").bindCaptures(builder, writer, cursor, input_type, captures, span);
+}
+
+pub fn argument(allocator: std.mem.Allocator, owner: []const u8, types: ir.TypeTable, environment_type: ir.TypeId, input_type: ir.TypeId, symbol_names: []const []const u8, layout: Layout, span: zx.Span) std.mem.Allocator.Error!ir.Program {
+    if (comptime generated) return argumentGenerated(allocator, owner, types, environment_type, input_type, symbol_names, layout, span);
+
+    return @import("../control/seed.zig").captureArgument(allocator, owner, types, environment_type, input_type, symbol_names, layout, span);
 }

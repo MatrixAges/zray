@@ -1,133 +1,111 @@
 const std = @import("std");
 const extract = @import("../extract.zig");
-const Error = error{ToolchainHostFailure};
+const abi = @import("cli_abi").native.@"zig:toolchain_host";
+const rules = @import("cli_source");
+const locked = rules.toolchain_locked_cache;
+const Lease = std.meta.Child(@FieldType(locked.zx_pending, "store_0"));
+const columns = @import("zx").columns;
 
-pub const State = struct {
-    io: std.Io,
-    allocator: std.mem.Allocator,
-    staging: ?[]const u8 = null,
-    lock: ?std.Io.File = null,
-    archive: ?[]const u8 = null,
-    failure: ?anyerror = null,
-    pub fn deinit(self: *State) void {
-        if (self.staging) |path| std.Io.Dir.cwd().deleteTree(self.io, path) catch {};
-
-        self.releaseArchive();
-        self.releaseLock();
-    }
-
-    fn releaseArchive(self: *State) void {
-        if (!extract.embedded) {
-            if (self.archive) |archive| self.allocator.free(archive);
-        }
-
-        self.archive = null;
-    }
-
-    fn releaseLock(self: *State) void {
-        if (self.lock) |file| file.close(self.io);
-
-        self.lock = null;
-    }
-
-    fn get(handle: *const anyopaque) *State {
-        const reference: *const *State = @ptrCast(@alignCast(handle));
-
-        return reference.*;
-    }
-    fn fail(self: *State, err: anyerror) Error {
-        self.failure = err;
-
-        return error.ToolchainHostFailure;
+const StoreHost = struct {
+    store_0: *Lease,
+    pub fn commit(self: *StoreHost, pending: anytype) error{}!void {
+        if (pending.store_0) |next| self.store_0.* = next;
     }
 };
 
-pub fn lockCache(handle: *const anyopaque, parent: []const u8, path: []const u8) Error!void {
-    const self = State.get(handle);
+pub fn withLockedCache(allocator: std.mem.Allocator, io: std.Io, input: abi.CacheInput) anyerror!abi.Status {
     const cwd: std.Io.Dir = .cwd();
 
-    cwd.createDirPath(self.io, parent) catch |err| return self.fail(err);
+    try cwd.createDirPath(io, input.paths.parent);
 
-    const lock = cwd.createFile(self.io, path, .{ .truncate = false }) catch |err| return self.fail(err);
+    const lock = try cwd.createFile(io, input.paths.lock, .{ .truncate = false });
 
-    self.lock = lock;
+    defer lock.close(io);
 
-    lock.lock(self.io, .exclusive) catch |err| return self.fail(err);
-}
+    try lock.lock(io, .exclusive);
 
-pub fn openCache(handle: *const anyopaque, path: []const u8) Error!bool {
-    const self = State.get(handle);
+    var lease: Lease = &.{ .path = "" };
+    var host: StoreHost = .{ .store_0 = &lease };
 
-    const directory = std.Io.Dir.cwd().openDir(self.io, path, .{}) catch |err| switch (err) {
-        error.FileNotFound => return false,
-        else => return self.fail(err),
+    defer if (lease.path.len != 0) {
+        cwd.deleteTree(io, lease.path) catch {};
     };
 
-    directory.close(self.io);
+    const status = try locked.executeIn(allocator, columns.pointer(locked.Input, input), &host, io);
+
+    if (status == .Ready) lease = &.{ .path = "" };
+
+    return status;
+}
+
+pub fn openCache(io: std.Io, path: []const u8) !bool {
+    const directory = std.Io.Dir.cwd().openDir(io, path, .{}) catch |err| switch (err) {
+        error.FileNotFound => return false,
+        else => return err,
+    };
+
+    directory.close(io);
 
     return true;
 }
 
-pub fn regularFile(handle: *const anyopaque, directory: []const u8, path: []const u8) Error!bool {
-    const self = State.get(handle);
-    const dir = std.Io.Dir.cwd().openDir(self.io, directory, .{}) catch return self.fail(error.IncompleteToolchainCache);
+pub fn regularFile(io: std.Io, directory: []const u8, path: []const u8) !bool {
+    const dir = std.Io.Dir.cwd().openDir(io, directory, .{}) catch return error.IncompleteToolchainCache;
 
-    defer dir.close(self.io);
+    defer dir.close(io);
 
-    const file = dir.openFile(self.io, path, .{}) catch return self.fail(error.IncompleteToolchainCache);
+    const file = dir.openFile(io, path, .{}) catch return error.IncompleteToolchainCache;
 
-    defer file.close(self.io);
+    defer file.close(io);
 
-    const info = file.stat(self.io) catch |err| return self.fail(err);
+    const info = try file.stat(io);
 
     return info.kind == .file and info.size != 0;
 }
 
-pub fn createStaging(handle: *const anyopaque, path: []const u8) Error!void {
-    const self = State.get(handle);
+pub fn createStaging(io: std.Io, path: []const u8) !void {
     const cwd: std.Io.Dir = .cwd();
 
-    cwd.deleteTree(self.io, path) catch |err| return self.fail(err);
-    cwd.createDirPath(self.io, path) catch |err| return self.fail(err);
-
-    self.staging = path;
+    try cwd.deleteTree(io, path);
+    try cwd.createDirPath(io, path);
 }
 
-pub fn loadZig(handle: *const anyopaque) Error![]const u8 {
-    const self = State.get(handle);
-    const archive = extract.zigArchive(self.io, self.allocator) catch |err| return self.fail(err);
+pub fn withZigArchive(allocator: std.mem.Allocator, io: std.Io, path: []const u8, expected: []const u8, zip: bool) anyerror!abi.Status {
+    var scratch = std.heap.ArenaAllocator.init(allocator);
 
-    self.archive = archive;
+    defer scratch.deinit();
 
-    return archive;
+    const temporary = scratch.allocator();
+    const archive = try extract.zigArchive(io, temporary);
+
+    return rules.toolchain_unpack_zig.executeIn(temporary, &.{
+        .directory = path,
+        .archive = archive,
+        .expected = expected,
+        .zip = zip,
+    }, io);
 }
 
-pub fn extractZip(handle: *const anyopaque, path: []const u8, archive: []const u8) Error!void {
-    const self = State.get(handle);
+pub fn extractZip(io: std.Io, path: []const u8, archive: []const u8) !void {
+    const directory = try std.Io.Dir.cwd().openDir(io, path, .{});
 
-    defer self.releaseArchive();
+    defer directory.close(io);
 
-    const directory = std.Io.Dir.cwd().openDir(self.io, path, .{}) catch |err| return self.fail(err);
-
-    defer directory.close(self.io);
-    extract.zip(self.io, directory, archive) catch |err| return self.fail(err);
+    try extract.zip(io, directory, archive);
 }
 
-pub fn extractTar(handle: *const anyopaque, path: []const u8, archive: []const u8) Error!void {
-    const self = State.get(handle);
+pub fn extractTar(allocator: std.mem.Allocator, io: std.Io, path: []const u8, archive: []const u8) !void {
+    const directory = try std.Io.Dir.cwd().openDir(io, path, .{});
 
-    defer self.releaseArchive();
+    defer directory.close(io);
 
-    const directory = std.Io.Dir.cwd().openDir(self.io, path, .{}) catch |err| return self.fail(err);
-
-    defer directory.close(self.io);
-    extract.tar(self.io, self.allocator, directory, archive) catch |err| return self.fail(err);
+    try extract.tar(io, allocator, directory, archive);
 }
 
-pub fn extractStandard(handle: *const anyopaque, path: []const u8) Error!void {
-    const self = State.get(handle);
-    const directory = std.Io.Dir.cwd().openDir(self.io, path, .{}) catch |err| return self.fail(err);
+pub fn extractStandard(allocator: std.mem.Allocator, io: std.Io, path: []const u8) anyerror!void {
+    const directory = try std.Io.Dir.cwd().openDir(io, path, .{});
 
-    defer directory.close(self.io);
-    extract.resources(self.io, self.allocator, directory) catch |err| return self.fail(err);
+    defer directory.close(io);
+
+    try extract.resources(io, allocator, directory);
 }

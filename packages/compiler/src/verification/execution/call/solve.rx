@@ -4,13 +4,22 @@
 
     <Args in={Call.Solve} out={Operation.Value} />
 
+    <Call
+        fn="../../call_cache/lookup"
+        in={{
+            text: $in.argument.text,
+            fields: $in.argument.fields,
+            layout: $in.layout,
+            target: $in.target
+        }}
+    />
+
     <Task name="probe" out={$ctx.run}>
         <Call
             module="../expression/effect/run"
             in={{
                 step: Operation.Step.FindCall,
-                row: $in.target,
-                value: $in.argument
+                probe: $ctx.lookup
             }}
         />
     </Task>

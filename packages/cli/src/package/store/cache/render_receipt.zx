@@ -1,0 +1,31 @@
+import bytes from "std:bytes"
+import strings from "std:string"
+
+import encodeSlice from "../../package/manifest/write/json/slice"
+import { receipt_version } from "../const"
+
+import type { ExtractedFile } from "package_cache_host"
+
+export type Input = {
+    digest: string,
+    files: ExtractedFile[]
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const entries = in.files.map(file => {
+        const path = encodeSlice({
+            value: file.path
+        })
+
+        return `{"path":${path},"sha256":"${file.sha256}","executable":${file.executable}}`
+    })[0]
+
+    const files = strings.join(",", entries)
+
+    const receipt =
+        `{"format_version":${receipt_version},"archive_sha256":"${in.digest}","files":[${files}]}`
+
+    return bytes.fromText(receipt)
+}

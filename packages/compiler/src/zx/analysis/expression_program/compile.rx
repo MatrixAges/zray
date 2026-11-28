@@ -1,61 +1,18 @@
 <Module>
-    <Type from="initial" as="Initial" />
+    <Type from="input" as="Program" />
     <Type from="model" as="Model" />
 
-    <Args in={Initial.Input} out={Model.Result} />
+    <Args in={Program.HostInput} out={Model.Result} />
 
-    <Call fn="initial" in={$in} />
+    <Call fn="../constants/borrowed_values" in={$in.constant_rows} />
 
     <Call
-        module="types"
+        module="compile_program"
         in={{
-            input: $in,
-            analysis: $ctx.initial
+            ...$in.omit(["constant_rows"]),
+            constant_values: $ctx.borrowed_values
         }}
     />
 
-    <Call
-        module="environment"
-        in={{
-            input: $in,
-            analysis: $ctx.types
-        }}
-    />
-
-    <Call
-        module="bindings"
-        in={{
-            input: $in,
-            analysis: $ctx.environment
-        }}
-    />
-
-    <Call
-        module="facts"
-        in={{
-            input: $in,
-            analysis: $ctx.bindings
-        }}
-    />
-
-    <Call
-        module="evaluate"
-        in={{
-            input: $in,
-            analysis: $ctx.facts
-        }}
-    />
-
-    <Call module="finish" />
-
-    <Call
-        module="ownership"
-        in={{
-            analysis: $ctx.finish
-        }}
-    />
-
-    <Call fn="publish" />
-
-    <Return value={$ctx.publish} />
+    <Return value={$ctx.compile_program} />
 </Module>

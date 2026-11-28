@@ -3,6 +3,8 @@
 
     <Args in={Match.Subject} out={u64[]} />
 
+    <Store from="../expressions/cache/publication" as="cache" />
+
     <If on={$in.source.subject != null}>
         <Call
             fn="workflow.lowerExpression"
@@ -24,12 +26,12 @@
         />
 
         <Call
-            fn="workflow.cacheLoweredOperand"
-            in={[
-                $in.frame,
-                $in.source.subject,
-                $ctx.publish_operand.root
-            ]}
+            fn="../expressions/cache/publish"
+            in={{
+                id: $in.source.subject,
+                value: $ctx.publish_operand.root
+            }}
+            setter={[$store.cache.entry]}
         />
 
         <If on={$in.source.conditions.length != 0}>

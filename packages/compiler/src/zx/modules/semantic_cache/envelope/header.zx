@@ -1,4 +1,5 @@
 import bytes from "std:bytes"
+import encoding from "std:encoding"
 
 import { marker } from "./const"
 
@@ -9,7 +10,7 @@ export type Output = u8[]
 export default function (in: Input): Output {
     return bytes.join(bytes.fromText(""), [
         bytes.fromText(marker),
-        in.compiler,
+        bytes.fromText(encoding.encodeHex(in.compiler)),
         bytes.fromText("\n"),
         bytes.fromText(in.digest),
         bytes.fromText("\n")

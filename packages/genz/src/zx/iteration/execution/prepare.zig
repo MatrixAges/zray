@@ -145,7 +145,7 @@ pub fn prepareLoopUpdate(frame: *Frame) Error!void {
 
     const value = switch (frame.initial.storage) {
         .Keep => initial_value,
-        .Dereference => @backingInt(try @import("../../access/emit.zig").dereference(frame.lowering, frame.initial_value)),
+        .Dereference => @backingInt(try frame.lowering.dereference(frame.initial_value)),
         .Deep => @backingInt(try @import("../../iteration_value/conversion.zig").convert(&frame.context, frame.type_id, frame.initial_value, false)),
         .State, .StateValue => @backingInt(try @import("../../state_value/conversion.zig").convert(frame.lowering, &frame.body, frame.type_id, frame.initial_value, if (frame.initial.storage == .StateValue) .value_layout else .value)),
         .Clip => @backingInt(try @import("../../state_value/ownership.zig").clip(frame.lowering, &frame.body, frame.iteration.initial, frame.initial_value)),

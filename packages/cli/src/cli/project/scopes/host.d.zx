@@ -32,7 +32,7 @@ export type ScopeWindow = {
 export type Resolved = {
     identity: string,
     module: string,
-    copy_module: bool
+    local_module?: u64
 }
 
 export type LoadedInterface = {
@@ -44,18 +44,17 @@ export type LoadedInterface = {
 
 export type PublishedDeclaration = {
     source: LoadedInterface,
-    identity: string,
-    module: string
+    identity: string
 }
 
 export type PreparedModule = {
-    name: string,
     path?: string,
     dependencies: string[],
     includes: string[]
 }
 
-export declare function openNativeScope(frame: NativeScopeLoad, index: u64): ScopeWindow
+export declare function openNativeScope(allocator, frame: NativeScopeLoad, index: u64): ScopeWindow
+    throws { OutOfMemory }
 export declare function openNativeScopeArtifact(frame: NativeScopeLoad, path: string): void
     throws { SourceLoadFailure }
 export declare function readNativeScopeInterface(
@@ -64,18 +63,13 @@ export declare function readNativeScopeInterface(
     row: u64
 ): LoadedInterface
     throws { SourceLoadFailure }
-export declare function publishNativeScopeNames(
-    frame: NativeScopeLoad,
-    buckets: u64[],
-    names: string[]
-): void throws { OutOfMemory }
 export declare function finishNativeScopeDeclarations(
     frame: NativeScopeLoad,
     declarations: PublishedDeclaration[],
     externals: string[],
-    bindings: Resolved[]
+    bindings: Resolved[],
+    names: string[]
 ): void throws { SourceLoadFailure }
-export declare function prepareNativeScopeAliases(frame: NativeScopeLoad, row: u64): void
 export declare function publishNativeScopeModule(
     frame: NativeScopeLoad,
     row: u64,

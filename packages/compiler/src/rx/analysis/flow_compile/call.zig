@@ -94,7 +94,7 @@ fn seedLoop(self: *Self, compiler: *Compiler) Compiler.Error!void {
 }
 
 pub fn bindGetters(self: *const Self, compiler: *Compiler) Compiler.Error!void {
-    try @import("../store/bindings.zig").typed(&compiler.bindings, compiler.binding_allocator, self.invocation.getters);
+    try @import("../store/references.zig").Bindings.typed(&compiler.bindings, compiler.binding_allocator, self.invocation.getters);
 }
 
 pub fn argument(self: *Self, compiler: *Compiler) Compiler.Error!void {
@@ -109,7 +109,7 @@ pub fn argument(self: *Self, compiler: *Compiler) Compiler.Error!void {
 }
 
 pub fn unit(self: *Self, compiler: *Compiler) Compiler.Error!void {
-    self.invocation.argument = try @import("../call/unit.zig").create(compiler.metadataAllocator(), compiler.owner, compiler.types, compiler.inputs.calls.items(.node)[self.row].location);
+    self.invocation.argument = try @import("../call.zig").unit(compiler.metadataAllocator(), compiler.owner, compiler.types, compiler.inputs.calls.items(.node)[self.row].location);
 }
 
 pub fn publish(self: *Self, compiler: *Compiler, outputs: *frontend.expressions.BindingStorage, result: Compiler.Result) Compiler.Error!u32 {

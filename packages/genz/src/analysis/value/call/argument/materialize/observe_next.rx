@@ -1,0 +1,28 @@
+<Module>
+    <Type from="model" as="Argument" />
+
+    <Args in={Argument.ObservationCursor} out={Argument.ObservationCursor} />
+
+    <Store from="../../../../expressions/cache/publication" as="cache" />
+
+    <Call fn="evaluation" in={$in} />
+
+    <Call
+        fn="../../../../expressions/cache/publish"
+        in={{
+            id: $ctx.evaluation.id,
+            value: $ctx.evaluation.cached.root
+        }}
+        setter={[$store.cache.entry]}
+    />
+
+    <Call
+        fn="advance_observation"
+        in={{
+            cursor: $in,
+            operand: $ctx.evaluation
+        }}
+    />
+
+    <Return value={$ctx.advance_observation} />
+</Module>

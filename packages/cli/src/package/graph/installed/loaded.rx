@@ -3,7 +3,13 @@
 
     <Args in={Project.InstalledLoaded} out={Project.Result} />
 
-    <Call fn="mapping" in={$in.mapping} />
+    <Call
+        fn="mapping"
+        in={$in.pick([
+            "mapping",
+            "expected"
+        ])}
+    />
 
     <If on={!$ctx.mapping}>
         <Return

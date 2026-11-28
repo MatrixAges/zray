@@ -1,6 +1,5 @@
 import { Kind } from "../../path_kind/model"
 import normalize from "../../path_segments/normalize"
-import write from "../../path_segments/walk"
 
 export type Input = u8[]
 
@@ -11,18 +10,9 @@ export default function (in: Input): Output {
         directory: [],
         path: in,
         kind: Kind.ModuleFile,
-        suffix: ""
+        suffix: "",
+        collect: true
     })
 
-    if (!plan.valid) {
-        return null
-    }
-
-    return write({
-        directory: [],
-        path: in,
-        suffix: plan.suffix,
-        attached: plan.attached,
-        collect: true
-    }).text
+    return plan.valid ? plan.text : null
 }

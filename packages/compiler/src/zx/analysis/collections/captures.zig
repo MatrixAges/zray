@@ -50,7 +50,7 @@ pub fn cachedSymbol(self: *const Self, owner: ?*Self, source: ir.SymbolId) ?ir.S
 fn capture(self: *Self, analyzer: *Analyzer, source: ir.SymbolId, span: zx.Span) zx.Error!ir.SymbolId {
     for (self.bindings.items) |binding| if (binding.source == source) return binding.target;
 
-    const value = try @import("../refinement.zig").reference(analyzer, source, span);
+    const value = try @import("../analyzer.zig").Refinement.reference(analyzer, source, span);
     const type_id = analyzer.node(value).type_id;
 
     if (analyzer.types.get(type_id) == .task) return analyzer.reporter.fail(.ownership, span, "collection callbacks cannot repeatedly consume a captured task handle");

@@ -3,8 +3,8 @@ const zx = @import("zx");
 const syntax = zx.syntax.borrow;
 const enabled = @import("parser_options").generated_parser;
 const seed = @import("binding_path/seed.zig");
-const layout_rule = if (enabled) @import("generated_binding_path_layout") else void;
-pub const IndexedNodes = if (enabled) @FieldType(std.meta.Child(layout_rule.Input), "nodes") else void;
+const write_rule = if (enabled) @import("generated_binding_path_write") else void;
+pub const IndexedNodes = if (enabled) @FieldType(std.meta.Child(write_rule.Input), "nodes") else void;
 
 pub const Path = struct {
     text: []const u8,
@@ -97,40 +97,39 @@ pub fn indexedView(allocator: std.mem.Allocator, source: []const u8, nodes: Inde
     const node = nodes[@intCast(index)];
 
     if (node.kind == .Identifier) return .{ .text = source[@intCast(node.name.start)..@intCast(node.name.end)] };
-    if (node.kind != .Field) return null;
 
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
-    const input: std.meta.Child(layout_rule.Input) = .{ .nodes = nodes, .node = index };
-    const layout = (zx.columns.invoke(layout_rule.executeValue, empty.allocator(), &input) catch unreachable) orelse return null;
-
-    if (layout.contiguous) return .{ .text = source[@intCast(layout.start)..][0..@intCast(layout.length)] };
-
-    return try renderIndexed(allocator, source, nodes, index, layout.length);
+    return writeIndexed(allocator, source, nodes, index, false);
 }
 
 pub fn renderIndexed(allocator: std.mem.Allocator, source: []const u8, nodes: IndexedNodes, index: u64, length: u64) std.mem.Allocator.Error!Path {
     _ = length;
 
+    return (try writeIndexed(allocator, source, nodes, index, true)).?;
+}
+
+fn writeIndexed(allocator: std.mem.Allocator, source: []const u8, nodes: IndexedNodes, index: u64, force_render: bool) std.mem.Allocator.Error!?Path {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
     var buffer: [512]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-    const rule = @import("generated_binding_path_write");
 
-    const input: std.meta.Child(rule.Input) = .{
+    const input: std.meta.Child(write_rule.Input) = .{
         .source = source,
         .nodes = nodes,
         .node = index,
+        .force_render = force_render,
     };
 
-    const rendered = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IndexOutOfBounds => return error.OutOfMemory,
+    const rendered = (zx.columns.invoke(write_rule.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.InvalidRange => return error.OutOfMemory,
         else => unreachable,
-    };
+    }) orelse return null;
 
-    return .{ .text = try allocator.dupe(u8, rendered), .allocated = true };
+    if (rendered.borrowed) return .{ .text = rendered.text };
+
+    return .{ .text = try allocator.dupe(u8, rendered.text), .allocated = true };
 }
 
 fn copy(allocator: std.mem.Allocator, expression: anytype, length: usize) std.mem.Allocator.Error![]const u8 {

@@ -1,0 +1,22 @@
+<Module>
+    <Type from="model" as="IR" />
+    <Type from="prefix" as="Prefix" />
+
+    <Args in={IR.Program} out={Prefix.Output?} />
+
+    <Call module="validate" in={$in} />
+
+    <If on={$ctx.validate != null}>
+        <Call
+            fn="prefix"
+            in={{
+                context: $in.context,
+                stores_owned: $ctx.validate == true
+            }}
+        />
+
+        <Return value={$ctx.prefix} />
+    </If>
+
+    <Return value={null} />
+</Module>

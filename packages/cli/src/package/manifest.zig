@@ -41,8 +41,16 @@ pub fn parseInto(allocator: std.mem.Allocator, source: []const u8) !Value {
 
     if (root == null) return .{ .diagnostic = .{ .line = 1, .column = 1, .message = "pkg.yaml must contain one mapping document" } };
 
-    const reader: Decoder.Document = .{ .yaml = &document };
-    const decoded = try Decoder.read(allocator, &reader);
+    const decoded = decoded: {
+        var scratch = std.heap.ArenaAllocator.init(allocator);
+
+        defer scratch.deinit();
+
+        const temporary = scratch.allocator();
+        const nodes = try borrowNodes(temporary, &document);
+
+        break :decoded try Decoder.read(allocator, temporary, nodes);
+    };
 
     if (decoded == .diagnostic) return decoded;
 
@@ -65,4 +73,53 @@ fn failure(allocator: std.mem.Allocator, parser: c.yaml_parser_t) !Value {
     const message = try allocator.dupe(u8, if (parser.problem == null) "invalid YAML" else std.mem.span(parser.problem));
 
     return .{ .diagnostic = .{ .line = parser.problem_mark.line + 1, .column = parser.problem_mark.column + 1, .message = message } };
+}
+
+fn borrowNodes(allocator: std.mem.Allocator, document: *const c.yaml_document_t) std.mem.Allocator.Error!Decoder.Nodes {
+    const Node = std.meta.Child(std.meta.Elem(Decoder.Nodes));
+    const nodes = document.nodes;
+    const count = (@intFromPtr(nodes.top) - @intFromPtr(nodes.start)) / @sizeOf(c.yaml_node_t);
+    const views = try allocator.alloc(Node, count);
+    const references = try allocator.alloc(*const Node, count);
+
+    for (nodes.start[0..count], views, references) |*input, *view, *reference| {
+        const scalar = input.type == c.YAML_SCALAR_NODE;
+
+        view.* = .{
+            .pairs = pairs(input),
+            .items = items(input),
+            .scalar = if (scalar) input.data.scalar.value[0..input.data.scalar.length] else null,
+            .tag = std.mem.span(input.tag),
+            .plain = scalar and input.data.scalar.style == c.YAML_PLAIN_SCALAR_STYLE,
+            .line = input.start_mark.line,
+            .column = input.start_mark.column,
+        };
+
+        reference.* = view;
+    }
+
+    return references;
+}
+
+fn pairs(input: *const c.yaml_node_t) ?[]const u32 {
+    if (input.type != c.YAML_MAPPING_NODE) return null;
+
+    const range = input.data.mapping.pairs;
+    const length = (@intFromPtr(range.top) - @intFromPtr(range.start)) / @sizeOf(c.yaml_node_pair_t);
+
+    if (length == 0) return &.{};
+
+    comptime std.debug.assert(@sizeOf(c.yaml_node_pair_t) == 2 * @sizeOf(u32) and
+        @offsetOf(c.yaml_node_pair_t, "key") == 0 and @offsetOf(c.yaml_node_pair_t, "value") == @sizeOf(u32));
+
+    return @as([*]const u32, @ptrCast(range.start))[0 .. length * 2];
+}
+
+fn items(input: *const c.yaml_node_t) ?[]const u32 {
+    if (input.type != c.YAML_SEQUENCE_NODE) return null;
+
+    const range = input.data.sequence.items;
+    const length = (@intFromPtr(range.top) - @intFromPtr(range.start)) / @sizeOf(c.yaml_node_item_t);
+
+    return if (length == 0) &.{} else @as([*]const u32, @ptrCast(range.start))[0..length];
 }

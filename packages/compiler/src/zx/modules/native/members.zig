@@ -74,7 +74,7 @@ pub fn own(self: Self, source_name: []const u8, signature: ir.Signature) std.mem
     external.member = path;
     external.export_name = if (external.export_name != null) name else null;
     result.file_name = self.file_name;
-    result.external = try @import("../compiled/host/function.zig").copyExternalDetails(allocator, external);
+    result.external = try @import("../compiled/host/root.zig").FunctionInput.copyExternalDetails(allocator, external);
 
     return .{ .name = name, .signature = result };
 }

@@ -1,0 +1,34 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import empty from "./empty"
+import publishSpan from "./publish_span"
+
+import type { AstWriter, BasicStatementRows } from "ast_rows"
+
+export type Input = [AstWriter, BasicStatementRows]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [writer, basic] = in
+
+    return publishSpan({
+        writer,
+        rows: {
+            ...empty({}),
+            ...basic.omit([
+                "variable_name",
+                "variable_type_expr",
+                "variable_value",
+                "variable_exported"
+            ])
+        },
+        variables: basic.pick([
+            "variable_name",
+            "variable_type_expr",
+            "variable_value",
+            "variable_exported"
+        ]),
+        ownership: AstPayloadOwnership.Borrowed
+    })
+}

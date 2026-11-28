@@ -1,30 +1,16 @@
 import normalize from "../normalize"
-import walk from "../walk"
 import request from "./request"
 
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const path = request(in)
-    const normalized = normalize(path)
-
-    if (!normalized.valid) {
-        return {
-            valid: false,
-            path: []
-        }
-    }
-
-    const written = walk({
-        directory: in.directory,
-        path: path.path,
-        suffix: normalized.suffix,
-        attached: normalized.attached,
+    const normalized = normalize({
+        ...request(in),
         collect: true
     })
 
     return {
-        valid: true,
-        path: written.text
+        valid: normalized.valid,
+        path: normalized.text
     }
 }

@@ -1,4 +1,4 @@
-import memory from "memory"
+import encoding from "std:encoding"
 
 export type Input = {
     source: string,
@@ -8,5 +8,5 @@ export type Input = {
 export type Output = string
 
 export default function (in: Input): Output {
-    return memory.borrowTextRange(in.source, in.start, in.source.length - in.start)
+    return encoding.sliceBytes(in.source, in.start, in.source.length)
 }

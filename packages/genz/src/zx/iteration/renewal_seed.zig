@@ -3,7 +3,7 @@ const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const renew = @import("../growth/renew_seed.zig").renew;
-const Target = @import("../growth/delivery.zig").Target;
+const Target = union(enum) { reference: node.ExpressionId, name: []const u8 };
 
 pub fn needsEntries(lowering: *const Lower, owner: ir.ExprId) bool {
     for (lowering.plan.renewals) |record| {

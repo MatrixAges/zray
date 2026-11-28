@@ -1,3 +1,8 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import decodedBytes from "../string_literal/decoded_bytes"
 import {template_function, member_access, open_call, close_call} from "./const"
 
 import type {Token, Reference, Output} from "./model"
@@ -45,10 +50,19 @@ export default function (in: Input): Output {
                     current.start = token.start
                     current.end = token.end
                 } else {
+                    const quoted = current.tokens[index + 2].text
+                    const byte_count = bytes.fromText(quoted).length
+                    const literal = encoding.sliceBytes(quoted, 1, byte_count - 1)
+                    const decoded = decodedBytes({
+                        source: bytes.fromText(literal),
+                        template: false
+                    })
+                    const path = decoded ?? bytes.fromText(strings.copy(literal))
+
                     current.references = current.references.push({
                         start: token.start,
                         end: current.tokens[index + 3].end,
-                        literal: current.tokens[index + 2].text
+                        path
                     })[0]
                     current.index += 3
                 }

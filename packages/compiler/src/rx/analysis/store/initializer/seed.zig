@@ -1,8 +1,9 @@
 const std = @import("std");
+const zx = @import("zx");
 const Declarations = @import("../../project/declarations.zig");
 const State = @import("state.zig");
 const Layout = @import("../layout.zig");
-const ir = @import("zx").ir;
+const ir = zx.ir;
 const Value = @import("../initializer.zig").Value;
 
 pub fn run(state: *State) std.mem.Allocator.Error!Value {
@@ -106,4 +107,45 @@ fn appendObject(state: *State) std.mem.Allocator.Error!ir.ExprId {
 
 fn compare(left: []const u8, right: []const u8) std.math.Order {
     return std.mem.order(u8, left, right);
+}
+
+const Store = @import("../../store.zig");
+const Initializer = @import("frontend").project.SourceStoreInitializer.Borrowed;
+const SelectionError = std.mem.Allocator.Error || error{InvalidAnalysis};
+
+pub fn collectInitializers(allocator: std.mem.Allocator, temp: std.mem.Allocator, definitions: []const Store.Definition, program: *const zx.ir.Program, exported: []const @import("frontend").project.FunctionImport) SelectionError![]const Initializer {
+    const members = try temp.alloc(u32, exported.len);
+    var length: usize = 0;
+
+    for (exported) |member| {
+        if (member.intrinsic != null) continue;
+
+        members[length] = if (member.id) |id| @backingInt(id) else std.math.maxInt(u32);
+        length += 1;
+    }
+
+    var initializers: std.ArrayList(Initializer) = .empty;
+
+    errdefer initializers.deinit(allocator);
+
+    try selectInitializers(allocator, definitions, program, members[0..length], &initializers);
+
+    return initializers.items;
+}
+
+fn selectInitializers(allocator: std.mem.Allocator, definitions: []const Store.Definition, program: *const zx.ir.Program, ids: []const u32, output: *std.ArrayList(Initializer)) SelectionError!void {
+    for (definitions) |*definition| for (definition.objects) |*object| {
+        if (try initializerNeeded(program, ids, object.identity)) try output.append(allocator, Store.borrowInitializer(definition, object));
+    };
+}
+
+fn initializerNeeded(program: *const zx.ir.Program, ids: []const u32, identity: []const u8) error{InvalidAnalysis}!bool {
+    for (program.stores.paths) |path| if (std.mem.eql(u8, path, identity)) return true;
+
+    for (ids) |id| {
+        if (id >= program.functions.count()) return error.InvalidAnalysis;
+        for (program.functions.stores[id].paths) |path| if (std.mem.eql(u8, path, identity)) return true;
+    }
+
+    return false;
 }

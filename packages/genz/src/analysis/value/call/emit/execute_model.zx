@@ -3,13 +3,15 @@ import type { Lowering } from "lowering_host"
 import type { WithSpan } from "../../../../ast/statements/published"
 import type { Input, Output } from "./model"
 
+export { requireAllocation } from "memory"
+
 export type Execute = Input & {
     frame: Lowering,
     writer: AstWriter,
     has_body: bool
 }
 
-export type PublishAst = Execute.Pick("frame", "writer", "has_body", "target") & {
+export type PublishAst = Execute.Pick("frame", "writer", "has_body") & {
     output: Output
 }
 

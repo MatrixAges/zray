@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const Collection = @import("../collection.zig");
-const Input = @import("../../workflow/solve/abi.zig").Collection;
+const Input = @import("../../workflow/solve/host.zig").CollectionInput;
 const Columns = std.meta.Child(@FieldType(Input, "default_columns"));
 
 pub const Frame = struct {

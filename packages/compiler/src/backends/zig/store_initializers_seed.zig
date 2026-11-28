@@ -4,7 +4,7 @@ const frontend = @import("frontend");
 const modules = @import("modules.zig");
 const names = @import("genz").zx.names;
 pub const Initializer = @import("frontend").project.SourceStoreInitializer;
-const Options = @import("store_initializers.zig").Options;
+const Options = @import("../zig.zig").store_initializers.Options;
 
 pub const Error = modules.Error || error{ InvalidInitializer, DuplicateInitializer, MissingInitializer };
 
@@ -83,7 +83,7 @@ pub fn append(bundle: *modules.Bundle, options: Options) Error!void {
         if (found.found_existing) return error.DuplicateInitializer;
 
         found.value_ptr.* = program.output_type;
-        const published = try @import("publication/initializer.zig").emit(allocator, bundle.arena.child_allocator, initial.identity, initial.schema_version, &program, .{ .types = shared.types, .functions = &.{} }, options.cache);
+        const published = try @import("library.zig").InitializerPublication.emit(allocator, bundle.arena.child_allocator, initial.identity, initial.schema_version, &program, .{ .types = shared.types, .functions = &.{} }, options.cache);
 
         try files.append(allocator, published.file);
         try metadata.append(allocator, published.entry);

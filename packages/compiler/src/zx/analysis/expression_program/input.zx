@@ -1,4 +1,5 @@
 import type { Values } from "core/constant/model"
+import type { Rows } from "core/constant/rows"
 import type { Table } from "core/type_table/model"
 import type { Expression } from "../../frontend/parser/syntax/model"
 import type { NativeModule } from "../analyzer/source/model"
@@ -25,4 +26,8 @@ export type CompileInput = {
     mode: Mode
     scalar_count: u64
     maximum_type_count: u64
+}
+
+export type HostInput = CompileInput.Omit("constant_values") & {
+    constant_rows: Rows
 }

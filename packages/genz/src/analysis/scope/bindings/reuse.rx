@@ -1,0 +1,76 @@
+<Module>
+    <Type from="model" as="Scope" />
+    <Type from="../../statements/rows" as="AST" />
+
+    <Args in={Scope.Reuse} out={u64} />
+
+    <Store from="reused" as="reused" />
+
+    <Call
+        fn="../../statements/rows.lowerExpression"
+        in={[
+            $in.frame,
+            $in.change.value,
+            false,
+            null
+        ]}
+    />
+
+    <Call
+        fn="../../transform/execute/fresh_name"
+        in={{
+            lower: $in.frame,
+            writer: $in.writer
+        }}
+    />
+
+    <Call fn="workflow.readAstOrigin" in={$in.writer} />
+
+    <Call
+        module="../../object_update/emit/statements"
+        in={{
+            ...$in.pick(["types"]),
+            ...$in.change.pick([
+                "type_id",
+                "field"
+            ]),
+            target_name: $in.change.target_name,
+            value_name: $ctx.fresh_name,
+            value: $ctx.lowerExpression,
+            expression_base: $ctx.readAstOrigin.expression_base,
+            statement_base: $ctx.readAstOrigin.statement_base,
+            clear_origin: true,
+            changes: null
+        }}
+    />
+
+    <Call fn="../../statements/rows.requireAllocation" in={$ctx.statements.valid} />
+
+    <Call
+        fn="../../statements/rows.appendExpressionRows"
+        in={[
+            $in.writer,
+            $ctx.statements.expressions,
+            $ctx.statements.forms,
+            AST.AstPayloadOwnership.Owned
+        ]}
+    />
+
+    <Call
+        fn="../../../ast/statements/publish_span"
+        in={{
+            writer: $in.writer,
+            rows: $ctx.statements.statements,
+            variables: $ctx.statements.variables,
+            ownership: AST.AstPayloadOwnership.Borrowed
+        }}
+    />
+
+    <Call
+        fn="mark_reused"
+        in={$in.change.previous}
+        setter={[$store.reused.symbol]}
+    />
+
+    <Return value={$ctx.publish_span} />
+</Module>

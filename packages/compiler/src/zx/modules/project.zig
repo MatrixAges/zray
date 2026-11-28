@@ -20,7 +20,7 @@ const Interface = @import("project/interface/host.zig");
 const State = @import("project/state/host.zig");
 const Target = @import("project/target/host.zig");
 const target_registry = @import("project/target/registry.zig");
-pub const signature_project = @import("signature_project.zig");
+pub const signature_project = @import("source_signature.zig").Project;
 pub const import_binding = @import("binding.zig");
 
 pub const import_view = struct {
@@ -125,7 +125,7 @@ pub const LoadFrame = struct {
     scope: ?Target.Scope = null,
     suspended_import: u64 = 0,
     aliases: std.ArrayList(ir.Export) = .empty,
-    imported_names: @import("project/load/imports/host.zig") = .{},
+    imported_names: @import("project/load/host.zig").ImportIndex = .{},
     imports: std.ArrayList(FunctionImport) = .empty,
     constant_imports: std.ArrayList(ir.Constant) = .empty,
     dependencies: std.ArrayList(ModuleRecord.Import) = .empty,

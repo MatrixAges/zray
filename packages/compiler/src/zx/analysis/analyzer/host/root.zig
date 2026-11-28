@@ -5,6 +5,7 @@ const model = Abi;
 const ir = zx.ir;
 const NominalOrigins = @import("../../../modules/nominal_origins.zig");
 const AliasRows = @import("../../semantic/resolving/host/aliases.zig");
+const ConstantRows = @import("../../constants/columns.zig").Rows;
 const bindings = @import("bindings.zig");
 const interface = @import("../../publication/interface.zig");
 const entry = @import("generated_analysis_publish_module");
@@ -37,7 +38,8 @@ pub fn analyzeNative(analyzer: *Context, source: []const u8, program: zx.ast.Pro
 fn run(analyzer: *Context, arena: *zx.Arena, source: []const u8, syntax: @FieldType(model.Input, "syntax"), native: @FieldType(model.Input, "native"), file_name: []const u8) zx.Error!zx.ir.Program {
     const prepared = try PreparedInput.init(arena.allocator(), analyzer);
     const aliases = prepared.aliases.view(model.Aliases);
-    const context = prepared.context(analyzer, &aliases);
+    const constants = prepared.constants.view(model.Constants);
+    const context = prepared.context(analyzer, &aliases, &constants);
 
     const input = model.Input{
         .bytes = source,
@@ -62,7 +64,7 @@ const PreparedInput = struct {
     const Self = @This();
     types: model.Types,
     aliases: AliasRows.Rows,
-    constants: model.Constants,
+    constants: ConstantRows,
     origins: model.Origins,
     origin: model.Origin,
     functions: model.Functions,
@@ -76,7 +78,7 @@ const PreparedInput = struct {
         return .{
             .types = ir.TypeTable.borrow(model.Types, analyzer.base_types),
             .aliases = AliasRows.borrow(analyzer.aliases),
-            .constants = try @import("../../constants/input.zig").marshal(std.meta.Child(@typeInfo(model.Constants).optional.child), allocator, analyzer.constant_imports),
+            .constants = ConstantRows.borrow(analyzer.constant_imports),
             .origins = NominalOrigins.Table.borrow(model.Origins, analyzer.base_origins),
             .origin = .{
                 .kind = switch (origin) {
@@ -97,7 +99,7 @@ const PreparedInput = struct {
             .stores = try bindings.stores(allocator, analyzer.store_bindings),
         };
     }
-    fn context(self: *const Self, analyzer: *const Context, alias_view: *const model.Aliases) model.AnalysisContext {
+    fn context(self: *const Self, analyzer: *const Context, alias_view: *const model.Aliases, constants: *const model.Constants) model.AnalysisContext {
         return .{
             .mode = switch (analyzer.mode) {
                 .standalone => .Standalone,
@@ -106,7 +108,7 @@ const PreparedInput = struct {
             },
             .type_base = &self.types,
             .aliases = alias_view,
-            .constant_imports = self.constants,
+            .constant_rows = constants,
             .nominal_base = &self.origins,
             .nominal_names = analyzer.base_origins.names,
             .nominal_origin = &self.origin,
@@ -129,7 +131,7 @@ pub const Abi = struct {
     pub const AnalysisContext = std.meta.Child(@FieldType(Input, "context"));
     pub const Types = std.meta.Child(@FieldType(AnalysisContext, "type_base"));
     pub const Aliases = std.meta.Child(@FieldType(AnalysisContext, "aliases"));
-    pub const Constants = @FieldType(AnalysisContext, "constant_imports");
+    pub const Constants = std.meta.Child(@FieldType(AnalysisContext, "constant_rows"));
     pub const Origins = std.meta.Child(@FieldType(AnalysisContext, "nominal_base"));
     pub const Origin = std.meta.Child(@FieldType(AnalysisContext, "nominal_origin"));
     pub const Functions = std.meta.Child(@FieldType(AnalysisContext, "functions"));
@@ -145,19 +147,13 @@ const Publication = struct {
     analyzer: *Context,
     output: *const model.Output,
     store_0: *StoreState,
-    exports: []const ir.Export = &.{},
-    constants: []const ir.Constant = &.{},
     pub fn commit(self: *Publication, pending: anytype) std.mem.Allocator.Error!void {
         const next = pending.store_0 orelse return;
-        const analyzer = self.analyzer;
-        const output = self.output;
 
         switch (next.action.?) {
             .InitializeOwned => try self.initializeTypes(false),
             .InitializeBorrowed => try self.initializeTypes(true),
             .AppendTypes => try self.appendTypes(),
-            .Exports => self.exports = try interface.types(analyzer.allocator, output.export_names, output.export_types),
-            .Constants => self.constants = try interface.constants(analyzer.allocator, output.constant_scope, output.constant_first),
         }
 
         self.store_0.* = next;
@@ -220,8 +216,8 @@ fn publish(analyzer: *Context, mode: @FieldType(model.AnalysisContext, "mode"), 
         .body = body.control,
         .stores = body.stores,
         .contracts = if (published.contracts) |rows| zx.columns.columns(ir.ContractTable, rows.*) else .{},
-        .exports = host.exports,
-        .constant_exports = host.constants,
+        .exports = try interface.exportRows(analyzer.allocator, published.exports),
+        .constant_exports = if (published.constants) |rows| try interface.constantRows(analyzer.allocator, rows) else &.{},
         .type_only = output.type_only,
     };
 }

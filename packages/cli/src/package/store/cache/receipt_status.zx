@@ -1,0 +1,17 @@
+import { Status as ReceiptStatus } from "../receipt/model"
+import { Status } from "./model"
+
+export type Input = ReceiptStatus
+
+export type Output = Status
+
+export default function (in: Input): Output {
+    return match in {
+        ReceiptStatus.Valid => Status.Ready,
+        ReceiptStatus.Missing => Status.PackageNotCached,
+        ReceiptStatus.InvalidPackageReceipt => Status.InvalidPackageReceipt,
+        ReceiptStatus.InvalidPackageArchivePath => Status.InvalidPackageArchivePath,
+        ReceiptStatus.TooManyPackageEntries => Status.TooManyPackageEntries,
+        _ => Status.CorruptPackageStore
+    }
+}

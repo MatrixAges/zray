@@ -2,9 +2,19 @@ export type StagingDirectory = {
     path: string
 }
 
-export declare function cached(allocator, io, destination: string, hex: string): bool throws
+export type ExtractedFile = {
+    path: string,
+    sha256: string,
+    executable: bool
+}
+
 export declare function readBlob(allocator, io, path: string): u8[]? throws
 export declare function download(allocator, io, source: string, base: string): u8[] throws
 export declare function createStaging(allocator, io, root: string): StagingDirectory throws
-export declare function unpack(allocator, io, staging: string, bytes: u8[], hex: string): u8[] throws
+export declare function unpack(
+    allocator,
+    io,
+    staging: string,
+    bytes: u8[]
+): ExtractedFile[] throws
 export declare function publishStaging(io, staging: string, destination: string): bool throws

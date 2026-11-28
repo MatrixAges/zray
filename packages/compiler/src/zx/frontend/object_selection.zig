@@ -55,8 +55,7 @@ pub fn keysAt(allocator: std.mem.Allocator, expression: anytype, reporter: *zx.R
     for (result, 0..) |*key, index| {
         const source = syntax.item(values, index);
         const text = syntax.value(source).string;
-
-        key.* = try @import("string_literal.zig").decode(allocator, text[1 .. text.len - 1]);
+        key.* = try @import("parser.zig").StringLiteral.decode(allocator, text[1 .. text.len - 1]);
 
         for (result[0..index]) |previous| {
             if (std.mem.eql(u8, previous, key.*)) return reporter.fail(.name, source.span, "duplicate object selection field");

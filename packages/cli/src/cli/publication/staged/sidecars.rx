@@ -1,0 +1,23 @@
+<Module>
+    <Type from="model" as="Staged" />
+
+    <Args in={Staged.Sidecars} out={bool} />
+
+    <Call fn="../../standard/path/basename" in={$in.binary_source} />
+    <Call fn="../../standard/path/parent" in={$in.binary_target} />
+
+    <Loop on={$in.reading}>
+        <Call
+            module="next_sidecar"
+            in={{
+                directory: $in.directory,
+                primary: $ctx.basename,
+                destination: $ctx.parent ?? ".",
+                reading: true,
+                valid: true
+            }}
+        />
+    </Loop>
+
+    <Return value={$ctx.next_sidecar.valid} />
+</Module>

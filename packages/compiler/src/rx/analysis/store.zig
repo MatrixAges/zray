@@ -5,7 +5,6 @@ const rx = @import("rx");
 const zx = @import("zx");
 const target = @import("call/target.zig");
 pub const registry = @import("store/registry.zig");
-pub const collectInitializers = @import("store/selection.zig").collect;
 pub const Options = struct { aliases: []const zx.ir.Export = &.{}, owner: []const u8, node: rx.ast.Node, types: zx.ir.TypeTable = .{}, nominal_types: @FieldType(frontend.AnalysisResult, "nominal_types") = .{}, native_modules: zx.ir.NativeModuleTable = .{} };
 
 pub const Binding = struct {
@@ -90,4 +89,66 @@ pub fn failure(allocator: std.mem.Allocator, path: []const u8, location: rx.ast.
     const failed = try target.failure(allocator, .{ .path = path, .location = location, .code = code, .message = message });
 
     return .{ .diagnostic = failed.diagnostic };
+}
+
+const Initializer = frontend.project.SourceStoreInitializer.Borrowed;
+const generated = @import("rx_options").generated_graph;
+const rule = if (generated) @import("generated_rx_store_initializer_selection") else void;
+const SelectionError = std.mem.Allocator.Error || error{InvalidAnalysis};
+
+pub fn collectInitializers(allocator: std.mem.Allocator, definitions: []const Definition, program: *const zx.ir.Program, exported: []const frontend.project.FunctionImport) SelectionError![]const Initializer {
+    if (definitions.len == 0) return &.{};
+    if (program.stores.count() == 0 and exported.len == 0) return &.{};
+
+    var scratch = std.heap.ArenaAllocator.init(allocator);
+    var buffer: [std.heap.page_size_min / 16]u8 = undefined;
+    var local = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+    defer scratch.deinit();
+
+    const temp = local.allocator();
+
+    if (comptime generated) return selectInitializers(allocator, temp, definitions, program, exported);
+
+    return @import("store/initializer/seed.zig").collectInitializers(allocator, temp, definitions, program, exported);
+}
+
+fn selectInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, definitions: []const Definition, program: *const zx.ir.Program, exports: []const frontend.project.FunctionImport) SelectionError![]const Initializer {
+    const Input = std.meta.Child(rule.Input);
+    const Members = std.meta.Child(@FieldType(Input, "members"));
+    const Bindings = std.meta.Child(@FieldType(Members, "bindings"));
+    const bindings = frontend.project.FunctionImport.Readable.borrowRows(exports);
+    const memory = zx.memory;
+    const identities = memory.borrowListPath([]const u8, &.{"objects"}, &.{"identity"}, definitions);
+
+    const input: Input = .{
+        .entry = program.stores.paths,
+        .members = &.{
+            .bindings = &bindings.view(Bindings),
+            .stores = zx.columns.slice(@FieldType(Members, "stores"), program.functions.stores),
+        },
+        .identities = @ptrCast(&identities),
+        .count = definitions.len,
+    };
+
+    const result = rule.executeValue(scratch, &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    if (!result.valid) return error.InvalidAnalysis;
+
+    const initializers = try allocator.alloc(Initializer, result.items.len);
+
+    for (result.items, initializers) |item, *slot| {
+        const definition = &definitions[@intCast(item.definition)];
+
+        slot.* = borrowInitializer(definition, &definition.objects[@intCast(item.object)]);
+    }
+
+    return initializers;
+}
+
+pub fn borrowInitializer(definition: *const Definition, object: *const Object) Initializer {
+    return .{ .identity = object.identity, .schema_version = definition.version, .program = &object.initial };
 }

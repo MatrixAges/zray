@@ -1,8 +1,8 @@
 const std = @import("std");
 const zx = @import("zx");
 const Table = zx.ir.FunctionTable;
-const rule = @import("generated_function_prefix");
-const Input = std.meta.Child(rule.Input);
+const request = std.meta.Child(@import("generated_ir_validation").Input);
+const Input = std.meta.Child(@typeInfo(@FieldType(request, "comparison")).optional.child);
 const Column = std.meta.Child(std.meta.Elem(@FieldType(Input, "columns")));
 const Tables = std.meta.Child(@typeInfo(@FieldType(Input, "tables")).optional.child);
 const Functions = std.meta.Child(@FieldType(Tables, "current"));
@@ -24,6 +24,9 @@ pub const Storage = struct {
     pairs: [names.len]Pair = undefined,
     views: [names.len]Column = undefined,
     columns: [names.len]*const Column = undefined,
+    current: Functions = undefined,
+    verified: Functions = undefined,
+    tables: Tables = undefined,
     pub fn bind(self: *Storage, table: *const Table, prefix: *const Table, limit: usize, strict: bool) Input {
         var used: usize = 0;
 
@@ -40,26 +43,25 @@ pub const Storage = struct {
 
         return .{ .columns = self.columns[0..used], .limit = limit, .strict = strict, .tables = null };
     }
+
+    pub fn bindChecked(self: *Storage, table: *const Table, prefix: *const Table, limit: usize) Input {
+        const view = @import("../canonical/functions/input.zig").view;
+        var input = self.bind(table, prefix, limit, false);
+
+        self.current = view(Functions, table.*);
+        self.verified = view(Functions, prefix.*);
+
+        self.tables = .{
+            .current = &self.current,
+            .verified = &self.verified,
+            .maximum_count = std.math.maxInt(u32),
+        };
+
+        input.tables = &self.tables;
+
+        return input;
+    }
 };
-
-pub noinline fn count(table: *const Table, prefix: *const Table, limit: usize) usize {
-    var storage: Storage = .{};
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
-    var input = storage.bind(table, prefix, limit, false);
-    const view = @import("../canonical/functions/input.zig").view;
-    const current = view(Functions, table.*);
-    const verified = view(Functions, prefix.*);
-
-    const tables: Tables = .{
-        .current = &current,
-        .verified = &verified,
-        .maximum_count = std.math.maxInt(u32),
-    };
-
-    input.tables = &tables;
-
-    return @intCast(zx.columns.invoke(rule.executeValue, empty.allocator(), @as(*const Input, &input)) catch unreachable);
-}
 
 fn borrow(storage: *Pair, left: anytype, right: @TypeOf(left)) Column {
     const Element = std.meta.Elem(@TypeOf(left));

@@ -21,7 +21,7 @@ export type Output = [Export?, Diagnostic?]
 export default function (in: Input): Output {
     const { document, key, node } = in
 
-    const path = key.text
+    const path = (key.scalar ?? empty_text)
 
     if (!exported(path)) {
         return [

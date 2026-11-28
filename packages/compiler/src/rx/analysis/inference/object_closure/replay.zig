@@ -1,12 +1,11 @@
 const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../types.zig");
-const Fields = @import("../fields/replay.zig");
-const FieldView = @import("../fields/view.zig");
+const Fields = @import("../fields/host.zig");
 const Readiness = @import("host.zig");
-const RowMemory = @import("../scoped_scratch.zig").Buffer(std.heap.page_size_min);
+const RowMemory = @import("../solve/host.zig").ScopedBuffer(std.heap.page_size_min);
 const Construction = @import("../construction/object.zig");
-const Solve = @import("../../project/workflow/solve/abi.zig").Solve;
+const Solve = @import("../../project/workflow/solve/host.zig").Solve;
 const Self = @This();
 pub const View = std.meta.Child(@FieldType(Solve, "objects"));
 pub const ConstructionRow = std.meta.Child(@FieldType(View, "construction"));
@@ -24,7 +23,7 @@ constructions: Constructions = undefined,
 selections: Selections = undefined,
 readiness: Readiness.Session = undefined,
 context: Readiness.Context = undefined,
-fields: Fields.Frame = undefined,
+fields: Fields.Replay = undefined,
 constructed: Construction.Frame = undefined,
 construction: ConstructionRow = undefined,
 selection: SelectionRow = undefined,
@@ -96,14 +95,14 @@ pub fn commit(self: *Self, effect: anytype, reply: anytype) zx.Error!void {
             self.refresh();
         },
         .ReserveSpreads, .BindSpread, .CommitSpread, .RegisterSource, .DescribeTarget, .InferField, .RejectConstruction => try Construction.apply(&self.constructed, effect, reply),
-        else => try Fields.apply(&self.fields, effect, reply),
+        else => try Fields.applyReplay(&self.fields, effect, reply),
     }
 }
 
 fn openSelection(frame: *Self, row: u64, root: u32) void {
     const graph = frame.graph;
     const selection = graph.pending.selections.get(@intCast(row));
-    const source = FieldView.read(graph, @fromBackingInt(root));
+    const source = Fields.View.read(graph, @fromBackingInt(root));
 
     _ = frame.memory.open(frame.scope, graph.scratch);
     frame.fields = .{ .graph = graph, .result = selection.result, .span = selection.span };

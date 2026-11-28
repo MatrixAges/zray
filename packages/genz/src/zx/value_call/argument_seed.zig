@@ -4,8 +4,8 @@ const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const aggregate = @import("../aggregate.zig");
 const object_fields = @import("../aggregate/object.zig");
-const operands = @import("../aggregate/operands.zig");
-const borrowed_argument = @import("borrowed_argument.zig");
+const operands = @import("../aggregate.zig").Operands;
+const borrowed_argument = BorrowedArgument;
 const Route = enum { Existing, Object, Tuple, Call };
 
 pub fn borrow(self: *Lower, body: anytype, id: ir.ExprId) Lower.Error!node.ExpressionId {
@@ -127,3 +127,24 @@ fn existing(self: *Lower, body: anytype, id: ir.ExprId) Lower.Error!node.Express
 
     return @import("../state_value/conversion.zig").convert(self, body, type_id, bound, .borrow);
 }
+
+const BorrowedArgument = struct {
+    pub const Source = union(enum) {
+        value: node.ExpressionId,
+        tuple: struct { layout: node.ExpressionId, values: []const node.ExpressionId },
+        object: struct { request: object_fields.Request, scratch: std.mem.Allocator },
+    };
+    pub fn lower(self: *Lower, body: anytype, source: Source) Lower.Error!node.ExpressionId {
+        comptime std.debug.assert(!@import("genz_options").generated_analysis);
+
+        const value = switch (source) {
+            .value => |value| value,
+            .tuple => |tuple| try self.cast(tuple.layout, try self.builder.expression(.{ .tuple = tuple.values })),
+            .object => |fields| try object_fields.lower(self, fields.scratch, fields.request),
+        };
+
+        const reference = try aggregate.bind(self, body, value);
+
+        return self.builder.expression(.{ .address_of = reference });
+    }
+};

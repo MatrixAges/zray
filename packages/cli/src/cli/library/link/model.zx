@@ -1,16 +1,34 @@
-import type { Link } from "library_workflow_host"
+import type { Collection, Selected } from "../../compiler_rules/store_selection/model"
+
+export type Module = {
+    valid: bool,
+    stores?: Collection
+}
 
 export type Input = {
-    link: Link,
     has_compiled: bool,
-    count: u64
+    modules: Module[]
 }
 
-export type CollectInput = {
-    link: Link,
-    count: u64
+export enum Status {
+    Ready,
+    Reuse,
+    Invalid
 }
 
-export type LinkWalk = CollectInput & {
-    index: u64
+export type Output = {
+    status: Status,
+    initializers: Selected[][]
+}
+
+export type Walk = {
+    modules: Module[],
+    initializers: Selected[][],
+    index: u64,
+    valid: bool
+}
+
+export type Step = {
+    state: Walk,
+    selected: Selected[]
 }

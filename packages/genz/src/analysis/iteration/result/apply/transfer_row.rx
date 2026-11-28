@@ -3,6 +3,8 @@
 
     <Args in={Flow.TransferCursor} out={Flow.TransferCursor} />
 
+    <Store from="../../../expressions/cache/publication" as="cache" />
+
     <Call
         fn="model.projectIterationResult"
         in={[
@@ -16,12 +18,12 @@
 
     <If on={$in.plan.reuse[$in.row]}>
         <Call
-            fn="model.cacheLoweredOperand"
-            in={[
-                $in.lower,
-                $in.plan.transfers[$in.row],
-                $in.slots[$in.plan.slots[$in.row]]
-            ]}
+            fn="../../../expressions/cache/publish"
+            in={{
+                id: $in.plan.transfers[$in.row],
+                value: $in.slots[$in.plan.slots[$in.row]]
+            }}
+            setter={[$store.cache.entry]}
         />
 
         <Return
@@ -43,12 +45,12 @@
     />
 
     <Call
-        fn="model.cacheLoweredOperand"
-        in={[
-            $in.lower,
-            $in.plan.transfers[$in.row],
-            $ctx.transferIterationResult.root
-        ]}
+        fn="../../../expressions/cache/publish"
+        in={{
+            id: $in.plan.transfers[$in.row],
+            value: $ctx.transferIterationResult.root
+        }}
+        setter={[$store.cache.entry]}
     />
 
     <Call

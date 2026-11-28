@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const Analysis = @import("../../analysis/analyze.zig");
 const Cache = @import("../semantic_cache.zig");
-const extract = @import("../artifact/extract.zig").validated;
+const extract = @import("../artifact.zig").extractValidated;
 
 pub const Context = struct {
     root: [32]u8 = undefined,

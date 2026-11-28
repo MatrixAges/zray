@@ -1,0 +1,38 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import quote from "./quote"
+
+export type Input = {
+    value: string,
+    indent?: string
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { value, indent } = in
+
+    const raw = bytes.fromText(value)
+
+    const [failure, _] = try encoding.decodeUtf8(raw)
+
+    if (failure == null) {
+        return quote(value)
+    }
+
+    const values = raw.map(byte => `${byte}`)[0]
+
+    if (indent != null) {
+        const child = `\n${indent}  `
+        const separator = `,${child}`
+        const body = strings.join(separator, values)
+
+        return `[${child}${body}\n${indent}]`
+    }
+
+    const body = strings.join(",", values)
+
+    return `[${body}]`
+}
