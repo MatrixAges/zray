@@ -1,5 +1,10 @@
 const std = @import("std");
 const rules = @import("pkgs_source");
+const memory = @import("memory");
+const Lock = @import("lock.zig");
+const selection = rules.workspace_select;
+const SelectionInput = std.meta.Child(selection.Input);
+const Key = @FieldType(SelectionInput, "kind");
 
 pub const Specifier = union(enum) {
     external,
@@ -37,7 +42,268 @@ pub fn checkOwner(spec: Specifier, owner: []const u8) !void {
     }
 }
 
-pub const Members = @import("workspace/selection.zig").Members;
-pub const find = @import("workspace/selection.zig").find;
-pub const matches = @import("workspace/selection.zig").matches;
-pub const manifest = @import("workspace/manifest.zig");
+pub const Members = struct {
+    count: usize,
+    names: memory.TextColumn,
+    paths: memory.TextColumn,
+    versions: memory.TextColumn,
+    pub fn manifests(items: anytype) Members {
+        return .{
+            .count = items.len,
+            .paths = memory.borrowTextColumn("path", items),
+            .names = memory.borrowNestedColumn([]const u8, &.{ "manifest", "name" }, items),
+            .versions = memory.borrowNestedColumn([]const u8, &.{ "manifest", "version" }, items),
+        };
+    }
+    fn locked(items: []const Lock.Package) Members {
+        return .{
+            .count = items.len,
+            .names = memory.borrowTextColumn("name", items),
+            .paths = LockRows.paths(items),
+            .versions = memory.borrowTextColumn("version", items),
+        };
+    }
+    pub fn select(self: *const Members, spec: Specifier, owner: []const u8) !usize {
+        return (try self.lookup(spec, owner, &.{}, true)) orelse error.InvalidLockWorkspaceTarget;
+    }
+    pub fn absolute(self: *const Members, root: []const u8, path: []const u8) ?usize {
+        return self.search(.HostPath, path, root, null, &.{}) catch unreachable;
+    }
+    fn lookup(self: *const Members, spec: Specifier, owner: []const u8, local: []const u8, check_owner: bool) !?usize {
+        return switch (spec) {
+            .path => |path| self.search(if (check_owner) .CheckedRelativePath else .RelativePath, path, owner, null, local),
+            .named => |named| self.search(.Name, named.name, owner, named.range, local),
+            .invalid, .external => self.search(.Invalid, "", owner, null, local),
+        };
+    }
+    fn search(self: *const Members, kind: Key, value: []const u8, owner: []const u8, range: ?[]const u8, local: []const u8) !?usize {
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+        const selected = selection.executeValue(empty.allocator(), .{
+            .count = self.count,
+            .names = @ptrCast(&self.names),
+            .paths = @ptrCast(&self.paths),
+            .versions = @ptrCast(&self.versions),
+            .local = local,
+            .kind = kind,
+            .value = value,
+            .owner = owner,
+            .range = range,
+            .limit = std.math.maxInt(usize),
+        }) catch unreachable;
+
+        return switch (selected.status) {
+            .Found => @intCast(selected.row),
+            .Missing => null,
+            .InvalidRange => error.InvalidRange,
+            .InvalidVersion => error.InvalidVersion,
+            .Overflow => error.Overflow,
+            .LockVersionMismatch => error.LockVersionMismatch,
+            .InvalidLockWorkspacePath => error.InvalidLockWorkspacePath,
+            .InvalidLockWorkspaceTarget => error.InvalidLockWorkspaceTarget,
+        };
+    }
+};
+
+pub fn find(spec: Specifier, packages: []const Lock.Package, owner: usize) !usize {
+    if (owner >= packages.len or packages[owner].source != .workspace) return error.InvalidLockWorkspaceTarget;
+    if (spec == .invalid or spec == .external) return error.InvalidLockWorkspaceTarget;
+
+    const path = packages[owner].source.workspace;
+    var window: LockRows = .{};
+    var first: usize = 0;
+    var check_owner = true;
+
+    while (first < packages.len) {
+        const rows = window.take(packages[first..]);
+
+        if (window.count != 0) {
+            const view = Members.locked(rows);
+
+            if (try view.lookup(spec, path, window.local, check_owner)) |row| return first + row;
+
+            check_owner = false;
+        }
+
+        first += rows.len;
+    }
+
+    return error.InvalidLockWorkspaceTarget;
+}
+
+pub fn matches(spec: Specifier, owner: []const u8, target: Lock.Package) !bool {
+    if (spec == .path) _ = target.source.workspace;
+
+    const member = Members.locked(&.{target});
+
+    return (try member.lookup(spec, owner, &.{}, false)) != null;
+}
+
+const LockRows = struct {
+    const Self = @This();
+
+    tags: [64]u8 = undefined,
+    local: []const u8 = &.{},
+    count: usize = 0,
+    // Lock packages may interleave the two variants. Lend their tags in bounded
+    // windows so a read-only lookup never needs a heap allocation or table copy.
+    pub fn take(self: *Self, remaining: []const Lock.Package) []const Lock.Package {
+        const rows = remaining[0..@min(self.tags.len, remaining.len)];
+
+        self.count = 0;
+
+        for (rows, self.tags[0..rows.len]) |row, *tag| {
+            tag.* = @intFromBool(row.source == .workspace);
+            self.count += tag.*;
+        }
+
+        self.local = if (self.count == rows.len) &.{} else self.tags[0..rows.len];
+
+        return rows;
+    }
+
+    pub fn paths(rows: []const Lock.Package) memory.TextColumn {
+        var sample: Lock.Package = undefined;
+        sample.source = .{ .workspace = undefined };
+
+        return memory.borrowProjectedText(rows, &sample, &sample.source.workspace);
+    }
+};
+
+pub const manifest = struct {
+    const Pair = std.meta.Child(rules.manifest_matches.Input);
+    pub const Location = @typeInfo(@TypeOf(rules.first_external.executeValue(undefined, undefined))).error_union.payload;
+
+    pub fn inspect(members: anytype) Location {
+        const production = memory.borrowListPath([]const u8, &.{ "manifest", "dependencies" }, &.{"requirement"}, members);
+        const development = memory.borrowListPath([]const u8, &.{ "manifest", "dev_dependencies" }, &.{"requirement"}, members);
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+        return rules.first_external.executeValue(empty.allocator(), &.{
+            .count = members.len,
+            .production = @ptrCast(&production),
+            .development = @ptrCast(&development),
+        }) catch unreachable;
+    }
+    pub fn firstExternal(members: anytype) ?Location {
+        const location = inspect(members);
+
+        return if (location.found) location else null;
+    }
+    fn handles(comptime T: type, columns: anytype) T {
+        var result: T = undefined;
+
+        inline for (@typeInfo(T).@"struct".field_names) |name| {
+            @field(result, name) = @ptrCast(&@field(columns.*, name));
+        }
+
+        return result;
+    }
+    pub const Manifests = struct {
+        names: memory.TextColumn,
+        versions: memory.TextColumn,
+        production_names: memory.ListColumn,
+        production_requirements: memory.ListColumn,
+        development_names: memory.ListColumn,
+        development_requirements: memory.ListColumn,
+        pub fn borrow(comptime prefix: []const []const u8, rows: anytype) Manifests {
+            const production = prefix ++ &[_][]const u8{"dependencies"};
+            const development = prefix ++ &[_][]const u8{"dev_dependencies"};
+
+            return .{
+                .names = memory.borrowNestedColumn([]const u8, prefix ++ &[_][]const u8{"name"}, rows),
+                .versions = memory.borrowNestedColumn([]const u8, prefix ++ &[_][]const u8{"version"}, rows),
+                .production_names = memory.borrowListPath([]const u8, production, &.{"name"}, rows),
+                .production_requirements = memory.borrowListPath([]const u8, production, &.{"requirement"}, rows),
+                .development_names = memory.borrowListPath([]const u8, development, &.{"name"}, rows),
+                .development_requirements = memory.borrowListPath([]const u8, development, &.{"requirement"}, rows),
+            };
+        }
+
+        pub fn input(self: *const Manifests) std.meta.Child(@FieldType(Pair, "manifests")) {
+            return handles(std.meta.Child(@FieldType(Pair, "manifests")), self);
+        }
+    };
+    const Locked = struct {
+        names: memory.TextColumn,
+        versions: memory.TextColumn,
+        edge_names: memory.ListColumn,
+        requirements: memory.ListColumn,
+        kinds: memory.ListColumn,
+        fn borrow(rows: []const Lock.Package) Locked {
+            return .{
+                .names = memory.borrowTextColumn("name", rows),
+                .versions = memory.borrowTextColumn("version", rows),
+                .edge_names = memory.borrowListColumn([]const u8, "dependencies", "name", rows),
+                .requirements = memory.borrowListColumn([]const u8, "dependencies", "requirement", rows),
+                .kinds = memory.borrowListColumn(bool, "dependencies", "development", rows),
+            };
+        }
+
+        pub fn input(self: *const Locked) std.meta.Child(@FieldType(Pair, "locked")) {
+            return handles(std.meta.Child(@FieldType(Pair, "locked")), self);
+        }
+    };
+    pub fn matches(data: anytype, package: Lock.Package) bool {
+        const rows: []const @TypeOf(data) = @as(*const [1]@TypeOf(data), @ptrCast(&data));
+        const manifests = Manifests.borrow(&.{}, rows);
+        const locked = Locked.borrow(@as(*const [1]Lock.Package, @ptrCast(&package)));
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+        return rules.manifest_matches.executeIn(empty.allocator(), &.{
+            .manifests = &manifests.input(),
+            .locked = &locked.input(),
+            .member = 0,
+            .package = 0,
+            .archive = package.source == .archive,
+            .has_workspace = data.workspace != null,
+        }) catch unreachable;
+    }
+    pub fn memberAt(members: anytype, ordinal: usize, path: []const u8) ?usize {
+        const paths = memory.borrowTextColumn("path", members);
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+        const selected = rules.workspace_member.executeIn(empty.allocator(), &.{
+            .paths = @ptrCast(&paths),
+            .count = members.len,
+            .ordinal = ordinal,
+            .path = path,
+        }) catch unreachable;
+
+        return if (selected) |row| @intCast(row) else null;
+    }
+    pub fn matchesWorkspace(lock: Lock, members: anytype) bool {
+        const manifests = Manifests.borrow(&.{"manifest"}, members);
+        const paths = memory.borrowTextColumn("path", members);
+        var ordinal: u64 = 0;
+        var first: usize = 0;
+        var window: LockRows = .{};
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+        while (first < lock.packages.len) {
+            const rows = window.take(lock.packages[first..]);
+
+            first += rows.len;
+
+            if (window.count == 0) continue;
+
+            const locked = Locked.borrow(rows);
+            const locked_paths = LockRows.paths(rows);
+
+            const next = rules.workspace_compare.executeIn(empty.allocator(), &.{
+                .manifests = &manifests.input(),
+                .locked = &locked.input(),
+                .paths = @ptrCast(&paths),
+                .count = members.len,
+                .ordinal = ordinal,
+                .local = window.local,
+                .length = rows.len,
+                .locked_paths = @ptrCast(&locked_paths),
+            }) catch unreachable;
+
+            ordinal = next orelse return false;
+        }
+
+        return ordinal == members.len;
+    }
+};

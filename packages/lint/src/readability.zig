@@ -2,6 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const syntax = zx.syntax.borrow;
 const policy = @import("condition_policy");
+const seed = @import("lint_options").seed;
 
 pub fn condition(source: ?[]const u8, expression: anytype) bool {
     const text = source orelse return false;
@@ -18,7 +19,7 @@ pub fn item(source: []const u8, expression: anytype, nested: bool) ?zx.Diagnosti
     const text = source[expression.span.start..expression.span.end];
     const multiline = std.mem.indexOfAny(u8, text, "\r\n") != null;
     const width = std.unicode.utf8CountCodepoints(text) catch text.len;
-    const message = policy.checkItem(expression.condition_terms, width, multiline, nested) orelse return null;
+    const message = checkItem(expression.condition_terms, width, multiline, nested) orelse return null;
 
     return .{ .code = .style, .span = expression.span, .message = message };
 }
@@ -32,7 +33,7 @@ pub fn pipeline(source: ?[]const u8, expression: anytype) ?zx.Diagnostic {
         cursor = syntax.value(cursor).pipeline.input;
     }
 
-    if (policy.checkPipeline(steps, 0, false)) |message| return .{ .code = .style, .span = expression.span, .message = message };
+    if (checkPipeline(steps, 0, false)) |message| return .{ .code = .style, .span = expression.span, .message = message };
 
     const text = source orelse return null;
 
@@ -50,7 +51,7 @@ pub fn pipeline(source: ?[]const u8, expression: anytype) ?zx.Diagnostic {
 fn part(source: []const u8, expression: anytype, steps: u64) ?zx.Diagnostic {
     const text = source[expression.span.start..expression.span.end];
     const width = std.unicode.utf8CountCodepoints(text) catch text.len;
-    const message = policy.checkPipeline(steps, width, std.mem.indexOfAny(u8, text, "\r\n") != null) orelse return null;
+    const message = checkPipeline(steps, width, std.mem.indexOfAny(u8, text, "\r\n") != null) orelse return null;
 
     return .{ .code = .style, .span = expression.span, .message = message };
 }
@@ -59,7 +60,7 @@ pub fn ternary(source: ?[]const u8, expression: anytype) ?zx.Diagnostic {
     const value = syntax.value(expression).conditional;
     const multiline = if (source) |text| std.mem.indexOfAny(u8, text[expression.span.start..expression.span.end], "\r\n") != null else false;
     const complex = !simple(value.condition) or !simple(value.yes) or !simple(value.no);
-    const message = policy.checkTernary(multiline, complex) orelse return null;
+    const message = checkTernary(multiline, complex) orelse return null;
 
     return .{ .code = .style, .span = expression.span, .message = message };
 }
@@ -95,4 +96,34 @@ fn simpleValue(expression: anytype) bool {
         .binary => |value| simpleValue(value.left) and simpleValue(value.right),
         else => false,
     };
+}
+
+pub fn checkCondition(terms: u64, list: bool, branch: bool) bool {
+    if (comptime seed) return policy.check(terms, list, branch);
+
+    return run(.{ .mode = if (branch) .Branch else .Shortcut, .terms = terms, .list = list, .steps = 0, .width = 0, .multiline = false, .nested = false }) != null;
+}
+
+fn checkPipeline(steps: u64, width: u64, multiline: bool) ?[]const u8 {
+    if (comptime seed) return policy.checkPipeline(steps, width, multiline);
+
+    return run(.{ .mode = .Pipeline, .terms = 0, .list = false, .steps = steps, .width = width, .multiline = multiline, .nested = false });
+}
+
+fn checkItem(terms: u64, width: u64, multiline: bool, nested: bool) ?[]const u8 {
+    if (comptime seed) return policy.checkItem(terms, width, multiline, nested);
+
+    return run(.{ .mode = .Item, .terms = terms, .list = true, .steps = 0, .width = width, .multiline = multiline, .nested = nested });
+}
+
+fn checkTernary(multiline: bool, complex: bool) ?[]const u8 {
+    if (comptime seed) return policy.checkTernary(multiline, complex);
+
+    return run(.{ .mode = .Ternary, .terms = 0, .list = false, .steps = 0, .width = 0, .multiline = multiline, .nested = complex });
+}
+
+fn run(input: std.meta.Child(policy.Input)) ?[]const u8 {
+    var memory = std.heap.FixedBufferAllocator.init(&.{});
+
+    return policy.executeIn(memory.allocator(), &input) catch unreachable;
 }

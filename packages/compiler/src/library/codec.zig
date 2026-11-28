@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const model = @import("root.zig");
-const validation = @import("validate.zig");
+const compiled = @import("frontend").project.compiled;
 const ExportIndex = @import("frontend").project.compiled.ExportIndex;
 const generated = @import("parser_options").generated_parser;
 const marker = "zxc.library.v2\n";
@@ -18,10 +18,10 @@ const Payload = struct {
     store_initializers: @FieldType(model.Result, "store_initializers") = &.{},
 };
 
-pub const Error = validation.Error || error{IncompatibleLibraryVersion};
+pub const Error = std.mem.Allocator.Error || error{ InvalidLibrary, IncompatibleLibraryVersion };
 
 pub fn encode(allocator: std.mem.Allocator, library: *const model.Result) Error![]u8 {
-    try validation.validate(allocator, library);
+    try compiled.validate(allocator, library.graph());
 
     const value = payloadOf(library);
 
@@ -47,7 +47,7 @@ pub fn writeFile(io: std.Io, file: std.Io.File, allocator: std.mem.Allocator, li
         return file.writeStreamingAll(io, bytes);
     }
 
-    try validation.validate(allocator, library);
+    try compiled.validate(allocator, library.graph());
     try envelope.writeFile(io, file, payloadOf(library));
 }
 
@@ -105,9 +105,9 @@ fn decodePayload(allocator: std.mem.Allocator, bytes: []const u8, names: ?*Expor
     if (names) |index| {
         index.* = try ExportIndex.init(memory, parsed.exports.len);
 
-        try validation.validateIndexed(allocator, &result, index);
+        try compiled.validateIndexed(allocator, result.graph(), index);
     } else {
-        try validation.validate(allocator, &result);
+        try compiled.validate(allocator, result.graph());
     }
 
     return result;

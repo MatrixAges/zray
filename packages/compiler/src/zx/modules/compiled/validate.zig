@@ -86,5 +86,17 @@ pub fn validateLinked(allocator: std.mem.Allocator, library: model.Graph) LinkEr
 pub fn validateHeader(program: *const ir.Program, public_count: usize) error{InvalidLibrary}!void {
     if (comptime !@import("parser_options").generated_parser) return @import("seed_validate.zig").validateHeader(program, public_count);
 
-    return @import("host/header.zig").validate(program, public_count);
+    const rule = @import("generated_compiled_header");
+
+    const input: std.meta.Child(rule.Input) = .{
+        .type_only = program.type_only,
+        .export_count = program.exports.len,
+        .constant_exports = program.constant_exports.len != 0,
+        .store_count = program.stores.count(),
+        .public_count = public_count,
+    };
+
+    var scratch = std.heap.FixedBufferAllocator.init(&.{});
+
+    if (!(rule.executeIn(scratch.allocator(), &input) catch unreachable)) return error.InvalidLibrary;
 }

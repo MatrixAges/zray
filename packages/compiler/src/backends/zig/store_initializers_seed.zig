@@ -2,7 +2,7 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const frontend = @import("frontend");
 const modules = @import("modules.zig");
-const names = @import("names.zig");
+const names = @import("genz").zx.names;
 pub const Initializer = @import("frontend").project.SourceStoreInitializer;
 const Options = @import("store_initializers.zig").Options;
 

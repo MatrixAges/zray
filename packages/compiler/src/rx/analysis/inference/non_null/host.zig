@@ -47,3 +47,37 @@ pub const Frame = struct {
         try frame.graph.unify(@fromBackingInt(left), @fromBackingInt(right), frame.spans[row]);
     }
 };
+
+const entry = @import("generated_rx_read_non_null");
+const Input = std.meta.Child(entry.Input);
+
+pub fn read(graph: *Graph, source: Graph.Id, span: zx.Span) zx.Error!Graph.Id {
+    var topology: Topology(Input) = undefined;
+
+    topology.bind(graph);
+
+    const input: Input = .{
+        .graph = &topology.graph,
+        .known = &topology.known,
+        .parents = topology.parents,
+        .value = @backingInt(source),
+    };
+
+    var bytes: [256]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&bytes);
+    const guard = zx.columns.invoke(entry.executeValue, scratch.allocator(), &input) catch unreachable;
+
+    if (guard.registration) |request| {
+        return (try @import("../known.zig").registerPayload(graph, request.type_id, request.remaining, span)).node;
+    }
+
+    if (guard.value) |value| return @fromBackingInt(value);
+
+    const value = try graph.add(.unknown, span);
+
+    errdefer graph.nodes.len -= 1;
+
+    try graph.pending.nonnull.append(graph.pending.allocator, .{ .source = source, .value = value, .span = span });
+
+    return value;
+}

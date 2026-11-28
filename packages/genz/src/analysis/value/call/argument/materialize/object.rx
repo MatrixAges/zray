@@ -1,5 +1,6 @@
 <Module>
     <Type from="model" as="Argument" />
+    <Type from="../../../../statements/rows" as="AST" />
 
     <Args in={Argument.Object} out={Argument.Output} />
 
@@ -23,11 +24,18 @@
 
     <If on={$ctx.retire_operands.rows != null}>
         <Call
-            fn="../../../../statements/rows.appendAstBindingRows"
+            fn="../../../../statements/rows.bindingColumns"
+            in={$ctx.retire_operands.rows}
+        />
+
+        <Call
+            fn="../../../../statements/rows.appendStatementSequence"
             in={[
                 $in.writer,
                 $in.sequence,
-                $ctx.retire_operands.rows
+                $ctx.bindingColumns.rows,
+                $ctx.bindingColumns.variables,
+                AST.AstSequenceMode.BorrowingText
             ]}
         />
     </If>

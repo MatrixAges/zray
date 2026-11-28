@@ -30,7 +30,7 @@ pub fn execute(frame: *@import("run.zig").Frame) Artifact.Error!@import("../rest
     const current_types = current.types.view();
     const source = ir.TypeTable.borrow(Table, module.types);
     const destination = ir.TypeTable.borrow(Table, current_types);
-    const base = ir.TypeTable.borrow(Table, if (current_types.count() == 0) scalar_rows else current_types);
+    const scalars = ir.TypeTable.borrow(Table, scalar_rows);
     const empty = ir.TypeTable.borrow(Table, .{});
     const origins = Origins.Table.borrow(Nominal, module.nominal_types);
     const base_origins = Origins.Table.borrow(Nominal, current.origins.items.view());
@@ -39,13 +39,13 @@ pub fn execute(frame: *@import("run.zig").Frame) Artifact.Error!@import("../rest
         .source = &source,
         .origins = &origins,
         .names = module.nominal_types.names,
-        .base = &base,
         .base_origins = &base_origins,
     };
 
     const types_request: TypeRequest = .{
         .merge = &merge,
         .current_types = &destination,
+        .scalar_types = &scalars,
         .empty = &empty,
         .current_constants = try marshal(Constants, temporary, current.constant_imports),
         .cached_constants = try marshal(Constants, temporary, module.constant_imports),

@@ -48,9 +48,18 @@
             "fetch",
             "members",
             "maximum_edges",
+            "maximum_packages",
             "root"
         ])}
     />
+
+    <If on={$ctx.resolve.status != Installation.Status.Installed}>
+        <Return
+            value={{
+                status: $ctx.resolve.status
+            }}
+        />
+    </If>
 
     <Call
         module="publish/write"
@@ -61,7 +70,7 @@
                 "reuse",
                 "maximum_bytes"
             ]),
-            paths: $ctx.resolve
+            paths: $ctx.resolve.paths
         }}
     />
 

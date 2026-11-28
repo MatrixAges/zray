@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import find from "core/store_table/find"
+import memory from "memory"
 
 import { Choice } from "./model"
 
@@ -13,32 +14,40 @@ export type Input = {
 export type Output = Choice
 
 export default function (in: Input): Output {
-    const members = in.members
-    const identity = in.identity
+    const { members, identity } = in
+    const { bindings, stores } = members
 
     return loop({
         position: 0,
         result: Choice.Unused
     }, {
         while: state =>
-            state.position < members.ids.length && state.result == Choice.Unused,
+            state.position < bindings.count && state.result == Choice.Unused,
         next: state => {
-            const row = integers.widen(members.ids[state.position])
-
-            if (row >= members.stores.length) {
-                state.result = Choice.InvalidMember
-            } else {
-                const paths = members.stores[row].paths
-
-                if (find({
-                    paths,
-                    identity
-                }) != null) {
-                    state.result = Choice.Needed
-                }
-            }
+            const position = state.position
 
             state.position += 1
+
+            if (
+                memory.readColumnOptionalU8(bindings.intrinsic, position) == null
+            ) {
+                const id = memory.readColumnOptionalU32(bindings.id, position)
+
+                if (id == null) {
+                    state.result = Choice.InvalidMember
+                } else {
+                    const row = integers.widen(id)
+
+                    if (row >= stores.length) {
+                        state.result = Choice.InvalidMember
+                    } else if (find({
+                        paths: stores[row].paths,
+                        identity
+                    }) != null) {
+                        state.result = Choice.Needed
+                    }
+                }
+            }
         },
         return: state => state.result
     })

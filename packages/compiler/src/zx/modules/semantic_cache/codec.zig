@@ -4,10 +4,7 @@ const Artifact = @import("../artifact/model.zig");
 const generated = @import("parser_options").generated_parser;
 pub const marker = if (generated) @import("generated_semantic_cache_constants").@"zx.constants".marker else "zxc.module.v7\n";
 
-fn Payload(comptime Version: type) type {
-    return struct { ir_version: Version, context_digest: [32]u8, module: Artifact.Module };
-}
-
+const Payload = struct { ir_version: u32, context_digest: [32]u8, module: Artifact.Module };
 pub const Decoded = struct { result: Artifact.Result, context_digest: [32]u8 };
 pub const Error = std.mem.Allocator.Error || error{InvalidCache};
 
@@ -22,7 +19,7 @@ pub fn encode(allocator: std.mem.Allocator, module: Artifact.Module, context_dig
 }
 
 pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, context_digest: [32]u8, compiler_digest: [32]u8) std.mem.Allocator.Error!void {
-    const value = Payload(u32){ .ir_version = zx.ir_version, .context_digest = context_digest, .module = module };
+    const value = Payload{ .ir_version = zx.ir_version, .context_digest = context_digest, .module = module };
 
     if (generated) return @import("envelope.zig").encodeInto(out, value, compiler_digest);
 
@@ -60,8 +57,21 @@ pub fn decodeForPath(allocator: std.mem.Allocator, bytes: []const u8, compiler_d
     errdefer arena.deinit();
 
     const memory = arena.allocator();
+    const scanner = @import("../../artifact_codec/json_scanner.zig");
 
-    const parsed = @import("../../artifact_codec/json_scanner.zig").parse(Payload(@import("payload/version.zig")), memory, payload.bytes, payload.maximum_depth, .{ .allocate = .alloc_always }) catch |err| switch (err) {
+    if (!payload.current_ir) {
+        const version = scanner.parse(struct { ir_version: u32 }, memory, payload.bytes, payload.maximum_depth, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return error.InvalidCache,
+        };
+
+        const rule = @import("generated_semantic_cache_version");
+        const input: std.meta.Child(rule.Input) = .{ .actual = version.ir_version, .expected = zx.ir_version };
+
+        if (!(rule.executeValue(memory, &input) catch unreachable)) return error.InvalidCache;
+    }
+
+    const parsed = scanner.parse(Payload, memory, payload.bytes, payload.maximum_depth, .{ .allocate = .alloc_always }) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return error.InvalidCache,
     };
@@ -89,7 +99,7 @@ fn decodeSeed(allocator: std.mem.Allocator, bytes: []const u8, compiler_digest: 
 
     if (envelope.ir_version != zx.ir_version) return error.InvalidCache;
 
-    const parsed = std.json.parseFromSliceLeaky(Payload(u32), arena.allocator(), payload, .{ .allocate = .alloc_always }) catch |err| {
+    const parsed = std.json.parseFromSliceLeaky(Payload, arena.allocator(), payload, .{ .allocate = .alloc_always }) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
 
         return error.InvalidCache;

@@ -19,8 +19,8 @@ fn Store(comptime field: []const u8) type {
 
 const StoreValues = if (generated) struct {
     store_0: Store("store_0") = &.{ .active = false, .guard_name = null },
-    store_1: Store("store_1") = &.{ .active = false },
-    store_2: Store("store_2") = &.{ .has_seed = false, .seed = 0, .changed_name = null },
+    store_1: Store("store_1") = &.{ .has_seed = false, .seed = 0, .changed_name = null, .publication = null },
+    store_2: Store("store_2") = &.{ .active = false },
     store_3: Store("store_3") = &.{
         .name = &.{},
         .active = false,
@@ -63,16 +63,28 @@ const StoreHost = if (generated) struct {
             self.store_0.* = next;
         }
 
-        if (pending.store_1) |next| {
+        if (pending.store_2) |next| {
             try prepare.enterLoopRepresentation(frame);
 
-            self.store_1.* = next;
+            self.store_2.* = next;
         }
 
-        if (pending.store_2) |next| {
+        if (pending.store_1) |next| {
             if (next.has_seed) frame.seed = @fromBackingInt(next.seed);
 
-            self.store_2.* = next;
+            if (next.publication) |publication| {
+                const target = switch (publication.target) {
+                    .Body => &frame.body,
+                    .Projected => &frame.projected_body,
+                    .Update => &frame.loop,
+                };
+
+                for (publication.spans) |span| {
+                    try target.append(@import("construction/publication.zig").unpackSpan(span));
+                }
+            }
+
+            self.store_1.* = next;
         }
 
         if (pending.store_3) |next| {

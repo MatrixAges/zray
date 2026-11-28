@@ -1,9 +1,37 @@
 <Module>
     <Type from="model" as="Call" />
 
-    <Args in={Call.Input} out={Call.Output} />
+    <Args in={Call.Input} out={Call.Invocation} />
 
     <Call fn="prepare" in={$in} />
+
+    <If on={$in.store != null}>
+        <Call module="../../store/adapter/build" in={$in.store} />
+
+        <Call
+            fn="emit"
+            in={{
+                ...$in.omit([
+                    "store",
+                    "operand",
+                    "operand_type",
+                    "input_type",
+                    "argument",
+                    "adapt",
+                    "clip"
+                ]),
+                value: $ctx.prepare,
+                store: $ctx.build.expression
+            }}
+        />
+
+        <Return
+            value={{
+                expression: $ctx.emit,
+                uses_context: $ctx.build.uses_context
+            }}
+        />
+    </If>
 
     <Call
         fn="emit"
@@ -13,16 +41,20 @@
                 "writer",
                 "body",
                 "target",
-                "operand",
                 "output_type",
-                "mapping",
                 "convert",
                 "finish",
                 "unwrap_empty"
             ]),
-            value: $ctx.prepare
+            value: $ctx.prepare,
+            store: null
         }}
     />
 
-    <Return value={$ctx.emit} />
+    <Return
+        value={{
+            expression: $ctx.emit,
+            uses_context: false
+        }}
+    />
 </Module>

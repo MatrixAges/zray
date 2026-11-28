@@ -1,8 +1,10 @@
 import integers from "std:integer"
-import { astFieldCount, readAstOrigin } from "ast_rows"
+import { readAstOrigin } from "ast_rows"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 import host from "lowering_host"
 
+import { astFieldCount } from "../../../../ast/rows/counts"
+import lowerType from "../../../types/type_expression"
 import { Mode } from "../model"
 import bindOperand from "./bind_operand"
 
@@ -82,11 +84,19 @@ export default function (in: Input): Output {
         }
     }
 
-    const list_layout = host.lowerType(lower, list_type, true)
+    const list_layout = lowerType([
+        lower,
+        list_type,
+        true
+    ])
 
     const result_layout = match mode {
         Mode.Update => 0,
-        _ => host.lowerType(lower, expressions.types[row], true)
+        _ => lowerType([
+            lower,
+            expressions.types[row],
+            true
+        ])
     }
 
     const current = readAstOrigin(writer)

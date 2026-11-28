@@ -1,10 +1,8 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const terms = @import("terms.zig");
-const Expressions = @import("expressions.zig");
 const expression = @import("execution/expression.zig");
-const Value = terms.Value;
+const Value = expression.Value;
 const Self = @This();
 const Graph = @import("graph.zig");
 const execution = @import("execution/context.zig");
@@ -25,7 +23,7 @@ const Return = struct { path: []const u8, value: Value };
 
 pub const Input = struct { symbol: []const u8, path: []const u8, type_id: ir.TypeId };
 pub const Query = struct { feasibility: []const u8, correctness: []const u8, inputs: []const Input };
-pub const Model = struct { inputs: []const Input, output: terms.Evaluation, definitions: Graph.Definitions.Slice };
+pub const Model = struct { inputs: []const Input, output: expression.Evaluation, definitions: Graph.Definitions.Slice };
 
 pub fn model(self: *Self, port_allocator: std.mem.Allocator) zx.Error!Model {
     return workflow.model(self, port_allocator);
@@ -35,7 +33,7 @@ pub fn generate(self: *Self, result_allocator: std.mem.Allocator, scratch: std.m
     return workflow.generate(self, result_allocator, scratch);
 }
 
-pub fn evaluateContract(self: *const Self, clause: ir.Contract, output: ?Value) zx.Error!terms.Evaluation {
+pub fn evaluateContract(self: *const Self, clause: ir.Contract, output: ?Value) zx.Error!expression.Evaluation {
     const checkpoint = self.scratch.checkpoint();
 
     defer self.scratch.rewindRetainingCapacity(checkpoint);
@@ -45,12 +43,12 @@ pub fn evaluateContract(self: *const Self, clause: ir.Contract, output: ?Value) 
 
     @memset(environment, null);
 
-    const input = terms.Evaluation{ .value = self.input };
+    const input = expression.Evaluation{ .value = self.input };
 
     environment[0] = try input.view(expression.BoundValue, allocator);
 
     if (clause.kind == .ensures) {
-        if (output) |value| environment[1] = try (terms.Evaluation{ .value = value }).view(expression.BoundValue, allocator);
+        if (output) |value| environment[1] = try (expression.Evaluation{ .value = value }).view(expression.BoundValue, allocator);
     }
 
     var view = self.program;
@@ -58,7 +56,7 @@ pub fn evaluateContract(self: *const Self, clause: ir.Contract, output: ?Value) 
     view.symbols = clause.symbols;
     view.expressions = clause.expressions;
 
-    var evaluator = Expressions{ .allocator = self.allocator, .scratch = self.scratch, .program = view, .environment = environment, .graph = self.graph.?, .reporter = self.reporter };
+    var evaluator = expression.Evaluator{ .allocator = self.allocator, .scratch = self.scratch, .program = view, .environment = environment, .graph = self.graph.?, .reporter = self.reporter };
 
     return evaluator.evaluate(clause.predicate);
 }
@@ -75,6 +73,6 @@ pub fn ensureGraph(self: *Self) std.mem.Allocator.Error!void {
     self.graph = graph;
 }
 
-pub fn call(self: *Self) zx.Error!terms.Evaluation {
+pub fn call(self: *Self) zx.Error!expression.Evaluation {
     return workflow.call(self);
 }

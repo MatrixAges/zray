@@ -15,10 +15,13 @@ pub fn convertStateValue(frame: *anyopaque, body: ?*anyopaque, type_id: u32, val
 
     if (mode == .Construct) return @backingInt(try self.construct(target, expression));
 
-    if (mode == .IterationInput or mode == .IterationOutput) {
-        const context = self.iteration_resources.?.context;
+    switch (mode) {
+        .IterationInput, .IterationOutput, .IterationCall => {
+            const context = if (mode == .IterationCall) self.iteration_value.? else self.iteration_resources.?.context;
 
-        return @backingInt(try @import("../iteration_value/conversion.zig").convert(context, target, expression, mode == .IterationOutput));
+            return @backingInt(try @import("../iteration_value/conversion.zig").convert(context, target, expression, mode == .IterationOutput));
+        },
+        else => {},
     }
 
     const sequence: *Statements = @ptrCast(@alignCast(body.?));
@@ -30,7 +33,7 @@ pub fn convertStateValue(frame: *anyopaque, body: ?*anyopaque, type_id: u32, val
         .ValueLayout => .value_layout,
         .Layout => .layout,
         .Pointer => .pointer,
-        .Construct, .IterationInput, .IterationOutput => unreachable,
+        .Construct, .IterationInput, .IterationOutput, .IterationCall => unreachable,
         .ViewLayout => .view_layout,
     };
 

@@ -18,7 +18,7 @@
                 fn="admit"
                 in={{
                     ...$in.pick([
-                        "paths",
+                        "entries",
                         "visited",
                         "bytes"
                     ]),
@@ -50,8 +50,8 @@
                             receipt: $in.receipt,
                             path: $ctx.nextTreeEntry.path,
                             remaining: $ctx.admit.remaining,
-                            expected: $in.hashes[$ctx.admit.row],
-                            executable: $in.executables[$ctx.admit.row]
+                            expected: $in.entries[$ctx.admit.row].sha256,
+                            executable: $in.entries[$ctx.admit.row].executable
                         }}
                     />
 

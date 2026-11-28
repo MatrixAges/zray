@@ -6,12 +6,6 @@ export type ArchiveIdentity = {
     has_workspace: bool
 }
 
-export enum ArchiveAdmission {
-    Valid,
-    IdentityMismatch,
-    ContainsWorkspace
-}
-
 export type Catalog = {
     build: FreshBuild,
     index_base: string
@@ -22,11 +16,6 @@ export type Release = {
     version: string,
     archive: string,
     sha256: string
-}
-
-export type ArchiveLookup = {
-    existing?: u64,
-    local: bool
 }
 
 export type Rendered = {
@@ -43,12 +32,6 @@ export declare function advanceDependency(build: FreshBuild, remaining: u64): Re
     throws { InstallHostFailure }
 export declare function acceptArchive(build: FreshBuild, target: u64): void
 export declare function finishDependencies(build: FreshBuild, row: u64): u64
-
-export declare function findArchive(
-    build: FreshBuild,
-    first: u64,
-    release: Release
-): ArchiveLookup throws { InstallHostFailure }
 
 export declare function fetchArchive(
     allocator,
@@ -67,8 +50,7 @@ export declare function readArchive(build: FreshBuild, path: string): ArchiveIde
 export declare function recordArchive(
     build: FreshBuild,
     source: string,
-    digest: string,
-    admission: ArchiveAdmission
+    digest: string
 ): u64 throws { InstallHostFailure }
 
 export declare function finishFresh(build: FreshBuild): void throws { InstallHostFailure }

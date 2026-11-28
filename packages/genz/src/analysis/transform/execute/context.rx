@@ -1,5 +1,6 @@
 <Module>
     <Type from="model" as="Flow" />
+    <Type from="../publication/model" as="Publication" />
 
     <Args in={Flow.ContextBinding} out={void} />
 
@@ -34,12 +35,16 @@
                 }}
             />
 
+            <Call fn="index.bindingColumns" />
+
             <Call
-                fn="index.appendAstBindingRows"
+                fn="index.appendStatementSequence"
                 in={[
                     $in.ast.writer,
                     $in.ast.body,
-                    $ctx.bind_context
+                    $ctx.bindingColumns.rows,
+                    $ctx.bindingColumns.variables,
+                    Publication.AstSequenceMode.BorrowingText
                 ]}
             />
 
@@ -54,12 +59,16 @@
                     }}
                 />
 
+                <Call fn="index.bindingColumns" />
+
                 <Call
-                    fn="index.appendAstBindingRows"
+                    fn="index.appendStatementSequence"
                     in={[
                         $in.ast.writer,
                         $in.ast.body,
-                        $ctx.bind_context
+                        $ctx.bindingColumns.rows,
+                        $ctx.bindingColumns.variables,
+                        Publication.AstSequenceMode.BorrowingText
                     ]}
                 />
             </Else>

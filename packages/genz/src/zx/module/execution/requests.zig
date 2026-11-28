@@ -28,7 +28,7 @@ pub fn openRequestedFunction(frame: *Frame) Error!void {
 }
 
 pub fn emitRequestedStore(frame: *Frame) Error!void {
-    return @import("../../store.zig").declaration(&frame.requests.?.selected, &frame.output);
+    return @import("../../store/transaction.zig").declaration(&frame.requests.?.selected, &frame.output);
 }
 
 pub fn emitRequestedBody(frame: *Frame, value: bool) Error!void {

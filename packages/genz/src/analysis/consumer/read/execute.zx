@@ -3,6 +3,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import host from "lowering_host"
 
 import emitIndex from "../../expressions/read/emit_index"
+import emitBorrowed from "../../state/list/emit_borrowed"
 import { Representation } from "./model"
 
 import type { AstWriter } from "ast_rows"
@@ -55,8 +56,12 @@ export default function (in: Input): Output {
 
             state.value = match conversion {
                 Representation.Plain => value,
-                Representation.BorrowList =>
-                    host.readBorrowedList(frame, table.types[row_index], value),
+                Representation.BorrowList => emitBorrowed({
+                    lower: frame,
+                    writer,
+                    type_id: table.types[row_index],
+                    value
+                }),
                 Representation.ReadElement =>
                     host.readElement(
                         frame,

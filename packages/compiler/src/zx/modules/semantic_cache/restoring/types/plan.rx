@@ -38,7 +38,16 @@
         </If>
     </If>
 
-    <Call module="../../../compiled/loading/types" in={$in.merge} />
+    <Call
+        fn="merge_request"
+        in={$in.pick([
+            "merge",
+            "current_types",
+            "scalar_types"
+        ])}
+    />
+
+    <Call module="../../../compiled/loading/types" />
 
     <If on={$ctx.types.status != Merge.Status.Ready}>
         <Return value={null} />

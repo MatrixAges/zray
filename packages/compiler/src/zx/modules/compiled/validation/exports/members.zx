@@ -61,6 +61,12 @@ export default function (in: Input): Output {
         }
     }
 
+    if (count == 0) {
+        return true
+    }
+
+    const intrinsics = memory.selectListColumn(null, members.intrinsics, row)
+
     return loop({
         index: 0,
         valid: true
@@ -74,8 +80,7 @@ export default function (in: Input): Output {
             const id = memory.readListOptionalU32(members.ids, row, index)
             const input = memory.readListOptionalU32(members.inputs, row, index)
             const output = memory.readListOptionalU32(members.outputs, row, index)
-            const intrinsic =
-                memory.readListOptionalU8(members.intrinsics, row, index)
+            const intrinsic = memory.readColumnOptionalU8(intrinsics, index)
 
             const named = text(name) || (name == "" && intrinsic != null)
 

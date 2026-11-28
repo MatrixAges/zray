@@ -1,6 +1,6 @@
 import floats from "std:float"
 import integers from "std:integer"
-import columns from "memory/columns"
+import memory from "memory"
 
 import equal from "./borrowed_equal"
 import find from "./find"
@@ -39,8 +39,8 @@ export default function (in: Input): Output {
         return Comparison.Different
     }
 
-    const left_type = integers.widen(columns.readColumnU32(previous.types, left))
-    const right_type = integers.widen(columns.readColumnU32(current.types, right))
+    const left_type = integers.widen(memory.readColumnU32(previous.types, left))
+    const right_type = integers.widen(memory.readColumnU32(current.types, right))
 
     if (left_type >= mapping.length || right_type >= current_mapping.length) {
         return Comparison.Different

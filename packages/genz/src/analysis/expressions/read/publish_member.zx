@@ -1,0 +1,96 @@
+import integers from "std:integer"
+import { appendExpressionRows, AstPayloadOwnership } from "ast_rows"
+import host from "lowering_host"
+import { requireAllocation } from "memory"
+
+import emptyExpressions from "../../../ast/expressions/empty"
+import { astExpressionCount } from "../../../ast/rows/counts"
+import { Result } from "../../access/projection/model"
+import isBorrowed from "../../access/projection/read/borrowed"
+import emitField from "../../access/projection/read/field"
+import memberName from "../../access/projection/read/name"
+import selectResult from "../../access/projection/result"
+import emitBorrowed from "../../state/list/emit_borrowed"
+import { ReadAction } from "./model"
+
+import type { LoopFields, Member } from "./model"
+
+export type Input = Member & {
+    source: u32,
+    raw: bool
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { source, raw } = in
+    const { frame, writer, projection, members, type_id, target_type, index } = in
+
+    const tuple = in.action == ReadAction.TupleField
+
+    const name = memberName({
+        names: members.field_names,
+        first: members.type_first[integers.widen(target_type)],
+        position: index,
+        tuple
+    })
+
+    const fields: LoopFields? = match {
+        projection != null => projection.loop_fields,
+        _ => null
+    }
+
+    const dereference = match {
+        fields != null && !in.iteration && !tuple => isBorrowed({
+            ...fields,
+            target: in.operand,
+            member: index
+        }),
+        _ => false
+    }
+
+    const built = emitField({
+        target: source,
+        name,
+        base: astExpressionCount(writer),
+        dereference
+    })
+
+    requireAllocation(built.valid)
+
+    appendExpressionRows(
+        writer,
+        {
+            ...emptyExpressions({}),
+            ...built.rows
+        },
+        null,
+        tuple ? AstPayloadOwnership.Owned : AstPayloadOwnership.Borrowed
+    )
+
+    if (projection == null || in.iteration) {
+        return built.root
+    }
+
+    const route = selectResult({
+        storage: projection.storage,
+        type_id,
+        target: projection.queries[integers.widen(target_type)],
+        result: projection.queries[integers.widen(type_id)],
+        active: projection.active,
+        raw,
+        field: true
+    })
+
+    return match route {
+        Result.Borrowed => emitBorrowed({
+            lower: frame,
+            writer,
+            type_id,
+            value: built.root
+        }),
+        Result.Value => host.readRepresentedValue(frame, type_id, built.root),
+        Result.Element => host.readElement(frame, target_type, built.root),
+        _ => built.root
+    }
+}

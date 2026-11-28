@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const Scope = @import("../scope.zig");
 const Graph = @import("../types.zig");
-const rules = @import("../bindings/rules.zig");
+const binding_host = @import("../bindings/host.zig");
 const errors = @import("../../project/workflow/errors.zig");
 const entry = @import("generated_rx_scope_register");
 const Input = std.meta.Child(entry.Input);
@@ -30,7 +30,7 @@ pub fn parallel(graph: *Graph, scope: *Scope.Storage, allocator: std.mem.Allocat
 }
 
 fn register(graph: *Graph, active: Active, incoming: Active, spans: []const zx.Span, message: []const u8, batch: ?Parallel) zx.Error!void {
-    const topology: Topology = .{ .graph = &rules.view(Topology, graph), .parents = graph.parents() };
+    const topology: Topology = .{ .graph = &binding_host.view(Topology, graph), .parents = graph.parents() };
 
     const input: Input = .{
         .topology = &topology,

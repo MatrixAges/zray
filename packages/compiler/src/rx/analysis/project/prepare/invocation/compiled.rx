@@ -58,12 +58,8 @@
 
     <If on={$ctx.find == null}>
         <Call
-            fn="stage"
-            in={{
-                step: Effect.Step.RejectLibrary,
-                status: Admission.CompiledCallStatus.MissingExport
-            }}
-            setter={[$store.invocation.effect]}
+            module="reject_library"
+            in={Admission.CompiledCallStatus.MissingExport}
         />
     </If>
 
@@ -77,17 +73,10 @@
         setter={[$store.invocation.effect]}
     />
 
-    <Call fn="compiled_status" in={$in.compiled.admission} />
+    <Call fn="../../../call/compiled_admission" in={$in.compiled.admission} />
 
-    <If on={$ctx.compiled_status != Admission.CompiledCallStatus.Ready}>
-        <Call
-            fn="stage"
-            in={{
-                step: Effect.Step.RejectLibrary,
-                status: $ctx.compiled_status
-            }}
-            setter={[$store.invocation.effect]}
-        />
+    <If on={$ctx.compiled_admission != Admission.CompiledCallStatus.Ready}>
+        <Call module="reject_library" in={$ctx.compiled_admission} />
     </If>
 
     <Call fn="verification/check" in={$in.compiled.check} />

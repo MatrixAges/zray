@@ -5,12 +5,21 @@
 
     <Store from="state" as="collection" />
 
+    <If on={$in.entry_path != null}>
+        <Call
+            fn="../index.observeResourcePath"
+            in={[
+                $in.collection,
+                $in.entry_path
+            ]}
+        />
+    </If>
+
     <Call
-        fn="../index.openCollection"
+        fn="../../publication/target/index.resolvePublicationPath"
         in={[
-            $in.collection,
             $in.root,
-            $in.entry_path
+            false
         ]}
     />
 
@@ -36,7 +45,7 @@
                     collection: $in.collection,
                     root: $in.root,
                     separator: $in.separator,
-                    canonical_root: $ctx.openCollection,
+                    canonical_root: $ctx.resolvePublicationPath,
                     bundle_files: $in.bundle_files,
                     index: 0,
                     running: true
@@ -63,7 +72,7 @@
                 collection: $in.collection,
                 root: $in.root,
                 separator: $in.separator,
-                canonical_root: $ctx.openCollection,
+                canonical_root: $ctx.resolvePublicationPath,
                 has_bundle: $in.bundle_files.length != 0,
                 index: 0,
                 running: true,

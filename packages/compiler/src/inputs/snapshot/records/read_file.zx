@@ -1,9 +1,7 @@
-import bytes from "std:bytes"
-import crypto from "std:crypto/blake3"
 import fs from "std:fs"
 
 import { snapshot_limit } from "../const"
-import split from "../envelope/split"
+import accept from "../envelope/accept"
 
 export type Input = string
 
@@ -19,17 +17,5 @@ export default function (in: Input): Output {
         return null
     }
 
-    const frame = split(recorded)
-
-    if (!frame.valid) {
-        return null
-    }
-
-    const tag = crypto.blake3FinalHex(crypto.blake3Init(frame.payload))
-
-    if (!bytes.equals(frame.checksum, tag)) {
-        return null
-    }
-
-    return frame.payload
+    return accept(recorded)
 }

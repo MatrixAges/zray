@@ -2,6 +2,7 @@
     <Type from="emission_model" as="Loop" />
     <Type from="../../initial/model" as="Initial" />
     <Type from="../../fields/projection/model" as="Projection" />
+    <Type from="spans" as="Statements" />
 
     <Args in={Loop.Emit} out={u32} />
 
@@ -33,7 +34,7 @@
                     "type_id"
                 ]),
                 fields: $in.fields,
-                sequence: $in.projected_seq,
+                destination: Statements.Target.Projected,
                 facts: $in.ownership_facts,
                 value: $in.seed
             }}
@@ -66,7 +67,6 @@
             module="../../state/build"
             in={{
                 writer: $in.writer,
-                body: $in.projected_seq,
                 declaration: {
                     name: $in.name,
                     layout: $in.fields.layout,
@@ -76,6 +76,16 @@
                 tracking: null,
                 expression_base: $ctx.astExpressionCount
             }}
+        />
+
+        <Call
+            fn="record_spans"
+            in={{
+                state: $store.loop_state.state,
+                target: Statements.Target.Projected,
+                spans: $ctx.build.spans
+            }}
+            setter={[$store.loop_state.state]}
         />
     </If>
 

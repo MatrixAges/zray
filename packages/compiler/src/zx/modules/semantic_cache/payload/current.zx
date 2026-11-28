@@ -1,0 +1,29 @@
+import bytes from "std:bytes"
+import { ascii_comma } from "core/ascii/const"
+
+import versionEnd from "../../../../library/envelope/payload/version_end"
+import { version_key } from "./const"
+
+export type Input = {
+    source: string,
+    start: u64,
+    expected: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const source = bytes.fromText(in.source)
+
+    if (!bytes.startsWithText(source, in.start, version_key)) {
+        return false
+    }
+
+    const end = versionEnd({
+        source,
+        start: in.start + version_key.length,
+        expected: in.expected
+    })
+
+    return end != null && end < source.length && source[end] == ascii_comma
+}

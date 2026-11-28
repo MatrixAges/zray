@@ -1,0 +1,44 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+import host from "lowering_host"
+
+import needsValue from "../../access/projection/anchor"
+
+import type { Lowering } from "lowering_host"
+import type { Anchors } from "../../access/projection/model"
+
+export type Input = {
+    frame: Lowering,
+    anchors: Anchors,
+    operand: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { frame, anchors, operand } = in
+
+    const row = integers.widen(operand)
+    const kind = anchors.kinds[row]
+
+    const value_function = match kind {
+        ExpressionKind.Call => anchors
+            .value_functions[
+                integers.widen(
+                    anchors.call_functions[integers.widen(
+                        anchors.payloads[row]
+                    )]
+                )
+            ],
+        _ => false
+    }
+
+    if (needsValue({
+        kind,
+        value_function
+    })) {
+        return host.lowerValueExpression(frame, operand)
+    }
+
+    return host.lowerExpression(frame, operand, false, null)
+}

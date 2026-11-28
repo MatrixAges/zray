@@ -1,0 +1,32 @@
+import integers from "std:integer"
+import { appendStatementRows } from "ast_rows"
+
+import { word_radix } from "../../analysis/node_headers/block/const"
+import { astStatementCount } from "../rows/counts"
+
+import type {
+    AstPayloadOwnership,
+    AstWriter,
+    StatementRows,
+    StatementVariables
+} from "ast_rows"
+
+export type Input = {
+    writer: AstWriter,
+    rows: StatementRows,
+    variables?: StatementVariables,
+    ownership: AstPayloadOwnership
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const count = in.rows.tags.length
+    const start = astStatementCount(in.writer)
+
+    if (count != 0) {
+        appendStatementRows(in.writer, in.rows, in.variables, in.ownership)
+    }
+
+    return integers.widen(start) * word_radix + count
+}

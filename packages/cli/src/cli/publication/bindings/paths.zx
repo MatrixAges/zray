@@ -1,6 +1,11 @@
+import bytes from "std:bytes"
 import encoding from "std:encoding"
+import strings from "std:string"
 
+import endsWith from "../../lint/ends_with"
+import quote from "../../package/manifest/write/json/quote"
 import pathBasename from "../../standard/path/basename"
+import { binding_marker } from "../const"
 import {
     addon_extension,
     declaration_extension,
@@ -8,21 +13,74 @@ import {
     relative_prefix
 } from "./const"
 
-export type Input = string
+export type Input = {
+    output: string,
+    runner: bool,
+    signature: bool
+}
 
-export type Output = {
+export enum Status {
+    Ready,
+    UnsupportedNodeRunner,
+    NodeAddonExtensionRequired,
+    MissingNodeSignature
+}
+
+export type Paths = {
     module: string,
     declaration: string,
-    relative: string
+    source: string
+}
+
+export type Output = {
+    status: Status,
+    paths?: Paths
 }
 
 export default function (in: Input): Output {
-    const stem = encoding.sliceBytes(in, 0, in.length - addon_extension.length)
-    const base = pathBasename(in)
+    if (in.runner) {
+        return {
+            status: Status.UnsupportedNodeRunner
+        }
+    }
+
+    const has_addon_extension = endsWith({
+        text: bytes.fromText(in.output),
+        suffix: addon_extension
+    })
+
+    if (!has_addon_extension) {
+        return {
+            status: Status.NodeAddonExtensionRequired
+        }
+    }
+
+    if (!in.signature) {
+        return {
+            status: Status.MissingNodeSignature
+        }
+    }
+
+    const { output } = in
+
+    const stem = encoding.sliceBytes(output, 0, output.length - addon_extension.length)
+    const base = pathBasename(output)
+    const relative = quote(`${relative_prefix}${base}`)
+
+    const source = strings.join("", [
+        binding_marker,
+        `const binding = require(${relative});\n\n`,
+        "exports.execute = binding.execute;\n",
+        "exports.executeAsync = (...args) => new Promise((resolve, reject) => ",
+        "binding.executeTask(...args, resolve, reject));\n"
+    ])
 
     return {
-        module: `${stem}${module_extension}`,
-        declaration: `${stem}${declaration_extension}`,
-        relative: `${relative_prefix}${base}`
+        status: Status.Ready,
+        paths: {
+            module: `${stem}${module_extension}`,
+            declaration: `${stem}${declaration_extension}`,
+            source
+        }
     }
 }

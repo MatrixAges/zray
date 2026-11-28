@@ -1,0 +1,27 @@
+import memory from "memory"
+
+import type { ReadColumn } from "memory"
+import type { MemberList } from "./publication"
+
+export type Input = MemberList.Pick("source", "row")
+
+export type Output = {
+    count: u64,
+    intrinsics?: ReadColumn
+}
+
+export default function (in: Input): Output {
+    const { source, row } = in
+
+    const count = memory.listLength(source.names, row)
+
+    const intrinsics: ReadColumn? = match {
+        count == 0 => null,
+        _ => memory.selectListColumn(null, source.intrinsics, row)
+    }
+
+    return {
+        count,
+        intrinsics
+    }
+}

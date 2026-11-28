@@ -1,6 +1,7 @@
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 
+import lowerType from "../../../types/type_expression"
 import plan from "../../signature/mode"
 import { Representation } from "../../signature/mode"
 
@@ -28,7 +29,11 @@ export default function (in: Input): Output {
     const input_type = match mode.input {
         Representation.View =>
             host.materializeType(in.frame, in.input_id, StoredType.ViewType),
-        _ => host.lowerType(in.frame, in.input_id, false)
+        _ => lowerType([
+            in.frame,
+            in.input_id,
+            false
+        ])
     }
 
     const output_type = match mode.output {
@@ -36,7 +41,11 @@ export default function (in: Input): Output {
             host.materializeType(in.frame, in.output_id, StoredType.ViewType),
         Representation.Layout =>
             host.materializeType(in.frame, in.output_id, StoredType.Layout),
-        _ => host.lowerType(in.frame, in.output_id, false)
+        _ => lowerType([
+            in.frame,
+            in.output_id,
+            false
+        ])
     }
 
     return {

@@ -1,52 +1,16 @@
 <Module>
     <Type from="workflow" as="Lower" />
-    <Type from="model" as="Match" />
 
-    <Args in={Lower.Input} out={Match.Output} />
+    <Args in={Lower.Input} out={Lower.Output} />
 
-    <If on={$in.source.subject != null}>
-        <Call
-            fn="workflow.lowerExpression"
-            in={[
-                $in.frame,
-                $in.source.subject,
-                false,
-                null
-            ]}
-        />
-
-        <Call
-            fn="../aggregate/execute/bind_operand"
-            in={{
-                frame: $in.frame,
-                writer: $in.writer,
-                sequence: $in.body,
-                value: $ctx.lowerExpression
-            }}
-        />
-
-        <Call
-            fn="workflow.cacheLoweredOperand"
-            in={[
-                $in.frame,
-                $in.source.subject,
-                $ctx.bind_operand
-            ]}
-        />
-
-        <If on={$in.source.conditions.length == 0}>
-            <Call fn="discard_subject" in={$ctx.bind_operand} />
-
-            <Call
-                fn="workflow.appendAstBindingRows"
-                in={[
-                    $in.writer,
-                    $in.body,
-                    $ctx.discard_subject
-                ]}
-            />
-        </If>
-    </If>
+    <Call
+        module="subject"
+        in={$in.pick([
+            "source",
+            "frame",
+            "writer"
+        ])}
+    />
 
     <Call
         fn="fallback"
@@ -65,7 +29,12 @@
             }}
         />
 
-        <Return value={$ctx.empty} />
+        <Return
+            value={{
+                ...$ctx.empty,
+                spans: $ctx.subject
+            }}
+        />
     </If>
 
     <Call fn="mode" in={$in.layout} />
@@ -107,5 +76,10 @@
 
     <Call module="emit" />
 
-    <Return value={$ctx.emit} />
+    <Return
+        value={{
+            ...$ctx.emit,
+            spans: $ctx.subject
+        }}
+    />
 </Module>

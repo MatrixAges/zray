@@ -1,7 +1,7 @@
 import integers from "std:integer"
 import { publishAstBasicStatements } from "ast_rows"
-import host from "lowering_host"
 
+import lowerDiscarded from "../../expressions/evaluate/discard"
 import discard from "../basic/discard"
 import {
     destructure_operation,
@@ -30,7 +30,11 @@ export default function (in: Input): Output {
                 control.statement_payloads[statement]
             )]
 
-        const lowered = host.lowerDiscardedExpression(context.frame, value)
+        const lowered = lowerDiscarded({
+            frame: context.frame,
+            id: value,
+            kind: context.expressions.kinds[integers.widen(value)]
+        })
 
         return {
             span: publishAstBasicStatements(

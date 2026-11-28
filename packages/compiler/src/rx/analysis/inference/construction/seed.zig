@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../types.zig");
 const ObjectReadiness = @import("../object_closure/seed.zig");
-const Object = @import("../construction.zig").Object;
+const Object = @import("../objects.zig").Object;
 const Provider = struct { value: Graph.Id, field: bool };
 
 pub fn propagate(graph: *Graph, object: Object, final: bool) zx.Error!void {
@@ -129,4 +129,10 @@ fn optional(graph: *Graph, value: Graph.Id) bool {
     const shape = graph.shape(value);
 
     return shape == .optional or (shape == .known and graph.types.get(shape.known) == .optional);
+}
+
+pub fn replaySeed(graph: *Graph, final: bool) zx.Error!void {
+    const objects = graph.pending.constructions.slice();
+
+    for (0..objects.len) |row| try propagate(graph, objects.get(row), final);
 }

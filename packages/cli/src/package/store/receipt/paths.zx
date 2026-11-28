@@ -4,10 +4,13 @@ import normalize from "../../package/archive/path/normalize"
 import { digest_width } from "../const"
 import { Status } from "./model"
 
-import type { Output, PathsInput as Input } from "./model"
+import type { ReceiptFile } from "package_receipt_host"
+import type { Output } from "./model"
+
+export type Input = ReceiptFile[]
 
 export default function (in: Input): Output {
-    const count = in.paths.length
+    const count = in.length
 
     return loop({
         row: 0,
@@ -16,7 +19,7 @@ export default function (in: Input): Output {
         while: state => state.status == Status.Valid && state.row < count,
         next: state => {
             const row = state.row
-            const path = in.paths[row]
+            const { path, sha256 } = in[row]
 
             const normal = normalize({
                 name: path,
@@ -26,9 +29,8 @@ export default function (in: Input): Output {
             if (normal == null) {
                 state.status = Status.InvalidPackageArchivePath
             } else {
-                const digest = in.hashes[row]
                 const matching = normal == path
-                const sized = digest.length == digest_width
+                const sized = sha256.length == digest_width
 
                 if (!matching || !sized) {
                     state.status = Status.InvalidPackageReceipt
@@ -39,7 +41,7 @@ export default function (in: Input): Output {
                         while: prev =>
                             prev < row &&
                             !bytes.equals(
-                                bytes.fromText(in.paths[prev]),
+                                bytes.fromText(in[prev].path),
                                 wanted
                             ),
                         next: prev => {

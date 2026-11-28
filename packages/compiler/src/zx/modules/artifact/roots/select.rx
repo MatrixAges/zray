@@ -4,7 +4,9 @@
     <Args in={Model.Request} out={bool[]?} />
 
     <If on={$in.record.has_body}>
-        <If on={$in.record.body_function == null}>
+        <Call fn="body_function" in={$in.record} />
+
+        <If on={$ctx.body_function == null}>
             <Call
                 fn="entry_source"
                 in={{
@@ -36,7 +38,7 @@
                     in={{
                         path: $in.record.path,
                         functions: $in.functions,
-                        index: $in.record.body_function ?? 0
+                        index: $ctx.body_function ?? 0
                     }}
                 />
 
@@ -45,7 +47,7 @@
                         fn="function_body"
                         in={{
                             functions: $in.functions,
-                            index: $in.record.body_function ?? 0
+                            index: $ctx.body_function ?? 0
                         }}
                     />
 

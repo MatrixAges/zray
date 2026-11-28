@@ -4,7 +4,8 @@ import { StoredType } from "lowering_host"
 import type { Input as Execution, Output as Rebuilt } from "./execute_model"
 
 export type Input = Execution.Pick("frame", "type_id", "layout") & {
-    replacements: u32[]
+    replacements: u32[],
+    spans: u64[]
 }
 
 export type Output = Rebuilt
@@ -15,6 +16,7 @@ export default function (in: Input): Output {
 
     return {
         layout,
-        replacements: in.replacements
+        replacements: in.replacements,
+        spans: in.spans
     }
 }

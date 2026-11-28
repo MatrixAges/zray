@@ -11,7 +11,7 @@ pub fn build(b: *std.Build) void {
     const standard = compiler.module("standard");
     const generated_objects = compiler.builder.modules.get("generated_objects");
     const core = b.dependency("core", .{ .target = target, .optimize = optimize }).module("core");
-    const cli_source = @import("build/source.zig").create(b, compiler, target, optimize);
+    const cli_source = @import("build/source.zig").create(b, compiler, pkgs, target, optimize);
 
     const host = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
@@ -121,13 +121,10 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "yaml", .module = host.import_table.get("yaml").? },
-            .{ .name = "compiler", .module = module },
-            .{ .name = "pkgs", .module = pkgs.module("pkgs") },
         },
     });
 
     host.addImport("manifest_yaml_document", yaml_document);
-    host.import_table.get("cli_source").?.addImport("manifest_yaml_document", yaml_document);
 
     if (b.option(bool, "strip", "Omit debug information from hand-written zxc code as well (generated modules already omit it); faster and lighter to compile, without source locations in stack traces")) |strip| host.strip = strip;
 

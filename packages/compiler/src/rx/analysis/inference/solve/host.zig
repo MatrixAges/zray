@@ -4,7 +4,7 @@ const Graph = @import("../types.zig");
 const Bindings = @import("../bindings/host.zig");
 const generated = @import("rx_options").generated_graph;
 const NonNull = @import("../non_null/host.zig");
-const ObjectClosure = @import("../object_closure.zig");
+const ObjectClosure = @import("../object_closure/host.zig").Closure;
 const Projections = @import("../projections/frame.zig");
 const Known = @import("../known.zig");
 const Objects = @import("../object_closure/replay.zig");
@@ -14,20 +14,18 @@ const Assignments = @import("../assignment/application/host.zig");
 
 pub const Frame = struct {
     graph: *Graph = undefined,
-    resolver: *Graph.Resolver = undefined,
     input: if (generated) Input else void = undefined,
     resolution: if (generated) Resolve.Frame else void = if (generated) .{} else {},
     workspace: std.heap.ArenaAllocator,
-    closure: ObjectClosure,
+    closure: if (generated) ObjectClosure else void,
     scope: *zx.memory.ArenaScope = undefined,
     objects: if (generated) Objects else void = if (generated) .{} else {},
     assignments: if (generated) Assignments.Frame else void = undefined,
     bindings: if (generated) Bindings.Frame else void = undefined,
     non_null: if (generated) NonNull.Frame else void = undefined,
     projections: if (generated) Projections else void = undefined,
-    pub fn bind(self: *Frame, graph: *Graph, resolver: *Graph.Resolver, scope: *zx.memory.ArenaScope) void {
+    pub fn bind(self: *Frame, graph: *Graph, scope: *zx.memory.ArenaScope) void {
         self.graph = graph;
-        self.resolver = resolver;
         self.scope = scope;
         scope.active = self.workspace.allocator();
 
@@ -54,7 +52,8 @@ pub const Frame = struct {
         }
 
         self.workspace.deinit();
-        self.closure.deinit();
+
+        if (comptime generated) self.closure.arena.deinit();
     }
 
     pub fn replay(self: *Frame, effect: anytype, reply: anytype) zx.Error!void {
@@ -69,7 +68,7 @@ pub const Frame = struct {
             .RefreshObjects => self.objects.bind(graph, &self.closure, self.scope),
             .RefreshAssignments => self.assignments.bind(graph),
             .RefreshValidation => {
-                self.resolution.bind(graph, self.resolver, self.scope);
+                self.resolution.bind(graph, self.scope);
                 self.assignments.bindValidation(graph, &self.resolution.view);
             },
             .RefreshAssignmentTypes => self.assignments.topology.bindTypes(graph),

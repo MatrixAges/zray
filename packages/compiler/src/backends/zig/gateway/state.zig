@@ -4,8 +4,8 @@ const memory = zx.memory;
 const generating = @import("genz");
 const Library = @import("../../../library/root.zig").Result;
 const Bundle = @import("../library.zig").Bundle;
-const names = @import("../names.zig");
-const InitializerView = @import("../store_initializers/view.zig");
+const names = @import("genz").zx.names;
+const InitializerView = @import("../modules.zig").InitializerView;
 
 pub const Result = struct {
     objects: []const generating.zx.state.Object = &.{},
@@ -78,7 +78,7 @@ pub fn create(allocator: std.mem.Allocator, library: *const Library, bundle: Bun
         &.{}
 
     else
-        try @import("../state/objects.zig").create(allocator, output.modules, output.writable, independent);
+        try @import("../state/publication.zig").createObjects(allocator, output.modules, output.writable, independent);
 
     return .{
         .objects = objects,

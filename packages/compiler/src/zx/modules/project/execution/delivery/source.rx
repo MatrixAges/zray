@@ -51,11 +51,14 @@
         </Case>
 
         <Default>
+            <Call fn="source_diagnostic" in={$ctx.read_source.action} />
+
             <Call
                 fn="stage"
                 in={{
                     step: Effect.Step.RejectSource,
-                    action: $ctx.read_source.action
+                    action: $ctx.read_source.action,
+                    message: $ctx.source_diagnostic
                 }}
                 setter={[$store.delivery.effect]}
             />

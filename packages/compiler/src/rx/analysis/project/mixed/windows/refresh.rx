@@ -30,13 +30,16 @@
         />
 
         <Call fn="../read_count" in={$store.mixed.effect} />
+        <Call fn="../read_positions" in={$store.mixed.effect} />
 
         <Return
             value={{
                 ...$in,
                 end: $ctx.batch_end,
                 batch: $in.batch + 1,
-                limit: $in.position + $ctx.read_count
+                limit: $in.position + $ctx.read_count,
+                prepared_positions: $ctx.read_positions,
+                prepared_cursor: 0
             }}
         />
     </If>
@@ -52,11 +55,14 @@
     />
 
     <Call fn="../read_count" in={$store.mixed.effect} />
+    <Call fn="../read_positions" in={$store.mixed.effect} />
 
     <Return
         value={{
             ...$in,
-            limit: $in.position + $ctx.read_count
+            limit: $in.position + $ctx.read_count,
+            prepared_positions: $ctx.read_positions,
+            prepared_cursor: 0
         }}
     />
 </Module>

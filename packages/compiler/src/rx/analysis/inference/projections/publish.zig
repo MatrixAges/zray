@@ -2,7 +2,7 @@ const zx = @import("zx");
 const Graph = @import("../types.zig");
 const Access = @import("../fields/access.zig");
 const Index = @import("../index.zig").Projection;
-const Registration = @import("../assignment/registration.zig");
+const Registration = @import("../assignment/registration/host.zig");
 
 pub fn commit(graph: *Graph, immediate: ?*const Index, effect: anytype, reply: anytype) zx.Error!void {
     switch (effect.projection_step) {

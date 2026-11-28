@@ -1,12 +1,9 @@
-import {
-    appendAstBindingRows,
-    AstPayloadOwnership,
-    appendExpressionRows,
-    readAstOrigin
-} from "ast_rows"
+import { appendStatementSequence, AstSequenceMode } from "ast_rows"
+import { AstPayloadOwnership, appendExpressionRows, readAstOrigin } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
+import bindingColumns from "../../../ast/statements/binding_columns"
 import operandRows from "../binding/operand_rows"
 import reference from "../binding/reference"
 
@@ -41,7 +38,16 @@ export default function (in: Input): Output {
         value
     })
 
-    appendAstBindingRows(writer, sequence, rows.statements)
+    const binding = bindingColumns(rows.statements)
+
+    appendStatementSequence(
+        writer,
+        sequence,
+        binding.rows,
+        binding.variables,
+        AstSequenceMode.BorrowingText
+    )
+
     appendExpressionRows(writer, rows.expressions, null, AstPayloadOwnership.Borrowed)
     host.finishGeneratedAst(frame, bound.serial, false)
 

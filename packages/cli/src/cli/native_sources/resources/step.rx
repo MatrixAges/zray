@@ -5,9 +5,9 @@
 
     <Store from="collected" as="state" />
 
-    <Call fn="index.nextResource" in={$in.walk} />
+    <Call fn="index.nextEntry" in={$in.walk} />
 
-    <If on={$ctx.nextResource.kind == Resource.ResourceKind.End}>
+    <If on={$ctx.nextEntry.kind == Resource.ResourceKind.End}>
         <Return
             value={{
                 ...$in,
@@ -16,12 +16,27 @@
         />
     </If>
 
-    <If on={$ctx.nextResource.kind == Resource.ResourceKind.Directory}>
+    <If
+        on={$ctx.nextEntry.kind == Resource.ResourceKind.Directory &&
+            !$in.track_directories}
+    >
+        <Return value={$in} />
+    </If>
+
+    <Call
+        fn="../../standard/path/append_child"
+        in={[
+            $in.root,
+            $ctx.nextEntry.path
+        ]}
+    />
+
+    <If on={$ctx.nextEntry.kind == Resource.ResourceKind.Directory}>
         <Call
             fn="index.observeResource"
             in={[
                 $in.walk,
-                $ctx.nextResource.path,
+                $ctx.append_child,
                 true
             ]}
         />
@@ -33,17 +48,17 @@
         fn="index.observeResource"
         in={[
             $in.walk,
-            $ctx.nextResource.path,
+            $ctx.append_child,
             false
         ]}
     />
 
-    <If on={$ctx.nextResource.kind == Resource.ResourceKind.Regular}>
+    <If on={$ctx.nextEntry.kind == Resource.ResourceKind.Regular}>
         <Call
             fn="keep_path"
             in={{
                 discovered: $store.state.discovered,
-                path: $ctx.nextResource.path
+                path: $ctx.append_child
             }}
             setter={[$store.state.discovered]}
         />
@@ -51,12 +66,12 @@
         <Return value={$in} />
     </If>
 
-    <If on={$ctx.nextResource.kind == Resource.ResourceKind.Symlink}>
+    <If on={$ctx.nextEntry.kind == Resource.ResourceKind.Symlink}>
         <Call
             fn="index.resourceLinkIsFile"
             in={[
                 $in.walk,
-                $ctx.nextResource.path
+                $ctx.append_child
             ]}
         />
 
@@ -65,7 +80,7 @@
                 fn="keep_path"
                 in={{
                     discovered: $store.state.discovered,
-                    path: $ctx.nextResource.path
+                    path: $ctx.append_child
                 }}
                 setter={[$store.state.discovered]}
             />

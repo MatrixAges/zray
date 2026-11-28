@@ -27,7 +27,7 @@ pub fn start(self: *Analyzer, child: anytype, span: zx.Span) zx.Error!ir.ExprId 
             },
             .store_get => return self.reporter.fail(.capability, span, "tasks cannot access Store state"),
             .call => |call| {
-                if (!try @import("../ir/tasks.zig").callSafe(self.allocator, self.functions, call.function)) return self.reporter.fail(.capability, span, "task calls require Store-free functions and an explicit native concurrency contract");
+                if (!try @import("../ir/seed_tasks.zig").callSafe(self.allocator, self.functions, call.function)) return self.reporter.fail(.capability, span, "task calls require Store-free functions and an explicit native concurrency contract");
             },
             else => {},
         }

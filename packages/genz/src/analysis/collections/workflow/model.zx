@@ -1,4 +1,4 @@
-import type { AstSequence, AstWriter } from "ast_rows"
+import type { AstWriter } from "ast_rows"
 import type { CollectionKind } from "core/expression_table/kinds"
 import type { Lowering } from "lowering_host"
 import type { Minimum } from "../../iteration/fields/projection/model"
@@ -11,8 +11,13 @@ export { CollectionKind } from "core/expression_table/kinds"
 export type Ast = {
     lower: Lowering,
     writer: AstWriter,
-    sequence: AstSequence,
     elements: ElementStorage
+}
+
+export type BoundOperand = {
+    frame: Lowering,
+    writer: AstWriter,
+    value: u32
 }
 
 export type Capacity = Minimum.Omit("writer", "operation")
@@ -102,7 +107,9 @@ export type RowEmission = Rows & {
 
 export type RowLayout = Rows.Pick("ast", "source_type", "represented")
 
-export { astFieldCount, readAstOrigin } from "ast_rows"
+export { readAstOrigin } from "ast_rows"
+
+export { astFieldCount } from "../../../ast/rows/counts"
 
 export type Outcome =
     Input.Pick(

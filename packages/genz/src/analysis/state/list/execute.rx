@@ -19,43 +19,14 @@
     />
 
     <Call
-        fn="prepare_layout"
+        module="emit"
         in={{
-            lower: $in.lower,
-            type_id: $in.type_id,
-            operation: $in.request.operation
-        }}
-    />
-
-    <Call fn="execute_model.astExpressionCount" in={$in.writer} />
-    <Call fn="execute_model.astFieldCount" in={$in.writer} />
-
-    <Call
-        module="build"
-        in={{
-            ...$in.pick([
-                "condition",
-                "unique",
-                "storage",
-                "flag"
-            ]),
+            ...$in.omit(["request"]),
             operation: $in.request.operation,
             value: $in.request.value,
-            known: $ctx.resolve_known,
-            construct: $ctx.prepare_layout != null,
-            layout: $ctx.prepare_layout ?? 0,
-            expression_base: $ctx.astExpressionCount,
-            field_base: $ctx.astFieldCount
+            known: $ctx.resolve_known
         }}
     />
 
-    <Call
-        fn="publish_ast"
-        in={{
-            writer: $in.writer,
-            output: $ctx.build
-        }}
-    />
-
-    <Return value={$ctx.publish_ast} />
+    <Return value={$ctx.emit} />
 </Module>

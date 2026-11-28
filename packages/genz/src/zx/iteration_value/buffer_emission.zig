@@ -82,7 +82,6 @@ pub fn prepare(context: *Context, body: anytype, source: node.ExpressionId) Lowe
     const call: Call = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
-        .body = @ptrCast(body),
         .prepare = &input,
     };
 
@@ -92,6 +91,8 @@ pub fn prepare(context: *Context, body: anytype, source: node.ExpressionId) Lowe
 
     defer scratch.deinit();
 
-    generated.executeIn(buffered.allocator(), &call) catch |err|
+    const span = generated.executeIn(buffered.allocator(), &call) catch |err|
         return @import("../construction/publication.zig").failure(err);
+
+    try body.append(@import("../construction/publication.zig").unpackSpan(span));
 }

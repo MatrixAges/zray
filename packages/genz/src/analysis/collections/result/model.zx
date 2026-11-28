@@ -1,6 +1,9 @@
-import type { AstCapture, AstSequence, AstWriter } from "ast_rows"
+import type { AstCapture, AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { Input as Bases } from "../../../ast/context/model"
+import type {
+    Published as ConversionPublication
+} from "../../state/conversion/emit/execute_model"
 import type {
     Input as Conversion,
     State as ConversionState,
@@ -36,7 +39,6 @@ export type Preparation = {
 export type Execution = {
     frame: Lowering,
     writer: AstWriter,
-    body: AstSequence,
     source: Input.Omit("members"),
     preparation: Preparation
 }
@@ -64,4 +66,8 @@ export type PrepareCursor = {
     running: bool
 }
 
-export { astFieldCount, readAstOrigin } from "ast_rows"
+export { readAstOrigin } from "ast_rows"
+
+export { astFieldCount } from "../../../ast/rows/counts"
+
+export type Published = ConversionPublication

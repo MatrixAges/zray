@@ -17,25 +17,12 @@ pub fn lowerExpression(frame: *anyopaque, id: u32, checked: bool, cached: ?u32) 
     return @backingInt(try borrow(frame).exprWithCache(@fromBackingInt(id), .{ .checked = checked, .value = cached }));
 }
 
-pub fn lowerDiscardedExpression(frame: *anyopaque, id: u32) Error!u32 {
-    return @backingInt(try iteration.discard(borrow(frame), @fromBackingInt(id)));
-}
-
 pub fn lowerRegular(frame: *anyopaque, id: u32, checked: bool, cached: ?u32) Error!u32 {
     return @backingInt(try borrow(frame).regularWithCache(@fromBackingInt(id), .{ .checked = checked, .value = cached }));
 }
 
 pub fn lowerValueExpression(frame: *anyopaque, id: u32) Error!u32 {
     return @backingInt(try value_call.expression(borrow(frame), @fromBackingInt(id)));
-}
-
-pub fn lowerType(frame: *anyopaque, id: u32, in_iteration: bool) Error!u32 {
-    const self = borrow(frame);
-
-    return @backingInt(if (in_iteration)
-        try mode_types.get(self.iteration_value.?, @fromBackingInt(id))
-    else
-        try self.typeExpr(@fromBackingInt(id)));
 }
 
 pub fn retainLoweringText(frame: *anyopaque, text: []const u8) Error![]const u8 {
@@ -124,12 +111,16 @@ pub fn lowerScope(frame: *anyopaque, id: u32, mode: Mode) Error!u32 {
     });
 }
 
-pub fn lowerIteration(frame: *anyopaque, id: u32, value: bool) Error!u32 {
+pub fn lowerIteration(frame: *anyopaque, id: u32, result: evaluate.Api.IterationResult) Error!u32 {
     const self = borrow(frame);
     const expression: ir.ExprId = @fromBackingInt(id);
     const loop = self.program.expression(expression).value.iteration;
 
-    return @backingInt(if (value) try iteration.lowerValue(self, expression, loop) else try iteration.lower(self, expression, loop));
+    return @backingInt(switch (result) {
+        .Regular => try iteration.lower(self, expression, loop),
+        .Value => try iteration.lowerValue(self, expression, loop),
+        .Discard => try iteration.discard(self, expression),
+    });
 }
 
 pub fn lowerCall(frame: *anyopaque, id: u32, mode: Mode, value: bool) Error!u32 {
@@ -152,18 +143,6 @@ pub fn lowerUpdate(frame: *anyopaque, id: u32) Error!u32 {
 
 pub fn lowerMutation(frame: *anyopaque, id: u32) Error!u32 {
     return @backingInt(try @import("../../iteration_value/mutation.zig").lower(borrow(frame).iteration_value.?, @fromBackingInt(id)));
-}
-
-pub fn reuseIteration(frame: *anyopaque, id: u32) Error!void {
-    const self = borrow(frame);
-
-    return self.iteration_value.?.reads.increment(self.allocator, @fromBackingInt(id));
-}
-
-pub fn lowerUnpack(frame: *anyopaque, id: u32, value: u32) Error!u32 {
-    const self = borrow(frame);
-
-    return @backingInt(try @import("../../iteration_value/evaluation.zig").unpack(self.iteration_value.?, @fromBackingInt(id), @fromBackingInt(value)));
 }
 
 pub fn requestFunction(frame: *anyopaque, id: u32, regular: bool) Error!void {

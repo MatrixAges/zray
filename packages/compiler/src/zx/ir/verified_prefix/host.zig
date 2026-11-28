@@ -4,6 +4,8 @@ const Table = zx.ir.FunctionTable;
 const rule = @import("generated_function_prefix");
 const Input = std.meta.Child(rule.Input);
 const Column = std.meta.Child(std.meta.Elem(@FieldType(Input, "columns")));
+const Tables = std.meta.Child(@typeInfo(@FieldType(Input, "tables")).optional.child);
+const Functions = std.meta.Child(@FieldType(Tables, "current"));
 
 const Pair = union {
     bytes: info("bytes"),
@@ -36,16 +38,27 @@ pub const Storage = struct {
             }
         }
 
-        return .{ .columns = self.columns[0..used], .limit = limit, .strict = strict };
+        return .{ .columns = self.columns[0..used], .limit = limit, .strict = strict, .tables = null };
     }
 };
 
 pub noinline fn scan(table: *const Table, prefix: *const Table, limit: usize, strict: bool) usize {
     var storage: Storage = .{};
     var empty = std.heap.FixedBufferAllocator.init(&.{});
-    const input = storage.bind(table, prefix, limit, strict);
+    var input = storage.bind(table, prefix, limit, strict);
+    var current: Functions = undefined;
+    var verified: Functions = undefined;
+    var tables: Tables = undefined;
 
-    return @intCast(zx.columns.invoke(rule.executeValue, empty.allocator(), &input) catch unreachable);
+    if (!strict) {
+        const view = @import("../canonical/functions/input.zig").view;
+        current = view(Functions, table.*);
+        verified = view(Functions, prefix.*);
+        tables = .{ .current = &current, .verified = &verified, .maximum_count = std.math.maxInt(u32) };
+        input.tables = &tables;
+    }
+
+    return @intCast(zx.columns.invoke(rule.executeValue, empty.allocator(), @as(*const Input, &input)) catch unreachable);
 }
 
 fn borrow(storage: *Pair, left: anytype, right: @TypeOf(left)) Column {

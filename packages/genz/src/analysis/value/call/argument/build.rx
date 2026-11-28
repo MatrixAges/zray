@@ -55,12 +55,16 @@
         />
     </If>
 
+    <Call fn="rows.bindingColumns" in={$ctx.operand_rows.statements} />
+
     <Call
-        fn="rows.appendAstBindingRows"
+        fn="rows.appendStatementSequence"
         in={[
             $in.writer,
             $in.sequence,
-            $ctx.operand_rows.statements
+            $ctx.bindingColumns.rows,
+            $ctx.bindingColumns.variables,
+            AST.AstSequenceMode.BorrowingText
         ]}
     />
 

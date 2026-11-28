@@ -1,9 +1,9 @@
+const std = @import("std");
 const zx = @import("zx");
 const node = @import("../../../node.zig");
 const Lower = @import("../../lower.zig");
 const Frame = @import("frame.zig");
 const aggregate = @import("../../aggregate.zig");
-const declarations = @import("../state.zig");
 const step = @import("../step.zig");
 const scope = @import("../../state_value/scope.zig");
 const result = @import("../result.zig");
@@ -43,7 +43,7 @@ pub fn declareSeedState(frame: *Frame, form: Layout, projected: bool, mutable: b
         .Deep => try @import("../../iteration_value/types.zig").get(&frame.context, type_id),
     };
 
-    frame.tracker = try declarations.declare(self, &frame.body, .{
+    frame.tracker = try declare(self, &frame.body, .{
         .name = name,
         .layout = layout,
         .initial = @fromBackingInt(initial_state),
@@ -77,7 +77,7 @@ fn declareProjectedLoopStateFrame(frame: *Frame) Error!void {
     const fields = &frame.fields.?;
     const self = frame.lowering;
 
-    _ = try declarations.declare(self, frame.output(), .{
+    _ = try declare(self, frame.output(), .{
         .name = frame.name,
         .layout = fields.layout,
         .initial = try fields.initial(self),
@@ -150,4 +150,27 @@ fn finishSkippedLoop(frame: *Frame, initial: u32, value: u32, first: u32, change
     const fallback = try resultConfig(frame, @fromBackingInt(initial), changed_name orelse &.{}).lower(self, &skipped, frame.seed, .{});
 
     return @backingInt(try aggregate.finishGuarded(self, &frame.body, @fromBackingInt(first), @fromBackingInt(value), fallback));
+}
+
+const Declaration = struct {
+    name: []const u8,
+    layout: node.ExpressionId,
+    initial: node.ExpressionId,
+    mutable: bool = true,
+    tracking: ?[]const u8 = null,
+};
+
+fn declare(self: *Lower, body: *std.ArrayList(node.Statement), args: Declaration) Error!?[]const u8 {
+    const declaration: node.Constant = .{ .name = args.name, .type_expr = args.layout, .value = args.initial };
+
+    try body.append(self.allocator, if (args.mutable) .{ .variable = declaration } else .{ .constant = declaration });
+
+    const name = args.tracking orelse return null;
+
+    try body.append(self.allocator, .{ .variable = .{
+        .name = name,
+        .value = try self.builder.expression(.{ .boolean = false }),
+    } });
+
+    return name;
 }

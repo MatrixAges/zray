@@ -13,7 +13,6 @@ const library_build = @import("../library/build.zig");
 const library_proof = @import("../library/verify.zig");
 const layouts = @import("cli_abi").layouts.@"zig:compilation_host";
 const StageFailure = layouts.StageFailure;
-const Source = layouts.CompilationSource;
 const Dependencies = layouts.CompilationDependencies;
 const StageError = Error || std.mem.Allocator.Error;
 
@@ -181,25 +180,6 @@ fn runLibraryBuild(self: *State) !Compile.Status {
 
         return .failed;
     };
-
-    return result;
-}
-
-pub fn readCompilationSource(allocator: std.mem.Allocator, handle: *const anyopaque) StageError!*const Source {
-    const self = State.get(handle);
-    const context = &self.context;
-    const path = context.options.input;
-    const result = try allocator.create(Source);
-
-    const bytes = std.Io.Dir.cwd().readFileAlloc(context.io, path, allocator, .limited(16 * 1024 * 1024)) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-
-        result.* = .{ .bytes = &.{}, .failure = try stageFailure(allocator, path, @errorName(err)) };
-
-        return result;
-    };
-
-    result.* = .{ .bytes = bytes, .failure = null };
 
     return result;
 }

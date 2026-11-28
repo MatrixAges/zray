@@ -1,6 +1,7 @@
 <Module>
     <Type from="model" as="Load" />
     <Type from="../target/model" as="Target" />
+    <Type from="../execution/delivery/model" as="Delivery" />
 
     <Args in={Load.Import} out={Load.ImportRoute} />
 
@@ -10,6 +11,7 @@
         <Return
             value={{
                 route: Target.Route.Invalid,
+                delivery: Delivery.ProjectImportRoute.DuplicateBinding,
                 slots: $ctx.claim.slots,
                 duplicate: $ctx.claim.duplicate
             }}
@@ -18,9 +20,12 @@
 
     <Call module="target" in={$in.target} />
 
+    <Call fn="delivery" />
+
     <Return
         value={{
             ...$ctx.target,
+            delivery: $ctx.delivery,
             slots: $ctx.claim.slots
         }}
     />

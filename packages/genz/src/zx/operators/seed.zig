@@ -15,7 +15,7 @@ pub fn binary(self: *Self, value: @FieldType(@FieldType(ir.ExpressionRow, "value
     }
 
     if ((value.operator == .equal or value.operator == .not_equal) and (target == .optional or (target == .scalar and target.scalar == .string))) {
-        const equal = try @import("../comparison.zig").equal(self, type_id, left, right);
+        const equal = try @import("../comparison/seed.zig").equal(self, type_id, left, right);
 
         return if (value.operator == .equal) equal else self.builder.expression(.{ .unary = .{ .operator = .not, .operand = equal } });
     }

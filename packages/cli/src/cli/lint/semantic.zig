@@ -1,5 +1,4 @@
 const std = @import("std");
-const sources = @import("sources.zig");
 const rx = @import("rx");
 const collection = @import("../rx/collection.zig");
 const gateway = @import("../rx/gateway/analyze.zig");
@@ -118,18 +117,12 @@ pub fn loadSemanticProject(handle: *const anyopaque, manifest: bool) Error!?*con
     if (!manifest) self.loaded.config.library = null;
 
     self.project_view = .{
+        .root = self.loaded.project.root_dir,
         .entry = if (manifest) self.loaded.config.entry else self.loaded.project.entry,
         .has_exports = self.loaded.config.exports.len != 0,
     };
 
     return &self.project_view;
-}
-
-pub fn prepareSemanticSpecial(handle: *const anyopaque, entry: ?[]const u8) Error![]const u8 {
-    const self = State.get(handle);
-    self.loaded.project.entry = std.fs.path.resolve(self.context.allocator, &.{ self.loaded.project.root_dir, entry.? }) catch |err| return self.failure.save(err);
-
-    return self.loaded.project.entry;
 }
 
 pub fn analyzeSemanticLibrary(handle: *const anyopaque, use_entry: bool, entry: ?[]const u8) Error!?[]const *const abi.LintItem {
@@ -154,7 +147,22 @@ pub fn analyzeSemanticLibrary(handle: *const anyopaque, use_entry: bool, entry: 
 
     const analyzed = &(self.analyzed orelse return null);
 
-    return sources.collectItems(context.allocator, analyzed.modules, self.loaded.project.root_dir) catch |err| return self.failure.save(err);
+    return collectItems(context.allocator, analyzed.modules, self.loaded.project.root_dir) catch |err| return self.failure.save(err);
+}
+
+pub fn collectItems(allocator: std.mem.Allocator, modules: []const library.Module, root: []const u8) ![]const *const abi.LintItem {
+    const memory = @import("zx").memory;
+    const paths = memory.borrowListColumn([]const u8, "sources", "path", modules);
+    const contents = memory.borrowListColumn([]const u8, "sources", "source", modules);
+    const stores = memory.borrowListColumn([]const u8, "store_definitions", "source_path", modules);
+
+    return @import("cli_source").lint_reachable_items.executeIn(allocator, &.{
+        .root = root,
+        .modules = modules.len,
+        .paths = @ptrCast(&paths),
+        .contents = @ptrCast(&contents),
+        .stores = @ptrCast(&stores),
+    });
 }
 
 pub fn linkSemanticLibrary(handle: *const anyopaque, is_gateway: bool) Error!void {

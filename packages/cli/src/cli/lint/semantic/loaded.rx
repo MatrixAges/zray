@@ -5,11 +5,11 @@
 
     <Call fn="entry_kind" in={$in.project.entry} />
 
-    <If on={$ctx.entry_kind != Lint.Entry.Ordinary}>
+    <If on={$ctx.entry_kind != Lint.Entry.Ordinary && $in.project.entry != null}>
         <Call
-            fn="../index.prepareSemanticSpecial"
+            fn="../../standard/path/resolve"
             in={[
-                $in.host,
+                $in.project.root,
                 $in.project.entry
             ]}
         />
@@ -18,7 +18,7 @@
             module="../special/run"
             in={{
                 check: $in.host,
-                path: $ctx.prepareSemanticSpecial,
+                path: $ctx.resolve,
                 store: $ctx.entry_kind == Lint.Entry.Store,
                 document: $in.document,
                 maximum_lines: $in.maximum_lines

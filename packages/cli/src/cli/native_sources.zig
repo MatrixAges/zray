@@ -1,7 +1,6 @@
 const std = @import("std");
 const storage = @import("native_sources/storage.zig");
 const collection = @import("native_sources/collect.zig");
-const bundle = @import("native_sources/bundle/storage.zig");
 const ast = @import("native_sources/references/ast.zig");
 const rule = @import("cli_source").native_bundle;
 pub const File = storage.File;
@@ -130,7 +129,6 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
 
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{
     @This(),
-    bundle,
     collection,
     ast,
 }).resolve;

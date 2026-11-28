@@ -1,7 +1,7 @@
 import {
     PublicationFileKind,
     readPublicationFileKind,
-    publicationPathMatches
+    resolvePublicationPath
 } from "publication_host"
 
 export type Input = {
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
             const target = targets[row.index]
 
             if (readPublicationFileKind(target) == PublicationFileKind.Regular) {
-                row.found = publicationPathMatches(target, physical)
+                row.found = resolvePublicationPath(target, false) == physical
             }
 
             row.index += 1

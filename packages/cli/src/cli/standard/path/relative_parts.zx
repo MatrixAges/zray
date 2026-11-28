@@ -1,0 +1,40 @@
+import append from "./append"
+import { Kind } from "./root_model"
+import select from "./select"
+
+export type Input = string[]
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const selected = select([
+        in,
+        false
+    ])
+
+    const absolute = selected.root.kind != Kind.Relative
+    const empty: string[] = []
+
+    const parts = loop({
+        count: selected.count,
+        items: empty
+    }, {
+        while: state => state.count > 0,
+        next: state => {
+            state.count -= 1
+            state.items = append([
+                state.items,
+                selected.parts[state.count],
+                false,
+                absolute
+            ])
+        },
+        return: state => state.items
+    })
+
+    if (parts.length == 0 && !absolute) {
+        return ["."]
+    }
+
+    return parts
+}

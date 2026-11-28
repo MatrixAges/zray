@@ -26,10 +26,19 @@ pub fn resolveStores(self: *Self, builder: *Builder) Builder.Error!void {
 }
 
 pub fn emit(self: *const Self, builder: *Builder) Builder.Error!ir.ExprId {
-    const function = self.function.id;
+    if (comptime !generated) {
+        if (self.call.loop) |condition| {
+            const name = if (condition == .field) "$loop_condition" else "$in";
+            var loop = try write_call.Loop.open(builder, self.argument, name);
 
-    return if (self.call.loop) |loop|
-        try @import("../linking/call/loop.zig").lower(builder, function, self.argument, self.stores, loop)
-    else
-        try write_call.invoke(builder, function, self.argument, self.call.callee.output_type, self.stores);
+            switch (condition) {
+                .field => |field| try loop.readField(builder, field),
+                .predicate => |predicate| try loop.readPredicate(builder, predicate),
+            }
+
+            return loop.finish(builder, self.function.id, self.stores);
+        }
+    }
+
+    return write_call.invoke(builder, self.function.id, self.argument, self.call.callee.output_type, self.stores);
 }

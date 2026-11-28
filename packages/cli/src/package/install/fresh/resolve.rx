@@ -1,7 +1,7 @@
 <Module>
     <Type from="../model" as="Installation" />
 
-    <Args in={Installation.Fresh} out={string[]} />
+    <Args in={Installation.Fresh} out={Installation.FreshOutcome} />
 
     <Call fn="../effects.prepareIndex" in={$in.session} />
 
@@ -27,12 +27,20 @@
                 consumed: 0,
                 count: $in.members,
                 paths: $ctx.seed.paths,
-                running: true
+                running: true,
+                status: Installation.Status.Installed
             }}
         />
     </Loop>
 
-    <Call fn="../effects.finishFresh" in={$ctx.prepareIndex.build} />
+    <If on={$ctx.closure.status == Installation.Status.Installed}>
+        <Call fn="../effects.finishFresh" in={$ctx.prepareIndex.build} />
+    </If>
 
-    <Return value={$ctx.closure.paths} />
+    <Return
+        value={{
+            status: $ctx.closure.status,
+            paths: $ctx.closure.paths
+        }}
+    />
 </Module>

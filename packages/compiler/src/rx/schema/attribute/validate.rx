@@ -9,15 +9,20 @@
         on={$ctx.inspect.issue != Schema.Issue.None ||
             $in.reference.policy == Schema.Policy.Common}
     >
-        <Return value={$ctx.inspect} />
+        <Call fn="diagnostic" in={$ctx.inspect} />
+
+        <Return value={$ctx.diagnostic} />
     </If>
 
     <Call fn="reference" in={$in.reference} />
 
-    <Return
-        value={{
+    <Call
+        fn="diagnostic"
+        in={{
             issue: $ctx.reference,
             index: $ctx.inspect.index
         }}
     />
+
+    <Return value={$ctx.diagnostic} />
 </Module>

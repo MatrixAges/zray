@@ -32,7 +32,6 @@ pub fn View(comptime Target: type) type {
                 .types = @ptrCast(self.constant_lists.column("types")),
                 .values = @ptrCast(self.constant_lists.column("values")),
                 .scratch = @ptrCast(&self.scratch),
-                .scalar_scratch = @ptrCast(&self.scratch),
             };
 
             self.header.fill(&self.input);

@@ -18,6 +18,9 @@ pub fn collect(allocator: std.mem.Allocator, definitions: []const Store.Definiti
     defer scratch.deinit();
 
     const temp = local.allocator();
+
+    if (comptime generated) return select(allocator, temp, definitions, program, exported);
+
     const members = try temp.alloc(u32, exported.len);
     var length: usize = 0;
 
@@ -28,8 +31,6 @@ pub fn collect(allocator: std.mem.Allocator, definitions: []const Store.Definiti
         length += 1;
     }
 
-    if (comptime generated) return select(allocator, temp, definitions, program, members[0..length]);
-
     var initializers: std.ArrayList(Initializer) = .empty;
 
     errdefer initializers.deinit(allocator);
@@ -39,15 +40,20 @@ pub fn collect(allocator: std.mem.Allocator, definitions: []const Store.Definiti
     return initializers.items;
 }
 
-fn select(allocator: std.mem.Allocator, scratch: std.mem.Allocator, definitions: []const Store.Definition, program: *const zx.ir.Program, ids: []const u32) Error![]const Initializer {
+fn select(allocator: std.mem.Allocator, scratch: std.mem.Allocator, definitions: []const Store.Definition, program: *const zx.ir.Program, exports: []const frontend.project.FunctionImport) Error![]const Initializer {
     const Input = std.meta.Child(rule.Input);
     const Members = std.meta.Child(@FieldType(Input, "members"));
+    const Bindings = std.meta.Child(@FieldType(Members, "bindings"));
+    const bindings = frontend.project.FunctionImport.Readable.borrowRows(exports);
     const memory = zx.memory;
     const identities = memory.borrowListPath([]const u8, &.{"objects"}, &.{"identity"}, definitions);
 
     const input: Input = .{
         .entry = program.stores.paths,
-        .members = &.{ .ids = ids, .stores = zx.columns.slice(@FieldType(Members, "stores"), program.functions.stores) },
+        .members = &.{
+            .bindings = &bindings.view(Bindings),
+            .stores = zx.columns.slice(@FieldType(Members, "stores"), program.functions.stores),
+        },
         .identities = @ptrCast(&identities),
         .count = definitions.len,
     };

@@ -351,7 +351,7 @@ const writers = 8;
 /// Holds disk-backed analyses until flushMemo. A resident caller also keeps the visit trace for its next request.
 pub fn keepMemo(self: *Self) std.mem.Allocator.Error!?*Memo {
     if (self.memo == null) {
-        self.memo = try @import("uniqueness_memo.zig").load(self.allocator, self);
+        self.memo = try loadMemo(self, self.allocator);
 
         if (self.memo) |*memo| memo.record_trace = true;
     }
@@ -363,7 +363,7 @@ pub fn keepMemo(self: *Self) std.mem.Allocator.Error!?*Memo {
 
 /// Writes the memo this cache keeps to storage, so later generations in other processes reuse it.
 pub fn flushMemo(self: *Self) std.mem.Allocator.Error!void {
-    if (self.memo) |*memo| try @import("uniqueness_memo.zig").save(self.allocator, self, memo);
+    if (self.memo) |*memo| try saveMemo(self, self.allocator, memo);
 }
 
 const Record = struct {
@@ -464,4 +464,53 @@ pub const residentPlan = policy.resident;
 fn recordError(self: *Self, err: anyerror) void {
     self.io_errors += 1;
     self.last_io_error = err;
+}
+
+/// The uniqueness body analyses of the last build, kept as one record in the generation cache's storage. The compiler
+/// digest in the record header ties it to the generator that wrote it, so a changed generator starts from nothing.
+const memo_key = digest: {
+    @setEvalBranchQuota(10_000);
+
+    var value: [32]u8 = undefined;
+
+    @import("zx").Sha256.hash("zxc.uniqueness.memo", &value, .{});
+
+    break :digest value;
+};
+
+/// A memo seeded from the last build, or null when the cache does not persist.
+pub fn loadMemo(cache: ?*Self, allocator: std.mem.Allocator) std.mem.Allocator.Error!?Memo {
+    const storage = (cache orelse return null).storage orelse return null;
+    var memo = Memo.init(allocator, true);
+
+    memo.record_trace = false;
+
+    errdefer memo.deinit();
+
+    const bytes = storage.read(allocator, memo_key) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => null,
+    } orelse return memo;
+
+    defer allocator.free(bytes);
+
+    try memo.load(bytes);
+
+    return memo;
+}
+
+/// Keeps the analyses this build used for the next one; a failed write only costs that build its reuse.
+pub fn saveMemo(cache: ?*Self, allocator: std.mem.Allocator, memo: *const Memo) std.mem.Allocator.Error!void {
+    const storage = (cache orelse return).storage orelse return;
+
+    if (!memo.stale()) return;
+
+    const bytes = try memo.save(allocator);
+
+    defer allocator.free(bytes);
+
+    _ = storage.write(allocator, memo_key, bytes) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => {},
+    };
 }

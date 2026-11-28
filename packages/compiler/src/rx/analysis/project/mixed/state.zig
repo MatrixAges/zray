@@ -1,6 +1,8 @@
 const std = @import("std");
 const frontend = @import("frontend");
 const rx = @import("rx");
+const Module = @import("../../module.zig");
+const Source = frontend.project.artifact.source_link;
 const ir = @import("zx").ir;
 const target = @import("../../call/target.zig");
 const SourceGraph = @import("../source_graph.zig").Graph;
@@ -142,4 +144,114 @@ pub fn fail(self: *Self, location: rx.ast.Location, message: []const u8) Error {
     self.issue = .{ .path = self.graph.modules.items(.path)[self.owner], .location = location, .code = "module", .message = try self.allocator.dupe(u8, message) };
 
     return error.InvalidSourceGraph;
+}
+
+pub fn openEntry(state: *Self, output: *Module.Contract) Entry {
+    const index = state.graph.entry;
+    state.owner = index;
+
+    return .{ .state = state, .output = output, .table = state.functions.view(), .loaded = state.finished.get(index) };
+}
+
+pub const Entry = struct {
+    state: *Self,
+    output: *Module.Contract,
+    table: ir.FunctionTable,
+    loaded: ?*const Source.Surface,
+    pub fn installSeed(frame: *const Entry, exports: bool) Error!void {
+        if (frame.loaded == null) return frame.reject("entry source module was not compiled");
+
+        const table = frame.table;
+        const count = table.count();
+        const id = frame.state.finished.function(frame.state.owner) orelse return frame.installType(count);
+        const row = @backingInt(id);
+
+        if (row >= count) return frame.reject("resolved function is outside the shared function table");
+
+        const source_is_rx = frame.state.graph.sources.at(frame.state.owner) == .rx;
+        const members = frame.loaded.?.members.len != 0;
+        const visible = if (source_is_rx and !exports and !members) row else count;
+        const entry = if (row < visible and table.native_modules[row] == null) id else null;
+
+        try frame.installFunction(id, visible, entry);
+    }
+    pub fn installType(self: *const Entry, visible: usize) void {
+        const state = self.state;
+        const loaded = self.loaded.?;
+
+        var program: ir.Program = .{
+            .file_name = state.graph.modules.items(.path)[state.owner],
+            .types = state.types.items.view(),
+            .input_type = loaded.input_type,
+            .output_type = loaded.output_type,
+            .symbols = .{},
+            .expressions = .{},
+            .body = .{},
+            .functions = self.table.prefix(visible),
+            .native_modules = state.native_modules.view(),
+            .type_only = true,
+        };
+
+        self.install(&program, null);
+    }
+    pub fn installFunction(self: *const Entry, id: ir.FunctionId, visible: usize, entry: ?ir.FunctionId) std.mem.Allocator.Error!void {
+        const state = self.state;
+
+        var program = try programView(
+            state.allocator,
+            self.table.get(id),
+            id,
+            self.table.prefix(visible),
+            state.types.items.view(),
+            state.native_modules.view(),
+        );
+
+        self.install(&program, entry);
+    }
+    fn install(self: *const Entry, program: *ir.Program, entry: ?ir.FunctionId) void {
+        const state = self.state;
+        const loaded = self.loaded.?;
+
+        program.exports = loaded.exports;
+        program.constant_exports = loaded.constant_exports;
+
+        self.output.* = .{
+            .program = program.*,
+            .types = program.types,
+            .native_modules = program.native_modules,
+            .nominal_types = state.types.origins.items.view(),
+            .input_type = program.input_type,
+            .output_type = program.output_type,
+            .entry_function = entry,
+            .public_functions = loaded.members,
+            .store_initializers = state.initializers.items,
+            .calls = &.{},
+            .result = null,
+        };
+    }
+    pub fn reject(self: *const Entry, message: []const u8) Error {
+        return self.state.fail(.{ .offset = 0, .line = 1, .column = 1 }, message);
+    }
+};
+
+pub fn programView(allocator: std.mem.Allocator, function: ir.Function, id: ir.FunctionId, functions: ir.FunctionTable, types: ir.TypeTable, native_modules: ir.NativeModuleTable) std.mem.Allocator.Error!ir.Program {
+    var program = ir.Program{
+        .file_name = function.file_name,
+        .types = types,
+        .input_type = function.input_type,
+        .output_type = function.output_type,
+        .output_ownership = function.output_ownership,
+        .symbols = function.symbols,
+        .expressions = function.expressions,
+        .body = function.body,
+        .contracts = function.contracts,
+        .stores = function.stores,
+        .store_mode = function.store_mode,
+        .functions = functions,
+        .native_modules = native_modules,
+    };
+
+    if (function.external != null) try @import("frontend").writeExternalEntry(allocator, &program, id);
+
+    return program;
 }

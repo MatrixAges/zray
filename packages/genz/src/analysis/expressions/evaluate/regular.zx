@@ -1,8 +1,9 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import host from "lowering_host"
-import { Representation } from "lowering_host"
+import { IterationResult, Representation } from "lowering_host"
 
+import lowerType from "../../types/type_expression"
 import read from "../read/evaluate"
 import { ReadAction } from "../read/model"
 import conditional from "./conditional"
@@ -14,12 +15,14 @@ import store from "./store"
 import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
+import type { Projection } from "../read/model"
 import type { Expressions, StoreContext } from "./model"
 
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
     store: StoreContext,
+    projection: Projection,
     expressions: Expressions,
     types: Table,
     id: u32,
@@ -36,7 +39,12 @@ export default function (in: Input): Output {
     const { frame, writer, expressions, types, id, kind, type_id } = in
 
     const payload = integers.widen(expressions.payloads[integers.widen(id)])
-    const result_type = host.lowerType(frame, type_id, false)
+
+    const result_type = lowerType([
+        frame,
+        type_id,
+        false
+    ])
 
     if (kind == ExpressionKind.StoreGet) {
         return {
@@ -50,11 +58,6 @@ export default function (in: Input): Output {
             }),
             uses_context: true
         }
-    }
-
-    const state = {
-        queries: in.store.queries,
-        active: in.store.active
     }
 
     const read_expressions = expressions.pick([
@@ -93,7 +96,11 @@ export default function (in: Input): Output {
     const read_base = {
         frame,
         writer,
-        state,
+        projection: in.projection,
+        members: {
+            field_names: types.field_names,
+            type_first: types.first
+        },
         expressions: read_expressions,
         row: id,
         iteration: false,
@@ -187,7 +194,8 @@ export default function (in: Input): Output {
             host.lowerCollection(frame, id, Representation.Regular),
         ExpressionKind.Transform => host.lowerTransform(frame, id),
         ExpressionKind.Scope => host.lowerScope(frame, id, Representation.Regular),
-        ExpressionKind.Iteration => host.lowerIteration(frame, id, false),
+        ExpressionKind.Iteration =>
+            host.lowerIteration(frame, id, IterationResult.Regular),
         ExpressionKind.ListUpdate => host.lowerUpdate(frame, id),
         ExpressionKind.Call => host.lowerCall(frame, id, Representation.Regular, false),
         ExpressionKind.Integer => literal(literal_input),

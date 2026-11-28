@@ -19,6 +19,8 @@ pub inline fn borrow(frame: *anyopaque) *Lower {
 pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     const Input = std.meta.Child(regular_entry.Input);
     const Store = std.meta.Child(@FieldType(Input, "store"));
+    const Projection = std.meta.Child(@FieldType(Input, "projection"));
+    const Storage = std.meta.Child(@FieldType(Projection, "storage"));
     const Expressions = std.meta.Child(@FieldType(Input, "expressions"));
     const Types = std.meta.Child(@FieldType(Input, "types"));
     const row = @backingInt(id);
@@ -36,10 +38,60 @@ pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         },
     };
 
+    const storage: Storage = .{
+        .kinds = self.program.types.kinds,
+        .first = self.program.types.first,
+        .selected = self.state_plan.selected,
+        .element_storage = self.state_plan.element_storage,
+    };
+
+    const Anchors = std.meta.Child(@FieldType(Projection, "anchors"));
+
+    const anchors: Anchors = .{
+        .kinds = zx.columns.slice(@FieldType(Anchors, "kinds"), table.kinds),
+        .payloads = table.payloads,
+        .call_functions = table.call_functions,
+        .value_functions = self.value_functions,
+    };
+
+    const Path = std.meta.Child(@FieldType(Projection, "path"));
+    const cache = self.cache.view(std.meta.Child(@FieldType(Path, "cache")));
+    const queries = zx.columns.slice(@FieldType(Projection, "queries"), self.state_plan.queries);
+
+    const path: Path = .{
+        .kinds = anchors.kinds,
+        .types = table.types,
+        .payloads = table.payloads,
+        .projection_targets = table.projection_targets,
+        .projection_indices = table.projection_indices,
+        .index_targets = table.index_targets,
+        .index_values = table.index_values,
+        .type_kinds = storage.kinds,
+        .type_first = storage.first,
+        .field_names = self.program.types.field_names,
+        .queries = queries,
+        .flags = std.mem.sliceAsBytes(self.plan.flags),
+        .cache = &cache,
+    };
+
+    const projection: Projection = .{
+        .anchors = &anchors,
+        .path = &path,
+        .storage = &storage,
+        .queries = queries,
+        .active = self.state_active,
+        .iteration = self.iteration_value != null,
+        .loop_fields = if (self.loop_fields) |fields| &.{
+            .states = fields.states,
+            .borrowed = fields.borrowed,
+        } else null,
+    };
+
     const input: Input = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
         .store = &store,
+        .projection = &projection,
         .expressions = &expressions,
         .types = &types,
         .id = row,
@@ -95,6 +147,10 @@ pub fn iteration(self: *Iteration, id: ir.ExprId, plan: anytype) Lower.Error!nod
         .frame = @ptrCast(self.lowering),
         .writer = @ptrCast(self.lowering),
         .expressions = &expressions,
+        .members = &.{
+            .field_names = self.lowering.program.types.field_names,
+            .type_first = self.lowering.program.types.first,
+        },
         .id = @backingInt(id),
         .route = @fromBackingInt(@backingInt(plan.route)),
         .probe = &probe,
@@ -103,7 +159,17 @@ pub fn iteration(self: *Iteration, id: ir.ExprId, plan: anytype) Lower.Error!nod
         .argument = if (self.argument) |argument| @backingInt(argument.value) else null,
     };
 
-    return invokeWith(self.lowering, iteration_entry, &input);
+    var scratch = std.heap.ArenaAllocator.init(self.lowering.workspace);
+    var buffer: [512]u8 = undefined;
+    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+    defer scratch.deinit();
+
+    const output = iteration_entry.executeIn(memory.allocator(), &input) catch |err| return executionFailure(err);
+
+    if (output.reused) try self.reads.increment(self.lowering.allocator, id);
+
+    return @fromBackingInt(output.expression);
 }
 
 pub fn binary(self: *Lower, term: @FieldType(@FieldType(ir.ExpressionRow, "value"), "binary")) Lower.Error!node.ExpressionId {

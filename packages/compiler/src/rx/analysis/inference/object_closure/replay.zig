@@ -1,9 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../types.zig");
-const GraphColumns = @import("../fields/columns.zig");
 const Fields = @import("../fields/replay.zig");
-const Closure = @import("../object_closure.zig");
 const Readiness = @import("host.zig");
 const RowMemory = @import("../scoped_scratch.zig").Buffer(std.heap.page_size_min);
 const Construction = @import("../construction/object.zig");
@@ -30,7 +28,7 @@ constructed: Construction.Frame = undefined,
 construction: ConstructionRow = undefined,
 selection: SelectionRow = undefined,
 source: std.meta.Child(@FieldType(SelectionRow, "source")) = undefined,
-pub fn bind(self: *Self, graph: *Graph, closure: *Closure, scope: *zx.memory.ArenaScope) void {
+pub fn bind(self: *Self, graph: *Graph, closure: *Readiness.Closure, scope: *zx.memory.ArenaScope) void {
     self.graph = graph;
     self.scope = scope;
     self.readiness = .{ .graph = graph, .closure = closure };
@@ -68,7 +66,18 @@ pub fn bind(self: *Self, graph: *Graph, closure: *Closure, scope: *zx.memory.Are
 }
 
 fn refresh(self: *Self) void {
-    self.columns = GraphColumns.borrow(Columns, self.graph);
+    const rows = self.graph.nodes.slice();
+    const types = &self.graph.types.items;
+    const kinds: []const @import("../nodes.zig").Kind = rows.items(.kind);
+
+    self.columns = .{
+        .kinds = zx.columns.slice(@FieldType(Columns, "kinds"), kinds),
+        .arguments = rows.items(.argument),
+        .members = rows.items(.members),
+        .type_kinds = types.kinds.items,
+        .type_sizes = types.second.items,
+    };
+
     self.constructions.parents = self.graph.parents();
     self.selections.parents = self.constructions.parents;
     self.context = self.readiness.context();

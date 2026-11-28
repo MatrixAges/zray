@@ -1,0 +1,32 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import insert from "../../../core/bytes/index/insert"
+
+import type { Release } from "installation_host"
+import type { Entries } from "./archive_index"
+
+export type Input = {
+    entries: Entries,
+    release: Release
+}
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const { entries, release } = in
+
+    $store.cache.entries = {
+        index: insert({
+            index: entries.index,
+            key: bytes.fromText(release.sha256),
+            value: integers.narrow(entries.identities.length)
+        }),
+        identities: entries.identities.push({
+            name: release.name,
+            version: release.version
+        })[0]
+    }
+}

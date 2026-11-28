@@ -1,5 +1,7 @@
 export enum Step {
     Modules,
+    NormalizeEntry,
+    RecordEntry,
     Graph,
     OrderSignatures,
     RestoreSignatures,
@@ -12,8 +14,14 @@ export enum Step {
     Publish
 }
 
-export type Effect = {
+export type Command = {
     step: Step,
     row?: u64,
-    restored: bool
+    zx_entry?: bool
+}
+
+export type Effect = Command & {
+    restored: bool,
+    entry: string,
+    module_paths: string[]
 }

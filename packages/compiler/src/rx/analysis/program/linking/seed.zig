@@ -1,10 +1,22 @@
 const std = @import("std");
 const ir = @import("zx").ir;
 const Builder = @import("../builder.zig");
-const linking = @import("../linking.zig");
+pub const missing = std.math.maxInt(u32);
 
-pub fn plan(allocator: std.mem.Allocator, builder: *const Builder, program: ir.Program) Builder.Error!linking.Plan {
+pub const Plan = struct {
+    returned: ir.ExprId,
+    rows: []const u32,
+    bindings: []const u32,
+    count: usize,
+};
+
+pub fn plan(allocator: std.mem.Allocator, builder: *const Builder, program: ir.Program) Builder.Error!Plan {
     const block = program.body.block();
+
+    if (block.len == 0 or program.symbols.count() < block.len) return error.InvalidModule;
+    if (program.functions.count() != 0 or program.stores.count() != 0) return error.InvalidModule;
+    if (program.expressions.count() > missing - builder.expressions.count()) return error.OutOfMemory;
+
     const count = block.len - 1;
     const returned = block.at(count);
 
@@ -33,14 +45,14 @@ pub fn plan(allocator: std.mem.Allocator, builder: *const Builder, program: ir.P
 
         if (target != .reference or @backingInt(target.reference) != 0) return error.InvalidModule;
 
-        rows[row] = linking.missing;
+        rows[row] = missing;
     }
 
     const bindings = try allocator.alloc(u32, count);
     const target = builder.symbols.view();
 
     for (bindings, program.symbols.names[1..block.len], program.symbols.types[1..block.len]) |*output, name, type_id| {
-        output.* = linking.missing;
+        output.* = missing;
 
         for (builder.bindings.items) |binding| {
             const index = @backingInt(binding);
@@ -56,7 +68,7 @@ pub fn plan(allocator: std.mem.Allocator, builder: *const Builder, program: ir.P
     var next_id = builder.expressions.count();
 
     for (rows, table.kinds, table.payloads) |*row, kind, payload| {
-        if (row.* == linking.missing) continue;
+        if (row.* == missing) continue;
 
         switch (kind) {
             .StoreGet, .Call, .Task, .AwaitTask, .CancelTask, .Parallel => return error.InvalidModule,
@@ -64,7 +76,7 @@ pub fn plan(allocator: std.mem.Allocator, builder: *const Builder, program: ir.P
         }
 
         if (kind == .Reference and table.references[payload] == 0) {
-            row.* = linking.missing;
+            row.* = missing;
         } else {
             row.* = @intCast(next_id);
             next_id += 1;
@@ -73,7 +85,39 @@ pub fn plan(allocator: std.mem.Allocator, builder: *const Builder, program: ir.P
 
     const index = @backingInt(returned.result.?);
 
-    if (index >= rows.len or rows[index] == linking.missing) return error.InvalidModule;
+    if (index >= rows.len or rows[index] == missing) return error.InvalidModule;
 
     return .{ .returned = @fromBackingInt(rows[index]), .rows = rows, .bindings = bindings, .count = next_id - builder.expressions.count() };
 }
+
+pub const Mapping = struct {
+    const Self = @This();
+
+    bindings: []const u32,
+    locals_base: usize,
+    symbol_count: usize,
+    expressions: []const u32,
+    available: usize = 0,
+    pub fn seedId(self: *const Self, value: ir.ExprId) Builder.Error!ir.ExprId {
+        const index = @backingInt(value);
+
+        if (index >= self.available) return error.InvalidModule;
+
+        const target = self.expressions[index];
+
+        return if (target == missing) error.InvalidModule else @fromBackingInt(target);
+    }
+    pub fn seedSymbol(self: *const Self, value: ir.SymbolId) Builder.Error!ir.SymbolId {
+        const index = @backingInt(value);
+
+        if (index == 0 or index >= self.symbol_count) return error.InvalidModule;
+
+        const offset = index - 1;
+
+        if (offset >= self.bindings.len) return @fromBackingInt(@intCast(self.locals_base + (offset - self.bindings.len)));
+
+        const target = self.bindings[offset];
+
+        return if (target == missing) error.InvalidModule else @fromBackingInt(target);
+    }
+};

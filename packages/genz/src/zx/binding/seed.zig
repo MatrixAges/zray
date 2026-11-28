@@ -5,6 +5,14 @@ pub const Route = enum { Skip, Task, Ordinary };
 pub const TypeMode = enum { None, Abi, Layout, LoopLayout };
 pub const Plan = struct { kind: @import("std").meta.Tag(node.Statement), type_mode: TypeMode };
 
+const Declaration = struct {
+    symbol: ?ir.SymbolId,
+    value: node.ExpressionId,
+    by_value: bool,
+    scope: bool = false,
+    mutable: bool = false,
+};
+
 pub fn before(self: *const Lower, value: ir.ExprId, symbol: ?ir.SymbolId, scope: bool) Route {
     const expression = self.program.expression(value);
 
@@ -26,7 +34,7 @@ pub fn after(self: *const Lower, symbol: ?ir.SymbolId, by_value: bool, scope: bo
     };
 }
 
-pub fn publish(self: *Lower, output: anytype, declaration: anytype) Lower.Error!node.Block {
+pub fn publish(self: *Lower, output: anytype, declaration: Declaration) Lower.Error!node.Block {
     const plan = after(self, declaration.symbol, declaration.by_value, declaration.scope, declaration.mutable);
 
     const type_expr: ?node.ExpressionId = switch (plan.type_mode) {

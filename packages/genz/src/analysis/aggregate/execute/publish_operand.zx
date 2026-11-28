@@ -1,0 +1,56 @@
+import { AstPayloadOwnership, appendExpressionRows, readAstOrigin } from "ast_rows"
+import host from "lowering_host"
+import { requireAllocation } from "memory"
+
+import publishBinding from "../../../ast/statements/publish_binding"
+import operandRows from "../binding/operand_rows"
+import reference from "../binding/reference"
+
+import type { AstWriter } from "ast_rows"
+import type { Lowering } from "lowering_host"
+
+export type Input = {
+    frame: Lowering,
+    writer: AstWriter,
+    value: u32
+}
+
+export type Output = {
+    root: u32,
+    name: u8[],
+    span: u64
+}
+
+export default function (in: Input): Output {
+    const { frame, writer, value } = in
+
+    const current = readAstOrigin(writer)
+
+    const bound = reference({
+        expression_base: current.expression_base,
+        serial: current.serial
+    })
+
+    requireAllocation(bound.valid)
+
+    const name = host.retainLoweringText(frame, bound.name)
+
+    const rows = operandRows({
+        name,
+        value
+    })
+
+    const span = publishBinding({
+        writer,
+        rows: rows.statements
+    })
+
+    appendExpressionRows(writer, rows.expressions, null, AstPayloadOwnership.Borrowed)
+    host.finishGeneratedAst(frame, bound.serial, false)
+
+    return {
+        root: bound.root,
+        name,
+        span
+    }
+}

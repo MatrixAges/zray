@@ -1,5 +1,4 @@
 import { convertStateValue, emitLoweredCall, statementSequenceBlock } from "ast_rows"
-import host from "lowering_host"
 
 import finishStored from "../../aggregate/execute/finish_stored"
 import unpackSpan from "../../tasks/worker/execute/reference"
@@ -9,17 +8,7 @@ import type { Emission as Input, Output } from "./model"
 export default function (in: Input): Output {
     const { frame, writer, body, target, unwrap_empty } = in
 
-    const state: u32? = match {
-        in.mapping != null => host.lowerCallStore(
-            frame,
-            target.function_id,
-            in.operand,
-            in.mapping
-        ),
-        _ => null
-    }
-
-    const value = emitLoweredCall(writer, body, target, in.value, state)
+    const value = emitLoweredCall(writer, body, target, in.value, in.store)
 
     const converted = match {
         in.convert != null => convertStateValue(

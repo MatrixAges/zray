@@ -8,8 +8,8 @@ const Mode = @import("conversion.zig").Mode;
 
 pub fn convert(self: *Lower, body: *std.ArrayList(node.Statement), id: ir.TypeId, value: node.ExpressionId, mode: Mode) Lower.Error!node.ExpressionId {
     if (!self.state_plan.represented(self.program, id)) return value;
-    if (mode == .view_value or mode == .view_layout) return @import("view.zig").convert(self, body, id, value, mode == .view_value);
-    if (mode == .borrow) return @import("borrow.zig").lower(self, body, body, id, value);
+    if (mode == .view_value or mode == .view_layout) return @import("view_seed.zig").convert(self, body, id, value, mode == .view_value);
+    if (mode == .borrow) return @import("borrow_seed.zig").lower(self, body, body, id, value);
 
     const input = mode == .value or mode == .value_layout or mode == .row_value;
 

@@ -9,6 +9,7 @@ import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import emitBinary from "../../operators/emit"
+import lowerType from "../../types/type_expression"
 
 import type { AstWriter } from "ast_rows"
 import type { BinaryOperator } from "core/expression_table/kinds"
@@ -36,7 +37,11 @@ export default function (in: Input): Output {
 
     const type_id = expressions.types[integers.widen(left_ir)]
 
-    const operand_type = host.lowerType(frame, type_id, false)
+    const operand_type = lowerType([
+        frame,
+        type_id,
+        false
+    ])
 
     const current = readAstOrigin(writer)
 

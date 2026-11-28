@@ -5,7 +5,7 @@ const model = @import("root.zig");
 const artifact = frontend.project.artifact;
 const Types = artifact.type_link.Table;
 const Initializers = @import("initializers.zig");
-pub const Error = Types.Error || artifact.Error || Initializers.Error || @import("validate.zig").Error || error{ ConflictingInterface, InvalidAnalysis, InvalidIr, DuplicateExport, ConflictingStore };
+pub const Error = Types.Error || artifact.Error || Initializers.Error || error{ ConflictingInterface, InvalidAnalysis, InvalidIr, DuplicateExport, ConflictingStore, InvalidLibrary };
 
 pub fn link(allocator: std.mem.Allocator, inputs: []const model.Input) Error!model.Result {
     if (inputs.len == 0) return error.InvalidModule;
@@ -74,7 +74,7 @@ pub fn link(allocator: std.mem.Allocator, inputs: []const model.Input) Error!mod
 
     const result = model.Result{ .arena = arena, .program = program, .exports = exports, .nominal_types = types.origins.items.view(), .store_initializers = initializers.registry.rows.items };
 
-    try @import("validate.zig").validateLinked(allocator, &result);
+    try frontend.project.compiled.validateLinked(allocator, result.graph());
 
     return result;
 }

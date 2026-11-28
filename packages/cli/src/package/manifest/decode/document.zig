@@ -54,7 +54,3 @@ fn items(input: *const c.yaml_node_t) ?[]const u32 {
 
     return if (length == 0) &.{} else @as([*]const u32, @ptrCast(range.start))[0..length];
 }
-
-pub fn packageName(value: []const u8) bool {
-    return @import("pkgs").validName(value);
-}

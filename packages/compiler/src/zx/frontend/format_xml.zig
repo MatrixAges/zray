@@ -95,9 +95,7 @@ fn finish(allocator: std.mem.Allocator, temporary: std.mem.Allocator, source: []
     return lint.rx.formatView(allocator, structured, root(&parsed.*.?));
 }
 
-fn attributes(allocator: std.mem.Allocator, source: []const u8, node: anytype, level: usize, edits: *std.ArrayList(lint.spacing.Edit), newline: []const u8, previous: ?@import("format_call_input.zig").Output) std.mem.Allocator.Error!void {
-    const call_input = @import("format_call_input.zig");
-
+fn attributes(allocator: std.mem.Allocator, source: []const u8, node: anytype, level: usize, edits: *std.ArrayList(lint.spacing.Edit), newline: []const u8, previous: ?PreviousOutput) std.mem.Allocator.Error!void {
     for (0..node.attributeCount()) |index| {
         const attribute = node.attribute(index);
 
@@ -107,7 +105,7 @@ fn attributes(allocator: std.mem.Allocator, source: []const u8, node: anytype, l
 
         if (previous) |output| {
             if (std.mem.eql(u8, node.name(), "Call") and std.mem.eql(u8, attribute.name, "in") and output.matches(raw)) {
-                try edits.append(allocator, call_input.remove(source, attribute));
+                try edits.append(allocator, removeInput(source, attribute));
 
                 continue;
             }
@@ -153,6 +151,82 @@ fn attributes(allocator: std.mem.Allocator, source: []const u8, node: anytype, l
 
     while (children.next()) |child| {
         try attributes(allocator, source, child, level + 1, edits, newline, output);
-        if (sequential) output = call_input.of(child);
+        if (sequential) output = previousOutput(child);
     }
+}
+
+const Attribute = lint.rx.NodeView.Attribute;
+const whitespace = " \t\r\n";
+
+const PreviousOutput = struct {
+    name: []const u8,
+    prefix: []const u8,
+    pub fn matches(self: PreviousOutput, expression: []const u8) bool {
+        const text = std.mem.trim(u8, expression, whitespace);
+
+        return std.mem.startsWith(u8, text, self.prefix) and std.mem.eql(u8, text[self.prefix.len..], self.name);
+    }
+};
+
+fn previousOutput(node: anytype) ?PreviousOutput {
+    if (std.mem.eql(u8, node.name(), "Loop")) {
+        var children = node.children();
+        const body = children.next() orelse return null;
+
+        return call(body);
+    }
+
+    if (std.mem.eql(u8, node.name(), "Task")) {
+        if (find(node, "out") == null) return null;
+
+        const name = find(node, "name") orelse return null;
+
+        return valid(name, "$ctx.task.");
+    }
+
+    return call(node);
+}
+
+fn call(node: anytype) ?PreviousOutput {
+    if (!std.mem.eql(u8, node.name(), "Call")) return null;
+
+    const function = find(node, "fn");
+    const path = function orelse find(node, "module") orelse return null;
+    const slash = std.mem.lastIndexOfAny(u8, path, "/\\");
+    var name = path[if (slash) |index| index + 1 else 0..];
+
+    for ([_][]const u8{ ".zx", ".rx", ".zig" }) |suffix| {
+        if (!std.mem.endsWith(u8, name, suffix)) continue;
+
+        name = name[0 .. name.len - suffix.len];
+
+        break;
+    }
+
+    if (function != null) name = @import("../modules/module_path.zig").callMember(name) orelse name;
+
+    return valid(name, "$ctx.");
+}
+
+fn valid(name: []const u8, prefix: []const u8) ?PreviousOutput {
+    if (name.len == 0) return null;
+    for (name) |character| if (!(std.ascii.isAlphanumeric(character) or character == '_')) return null;
+
+    return .{ .name = name, .prefix = prefix };
+}
+
+fn find(node: anytype, name: []const u8) ?[]const u8 {
+    for (0..node.attributeCount()) |index| {
+        const attribute = node.attribute(index);
+
+        if (std.mem.eql(u8, attribute.name, name)) return attribute.raw;
+    }
+
+    return null;
+}
+
+fn removeInput(source: []const u8, attribute: Attribute) lint.spacing.Edit {
+    const prefix = std.mem.trimEnd(u8, source[0..attribute.offset], whitespace);
+
+    return .{ .span = .{ .start = prefix.len, .end = attribute.value_offset + attribute.raw.?.len + 1 }, .replacement = "" };
 }

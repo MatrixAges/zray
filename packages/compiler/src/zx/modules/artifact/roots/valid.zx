@@ -1,5 +1,7 @@
 import integers from "std:integer"
 
+import bodyFunction from "./body_function"
+
 import type { Request } from "./model"
 
 export type Input = Request
@@ -39,7 +41,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const function_id = record.body_function
+    const function_id = bodyFunction(record)
 
     return function_id == null || integers.widen(function_id) < count
 }

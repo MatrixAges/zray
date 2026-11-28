@@ -101,7 +101,6 @@ fn publishCache(comptime rule: type, state: *Entry, input: *std.meta.Child(rule.
     const project = state.project;
     const records = project.cache_records.items;
     const cache = project.semantic_cache.?;
-    const uncacheable: zx.memory.ColumnLengths = &.{&cache.uncacheable};
 
     const record_column: zx.memory.ReadColumn = .{
         .bytes = std.mem.sliceAsBytes(records),
@@ -119,7 +118,6 @@ fn publishCache(comptime rule: type, state: *Entry, input: *std.meta.Child(rule.
         .position = 0,
         .missing_origin = false,
         .slot = null,
-        .uncacheable = @ptrCast(&uncacheable),
         .root = if (project.cache_root) |row| row else null,
         .root_digest = &project.cache_context.root,
         .dependency_digest = &project.cache_context.dependency,
@@ -134,6 +132,9 @@ fn publishCache(comptime rule: type, state: *Entry, input: *std.meta.Child(rule.
         temporary.reset();
 
         const next = (try execute(rule, temporary.allocator(), input, host)).cache.?;
+
+        if (next.uncacheable) cache.uncacheable += 1;
+
         const row = next.row orelse return;
 
         request.position += 1;

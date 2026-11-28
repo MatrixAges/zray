@@ -1,7 +1,7 @@
 import integers from "std:integer"
-import columns from "memory/columns"
+import memory from "memory"
 
-import type { ReadColumn } from "memory/columns"
+import type { ReadColumn } from "memory"
 
 export type Input = {
     types: ReadColumn,
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.shared && state.index < count,
         next: state => {
-            const type_id = columns.readColumnU32(types, state.index)
+            const type_id = memory.readColumnU32(types, state.index)
 
             state.shared = integers.widen(type_id) < prefix
             state.index += 1

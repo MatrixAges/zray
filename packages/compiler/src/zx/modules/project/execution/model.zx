@@ -1,5 +1,5 @@
 import type { Symbols } from "core/symbol_table/model"
-import type { ColumnLengths, ReadColumn } from "memory"
+import type { ReadColumn } from "memory"
 import type { FunctionBodyRow } from "memory/columns"
 import type { CacheInstall } from "project_host"
 import type { FunctionColumns } from "../../entry_body/model"
@@ -82,7 +82,6 @@ export type EntryResult = {
 export type EntryCache = {
     records: ReadColumn,
     record_count: u64,
-    uncacheable: ColumnLengths,
     position: u64,
     missing_origin: bool,
     slot?: CacheInstall,
@@ -94,7 +93,8 @@ export type EntryCache = {
 export type CacheStep = {
     row?: u64,
     digest?: u8[],
-    placement?: CacheSlot
+    placement?: CacheSlot,
+    uncacheable: bool
 }
 
 export type EntryPublication = {

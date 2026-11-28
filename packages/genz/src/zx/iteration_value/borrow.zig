@@ -61,12 +61,15 @@ pub fn lower(self: *Context, body: *Context.Statements, id: ir.TypeId, value: no
     const call: Call = .{
         .frame = @ptrCast(lowering),
         .writer = @ptrCast(lowering),
-        .body = @ptrCast(body),
         .request = &input,
     };
 
-    const root = emitter.executeIn(buffered.allocator(), &call) catch |err|
+    const published = emitter.executeIn(buffered.allocator(), &call) catch |err|
         return @import("../construction/publication.zig").failure(err);
 
-    return @fromBackingInt(root);
+    const unpackSpan = @import("../construction/publication.zig").unpackSpan;
+
+    try body.append(unpackSpan(published.span));
+
+    return @fromBackingInt(published.root);
 }

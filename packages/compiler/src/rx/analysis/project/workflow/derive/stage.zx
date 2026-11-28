@@ -1,6 +1,4 @@
-import type { Effect } from "./effect"
-
-export type Input = Effect.Omit("restored")
+import type { Command as Input } from "./effect"
 
 export type Output = void
 
@@ -9,6 +7,8 @@ export default function (in: Input, {
 }): Output {
     $store.derivation.effect = {
         ...in,
-        restored: false
+        restored: false,
+        entry: "",
+        module_paths: []
     }
 }

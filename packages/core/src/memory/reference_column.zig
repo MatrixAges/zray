@@ -24,13 +24,6 @@ pub inline fn borrow(comptime field: []const u8, items: anytype) Self {
     };
 }
 
-pub inline fn readOptionalBytes(source: *const anyopaque, index: u64) IndexError!?[]const u8 {
-    const column: *const Self = @ptrCast(@alignCast(source));
-    const field = try column.at(index);
-
-    return @as(*align(1) const ?[]const u8, @ptrCast(field)).*;
-}
-
 pub inline fn readBytes(source: *const anyopaque, index: u64) IndexError![]const u8 {
     const column: *const Self = @ptrCast(@alignCast(source));
     const field = try column.at(index);

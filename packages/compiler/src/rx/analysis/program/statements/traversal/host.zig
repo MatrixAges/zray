@@ -27,6 +27,7 @@ pub const State = struct {
     row: *const Plan.Row = undefined,
     writer: *Writer.Cursor = undefined,
     call: Invocation = undefined,
+    loop: @import("../../linking/call/host.zig").Loop = undefined,
     call_binding_count: usize = undefined,
     control: Control = undefined,
     view: Cursor = undefined,

@@ -126,7 +126,7 @@ const Serial = struct {
 
 /// Binds the calls of `module` to the functions `ids` names, over the shared tables as they stand.
 pub fn prepare(state: *State, index: usize, module: Loading.Module, signature: Signature, ids: []const ir.FunctionId, arguments: Inputs.Module, base: ir.FunctionTable) State.Error!Prepared {
-    if (!@import("function.zig").admitted(ids, base.count())) return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, "resolved function is outside the shared function table");
+    if (!admitted(ids, base.count())) return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, "resolved function is outside the shared function table");
 
     return .{ .index = index, .module = module, .signature = signature, .base = base, .ids = ids, .arguments = arguments, .functions = base.count(), .types = state.types.items.count(), .native_modules = state.native_modules.count(), .initializers = state.initializers.items.len };
 }
@@ -182,4 +182,20 @@ pub fn link(state: *State, prepared: Prepared, body: Compilation.Body) State.Err
     );
 
     return body.metadata;
+}
+
+fn admitted(ids: []const ir.FunctionId, count: usize) bool {
+    if (ids.len == 0) return true;
+
+    if (comptime @import("rx_options").generated_graph) {
+        const rule = @import("generated_rx_callee_ids");
+        const input: std.meta.Child(rule.Input) = .{ .ids = @ptrCast(ids), .count = count };
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+        return @import("zx").columns.invoke(rule.executeValue, empty.allocator(), &input) catch unreachable;
+    }
+
+    for (ids) |id| if (@backingInt(id) >= count) return false;
+
+    return true;
 }

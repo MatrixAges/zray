@@ -1,8 +1,7 @@
 const std = @import("std");
 const ir = @import("zx").ir;
 const Builder = @import("builder.zig");
-const linking = @import("linking.zig");
-const Mapping = @import("mapping.zig");
+const seed = @import("linking/seed.zig");
 const fixed = @import("linking/fixed.zig");
 const headers = @import("linking/headers.zig");
 const generated = @import("rx_options").generated_graph;
@@ -12,13 +11,12 @@ pub fn inlineValue(builder: *Builder, program: ir.Program, borrow_text: bool) Bu
     var buffer: [std.heap.page_size_min / 4]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, builder.linking_scratch.allocator());
     defer _ = builder.linking_scratch.reset(.retain_capacity);
-    const block = try linking.validate(builder, &program);
 
     if (comptime generated) {
-        return @import("linking/host.zig").run(builder, &program, block, borrow_text, scratch.allocator());
+        return @import("linking/host.zig").run(builder, &program, borrow_text, scratch.allocator());
     }
 
-    const plan = try @import("linking/seed.zig").plan(scratch.allocator(), builder, program);
+    const plan = try seed.plan(scratch.allocator(), builder, program);
     const storage = &builder.expressions;
     const base = storage.count();
 
@@ -26,7 +24,7 @@ pub fn inlineValue(builder: *Builder, program: ir.Program, borrow_text: bool) Bu
 
     const local_first = plan.bindings.len + 1;
 
-    var mapping = Mapping{
+    var mapping = seed.Mapping{
         .bindings = plan.bindings,
         .locals_base = builder.symbols.count(),
         .symbol_count = program.symbols.count(),
@@ -38,7 +36,7 @@ pub fn inlineValue(builder: *Builder, program: ir.Program, borrow_text: bool) Bu
     try builder.symbols.appendFresh(builder.allocator, program.symbols, local_first, borrow_text);
 
     for (plan.rows, 0..) |row, index| {
-        if (row == linking.missing) continue;
+        if (row == seed.missing) continue;
 
         mapping.available = index;
 

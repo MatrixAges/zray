@@ -46,7 +46,6 @@ pub fn run(derivation: *Derivation) Error!void {
 
     defer state.workspace.deinit();
     defer state.pending.deinit();
-    defer state.resolver.deinit(backing);
 
     if (comptime generated) {
         var entry_scratch = std.heap.ArenaAllocator.init(backing);
@@ -69,7 +68,7 @@ pub fn run(derivation: *Derivation) Error!void {
                 .requests = &state.requests,
                 .scope = .init(backing),
             },
-            .inference = .{ .workspace = .init(backing), .closure = .init(backing) },
+            .inference = .{ .workspace = .init(backing), .closure = .{ .arena = .init(backing) } },
         };
 
         defer stages.deinit();
@@ -212,7 +211,6 @@ const State = struct {
     pending: zx.Arena,
     reporter: zx.Reporter = .{},
     graph: Graph = undefined,
-    resolver: Graph.Resolver = .{},
     requests: Requests = .{},
     ports: Constraints.Ports = undefined,
     stages: if (generated) *Stages else void = undefined,
@@ -247,8 +245,7 @@ const State = struct {
 
         self.ports = try Constraints.collectSeed(&self.graph, loaded.modules, self.source_map, derivation.inputs, &self.requests);
 
-        try self.graph.finishSeed(&self.resolver);
-
+        try @import("../../../inference/solve/seed.zig").finish(&self.graph);
         self.releasePending();
         self.publish(try Signatures.resolveSeed(&self.graph, self.ports, self.requests));
     }
@@ -314,7 +311,7 @@ fn releaseFlowCollection(state: *State) void {
 }
 
 fn openFlowSolver(state: *State) void {
-    state.stages.inference.bind(&state.graph, &state.resolver, &state.stages.scope);
+    state.stages.inference.bind(&state.graph, &state.stages.scope);
 }
 
 fn releaseFlowPending(state: *State) void {
@@ -333,7 +330,7 @@ fn bindFlowSignatures(state: *State) void {
 
     stages.scope.active = stages.inference.workspace.allocator();
 
-    resolution.bind(&state.graph, &state.resolver, &stages.scope);
+    resolution.bind(&state.graph, &stages.scope);
     stages.signatures.bind(&state.graph, table, &resolution.view);
 }
 

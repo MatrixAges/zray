@@ -19,9 +19,6 @@ pub const Hash = struct {
 
         return result;
     }
-    fn out(self: *Hash) *anyopaque {
-        return &self.state.writer;
-    }
 };
 
 pub const Frame = struct { content: Digest, shape: Digest };

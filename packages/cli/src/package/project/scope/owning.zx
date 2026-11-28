@@ -1,0 +1,40 @@
+import bytes from "std:bytes"
+
+import contains from "../../../compiler_rules/project/target/scope/contains"
+
+export type Input = {
+    roots: string[],
+    path: string,
+    windows: bool
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const path = bytes.fromText(in.path)
+    const index: u64? = null
+
+    return loop({
+        row: 0,
+        index,
+        width: 0
+    }, {
+        while: state => state.row < in.roots.length,
+        next: state => {
+            const root = in.roots[state.row]
+            const preferred = state.index == null || root.length > state.width
+
+            if (preferred && contains({
+                path,
+                root,
+                windows: in.windows
+            })) {
+                state.index = state.row
+                state.width = root.length
+            }
+
+            state.row += 1
+        },
+        return: state => state.index
+    })
+}

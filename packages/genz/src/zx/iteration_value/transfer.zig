@@ -5,14 +5,17 @@ const Context = @import("root.zig");
 const Lower = @import("../lower.zig");
 const generated = @import("generated_iteration_transfer");
 const Store = std.meta.Child(@FieldType(generated.zx_pending, "store_0"));
+const publication = @import("../construction/publication.zig");
 
 const Host = struct {
     context: *Context,
+    body: *Context.Statements,
     store_0: *Store,
     pub fn commit(host: *Host, pending: anytype) Lower.Error!void {
         const record = pending.store_0 orelse return;
         const context = host.context;
 
+        try host.body.append(publication.unpackSpan(record.span));
         try context.transfers.retain(context.lowering.allocator, record.type_id, record.owner, record.value, record.ready);
 
         host.store_0.* = record;
@@ -47,7 +50,6 @@ pub fn lower(context: *Context, body: anytype, type_id: ir.TypeId, source: node.
     const call: Call = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
-        .body = @ptrCast(body),
         .request = &input,
     };
 
@@ -57,9 +59,9 @@ pub fn lower(context: *Context, body: anytype, type_id: ir.TypeId, source: node.
 
     defer scratch.deinit();
 
-    var store: Store = &.{ .type_id = 0, .owner = 0, .value = 0, .ready = 0 };
-    var host: Host = .{ .context = context, .store_0 = &store };
-    const published = generated.executeIn(buffered.allocator(), &call, &host) catch |err| return @import("../construction/publication.zig").failure(err);
+    var store: Store = &.{ .type_id = 0, .owner = 0, .value = 0, .ready = 0, .span = 0 };
+    var host: Host = .{ .context = context, .body = body, .store_0 = &store };
+    const published = generated.executeIn(buffered.allocator(), &call, &host) catch |err| return publication.failure(err);
 
     return .{ .root = @fromBackingInt(published.root), .cached = @fromBackingInt(published.cached) };
 }

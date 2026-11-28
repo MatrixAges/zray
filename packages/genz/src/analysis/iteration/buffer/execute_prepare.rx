@@ -2,12 +2,11 @@
     <Type from="execute_model" as="Buffer" />
     <Type from="../../statements/rows" as="AST" />
 
-    <Args in={Buffer.ExecutePrepare} out={void} />
+    <Args in={Buffer.ExecutePrepare} out={u64} />
 
     <Call module="prepare" in={$in.prepare} />
 
     <Call fn="../../statements/rows.requireAllocation" in={$ctx.prepare.valid} />
-    <Call fn="../../../ast/statements/empty_variables" in={{}} />
 
     <Call
         fn="../../statements/rows.appendExpressionRows"
@@ -30,14 +29,13 @@
     />
 
     <Call
-        fn="../../statements/rows.appendStatementSequence"
-        in={[
-            $in.writer,
-            $in.body,
-            $ctx.prepare.roots,
-            $ctx.empty_variables,
-            AST.AstSequenceMode.Owned
-        ]}
+        fn="../../../ast/statements/publish_span"
+        in={{
+            writer: $in.writer,
+            rows: $ctx.prepare.roots,
+            variables: null,
+            ownership: AST.AstPayloadOwnership.Owned
+        }}
     />
 
     <Call
@@ -48,4 +46,6 @@
             true
         ]}
     />
+
+    <Return value={$ctx.publish_span} />
 </Module>

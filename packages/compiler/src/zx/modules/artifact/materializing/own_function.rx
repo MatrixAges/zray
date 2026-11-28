@@ -3,6 +3,20 @@
 
     <Args in={Function.Input} out={Function.Owned?} />
 
+    <If on={$in.validate_control != null}>
+        <Call
+            module="../../../ir/canonical/control/structure"
+            in={{
+                control: $in.validate_control,
+                root: $in.attributes.root
+            }}
+        />
+
+        <If on={!$ctx.structure}>
+            <Return value={null} />
+        </If>
+    </If>
+
     <Call module="../remapping/admit_body" in={$in.admission} />
 
     <If on={$ctx.admit_body != null}>

@@ -1,0 +1,21 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import host from "lowering_host"
+import { IterationResult } from "lowering_host"
+
+import type { Lowering } from "lowering_host"
+
+export type Input = {
+    frame: Lowering,
+    id: u32,
+    kind: ExpressionKind
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    if (in.kind == ExpressionKind.Iteration) {
+        return host.lowerIteration(in.frame, in.id, IterationResult.Discard)
+    }
+
+    return host.lowerExpression(in.frame, in.id, false, null)
+}

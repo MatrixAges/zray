@@ -33,7 +33,6 @@ pub fn lower(self: *Lower, id: ir.ExprId) Error!node.ExpressionId {
         .ast = &.{
             .lower = @ptrCast(self),
             .writer = @ptrCast(self),
-            .sequence = @ptrCast(&body),
             .elements = &elements,
         },
         .represented = represented,

@@ -4,6 +4,9 @@ const rule = @import("cli_source").library_stage_write;
 const constants = @import("cli_source").library_publication_constants.@"zx.constants";
 const storage = @import("stage/storage.zig");
 const Error = storage.Error;
+const Layout = @import("cli_abi").layouts.@"zig:library_stage_host".PublicationLayout;
+const Export = @import("../../package/manifest/model.zig").Export;
+const Module = @import("compiler").zig.host.library.Module;
 pub const Request = storage.Request;
 pub const resources = @import("resources.zig");
 pub const output = @import("stage/output.zig");
@@ -45,9 +48,20 @@ pub fn write(request: Request) ![]const []const u8 {
 
     var collected: InventoryState = &.{ .paths = &.{}, .digests = &.{} };
     var inventory_host: InventoryHost = .{ .store_0 = &collected };
+    const layout = storage.LayoutRows.init(request);
+    const config = &request.loaded.config;
+
+    const layout_input: storage.LayoutInput = .{
+        .package = &.{ .name = config.name, .version = config.version },
+        .legacy = config.exports.len == 0,
+        .exports = &.{ .names = @ptrCast(&layout.exported), .count = layout.exported.count },
+        .generated = &layout.generated.input(),
+        .public = &layout.public.input(),
+    };
 
     const outcome = rule.executeIn(request.allocator, &.{
         .stage = @ptrCast(&stage_ref),
+        .layout = &layout_input,
         .files = &state.files,
         .resources = &.{
             .resources = @ptrCast(&stage_ref),
@@ -68,19 +82,26 @@ pub fn prepareStageAbi(handle: *const anyopaque) Error!void {
     self.abi = @import("../abi.zig").create(request.allocator, request.bundle, request.loaded) catch |err| return self.failure.save(err);
 }
 
-pub fn prepareStageLayout(handle: *const anyopaque, library_paths: []const []const u8) Error!void {
+pub fn prepareStageLayout(handle: *const anyopaque, plan: *const Layout, library_paths: []const []const u8) Error!void {
     const self = storage.State.get(handle);
     const request = self.request;
     const config = request.loaded.config;
-    const plan = @import("publication/layout.zig").create(request.allocator, config, request.library, request.bundle) catch |err| return self.failure.save(err);
 
-    self.layout = plan;
+    if (!plan.valid) return self.failure.save(error.ConflictingModuleName);
+
+    self.generated_modules = moduleRows(request.allocator, plan.generated) catch |err| return self.failure.save(err);
+    self.public_modules = moduleRows(request.allocator, plan.public) catch |err| return self.failure.save(err);
+    const exports = request.allocator.alloc(Export, plan.exports.len) catch |err| return self.failure.save(err);
+
+    for (plan.exports, exports) |item, *slot| {
+        slot.* = .{ .path = item.path, .module = item.module, .source = item.source };
+    }
 
     self.config = .{
-        .name = plan.name,
-        .version = plan.version,
+        .name = plan.package.name,
+        .version = plan.package.version,
         .library = constants.library_file,
-        .exports = plan.exports,
+        .exports = exports,
         .private = config.private,
         .native_modules = self.resources.native_modules,
         .libraries = config.libraries,
@@ -88,4 +109,14 @@ pub fn prepareStageLayout(handle: *const anyopaque, library_paths: []const []con
     };
 
     self.borrowFiles();
+}
+
+fn moduleRows(allocator: std.mem.Allocator, rows: @FieldType(Layout, "generated")) std.mem.Allocator.Error![]const Module {
+    const modules = try allocator.alloc(Module, rows.len);
+
+    for (rows, modules) |item, *slot| {
+        slot.* = .{ .name = item.name, .path = item.path, .dependencies = item.dependencies };
+    }
+
+    return modules;
 }

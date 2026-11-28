@@ -5,7 +5,7 @@ const optional_seed = @import("optional/seed.zig");
 pub const Projection = struct { source: Graph.Id, value: Graph.Id, span: zx.Span };
 
 pub fn read(graph: *Graph, source: Graph.Id, span: zx.Span) zx.Error!Graph.Id {
-    if (comptime @import("rx_options").generated_graph) return @import("non_null/read.zig").run(graph, source, span);
+    if (comptime @import("rx_options").generated_graph) return @import("non_null/host.zig").read(graph, source, span);
     if (try optional_seed.guarded(graph, source, span)) |value| return value;
 
     const value = try graph.add(.unknown, span);

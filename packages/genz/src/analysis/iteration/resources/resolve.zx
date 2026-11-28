@@ -1,6 +1,7 @@
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 
+import lowerType from "../../types/type_expression"
 import { Operation as Borrow } from "../borrow/model"
 import { Operation } from "../conversion/model"
 import { Requirement } from "../conversion/output/model"
@@ -26,7 +27,11 @@ export default function (in: Input): Output {
                 row == 0 && mode != Mode.Leaves => in.root,
                 mode == Mode.Input =>
                     host.materializeType(frame, id, StoredType.IterationType),
-                mode == Mode.Leaves => host.lowerType(frame, id, false),
+                mode == Mode.Leaves => lowerType([
+                    frame,
+                    id,
+                    false
+                ]),
                 _ => host.materializeType(frame, id, StoredType.Layout)
             }
 
@@ -38,7 +43,11 @@ export default function (in: Input): Output {
 
             const layout = match {
                 optional =>
-                    host.lowerType(frame, id, false),
+                    lowerType([
+                        frame,
+                        id,
+                        false
+                    ]),
                 _ => base
             }
 
@@ -55,7 +64,11 @@ export default function (in: Input): Output {
                         _ => 0
                     },
                     _ => match in.requirements[row] {
-                        Requirement.HeapType => host.lowerType(frame, id, false),
+                        Requirement.HeapType => lowerType([
+                            frame,
+                            id,
+                            false
+                        ]),
                         Requirement.ReferenceLayout => host.materializeType(
                             frame,
                             id,

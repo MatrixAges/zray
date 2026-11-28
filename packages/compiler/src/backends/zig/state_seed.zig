@@ -2,7 +2,7 @@ const std = @import("std");
 const frontend = @import("frontend");
 const generating = @import("genz").zx.state;
 const modules = @import("modules.zig");
-const names = @import("names.zig");
+const names = @import("genz").zx.names;
 const Cache = @import("cache.zig");
 
 pub const Options = struct { analysis: *const frontend.AnalysisResult, cache: ?*Cache = null };

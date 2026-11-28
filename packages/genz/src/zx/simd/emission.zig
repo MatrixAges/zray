@@ -42,6 +42,7 @@ pub fn lower(self: *Lower, id: ir.ExprId, consumer: ?Consumer) Lower.Error!?node
     const owner = scratch.allocator();
     const program: *const ir.Program = &self.program;
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Analysis, "types")), program.types);
+    const result_type = program.expressions.types[@backingInt(id)];
 
     const analysis: Analysis = .{
         .types = &types,
@@ -54,6 +55,12 @@ pub fn lower(self: *Lower, id: ir.ExprId, consumer: ?Consumer) Lower.Error!?node
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
         .analysis = &analysis,
+        .result_type = result_type,
+        .list_selection = &.{
+            .active = self.state_active,
+            .chosen = self.state_active and self.state_plan.selected[result_type],
+            .kind = if (self.state_active) program.types.kinds[result_type] else 0,
+        },
     };
 
     const result = entry.executeIn(owner, &input, Host{ .lowering = self }) catch |err| return publication.failure(err);

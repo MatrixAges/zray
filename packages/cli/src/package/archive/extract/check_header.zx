@@ -1,0 +1,35 @@
+import checksum from "../package/archive/tar/checksum"
+import { checksum_offset, checksum_width } from "../package/archive/tar/const"
+import octal from "../package/archive/tar/header_octal"
+import { Status } from "./model"
+
+export type Input = {
+    source: u8[],
+    offset: u64
+}
+
+export type Output = Status?
+
+export default function (in: Input): Output {
+    const expected = octal({
+        source: in.source,
+        start: in.offset + checksum_offset,
+        width: checksum_width
+    })
+
+    if (expected == null) {
+        return Status.TarHeader
+    }
+
+    const matches = checksum({
+        source: in.source,
+        offset: in.offset,
+        expected
+    })
+
+    if (!matches) {
+        return Status.TarHeaderChksum
+    }
+
+    return expected == 0 ? null : Status.Valid
+}

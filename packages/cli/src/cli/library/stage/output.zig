@@ -1,6 +1,5 @@
 const std = @import("std");
 const compiler = @import("compiler");
-const inventory = @import("publication_host").inventory;
 const constants = @import("cli_source").library_publication_constants.@"zx.constants";
 const storage = @import("storage.zig");
 const State = storage.State;
@@ -50,7 +49,7 @@ fn writeManifest(self: *State) !void {
 pub fn renderStageBuild(allocator: std.mem.Allocator, handle: *const anyopaque) Error![]const u8 {
     const self = State.get(handle);
 
-    return @import("../../library_config.zig").render(allocator, self.config, self.layout.public, self.layout.generated, self.abi.views) catch |err| self.failure.save(err);
+    return @import("../../library_config.zig").render(allocator, self.config, self.public_modules, self.generated_modules, self.abi.views) catch |err| self.failure.save(err);
 }
 
 pub fn writeStageInventory(
@@ -66,7 +65,7 @@ pub fn writeStageInventory(
 
 fn writeInventory(self: *State, external_includes: []const []const u8, managed: InventoryFiles) !void {
     const request = self.request;
-    var file = try self.disk.create(inventory.name);
+    var file = try self.disk.create(constants.inventory_name);
 
     defer file.deinit(request.io);
 
@@ -78,13 +77,13 @@ fn writeInventory(self: *State, external_includes: []const []const u8, managed: 
         .format_version = constants.managed_inventory,
         .library = self.config.library,
         .ir_version = @import("zx").ir_version,
-        .public_modules = InventoryModules{ .rows = self.layout.public },
+        .public_modules = InventoryModules{ .rows = self.public_modules },
         .store_initializers = request.bundle.store_initializers,
         .native_sources_bundled = resources.bundled_files.items.len != 0,
         .bundled_files = resources.bundled_files.items,
         .managed_files = managed,
         .native_dependencies = resources.dependencies,
-        .generated_modules = InventoryModules{ .rows = self.layout.generated },
+        .generated_modules = InventoryModules{ .rows = self.generated_modules },
         .external_build_requirements = .{
             .libraries = self.config.libraries,
             .include_paths = external_includes,
@@ -92,7 +91,7 @@ fn writeInventory(self: *State, external_includes: []const []const u8, managed: 
         },
     }, .{ .whitespace = .indent_2 }, &writer.interface) catch return writer.err.?;
 
-    if (writer.logicalPos() >= inventory.limit) return error.StreamTooLong;
+    if (writer.logicalPos() >= constants.inventory_limit) return error.StreamTooLong;
 
     writer.interface.flush() catch return writer.err.?;
 
@@ -119,7 +118,7 @@ const InventoryFiles = struct {
         try writer.beginArray();
 
         for (self.paths, self.digests) |path, digest| {
-            try writer.write(inventory.File{ .path = path, .sha256 = digest });
+            try writer.write(.{ .path = path, .sha256 = digest });
         }
 
         try writer.endArray();

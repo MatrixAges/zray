@@ -1,4 +1,4 @@
-import { relativePathFrom } from "publication_host"
+import relativeFrom from "../../standard/path/relative_from"
 
 import type { Seen } from "../collect/model"
 
@@ -19,7 +19,10 @@ export default function (in: Input): Output {
     }, {
         while: row => row.valid && row.index < files.length,
         next: row => {
-            const target = relativePathFrom(root, files[row.index])
+            const target = relativeFrom([
+                root,
+                files[row.index]
+            ])
 
             const admitted = loop(0, {
                 while: item =>

@@ -42,10 +42,6 @@ pub fn create(allocator: std.mem.Allocator, bundle: anytype, loaded: *const Load
     return .{ .source = rendered.source, .views = views };
 }
 
-pub fn renderAbiFile(allocator: std.mem.Allocator, names: []const []const u8, aliases: []const host.AbiAlias) std.mem.Allocator.Error![]const u8 {
-    return view.renderBorrowed(allocator, names, aliases, true);
-}
-
-pub fn renderAbiRoot(allocator: std.mem.Allocator, canonical: []const u8, aliases: []const host.AbiAlias) std.mem.Allocator.Error![]const u8 {
-    return view.renderRootBorrowed(allocator, canonical, aliases);
+pub fn renderAbiDeclarations(allocator: std.mem.Allocator, names: []const []const u8, aliases: []const host.AbiAlias, imported: bool) std.mem.Allocator.Error![]const u8 {
+    return view.renderBorrowed(allocator, names, aliases, imported);
 }

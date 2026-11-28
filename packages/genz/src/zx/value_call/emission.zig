@@ -41,15 +41,18 @@ pub fn emit(self: *Lower, body: ?*Sequence, arguments: Arguments) Lower.Error!no
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
         .context = &context.snapshot(std.meta.Child(@FieldType(Input, "context")), self),
-        .body = if (body) |sequence| @ptrCast(sequence) else null,
+        .has_body = body != null,
         .value = @backingInt(arguments.value),
         .target = if (arguments.function != null) &target else null,
         .plan = if (arguments.plan != null) &plan else null,
     };
 
-    const root = entry.executeIn(allocator, &input) catch |err| return failure(err);
+    const published = entry.executeIn(allocator, &input) catch |err| return failure(err);
+    const unpackSpan = @import("../construction/publication.zig").unpackSpan;
 
-    return @fromBackingInt(root);
+    if (body) |sequence| try sequence.append(unpackSpan(published.span));
+
+    return @fromBackingInt(published.root);
 }
 
 fn failure(err: anyerror) Lower.Error {

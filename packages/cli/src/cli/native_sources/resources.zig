@@ -28,7 +28,7 @@ pub fn files(io: std.Io, allocator: std.mem.Allocator, path: []const u8, inputs:
     const state = &walk;
     var discovered: StoreState = &.{ .paths = &.{} };
     var host: StoreHost = .{ .store_0 = &discovered };
-    const outcome = rule.execute(&arena, &.{ .walk = @ptrCast(&state), .running = true }, &host) catch |err| return failure.unwrap(err);
+    const outcome = rule.execute(&arena, &.{ .walk = @ptrCast(&state), .running = true, .track_directories = inputs != null }, &host) catch |err| return failure.unwrap(err);
 
     if (!outcome.supported) return error.UnsupportedNativeResource;
 
@@ -59,32 +59,6 @@ pub fn resourceRoot(handle: *const anyopaque) Error!*const ResourceEntry {
     directory.resource_view = .{
         .kind = Directory.resourceKind(stat.kind),
         .path = directory.source,
-    };
-
-    return &directory.resource_view;
-}
-
-pub fn nextResource(handle: *const anyopaque) Error!*const ResourceEntry {
-    const directory = effects.state(Directory, handle);
-    const maybe_kind = try directory.advance();
-
-    if (maybe_kind == null) {
-        directory.resource_view = .{ .kind = .End, .path = "" };
-
-        return &directory.resource_view;
-    }
-
-    const kind = maybe_kind.?;
-
-    const path = if (kind != .directory or directory.inputs != null)
-        std.fs.path.join(directory.allocator, &.{ directory.source, directory.path }) catch |err| return directory.failure.save(err)
-
-    else
-        "";
-
-    directory.resource_view = .{
-        .kind = Directory.resourceKind(kind),
-        .path = path,
     };
 
     return &directory.resource_view;

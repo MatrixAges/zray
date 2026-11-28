@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const Conditions = @import("../conditions.zig");
-const terms = @import("../terms.zig");
+const terms = @import("expression.zig");
 const execution = @import("context.zig");
 const block = @import("block.zig");
 const verify = @import("generated_verify_symbolic_program");
@@ -100,7 +100,7 @@ const Runner = struct {
             .input = @backingInt(conditions.program.input_type),
             .type_only = conditions.program.type_only,
             .stores = conditions.program.stores.count(),
-            .returns_unit = returnsUnit(&conditions.program),
+            .output = &resultType(std.meta.Child(@FieldType(Entry, "output")), &conditions.program),
             .graph_ready = graph_ready,
         };
 
@@ -111,9 +111,10 @@ const Runner = struct {
     }
     fn callPlan(self: *Runner, returned: ?u64) zx.Error!void {
         const conditions = self.conditions;
+        const Input = std.meta.Child(called.Input);
 
-        const input: std.meta.Child(called.Input) = .{
-            .returns_unit = returnsUnit(&conditions.program),
+        const input: Input = .{
+            .output = &resultType(std.meta.Child(@FieldType(Input, "output")), &conditions.program),
             .returned = returned,
         };
 
@@ -181,10 +182,10 @@ fn parameterValue(row: Parameter, values: []const terms.Value) terms.Value {
     return .{ .fields = values[first..][0..@intCast(row.fields)] };
 }
 
-fn returnsUnit(program: *const zx.ir.Program) bool {
-    const target = program.typeOf(program.output_type);
+fn resultType(comptime Row: type, program: *const zx.ir.Program) Row {
+    const index = @backingInt(program.output_type);
 
-    return target == .scalar and target.scalar == .void;
+    return .{ .kind = program.types.kinds[index], .payload = program.types.first[index] };
 }
 
 fn reject(conditions: *Conditions, diagnostic: anytype) zx.Error {

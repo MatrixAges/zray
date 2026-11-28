@@ -12,6 +12,8 @@ pub fn materializeType(frame: *anyopaque, id: u32, representation: evaluation.Ap
         .IterationType => try types.get(self.iteration_resources.?.context, type_id),
         .IterationItem => try types.get(self.iteration_resources.?.context, self.program.typeOf(type_id).list),
         .Layout => try self.layoutExpr(type_id),
+        .Type => try self.typeExpr(type_id),
+        .ActiveIterationType => try types.get(self.iteration_value.?, type_id),
         inline else => |kind| try @import("../types.zig").resource(
             self,
             type_id,

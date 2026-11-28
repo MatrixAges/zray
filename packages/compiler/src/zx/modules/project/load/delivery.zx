@@ -1,0 +1,33 @@
+import { ProjectImportRoute } from "../execution/delivery/model"
+import { Route as Interface } from "../interface/model"
+import { Route as Target } from "../target/model"
+
+import type { TargetRoute as Input } from "./model"
+
+export type Output = ProjectImportRoute
+
+export default function (in: Input): Output {
+    if (in.internal != null) {
+        return ProjectImportRoute.Native
+    }
+
+    const choice = in.interface
+
+    if (choice != null) {
+        return match choice.route {
+            Interface.Native => ProjectImportRoute.Native,
+            Interface.Legacy => ProjectImportRoute.Legacy,
+            Interface.Duplicate => ProjectImportRoute.DuplicateInterface,
+            Interface.Conflict => ProjectImportRoute.InterfaceConflict,
+            Interface.InvalidLegacy => ProjectImportRoute.InvalidLegacy,
+            _ => ProjectImportRoute.MissingLegacy
+        }
+    }
+
+    return match in.route {
+        Target.File => ProjectImportRoute.Resolve,
+        Target.Package => ProjectImportRoute.Resolve,
+        Target.Intrinsic => ProjectImportRoute.Intrinsic,
+        _ => ProjectImportRoute.InvalidSpecifier
+    }
+}

@@ -1,11 +1,10 @@
 import {
     AstPayloadOwnership,
     appendExpressionRows,
-    astExpressionCount,
-    storeFilterTransformValue,
     writeCollectionElement
 } from "ast_rows"
 
+import { astExpressionCount } from "../../../ast/rows/counts"
 import identifierRows from "../../aggregate/binding/identifier_rows"
 import bindOperand from "../../aggregate/execute/bind_operand"
 import { index } from "./const"
@@ -19,7 +18,6 @@ export type Input =
         "ast",
         "callback",
         "result_type",
-        "element_symbol",
         "element_name"
     ) & {
         result: u32,
@@ -70,11 +68,10 @@ export default function (in: Input): Output {
         AstPayloadOwnership.Borrowed
     )
 
-    const value = storeFilterTransformValue(
+    const value = writeCollectionElement(
         ast.writer,
         ast.loop,
         result_type,
-        in.element_symbol,
         identifier
     )
 

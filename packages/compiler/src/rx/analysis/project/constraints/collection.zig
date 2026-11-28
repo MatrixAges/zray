@@ -6,7 +6,6 @@ const SourceMap = @import("../../source_map.zig");
 const Prepared = @import("../prepare.zig");
 const Inputs = @import("../call_inputs.zig");
 const Requests = @import("../signatures/requests.zig");
-const Defaults = @import("../input_defaults.zig");
 const Constraints = @import("../constraints.zig");
 const Self = @This();
 
@@ -62,7 +61,7 @@ pub fn seed(self: *Self) zx.Error!void {
             fixed[row] = true;
         } else {
             try self.walker.inferBody();
-            if (!self.walker.returned) try Defaults.default(self.graph, self.walker.output);
+            if (!self.walker.returned) try self.defaultType(self.walker.output, @import("frontend").types.scalarId(.void));
 
             fixed[row] = fixed[row] or self.expression.input_used;
         }
@@ -74,5 +73,30 @@ pub fn seed(self: *Self) zx.Error!void {
 
     self.scope.reset(0);
 
-    if (unused != 0) try Defaults.seed(self.graph, self.states.items(.input), fixed);
+    if (unused != 0) try self.defaultInputs(fixed);
+}
+
+pub fn defaultType(self: *Self, input: Graph.Id, type_id: zx.ir.TypeId) zx.Error!void {
+    const span = self.graph.nodes.items(.span)[@backingInt(input)];
+
+    try self.graph.unify(input, try self.graph.known(type_id, span), span);
+}
+
+fn defaultInputs(self: *Self, fixed: []const bool) zx.Error!void {
+    const graph = self.graph;
+    const edges = graph.pending.assignments.slice();
+    const inputs = self.states.items(.input);
+    const void_type = @import("frontend").types.scalarId(.void);
+
+    for (inputs, fixed) |input, skip| {
+        if (skip) continue;
+
+        const root = graph.root(input);
+
+        const referenced = for (edges.items(.value), edges.items(.expected)) |value, expected| {
+            if (graph.root(value) == root or graph.root(expected) == root) break true;
+        } else false;
+
+        if (!referenced) try self.defaultType(input, void_type);
+    }
 }

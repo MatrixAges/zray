@@ -1,14 +1,16 @@
 import ast from "ast_rows"
-import { AstPayloadOwnership, AstSequenceMode } from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
-import type { PublishAst as Input } from "./execute_model"
+import publishSpan from "../../../ast/statements/publish_span"
 
-export type Output = u32
+import type { Published as Publication, PublishAst as Input } from "./execute_model"
+
+export type Output = Publication
 
 export default function (in: Input): Output {
-    const { frame, writer, body, output } = in
+    const { frame, writer, output } = in
 
     requireAllocation(output.valid)
 
@@ -30,19 +32,21 @@ export default function (in: Input): Output {
 
     ast.appendAstFields(writer, output.fields, false)
 
-    ast.appendStatementSequence(
+    const span = publishSpan({
         writer,
-        body,
-        {
+        rows: {
             ...context.statements,
             tags: output.state.body.tags,
             offsets: output.state.body.offsets
         },
-        context.variables,
-        AstSequenceMode.SelectedOwned
-    )
+        variables: context.variables,
+        ownership: AstPayloadOwnership.Selected
+    })
 
     host.finishGeneratedAst(frame, output.serial, output.uses_allocator)
 
-    return output.root
+    return {
+        root: output.root,
+        span
+    }
 }

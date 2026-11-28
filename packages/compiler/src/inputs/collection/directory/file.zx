@@ -1,17 +1,22 @@
 import bytes from "std:bytes"
+import memory from "memory"
 
 import kind from "../kind"
 import { Kind } from "../kind"
+import qualify from "../qualify"
 
 export type Input = {
-    prefix: string,
+    base: string,
+    parent: string,
     name: string,
-    lookup_limit: u64
+    prefix_length: u64,
+    lookup_limit?: u64
 }
 
 export type Match = {
     kind: Kind,
     path: string,
+    relative: string,
     lookup: bool,
     retain: bool
 }
@@ -25,12 +30,22 @@ export default function (in: Input): Output {
         return null
     }
 
-    const path = `${in.prefix}${in.name}`
+    const path = qualify({
+        prefix: in.base,
+        parent: in.parent,
+        name: in.name
+    })
+
+    const length = bytes.fromText(path).length
+
+    const relative =
+        memory.borrowTextRange(path, in.prefix_length, length - in.prefix_length)
 
     return {
         kind: selected,
         path,
-        lookup: bytes.fromText(path).length <= in.lookup_limit,
+        relative,
+        lookup: length <= (in.lookup_limit ?? length),
         retain: selected != Kind.RX
     }
 }

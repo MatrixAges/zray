@@ -49,7 +49,7 @@ pub fn lower(self: *Lower, invocation: Operation) Lower.Error!node.ExpressionId 
         break :converted try @import("../state_value/conversion.zig").convert(self, &body, callee_function.input_type, argument, if (borrow) .borrow else .pointer);
     } else try self.expr(invocation.argument);
 
-    if (invocation.stores.len > 0) arguments[2] = try @import("../store.zig").adapter(self, invocation);
+    if (invocation.stores.len > 0) arguments[2] = try @import("../store/adapter_seed.zig").lower(self, invocation);
 
     if (needs_io) {
         self.uses_io = true;

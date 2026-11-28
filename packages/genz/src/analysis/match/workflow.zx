@@ -1,14 +1,14 @@
-import type { AstSequence, AstWriter } from "ast_rows"
+import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { ColumnLengths } from "memory"
 import type { BinaryExpressions } from "../expressions/evaluate/model"
 import type { Input as PlanInput } from "./model"
+import type { Output as Match } from "./model"
 
 export type Input = PlanInput.Omit("result") & {
     frame: Lowering,
     writer: AstWriter,
     binary_expressions: BinaryExpressions,
-    body: AstSequence,
     fallback: u32,
     layout: bool,
     positions: ColumnLengths
@@ -16,6 +16,11 @@ export type Input = PlanInput.Omit("result") & {
 
 export type Fallback = Input.Pick("frame", "fallback", "layout")
 
-export { appendAstBindingRows } from "ast_rows"
+export type Subject = Input.Pick("source", "frame", "writer")
+
+export type Output = Match & {
+    spans: u64[]
+}
+
 export { cacheLoweredOperand, lowerExpression } from "lowering_host"
 export { requireAllocation } from "memory"

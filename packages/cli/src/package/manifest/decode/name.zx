@@ -1,5 +1,4 @@
-import yaml from "manifest_yaml_document"
-
+import validName from "../../../package_rules/metadata/name"
 import { bad_name } from "./const"
 import issue from "./issue"
 import text from "./text"
@@ -12,7 +11,7 @@ export default function (in: Input): Output {
 
     const [value, problem] = parsed
 
-    if (problem == null && !yaml.packageName(value)) {
+    if (problem == null && !validName(value)) {
         return [
             value,
             issue([

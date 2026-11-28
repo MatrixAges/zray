@@ -1,7 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../../types.zig");
-const Registration = @import("../registration.zig");
 const errors = @import("../../../project/workflow/errors.zig");
 const single = @import("generated_rx_register_assignment");
 const series = @import("generated_rx_register_assignment_series");
@@ -9,7 +8,16 @@ const Single = std.meta.Child(single.Input);
 const Batch = std.meta.Child(series.Input);
 const Storage = std.meta.Child(@FieldType(Single, "storage"));
 const Known = std.meta.Child(@typeInfo(@FieldType(Batch, "known")).optional.child);
+const generated = @import("rx_options").generated_graph;
+const Index = if (generated) []u32 else std.AutoHashMapUnmanaged([2]Graph.Id, void);
 
+pub const Targets = union(enum) {
+    repeated: Graph.Id,
+    inferred: []const u32,
+    declared: []const u32,
+};
+
+index: Index = if (generated) &.{} else .empty,
 const Frame = struct {
     graph: *Graph,
     source_spans: []const zx.Span,
@@ -35,6 +43,8 @@ const Frame = struct {
 };
 
 pub fn expect(graph: *Graph, value: Graph.Id, expected: Graph.Id, span: zx.Span) zx.Error!void {
+    if (comptime !generated) return @import("../seed/base.zig").register(graph, value, expected, span);
+
     const spans = [_]zx.Span{span};
     var frame: Frame = .{ .graph = graph, .source_spans = &spans };
 
@@ -56,7 +66,7 @@ pub fn expect(graph: *Graph, value: Graph.Id, expected: Graph.Id, span: zx.Span)
     try execute(single, &frame, scratch.allocator(), &input);
 }
 
-pub fn expectMany(graph: *Graph, values: []const Graph.Id, spans: []const zx.Span, targets: Registration.Targets) zx.Error!void {
+pub fn expectMany(graph: *Graph, values: []const Graph.Id, spans: []const zx.Span, targets: Targets) zx.Error!void {
     const members: []const u32 = switch (targets) {
         .inferred, .declared => |ids| ids,
         .repeated => &.{},

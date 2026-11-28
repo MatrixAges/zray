@@ -1,4 +1,5 @@
 import publishIssue from "../../diagnostic/present"
+import order from "../types/available_order"
 import diagnostic from "./diagnostic"
 
 import type { Expression } from "../syntax/model"
@@ -14,11 +15,10 @@ export default function (in: Input): Output {
 
     return {
         types: in.types.tree,
-        type_order: {
-            heads: [],
-            fields: [],
-            items: []
-        },
+        type_order: order({
+            tree: in.types.tree,
+            diagnostic: issue
+        }),
         expressions: in.tree,
         blocks: in.body,
         tokens: lexical.tokens,

@@ -8,5 +8,3 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
 
     return @import("statements/traversal/host.zig").lower(self, values);
 }
-
-pub const writes = @import("control/writes.zig").writes;

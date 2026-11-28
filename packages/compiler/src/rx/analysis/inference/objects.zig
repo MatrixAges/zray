@@ -3,7 +3,18 @@ const zx = @import("zx");
 const syntax = zx.syntax.borrow;
 const Graph = @import("types.zig");
 const Expression = @import("expression.zig");
-const Construction = @import("construction.zig");
+
+pub const Part = struct { name: ?[]const u8, value: Graph.Id, span: zx.Span };
+
+pub const Object = struct {
+    result: Graph.Id,
+    first: u64,
+    count: u64,
+    span: zx.Span,
+    pub fn part(self: Object, graph: *const Graph, index: usize) Part {
+        return graph.pending.construction_parts.get(@as(usize, @intCast(self.first)) + index);
+    }
+};
 
 pub fn infer(self: *Expression, fields: anytype, expected: ?Graph.Id, span: zx.Span) zx.Error!Graph.Id {
     const first = self.graph.pending.construction_parts.len;
@@ -46,7 +57,7 @@ fn inferFields(self: *Expression, fields: anytype, expected: ?Graph.Id, first: u
             if (final_field) hint = try self.graph.field(expected.?, field.name.text, self.sourceSpan(field.name.span));
         }
 
-        const part: Construction.Part = .{
+        const part: Part = .{
             .name = if (field.spread) null else try self.graph.pending.allocator.dupe(u8, field.name.text),
             .value = try self.infer(field.value, hint),
             .span = self.sourceSpan(field.value.span),

@@ -4,12 +4,15 @@
 
     <Args in={Compile.NativeRequest} out={IO.Status} />
 
+    <If on={$in.settings.cache}>
+        <Call fn="index.openCompilationGeneration" in={$in.compilation} />
+    </If>
+
     <Call
         fn="index.emitCompilationModules"
         in={[
             $in.compilation,
-            $in.source,
-            $in.settings.cache
+            $in.source
         ]}
     />
 

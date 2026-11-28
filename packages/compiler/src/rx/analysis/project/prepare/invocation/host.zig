@@ -8,7 +8,6 @@ const Store = @import("../../../store.zig");
 const StoreCall = @import("../../../store/call.zig");
 const availability = @import("../../../call/availability.zig");
 const Libraries = @import("../../../call/library_bindings.zig");
-const compiled_admission = @import("../../../call/compiled_admission.zig");
 const wrapper = @import("../../../call/compiled_wrapper.zig");
 const Graph = @import("../../source_graph/model.zig");
 const previous = @import("../previous_input.zig");
@@ -67,11 +66,12 @@ pub const Invocation = struct {
         .step = .ReadCall,
         .begin = null,
         .issue = null,
+        .call_issue = null,
         .slots = null,
         .edge = null,
         .index = null,
         .member = null,
-        .status = null,
+        .library_issue = null,
         .verification = null,
         .publication = null,
         .previous = null,
@@ -101,6 +101,18 @@ pub const Invocation = struct {
             },
             .AuthorizeSetter => try authorizeSetter(state),
             .ReadTarget => state.admission = admission(state, &state.loader.references.edges[@intCast(effect.edge.?)]),
+            .RejectCall => {
+                const issue = effect.call_issue.?;
+                const selected = state.loader.references.take(@intCast(effect.edge.?));
+
+                const location = switch (issue.site) {
+                    .Call => state.node.location,
+                    .Function => state.attributes.function.?.value_location,
+                    .Edge => selected.edge.location,
+                };
+
+                return state.loader.fail(location, issue.code, issue.message);
+            },
             .ResolveLibrary => {
                 state.snapshot = effect.*;
                 state.snapshot.index = try resolveLibrary(state, effect.edge.?);
@@ -112,9 +124,11 @@ pub const Invocation = struct {
             .LinkLibrary => try linkLibrary(state, effect.index.?),
             .ReadMembers => readLibraryMembers(state, effect.index.?, effect.edge.?),
             .SelectMember => selectLibraryMember(state, effect.index.?, effect.member.?),
-            .RejectLibrary => return libraryError(state, switch (effect.status.?) {
-                inline else => |kind| @field(wrapper.Status, @tagName(kind)),
-            }),
+            .RejectLibrary => {
+                const issue = effect.library_issue.?;
+
+                return state.loader.fail(state.attributes.module.?.value_location, issue.code, issue.message);
+            },
             .ValidateLibrary => {
                 const check = effect.verification.?;
 
@@ -338,7 +352,7 @@ fn selectLibraryMember(state: *Invocation, index: u64, row: u64) void {
     if (comptime generated) {
         const binding = state.compiled.binding;
 
-        state.compiled_admission = compiled_admission.facts(CompiledAdmission, exported.function, &binding.functions, state.setter != null);
+        state.compiled_admission = wrapper.facts(CompiledAdmission, exported.function, &binding.functions, state.setter != null);
 
         state.compiled_check = .{
             .words = binding.checked,
@@ -429,10 +443,10 @@ fn publishCall(state: *Invocation, row: u64, route: Route, kind: Callee, module_
     const callee: prepare.Callee = switch (route) {
         .Source, .AuthorizedSource, .NamedSource => try loadSource(state, edge.location, route == .NamedSource, kind, module_row, signature, member),
         .Compiled => .{ .signature = state.compiled.ports() },
-        .NamedSetter => return loader.fail(attributes.function.?.value_location, "capability", "a named Call cannot grant a Store setter"),
-        .NamedTarget => return loader.fail(attributes.function.?.value_location, "module", "a qualified Call.fn requires a ZX source module"),
-        .Native => return loader.fail(edge.location, "module", "native and standard imports must use the interface registry"),
-        .Denied => return loader.fail(state.node.location, "capability", "Store calls require explicit per-call authorization from module declarations"),
+        .NamedSetter => if (comptime generated) unreachable else return loader.fail(attributes.function.?.value_location, "capability", "a named Call cannot grant a Store setter"),
+        .NamedTarget => if (comptime generated) unreachable else return loader.fail(attributes.function.?.value_location, "module", "a qualified Call.fn requires a ZX source module"),
+        .Native => if (comptime generated) unreachable else return loader.fail(edge.location, "module", "native and standard imports must use the interface registry"),
+        .Denied => if (comptime generated) unreachable else return loader.fail(state.node.location, "capability", "Store calls require explicit per-call authorization from module declarations"),
     };
 
     try loader.calls.append(loader.allocator, .{
@@ -465,15 +479,15 @@ fn loadSource(state: *const Invocation, edge: rx.ast.Location, named: bool, kind
         .Module => .{ .module = @intCast(module.?) },
         .Function => .{ .signature = loader.signatures.modules[@intCast(signature.?)].signature.ports },
         .NamedFunction => .{ .signature = loader.signatures.modules[@intCast(signature.?)].signature.members[@intCast(member.?)].ports },
-        .MissingModule => loader.fail(location, "module", "Call.module target is not registered"),
-        .InvalidNamedTarget => loader.fail(location, "module", "a qualified Call.fn requires a ZX source module"),
-        .NamedStore => loader.fail(location, "capability", "a named Call cannot invoke a Store transaction"),
-        .MissingNamedFunction => loader.fail(location, "module", "ZX source does not export the selected callable function"),
-        .MissingSignature => loader.fail(location, "module", "source function signature is missing from the analyzed input set"),
-        .MissingForward => loader.fail(location, "module", "default re-export target is missing from the RX module collection"),
-        .SetterOnForward => loader.fail(location, "capability", "RX module Store authorization belongs inside the module"),
-        .TypeOnly => loader.fail(location, "module", "Call.fn requires an executable ZX module with a default function"),
-        .MissingStore => loader.fail(location, "capability", "a Call.setter target must declare its second parameter as { $store }"),
+        .MissingModule => if (comptime generated) unreachable else loader.fail(location, "module", "Call.module target is not registered"),
+        .InvalidNamedTarget => if (comptime generated) unreachable else loader.fail(location, "module", "a qualified Call.fn requires a ZX source module"),
+        .NamedStore => if (comptime generated) unreachable else loader.fail(location, "capability", "a named Call cannot invoke a Store transaction"),
+        .MissingNamedFunction => if (comptime generated) unreachable else loader.fail(location, "module", "ZX source does not export the selected callable function"),
+        .MissingSignature => if (comptime generated) unreachable else loader.fail(location, "module", "source function signature is missing from the analyzed input set"),
+        .MissingForward => if (comptime generated) unreachable else loader.fail(location, "module", "default re-export target is missing from the RX module collection"),
+        .SetterOnForward => if (comptime generated) unreachable else loader.fail(location, "capability", "RX module Store authorization belongs inside the module"),
+        .TypeOnly => if (comptime generated) unreachable else loader.fail(location, "module", "Call.fn requires an executable ZX module with a default function"),
+        .MissingStore => if (comptime generated) unreachable else loader.fail(location, "capability", "a Call.setter target must declare its second parameter as { $store }"),
         .Unused => unreachable,
     };
 }

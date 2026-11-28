@@ -47,9 +47,9 @@ const Frame = struct {
                 const root = try object.appendPositioned(&state.builder, state.output, effect.positions.?, state.evaluation, State.span);
 
                 try state.finishProgram(root);
-                try state.analyzeOwnership();
-                try state.verifyProgram();
             },
+            .AnalyzeOwnership => try state.analyzeOwnership(),
+            .Verify => try state.verifyProgram(),
         }
     }
 };

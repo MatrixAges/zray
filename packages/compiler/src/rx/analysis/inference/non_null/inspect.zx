@@ -1,0 +1,42 @@
+import find from "../known/find"
+import { Route } from "../optional/model"
+import walk from "../optional/walk"
+
+import type { Read as Input, Outcome as Output } from "./read_model"
+
+export default function (in: Input): Output {
+    const step = walk({
+        graph: in.graph,
+        parents: in.parents,
+        value: in.value,
+        root: in.value,
+        remaining: 1,
+        route: Route.Boundary
+    })
+
+    const { remaining } = step
+
+    if (step.route == Route.Declared) {
+        const node = find({
+            known: in.known,
+            type_id: step.value
+        })
+
+        if (node != null) {
+            return {
+                value: node
+            }
+        }
+
+        return {
+            registration: {
+                type_id: step.value,
+                remaining
+            }
+        }
+    }
+
+    return {
+        value: step.route == Route.Open ? null : step.value
+    }
+}

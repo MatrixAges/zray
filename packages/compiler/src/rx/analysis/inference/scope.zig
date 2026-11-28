@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("types.zig");
 const bindings = @import("bindings.zig");
-const rules = @import("bindings/rules.zig");
 const paths = @import("frontend").binding_path;
 const generated = @import("rx_options").generated_graph;
 const collisions = @import("scope/collisions.zig");
@@ -52,7 +51,7 @@ pub fn check(graph: *Graph, rows: Storage.Slice, end: usize, binding: Binding, m
 
     for (names, values) |name, value| {
         if (!paths.overlaps(name, binding.name)) continue;
-        try bindings.distinct(graph, value, binding.value, binding.span, message, rules.pair(graph, value, binding.value, false));
+        try bindings.distinct(graph, value, binding.value, binding.span, message, bindings.seedPair(graph, value, binding.value, false));
     }
 }
 

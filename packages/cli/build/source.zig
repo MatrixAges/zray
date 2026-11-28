@@ -1,6 +1,6 @@
 const std = @import("std");
 
-pub fn create(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
     const core = b.dependency("core", .{ .target = target, .optimize = optimize });
     const files = b.addWriteFiles();
     _ = files.addCopyDirectory(b.path("src/arguments"), "arguments", .{ .include_extensions = &.{ ".rx", ".zx" } });
@@ -37,13 +37,18 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.
     _ = files.addCopyFile(compiler.namedLazyPath("abi_alias_type"), "abi/alias.zx");
     _ = files.addCopyDirectory(core.path("src/row_buffer"), "core/row_buffer", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyDirectory(core.path("src/native_module_table"), "core/native_module_table", .{ .include_extensions = &.{".zx"} });
+    _ = files.addCopyDirectory(core.path("src/bytes/index"), "core/bytes/index", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyDirectory(compiler.path("src/zx/modules/compiled/identity/aliases"), "compiler_rules/compiled/identity/aliases", .{ .include_extensions = &.{ ".rx", ".zx" } });
     _ = files.addCopyFile(compiler.namedLazyPath("memory_interface"), "memory/index.d.zx");
     _ = files.addCopyFile(compiler.namedLazyPath("memory_columns_interface"), "memory/columns.d.zx");
     _ = files.addCopyFile(compiler.path("src/zx/modules/path/lexical.d.zx"), "memory/lexical.d.zx");
     _ = files.addCopyFile(core.path("interfaces/memory/maps.d.zx"), "memory/maps.d.zx");
 
-    for ([_][]const u8{ "const.zx", "ascii/const.zx", "bytes/index/slot.zx", "bytes/index/borrowed/wide_slot.zx" }) |file| {
+    for ([_][]const u8{ "graph", "install/archive", "metadata", "registry", "version", "workspace" }) |directory| {
+        _ = files.addCopyDirectory(pkgs.path(b.fmt("src/{s}", .{directory})), b.fmt("package_rules/{s}", .{directory}), .{ .include_extensions = &.{ ".rx", ".zx" } });
+    }
+
+    for ([_][]const u8{ "const.zx", "ascii/const.zx", "bytes/map/capacity.zx" }) |file| {
         _ = files.addCopyFile(core.path(b.fmt("src/{s}", .{file})), b.fmt("core/{s}", .{file}));
     }
 
@@ -57,6 +62,7 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.
         "compiled/loading/selection/locate.zx",
         "path/const.zx",
         "project/target/select.zx",
+        "project/target/scope/contains.zx",
         "specifier/check.zx",
         "specifier/model.zx",
     }) |file| {
@@ -65,6 +71,12 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.
 
     for ([_][]const u8{ "contains.zx", "model.zx", "scoped.zx" }) |file| {
         _ = files.addCopyFile(compiler.path(b.fmt("src/backends/zig/source_abi/{s}", .{file})), b.fmt("compiler_rules/source_abi/{s}", .{file}));
+    }
+
+    const lint = compiler.module("lint").root_source_file.?.dirname();
+
+    for ([_][]const u8{ "configuration/yaml", "spacing/boundary", "source" }) |directory| {
+        _ = files.addCopyDirectory(lint.path(b, directory), b.fmt("lint_rules/{s}", .{directory}), .{ .include_extensions = &.{".zx"} });
     }
 
     const generated = generate(b, compiler, files, "build/source.json", "cli");

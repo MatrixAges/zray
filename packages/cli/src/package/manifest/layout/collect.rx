@@ -1,13 +1,12 @@
 <Module>
     <Type from="scan" as="Scan" />
-    <Type from="project" as="Positions" />
 
     <Args
         in={{
             tokens: Scan.Input,
             source: u8[]
         }}
-        out={Positions.Output}
+        out={u8[]?}
     />
 
     <Call fn="scan" in={$in.tokens} />
@@ -20,5 +19,27 @@
         }}
     />
 
-    <Return value={$ctx.project} />
+    <Call
+        fn="../../../lint_rules/configuration/yaml/edits"
+        in={{
+            source: $in.source,
+            fields: $ctx.project
+        }}
+    />
+
+    <If on={$ctx.edits.length == 0}>
+        <Return value={null} />
+    </If>
+
+    <Call fn="../../../lint_rules/configuration/yaml/render_edits" in={$ctx.edits} />
+
+    <Call
+        fn="../../../lint_rules/source/apply_edits"
+        in={{
+            source: $in.source,
+            edits: $ctx.render_edits
+        }}
+    />
+
+    <Return value={$ctx.apply_edits} />
 </Module>

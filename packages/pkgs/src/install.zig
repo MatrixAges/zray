@@ -1,9 +1,9 @@
 const std = @import("std");
 const memory = @import("memory");
 const rules = @import("pkgs_source");
-const Index = @import("index.zig");
+const Index = @import("root.zig").Index;
 const Lock = @import("lock.zig");
-const Members = @import("workspace/selection.zig").Members;
+const Members = @import("workspace.zig").Members;
 const Input = std.meta.Child(rules.install_advance.Input);
 
 pub const Resolver = struct {

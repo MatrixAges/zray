@@ -16,10 +16,7 @@ pub fn lowerValue(self: *Lower, selection: ir.MatchRow) Lower.Error!node.Express
 fn lowerMode(self: *Lower, selection: ir.MatchRow, layout: bool) Lower.Error!node.ExpressionId {
     if (!@import("genz_options").generated_analysis) return if (layout) @import("match/seed.zig").lowerValue(self, selection) else @import("match/seed.zig").lower(self, selection);
 
-    var body = self.builder.statementSequence(self.workspace);
     const previous = if (selection.subject) |id| self.cache.get(id) else null;
-
-    defer body.deinit();
 
     defer if (selection.subject) |id| {
         if (self.cache.get(id) != previous) self.cache.restoreEntry(self.allocator, id, previous);
@@ -53,7 +50,6 @@ fn lowerMode(self: *Lower, selection: ir.MatchRow, layout: bool) Lower.Error!nod
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
         .binary_expressions = &binary_expressions,
-        .body = @ptrCast(&body),
         .source = &labels,
         .results = selection.arms.results[0..selection.arms.len],
         .fallback = @backingInt(selection.fallback),
@@ -75,7 +71,11 @@ fn lowerMode(self: *Lower, selection: ir.MatchRow, layout: bool) Lower.Error!nod
 
     const result: node.ExpressionId = @fromBackingInt(output.root);
 
-    return if (selection.subject != null) aggregate.finish(self, &body, result) else result;
+    if (selection.subject == null) return result;
+
+    const span = try @import("../node/blocks.zig").joinStatementSpans(self.allocator, nodes, output.spans, true);
+
+    return aggregate.finishStored(self, span, result, null);
 }
 
 fn failure(err: anyerror) Lower.Error {

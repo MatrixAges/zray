@@ -1,9 +1,10 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
-import type { Storage } from "./const"
+import type { Operation, Storage } from "./const"
+import type { Known } from "./known_model"
 import type { Output, Query } from "./model"
 
-export { astExpressionCount, astFieldCount } from "ast_rows"
+export { astExpressionCount, astFieldCount } from "../../../ast/rows/counts"
 
 export type Execute = {
     lower: Lowering,
@@ -14,6 +15,12 @@ export type Execute = {
     unique: u32,
     storage: Storage,
     flag: bool
+}
+
+export type Emit = Execute.Omit("request") & {
+    operation: Operation,
+    value: u32,
+    known: Known
 }
 
 export type PublishAst = {

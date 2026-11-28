@@ -3,7 +3,7 @@ const zx = @import("zx");
 pub const available = @import("parser_options").generated_parser;
 pub const manifest_read = if (available) @import("generated_output_manifest_read") else null;
 pub const manifest_write = if (available) @import("generated_output_manifest_write") else null;
-pub const inventory = @import("output/inventory.zig");
+pub const inventory = assembly.Inventory;
 pub const assembly = @import("output/assembly.zig");
 pub const tree = @import("output/tree.zig");
 

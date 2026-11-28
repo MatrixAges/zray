@@ -1,0 +1,16 @@
+import type { Request } from "../../../compiled/loading/types/model"
+import type { Input as Restore } from "./model"
+
+export type Input = Restore.Pick("merge", "current_types", "scalar_types")
+
+export type Output = Request
+
+export default function (in: Input): Output {
+    const empty = in.current_types.kinds.length == 0
+    const base = empty ? in.scalar_types : in.current_types
+
+    return {
+        ...in.merge,
+        base
+    }
+}

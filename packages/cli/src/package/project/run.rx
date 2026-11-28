@@ -23,13 +23,29 @@
                 }}
             />
 
-            <If on={$ctx.run}>
-                <Call fn="index.owningProjectScope" in={$in.project} />
+            <If on={$ctx.run.valid}>
+                <Call
+                    fn="index.resolvePublicationPath"
+                    in={[
+                        $in.entry,
+                        false
+                    ]}
+                />
 
-                <If on={$ctx.owningProjectScope != null}>
+                <Call
+                    fn="scope/owning"
+                    in={{
+                        roots: $ctx.run.roots,
+                        path: $ctx.resolvePublicationPath,
+                        windows: $in.windows
+                    }}
+                />
+
+                <If on={$ctx.owning != null}>
                     <Return
                         value={{
-                            owner: $ctx.owningProjectScope,
+                            owner: $ctx.owning,
+                            entry: $ctx.resolvePublicationPath,
                             outside_package: false
                         }}
                     />

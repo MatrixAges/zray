@@ -41,7 +41,7 @@ pub fn load(allocator: std.mem.Allocator, input: frontend.project.compiled.Libra
         .store_initializers = imported.store_initializers,
     };
 
-    try @import("validate.zig").validate(allocator, &result);
+    try frontend.project.compiled.validate(allocator, result.graph());
 
     return result;
 }

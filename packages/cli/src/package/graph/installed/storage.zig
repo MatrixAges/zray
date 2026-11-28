@@ -1,7 +1,8 @@
 const std = @import("std");
 const abi = @import("cli_abi").layouts.@"zig:package_graph_host";
 const files = @import("../../install/files.zig");
-const model = @import("../../install/model.zig");
+const manifest = @import("../../manifest/input.zig");
+const pkgs = @import("pkgs");
 const host = @import("../host.zig");
 const store = @import("package_store");
 
@@ -11,7 +12,7 @@ pub fn openLock(allocator: std.mem.Allocator, handle: *const anyopaque, root: []
 
     self.lock = loaded;
 
-    return model.matchesWorkspace(loaded.lock, self.members);
+    return pkgs.workspace.manifest.matchesWorkspace(loaded.lock, self.members);
 }
 
 pub fn openMapping(allocator: std.mem.Allocator, handle: *const anyopaque, root: []const u8) host.Error!?*const abi.Mapping {
@@ -57,14 +58,14 @@ pub fn verifyReceipt(allocator: std.mem.Allocator, handle: *const anyopaque, par
     store.receipt.verify(io, allocator, directory, digest) catch |err| return self.fail(err);
 }
 
-pub fn readInstalledArchive(allocator: std.mem.Allocator, handle: *const anyopaque, index: u64, path: []const u8) host.Error!bool {
+pub fn readInstalledArchive(handle: *const anyopaque, index: u64, directory: []const u8, path: []const u8) host.Error!bool {
     const self = host.Context.get(handle);
     const row: usize = @intCast(index);
-    const data = model.read(self.io, allocator, path, self.inputs, self.manifests) catch |err| return self.fail(err);
+    const data = manifest.readInstalled(self.io, self.manifests, path, self.inputs) catch |err| return self.fail(err);
 
-    if (!model.matches(data, self.lock.?.lock.packages[row])) return false;
+    if (!pkgs.workspace.manifest.matches(data, self.lock.?.lock.packages[row])) return false;
 
-    self.installed[row] = .{ .path = path, .manifest = data };
+    self.installed[row] = .{ .path = directory, .manifest = data };
 
     return true;
 }

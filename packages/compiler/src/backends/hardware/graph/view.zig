@@ -1,8 +1,6 @@
 const std = @import("std");
 const memory = @import("zx").memory;
 const ir = @import("../ir.zig");
-const node = @import("node.zig");
-const Circuit = @import("circuit.zig");
 const validate_graph = @import("generated_validate_hardware_graph");
 pub const Scan = std.meta.Child(validate_graph.Input);
 const Graph = std.meta.Child(@FieldType(Scan, "graph"));
@@ -55,11 +53,11 @@ pub fn init(self: *Self, allocator: std.mem.Allocator, module: anytype) std.mem.
     if (@TypeOf(module) == Circuit) {
         self.bindNodes(module.nodes);
     } else {
-        const rows = try allocator.alloc(node.Node, module.nodes.len);
+        const rows = try allocator.alloc(GraphNode.Node, module.nodes.len);
 
-        for (module.nodes, rows) |*legacy, *flat| flat.* = node.fromLegacy(legacy);
+        for (module.nodes, rows) |*legacy, *flat| flat.* = GraphNode.fromLegacy(legacy);
 
-        self.bindNodes(@as([]const node.Node, rows));
+        self.bindNodes(@as([]const GraphNode.Node, rows));
     }
 
     self.inputs = self.input_columns.view();
@@ -69,10 +67,10 @@ pub fn init(self: *Self, allocator: std.mem.Allocator, module: anytype) std.mem.
 }
 
 fn bindNodes(self: *Self, rows: anytype) void {
-    const nested = std.meta.Elem(@TypeOf(rows)) == node.Row;
+    const nested = std.meta.Elem(@TypeOf(rows)) == GraphNode.Row;
 
     inline for (node_fields, 0..) |name, index| {
-        const Member = @FieldType(node.Node, name);
+        const Member = @FieldType(GraphNode.Node, name);
 
         self.node_columns[index] = if (nested)
             memory.borrowNestedColumn(Member, &.{ "node", name }, rows)
@@ -103,3 +101,107 @@ pub fn validate(module: ir.Module) bool {
         else => unreachable,
     };
 }
+
+pub const GraphNode = struct {
+    const native = @import("output_execution_abi").layouts.@"zig:hardware_graph_host";
+    pub const Node = native.Node;
+
+    pub const Row = struct {
+        node: Node,
+        origin: ?ir.Origin,
+    };
+    pub fn fromLegacy(source: *const ir.Node) Node {
+        var result: Node = .{
+            .kind = undefined,
+            .width = source.sort.width,
+            .boolean = source.sort.boolean,
+            .first = undefined,
+            .second = 0,
+            .third = 0,
+            .operator = 0,
+            .extra = 0,
+            .signed = false,
+        };
+
+        switch (source.value) {
+            .input => |value| {
+                result.kind = .Input;
+                result.first = value;
+            },
+            .constant => |value| {
+                result.kind = .Constant;
+                result.first = value;
+            },
+            .invert => |value| {
+                result.kind = .Invert;
+                result.first = @backingInt(value);
+            },
+            .negate => |value| {
+                result.kind = .Negate;
+                result.first = @backingInt(value);
+            },
+            .binary => |value| {
+                result.kind = .Binary;
+                result.first = @backingInt(value.left);
+                result.second = @backingInt(value.right);
+                result.operator = @intCast(@backingInt(value.operator));
+            },
+            .select => |value| {
+                result.kind = .Select;
+                result.first = @backingInt(value.condition);
+                result.second = @backingInt(value.yes);
+                result.third = @backingInt(value.no);
+            },
+            .extend => |value| {
+                result.kind = .Extend;
+                result.first = @backingInt(value.operand);
+                result.extra = value.extra;
+                result.signed = value.signed;
+            },
+        }
+
+        return result;
+    }
+    pub fn legacy(node: *const Node, origin: ?ir.Origin) ir.Node {
+        return .{
+            .sort = .{ .width = node.width, .boolean = node.boolean },
+            .origin = origin,
+            .value = switch (node.kind) {
+                .Input => .{ .input = @intCast(node.first) },
+                .Constant => .{ .constant = node.first },
+                .Invert => .{ .invert = id(node.first) },
+                .Negate => .{ .negate = id(node.first) },
+                .Binary => .{ .binary = .{ .operator = @fromBackingInt(@intCast(node.operator)), .left = id(node.first), .right = @fromBackingInt(node.second) } },
+                .Select => .{ .select = .{ .condition = id(node.first), .yes = @fromBackingInt(node.second), .no = @fromBackingInt(node.third) } },
+                .Extend => .{ .extend = .{ .operand = id(node.first), .signed = node.signed, .extra = node.extra } },
+            },
+        };
+    }
+
+    fn id(index: u64) ir.Id {
+        return @fromBackingInt(@as(u32, @intCast(index)));
+    }
+};
+
+pub const Circuit = struct {
+    nodes: []const GraphNode.Row,
+    inputs: []const ir.Port,
+    outputs: []const ir.Port,
+    safe: ir.Id,
+    const Nodes = struct {
+        rows: []const GraphNode.Row,
+        pub fn jsonStringify(self: Nodes, writer: anytype) !void {
+            try writer.beginArray();
+            for (self.rows) |*row| try writer.write(GraphNode.legacy(&row.node, row.origin));
+            try writer.endArray();
+        }
+    };
+    pub fn jsonStringify(self: Circuit, writer: anytype) !void {
+        try writer.write(.{
+            .nodes = Nodes{ .rows = self.nodes },
+            .inputs = self.inputs,
+            .outputs = self.outputs,
+            .safe = self.safe,
+        });
+    }
+};

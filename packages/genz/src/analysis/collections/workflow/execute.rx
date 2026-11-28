@@ -1,7 +1,7 @@
 <Module>
     <Type from="execute_model" as="Emission" />
 
-    <Args in={Emission.Execute} out={u32} />
+    <Args in={Emission.Execute} out={Emission.Published} />
 
     <Call module="emit" in={$in.rows} />
 
@@ -10,8 +10,7 @@
         in={{
             ...$in.pick([
                 "frame",
-                "writer",
-                "body"
+                "writer"
             ]),
             output: $ctx.emit
         }}

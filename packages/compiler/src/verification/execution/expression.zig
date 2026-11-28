@@ -1,9 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const Expressions = @import("../expressions.zig");
-const Evaluation = @import("../terms.zig").Evaluation;
-const Value = @import("../terms.zig").Value;
+const Graph = @import("../graph.zig");
 const rule = @import("generated_walk_symbolic_expression");
 const call = @import("call.zig");
 const Input = std.meta.Child(rule.Input);
@@ -17,7 +15,7 @@ const Exchange = std.meta.Child(Store);
 const Result = std.meta.Child(@FieldType(Exchange, "result"));
 
 const Host = struct {
-    evaluator: *Expressions,
+    evaluator: *Evaluator,
     target: ir.TypeId,
     span: zx.Span,
     temporary: std.mem.Allocator,
@@ -73,7 +71,7 @@ const Host = struct {
     }
 };
 
-pub fn execute(evaluator: *Expressions, id: ir.ExprId, target: ir.TypeId, span: zx.Span) zx.Error!Evaluation {
+pub fn execute(evaluator: *Evaluator, id: ir.ExprId, target: ir.TypeId, span: zx.Span) zx.Error!Evaluation {
     const depth = evaluator.depth;
     evaluator.depth += 1;
     defer evaluator.depth = depth;
@@ -148,3 +146,97 @@ pub fn execute(evaluator: *Expressions, id: ir.ExprId, target: ir.TypeId, span: 
 
     return .{ .value = .{ .scalar = outcome.scalar }, .safe = outcome.safe orelse "true" };
 }
+
+pub const Value = struct {
+    scalar: ?[]const u8 = null,
+    fields: []const Value = &.{},
+    pub fn borrow(scalar: ?[]const u8, fields: []const u8) Value {
+        if (fields.len == 0) return .{ .scalar = scalar };
+
+        const bytes: []align(@alignOf(Value)) const u8 = @alignCast(fields);
+
+        return .{ .scalar = scalar, .fields = std.mem.bytesAsSlice(Value, bytes) };
+    }
+
+    pub fn layout(comptime Layout: type) Layout {
+        return .{
+            .width = @sizeOf(Value),
+            .text = @offsetOf(Value, "scalar"),
+            .children = @offsetOf(Value, "fields"),
+        };
+    }
+};
+
+pub const Evaluation = struct {
+    value: Value,
+    safe: []const u8 = "true",
+    pub fn fromView(source: anytype) Evaluation {
+        return .{ .value = Value.borrow(source.text, source.fields), .safe = source.safe };
+    }
+    pub fn view(self: Evaluation, comptime View: type, allocator: std.mem.Allocator) std.mem.Allocator.Error!View {
+        const result = try allocator.create(std.meta.Child(View));
+        result.* = self.descriptor(std.meta.Child(View));
+
+        return result;
+    }
+
+    pub fn descriptor(self: Evaluation, comptime View: type) View {
+        return .{ .safe = self.safe, .text = self.value.scalar, .fields = std.mem.sliceAsBytes(self.value.fields) };
+    }
+};
+
+/// A width of zero denotes an SMT Bool. Enumeration members share their bit-vector sort.
+pub fn symbolicWidth(target: ir.Type) ?u16 {
+    const numeric = @import("generated_verification_numeric");
+
+    const input: std.meta.Child(numeric.Input) = switch (target) {
+        .scalar => |scalar| .{ .scalar = @backingInt(scalar), .members = null },
+        .enumeration => |enumeration| .{ .scalar = null, .members = enumeration.members.len },
+        else => return null,
+    };
+
+    var scratch = std.heap.FixedBufferAllocator.init(&.{});
+
+    return numeric.executeIn(scratch.allocator(), &input) catch unreachable;
+}
+
+pub const Evaluator = struct {
+    const Self = @This();
+    allocator: std.mem.Allocator,
+    scratch: *zx.Arena,
+    program: ir.Program,
+    environment: Environment,
+    reporter: *zx.Reporter,
+    graph: *Graph,
+    cache: std.AutoHashMapUnmanaged(ir.ExprId, Evaluation) = .empty,
+    columns: ?Columns = null,
+    types: ?Types = null,
+    depth: usize = 0,
+    call_depth: usize = 0,
+    pub fn evaluate(self: *Self, id: ir.ExprId) zx.Error!Evaluation {
+        if (self.cache.get(id)) |result| return result;
+
+        const table = &self.program.expressions;
+        const row = @backingInt(id);
+        const target: ir.TypeId = @fromBackingInt(table.types[row]);
+        const span: zx.Span = .{ .start = @intCast(table.span_start[row]), .end = @intCast(table.span_end[row]) };
+
+        try self.graph.step(span);
+
+        const result = try self.retainAt(target, span, try execute(self, id, target, span));
+
+        try self.cache.put(self.scratch.allocator(), id, result);
+
+        return result;
+    }
+    pub fn retainAt(self: *Self, target: ir.TypeId, span: zx.Span, result: Evaluation) zx.Error!Evaluation {
+        return .{
+            .value = try self.graph.retain(self.program, target, result.value, span),
+            .safe = try self.boolean(result.safe, span),
+        };
+    }
+
+    pub fn boolean(self: *Self, value: []const u8, span: zx.Span) zx.Error![]const u8 {
+        return self.graph.bind(value, 0, .{ .file_name = self.program.file_name, .span = span });
+    }
+};

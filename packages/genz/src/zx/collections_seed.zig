@@ -127,7 +127,7 @@ pub fn lower(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_on
 
                 if (!found) try self.comparisons.append(self.allocator, child);
 
-                const compare = try self.builder.identifier(try @import("comparison.zig").name(self, child));
+                const compare = try self.builder.identifier(try @import("comparison/seed.zig").name(self, child));
 
                 break :blk try intrinsic.standard(self, &.{ "mem", "sortUnstable" }, &.{ child_type, mutable, unit, compare }, false);
             };

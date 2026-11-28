@@ -4,7 +4,6 @@ const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const elements = @import("../state_value/elements.zig");
 const ownership = @import("../state_value/ownership.zig");
-const Sequence = @import("../../node/blocks.zig").Sequence;
 const borrow = @import("../expressions/evaluate.zig").borrow;
 const Statements = std.ArrayList(node.Statement);
 
@@ -56,10 +55,4 @@ pub fn emitReduceRenewals(frame: *anyopaque, result_type: u32, accumulator: []co
         .skipped = skipped,
         .filtered_inline = filtered_inline,
     }));
-}
-
-pub fn convertReduceValue(frame: *anyopaque, sequence: *anyopaque, result_type: u32, value: u32) Lower.Error!u32 {
-    const target: *Sequence = @ptrCast(@alignCast(sequence));
-
-    return @backingInt(try ownership.erase(borrow(frame), target, @fromBackingInt(result_type), @fromBackingInt(value)));
 }

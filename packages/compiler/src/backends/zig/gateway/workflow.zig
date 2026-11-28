@@ -4,7 +4,7 @@ const Library = @import("../../../library/root.zig").Result;
 const Bundle = @import("../library.zig").Bundle;
 const File = @import("../modules.zig").File;
 const State = @import("state.zig");
-const imports_writer = @import("imports.zig");
+const zx = @import("zx");
 const Self = @This();
 pub const Options = struct { routes: []const generating.gateway.Route, listen: []const u8, max_header_bytes: u32, max_body_bytes: u32 };
 
@@ -57,10 +57,10 @@ fn publishContract(self: *Self) std.mem.Allocator.Error!void {
     const prefix = "application=gateway_storage_contract";
 
     const state_imports = if (self.mapped.object_columns != null)
-        try imports_writer.prefixedColumns(self.allocator, prefix, self.mapped.object_columns.?.modules, self.mapped.object_columns.?.count)
+        try prefixedImportColumns(self.allocator, prefix, self.mapped.object_columns.?.modules, self.mapped.object_columns.?.count)
 
     else
-        try imports_writer.prefixed(self.allocator, prefix, "module_name", self.mapped.objects);
+        try prefixedImports(self.allocator, prefix, "module_name", self.mapped.objects);
 
     const initial_imports = state_imports[1..];
     const source = try generating.gateway.storage.render(self.allocator, initial_imports);
@@ -83,7 +83,7 @@ fn publishState(self: *Self) std.mem.Allocator.Error!void {
 
 fn publishApplication(self: *Self) std.mem.Allocator.Error!void {
     const service_files = if (self.bundle) |bundle| self.files.items[bundle.modules.len..][0..bundle.public_modules.len] else &.{};
-    const imports = try imports_writer.prefixed(self.allocator, "zxc_gateway_state", "name", service_files);
+    const imports = try prefixedImports(self.allocator, "zxc_gateway_state", "name", service_files);
     const renderer = generating.gateway.entry;
 
     const input: renderer.Options = .{
@@ -102,4 +102,23 @@ fn publishApplication(self: *Self) std.mem.Allocator.Error!void {
         try renderer.render(self.allocator, input);
 
     self.entry = .{ .name = "application", .imports = imports, .source = source };
+}
+
+fn prefixedImports(allocator: std.mem.Allocator, prefix: []const u8, comptime field: []const u8, rows: anytype) std.mem.Allocator.Error![]const []const u8 {
+    return prefixedImportColumns(allocator, prefix, zx.memory.borrowTextColumn(field, rows), rows.len);
+}
+
+fn prefixedImportColumns(allocator: std.mem.Allocator, prefix: []const u8, modules: zx.memory.TextColumn, count: usize) std.mem.Allocator.Error![]const []const u8 {
+    const rule = @import("generated_gateway_imports");
+
+    const input: std.meta.Child(rule.Input) = .{
+        .prefix = prefix,
+        .modules = @ptrCast(&modules),
+        .count = count,
+    };
+
+    return zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow => error.OutOfMemory,
+        else => unreachable,
+    };
 }

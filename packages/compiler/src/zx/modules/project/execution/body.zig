@@ -61,6 +61,8 @@ const StoreHost = struct {
             .Restore => {
                 if (try restoreBody(body, body.cached.?)) host.publishPlan(effect);
             },
+            .RecordReuse => body.project.semantic_cache.?.reused += 1,
+            .RecordAnalysis => body.project.semantic_cache.?.analyzed += 1,
             .Analyze => {
                 try analyzeParsed(body);
 
@@ -124,7 +126,6 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         body.installation.bind(project);
 
         const cache = project.semantic_cache;
-        const usage: zx.memory.ColumnLengths = if (cache) |store| &.{ &store.analyzed, &store.reused } else &.{};
         const Input = std.meta.Child(entry.Input);
         const Cache = std.meta.Child(std.meta.Child(@FieldType(Input, "cache")));
         const Lookup = std.meta.Child(@FieldType(Cache, "lookup"));
@@ -141,7 +142,6 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
                     .source = &frame.parsed.digest,
                     .context = if (body.entry) &project.cache_context.root else &project.cache_context.dependency,
                 },
-                .usage = @ptrCast(&usage),
             } else null,
             .options = &.{
                 .entry = body.entry,

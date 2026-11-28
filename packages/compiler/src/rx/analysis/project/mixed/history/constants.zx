@@ -1,5 +1,4 @@
 import memory from "memory"
-import columns from "memory/columns"
 
 import equal from "../../../../../zx/analysis/constants/bindings/borrowed_equal"
 
@@ -22,10 +21,10 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.row
             const name = memory.readTextColumn(left.names, row)
-            const type_id = columns.readColumnU32(left.types, row)
+            const type_id = memory.readColumnU32(left.types, row)
 
             state.equal = name == memory.readTextColumn(right.names, row) &&
-                type_id == columns.readColumnU32(right.types, row) &&
+                type_id == memory.readColumnU32(right.types, row) &&
                 equal({
                     previous: left.values,
                     current: right.values,

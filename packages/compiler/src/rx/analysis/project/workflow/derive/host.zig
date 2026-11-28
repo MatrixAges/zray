@@ -10,7 +10,6 @@ const registry = @import("../../../store/registry.zig");
 const source_graph = project.source_graph;
 const Frame = @import("../../history.zig").Frame;
 const Inputs = @import("../../call_inputs.zig");
-const entry_source = @import("../../entry.zig");
 const workflow = @import("../execute.zig");
 const Error = zx.Error;
 const generated = @import("rx_options").generated_graph;
@@ -46,7 +45,13 @@ pub fn run(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: *c
                 const work = native.state;
 
                 switch (effect.step) {
-                    .Modules => try work.modules(),
+                    .Modules => native.snapshot.module_paths = try work.modules(),
+                    .NormalizeEntry => {
+                        try work.normalizeEntry(effect.zx_entry.?);
+
+                        native.snapshot.entry = work.entry;
+                    },
+                    .RecordEntry => try work.recordEntry(if (effect.row) |row| @intCast(row) else null),
                     .Graph => try work.graph(),
                     .OrderSignatures => try work.orderSignatures(),
                     .RestoreSignatures => native.snapshot.restored = work.restoreSignatures(),
@@ -61,17 +66,38 @@ pub fn run(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: *c
             }
         };
 
-        var snapshot: std.meta.Child(Store) = .{ .step = .Modules, .row = null, .restored = false };
+        var snapshot: std.meta.Child(Store) = .{
+            .step = .Modules,
+            .row = null,
+            .zx_entry = null,
+            .restored = false,
+            .entry = "",
+            .module_paths = &.{},
+        };
+
         var store: Store = &snapshot;
         var host: Native = .{ .state = &state, .snapshot = &snapshot, .store_0 = &store };
 
         return workflow.run(entry, backing, &.{
             .retained = check_signatures,
+            .entry = options.entry,
             .shortcuts = @ptrCast(&state.shortcuts),
         }, &host);
     }
 
-    try state.modules();
+    const paths = try state.modules();
+    const is_zx = std.mem.endsWith(u8, options.entry, ".zx");
+
+    try state.normalizeEntry(is_zx);
+
+    if (!is_zx) {
+        const selected = for (paths, 0..) |path, row| {
+            if (std.mem.eql(u8, path, state.entry)) break @as(?usize, row);
+        } else null;
+
+        try state.recordEntry(selected);
+    }
+
     try state.graph();
     try state.orderSignatures();
     if (!check_signatures or !state.restoreSignatures()) try state.analyzeSignatures();
@@ -108,7 +134,7 @@ pub const State = struct {
     registered: ?registry.Data = null,
     prepared: ?preparation.Loaded = null,
     shortcuts: if (generated) zx.memory.ReadColumn else void = undefined,
-    fn modules(self: *State) Error!void {
+    fn modules(self: *State) Error![]const []const u8 {
         const options = self.options;
         const allocator = self.allocator;
         const items = try allocator.dupe(rx.ModuleSource, options.modules);
@@ -132,30 +158,41 @@ pub const State = struct {
             return self.fail(.{ .path = options.modules[issue.source_index].path, .location = issue.issue.location, .code = @tagName(issue.issue.code), .message = issue.issue.message });
         }
 
-        const root: rx.ast.Location = .{ .offset = 0, .line = 1, .column = 1 };
-        const is_zx = entry_source.isZX(options.entry);
-
-        const entry = if (is_zx)
-            try std.fs.path.resolve(allocator, &.{ self.project_options.root_dir, options.entry })
-        else
-            rx.normalizeModulePath(allocator, options.entry) catch |err| {
-                if (err == error.OutOfMemory) return error.OutOfMemory;
-
-                return self.fail(.{ .path = options.entry, .location = root, .code = "module", .message = "entry must name a registered source module inside the project root" });
-            };
-
         for (items, checked.value.data) |*item, path| item.path = path;
 
-        self.entry = entry;
+        self.sources = items;
 
-        self.entry_index = if (is_zx) null else entry_source.lookup(entry, checked.value.data) orelse return self.fail(.{
-            .path = entry,
-            .location = root,
+        return checked.value.data;
+    }
+
+    const root_location: rx.ast.Location = .{ .offset = 0, .line = 1, .column = 1 };
+
+    fn normalizeEntry(self: *State, is_zx: bool) Error!void {
+        const path = self.options.entry;
+        const allocator = self.allocator;
+
+        self.entry = if (is_zx)
+            try std.fs.path.resolve(allocator, &.{ self.project_options.root_dir, path })
+
+        else
+            rx.normalizeModulePath(allocator, path) catch |err| {
+                if (err == error.OutOfMemory) return error.OutOfMemory;
+
+                return self.fail(.{
+                    .path = path,
+                    .location = root_location,
+                    .code = "module",
+                    .message = "entry must name a registered source module inside the project root",
+                });
+            };
+    }
+    fn recordEntry(self: *State, selected: ?usize) Error!void {
+        self.entry_index = selected orelse return self.fail(.{
+            .path = self.entry,
+            .location = root_location,
             .code = "module",
             .message = "RX entry is not registered in the module collection",
         });
-
-        self.sources = items;
     }
     fn graph(self: *State) Error!void {
         const options = self.options;

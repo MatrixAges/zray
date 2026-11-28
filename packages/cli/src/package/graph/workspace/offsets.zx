@@ -4,33 +4,27 @@ import type { Workspace } from "../model"
 
 export type Input = Workspace.Pick("declarations", "member_count")
 
-export type Output = {
-    counts: u64[],
-    firsts: u64[],
-    total: u64
-}
+export type Output = u64[]
 
 export default function (in: Input): Output {
-    const empty: u64[] = []
+    const offsets: u64[] = [0]
 
     return loop({
         row: 0,
-        firsts: empty,
-        counts: empty,
+        offsets,
         total: 0
     }, {
         while: state => state.row < in.member_count,
         next: state => {
-            const production = memory.listLength(in.declarations.production, state.row)
+            const production =
+                memory.listLength(in.declarations.production_names, state.row)
             const development =
-                memory.listLength(in.declarations.development, state.row)
-            const count = production + development
+                memory.listLength(in.declarations.development_names, state.row)
 
-            state.firsts = state.firsts.push(state.total)[0]
-            state.counts = state.counts.push(count)[0]
-            state.total += count
+            state.total += production + development
+            state.offsets = state.offsets.push(state.total)[0]
             state.row += 1
         },
-        return: state => state.omit(["row"])
+        return: state => state.offsets
     })
 }

@@ -1,0 +1,56 @@
+import strings from "std:string"
+
+import components from "./relative_parts"
+
+export type Input = [string, string]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [base, target] = in
+
+    const from = components([
+        base,
+        base
+    ])
+
+    const to = components([
+        base,
+        target
+    ])
+
+    const common = loop(0, {
+        while: row => row < from.length && row < to.length && from[row] == to[row],
+        next: row => {
+            row += 1
+        }
+    })
+
+    const empty: string[] = []
+
+    const parts = loop({
+        index: common,
+        items: empty
+    }, {
+        while: state => state.index < from.length,
+        next: state => {
+            state.items = state.items.push("..")[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    const remainder = loop({
+        index: common,
+        items: parts
+    }, {
+        while: state => state.index < to.length,
+        next: state => {
+            state.items = state.items.push(to[state.index])[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    return strings.join("/", remainder)
+}

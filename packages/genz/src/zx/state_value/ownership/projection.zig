@@ -60,13 +60,16 @@ pub fn lower(self: *Lower, body: anytype, id: ir.ExprId, type_id: ir.TypeId, val
     const call: CallRequest = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
-        .body = @ptrCast(body),
         .projection = &input,
     };
 
-    const root = emitter.executeIn(temporary, &call) catch |err| return failure(err);
+    const published = emitter.executeIn(temporary, &call) catch |err| return failure(err);
+    const unpackSpan = @import("../../construction/publication.zig").unpackSpan;
 
-    return @fromBackingInt(root);
+    try body.append(unpackSpan(published.binding));
+    try body.append(unpackSpan(published.body));
+
+    return @fromBackingInt(published.root);
 }
 
 fn failure(err: anyerror) Lower.Error {

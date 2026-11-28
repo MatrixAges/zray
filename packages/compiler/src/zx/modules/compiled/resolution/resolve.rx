@@ -8,6 +8,22 @@
     </If>
 
     <If on={$in.registered != null}>
+        <If on={$in.root != null}>
+            <Call
+                fn="../../path/resolve"
+                in={{
+                    root: $in.root,
+                    path: $in.registered
+                }}
+            />
+
+            <If on={$ctx.resolve == $in.requested}>
+                <Return value={Library.Status.Found} />
+            </If>
+
+            <Return value={Library.Status.Conflict} />
+        </If>
+
         <If on={$in.registered == $in.requested}>
             <Return value={Library.Status.Found} />
         </If>

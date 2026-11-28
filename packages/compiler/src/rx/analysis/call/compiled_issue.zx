@@ -1,0 +1,33 @@
+import { CompiledCallStatus } from "./admission_model"
+
+export type Input = CompiledCallStatus
+
+export type Rejection = {
+    code: string,
+    message: string
+}
+
+export type Output = Rejection
+
+export default function (in: Input): Output {
+    return match in {
+        CompiledCallStatus.MissingExport => {
+            code: "module",
+            message: "compiled package does not export the requested public module"
+        },
+        CompiledCallStatus.MissingFunction => {
+            code: "module",
+            message: "Call.module requires an executable public module"
+        },
+        CompiledCallStatus.Setter => {
+            code: "capability",
+            message:
+                "Call.module cannot grant a setter; Store authorization belongs inside the published RX module"
+        },
+        _ => {
+            code: "capability",
+            message:
+                "compiled Store transactions require an explicit authorized RX module"
+        }
+    }
+}

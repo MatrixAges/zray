@@ -1,21 +1,24 @@
+import sort from "../order"
+
+import type { Input as PathOrder } from "../order"
+
+export type Input = PathOrder
+
 export type CyclePlan = {
     indices: u64[],
     ends: u64[]
 }
 
-export type Input = {
-    order: u64[]
-}
-
 export type Output = CyclePlan
 
 export default function (in: Input): Output {
-    const count = in.order.length
+    const order = sort(in)
+    const count = order.length
     const empty: u64[] = []
 
     return loop({
         start: 0,
-        order: in.order,
+        order,
         indices: empty,
         ends: empty
     }, {

@@ -1,0 +1,30 @@
+<Module>
+    <Type from="model" as="Collection" />
+
+    <Args in={Collection.BoundOperand} out={u32} />
+
+    <Store from="work" as="work" />
+
+    <Call
+        fn="../../statements/rows.collectAstStatements"
+        in={[
+            $in.writer,
+            [],
+            [],
+            $store.work.pending.parts,
+            $store.work.pending.last,
+            true
+        ]}
+    />
+
+    <Call
+        fn="../../aggregate/execute/finish_stored"
+        in={{
+            ...$in,
+            span: $ctx.collectAstStatements,
+            guard: null
+        }}
+    />
+
+    <Return value={$ctx.finish_stored} />
+</Module>

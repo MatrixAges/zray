@@ -2,25 +2,30 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const Builder = @import("../builder.zig");
-const Mapping = @import("../mapping.zig");
 const symbol_link = @import("symbols.zig");
 const literal_link = @import("literals/host.zig");
 const headers = @import("headers.zig");
 const operands = @import("operands/host.zig");
-const abi = @import("abi.zig");
-const Plan = std.meta.Child(@typeInfo(@FieldType(abi.Request, "plan")).optional.child);
+const entry = @import("generated_rx_inline_expression");
+pub const Request = std.meta.Child(entry.Input);
+pub const Payload = std.meta.Child(@typeInfo(@FieldType(Request, "payload")).optional.child);
+const Output = @typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload;
+const Plan = std.meta.Child(std.meta.Child(@FieldType(Request, "plan")));
 const Error = Builder.Error;
 
-pub fn run(builder: *Builder, program: *const ir.Program, block: ir.Block, borrow_text: bool, allocator: std.mem.Allocator) Error!ir.ExprId {
+pub fn run(builder: *Builder, program: *const ir.Program, borrow_text: bool, allocator: std.mem.Allocator) Error!ir.ExprId {
     const target = builder.symbols.view();
     const table = &program.expressions;
     const storage = &builder.expressions;
     const base = storage.count();
+    const block = program.body.block();
     const control = block.control;
+    const symbol_end = @min(block.len, program.symbols.count());
+    const symbol_start = @min(symbol_end, 1);
     const Body = std.meta.Child(@FieldType(Plan, "body"));
     const Expressions = std.meta.Child(@FieldType(Plan, "expressions"));
 
-    var input: abi.Request = .{
+    var input: Request = .{
         .plan = &.{
             .body = &.{
                 .statement_kinds = zx.columns.slice(@FieldType(Body, "statement_kinds"), control.statement_kinds[block.first..][0..block.len]),
@@ -37,13 +42,16 @@ pub fn run(builder: *Builder, program: *const ir.Program, block: ir.Block, borro
                 .projection_targets = table.projection_targets,
             },
             .scope = &.{
-                .names = program.symbols.names[1..block.len],
-                .types = program.symbols.types[1..block.len],
+                .names = program.symbols.names[symbol_start..symbol_end],
+                .types = program.symbols.types[symbol_start..symbol_end],
                 .active = @ptrCast(builder.bindings.items),
                 .target_names = target.names,
                 .target_types = target.types,
             },
             .base = base,
+            .symbol_count = program.symbols.count(),
+            .function_count = program.functions.count(),
+            .store_count = program.stores.count(),
         },
         .symbols = null,
         .literals = null,
@@ -52,15 +60,18 @@ pub fn run(builder: *Builder, program: *const ir.Program, block: ir.Block, borro
         .first = null,
     };
 
-    const initial = (try execute(allocator, &input)).initial orelse return error.InvalidModule;
-    const count: usize = @intCast(initial.count);
+    const planned = try execute(allocator, &input);
 
-    const mapping: Mapping = .{
-        .bindings = initial.bindings,
-        .locals_base = target.count(),
-        .symbol_count = program.symbols.count(),
-        .expressions = initial.rows,
-    };
+    if (planned.rejected) |status| {
+        return switch (status) {
+            .Ready => unreachable,
+            .InvalidModule => error.InvalidModule,
+            .OutOfMemory => error.OutOfMemory,
+        };
+    }
+
+    const initial = planned.initial orelse return error.InvalidModule;
+    const count: usize = @intCast(initial.count);
 
     try storage.reserveHeaders(builder.allocator, count);
 
@@ -81,8 +92,8 @@ pub fn run(builder: *Builder, program: *const ir.Program, block: ir.Block, borro
 
     const target_payloads = storage.payloads.unusedCapacitySlice()[0..count];
 
-    const payload: abi.Payload = .{
-        .kinds = zx.columns.slice(@FieldType(abi.Payload, "kinds"), table.kinds),
+    const payload: Payload = .{
+        .kinds = zx.columns.slice(@FieldType(Payload, "kinds"), table.kinds),
         .payloads = table.payloads,
         .rows = initial.rows,
         .literals = &literals.bases,
@@ -97,7 +108,7 @@ pub fn run(builder: *Builder, program: *const ir.Program, block: ir.Block, borro
     var operand_rows: operands.Frame = .{};
 
     operand_rows.initialize(storage, table);
-    operand_rows.bind(&mapping);
+    operand_rows.bind(initial.bindings, target.count(), program.symbols.count(), initial.rows);
 
     input.symbols = null;
     input.literals = null;
@@ -122,8 +133,8 @@ pub fn run(builder: *Builder, program: *const ir.Program, block: ir.Block, borro
     return @fromBackingInt(initial.returned);
 }
 
-fn execute(allocator: std.mem.Allocator, input: *const abi.Request) Error!abi.Output {
-    return zx.columns.invoke(abi.entry.executeValue, allocator, input) catch |err| switch (@as(anyerror, err)) {
+fn execute(allocator: std.mem.Allocator, input: *const Request) Error!Output {
+    return zx.columns.invoke(entry.executeValue, allocator, input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => error.OutOfMemory,
         error.Overflow, error.IntegerOverflow => if (input.plan != null) error.OutOfMemory else error.InvalidModule,
         error.IndexOutOfBounds, error.InvalidModule => error.InvalidModule,

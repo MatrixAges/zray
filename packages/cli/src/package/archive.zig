@@ -64,6 +64,8 @@ pub fn unpack(io: std.Io, allocator: std.mem.Allocator, verified: Verified, dire
     const result = try rule.execute(&store_arena, &.{
         .directory = @ptrCast(&directory),
         .source = unpacked,
+        .names = unpacked,
+        .maximum_name = std.fs.max_path_bytes,
     }, &host, io);
 
     switch (result.status) {

@@ -3,21 +3,28 @@
 
     <Args in={Loop.FieldValue} out={u32} />
 
-    <If on={$in.origin != null}>
-        <Call fn="index.readAstOrigin" in={$in.writer} />
+    <Store from="state" as="loop_state" />
 
+    <If on={$in.origin != null}>
         <Call
             module="../../../aggregate/binding/operand"
             in={{
                 ...$in.pick([
                     "frame",
                     "writer",
-                    "sequence",
                     "value"
-                ]),
-                expression_base: $ctx.readAstOrigin.expression_base,
-                serial: $ctx.readAstOrigin.serial
+                ])
             }}
+        />
+
+        <Call
+            fn="record_spans"
+            in={{
+                state: $store.loop_state.state,
+                target: $in.destination,
+                spans: [$ctx.operand.span]
+            }}
+            setter={[$store.loop_state.state]}
         />
 
         <Call
@@ -34,20 +41,25 @@
     <Call module="rebuild_field_value" in={$in} />
 
     <If on={$ctx.rebuild_field_value != $in.value}>
-        <Call fn="index.readAstOrigin" in={$in.writer} />
-
         <Call
             module="../../../aggregate/binding/operand"
             in={{
                 ...$in.pick([
                     "frame",
-                    "writer",
-                    "sequence"
+                    "writer"
                 ]),
-                value: $ctx.rebuild_field_value,
-                expression_base: $ctx.readAstOrigin.expression_base,
-                serial: $ctx.readAstOrigin.serial
+                value: $ctx.rebuild_field_value
             }}
+        />
+
+        <Call
+            fn="record_spans"
+            in={{
+                state: $store.loop_state.state,
+                target: $in.destination,
+                spans: [$ctx.operand.span]
+            }}
+            setter={[$store.loop_state.state]}
         />
 
         <Return value={$ctx.operand.root} />

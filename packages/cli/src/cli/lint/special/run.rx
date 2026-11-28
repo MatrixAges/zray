@@ -25,7 +25,13 @@
     </If>
 
     <If on={$in.store}>
-        <Call fn="../index.collectLintStore" in={$in.check} />
+        <Call
+            fn="../index.collectLintStore"
+            in={[
+                $in.check,
+                $in.path
+            ]}
+        />
 
         <If on={!$ctx.collectLintStore}>
             <Return
@@ -35,7 +41,13 @@
             />
         </If>
 
-        <Call fn="../index.collectLintStoreTypes" in={$in.check} />
+        <Call
+            fn="../index.collectLintStoreTypes"
+            in={[
+                $in.check,
+                $in.path
+            ]}
+        />
 
         <If on={!$ctx.collectLintStoreTypes}>
             <Return
@@ -45,7 +57,13 @@
             />
         </If>
 
-        <Call fn="../index.checkLintStoreTypes" in={$in.check} />
+        <Call
+            fn="../index.checkLintStoreTypes"
+            in={[
+                $in.check,
+                $in.path
+            ]}
+        />
 
         <If on={$ctx.checkLintStoreTypes}>
             <Return
@@ -62,7 +80,13 @@
         />
     </If>
 
-    <Call fn="../index.analyzeLintGateway" in={$in.check} />
+    <Call
+        fn="../index.analyzeLintGateway"
+        in={[
+            $in.check,
+            $in.path
+        ]}
+    />
 
     <If on={!$ctx.analyzeLintGateway.valid}>
         <Return

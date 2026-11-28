@@ -92,7 +92,7 @@ fn inferNode(self: *Self, node: anytype, expression: anytype, span: zx.Span, exp
 }
 
 pub fn payload(self: *Self, expected: ?Graph.Id) zx.Error!?Graph.Id {
-    return @import("optional.zig").hint(self.graph, expected orelse return null);
+    return @import("optional/host.zig").hint(self.graph, expected orelse return null);
 }
 
 pub fn sourceSpan(self: *const Self, value: zx.Span) zx.Span {

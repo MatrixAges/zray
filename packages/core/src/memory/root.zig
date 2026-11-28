@@ -32,7 +32,6 @@ pub const borrowNamedRows = rows.borrow;
 pub const TextColumn = rows.TextColumn;
 const references = @import("reference_column.zig");
 pub const borrowReferenceColumn = references.borrow;
-pub const readReferencedOptionalBytes = references.readOptionalBytes;
 pub const readReferencedBytes = references.readBytes;
 const reference_rows = @import("reference_rows.zig");
 pub const ReferenceRows = reference_rows.Rows;
@@ -73,12 +72,10 @@ pub const borrowOptionalListColumn = rows.borrowOptionalList;
 pub const borrowNestedListColumn = rows.borrowNestedList;
 pub const borrowSliceColumn = rows.borrowSliceColumn;
 pub const ListProjection = rows.ListProjection;
-pub const selectListColumn = rows.selectList;
-pub const selectListText = selectScopedList;
-pub const selectListValue = selectScopedList;
+pub const selectListText = selectListColumn;
 pub const selectProjectedList = rows.selectProjectedList;
 
-pub inline fn selectScopedList(allocator: std.mem.Allocator, scratch: ?*const anyopaque, source: *const anyopaque, index: u64) error{ IndexOutOfBounds, OutOfMemory }!*const anyopaque {
+pub inline fn selectListColumn(allocator: std.mem.Allocator, scratch: ?*const anyopaque, source: *const anyopaque, index: u64) error{ IndexOutOfBounds, OutOfMemory }!*const anyopaque {
     const views = if (scratch) |resource| column_transfer.borrowAllocator(resource) else allocator;
 
     return rows.selectList(views, source, index);
@@ -117,7 +114,6 @@ pub const readListU32 = rows.readListU32;
 pub const readListU8 = rows.readListU8;
 pub const readListU64 = rows.readListU64;
 pub const readListOptionalU32 = rows.readListOptionalU32;
-pub const readListOptionalU8 = rows.readListOptionalU8;
 pub const readRowName = rows.readName;
 pub const readRowId = rows.readId;
 const column = @import("write_column.zig");

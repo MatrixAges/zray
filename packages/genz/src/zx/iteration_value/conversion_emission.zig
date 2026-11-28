@@ -68,12 +68,15 @@ pub fn lower(context: *Context, id: ir.TypeId, value: node.ExpressionId) Lower.E
     const call: Call = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
-        .body = @ptrCast(context.declarations),
         .conversion = &input,
     };
 
-    const root = emitter.executeIn(buffered.allocator(), &call) catch |err|
+    const published = emitter.executeIn(buffered.allocator(), &call) catch |err|
         return @import("../construction/publication.zig").failure(err);
 
-    return @fromBackingInt(root);
+    const unpackSpan = @import("../construction/publication.zig").unpackSpan;
+
+    try context.declarations.append(unpackSpan(published.span));
+
+    return @fromBackingInt(published.root);
 }

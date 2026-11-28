@@ -1,7 +1,38 @@
 const std = @import("std");
 const zx = @import("zx");
-const Order = @import("program/order.zig");
 const Header = zx.syntax.header;
+
+const Order = struct {
+    expressions: []const u64 = &.{},
+    blocks: []const u64 = &.{},
+    statements: []const u64 = &.{},
+    patterns: []const u64 = &.{},
+    edges: []const u64 = &.{},
+};
+
+pub fn retainOrder(allocator: std.mem.Allocator, storage: anytype) std.mem.Allocator.Error![]const u64 {
+    const build = @import("generated_syntax_order_build");
+    const Trees = std.meta.Child(build.Input);
+
+    const trees: Trees = .{
+        .expressions = zx.columns.pointer(@FieldType(Trees, "expressions"), storage.expressions),
+        .blocks = zx.columns.pointer(@FieldType(Trees, "blocks"), storage.blocks),
+    };
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    var scratch: [2048]u8 = undefined;
+    var fallback = std.heap.BufferFirstAllocator.init(&scratch, arena.allocator());
+
+    const words = zx.columns.invoke(build.executeValue, fallback.allocator(), &trees) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    return allocator.dupe(u64, words);
+}
 
 pub fn View(comptime Storage: type) type {
     return struct {
@@ -14,13 +45,13 @@ pub fn View(comptime Storage: type) type {
         order: Order,
         types: TypeView,
         pub fn init(allocator: std.mem.Allocator, source: []const u8, storage: Storage) std.mem.Allocator.Error!Self {
-            return fromOrder(source, storage, try Order.create(allocator, storage));
+            return fromOrder(source, storage, try retainOrder(allocator, storage));
         }
-        pub fn fromOrder(source: []const u8, storage: Storage, order: Order) Self {
+        pub fn fromOrder(source: []const u8, storage: Storage, words: []const u64) Self {
             return .{
                 .source = source,
                 .storage = storage,
-                .order = order,
+                .order = borrowOrder(storage, words),
                 .types = .{
                     .source = source,
                     .storage = storage,
@@ -60,5 +91,22 @@ pub fn View(comptime Storage: type) type {
         pub fn name(self: *const Self, span: anytype) zx.ast.Name {
             return .{ .text = self.text(span), .span = Header.span(span) };
         }
+    };
+}
+
+fn borrowOrder(storage: anytype, words: []const u64) Order {
+    if (words.len == 0) return .{};
+
+    const blocks = storage.expressions.nodes.len;
+    const statements = blocks + storage.blocks.blocks.len;
+    const patterns = statements + storage.blocks.statements.len;
+    const edges = patterns + storage.blocks.names.len;
+
+    return .{
+        .expressions = words[0..blocks],
+        .blocks = words[blocks..statements],
+        .statements = words[statements..patterns],
+        .patterns = words[patterns..edges],
+        .edges = words[edges..],
     };
 }

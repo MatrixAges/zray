@@ -65,15 +65,31 @@
             }}
         />
 
+        <If on={$in.kind == Flow.CollectionKind.Push}>
+            <Call
+                module="apply_work"
+                in={{
+                    write: {
+                        source_type: $in.source_type,
+                        value: $ctx.bind_argument
+                    }
+                }}
+            />
+
+            <Return
+                value={{
+                    first: $ctx.apply_work,
+                    second: 0,
+                    third: 0
+                }}
+            />
+        </If>
+
         <Call
-            fn="list_argument"
+            fn="argument_items"
             in={{
-                ...$in.pick([
-                    "ast",
-                    "kind",
-                    "source_type",
-                    "expression_types"
-                ]),
+                ast: $in.ast,
+                expression_types: $in.expression_types,
                 origin: $in.arguments[0],
                 value: $ctx.bind_argument
             }}
@@ -81,7 +97,7 @@
 
         <Return
             value={{
-                first: $ctx.list_argument,
+                first: $ctx.argument_items,
                 second: 0,
                 third: 0
             }}

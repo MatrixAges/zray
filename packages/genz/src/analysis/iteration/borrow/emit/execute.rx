@@ -1,7 +1,7 @@
 <Module>
     <Type from="execute_model" as="Borrow" />
 
-    <Args in={Borrow.Execute} out={u32} />
+    <Args in={Borrow.Execute} out={Borrow.Published} />
 
     <Call module="build" in={$in.request} />
 
@@ -10,8 +10,7 @@
         in={{
             ...$in.pick([
                 "frame",
-                "writer",
-                "body"
+                "writer"
             ]),
             output: $ctx.build
         }}

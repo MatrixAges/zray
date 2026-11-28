@@ -13,18 +13,7 @@
         />
     </If>
 
-    <If on={$in.restored != null}>
-        <Call fn="../state/usage_slot" in={$in.restored} />
-
-        <Call
-            fn="index.advanceLengthSlot"
-            in={[
-                $in.usage,
-                $ctx.usage_slot,
-                1
-            ]}
-        />
-    </If>
+    <Call fn="../state/usage" in={$in.restored} />
 
     <If on={$in.slot != null}>
         <Call module="../slot/install" in={$in.slot} />
@@ -32,14 +21,16 @@
         <Return
             value={{
                 candidate: false,
-                pending: $ctx.install
+                pending: $ctx.install,
+                usage: $ctx.usage
             }}
         />
     </If>
 
     <Return
         value={{
-            candidate: false
+            candidate: false,
+            usage: $ctx.usage
         }}
     />
 </Module>

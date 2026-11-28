@@ -1,8 +1,9 @@
 <Module>
     <Type from="update_model" as="Loop" />
     <Type from="../../state/model" as="State" />
+    <Type from="spans" as="Statements" />
 
-    <Args in={Loop.Declaration} out={State.Output} />
+    <Args in={Loop.Declaration} out={State.Tracker?} />
 
     <Store from="state" as="loop_state" />
 
@@ -21,7 +22,6 @@
         module="../../state/build"
         in={{
             writer: $in.writer,
-            body: $in.body_seq,
             declaration: {
                 name: $in.name,
                 layout: $ctx.state_layout,
@@ -33,5 +33,15 @@
         }}
     />
 
-    <Return value={$ctx.build} />
+    <Call
+        fn="record_spans"
+        in={{
+            state: $store.loop_state.state,
+            target: Statements.Target.Body,
+            spans: $ctx.build.spans
+        }}
+        setter={[$store.loop_state.state]}
+    />
+
+    <Return value={$ctx.build.mark} />
 </Module>

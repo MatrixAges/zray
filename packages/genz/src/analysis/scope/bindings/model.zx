@@ -1,4 +1,4 @@
-import type { AstSequence, AstWriter } from "ast_rows"
+import type { AstWriter } from "ast_rows"
 import type { ExpressionKind } from "core/expression_table/kinds"
 import type { Lowering } from "lowering_host"
 import type { Candidates } from "../reuse/model"
@@ -40,14 +40,19 @@ export type Binding = {
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
-    sequence: AstSequence,
     result: u32,
     layout: bool,
     selection: Selection,
     candidates?: Candidates,
     variables: bool[],
     names: u8[][],
-    symbol_types: u32[]
+    symbol_types: u32[],
+    loop_fields?: LoopFields
+}
+
+export type LoopFields = {
+    symbols: bool[],
+    layout: u32
 }
 
 export type Prepared = {

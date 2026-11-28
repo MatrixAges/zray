@@ -1,5 +1,5 @@
 const std = @import("std");
-const c = @import("manifest/yaml.zig").c;
+const c = @import("yaml");
 const Decoder = @import("manifest/decode.zig");
 pub const Value = Decoder.Result;
 

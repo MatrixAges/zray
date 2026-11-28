@@ -1,14 +1,16 @@
 import ast from "ast_rows"
-import { AstPayloadOwnership, AstSequenceMode } from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
-import type { PublishAst as Input } from "./execute_model"
+import publishSpan from "../../../../ast/statements/publish_span"
 
-export type Output = u32
+import type { PublishAst as Input, Published as Output } from "./execute_model"
+
+export type { Published as Output } from "./execute_model"
 
 export default function (in: Input): Output {
-    const { frame, writer, binding, body, output } = in
+    const { frame, writer, output } = in
 
     requireAllocation(output.valid)
 
@@ -28,28 +30,26 @@ export default function (in: Input): Output {
 
     ast.hoistStatementRows(writer, output.storage, output.variables)
 
-    if (body != null) {
-        if (binding != null) {
-            ast.appendStatementSequence(
-                writer,
-                binding,
-                output.borrow_storage,
-                output.variables,
-                AstSequenceMode.SelectedOwned
-            )
+    const binding = publishSpan({
+        writer,
+        rows: output.borrow_storage,
+        variables: output.variables,
+        ownership: AstPayloadOwnership.Selected
+    })
 
-            ast.appendStatementSequence(
-                writer,
-                body,
-                output.body,
-                output.variables,
-                AstSequenceMode.SelectedOwned
-            )
-        }
-    }
+    const body = publishSpan({
+        writer,
+        rows: output.body,
+        variables: output.variables,
+        ownership: AstPayloadOwnership.Selected
+    })
 
     ast.appendAstFields(writer, output.fields, true)
     host.finishGeneratedAst(frame, output.serial, output.uses_allocator)
 
-    return output.root
+    return {
+        root: output.root,
+        binding,
+        body
+    }
 }

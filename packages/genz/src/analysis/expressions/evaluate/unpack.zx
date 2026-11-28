@@ -1,0 +1,45 @@
+import { collectAstStatements, convertStateValue, StateValueMode } from "ast_rows"
+
+import finishStored from "../../aggregate/execute/finish_stored"
+import publishOperand from "../../aggregate/execute/publish_operand"
+
+import type { AstWriter } from "ast_rows"
+import type { Lowering } from "lowering_host"
+
+export type Input = {
+    frame: Lowering,
+    writer: AstWriter,
+    type_id: u32,
+    value: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { frame, writer, type_id, value } = in
+
+    const bound = publishOperand({
+        frame,
+        writer,
+        value
+    })
+
+    const converted = convertStateValue(
+        writer,
+        null,
+        type_id,
+        bound.root,
+        StateValueMode.IterationCall,
+        false
+    )
+
+    const span = collectAstStatements(writer, [], [], [bound.span], 0, true)
+
+    return finishStored({
+        frame,
+        writer,
+        span,
+        value: converted,
+        guard: null
+    })
+}

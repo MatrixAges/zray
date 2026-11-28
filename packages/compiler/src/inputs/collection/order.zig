@@ -20,18 +20,10 @@ pub fn sort(comptime Row: type, backing: std.mem.Allocator, rows: []Row) !void {
     defer scratch.deinit();
 
     const allocator = scratch.allocator();
-    const rule = @import("generated_input_path_order");
+    const rule = @import("generated_input_path_apply");
     const paths = zx.memory.borrowTextColumn("path", rows);
     const indices = try positions(allocator, rows.len);
     const input: std.meta.Child(rule.Input) = .{ .paths = @ptrCast(&paths), .rows = indices };
-    const order = try zx.columns.invoke(rule.executeValue, allocator, &input);
-
-    try apply(Row, allocator, rows, try allocator.dupe(u64, order));
-}
-
-fn apply(comptime Row: type, allocator: std.mem.Allocator, rows: []Row, order: []const u64) !void {
-    const rule = @import("generated_input_path_apply");
-    const input: std.meta.Child(rule.Input) = .{ .order = order };
     const plan = try zx.columns.invoke(rule.executeValue, allocator, &input);
     var start: usize = 0;
 

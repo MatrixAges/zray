@@ -8,19 +8,9 @@
 
         <Return
             value={{
-                placement: $ctx.install
+                placement: $ctx.install,
+                uncacheable: false
             }}
-        />
-    </If>
-
-    <If on={$in.missing_origin}>
-        <Call
-            fn="index.advanceLengthSlot"
-            in={[
-                $in.uncacheable,
-                0,
-                1
-            ]}
         />
     </If>
 
@@ -44,14 +34,15 @@
         <Return
             value={{
                 row: $ctx.readColumnIndex,
-                digest: $ctx.digest
+                digest: $ctx.digest,
+                uncacheable: $in.missing_origin
             }}
         />
     </If>
 
     <Return
         value={{
-            row: null
+            uncacheable: $in.missing_origin
         }}
     />
 </Module>

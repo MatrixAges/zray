@@ -42,9 +42,9 @@
         />
     </If>
 
-    <If on={$in.physical_output != null}>
+    <If on={$in.physical_output != ""}>
         <Call
-            fn="../index.observePhysicalResource"
+            fn="../index.observeResourcePath"
             in={[
                 $in.collection,
                 $ctx.resolve.path
@@ -52,9 +52,17 @@
         />
 
         <Call
+            fn="../../publication/target/index.resolvePublicationPath"
+            in={[
+                $ctx.resolve.path,
+                false
+            ]}
+        />
+
+        <Call
             fn="output_within"
             in={{
-                resource: $ctx.observePhysicalResource,
+                resource: $ctx.resolvePublicationPath,
                 output: $in.physical_output,
                 separator: $in.separator
             }}

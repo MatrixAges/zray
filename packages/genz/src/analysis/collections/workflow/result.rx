@@ -5,11 +5,10 @@
 
     <If on={$in.removed_only}>
         <Call
-            fn="../../aggregate/execute/finish_block"
+            module="finish_block"
             in={{
                 frame: $in.ast.lower,
                 writer: $in.ast.writer,
-                sequence: $in.ast.sequence,
                 value: $in.result
             }}
         />
@@ -31,11 +30,10 @@
     />
 
     <Call
-        fn="../../aggregate/execute/finish_block"
+        module="finish_block"
         in={{
             frame: $in.ast.lower,
             writer: $in.ast.writer,
-            sequence: $in.ast.sequence,
             value: $ctx.apply_work
         }}
     />

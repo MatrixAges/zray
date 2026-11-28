@@ -2,7 +2,6 @@ const model = @import("model.zig");
 const schema = @import("../ir/schema.zig");
 const Layout = schema.Types;
 const Self = @This();
-pub const borrow = @import("borrow.zig").columns;
 pub const validStructure = @import("structure.zig").valid;
 
 kinds: schema.column(Layout, "kinds", []const u8) = &.{},
@@ -19,6 +18,10 @@ comptime {
 
 pub fn count(self: Self) usize {
     return self.kinds.len;
+}
+
+pub fn borrow(comptime Target: type, table: Self) Target {
+    return @import("../columns.zig").columns(Target, table);
 }
 
 pub fn get(self: Self, id: model.TypeId) model.Type {

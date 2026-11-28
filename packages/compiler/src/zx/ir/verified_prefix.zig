@@ -8,9 +8,9 @@ pub fn count(table: ir.FunctionTable, verified: ir.FunctionTable) usize {
     const limit = @min(table.count(), verified.count());
 
     if (limit == 0) return 0;
+    if (comptime generated) return @import("verified_prefix/host.zig").scan(&table, &verified, limit, false);
     if (!structure.valid(&table) or !structure.valid(&verified)) return 0;
     if (sameColumns(&table, &verified)) return limit;
-    if (comptime generated) return @import("verified_prefix/host.zig").scan(&table, &verified, limit, false);
 
     // Bound work by the first changed row even when a later column contains the mismatch.
     var first: usize = 0;

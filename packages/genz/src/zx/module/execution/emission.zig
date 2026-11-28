@@ -58,7 +58,7 @@ pub fn emitModuleAliases(frame: *Frame) Error!void {
 }
 
 pub fn emitModuleStore(frame: *Frame) Error!void {
-    return @import("../../store.zig").declaration(frame.lowering, &frame.output);
+    return @import("../../store/transaction.zig").declaration(frame.lowering, &frame.output);
 }
 
 pub fn emitModuleEntry(frame: *Frame) Error!void {
@@ -79,7 +79,11 @@ pub fn emitModuleComparison(frame: *Frame, index: u64) Error!void {
     const self = frame.lowering;
     const type_id = frame.comparisons.rows.items[@intCast(index)];
 
-    try frame.suffix.append(self.allocator, try @import("../../comparison.zig").ordering(self, type_id));
+    const ordering = if (@import("genz_options").generated_analysis)
+        try @import("../../comparison/ordering.zig").lower(self, type_id)
+    else
+        try @import("../../comparison/seed.zig").ordering(self, type_id);
+    try frame.suffix.append(self.allocator, ordering);
 }
 
 pub fn suffixSeed(frame: *Frame) Error!void {

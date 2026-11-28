@@ -3,6 +3,7 @@ import type {
     CallArgument,
     Lowering
 } from "lowering_host"
+import type { Input as StoreAdapter } from "../../store/adapter/execute"
 
 export { Representation } from "lowering_host"
 
@@ -18,7 +19,7 @@ export type Input = {
     argument: CallArgument,
     adapt?: StateValueMode,
     clip: bool,
-    mapping?: u32[],
+    store?: StoreAdapter,
     convert?: StateValueMode,
     finish: bool,
     unwrap_empty: bool
@@ -26,20 +27,24 @@ export type Input = {
 
 export type Output = u32
 
+export type Invocation = {
+    expression: u32,
+    uses_context: bool
+}
+
 export type Emission =
     Input.Pick(
         "frame",
         "writer",
         "body",
         "target",
-        "operand",
         "output_type",
-        "mapping",
         "convert",
         "finish",
         "unwrap_empty"
     ) & {
-        value: u32
+        value: u32,
+        store?: u32
     }
 
 export type Iteration = {

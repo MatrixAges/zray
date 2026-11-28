@@ -1,4 +1,4 @@
-import host from "lowering_host"
+import { convertStateValue, StateValueMode } from "ast_rows"
 
 import bindOperand from "../../aggregate/execute/bind_operand"
 import finishBlock from "../../aggregate/execute/finish_block"
@@ -26,6 +26,13 @@ export default function (in: Input): Output {
         frame,
         writer,
         sequence: body,
-        value: host.convertIterationCall(frame, result_type, bound)
+        value: convertStateValue(
+            writer,
+            null,
+            result_type,
+            bound,
+            StateValueMode.IterationCall,
+            false
+        )
     })
 }

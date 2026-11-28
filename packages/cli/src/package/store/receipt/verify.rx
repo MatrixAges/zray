@@ -23,13 +23,7 @@
         <Return value={Receipt.Status.InvalidPackageReceipt} />
     </If>
 
-    <Call
-        fn="paths"
-        in={{
-            paths: $ctx.loadReceipt.paths,
-            hashes: $ctx.loadReceipt.hashes
-        }}
-    />
+    <Call fn="paths" in={$ctx.loadReceipt.entries} />
 
     <If on={$ctx.paths != Receipt.Status.Valid}>
         <Return value={$ctx.paths} />
@@ -39,9 +33,7 @@
         module="scan"
         in={{
             receipt: $in.receipt,
-            paths: $ctx.loadReceipt.paths,
-            hashes: $ctx.loadReceipt.hashes,
-            executables: $ctx.loadReceipt.executables
+            entries: $ctx.loadReceipt.entries
         }}
     />
 

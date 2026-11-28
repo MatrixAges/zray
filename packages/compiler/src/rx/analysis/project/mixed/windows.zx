@@ -1,9 +1,10 @@
 import type { ReadColumn } from "memory"
-import type { Selection } from "./operation"
+import type { Rows } from "./schedule/dispatch/model"
 
 export type Input = {
     batch_ends: ReadColumn,
     length: u64,
+    rows: Rows,
     has_exports: bool,
     retain: bool
 }
@@ -12,10 +13,7 @@ export type Cursor = Input.Omit("has_exports") & {
     position: u64,
     limit: u64,
     end: u64,
-    batch: u64
-}
-
-export type Dispatch = {
-    selection: Selection,
-    limit: u64
+    batch: u64,
+    prepared_positions: u64[],
+    prepared_cursor: u64
 }

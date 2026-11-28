@@ -69,11 +69,14 @@ pub fn lower(self: *Lower, body: *@import("../../node/blocks.zig").Sequence, arg
     const call: Call = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
-        .body = @ptrCast(body),
         .pop = &input,
     };
 
-    const root = entry.executeIn(memory.allocator(), &call) catch |err| return @import("../construction/publication.zig").failure(err);
+    const published = entry.executeIn(memory.allocator(), &call) catch |err| return @import("../construction/publication.zig").failure(err);
+    const unpackSpan = @import("../construction/publication.zig").unpackSpan;
 
-    return @fromBackingInt(root);
+    try body.append(unpackSpan(published.binding));
+    try body.append(unpackSpan(published.body));
+
+    return @fromBackingInt(published.root);
 }

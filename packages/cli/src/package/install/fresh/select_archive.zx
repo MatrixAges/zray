@@ -1,0 +1,64 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import get from "../../../core/bytes/index/get"
+import { Action } from "../../../package_rules/install/archive/model"
+import transport from "../../../package_rules/install/archive/transport"
+import { Status } from "../../../package_rules/install/archive/verify"
+import verify from "../../../package_rules/install/archive/verify"
+
+import type { Release } from "installation_host"
+import type { Entries } from "./archive_index"
+
+export { Action } from "../../../package_rules/install/archive/model"
+
+export type Input = {
+    entries: Entries,
+    release: Release,
+    first: u64,
+    count: u64,
+    maximum: u64
+}
+
+export type Output = {
+    action: Action,
+    row: u64
+}
+
+export default function (in: Input): Output {
+    const { entries, release } = in
+
+    const row = get({
+        index: entries.index,
+        key: bytes.fromText(release.sha256)
+    })
+
+    if (row != null) {
+        const index = integers.widen(row)
+        const prior = entries.identities[index]
+
+        const matches = verify({
+            ...prior,
+            expected_name: release.name,
+            expected_version: release.version,
+            has_workspace: false
+        }) == Status.Valid
+
+        return {
+            action: matches ? Action.Existing : Action.PackageArchiveIdentityMismatch,
+            row: in.first + index
+        }
+    }
+
+    if (in.count == in.maximum) {
+        return {
+            action: Action.InvalidLockPackageCount,
+            row: in.count
+        }
+    }
+
+    return {
+        action: transport(release.archive),
+        row: in.count
+    }
+}

@@ -1,8 +1,8 @@
 const std = @import("std");
 const zx = @import("zx");
-const calls = @import("../calls.zig");
-const Expressions = @import("../expressions.zig");
-const terms = @import("../terms.zig");
+const Conditions = @import("../conditions.zig");
+const Expressions = @import("expression.zig").Evaluator;
+const terms = @import("expression.zig");
 
 pub fn describeCallee(evaluator: *const Expressions, target: u32, comptime Description: type) Description {
     const function = evaluator.program.functions.at(target);
@@ -31,7 +31,28 @@ pub fn probeCallee(evaluator: *Expressions, target: u32, argument: terms.Value, 
 }
 
 pub fn executeCallee(evaluator: *Expressions, target: u32, argument: terms.Value) zx.Error!terms.Evaluation {
-    return calls.execute(evaluator, evaluator.program.functions.at(target), argument);
+    const function = evaluator.program.functions.at(target);
+    var program = evaluator.program;
+    program.input_type = function.input_type;
+    program.output_type = function.output_type;
+    program.symbols = function.symbols;
+    program.expressions = function.expressions;
+    program.body = function.body;
+    program.contracts = function.contracts;
+    program.stores = .{};
+    program.file_name = function.file_name;
+
+    var conditions = Conditions{
+        .allocator = evaluator.allocator,
+        .scratch = evaluator.scratch,
+        .program = program,
+        .reporter = evaluator.reporter,
+        .input = argument,
+        .graph = evaluator.graph,
+        .call_depth = evaluator.call_depth + 1,
+    };
+
+    return conditions.call();
 }
 
 pub fn publishCallee(evaluator: *Expressions, key: anytype, value: terms.Evaluation) zx.Error!void {

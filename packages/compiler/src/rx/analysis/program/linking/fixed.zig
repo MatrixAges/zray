@@ -1,7 +1,7 @@
 const std = @import("std");
 const ir = @import("zx").ir;
 const Builder = @import("../builder.zig");
-const Mapping = @import("../mapping.zig");
+const Mapping = @import("seed.zig").Mapping;
 const ExpressionKind = std.meta.Elem(@FieldType(ir.ExpressionTable, "kinds"));
 
 pub fn append(builder: *Builder, mapping: *const Mapping, table: *const ir.ExpressionTable, index: usize, borrow_text: bool) Builder.Error!usize {

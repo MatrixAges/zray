@@ -25,18 +25,19 @@
     <Call fn="maximum_bytes" in={$ctx.resolve_layout} />
 
     <Call
-        fn="../lint/index.readConfiguration"
+        fn="../lint/index.readInput"
         in={[
             $in.path,
-            $ctx.maximum_bytes
+            $ctx.maximum_bytes,
+            true
         ]}
     />
 
-    <If on={$ctx.readConfiguration.bytes == null}>
+    <If on={$ctx.readInput.bytes == null}>
         <Return
             value={{
                 valid: false,
-                error_name: $ctx.readConfiguration.error_name
+                error_name: $ctx.readInput.error_name
             }}
         />
 
@@ -45,7 +46,7 @@
                 <Call
                     fn="../lint/index.formatConfigurationManifest"
                     in={[
-                        $ctx.readConfiguration.bytes,
+                        $ctx.readInput.bytes,
                         $in.path
                     ]}
                 />
@@ -69,7 +70,7 @@
                                     "check",
                                     "write"
                                 ]),
-                                source: $ctx.readConfiguration.bytes,
+                                source: $ctx.readInput.bytes,
                                 formatted: $ctx.formatConfigurationManifest.bytes
                             }}
                         />
@@ -82,7 +83,7 @@
             <Call
                 fn="../lint/index.checkConfigurationJson"
                 in={[
-                    $ctx.readConfiguration.bytes,
+                    $ctx.readInput.bytes,
                     $ctx.resolve_layout == IO.Layout.Lock
                 ]}
             />
@@ -116,7 +117,7 @@
 
             <Call
                 fn="../lint/index.formatConfigurationIndex"
-                in={$ctx.readConfiguration.bytes}
+                in={$ctx.readInput.bytes}
             />
 
             <If on={$ctx.formatConfigurationIndex.bytes == null}>
@@ -137,7 +138,7 @@
                                 "check",
                                 "write"
                             ]),
-                            source: $ctx.readConfiguration.bytes,
+                            source: $ctx.readInput.bytes,
                             formatted: $ctx.formatConfigurationIndex.bytes
                         }}
                     />

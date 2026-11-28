@@ -1,4 +1,4 @@
-import { clipCollectionTarget } from "ast_rows"
+import { clipStateOwnership } from "ast_rows"
 import host from "lowering_host"
 
 import bindOperand from "../../aggregate/execute/bind_operand"
@@ -11,7 +11,7 @@ export default function (in: Input): Output {
     const { lower, writer, body, target, selected } = in
 
     const raw = host.lowerExpression(lower, target, false, null)
-    const qualified = selected ? clipCollectionTarget(writer, body, target, raw) : raw
+    const qualified = selected ? clipStateOwnership(writer, body, target, raw, null) : raw
 
     return bindOperand({
         frame: lower,

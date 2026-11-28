@@ -1,7 +1,3 @@
-import execute from "./execute"
-import { Action } from "./model"
-import next from "./next"
-
 import type { Input as Scope, Prepared, Selected } from "./model"
 
 export type Input = Prepared.Pick("count", "type_id") & {
@@ -9,11 +5,18 @@ export type Input = Prepared.Pick("count", "type_id") & {
     selection: Selected
 }
 
-export type Output = u64[]
+export type Cursor = Input & {
+    remaining: u64,
+    spans: u64[],
+    running: bool
+}
+
+export { Action } from "./model"
+
+export type Output = Cursor
 
 export default function (in: Input): Output {
-    const { source, count, type_id } = in
-    const { selection } = in
+    const { count } = in
 
     const empty: u64[] = []
 
@@ -29,29 +32,10 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    return loop({
+    return {
+        ...in,
         remaining: count,
-        spans: initial_spans
-    }, {
-        while: state => state.remaining != 0,
-        next: state => {
-            const binding = next({
-                selection,
-                remaining: state.remaining
-            })
-
-            const span = match binding.action {
-                Action.Skip => 0,
-                _ => execute({
-                    source,
-                    binding,
-                    type_id
-                })
-            }
-
-            state.spans[binding.position] = span
-            state.remaining = binding.position
-        },
-        return: state => state.spans
-    })
+        spans: initial_spans,
+        running: count != 0
+    }
 }

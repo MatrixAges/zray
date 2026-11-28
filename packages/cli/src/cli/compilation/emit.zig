@@ -5,8 +5,9 @@ const native = @import("../build/native.zig");
 const Error = @import("../sources/effects.zig").Error;
 const State = @import("state.zig").State;
 const Text = @import("cli_abi").layouts.@"zig:compilation_host".CompilationText;
-const generation = @import("../generation_cache.zig");
 const verification = @import("../verify.zig");
+const rules = @import("cli_source");
+const Cache = compiler.zig.GenerationCache;
 
 pub fn writeCompilationDiagnostic(handle: *const anyopaque, message: []const u8) Error!void {
     const self = State.get(handle);
@@ -83,7 +84,21 @@ pub fn openCompilationGeneration(handle: *const anyopaque) Error!void {
     const self = State.get(handle);
     const context = &self.context;
 
-    self.generation = generation.init(context.io, context.allocator, self.loaded.project.root_dir) catch |err| return self.failure.save(err);
+    self.generation = openGeneration(context.io, context.allocator, self.loaded.project.root_dir) catch |err| return self.failure.save(err);
+}
+
+pub fn openGeneration(io: std.Io, allocator: std.mem.Allocator, root: []const u8) !Cache {
+    const digest = @import("cache_identity").digest();
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const directory = try rules.generation_cache_location.executeIn(arena.allocator(), &.{
+        .root = root,
+        .digest = &digest,
+    });
+
+    return Cache.initPersistent(allocator, io, directory, digest);
 }
 
 fn configuration(self: *State) compiler.CompileOptions {
@@ -152,11 +167,8 @@ pub fn emitCompilationText(handle: *const anyopaque, original: []const u8) Error
     return acceptText(self, original, result);
 }
 
-pub fn emitCompilationModules(handle: *const anyopaque, original: []const u8, cache: bool) Error!bool {
+pub fn emitCompilationModules(handle: *const anyopaque, original: []const u8) Error!bool {
     const self = State.get(handle);
-
-    if (cache) try openCompilationGeneration(handle);
-
     const result = compiler.compileProjectModulesVerified(self.context.allocator, configuration(self)) catch |err| return self.failure.save(err);
 
     if (result == .diagnostic) return report(self, original, result.diagnostic);
@@ -168,12 +180,37 @@ pub fn emitCompilationModules(handle: *const anyopaque, original: []const u8, ca
 
 pub fn reportCompilationGeneration(handle: *const anyopaque) Error!void {
     const self = State.get(handle);
+    const cache = if (self.generation) |*active| active else null;
 
-    if (self.generation) |*cache| {
-        generation.report(cache, self.options().*, self.context.stderr) catch |err| return self.failure.save(err);
-    } else if (self.options().cache_stats) {
-        self.context.stderr.writeAll("zxc generation: disabled\n") catch |err| return self.failure.save(err);
-    }
+    reportGeneration(cache, &self.context) catch |err| return self.failure.save(err);
+}
+
+pub fn reportGeneration(cache: ?*Cache, context: *const @import("../compile.zig").Context) !void {
+    if (cache) |active| active.flush();
+
+    const show_stats = context.options.cache_stats;
+    const last_error = if (cache) |active| active.last_io_error else null;
+
+    if (!show_stats and last_error == null) return;
+
+    var arena = std.heap.ArenaAllocator.init(context.allocator);
+
+    defer arena.deinit();
+
+    const notices = try rules.generation_cache_report.executeIn(arena.allocator(), &.{
+        .enabled = cache != null and context.options.cache,
+        .show_stats = show_stats,
+        .error_name = if (last_error) |err| @errorName(err) else null,
+        .generated = if (cache) |active| active.generated else 0,
+        .reused = if (cache) |active| active.reused else 0,
+        .loaded = if (cache) |active| active.loaded else 0,
+        .written = if (cache) |active| active.written else 0,
+        .discarded = if (cache) |active| active.discarded else 0,
+        .io_errors = if (cache) |active| active.io_errors else 0,
+    });
+
+    if (notices.io_notice) |message| try context.stderr.writeAll(message);
+    if (notices.stats) |message| try context.stderr.writeAll(message);
 }
 
 pub fn resolveCompilationToolchain(handle: *const anyopaque) Error!bool {

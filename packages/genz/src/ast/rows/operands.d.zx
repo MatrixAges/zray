@@ -44,7 +44,8 @@ export enum StateValueMode {
     Construct,
     ViewLayout,
     IterationInput,
-    IterationOutput
+    IterationOutput,
+    IterationCall
 }
 
 export type StatementScopes = {
@@ -66,7 +67,12 @@ export type StatementSelectionHeaders = {
 
 export enum AstColumn {
     Identifiers,
-    SelectionArms
+    SelectionArms,
+    Expressions,
+    Statements,
+    Fields,
+    Declarations,
+    AuxiliaryDeclarations
 }
 
 export type SelectionColumns = {
@@ -94,4 +100,15 @@ export type CallTarget = {
     io: bool,
     process: bool,
     value?: ValueCallEmission
+}
+
+export type PreparedBinding = {
+    value: u32,
+    parts: u64[],
+    last: u64
+}
+
+export type StatementValue = {
+    root: u32,
+    span: u64
 }

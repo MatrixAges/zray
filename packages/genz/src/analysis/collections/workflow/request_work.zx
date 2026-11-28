@@ -1,6 +1,9 @@
-import type { Request } from "./work"
+import type { Request, State } from "./work"
 
-export type Input = Request
+export type Input = {
+    request: Request,
+    state: State
+}
 
 export type Output = void
 
@@ -8,7 +11,8 @@ export default function (in: Input, {
     $store
 }): Output {
     $store.work.pending = {
-        request: in,
+        ...in.state,
+        request: in.request,
         result: 0
     }
 }

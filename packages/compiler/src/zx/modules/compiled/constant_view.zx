@@ -1,5 +1,4 @@
 import memory from "memory"
-import columns from "memory/columns"
 
 import type { Rows as Output } from "core/constant/rows"
 import type { Constants } from "./model"
@@ -15,8 +14,8 @@ export default function (in: Input): Output {
 
     return {
         names: memory.selectListText(source.scratch, source.names, row),
-        types: columns.selectListValue(source.scalar_scratch, source.types, row),
-        values: columns.selectListValue(source.scalar_scratch, source.values, row),
+        types: memory.selectListColumn(source.scratch, source.types, row),
+        values: memory.selectListColumn(source.scratch, source.values, row),
         count
     }
 }

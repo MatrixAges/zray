@@ -3,16 +3,10 @@
 
     <Args in={Order.Input} out={Order.Output} />
 
-    <Call fn="expressions" in={$in} />
+    <Call fn="initialize" in={$in} />
 
-    <Call
-        fn="body"
-        in={{
-            trees: $in,
-            expressions: $ctx.expressions.expressions,
-            edges: $ctx.expressions.edges
-        }}
-    />
+    <Call fn="expressions" />
+    <Call fn="body" />
 
     <Return value={$ctx.body} />
 </Module>

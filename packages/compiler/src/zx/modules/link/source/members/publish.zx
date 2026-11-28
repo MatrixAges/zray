@@ -12,6 +12,12 @@ export default function (in: Input): Output {
 
     const count = selection != null ? selection.count : source.count
 
+    const intrinsics = match {
+        selection != null && count != 0 =>
+            memory.selectListColumn(null, selection.lists.intrinsics, selection.row),
+        _ => source.intrinsics
+    }
+
     return loop({
         row: 0,
         rows: in.rows,
@@ -21,15 +27,7 @@ export default function (in: Input): Output {
         while: state => state.valid && state.row < count,
         next: state => {
             const index = state.row
-            const intrinsic = match {
-                selection != null =>
-                    memory.readListOptionalU8(
-                        selection.lists.intrinsics,
-                        selection.row,
-                        index
-                    ),
-                _ => memory.readColumnOptionalU8(source.intrinsics, index)
-            }
+            const intrinsic = memory.readColumnOptionalU8(intrinsics, index)
 
             const name = match {
                 selection != null =>

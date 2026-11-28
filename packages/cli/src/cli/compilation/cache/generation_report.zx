@@ -1,0 +1,43 @@
+export type Input = {
+    enabled: bool,
+    show_stats: bool,
+    error_name?: string,
+    generated: u64,
+    reused: u64,
+    loaded: u64,
+    written: u64,
+    discarded: u64,
+    io_errors: u64
+}
+
+export type Output = {
+    io_notice?: string,
+    stats?: string
+}
+
+export default function (in: Input): Output {
+    const io_notice: string? = match {
+        in.error_name != null =>
+            `zxc generation cache IO: ${in.error_name} (${in.io_errors} errors)\n`,
+        _ => null
+    }
+
+    if (!in.show_stats) {
+        return {
+            io_notice
+        }
+    }
+
+    if (!in.enabled) {
+        return {
+            io_notice,
+            stats: "zxc generation: disabled\n"
+        }
+    }
+
+    return {
+        io_notice,
+        stats:
+            `zxc generation: generated=${in.generated} reused=${in.reused} loaded=${in.loaded} written=${in.written} discarded=${in.discarded} io_errors=${in.io_errors}\n`
+    }
+}

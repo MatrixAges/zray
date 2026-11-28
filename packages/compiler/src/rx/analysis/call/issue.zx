@@ -1,0 +1,86 @@
+import { CallCallee, CallRoute } from "./admission_model"
+
+import type { Publication as Input } from "./admission_model"
+
+export enum Site {
+    Call,
+    Function,
+    Edge
+}
+
+export type Issue = {
+    site: Site,
+    code: string,
+    message: string
+}
+
+export type Output = Issue?
+
+export default function (in: Input): Output {
+    const invalid_named_target = "a qualified Call.fn requires a ZX source module"
+
+    const route_issue: Issue? = match in.route {
+        CallRoute.NamedSetter => {
+            site: Site.Function,
+            code: "capability",
+            message: "a named Call cannot grant a Store setter"
+        },
+        CallRoute.NamedTarget => {
+            site: Site.Function,
+            code: "module",
+            message: invalid_named_target
+        },
+        CallRoute.Native => {
+            site: Site.Edge,
+            code: "module",
+            message: "native and standard imports must use the interface registry"
+        },
+        CallRoute.Denied => {
+            site: Site.Call,
+            code: "capability",
+            message:
+                "Store calls require explicit per-call authorization from module declarations"
+        },
+        _ => null
+    }
+
+    if (route_issue != null) {
+        return route_issue
+    }
+
+    const message: string? = match in.callee {
+        CallCallee.MissingModule => "Call.module target is not registered",
+        CallCallee.InvalidNamedTarget => invalid_named_target,
+        CallCallee.NamedStore => "a named Call cannot invoke a Store transaction",
+        CallCallee.MissingNamedFunction =>
+            "ZX source does not export the selected callable function",
+        CallCallee.MissingSignature =>
+            "source function signature is missing from the analyzed input set",
+        CallCallee.MissingForward =>
+            "default re-export target is missing from the RX module collection",
+        CallCallee.SetterOnForward =>
+            "RX module Store authorization belongs inside the module",
+        CallCallee.TypeOnly =>
+            "Call.fn requires an executable ZX module with a default function",
+        CallCallee.MissingStore =>
+            "a Call.setter target must declare its second parameter as { $store }",
+        _ => null
+    }
+
+    if (message == null) {
+        return null
+    }
+
+    const code = match in.callee {
+        CallCallee.NamedStore => "capability",
+        CallCallee.SetterOnForward => "capability",
+        CallCallee.MissingStore => "capability",
+        _ => "module"
+    }
+
+    return {
+        site: in.route == CallRoute.NamedSource ? Site.Function : Site.Edge,
+        code,
+        message
+    }
+}

@@ -17,9 +17,6 @@
     <If on={$ctx.scan.position == $in.end}>
         <Return
             value={{
-                position: $in.end,
-                index: $ctx.scan.index,
-                action: Body.Action.Skip,
                 prepared_next: $in.prepared_cursor
             }}
         />
@@ -45,24 +42,27 @@
 
         <Return
             value={{
-                position: $ctx.scan.position,
-                following: $ctx.scan.position + 1,
-                index: $ctx.scan.index,
-                action: $ctx.admit,
                 prepared_next: $ctx.claim.cursor,
-                prepared_row: $ctx.claim.row
+                selection: {
+                    position: $ctx.scan.position,
+                    following: $ctx.scan.position + 1,
+                    index: $ctx.scan.index,
+                    action: $ctx.admit,
+                    prepared_row: $ctx.claim.row
+                }
             }}
         />
     </If>
 
     <Return
         value={{
-            position: $ctx.scan.position,
-            following: $ctx.scan.position + 1,
-            index: $ctx.scan.index,
-            action: $ctx.admit,
             prepared_next: $in.prepared_cursor,
-            prepared_row: null
+            selection: {
+                position: $ctx.scan.position,
+                following: $ctx.scan.position + 1,
+                index: $ctx.scan.index,
+                action: $ctx.admit
+            }
         }}
     />
 </Module>

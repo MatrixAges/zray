@@ -34,7 +34,7 @@ pub const Write = struct {
     fields: ?*const Fields = null,
 };
 
-pub fn store(self: *Lower, body: *@import("../iteration_value/root.zig").Statements, schedule: Plan, write: Write, tracker: ?@import("state.zig").Tracker) Lower.Error!node.Block {
+pub fn store(self: *Lower, body: *@import("../iteration_value/root.zig").Statements, schedule: Plan, write: Write, tracker: ?[]const u8) Lower.Error!node.Block {
     const value = switch (schedule.assignment) {
         .Direct => write.value,
         .Projected => try write.fields.?.qualify(self, body, write.origin, write.value),
@@ -47,7 +47,12 @@ pub fn store(self: *Lower, body: *@import("../iteration_value/root.zig").Stateme
         try body.append(self.allocator, .{ .assignment = .{ .target = write.target, .value = value } });
     }
 
-    if (tracker) |flag| try flag.markSeed(self, body);
+    if (tracker) |name| {
+        const target = try self.builder.identifier(name);
+        const changed = try self.builder.expression(.{ .boolean = true });
+
+        try body.append(self.allocator, .{ .assignment = .{ .target = target, .value = changed } });
+    }
 
     return self.builder.statements(body.items);
 }

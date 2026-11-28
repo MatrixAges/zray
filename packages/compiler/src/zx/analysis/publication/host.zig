@@ -49,15 +49,6 @@ pub fn values(allocator: std.mem.Allocator, source: anytype) std.mem.Allocator.E
     };
 }
 
-pub fn contracts(allocator: std.mem.Allocator, source: anytype) std.mem.Allocator.Error!ir.ContractTable {
-    if (source.kinds.len == 0) return .{};
-
-    const entry = @import("generated_analysis_publish_contracts");
-    const result = columns.invoke(entry.executeValue, allocator, source) catch |err| return failure(err);
-
-    return columns.columns(ir.ContractTable, result);
-}
-
 fn failure(err: anyerror) std.mem.Allocator.Error {
     return switch (err) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,

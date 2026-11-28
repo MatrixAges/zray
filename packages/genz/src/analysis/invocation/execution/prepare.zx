@@ -1,4 +1,4 @@
-import { clipCollectionTarget, convertStateValue, lowerBorrowedOperand } from "ast_rows"
+import { clipStateOwnership, convertStateValue, lowerBorrowedOperand } from "ast_rows"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 import { CallArgument, Representation } from "lowering_host"
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
     }
 
     return match {
-        in.clip => clipCollectionTarget(writer, body, operand, adapted),
+        in.clip => clipStateOwnership(writer, body, operand, adapted, null),
         _ => adapted
     }
 }

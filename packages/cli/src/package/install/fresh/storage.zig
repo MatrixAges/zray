@@ -17,7 +17,6 @@ pub const State = struct {
     session: *host.Context,
     packages: std.ArrayList(Lock.Package) = .empty,
     archive_declarations: std.ArrayList(Declarations) = .empty,
-    archives: pkgs.install.Archives,
     resolver: pkgs.install.Resolver,
     dependencies: pkgs.install.Dependencies = undefined,
     owner_path: ?[]const u8 = null,
@@ -51,7 +50,6 @@ pub fn prepareIndex(handle: *const anyopaque) host.Error!*const abi.Catalog {
     fresh.* = .{
         .session = session,
         .resolver = pkgs.install.Resolver.init(session.members, parsed.value),
-        .archives = .{ .allocator = allocator },
         .handle = fresh,
     };
 

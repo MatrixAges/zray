@@ -1,15 +1,52 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
 import os from "std:os"
-import lexical from "lexical_path"
+import { ascii_backslash, ascii_slash } from "core/ascii/const"
 
-import posixParent from "./posix/parent"
+import windowsRootEnd from "./windows/root_end"
 
 export type Input = string
 
 export type Output = string?
 
 export default function (in: Input): Output {
-    return match os.platform() {
-        "win32" => lexical.pathParent(in),
-        _ => posixParent(in)
+    const source = bytes.fromText(in)
+    const windows = os.platform() == "win32"
+    const rooted = source.length != 0 && source[0] == ascii_slash
+
+    const root = match {
+        windows => windowsRootEnd(source),
+        rooted => 1,
+        _ => 0
     }
+
+    const parent = loop({
+        end: source.length,
+        leaf: false,
+        boundary: false,
+        done: false
+    }, {
+        while: state => state.end > root && !state.done,
+        next: state => {
+            const value = source[state.end - 1]
+            const separator = value == ascii_slash ||
+                (windows && value == ascii_backslash)
+
+            if (separator) {
+                state.boundary = state.leaf
+                state.end -= 1
+            } else if (state.boundary) {
+                state.done = true
+            } else {
+                state.leaf = true
+                state.end -= 1
+            }
+        }
+    })
+
+    if (!parent.leaf || parent.end == 0) {
+        return null
+    }
+
+    return encoding.sliceBytes(in, 0, parent.end)
 }

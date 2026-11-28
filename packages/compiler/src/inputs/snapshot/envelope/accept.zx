@@ -1,12 +1,20 @@
 import bytes from "std:bytes"
+import crypto from "std:crypto/blake3"
 
-export type Input = {
-    stored: u8[],
-    actual: string
-}
+import split from "./split"
 
-export type Output = bool
+export type Input = u8[]
+
+export type Output = u8[]?
 
 export default function (in: Input): Output {
-    return bytes.equals(in.stored, bytes.fromText(in.actual))
+    const frame = split(in)
+
+    if (!frame.valid) {
+        return null
+    }
+
+    const tag = crypto.blake3FinalHex(crypto.blake3Init(frame.payload))
+
+    return bytes.equals(frame.checksum, tag) ? frame.payload : null
 }

@@ -1,18 +1,49 @@
+import validFunctions from "../canonical/validation/structure/functions"
 import compare from "./column"
 import windowEnd from "./window"
 
+import type { Complete } from "core/function_table/complete"
 import type { Column } from "./column"
+
+export type Tables = {
+    current: Complete,
+    verified: Complete,
+    maximum_count: u64
+}
 
 export type Input = {
     columns: Column[],
     limit: u64,
-    strict: bool
+    strict: bool,
+    tables?: Tables
 }
 
 export type Output = u64
 
 export default function (in: Input): Output {
-    const { columns, limit, strict } = in
+    const { columns, limit, strict, tables } = in
+
+    if (limit == 0) {
+        return 0
+    }
+
+    if (tables != null) {
+        if (!validFunctions({
+            functions: tables.current,
+            maximum_count: tables.maximum_count,
+            verified: 0
+        })) {
+            return 0
+        }
+
+        if (!validFunctions({
+            functions: tables.verified,
+            maximum_count: tables.maximum_count,
+            verified: 0
+        })) {
+            return 0
+        }
+    }
 
     return loop({
         first: 0,

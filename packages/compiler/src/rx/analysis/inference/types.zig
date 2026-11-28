@@ -7,7 +7,7 @@ const Known = @import("known.zig");
 const Nodes = @import("nodes.zig");
 const Forest = @import("forest.zig");
 const Containers = @import("nodes/containers.zig");
-const Registration = @import("assignment/registration.zig");
+const Registration = @import("assignment/registration/host.zig");
 const Self = @This();
 pub const Id = enum(u32) { _ };
 pub const Mask = Scalar.Mask;
@@ -17,8 +17,6 @@ pub const Shape = union(enum) { unknown, sequence, known: zx.ir.TypeId, object: 
 pub const Node = struct { shape: Shape, span: zx.Span, allowed: ?Mask = null, fallback: ?zx.ir.Scalar = null };
 
 const Bindings = @import("bindings.zig");
-const Assignment = @import("assignment.zig");
-const Projections = @import("projections.zig");
 
 allocator: std.mem.Allocator,
 scratch: std.mem.Allocator,
@@ -30,17 +28,20 @@ pending: Constraints,
 revision: u64 = 0,
 /// Changes that affect the roots or known types seen by object rules.
 object_revision: u64 = 0,
+const Assignment = struct { value: Id, expected: Id, span: zx.Span, key: u64 = 0 };
+const Length = struct { target: Id, value: Id, span: zx.Span };
+
 const Constraints = struct {
     allocator: std.mem.Allocator,
-    lengths: std.MultiArrayList(Projections.Length) = .empty,
+    lengths: std.MultiArrayList(Length) = .empty,
     indexes: std.MultiArrayList(@import("index.zig").Projection) = .empty,
     value_uses: std.MultiArrayList(Bindings.Use) = .empty,
     binding_collisions: std.MultiArrayList(Bindings.Collision) = .empty,
     binding_lookups: std.MultiArrayList(Bindings.Lookup) = .empty,
-    assignments: std.MultiArrayList(Assignment.Edge) = .empty,
+    assignments: std.MultiArrayList(Assignment) = .empty,
     assignment_keys: Registration = .{},
-    constructions: std.MultiArrayList(@import("construction.zig").Object) = .empty,
-    construction_parts: std.MultiArrayList(@import("construction.zig").Part) = .empty,
+    constructions: std.MultiArrayList(@import("objects.zig").Object) = .empty,
+    construction_parts: std.MultiArrayList(@import("objects.zig").Part) = .empty,
     selections: std.MultiArrayList(@import("selection.zig").Selection) = .empty,
     sequences: std.MultiArrayList(@import("sequences.zig").Sequence) = .empty,
     nonnull: std.MultiArrayList(@import("non_null.zig").Projection) = .empty,
@@ -102,7 +103,9 @@ pub fn setShape(self: *Self, index: usize, value: Shape) void {
 }
 
 pub fn unify(self: *Self, left: Id, right: Id, span: zx.Span) zx.Error!void {
-    return @import("unify.zig").merge(self, left, right, span, 0);
+    if (comptime @import("rx_options").generated_graph) return @import("unify/host.zig").merge(self, left, right, span, 0);
+
+    return @import("unify/seed.zig").merge(self, left, right, span, 0);
 }
 
 pub const expect = Registration.expect;
@@ -114,19 +117,17 @@ pub fn requireValue(self: *Self, value: Id, span: zx.Span) zx.Error!void {
 pub const restrict = @import("scalar/restriction.zig").restrict;
 
 pub fn number(self: *Self, text: []const u8, negative: bool, span: zx.Span) zx.Error!Id {
-    if (comptime @import("rx_options").generated_graph) return @import("nodes/number.zig").append(self, text, negative, span);
-
+    const node = try self.add(.unknown, span);
     const number_type = Scalar.literal(text, negative);
-    const id = try self.add(.unknown, span);
     const rows = self.nodes.slice();
-    const index = @backingInt(id);
+    const index = @backingInt(node);
 
     rows.items(.allowed)[index] = @intCast(number_type.allowed.bits.mask);
     rows.items(.fallback)[index] = @backingInt(number_type.fallback);
 
     self.revision += 1;
 
-    return id;
+    return node;
 }
 
 pub const field = FieldAccess.field;
@@ -140,6 +141,3 @@ pub fn payload(self: *Self, id: Id, kind: Containers.Kind, span: zx.Span) zx.Err
 
     return child;
 }
-
-pub const finishSeed = @import("solve.zig").finishSeed;
-pub const Resolver = @import("resolve.zig").Workspace;

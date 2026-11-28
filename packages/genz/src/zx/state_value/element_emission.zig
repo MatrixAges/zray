@@ -78,14 +78,19 @@ fn run(self: *Lower, body: *Sequence, list: ir.TypeId, operation: Operation, val
     const call: Call = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
-        .body = @ptrCast(body),
         .choice = &bound,
         .conversion = if (prepared) |*item| zx.columns.pointer(std.meta.Child(@FieldType(Call, "conversion")), item) else null,
         .value = value,
         .name = name,
     };
 
-    return emitter.executeIn(allocator, &call) catch |err| return failure(err);
+    const result = emitter.executeIn(allocator, &call) catch |err| return failure(err);
+    const unpackSpan = @import("../construction/publication.zig").unpackSpan;
+
+    try body.append(unpackSpan(result.binding));
+    try body.append(unpackSpan(result.body));
+
+    return result;
 }
 
 pub fn storedLayout(self: *Lower, decision: Decision) Lower.Error!u32 {

@@ -35,14 +35,16 @@ pub fn lowerWithStorage(self: *Lower, borrow_storage: anytype, body: anytype, id
     const call: Call = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
-        .binding = @ptrCast(borrow_storage),
-        .body = @ptrCast(body),
         .conversion = &input,
     };
 
-    const root = emitter.executeIn(temporary, &call) catch |err| return failure(err);
+    const published = emitter.executeIn(temporary, &call) catch |err| return failure(err);
+    const unpackSpan = @import("../construction/publication.zig").unpackSpan;
 
-    return @fromBackingInt(root);
+    try borrow_storage.append(unpackSpan(published.binding));
+    try body.append(unpackSpan(published.body));
+
+    return @fromBackingInt(published.root);
 }
 
 pub fn prepareMode(self: *Lower, temporary: std.mem.Allocator, id: ir.TypeId, value: node.ExpressionId, mode: PlanningMode, capture: ?*const Capture) Lower.Error!Input {

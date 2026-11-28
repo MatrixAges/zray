@@ -1,4 +1,4 @@
-import { clipCollectionTarget, convertStateValue, StateValueMode } from "ast_rows"
+import { clipStateOwnership, convertStateValue, StateValueMode } from "ast_rows"
 
 import emitDereference from "../../../expressions/read/emit_dereference"
 import { Storage } from "../../initial/model"
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
                 false
             ),
         Storage.Clip =>
-            clipCollectionTarget(writer, body_seq, in.initial, initial_value),
+            clipStateOwnership(writer, body_seq, in.initial, initial_value, null),
         _ => initial_value
     }
 }

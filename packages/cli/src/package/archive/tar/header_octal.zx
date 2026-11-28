@@ -1,0 +1,81 @@
+import integers from "std:integer"
+import { ascii_minus, ascii_null, ascii_plus, ascii_space } from "core/ascii/const"
+import { ascii_digit_first, ascii_underscore } from "core/const"
+
+import { octal_last, octal_radix } from "./const"
+
+export type Input = {
+    source: u8[],
+    start: u64,
+    width: u64
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const { source, start, width } = in
+
+    const end = start + width
+
+    const first = loop(start, {
+        while: index =>
+            index < end &&
+            (source[index] == ascii_digit_first || source[index] == ascii_space),
+        next: index => {
+            index += 1
+        }
+    })
+
+    const last = loop(end, {
+        while: index =>
+            index > first &&
+            (source[index - 1] == ascii_space || source[index - 1] == ascii_null),
+        next: index => {
+            index -= 1
+        }
+    })
+
+    if (last == first) {
+        return 0
+    }
+
+    const negative = source[first] == ascii_minus
+    const sign = negative || source[first] == ascii_plus
+    const digits = sign ? first + 1 : first
+
+    if (digits == last || source[digits] == ascii_underscore) {
+        return null
+    }
+
+    if (source[last - 1] == ascii_underscore) {
+        return null
+    }
+
+    return loop({
+        index: digits,
+        value: 0,
+        valid: true
+    }, {
+        while: state => state.valid && state.index < last,
+        next: state => {
+            const byte = source[state.index]
+
+            if (byte != ascii_underscore) {
+                state.valid = byte >= ascii_digit_first && byte <= octal_last
+
+                if (state.valid) {
+                    state.value =
+                        state.value * octal_radix +
+                        integers.widenByte(byte - ascii_digit_first)
+                }
+            }
+
+            state.index += 1
+        },
+        return: state => {
+            const valid = state.valid && (!negative || state.value == 0)
+
+            return valid ? state.value : null
+        }
+    })
+}

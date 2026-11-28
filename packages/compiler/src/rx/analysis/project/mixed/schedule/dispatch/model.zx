@@ -1,8 +1,9 @@
+import type { ReadColumn } from "memory"
 import type { Kind, Ranges } from "../../../source_graph/source"
-import type { Action } from "../../body/model"
+import type { Selection } from "../../operation"
 
 export type Rows = {
-    order: u64[],
+    order: ReadColumn,
     sources: Ranges,
     signatures: i64[]
 }
@@ -27,10 +28,6 @@ export type Input = Scan & {
 }
 
 export type Output = {
-    position: u64,
-    following?: u64,
-    index: u64,
-    action: Action,
-    prepared_next: u64,
-    prepared_row?: u64
+    selection?: Selection,
+    prepared_next: u64
 }

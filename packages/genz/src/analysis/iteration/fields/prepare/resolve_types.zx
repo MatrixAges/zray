@@ -1,4 +1,4 @@
-import host from "lowering_host"
+import lowerType from "../../../types/type_expression"
 
 import type { Lowering } from "lowering_host"
 
@@ -18,7 +18,11 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.types.length,
         next: state => {
-            const value = host.lowerType(in.frame, in.types[state.index], false)
+            const value = lowerType([
+                in.frame,
+                in.types[state.index],
+                false
+            ])
 
             state.values = state.values.push(value)[0]
             state.index += 1

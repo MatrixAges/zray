@@ -1,0 +1,72 @@
+import memory from "memory"
+
+import { block_size, long_name_entry, type_offset } from "../package/archive/tar/const"
+import readSize from "../package/archive/tar/read_size"
+import checkHeader from "./check_header"
+import { Status } from "./model"
+import readEntry from "./read_entry"
+
+import type { ReadInput as Input, ReadResult as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { source, offset: first } = in
+
+    const header = checkHeader({
+        source,
+        offset: first
+    })
+
+    if (header != Status.Valid) {
+        return {
+            status: header ?? Status.Valid
+        }
+    }
+
+    const marked = source[first + type_offset] == long_name_entry
+
+    if (marked) {
+        const length = readSize({
+            source,
+            offset: first
+        })
+
+        if (length == null) {
+            return {
+                status: Status.TarHeader
+            }
+        }
+
+        const payload = first + block_size
+
+        const offset =
+            payload + length + (block_size - length % block_size) % block_size
+
+        const next = {
+            ...in,
+            offset
+        }
+
+        const following = checkHeader({
+            source,
+            offset
+        })
+
+        if (following != Status.Valid) {
+            return {
+                status: following ?? Status.Valid
+            }
+        }
+
+        const name = memory.borrowTextRange(in.names, payload, length - 1)
+
+        return readEntry([
+            next,
+            name
+        ])
+    }
+
+    return readEntry([
+        in,
+        null
+    ])
+}

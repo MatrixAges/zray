@@ -44,7 +44,7 @@ pub const AssemblyOutcome = struct { owner: u64, edge: u64, status: @FieldType(A
 pub fn assemble(allocator: std.mem.Allocator, root: []const u8, packages: anytype, edges: anytype, capacity: u64) error{OutOfMemory}!AssemblyOutcome {
     _ = capacity;
 
-    const manifests = @import("workspace/manifest.zig").Manifests.borrow(&.{"manifest"}, packages);
+    const manifests = @import("workspace.zig").manifest.Manifests.borrow(&.{"manifest"}, packages);
     const paths = memory.borrowTextColumn("path", packages);
     var temporary: std.heap.ArenaAllocator = .init(allocator);
 

@@ -1,0 +1,30 @@
+import integer from "std:integer"
+import { max_u32 } from "core/const"
+
+import type { Input as Plan } from "./model"
+
+export type Input = Plan
+
+export enum Output {
+    Ready,
+    InvalidModule,
+    OutOfMemory
+}
+
+export default function (in: Input): Output {
+    const length = in.body.statement_kinds.length
+
+    if (length == 0 || in.symbol_count < length) {
+        return Output.InvalidModule
+    }
+
+    if (in.function_count != 0 || in.store_count != 0) {
+        return Output.InvalidModule
+    }
+
+    if (in.expressions.kinds.length > integer.widen(max_u32) - in.base) {
+        return Output.OutOfMemory
+    }
+
+    return Output.Ready
+}

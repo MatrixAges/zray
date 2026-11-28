@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Scopes" />
 
-    <Args in={Scopes.Input} out={bool} />
+    <Args in={Scopes.Input} out={Scopes.Result} />
 
     <Loop on={$in.running}>
         <Call
@@ -9,6 +9,7 @@
             in={{
                 ...$in,
                 index: 0,
+                roots: [],
                 running: $in.count != 0
             }}
         />
@@ -25,5 +26,10 @@
         />
     </Loop>
 
-    <Return value={$ctx.publish.valid} />
+    <Return
+        value={{
+            valid: $ctx.publish.valid,
+            roots: $ctx.prepare.roots
+        }}
+    />
 </Module>

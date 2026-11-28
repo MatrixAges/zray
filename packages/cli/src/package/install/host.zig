@@ -1,7 +1,6 @@
 const std = @import("std");
 const workspace = @import("../workspace.zig");
-const Options = @import("options.zig");
-const model = @import("model.zig");
+const Options = @import("../install.zig").Options;
 const files = @import("files.zig");
 const pkgs = @import("pkgs");
 const Rendered = @import("cli_abi").layouts.@"zig:installation_host".Rendered;
@@ -59,7 +58,7 @@ pub fn currentWorkspaceMatches(handle: *const anyopaque) Error!bool {
     const self = Context.get(handle);
     const current = workspace.load(self.io, self.allocator, self.options.path) catch |err| return self.fail(err);
 
-    return current.diagnostic == null and model.matchesWorkspace(self.lock.?.lock, current.packages);
+    return current.diagnostic == null and pkgs.workspace.manifest.matchesWorkspace(self.lock.?.lock, current.packages);
 }
 
 pub fn renderInstallation(handle: *const anyopaque, paths: []const []const u8) Error!*const Rendered {

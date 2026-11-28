@@ -16,14 +16,19 @@ fn Result(comptime module: type) type {
 }
 
 pub const Route = union(enum) { target: Target.Route, interface: Interface.Route };
+pub const DeliveryRoute = if (enabled) @FieldType(Result(@import("generated_project_load_route")), "delivery") else void;
 
 const ImportResult = union(enum) { selected: Route, duplicate: zx.ast.Name };
 
-pub fn route(allocator: std.mem.Allocator, claims: *Claims, internal: []const interface.Native, scoped: []const interface.Native, externals: []const interface.External, item: anytype) std.mem.Allocator.Error!ImportResult {
+pub fn route(allocator: std.mem.Allocator, claims: *Claims, internal: []const interface.Native, scoped: []const interface.Native, externals: []const interface.External, item: anytype, delivery: *DeliveryRoute) std.mem.Allocator.Error!ImportResult {
     const indexed = enabled and @hasField(@TypeOf(item.header), "storage");
 
     if (comptime !indexed) {
-        if (try claims.claim(allocator, item)) |duplicate| return .{ .duplicate = duplicate };
+        if (try claims.claim(allocator, item)) |duplicate| {
+            if (comptime enabled) delivery.* = .DuplicateBinding;
+
+            return .{ .duplicate = duplicate };
+        }
     }
 
     if (comptime enabled) {
@@ -93,6 +98,8 @@ pub fn route(allocator: std.mem.Allocator, claims: *Claims, internal: []const in
                 buckets[@intCast(slot)] = view.first + offset + 1;
             }
         }
+
+        delivery.* = result.delivery;
 
         if (result.duplicate) |offset| return .{ .duplicate = item.nameAt(@intCast(offset)) };
 

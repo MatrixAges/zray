@@ -1,11 +1,13 @@
 import ast from "ast_rows"
-import { AstPayloadOwnership, AstSequenceMode } from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import type { Published as Output, PublishAst as Input } from "./execute_model"
+import publishSpan from "../../../ast/statements/publish_span"
+
+import type { Publication as Output, PublishAst as Input } from "./execute_model"
 
 export default function (in: Input): Output {
-    const { writer, body, output } = in
+    const { writer, output } = in
 
     requireAllocation(output.valid)
 
@@ -23,16 +25,16 @@ export default function (in: Input): Output {
         AstPayloadOwnership.Owned
     )
 
-    ast.appendStatementSequence(
+    const span = publishSpan({
         writer,
-        body,
-        output.prefix,
-        output.variables,
-        AstSequenceMode.Owned
-    )
+        rows: output.prefix,
+        variables: output.variables,
+        ownership: AstPayloadOwnership.Owned
+    })
 
     return {
         root: output.root,
-        cached: output.record.value
+        cached: output.record.value,
+        span
     }
 }

@@ -1,0 +1,16 @@
+<Module>
+    <Type from="model" as="Collection" />
+
+    <Args in={Collection.BoundOperand} out={u32} />
+
+    <Call fn="../../aggregate/execute/publish_operand" in={$in} />
+
+    <Call
+        module="apply_work"
+        in={{
+            spans: [$ctx.publish_operand.span]
+        }}
+    />
+
+    <Return value={$ctx.publish_operand.root} />
+</Module>

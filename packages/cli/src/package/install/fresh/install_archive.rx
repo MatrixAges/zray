@@ -1,7 +1,10 @@
 <Module>
     <Type from="../model" as="Installation" />
+    <Type from="../../../package_rules/install/archive/verify" as="Identity" />
 
     <Args in={Installation.ArchiveSource} out={Installation.ArchiveOutcome} />
+
+    <Store from="archive_cache" as="cache" />
 
     <Call
         fn="../effects.fetchArchive"
@@ -15,36 +18,64 @@
         ]}
     />
 
+    <Call fn="../../workspace/paths/manifest" />
+
     <Call
         fn="../effects.readArchive"
         in={[
             $in.catalog.build,
-            $ctx.fetchArchive
+            $ctx.manifest
         ]}
     />
 
     <Call
-        fn="archive_admission"
+        fn="../../../package_rules/install/archive/verify"
         in={{
-            manifest: $ctx.readArchive,
-            release: $in.release
+            ...$ctx.readArchive,
+            expected_name: $in.release.name,
+            expected_version: $in.release.version
         }}
     />
+
+    <If on={$ctx.verify == Identity.Status.PackageArchiveIdentityMismatch}>
+        <Return
+            value={{
+                status: Installation.Status.PackageArchiveIdentityMismatch
+            }}
+        />
+    </If>
+
+    <If on={$ctx.verify == Identity.Status.ArchiveContainsWorkspace}>
+        <Return
+            value={{
+                status: Installation.Status.ArchiveContainsWorkspace
+            }}
+        />
+    </If>
 
     <Call
         fn="../effects.recordArchive"
         in={[
             $in.catalog.build,
             $in.source,
-            $in.release.sha256,
-            $ctx.archive_admission
+            $in.release.sha256
         ]}
     />
 
     <Call fn="../effects.realpath" in={$ctx.fetchArchive} />
 
+    <Call
+        fn="remember_archive"
+        in={{
+            entries: $store.cache.entries,
+            release: $in.release
+        }}
+        setter={[$store.cache.entries]}
+    />
+
     <Return
         value={{
+            status: Installation.Status.Installed,
             target: $ctx.recordArchive,
             path: $ctx.realpath
         }}

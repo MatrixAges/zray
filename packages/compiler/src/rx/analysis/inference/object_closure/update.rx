@@ -10,7 +10,7 @@
             value={{
                 revision: $in.revision,
                 snapshot: $ctx.snapshot,
-                marks: null
+                ready: false
             }}
         />
     </If>
@@ -32,7 +32,9 @@
         value={{
             revision: null,
             snapshot: null,
-            marks: $ctx.prove
+            spread_marks: $in.spread || $in.shared ? $ctx.prove : null,
+            selection_marks: !$in.spread || $in.shared ? $ctx.prove : null,
+            ready: $ctx.prove[$in.position]
         }}
     />
 </Module>

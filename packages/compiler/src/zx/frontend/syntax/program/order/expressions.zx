@@ -2,29 +2,32 @@ import edges from "./edges"
 import chain from "./expression_chain"
 import { Chain } from "./model"
 
-import type { ExpressionsOutput as Output, Input } from "./model"
+import type { Build } from "./model"
+
+export type Input = Build
+
+export type Output = Build
 
 export default function (in: Input): Output {
-    const nodes = in.expressions.nodes
-    const empty_expressions: u64[] = []
-    const empty_edges: u64[] = []
+    const { trees, layout } = in
 
-    return loop({
+    const nodes = trees.expressions.nodes
+
+    const words = loop({
         row: 0,
-        expressions: empty_expressions,
-        edges: empty_edges
+        words: in.words
     }, {
         while: state => state.row < nodes.length,
         next: state => {
             const node = nodes[state.row]
             const kind = chain(node.kind)
 
-            state.expressions = state.expressions.push(state.edges.length)[0]
+            state.words[state.row] = state.words.length - layout.edges
 
             if (kind != Chain.Empty && node.count != 0) {
-                state.edges = edges({
-                    trees: in,
-                    edges: state.edges,
+                state.words = edges({
+                    trees,
+                    words: state.words,
                     kind,
                     head: node.head,
                     count: node.count
@@ -33,9 +36,12 @@ export default function (in: Input): Output {
 
             state.row += 1
         },
-        return: state => ({
-            expressions: state.expressions,
-            edges: state.edges
-        })
+        return: state => state.words
     })
+
+    return {
+        trees,
+        layout,
+        words
+    }
 }

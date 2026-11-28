@@ -6,15 +6,19 @@
     <Call fn="order" in={$in} />
 
     <If on={$ctx.order.issue != Store.Issue.None || $ctx.order.objects == 1}>
+        <Call
+            fn="diagnostic"
+            in={$ctx.order.pick([
+                "issue",
+                "where"
+            ])}
+        />
+
         <Return
             value={{
-                ...$ctx.order.pick([
-                    "issue",
-                    "where",
-                    "objects"
-                ]),
+                diagnostic: $ctx.diagnostic,
                 first: $ctx.order.aliases,
-                groups: $ctx.order.objects,
+                singleton: $ctx.order.objects == 1,
                 starts: [],
                 next: [],
                 offsets: []
@@ -49,18 +53,22 @@
         />
 
         <If on={$ctx.collisions != null}>
+            <Call
+                fn="diagnostic"
+                in={{
+                    issue: Store.Issue.DuplicateField,
+                    where: $ctx.collisions.where
+                }}
+            />
+
             <Return
                 value={{
-                    issue: Store.Issue.DuplicateField,
-                    where: $ctx.collisions.where,
+                    diagnostic: $ctx.diagnostic,
                     first: $ctx.order.aliases,
-                    groups: $ctx.group.count,
-                    objects: $ctx.order.objects,
-                    ...$ctx.group.pick([
-                        "starts",
-                        "next",
-                        "offsets"
-                    ])
+                    singleton: false,
+                    starts: [],
+                    next: [],
+                    offsets: []
                 }}
             />
         </If>
@@ -68,11 +76,8 @@
 
     <Return
         value={{
-            issue: Store.Issue.None,
-            where: null,
             first: $ctx.order.aliases,
-            groups: $ctx.group.count,
-            objects: $ctx.order.objects,
+            singleton: false,
             ...$ctx.group.pick([
                 "starts",
                 "next",

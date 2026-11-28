@@ -5,6 +5,7 @@ import type { Output as RenewalPlan } from "../../deferred/model"
 import type { Mode } from "../../fields/projection/model"
 import type { Assignment as AssignmentKind, Output as StepPlan } from "../../step/model"
 import type { GuardInfo, Input } from "./model"
+import type { Target } from "./spans"
 import type { Update } from "./update_model"
 
 export type Emit =
@@ -83,7 +84,7 @@ export type AssignmentValue =
 
 export type FieldValue =
     Emit.Pick("frame", "writer", "type_id") & {
-        sequence: AstSequence,
+        destination: Target,
         facts: OwnershipFacts,
         fields: LoopProjection,
         value: u32,

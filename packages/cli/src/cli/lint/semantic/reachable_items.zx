@@ -1,0 +1,70 @@
+import bytes from "std:bytes"
+import memory from "memory"
+
+import resolve from "../../standard/path/resolve"
+
+import type { LintItem } from "lint_workflow_host"
+import type { ListColumn } from "memory"
+
+export type Input = {
+    root: string,
+    modules: u64,
+    paths: ListColumn,
+    contents: ListColumn,
+    stores: ListColumn
+}
+
+export type Output = LintItem[]
+
+export default function (in: Input): Output {
+    const empty: LintItem[] = []
+
+    return loop({
+        module: 0,
+        items: empty
+    }, {
+        while: state => state.module < in.modules,
+        next: state => {
+            const row = state.module
+            const sources = memory.listLength(in.paths, row)
+            const stores = memory.listLength(in.stores, row)
+
+            state.items = loop({
+                row: 0,
+                items: state.items
+            }, {
+                while: part => part.row < sources + stores,
+                next: part => {
+                    if (part.row < sources) {
+                        part.items = part.items.push({
+                            path: memory.readListText(in.paths, row, part.row),
+                            source: bytes.fromText(
+                                memory.readListText(
+                                    in.contents,
+                                    row,
+                                    part.row
+                                )
+                            )
+                        })[0]
+                    } else {
+                        const relative =
+                            memory.readListText(in.stores, row, part.row - sources)
+                        const path = resolve([
+                            in.root,
+                            relative
+                        ])
+
+                        part.items = part.items.push({
+                            path
+                        })[0]
+                    }
+
+                    part.row += 1
+                },
+                return: part => part.items
+            })
+            state.module += 1
+        },
+        return: state => state.items
+    })
+}

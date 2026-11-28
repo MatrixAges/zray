@@ -7,6 +7,13 @@ import version from "./version"
 import type { Input, Result as Output } from "./model"
 
 export default function (in: Input): Output {
+    if (in.kind == Key.Invalid) {
+        return {
+            status: Status.InvalidLockWorkspaceTarget,
+            row: 0
+        }
+    }
+
     const checked_path = in.kind == Key.CheckedRelativePath
 
     if (checked_path && !validPath({

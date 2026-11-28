@@ -1,6 +1,7 @@
 <Module>
     <Type from="emission_model" as="Loop" />
     <Type from="../../step/model" as="Step" />
+    <Type from="spans" as="Statements" />
 
     <Args in={Loop.AssignmentValue} out={u32} />
 
@@ -15,7 +16,7 @@
                     "value"
                 ]),
                 fields: $in.fields,
-                sequence: $in.loop_seq,
+                destination: Statements.Target.Update,
                 facts: $in.ownership_facts,
                 origin: $in.body
             }}
@@ -26,16 +27,17 @@
 
     <If on={$in.assignment == Step.Assignment.State}>
         <Call
-            fn="index.clipCollectionTarget"
+            fn="index.clipStateOwnership"
             in={[
                 $in.writer,
                 $in.loop_seq,
                 $in.body,
-                $in.value
+                $in.value,
+                null
             ]}
         />
 
-        <Return value={$ctx.clipCollectionTarget} />
+        <Return value={$ctx.clipStateOwnership} />
     </If>
 
     <Return value={$in.value} />

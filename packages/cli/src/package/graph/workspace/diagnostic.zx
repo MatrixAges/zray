@@ -1,6 +1,6 @@
 import memory from "memory"
-import { WorkspaceStatus } from "package_graph_host"
 
+import { Status as WorkspaceStatus } from "../../../package_rules/workspace/edges/model"
 import {
     cyclic_dependencies,
     dependency_depth,
@@ -13,15 +13,18 @@ import {
 import { Status } from "../model"
 
 import type { TextColumn } from "memory"
-import type { AssemblyOutcome } from "package_graph_host"
-import type { Declarations, Result as Output } from "../model"
+import type {
+    Result as AssemblyOutcome
+} from "../../../package_rules/workspace/edges/model"
+import type { Manifests } from "../../../package_rules/workspace/manifest/model"
+import type { Result as Output } from "../model"
 
-export { WorkspaceStatus } from "package_graph_host"
+export { Status as WorkspaceStatus } from "../../../package_rules/workspace/edges/model"
 
 export type Input = {
     assembly: AssemblyOutcome,
     paths: TextColumn,
-    declarations: Declarations
+    declarations: Manifests
 }
 
 export default function (in: Input): Output {
@@ -55,17 +58,20 @@ export default function (in: Input): Output {
 
     if (message != "") {
         const owner_path = memory.readTextColumn(in.paths, owner)
-        const production = in.declarations.production
+        const production = in.declarations.production_names
         const count = memory.listLength(production, owner)
 
         const edge_name = match {
             edge < count => memory.readListText(production, owner, edge),
-            _ => memory.readListText(in.declarations.development, owner, edge - count)
+            _ => memory.readListText(
+                in.declarations.development_names,
+                owner,
+                edge - count
+            )
         }
 
         return {
             status: Status.InvalidPackageGraph,
-            keep_rows: owner,
             diagnostic: `${owner_path}/pkg.yaml: dependency ${edge_name}: ${message}`
         }
     }
@@ -75,7 +81,6 @@ export default function (in: Input): Output {
             WorkspaceStatus.InvalidVersion => Status.InvalidVersion,
             WorkspaceStatus.Overflow => Status.Overflow,
             _ => Status.InvalidPackageGraph
-        },
-        keep_rows: owner
+        }
     }
 }

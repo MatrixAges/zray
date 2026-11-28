@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import { clipCollectionTarget, convertStateValue, StateValueMode } from "ast_rows"
+import { clipStateOwnership, convertStateValue, StateValueMode } from "ast_rows"
 import host from "lowering_host"
 
 import { fuse_route } from "../block/const"
@@ -58,7 +58,13 @@ export default function (in: Input): Output {
 
     const owned: u32 = match {
         !context.state_active => lowered,
-        _ => clipCollectionTarget(context.writer, context.sequence, source, lowered)
+        _ => clipStateOwnership(
+            context.writer,
+            context.sequence,
+            source,
+            lowered,
+            null
+        )
     }
 
     const output: u32 = match {

@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import host from "lowering_host"
 
+import lowerType from "../../types/type_expression"
 import { Action } from "./model"
 import next from "./next"
 
@@ -74,7 +75,11 @@ export default function (in: Input): Output {
                 const name = source.names[index]
 
                 const type_id =
-                    host.lowerType(source.frame, source.symbol_types[index], true)
+                    lowerType([
+                        source.frame,
+                        source.symbol_types[index],
+                        true
+                    ])
 
                 state.types[position] = type_id
                 state.names[position] = name

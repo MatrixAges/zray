@@ -1,26 +1,50 @@
 <Module>
     <Type from="../model" as="Installation" />
+    <Type from="select_archive" as="Selection" />
 
     <Args in={Installation.Archive} out={Installation.ArchiveOutcome} />
 
+    <Store from="archive_cache" as="cache" />
+
     <Call
-        fn="../effects.findArchive"
-        in={[
-            $in.catalog.build,
-            $in.members,
-            $in.release
-        ]}
+        fn="select_archive"
+        in={{
+            entries: $store.cache.entries,
+            release: $in.release,
+            first: $in.members,
+            count: $in.count,
+            maximum: $in.maximum_packages
+        }}
     />
 
-    <If on={$ctx.findArchive.existing != null}>
+    <If on={$ctx.select_archive.action == Selection.Action.Existing}>
         <Return
             value={{
-                target: $ctx.findArchive.existing
+                status: Installation.Status.Installed,
+                target: $ctx.select_archive.row
             }}
         />
     </If>
 
-    <If on={$ctx.findArchive.local}>
+    <If
+        on={$ctx.select_archive.action == Selection.Action.PackageArchiveIdentityMismatch}
+    >
+        <Return
+            value={{
+                status: Installation.Status.PackageArchiveIdentityMismatch
+            }}
+        />
+    </If>
+
+    <If on={$ctx.select_archive.action == Selection.Action.InvalidLockPackageCount}>
+        <Return
+            value={{
+                status: Installation.Status.InvalidLockPackageCount
+            }}
+        />
+    </If>
+
+    <If on={$ctx.select_archive.action == Selection.Action.Local}>
         <Call fn="local_source" in={$in} />
 
         <Call

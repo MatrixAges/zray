@@ -28,7 +28,7 @@ pub fn initialize(self: *Lower, body: *std.ArrayList(node.Statement)) Lower.Erro
 
     const pending = node.Constant{ .name = "pending", .type_expr = try self.builder.identifier(self.pending_name), .value = try self.builder.expression(.{ .object = .{ .type_expr = try self.builder.identifier(self.pending_name), .fields = fields } }) };
 
-    try body.append(self.allocator, if (@import("../statements.zig").writes(self.program.body.block())) .{ .variable = pending } else .{ .constant = pending });
+    try body.append(self.allocator, if (@import("../control/seed.zig").writes(self.program.body.block())) .{ .variable = pending } else .{ .constant = pending });
 }
 
 pub fn commit(self: *Lower) Lower.Error!node.ExpressionId {

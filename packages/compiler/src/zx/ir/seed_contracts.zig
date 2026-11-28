@@ -37,7 +37,7 @@ pub fn validate(program: ir.Program) bool {
                 else => {},
             }
 
-            if (!@import("expression_rules.zig").validate(view, index)) return false;
+            if (!@import("seed_expression_rules.zig").validate(view, view.expressions.at(index), index)) return false;
         }
     }
 

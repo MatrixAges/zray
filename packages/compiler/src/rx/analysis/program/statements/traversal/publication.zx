@@ -1,3 +1,5 @@
+import type { Unit } from "../../linking/unit"
+
 export enum Step {
     Reserve,
     SelectWriter,
@@ -16,6 +18,10 @@ export enum Step {
     LinkInitializers,
     AppendEntry,
     EmitCall,
+    OpenLoop,
+    FieldCondition,
+    PredicateCondition,
+    EmitLoop,
     RejectBlock
 }
 
@@ -27,12 +33,18 @@ export type Command = {
     borrowed?: bool,
     value?: u32,
     parallel?: bool,
-    item?: u32
+    item?: u32,
+    name?: string,
+    unit?: Unit
 }
 
 export type Publication = Command & {
     id: u32,
     explicit_input: bool,
+    loop_call: bool,
+    field_condition: bool,
+    argument_start: u64,
+    argument_end: u64,
     addition: bool,
     needs_initializers: bool,
     optional_id?: u32

@@ -16,10 +16,10 @@ pub fn path(allocator: std.mem.Allocator, directory: []const u8, key: []const u8
     var scratch_memory: [512]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&scratch_memory);
 
-    const name = entry.executeIn(scratch.allocator(), &.{ .native = native, .key = key }) catch |err| switch (err) {
+    const parts = entry.executeIn(scratch.allocator(), &.{ .directory = directory, .native = native, .key = key }) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };
 
-    return std.fmt.allocPrint(allocator, "{s}/{s}", .{ directory, name });
+    return std.mem.concat(allocator, u8, parts);
 }

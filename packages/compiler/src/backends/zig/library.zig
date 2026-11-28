@@ -1,11 +1,12 @@
 const std = @import("std");
 const model = @import("../../library/root.zig");
-const validation = @import("../../library/validate.zig");
+const frontend = @import("frontend");
+const validation = frontend.project.compiled;
 const modules = @import("modules.zig");
-const names = @import("names.zig");
+const names = @import("genz").zx.names;
 const references = @import("genz").zx.references;
 const Cache = @import("cache.zig");
-pub const Error = modules.Error || validation.Error || error{InvalidModule};
+pub const Error = modules.Error || error{InvalidLibrary} || error{InvalidModule};
 
 pub const PublicModule = struct {
     name: []const u8,
@@ -56,10 +57,10 @@ pub fn createFilesCachedConcurrentWith(allocator: std.mem.Allocator, output: std
 }
 
 fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *const model.Result, cache: ?*Cache, file_imports: bool, comptime concurrent_analysis: bool, options: Options) Error!Bundle {
-    if (@import("frontend").checks_internal_ir) {
-        try validation.validate(allocator, library);
+    if (frontend.checks_internal_ir) {
+        try validation.validate(allocator, library.graph());
     } else {
-        try validation.validateHeader(library);
+        try validation.validateHeader(&library.program, library.exports.len);
     }
 
     var arena = std.heap.ArenaAllocator.init(output);
@@ -74,9 +75,8 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     const workspace = publication_arena.allocator();
     const program = try @import("genz").zx.prepareWithWorkspace(owned, allocator, library.program);
     const publication = try @import("library_publication.zig").create(workspace, library.exports, program.functions.count());
-    const memos = @import("uniqueness_memo.zig");
     const keeps_memo = if (cache) |store| store.keeps_memo else false;
-    var loaded = if (keeps_memo) null else try memos.load(allocator, cache);
+    var loaded = if (keeps_memo) null else try Cache.loadMemo(cache, allocator);
 
     defer if (loaded) |*value| value.deinit();
 
@@ -103,7 +103,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
     defer batch.deinit();
 
-    if (loaded) |*value| try memos.save(allocator, cache, value);
+    if (loaded) |*value| try Cache.saveMemo(cache, allocator, value);
 
     var prepared_library = library.*;
     prepared_library.program = program;
@@ -112,13 +112,13 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     const public_modules = entries.modules;
     const public_batches = entries.batches;
     const graph = try references.plan(workspace, allocator, program.functions, entries.roots, publication.member_ids);
-    const units = try @import("function_units.zig").create(workspace, graph, publication.regular);
+    const units = try modules.publishFunctionUnits(workspace, graph, publication.regular);
     const generated = try @import("function_sources.zig").createJobs(owned, .{ .batch = &batch, .entries = public_batches, .types = true, .functions = units });
 
     try @import("library_publication.zig").complete(workspace, library.exports, program.type_only, public_modules, generated[0..public_batches.len]);
 
     const type_source = generated[public_batches.len];
-    const initializers = try @import("library_initializers.zig").createBacked(owned, allocator, library, identities, cache);
+    const initializers = try @import("publication/initializer.zig").publishBacked(owned, allocator, library, identities, cache);
     const native_modules = try modules.nativeModules(owned, program);
     const files = try modules.functionFilesFrom(owned, &batch, units, generated[public_batches.len + 1 ..], generated[0..public_batches.len], native_modules.import_names, initializers.files);
     const type_names = try modules.typeNamesAnalyzed(owned, batch.backing, program, identities, batch.analysis.value.value.state);

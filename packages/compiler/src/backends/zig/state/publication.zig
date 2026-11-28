@@ -72,7 +72,7 @@ fn render(self: *const Self, allocator: std.mem.Allocator) Error![]const u8 {
         return generating.renderColumns(allocator, columns, self.requirements, true);
     }
 
-    const objects = try @import("objects.zig").create(self.temporary, names, self.writable, self.independent);
+    const objects = try createObjects(self.temporary, names, self.writable, self.independent);
 
     return generating.renderWithCapabilities(allocator, objects, self.requirements);
 }
@@ -94,4 +94,37 @@ fn appendFile(self: *Self, file: modules.File) Error!void {
     files[old.len] = file;
     bundle.modules = files;
     bundle.state_module = file.name;
+}
+
+pub fn createObjects(allocator: std.mem.Allocator, module_names: []const []const u8, writable: []const bool, independent: bool) std.mem.Allocator.Error![]const generating.Object {
+    const zx = @import("zx");
+    const rule = @import("generated_state_objects");
+    var buffer: [1024]u8 align(@alignOf(u64)) = undefined;
+    var backing = std.heap.BufferFirstAllocator.init(&buffer, allocator);
+    var scratch = std.heap.ArenaAllocator.init(backing.allocator());
+
+    defer scratch.deinit();
+
+    const input: std.meta.Child(rule.Input) = .{
+        .modules = module_names,
+        .writable = writable,
+        .independent = independent,
+    };
+
+    const result = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    const objects = try allocator.alloc(generating.Object, result.len);
+
+    for (result, objects) |item, *slot| {
+        slot.* = .{
+            .module_name = item.module_name,
+            .writable = item.writable,
+            .independent = item.independent,
+        };
+    }
+
+    return objects;
 }

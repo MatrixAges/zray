@@ -24,7 +24,9 @@ export default function (in: Input): Output {
     const { keys, key, buckets } = in
 
     const mask = in.capacity - 1
-    const hash = memory.readU64Bytes(key, 0, true)
+    const low = integers.widen(bytes.readU32(key, 0, true))
+    const high = integers.widen(bytes.readU32(key, 4, true))
+    const hash = integers.orBits(integers.shiftLeft(high, 32), low)
     const missing: u32? = null
 
     return loop({

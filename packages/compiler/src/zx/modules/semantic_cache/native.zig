@@ -47,7 +47,6 @@ pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: C
 
     if (comptime @import("parser_options").generated_parser) {
         const generated = @import("generated_semantic_cache_load_native");
-        const usage: zx.memory.ColumnLengths = &.{ &self.analyzed, &self.reused };
         const Input = std.meta.Child(generated.Input);
         const Lookup = std.meta.Child(@typeInfo(@FieldType(Input, "lookup")).optional.child);
         const Candidate = std.meta.Child(@FieldType(Lookup, "candidate"));
@@ -62,7 +61,6 @@ pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: C
                 .source = &request.fingerprint,
                 .context = &empty_context,
             },
-            .usage = @ptrCast(&usage),
             .restored = null,
         };
 
@@ -78,7 +76,13 @@ pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: C
 
         input.lookup = null;
         input.restored = restored;
-        _ = generated.executeIn(scratch.allocator(), &input) catch |err| return errorSet(err);
+
+        const observed = generated.executeIn(scratch.allocator(), &input) catch |err| return errorSet(err);
+
+        switch (observed.usage.?) {
+            .Analyzed => self.analyzed += 1,
+            .Reused => self.reused += 1,
+        }
 
         if (restored) {
             cached.?.native_admitted = true;

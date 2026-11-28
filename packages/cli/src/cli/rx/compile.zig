@@ -3,7 +3,7 @@ const compiler = @import("compiler");
 const Compile = @import("../compile.zig");
 const project = @import("../project.zig");
 const analyze = @import("analyze.zig");
-const cache = @import("../generation_cache.zig");
+const generation = @import("../compilation/emit.zig");
 const toolchain = @import("../toolchain.zig");
 const native = @import("../build/native.zig");
 const gateway = @import("gateway/compile.zig");
@@ -55,7 +55,7 @@ pub const State = struct {
 
         self.type_output.deinit();
 
-        if (self.cache) |*generation| generation.deinit();
+        if (self.cache) |*active| active.deinit();
         if (self.prepared) |*prepared| prepared.analysis.deinit();
         if (self.parsing) |*parsing| parsing.deinit();
     }
@@ -199,7 +199,7 @@ pub fn openRxApplicationCache(handle: *const anyopaque) Error!void {
     const self = State.get(handle);
     const context = self.context;
 
-    self.cache = cache.init(context.io, context.allocator, self.loaded.project.root_dir) catch |err| return self.failure.save(err);
+    self.cache = generation.openGeneration(context.io, context.allocator, self.loaded.project.root_dir) catch |err| return self.failure.save(err);
 }
 
 pub fn emitRxApplicationText(handle: *const anyopaque) Error!?*const Text {
@@ -261,7 +261,7 @@ pub fn emitRxState(handle: *const anyopaque) Error!void {
 pub fn reportRxApplicationCache(handle: *const anyopaque) Error!void {
     const self = State.get(handle);
 
-    cache.report(&self.cache.?, self.context.options, self.context.stderr) catch |err| return self.failure.save(err);
+    generation.reportGeneration(&self.cache.?, self.context) catch |err| return self.failure.save(err);
 }
 
 pub fn resolveRxToolchain(handle: *const anyopaque) Error!bool {

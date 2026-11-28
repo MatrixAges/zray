@@ -8,7 +8,8 @@ const aggregate = @import("../../aggregate.zig");
 const ownership = @import("../../state_value/ownership/projection.zig");
 const projection = @import("projection.zig");
 const entry = @import("generated_loop_fields_ownership");
-const Statements = @import("../../iteration_value/root.zig").Statements;
+const publication = @import("../../construction/publication.zig");
+const StatementValue = @import("execution_abi").layouts.@"zig:ast_rows".StatementValue;
 
 pub fn maskBorrowed(self: *Context, lowering: *Lower, body: anytype) Lower.Error!void {
     const masked = try rebuild(self, lowering, body, .{ .value = self.seed }) orelse return;
@@ -67,7 +68,6 @@ fn rebuild(self: *const Context, lowering: *Lower, body: anytype, request: Reque
     const request_execution: ExecInput = .{
         .frame = @ptrCast(lowering),
         .writer = @ptrCast(lowering),
-        .body = @ptrCast(body),
         .origin = planned.origin,
         .expressions = zx.columns.pointer(@FieldType(ExecInput, "expressions"), planned.expressions),
         .requests = zx.columns.pointer(@FieldType(ExecInput, "requests"), planned.requests),
@@ -78,6 +78,8 @@ fn rebuild(self: *const Context, lowering: *Lower, body: anytype, request: Reque
 
     const result = execute.executeIn(temporary, &request_execution) catch |err| return failure(err);
 
+    for (result.spans) |span| try body.append(publication.unpackSpan(span));
+
     return try projection.rebuild(self, lowering, request.value, @fromBackingInt(result.layout), .{
         .values = planned.values,
         .changed = planned.requests.fields,
@@ -85,19 +87,28 @@ fn rebuild(self: *const Context, lowering: *Lower, body: anytype, request: Reque
     });
 }
 
-pub fn projectLoopField(writer: *anyopaque, sequence: *anyopaque, origin: u32, type_id: u32, value: u32, slot: u32) Lower.Error!u32 {
+pub fn projectLoopField(allocator: std.mem.Allocator, writer: *anyopaque, origin: u32, type_id: u32, value: u32, slot: u32) Lower.Error!*const StatementValue {
     const lowering = @import("../../expressions/evaluate.zig").borrow(writer);
-    const body: *Statements = @ptrCast(@alignCast(sequence));
+    var body = lowering.builder.statementSequence(allocator);
 
-    return @backingInt(try ownership.lower(
+    defer body.deinit();
+
+    const root = try ownership.lower(
         lowering,
-        body,
+        &body,
         @fromBackingInt(origin),
         @fromBackingInt(type_id),
         @fromBackingInt(value),
         slot,
         true,
-    ));
+    );
+
+    const span = try body.block(lowering.allocator);
+    const output = try allocator.create(StatementValue);
+
+    output.* = .{ .root = @backingInt(root), .span = publication.packSpan(span) };
+
+    return output;
 }
 
 fn failure(err: anyerror) Lower.Error {

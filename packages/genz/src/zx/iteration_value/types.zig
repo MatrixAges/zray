@@ -81,17 +81,18 @@ pub fn get(self: *Context, id: ir.TypeId) Lower.Error!node.ExpressionId {
     const call: Call = .{
         .frame = @ptrCast(lowering),
         .writer = @ptrCast(lowering),
-        .body = @ptrCast(self.declarations),
         .request = &input,
     };
 
     var record: CacheHost.Record = &.{ .type_id = 0, .value = 0 };
     var host: CacheHost = .{ .owner = self, .store_0 = &record };
 
-    const root = emitter.executeIn(buffered.allocator(), &call, &host) catch |err|
+    const published = emitter.executeIn(buffered.allocator(), &call, &host) catch |err|
         return @import("../construction/publication.zig").failure(err);
 
-    return @fromBackingInt(root);
+    try self.declarations.append(@import("../construction/publication.zig").unpackSpan(published.span));
+
+    return @fromBackingInt(published.root);
 }
 
 pub fn element(lowering: *Lower, id: ir.TypeId) Lower.Error!node.ExpressionId {

@@ -35,7 +35,7 @@ pub fn build(b: *std.Build) void {
 
     for (@import("build/entries.zig").main) |entry| {
         if (entry.owner == .lint) {
-            lint.import_table.get(entry.name).?.import_table.get("generated").?.addImport("generated", natives.generated);
+            lint.import_table.get(entry.name).?.addImport("generated", natives.generated);
         }
     }
 

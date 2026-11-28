@@ -1,0 +1,20 @@
+import type { Cursor } from "./collect"
+
+export type Input = {
+    cursor: Cursor,
+    position: u64,
+    span: u64
+}
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const { cursor, position, span } = in
+
+    return {
+        ...cursor,
+        remaining: position,
+        spans: span == 0 ? cursor.spans : cursor.spans.with(position, span),
+        running: position != 0
+    }
+}

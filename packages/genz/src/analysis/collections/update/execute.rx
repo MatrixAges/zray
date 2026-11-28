@@ -1,7 +1,7 @@
 <Module>
     <Type from="execute_model" as="Update" />
 
-    <Args in={Update.Execute} out={u32} />
+    <Args in={Update.Execute} out={Update.Published} />
 
     <Call module="build" in={$in.update} />
 
@@ -10,8 +10,7 @@
         in={{
             ...$in.pick([
                 "frame",
-                "writer",
-                "body"
+                "writer"
             ]),
             output: $ctx.build
         }}

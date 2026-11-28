@@ -2,7 +2,19 @@ const std = @import("std");
 const zx = @import("zx");
 /// IR produced inside this process is trusted; only debug builds re-check it. Loaded libraries and caches are validated at their boundary.
 pub const internal = @import("builtin").mode == .debug;
-pub const TypePrefix = @import("canonical/validation/type_prefix.zig");
+
+pub const TypePrefix = if (@import("parser_options").generated_parser) blk: {
+    const generated = @import("generated_ir_validation");
+    const Input = std.meta.Child(generated.Input);
+    const Context = std.meta.Child(@FieldType(Input, "context"));
+
+    break :blk std.meta.Child(@typeInfo(@FieldType(Context, "verified_types")).optional.child);
+} else struct {
+    rows: u64,
+    children: u64,
+    fields: u64,
+    names: u64,
+};
 
 pub const Verified = struct {
     functions: usize = 0,

@@ -113,7 +113,7 @@ const Application = struct {
         const options = self.options;
         const backing = self.name_workspace.child_allocator;
         const expected = try names.createTypes(self.owned, backing, self.application, options.analysis.nominal_types);
-        const selection = try @import("store_initializers/selection.zig").plan(self.scratch, self.application, options.analysis.store_initializers, options.initializers.len, options.borrowed_initializers.len, self.existing.len);
+        const selection = try selectInitializers(self.scratch, self.application, options.analysis.store_initializers, options.initializers.len, options.borrowed_initializers.len, self.existing.len);
         const count: usize = @intCast(selection.count);
         self.files = try self.owned.alloc(modules.File, @intCast(selection.file_count));
         self.entries = try self.owned.alloc(modules.StoreInitializer, count);
@@ -147,9 +147,7 @@ const Application = struct {
     }
 
     fn describe(self: *Application, current: Initializer.Borrowed) names.Error!?Candidate {
-        const validation = @import("store_initializers/validation.zig");
-
-        if (!try validation.validate(self.name_workspace.child_allocator, current.program, .allowed)) return null;
+        if (!try validateInitializer(self.name_workspace.child_allocator, current.program)) return null;
 
         const actual = try names.typeNamesIn(self.name_workspace.allocator(), current.program, self.options.analysis.nominal_types);
 
@@ -211,5 +209,74 @@ fn linked(application: *const zx.ir.Program, initial: frontend.project.compiled.
             .stores = function.stores,
             .store_mode = function.store_mode,
         },
+    };
+}
+
+const SelectionResult = @typeInfo(@typeInfo(@TypeOf(@import("generated_store_initializer_selection").executeValue)).@"fn".return_type.?).error_union.payload;
+
+fn selectInitializers(scratch: std.mem.Allocator, application: *const zx.ir.Program, initializers: []const frontend.project.compiled.StoreInitializer, owned: usize, borrowed: usize, files: usize) (std.mem.Allocator.Error || error{InvalidInitializer})!SelectionResult {
+    const memory = zx.memory;
+    const selection = @import("generated_store_initializer_selection");
+    const strategy = @import("generated_store_selection_strategy");
+    const paths = application.stores.paths;
+    const counts: std.meta.Child(strategy.Input) = .{ .paths = paths.len, .initializers = initializers.len };
+    const size = zx.columns.invoke(strategy.executeValue, scratch, &counts) catch unreachable;
+    const path_keys = memory.borrowTextSlice(paths);
+    const keys = memory.borrowTextColumn("identity", initializers);
+    const functions = memory.borrowReadColumn(zx.ir.FunctionId, "function", initializers);
+
+    const input: std.meta.Child(selection.Input) = .{
+        .sources = &.{ .owned = owned, .borrowed = borrowed, .files = files, .maximum = std.math.maxInt(usize) },
+        .indexed = size.indexed,
+        .candidates = &.{ .keys = @ptrCast(&keys), .count = initializers.len, .functions = @ptrCast(&functions), .function_count = application.functions.count(), .native_modules = application.functions.native_modules },
+        .search = &.{
+            .keys = @ptrCast(if (size.mode == .Candidates) &keys else &path_keys),
+            .paths = paths,
+            .mode = size.mode,
+        },
+    };
+
+    const result = zx.columns.invoke(selection.executeValue, scratch, &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => return error.InvalidInitializer,
+    };
+
+    return switch (result.status) {
+        .Invalid => error.InvalidInitializer,
+        .Overflow => error.OutOfMemory,
+        .Ready => result,
+    };
+}
+
+fn validateInitializer(workspace: std.mem.Allocator, program: *const zx.ir.Program) std.mem.Allocator.Error!bool {
+    const entry = @import("generated_store_initializer_validation");
+    const Storage = frontend.ir_validation_input.Storage(std.meta.Child(entry.Input));
+    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+    const eligible = @import("generated_store_initializer_eligible");
+
+    const header = .{
+        .type_only = program.type_only,
+        .function_count = @as(u64, program.functions.count()),
+        .native_count = @as(u64, program.native_modules.count()),
+        .forbid_native = false,
+        .store_count = @as(u64, program.stores.count()),
+        .contract_count = @as(u64, program.contracts.count()),
+    };
+
+    const allowed = zx.columns.invoke(eligible.executeValue, fixed.allocator(), &header) catch unreachable;
+
+    if (!allowed) return false;
+
+    var arena = std.heap.ArenaAllocator.init(workspace);
+
+    defer arena.deinit();
+
+    var storage: Storage = undefined;
+
+    storage.init(arena.allocator(), program, .{});
+
+    return entry.execute(&arena, &storage.input) catch |err| switch (err) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => return false,
     };
 }

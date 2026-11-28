@@ -1,0 +1,28 @@
+import { binary_marker, size_offset, size_width } from "./const"
+import octal from "./header_octal"
+import binarySize from "./size"
+
+export type Input = {
+    source: u8[],
+    offset: u64
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const start = in.offset + size_offset
+    const source = in.source
+
+    if (source[start] == binary_marker) {
+        return binarySize({
+            source,
+            start
+        })
+    }
+
+    return octal({
+        source,
+        start,
+        width: size_width
+    })
+}

@@ -1,0 +1,61 @@
+<Module>
+    <Type from="collect" as="Collect" />
+
+    <Args in={Collect.Cursor} out={Collect.Cursor} />
+
+    <Call
+        fn="next"
+        in={$in.pick([
+            "selection",
+            "remaining"
+        ])}
+    />
+
+    <If on={$ctx.next.action == Collect.Action.Skip}>
+        <Call
+            fn="advance"
+            in={{
+                cursor: $in,
+                position: $ctx.next.position,
+                span: 0
+            }}
+        />
+
+        <Return value={$ctx.advance} />
+    </If>
+
+    <Call
+        fn="execute"
+        in={{
+            source: $in.source,
+            binding: $ctx.next,
+            type_id: $in.type_id
+        }}
+    />
+
+    <If on={$ctx.execute.publication != null}>
+        <Call module="../../binding/execute/run" in={$ctx.execute.publication} />
+
+        <Call
+            fn="advance"
+            in={{
+                cursor: $in,
+                position: $ctx.next.position,
+                span: $ctx.run
+            }}
+        />
+
+        <Return value={$ctx.advance} />
+    </If>
+
+    <Call
+        fn="advance"
+        in={{
+            cursor: $in,
+            position: $ctx.next.position,
+            span: $ctx.execute.span ?? 0
+        }}
+    />
+
+    <Return value={$ctx.advance} />
+</Module>

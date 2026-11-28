@@ -86,4 +86,43 @@ pub fn propagate(self: Self, graph: *Graph) zx.Error!void {
     }
 }
 
-pub const payload = @import("../../optional.zig").payload;
+pub const payload = @import("../../optional/seed.zig").payload;
+
+pub fn materialize(self: Self, graph: *Graph, scratch: std.mem.Allocator) zx.Error!void {
+    const depths = try @import("../depth/seed.zig").solve(graph, scratch);
+
+    for (0..depths.len) |index| {
+        const id: Graph.Id = @fromBackingInt(@intCast(index));
+
+        if (graph.root(id) != id) continue;
+
+        const node = graph.nodeAt(index);
+
+        if (node.shape != .unknown or node.allowed != null) continue;
+        if (@import("../../index/seed.zig").isResult(graph, id)) continue;
+
+        const value = (try self.representative(graph, id)) orelse continue;
+
+        try apply(graph, index, value, depths[index]);
+    }
+}
+
+fn apply(graph: *Graph, index: usize, child: Graph.Id, depth: u64) zx.Error!void {
+    const span = graph.nodes.items(.span)[index];
+    const count = std.math.cast(usize, depth) orelse return error.OutOfMemory;
+    const value = try graph.addContainers(child, .optional, count, span);
+
+    try graph.unify(@fromBackingInt(@intCast(index)), value, span);
+}
+
+pub fn register(graph: *Graph, value: Graph.Id, expected: Graph.Id, span: zx.Span) zx.Error!void {
+    const key = [2]Graph.Id{ graph.root(value), graph.root(expected) };
+
+    if (key[0] == key[1] or graph.pending.assignment_keys.index.contains(key)) return;
+    try graph.pending.assignments.ensureUnusedCapacity(graph.pending.allocator, 1);
+    try graph.pending.assignment_keys.index.put(graph.pending.allocator, key, {});
+
+    graph.pending.assignments.appendAssumeCapacity(.{ .value = key[0], .expected = key[1], .span = span });
+
+    graph.revision += 1;
+}

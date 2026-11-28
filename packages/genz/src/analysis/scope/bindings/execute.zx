@@ -1,9 +1,11 @@
 import integers from "std:integer"
-import { prepareScopeBinding, publishScopeBinding } from "ast_rows"
+import { prepareScopeBinding } from "ast_rows"
 import host from "lowering_host"
 
+import lowerDiscarded from "../../expressions/evaluate/discard"
 import { Action } from "./model"
 
+import type { Input as Publication } from "../../binding/execute/model"
 import type { Binding, Input as Scope } from "./model"
 
 export type Input = {
@@ -12,11 +14,14 @@ export type Input = {
     type_id: u32
 }
 
-export type Output = u64
+export type Output = {
+    span?: u64,
+    publication?: Publication
+}
 
 export default function (in: Input): Output {
     const { source, binding, type_id } = in
-    const { frame, writer, sequence, candidates, selection, variables, names } = source
+    const { frame, writer, candidates, selection, variables, names } = source
     const { action, position, symbol, value } = binding
 
     const change: u32? = match {
@@ -27,39 +32,79 @@ export default function (in: Input): Output {
     if (change != null && candidates != null) {
         const candidate = integers.widen(change)
 
-        return host.reuseScopeBinding(
-            frame,
-            candidates.previous[candidate],
-            candidates.references[candidate],
-            candidates.types[candidate],
-            candidates.field_indices[candidate],
-            candidates.field_values[candidate]
-        )
+        return {
+            span: host.reuseScopeBinding(
+                frame,
+                candidates.previous[candidate],
+                candidates.references[candidate],
+                candidates.types[candidate],
+                candidates.field_indices[candidate],
+                candidates.field_values[candidate]
+            )
+        }
     }
 
     if (action == Action.Task) {
-        return host.startInlineTask(
-            frame,
-            value,
-            names[integers.widen(symbol ?? 0)],
-            false
-        )
+        return {
+            span: host.startInlineTask(
+                frame,
+                value,
+                names[integers.widen(symbol ?? 0)],
+                false
+            )
+        }
     }
 
-    const borrowed = prepareScopeBinding(writer, sequence, symbol, value, type_id)
+    const prepared = prepareScopeBinding(writer, symbol, value, type_id)
+
+    const borrowed: u32? = match {
+        prepared != null => prepared.value,
+        _ => null
+    }
 
     const lowered: u32 = borrowed ?? match action {
-        Action.Discard => host.lowerDiscardedExpression(frame, value),
+        Action.Discard => lowerDiscarded({
+            frame,
+            id: value,
+            kind: selection.kinds[integers.widen(value)]
+        }),
         Action.Value => host.lowerValueExpression(frame, value),
         _ => host.lowerExpression(frame, value, false, null)
     }
 
-    return publishScopeBinding(
-        writer,
-        sequence,
-        symbol,
-        lowered,
-        action == Action.Value,
-        position < variables.length && variables[position]
-    )
+    const row = integers.widen(symbol ?? 0)
+    const used = symbol != null && selection.used[row]
+    const fields = source.loop_fields
+    const loop_field = fields != null && symbol != null && fields.symbols[row]
+
+    const loop_layout: u32? = match {
+        loop_field && fields != null => fields.layout,
+        _ => null
+    }
+
+    return {
+        publication: {
+            writer,
+            frame,
+            parts: match {
+                prepared != null => prepared.parts,
+                _ => []
+            },
+            last: prepared == null ? 0 : prepared.last,
+            policy: {
+                has_symbol: symbol != null,
+                used,
+                by_value: action == Action.Value,
+                loop_field,
+                mutable: position < variables.length && variables[position]
+            },
+            name: match {
+                used => names[row],
+                _ => []
+            },
+            type_id: used ? source.symbol_types[row] : 0,
+            loop_layout,
+            value: lowered
+        }
+    }
 }

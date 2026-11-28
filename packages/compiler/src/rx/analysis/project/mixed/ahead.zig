@@ -15,11 +15,19 @@ const Compilation = @import("../../module_compile.zig");
 const Frame = @import("../history.zig").Frame;
 const Inputs = @import("../call_inputs.zig");
 const Body = @import("body.zig");
-const Schedule = @import("schedule.zig");
-const Candidates = @import("ahead/candidates.zig");
 const generated = @import("rx_options").generated_graph;
 const Self = @This();
 const Diagnostic = @import("../../call/target.zig").Diagnostic;
+pub const Window = struct { first: usize, end: usize };
+const Batch = struct { consumed: usize, participants: usize };
+
+pub const Dispatch = struct {
+    position: usize,
+    following: usize,
+    index: usize,
+    action: Body.Action,
+    prepared_row: ?usize = null,
+};
 
 arenas: []std.heap.ArenaAllocator = &.{},
 /// Holds the prepared bindings of the current run.
@@ -116,13 +124,13 @@ fn resetBindings(self: *Self) void {
 
 /// Analyzes a bounded prefix of the run and returns its module count. Runs below the parallel minimum are left to
 /// their turn; only successfully prepared modules consume the batch's parallel slots.
-pub fn analyze(self: *Self, state: *State, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, derived: Frame, reuse: *const Reuse, window: Schedule.Window, arguments: *const Inputs) std.mem.Allocator.Error!usize {
+pub fn analyze(self: *Self, state: *State, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, derived: Frame, reuse: *const Reuse, window: Window, arguments: *const Inputs) std.mem.Allocator.Error!usize {
     const owner = state.owner;
     defer state.owner = owner;
 
     var frame: Preparation = .{ .ahead = self, .state = state, .cache = cache, .sources = sources, .derived = derived, .arguments = arguments };
 
-    if (comptime Candidates.generated) return executeWindow(&frame, reuse, window);
+    if (comptime generated) return executeWindow(&frame, reuse, window);
 
     const used = @min(self.arenas.len, self.items.len);
 
@@ -239,7 +247,7 @@ const Preparation = struct {
     }
 };
 
-fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Schedule.Window) std.mem.Allocator.Error!usize {
+fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.mem.Allocator.Error!usize {
     const collect_plan = @import("generated_rx_mixed_collect");
     const Input = std.meta.Child(collect_plan.Input);
     const state = frame.state;
@@ -313,7 +321,6 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Schedule.Wind
         },
         .prior = &.{ .rows = frame.ahead.items.len, .workers = frame.ahead.arenas.len },
         .minimum = minimum,
-        .capacity = Candidates.chunk_size,
     };
 
     var scratch = std.heap.ArenaAllocator.init(state.scratch.child_allocator);
@@ -328,7 +335,7 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Schedule.Wind
     return @intCast(consumed);
 }
 
-fn collectSeed(self: *Self, frame: *Preparation, reuse: *const Reuse, window: Schedule.Window) std.mem.Allocator.Error!Schedule.Batch {
+fn collectSeed(self: *Self, frame: *Preparation, reuse: *const Reuse, window: Window) std.mem.Allocator.Error!Batch {
     const state = frame.state;
     const first = window.first;
     const end = window.end;
@@ -358,7 +365,13 @@ fn collectSeed(self: *Self, frame: *Preparation, reuse: *const Reuse, window: Sc
         try frame.appendSeed(candidate.position, index, candidate.action);
     }
 
-    return Schedule.preparedBatch(window, self.items.items(.position), self.arenas.len, limit, minimum);
+    const positions = self.items.items(.position);
+    const consumed = if (positions.len == limit) @as(usize, @intCast(positions[positions.len - 1])) + 1 else end;
+
+    return .{
+        .consumed = consumed - first,
+        .participants = if (positions.len < minimum) 0 else @min(self.arenas.len, positions.len),
+    };
 }
 
 pub fn zxRow(self: *const Self, selected: ?usize) ?usize {
@@ -409,6 +422,86 @@ pub fn linkRX(self: *Self, state: *State, row: usize) State.Error!?*Compilation.
     return Rx.link(state, item.prepared, item.value.?.body);
 }
 
-pub fn next(self: *Self, state: *const State, first: usize, end: usize, keep_skipped: bool) ?@import("schedule/dispatch.zig").Result {
-    return @import("schedule/dispatch.zig").next(state, first, end, keep_skipped, self.items.items(.position), &self.next_item);
+pub fn nextSeed(self: *Self, state: *const State, first: usize, end: usize) ?Dispatch {
+    if (first == end) return null;
+
+    const index = state.graph.order[first];
+    const action = Body.admitSeed(state, index);
+
+    const prepared = switch (action) {
+        .AnalyzeZX, .LowerRX => self.claimSeed(first),
+        else => null,
+    };
+
+    return .{ .position = first, .following = first + 1, .index = index, .action = action, .prepared_row = prepared };
 }
+
+fn claimSeed(self: *Self, position: usize) ?usize {
+    const positions = self.items.items(.position);
+
+    while (self.next_item < positions.len and positions[self.next_item] < position) self.next_item += 1;
+
+    if (self.next_item == positions.len or positions[self.next_item] != position) return null;
+
+    const row = self.next_item;
+
+    self.next_item += 1;
+
+    return row;
+}
+
+const Candidates = struct {
+    const chunk_size = 8;
+    const Item = struct { position: usize, action: Body.Action };
+    state: *const State,
+    reuse: *const Reuse,
+    local_calls: []const bool,
+    position: usize,
+    end: usize,
+    positions: [chunk_size]u64 = undefined,
+    first: usize = 0,
+    count: usize = 0,
+    fn next(self: *Candidates) ?Candidates.Item {
+        const graph = &self.state.graph;
+
+        while (true) {
+            if (self.first == self.count) {
+                if (self.position == self.end) return null;
+
+                self.fillSeed();
+
+                if (self.count == 0) return null;
+            }
+
+            const row = self.first;
+            const position: usize = @intCast(self.positions[row]);
+            const index = graph.order[position];
+
+            self.first += 1;
+
+            if (!self.reuse.reusableSeed(self.state, index, position)) {
+                return .{ .position = position, .action = if (index < graph.sources.zx_count) .AnalyzeZX else .LowerRX };
+            }
+        }
+    }
+    fn fillSeed(self: *Candidates) void {
+        const graph = &self.state.graph;
+        self.first = 0;
+        self.count = 0;
+
+        while (self.position < self.end and self.count < self.positions.len) : (self.position += 1) {
+            const index = graph.order[self.position];
+
+            if (graph.modules.items(.compiled_dependency)[index]) continue;
+
+            switch (graph.sources.at(index)) {
+                .zx => |row| if (self.state.signature_indices[row] <= 0) continue,
+                .rx => |row| if (index == graph.entry or !self.local_calls[row]) continue,
+                .store => continue,
+            }
+
+            self.positions[self.count] = self.position;
+            self.count += 1;
+        }
+    }
+};

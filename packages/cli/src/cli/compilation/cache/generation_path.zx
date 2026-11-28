@@ -1,0 +1,22 @@
+import encoding from "std:encoding"
+import os from "std:os"
+
+import appendChild from "../../standard/path/append_child"
+
+export type Input = {
+    root: string,
+    digest: u8[]
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const hex = encoding.encodeHex(in.digest)
+    const separator = os.platform() == "win32" ? "\\" : "/"
+    const suffix = `.zxc${separator}cache${separator}zig${separator}${hex}`
+
+    return appendChild([
+        in.root,
+        suffix
+    ])
+}

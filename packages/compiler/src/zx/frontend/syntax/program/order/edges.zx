@@ -4,7 +4,7 @@ import type { Trees } from "./model"
 
 export type Input = {
     trees: Trees,
-    edges: u64[],
+    words: u64[],
     kind: Chain,
     head: u64,
     count: u64
@@ -16,19 +16,27 @@ export default function (in: Input): Output {
     const expressions = in.trees.expressions
     const blocks = in.trees.blocks
     const kind = in.kind
-    const empty: u64[] = []
+    const first = in.words.length
+    const end = first + in.count
 
-    const reversed = loop({
+    const words = loop(in.words, {
+        while: current => current.length < end,
+        next: current => {
+            current = current.push(0)[0]
+        }
+    })
+
+    return loop({
         row: in.head,
-        remaining: in.count,
-        items: empty
+        position: end,
+        words
     }, {
-        while: state => state.remaining != 0,
+        while: state => state.position > first,
         next: state => {
             const row = state.row - 1
 
-            state.items = state.items.push(row)[0]
-            state.remaining -= 1
+            state.position -= 1
+            state.words[state.position] = row
 
             state.row = match kind {
                 Chain.Arguments => expressions.items[row].previous,
@@ -42,18 +50,6 @@ export default function (in: Input): Output {
                 _ => 0
             }
         },
-        return: state => state.items
-    })
-
-    return loop({
-        remaining: reversed.length,
-        edges: in.edges
-    }, {
-        while: state => state.remaining != 0,
-        next: state => {
-            state.remaining -= 1
-            state.edges = state.edges.push(reversed[state.remaining])[0]
-        },
-        return: state => state.edges
+        return: state => state.words
     })
 }

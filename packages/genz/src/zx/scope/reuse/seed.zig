@@ -2,7 +2,7 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../../../node.zig");
 const Lower = @import("../../lower.zig");
-const reads = @import("../reads.zig");
+const reads = @import("../reads/seed.zig");
 const Self = @This();
 const Change = @import("../../object_update.zig").Change;
 

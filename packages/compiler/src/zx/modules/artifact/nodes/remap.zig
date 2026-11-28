@@ -18,6 +18,7 @@ const FunctionInput = std.meta.Child(@FieldType(Admission, "source"));
 const Metadata = std.meta.Child(@FieldType(Link, "metadata"));
 const External = std.meta.Child(@typeInfo(@FieldType(Metadata, "external")).optional.child);
 const Control = @typeInfo(@FieldType(Link, "control")).optional.child;
+const ValidationControl = @typeInfo(@FieldType(Link, "validate_control")).optional.child;
 const Attributes = std.meta.Child(@FieldType(Link, "attributes"));
 const FunctionOutput = @typeInfo(@typeInfo(@TypeOf(functions.executeValue(undefined, undefined))).error_union.payload).optional.child;
 
@@ -38,8 +39,6 @@ pub fn columns(allocator: std.mem.Allocator, nodes: *const Nodes, types: []const
 }
 
 pub fn function(nodes: *const Nodes, source: *const ir.FunctionView, candidate: ?ir.FunctionId, structure: Nodes.Structure) Error!FunctionOutput {
-    if (structure == .unchecked and !try @import("control.zig").valid(nodes.allocator, source.body)) return error.InvalidModule;
-
     var request: FunctionRequest = undefined;
 
     request.init(nodes, source, candidate, structure);
@@ -75,6 +74,7 @@ pub const FunctionRequest = struct {
             .metadata = &self.metadata,
             .attributes = &self.attributes,
             .control = if (source.body.root != null) zx.columns.pointer(Control, source.body.control) else null,
+            .validate_control = if (structure == .unchecked) zx.columns.pointer(ValidationControl, source.body.control) else null,
         };
     }
 };

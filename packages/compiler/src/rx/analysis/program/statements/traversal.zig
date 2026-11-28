@@ -94,6 +94,10 @@ pub fn lower(self: *const Statements, allocator: std.mem.Allocator, root_writer:
         .step = .Reserve,
         .id = 0,
         .explicit_input = false,
+        .loop_call = false,
+        .field_condition = false,
+        .argument_start = 0,
+        .argument_end = 0,
         .addition = false,
         .needs_initializers = false,
     });

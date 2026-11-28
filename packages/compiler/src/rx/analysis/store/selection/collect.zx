@@ -7,10 +7,27 @@ import type { Collection as Input, Result as Output, Selected } from "./model"
 export default function (in: Input): Output {
     const empty: Selected[] = []
 
-    if (in.entry.length == 0 && in.members.ids.length == 0) {
-        return {
-            valid: true,
-            items: empty
+    if (in.entry.length == 0) {
+        const bindings = in.members.bindings
+
+        const has_function = loop({
+            row: 0,
+            found: false
+        }, {
+            while: state => !state.found && state.row < bindings.count,
+            next: state => {
+                state.found =
+                    memory.readColumnOptionalU8(bindings.intrinsic, state.row) == null
+                state.row += 1
+            },
+            return: state => state.found
+        })
+
+        if (!has_function) {
+            return {
+                valid: true,
+                items: empty
+            }
         }
     }
 

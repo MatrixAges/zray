@@ -1,4 +1,6 @@
-import { invalidLowering, lowerType } from "lowering_host"
+import { invalidLowering } from "lowering_host"
+
+import lowerType from "../../types/type_expression"
 
 import type { Input as Output } from "./execute"
 import type { Prepare as Input } from "./model"
@@ -14,7 +16,11 @@ export default function (in: Input): Output {
 
     const length_type: u32? = match {
         type_id == null => null,
-        _ => lowerType(frame, type_id, false)
+        _ => lowerType([
+            frame,
+            type_id,
+            false
+        ])
     }
 
     return {

@@ -26,12 +26,21 @@ export type Grouped = {
     positions: u64[]
 }
 
-export type Output = {
+export type Finding = {
     issue: Issue,
+    where?: Cursor
+}
+
+export type Diagnostic = {
     where?: Cursor,
+    attribute: string,
+    message: string
+}
+
+export type Output = {
+    diagnostic?: Diagnostic,
     first: u64,
-    groups: u64,
-    objects: u64,
+    singleton: bool,
     starts: u32[],
     next: u32?[],
     offsets: u64[]

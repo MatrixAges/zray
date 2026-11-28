@@ -1,5 +1,7 @@
-import type { CompiledCallStatus, Publication } from "../../../call/admission_model"
+import type { Publication } from "../../../call/admission_model"
 import type { Slots } from "../../../call/attributes/scan"
+import type { Rejection } from "../../../call/compiled_issue"
+import type { Issue } from "../../../call/issue"
 import type { Header, Payload } from "../flow/payload/shape"
 
 export enum Step {
@@ -8,6 +10,7 @@ export enum Step {
     ReadCall,
     AuthorizeSetter,
     ReadTarget,
+    RejectCall,
     ResolveLibrary,
     FindLibrary,
     LinkLibrary,
@@ -50,11 +53,12 @@ export type Effect = {
     step: Step,
     begin?: Begin,
     issue?: FlowIssue,
+    call_issue?: Issue,
     slots?: Slots,
     edge?: u64,
     index?: u64,
     member?: u64,
-    status?: CompiledCallStatus,
+    library_issue?: Rejection,
     verification?: Verification,
     publication?: Publication,
     previous?: Previous,

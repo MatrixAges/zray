@@ -8,7 +8,8 @@
     <Call
         fn="inspect"
         in={{
-            ...$in,
+            source: $in.source,
+            compiler: $in.compiler,
             layout: $ctx.layout
         }}
     />
@@ -30,7 +31,22 @@
         <Return value={null} />
     </If>
 
-    <Call fn="payload" in={$ctx.layout} />
+    <Call
+        fn="../payload/current"
+        in={{
+            source: $in.source,
+            start: $ctx.layout.payload_start,
+            expected: $in.ir_version
+        }}
+    />
+
+    <Call
+        fn="payload"
+        in={{
+            start: $ctx.layout.payload_start,
+            current_ir: $ctx.current
+        }}
+    />
 
     <Return value={$ctx.payload} />
 </Module>

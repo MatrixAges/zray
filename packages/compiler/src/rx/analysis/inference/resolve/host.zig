@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../types.zig");
 const Nodes = @import("../nodes.zig");
-const Workspace = @import("../resolve.zig").Workspace;
 const frontend = @import("frontend");
 const Writer = frontend.type_publication_view;
 const Scratch = @import("../scoped_scratch.zig").Buffer(512);
@@ -24,7 +23,7 @@ pub const Frame = struct {
     tables: Tables = undefined,
     base: Table = undefined,
     payload: std.meta.Child(@FieldType(Session, "payload")) = undefined,
-    pub fn bind(self: *Frame, graph: *Graph, _: *Workspace, scope: *zx.memory.ArenaScope) void {
+    pub fn bind(self: *Frame, graph: *Graph, scope: *zx.memory.ArenaScope) void {
         const rows = graph.nodes.slice();
         const kinds: []const Nodes.Kind = rows.items(.kind);
         self.graph = graph;

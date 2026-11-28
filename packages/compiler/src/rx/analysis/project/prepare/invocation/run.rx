@@ -61,6 +61,20 @@
         }}
     />
 
+    <Call fn="../../../call/issue" />
+
+    <If on={$ctx.issue != null}>
+        <Call
+            fn="stage"
+            in={{
+                step: Effect.Step.RejectCall,
+                call_issue: $ctx.issue,
+                edge: $ctx.edges
+            }}
+            setter={[$store.invocation.effect]}
+        />
+    </If>
+
     <Call
         fn="stage"
         in={{

@@ -1,0 +1,52 @@
+import { Issue } from "./model"
+
+import type { Finding as Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const { issue, index } = in
+
+    const message: string? = match issue {
+        Issue.Expression => "This attribute requires a braced expression",
+        Issue.Static => "This attribute requires a quoted static string",
+        Issue.Empty => "RX attribute must not be empty",
+        Issue.EmptyField => "Field name and type must not be empty",
+        Issue.CallTarget => "Call requires exactly one of fn or module",
+        Issue.CallSetter => "Store authorization belongs inside the called RX module",
+        Issue.CallModule =>
+            "Module must reference a local RX path or a declared package module",
+        Issue.ModuleChildren =>
+            "Module.fn cannot be combined with child declarations or steps",
+        Issue.ModuleFunction => "Module.fn must reference a ZX source file",
+        Issue.ImportModule => "Import must reference a relative module file path",
+        Issue.TypeSource => "Type must reference a ZX source file",
+        Issue.TypeAlias => "Type alias must be one ZX identifier",
+        Issue.FieldName => "Field name must be one ZX identifier",
+        Issue.RouteService => "Route service must reference a relative module file path",
+        _ => null
+    }
+
+    if (message == null) {
+        return null
+    }
+
+    const attribute: string? = match issue {
+        Issue.CallTarget => "module",
+        Issue.CallModule => "module",
+        Issue.CallSetter => "setter",
+        Issue.ModuleChildren => "fn",
+        Issue.ModuleFunction => "fn",
+        Issue.ImportModule => "from",
+        Issue.TypeSource => "from",
+        Issue.TypeAlias => "as",
+        Issue.FieldName => "name",
+        Issue.RouteService => "service",
+        _ => null
+    }
+
+    return {
+        index: attribute == null ? index : null,
+        attribute,
+        invalid_kind: issue == Issue.Expression || issue == Issue.Static,
+        message
+    }
+}

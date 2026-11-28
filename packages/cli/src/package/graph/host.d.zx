@@ -1,16 +1,4 @@
 export type GraphIO = opaque
-export enum WorkspaceStatus {
-    Valid,
-    Duplicate,
-    InvalidSpecifier,
-    Missing,
-    InvalidRange,
-    InvalidVersion,
-    Overflow,
-    LockVersionMismatch,
-    CyclicPackageDependencies,
-    PackageDependencyDepthExceeded
-}
 
 export type Mapping = {
     version: u32,
@@ -22,12 +10,6 @@ export type Mapping = {
     root: string
 }
 
-export type AssemblyOutcome = {
-    status: WorkspaceStatus,
-    owner: u64,
-    edge: u64
-}
-
 export declare function openLock(allocator, graph: GraphIO, root: string): bool?
     throws { PackageGraphHostFailure }
 
@@ -37,14 +19,5 @@ export declare function openMapping(allocator, graph: GraphIO, root: string): Ma
 export declare function verifyReceipt(allocator, graph: GraphIO, directory: string, digest: string): void
     throws { PackageGraphHostFailure }
 
-export declare function readInstalledArchive(allocator, graph: GraphIO, row: u64, path: string): bool
+export declare function readInstalledArchive(graph: GraphIO, row: u64, directory: string, path: string): bool
     throws { PackageGraphHostFailure }
-
-export declare function assembleWorkspace(
-    allocator,
-    graph: GraphIO,
-    root: string,
-    counts: u64[],
-    firsts: u64[],
-    total: u64
-): AssemblyOutcome throws { PackageGraphHostFailure }

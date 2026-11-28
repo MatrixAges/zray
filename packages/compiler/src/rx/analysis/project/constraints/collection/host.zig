@@ -1,7 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const Collection = @import("../collection.zig");
-const Defaults = @import("../../input_defaults.zig");
 const Input = @import("../../workflow/solve/abi.zig").Collection;
 const Columns = std.meta.Child(@FieldType(Input, "default_columns"));
 
@@ -40,7 +39,7 @@ pub const Frame = struct {
 
                 frame.summarize(reply);
             },
-            .DefaultOutput => try Defaults.default(state.graph, state.walker.output),
+            .DefaultOutput => try state.defaultType(state.walker.output, @fromBackingInt(effect.default_type.?)),
             .PublishPort => {
                 const index: usize = @intCast(effect.row.?);
 
@@ -50,7 +49,7 @@ pub const Frame = struct {
             },
             .OpenDefaults => reply.parents = frame.openDefaults(),
             .DefaultInput => {
-                try Defaults.default(state.graph, @fromBackingInt(effect.input.?));
+                try state.defaultType(@fromBackingInt(effect.input.?), @fromBackingInt(effect.default_type.?));
 
                 reply.parents = state.graph.parents();
             },

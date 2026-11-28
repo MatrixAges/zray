@@ -1,10 +1,32 @@
 const std = @import("std");
 const kinds = @import("../../attribute_kind.zig");
 const paths = @import("../../paths.zig");
-const adapter = @import("adapter.zig");
+const dsl = @import("dsl");
+const checks = @import("../../checks.zig");
+const Policy = checks.Policy;
 
-pub fn inspect(comptime policy: adapter.Policy, attributes: anytype, node: anytype) adapter.Finding {
-    var finding: adapter.Finding = .{ .issue = .None };
+const Issue = enum {
+    None,
+    Expression,
+    Static,
+    Empty,
+    EmptyField,
+    CallTarget,
+    CallSetter,
+    CallModule,
+    ModuleChildren,
+    ModuleFunction,
+    ImportModule,
+    TypeSource,
+    TypeAlias,
+    FieldName,
+    RouteService,
+};
+
+pub const Finding = struct { issue: Issue, index: usize = 0 };
+
+fn inspect(comptime policy: Policy, attributes: anytype, node: anytype) Finding {
+    var finding: Finding = .{ .issue = .None };
 
     for (0..node.attributeCount()) |index| {
         const item = node.schemaAttribute(index);
@@ -54,4 +76,39 @@ pub fn inspect(comptime policy: adapter.Policy, attributes: anytype, node: anyty
 
 fn identifier(name: []const u8) bool {
     return @import("frontend").binding_path.valid(name) and std.mem.indexOfScalar(u8, name, '.') == null;
+}
+
+pub fn validate(comptime policy: Policy, attributes: anytype, node: anytype, reporter: *dsl.Reporter) dsl.Error!void {
+    const result = inspect(policy, attributes, node);
+
+    switch (result.issue) {
+        .None => {},
+        .Expression, .Static, .Empty, .EmptyField => {
+            const attribute = node.schemaAttribute(result.index);
+
+            return reporter.fail(.{
+                .code = if (result.issue == .Expression or result.issue == .Static) .invalid_attribute else .context,
+                .location = attribute.value_location,
+                .element = node.name(),
+                .attribute = attribute.name,
+                .message = switch (result.issue) {
+                    .Expression => "This attribute requires a braced expression",
+                    .Static => "This attribute requires a quoted static string",
+                    .Empty => "RX attribute must not be empty",
+                    .EmptyField => "Field name and type must not be empty",
+                    else => unreachable,
+                },
+            });
+        },
+        .CallTarget => return checks.fail(node, "module", "Call requires exactly one of fn or module", reporter),
+        .CallSetter => return checks.fail(node, "setter", "Store authorization belongs inside the called RX module", reporter),
+        .CallModule => return checks.fail(node, "module", "Module must reference a local RX path or a declared package module", reporter),
+        .ModuleChildren => return checks.fail(node, "fn", "Module.fn cannot be combined with child declarations or steps", reporter),
+        .ModuleFunction => return checks.fail(node, "fn", "Module.fn must reference a ZX source file", reporter),
+        .ImportModule => return checks.fail(node, "from", "Import must reference a relative module file path", reporter),
+        .TypeSource => return checks.fail(node, "from", "Type must reference a ZX source file", reporter),
+        .TypeAlias => return checks.fail(node, "as", "Type alias must be one ZX identifier", reporter),
+        .FieldName => return checks.fail(node, "name", "Field name must be one ZX identifier", reporter),
+        .RouteService => return checks.fail(node, "service", "Route service must reference a relative module file path", reporter),
+    }
 }

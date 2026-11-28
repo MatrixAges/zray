@@ -5,11 +5,14 @@
 
     <Call module="publish_children" in={$in} />
 
+    <Call fn="../../statements/basic/empty" in={{}} />
+
     <Call
         fn="../../statements/rows.publishAstBasicStatements"
         in={[
             $in.writer,
             {
+                ...$ctx.empty,
                 ...$in.fragment.roots.pick([
                     "tags",
                     "offsets",
@@ -24,11 +27,7 @@
                     "branch_capture",
                     "branch_capture_reference",
                     "branch_error_capture"
-                ]),
-                while_loop_condition: [],
-                while_loop_body_start: [],
-                while_loop_body_len: [],
-                while_loop_capture: []
+                ])
             }
         ]}
     />

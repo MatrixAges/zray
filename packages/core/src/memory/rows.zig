@@ -400,12 +400,6 @@ pub inline fn readListOptionalU32(source: *const anyopaque, index: u64, member: 
     return readColumn(?u32, &column, member);
 }
 
-pub inline fn readListOptionalU8(source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}!?u8 {
-    const column = try listColumn(source, index);
-
-    return readColumn(?u8, &column, member);
-}
-
 pub inline fn listColumn(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!ReadColumn {
     const column: *const ListColumn = @ptrCast(@alignCast(source));
     const list = try readColumn([]const u8, &column.lists, index);

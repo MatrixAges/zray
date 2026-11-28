@@ -98,7 +98,6 @@ fn resolve(io: std.Io, result: *Result, original: workspace.Request, captured: ?
         .members = discovered.packages,
         .inputs = original.inputs,
         .manifests = manifests,
-        .backing = result.arena.child_allocator,
         .failure = &failure,
     };
 
@@ -114,10 +113,14 @@ fn resolve(io: std.Io, result: *Result, original: workspace.Request, captured: ?
         .external = location.found,
         .missing_path = if (missing) |member| member.path else "",
         .missing_name = missing_name,
+        .limit = std.math.maxInt(usize),
         .declarations = &.{
             .names = @ptrCast(&declarations.names),
-            .production = @ptrCast(&declarations.production_names),
-            .development = @ptrCast(&declarations.development_names),
+            .versions = @ptrCast(&declarations.versions),
+            .production_names = @ptrCast(&declarations.production_names),
+            .production_requirements = @ptrCast(&declarations.production_requirements),
+            .development_names = @ptrCast(&declarations.development_names),
+            .development_requirements = @ptrCast(&declarations.development_requirements),
         },
     }, io) catch |err| switch (err) {
         error.PackageGraphHostFailure => return failure.?,
@@ -126,12 +129,35 @@ fn resolve(io: std.Io, result: *Result, original: workspace.Request, captured: ?
 
     result.diagnostic = outcome.diagnostic;
 
-    if (context.workspace_packages) |packages| {
-        result.packages = packages;
+    if (!location.found) {
+        const packages = try allocator.alloc(Package, discovered.packages.len);
 
-        if (outcome.keep_rows) |count| {
-            for (packages[@intCast(count)..]) |*package| package.dependencies = &.{};
+        for (discovered.packages, packages) |member, *package| {
+            package.* = .{
+                .path = try allocator.dupe(u8, member.path),
+                .manifest = member.manifest,
+            };
         }
+
+        if (outcome.workspace) |assembled| {
+            const edges = try allocator.alloc(Dependency, assembled.edges.len);
+
+            for (assembled.edges, edges) |source, *edge| {
+                edge.* = .{
+                    .name = source.name,
+                    .target = @intCast(source.target),
+                    .development = source.development,
+                };
+            }
+
+            for (packages, 0..) |*package, row| {
+                const first: usize = @intCast(assembled.offsets[row]);
+                const last: usize = @intCast(assembled.offsets[row + 1]);
+                package.dependencies = edges[first..last];
+            }
+        }
+
+        result.packages = packages;
     }
 
     if (outcome.installed) |installed| {

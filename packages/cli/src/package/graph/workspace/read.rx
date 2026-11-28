@@ -5,28 +5,37 @@
     <Args in={Project.Workspace} out={Project.Result} />
 
     <Call
-        fn="offsets"
-        in={$in.pick([
-            "declarations",
-            "member_count"
-        ])}
+        fn="portable_root"
+        in={$in.root}
     />
 
     <Call
-        fn="../effects.assembleWorkspace"
-        in={[
-            $in.graph,
-            $in.root,
-            $ctx.offsets.counts,
-            $ctx.offsets.firsts,
-            $ctx.offsets.total
-        ]}
+        module="../../../package_rules/workspace/edges/assemble"
+        in={{
+            root: $ctx.portable_root,
+            manifests: $in.declarations,
+            paths: $in.member_paths,
+            count: $in.member_count,
+            limit: $in.limit
+        }}
     />
 
-    <If on={$ctx.assembleWorkspace.status == Assembly.WorkspaceStatus.Valid}>
+    <If on={$ctx.assemble.status == Assembly.WorkspaceStatus.Valid}>
+        <Call
+            fn="offsets"
+            in={$in.pick([
+                "declarations",
+                "member_count"
+            ])}
+        />
+
         <Return
             value={{
-                status: Project.Status.Valid
+                status: Project.Status.Valid,
+                workspace: {
+                    edges: $ctx.assemble.edges,
+                    offsets: $ctx.offsets
+                }
             }}
         />
     </If>
@@ -34,7 +43,7 @@
     <Call
         fn="diagnostic"
         in={{
-            assembly: $ctx.assembleWorkspace,
+            assembly: $ctx.assemble,
             paths: $in.member_paths,
             declarations: $in.declarations
         }}

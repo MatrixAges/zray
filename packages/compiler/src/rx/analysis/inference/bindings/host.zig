@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../types.zig");
-const rules = @import("rules.zig");
+const Kind = @import("../nodes.zig").Kind;
 const Solve = @import("../../project/workflow/solve/abi.zig").Solve;
 const Replay = std.meta.Child(@FieldType(Solve, "bindings"));
 const Topology = std.meta.Child(@FieldType(Replay, "topology"));
@@ -10,6 +10,7 @@ const Collisions = std.meta.Child(@FieldType(Replay, "collisions"));
 const errors = @import("../../project/workflow/errors.zig");
 const require_rule = @import("generated_rx_require_binding_value");
 const Requirement = std.meta.Child(require_rule.Input);
+const Required = @typeInfo(@typeInfo(@TypeOf(require_rule.executeValue)).@"fn".return_type.?).error_union.payload;
 
 pub const Frame = struct {
     graph: *Graph,
@@ -49,7 +50,7 @@ pub const Frame = struct {
         };
     }
     fn bindTopology(self: *Frame) void {
-        self.nodes = rules.view(Topology, self.graph);
+        self.nodes = view(Topology, self.graph);
         self.topology = .{ .graph = &self.nodes, .parents = self.graph.parents() };
     }
 
@@ -70,17 +71,30 @@ pub const Frame = struct {
     }
 };
 
-pub fn require(graph: *Graph, value: Graph.Id, span: zx.Span) zx.Error!void {
+pub fn inspect(graph: *const Graph, value: Graph.Id) zx.Error!Required {
     const RequireTopology = std.meta.Child(@FieldType(Requirement, "topology"));
 
     const input: Requirement = .{
-        .topology = &.{ .graph = &rules.view(RequireTopology, graph), .parents = graph.parents() },
+        .topology = &.{ .graph = &view(RequireTopology, graph), .parents = graph.parents() },
         .value = @backingInt(value),
     };
 
     var empty = std.heap.FixedBufferAllocator.init(&.{});
-    const result = zx.columns.invoke(require_rule.executeValue, empty.allocator(), &input) catch |err| return errors.errorSet(err);
+
+    return zx.columns.invoke(require_rule.executeValue, empty.allocator(), &input) catch |err| return errors.errorSet(err);
+}
+
+pub fn require(graph: *Graph, value: Graph.Id, span: zx.Span) zx.Error!void {
+    const result = try inspect(graph, value);
 
     if (result.message) |message| return graph.reporter.fail(.name, span, message);
     if (result.pending) try graph.pending.value_uses.append(graph.pending.allocator, .{ .value = value, .span = span });
+}
+
+pub fn view(comptime Target: type, graph: *const Graph) std.meta.Child(@FieldType(Target, "graph")) {
+    const Columns = std.meta.Child(@FieldType(Target, "graph"));
+    const rows = graph.nodes.slice();
+    const kinds: []const Kind = rows.items(.kind);
+
+    return .{ .kinds = zx.columns.slice(@FieldType(Columns, "kinds"), kinds), .arguments = rows.items(.argument) };
 }

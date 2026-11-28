@@ -13,7 +13,6 @@ const history = @import("../history.zig");
 const columns = @import("../history/columns.zig");
 const project = @import("frontend").project;
 const alignment = @import("history/alignment.zig");
-const snapshot = @import("history/snapshot.zig");
 const Graph = @FieldType(State, "graph");
 const generated = @import("rx_options").generated_graph;
 const Self = @This();
@@ -42,7 +41,7 @@ pub fn begin(state: *State, cache: *const project.ParseCache, record: ?*history.
 
     @memset(self.redone, false);
 
-    if (comptime !generated) snapshot.writeSeed(state, &self.boundaries[0]);
+    if (comptime !generated) writeSeed(state, &self.boundaries[0]);
 
     const retained = if (owner.bodies_only) &owner.previous.? else null;
     const paths = state.graph.modules.items(.path);
@@ -71,7 +70,7 @@ pub fn begin(state: *State, cache: *const project.ParseCache, record: ?*history.
     self.previous = previous;
 
     if (comptime generated) {
-        self.aligned = try @import("history/start.zig").begin(state, previous, &owner.shape, &self.boundaries[0]);
+        self.aligned = try @import("history/record.zig").begin(state, previous, &owner.shape, &self.boundaries[0]);
 
         if (self.aligned) {
             prefix.init(state, &derived, previous.?, self.digests, self.redone);
@@ -90,7 +89,7 @@ pub fn reuse(self: *Self, state: *State, first: usize, limit: usize) std.mem.All
     const previous = self.previous orelse return first;
 
     if (!self.aligned or first >= limit) return first;
-    if (comptime generated) return @import("history/replay.zig").run(state, previous, self.prefix.?, self.boundaries, first, limit, &self.record.?.reused);
+    if (comptime generated) return self.prefix.?.replay(state, previous, self.boundaries, first, limit, &self.record.?.reused);
 
     const order = state.graph.order;
     var position = first;
@@ -147,7 +146,7 @@ pub fn analyzed(self: *Self, state: *State, index: usize, position: usize) std.m
 
     self.redone[index] = true;
 
-    snapshot.writeSeed(state, end);
+    writeSeed(state, end);
 
     owner.analyzed += 1;
 
@@ -280,4 +279,15 @@ fn signatures(left: ir.FunctionTable, right: ir.FunctionTable, count: usize) boo
     }
 
     return true;
+}
+
+fn writeSeed(state: *const State, target: *history.Checkpoint) void {
+    target.* = .{
+        .types = columns.measure(&state.types.items),
+        .origins = columns.measure(&state.types.origins.items),
+        .functions = state.functions.count(),
+        .native_modules = state.native_modules.count(),
+        .initializers = state.initializers.items.len,
+        .libraries = state.libraries.count(),
+    };
 }

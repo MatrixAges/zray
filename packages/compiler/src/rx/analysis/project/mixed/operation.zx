@@ -1,7 +1,9 @@
+import type { Action } from "./body/model"
+
 export enum Step {
     Prefetch,
     RestorePrefix,
-    Select,
+    SelectOwner,
     Reject,
     PreparedZX,
     AcceptZX,
@@ -12,18 +14,13 @@ export enum Step {
     LinkRX,
     LowerRX,
     Record,
-    Materialize,
+    ReadEntry,
+    RejectEntry,
+    PublishType,
+    PublishFunction,
     Observations,
     Exports,
     Retain
-}
-
-export enum Action {
-    Exhausted,
-    Skip,
-    MissingSignature,
-    AnalyzeZX,
-    LowerRX
 }
 
 export type Selection = {
@@ -39,11 +36,21 @@ export type Command = {
     first?: u64,
     end?: u64,
     row?: u64,
-    selection?: Selection
+    selection?: Selection,
+    visible?: u64,
+    function?: u32,
+    entry?: u32,
+    message?: string
 }
 
-export type Effect = Command & Selection & {
+export type Effect = Command & {
     count: u64,
+    positions: u64[],
     prepared?: u64,
-    accepted: bool
+    accepted: bool,
+    entry_present: bool,
+    entry_function?: u32,
+    entry_natives: u32?[],
+    entry_rx: bool,
+    entry_members: bool
 }

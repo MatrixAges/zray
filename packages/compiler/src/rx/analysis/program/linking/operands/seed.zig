@@ -1,6 +1,6 @@
 const ir = @import("zx").ir;
 const Builder = @import("../../builder.zig");
-const Mapping = @import("../../mapping.zig");
+const Mapping = @import("../seed.zig").Mapping;
 const Value = @FieldType(ir.ExpressionRow, "value");
 const Storage = ir.ExpressionStorage;
 const collections = Storage.collection_payload;

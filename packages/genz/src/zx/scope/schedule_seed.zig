@@ -12,7 +12,7 @@ pub const Binding = struct {
 pub fn seedNext(self: *const Lower, scope: ir.ScopeRow, remaining: usize) Binding {
     const position = remaining - 1;
     const item = scope.bindings.at(position);
-    const route = @import("../binding.zig").before(self, item.value, item.symbol, true);
+    const route = @import("../binding/seed.zig").before(self, item.value, item.symbol, true);
 
     return .{
         .position = position,

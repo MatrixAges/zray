@@ -1,0 +1,55 @@
+import bytes from "std:bytes"
+import { ascii_null, ascii_space } from "core/ascii/const"
+
+import {
+    name_width,
+    prefix_offset,
+    prefix_width,
+    ustar_offset,
+    ustar_terminator
+} from "../package/archive/tar/const"
+import field from "../package/archive/tar/text_field"
+
+import type { ReadInput } from "./model"
+
+export type Input = [ReadInput, string?]
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const [archive, long_name] = in
+    const { source, names, offset, maximum_name } = archive
+
+    if (long_name != null && long_name != "") {
+        return long_name
+    }
+
+    const name = field([
+        names,
+        source,
+        offset,
+        name_width
+    ])
+
+    const prefix = field([
+        names,
+        source,
+        offset + prefix_offset,
+        prefix_width
+    ])
+
+    if (name.length + prefix.length + 1 > maximum_name) {
+        return null
+    }
+
+    const terminator = source[offset + ustar_terminator]
+
+    const ustar = bytes.startsWithText(source, offset + ustar_offset, "ustar") &&
+        (terminator == ascii_null || terminator == ascii_space)
+
+    if (ustar && prefix != "") {
+        return `${prefix}/${name}`
+    }
+
+    return name
+}

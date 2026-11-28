@@ -4,6 +4,8 @@
 
     <Args in={Loop.FieldValue} out={u32} />
 
+    <Store from="state" as="loop_state" />
+
     <Call fn="index.astExpressionCount" in={$in.writer} />
 
     <Call
@@ -31,7 +33,6 @@
                     "writer",
                     "type_id"
                 ]),
-                body: $in.sequence,
                 ...$ctx.build.pick([
                     "origin",
                     "expressions",
@@ -40,6 +41,16 @@
                 ]),
                 layout: $in.origin != null ? $in.fields.layout : null
             }}
+        />
+
+        <Call
+            fn="record_spans"
+            in={{
+                state: $store.loop_state.state,
+                target: $in.destination,
+                spans: $ctx.execute.spans
+            }}
+            setter={[$store.loop_state.state]}
         />
 
         <Call

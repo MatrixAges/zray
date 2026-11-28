@@ -1,14 +1,16 @@
 import ast from "ast_rows"
-import { AstPayloadOwnership, AstSequenceMode } from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
-import type { PublishAst as Input } from "./execute_model"
+import publishSpan from "../../../../ast/statements/publish_span"
 
-export type Output = u32
+import type { PublishAst as Input, Published as Output } from "./execute_model"
+
+export type { Published as Output } from "./execute_model"
 
 export default function (in: Input): Output {
-    const { frame, writer, body, output } = in
+    const { frame, writer, output } = in
     const { result } = output
 
     requireAllocation(result.valid)
@@ -59,43 +61,31 @@ export default function (in: Input): Output {
         )
     }
 
-    if (output.binding.borrow_text) {
-        ast.appendStatementSequence(
-            writer,
-            body,
-            output.binding.statements,
-            output.binding.variables,
-            AstSequenceMode.SelectedBorrowingText
-        )
-    } else {
-        ast.appendStatementSequence(
-            writer,
-            body,
-            output.binding.statements,
-            output.binding.variables,
-            AstSequenceMode.SelectedOwned
-        )
-    }
+    const binding = publishSpan({
+        writer,
+        rows: output.binding.statements,
+        variables: output.binding.variables,
+        ownership: match {
+            output.binding.borrow_text => AstPayloadOwnership.SelectedBorrowingText,
+            _ => AstPayloadOwnership.Selected
+        }
+    })
 
-    if (output.body.borrow_text) {
-        ast.appendStatementSequence(
-            writer,
-            body,
-            output.body.statements,
-            output.body.variables,
-            AstSequenceMode.SelectedBorrowingText
-        )
-    } else {
-        ast.appendStatementSequence(
-            writer,
-            body,
-            output.body.statements,
-            output.body.variables,
-            AstSequenceMode.SelectedOwned
-        )
-    }
+    const body = publishSpan({
+        writer,
+        rows: output.body.statements,
+        variables: output.body.variables,
+        ownership: match {
+            output.body.borrow_text => AstPayloadOwnership.SelectedBorrowingText,
+            _ => AstPayloadOwnership.Selected
+        }
+    })
 
     host.finishGeneratedAst(frame, result.serial, false)
 
-    return output.root
+    return {
+        root: output.root,
+        binding,
+        body
+    }
 }

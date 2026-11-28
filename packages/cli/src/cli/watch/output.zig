@@ -64,13 +64,6 @@ pub fn resolvePublicationPath(allocator: std.mem.Allocator, io: std.Io, path: []
     return allocator.dupe(u8, buffer[0..length]);
 }
 
-pub fn publicationPathMatches(io: std.Io, path: []const u8, physical: []const u8) !bool {
-    var buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
-    const length = try std.Io.Dir.cwd().realPathFile(io, path, &buffer);
-
-    return std.mem.eql(u8, buffer[0..length], physical);
-}
-
 pub fn readPublicationFileKind(io: std.Io, path: []const u8) !FileKind {
     const metadata = std.Io.Dir.cwd().statFile(io, path, .{ .follow_symlinks = false }) catch |err| switch (err) {
         error.FileNotFound => return .Missing,

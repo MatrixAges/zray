@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../../node.zig");
-const Sequence = @import("../../node/blocks.zig").Sequence;
 const Lower = @import("../lower.zig");
 const Iteration = @import("../iteration_value/root.zig");
 const reuse = @import("reuse.zig");
@@ -32,21 +31,20 @@ fn run(lowering: *Lower, temporary: std.mem.Allocator, scope: ir.ScopeRow, layou
         .iteration = iteration_mode,
     };
 
-    var sequence = lowering.builder.statementSequence(lowering.workspace);
-
-    defer sequence.deinit();
-
     const input: Input = .{
         .frame = @ptrCast(lowering),
         .writer = @ptrCast(lowering),
-        .sequence = @ptrCast(&sequence),
         .result = @backingInt(scope.result),
         .layout = layout,
         .selection = &selection,
         .candidates = if (aliases) |active| zx.columns.pointer(std.meta.Child(@FieldType(Input, "candidates")), active.state.candidates) else null,
         .variables = if (aliases) |active| active.variables else &.{},
         .names = lowering.names,
-        .symbol_types = if (iteration_mode) lowering.program.symbols.types else &.{},
+        .symbol_types = lowering.program.symbols.types,
+        .loop_fields = if (lowering.loop_fields) |fields| &.{
+            .symbols = fields.symbols,
+            .layout = @backingInt(fields.layout),
+        } else null,
     };
 
     const output = entry.executeIn(temporary, &input) catch |err| return @import("../construction/publication.zig").failure(err);
@@ -85,30 +83,15 @@ pub fn reuseScopeBinding(handle: *anyopaque, previous: u32, reference: u32, type
     return packSpan(block);
 }
 
-pub fn prepareScopeBinding(writer: *anyopaque, sequence: *anyopaque, symbol: ?u32, value: u32, type_id: u32) Error!?u32 {
+const Prepared = @import("execution_abi").layouts.@"zig:ast_rows".PreparedBinding;
+
+pub fn prepareScopeBinding(allocator: std.mem.Allocator, writer: *anyopaque, symbol: ?u32, value: u32, type_id: u32) Error!?*const Prepared {
     const lowering = evaluation.borrow(writer);
-    const body: *Sequence = @ptrCast(@alignCast(sequence));
     const key = symbol orelse return null;
-    const borrowed = try @import("../value_call/locals.zig").optionalCall(lowering, body, @fromBackingInt(key), @fromBackingInt(value), @fromBackingInt(type_id));
+    var body = lowering.builder.statementSequence(allocator);
+    const borrowed = (try @import("../value_call/locals.zig").optionalCall(lowering, &body, @fromBackingInt(key), @fromBackingInt(value), @fromBackingInt(type_id))) orelse return null;
+    const prepared = try allocator.create(Prepared);
+    prepared.* = .{ .value = @backingInt(borrowed), .parts = body.parts.items, .last = body.last };
 
-    return if (borrowed) |id| @backingInt(id) else null;
-}
-
-pub fn publishScopeBinding(writer: *anyopaque, sequence: *anyopaque, symbol: ?u32, value: u32, layout: bool, mutable: bool) Error!u64 {
-    const lowering = evaluation.borrow(writer);
-    const body: *Sequence = @ptrCast(@alignCast(sequence));
-
-    const block = try @import("../binding.zig").publish(lowering, body, .{
-        .symbol = if (symbol) |id| @fromBackingInt(id) else null,
-        .value = @fromBackingInt(value),
-        .by_value = layout,
-        .scope = true,
-        .mutable = mutable,
-    });
-
-    body.deinit();
-
-    body.* = lowering.builder.statementSequence(lowering.workspace);
-
-    return packSpan(block);
+    return prepared;
 }

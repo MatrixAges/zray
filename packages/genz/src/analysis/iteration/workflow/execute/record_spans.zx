@@ -1,0 +1,24 @@
+import type { Publication } from "./spans"
+
+export type Input = Publication & {
+    state: {
+        has_seed: bool,
+        seed: u32,
+        changed_name?: u8[],
+        publication?: Publication
+    }
+}
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.loop_state.state = {
+        ...in.state,
+        publication: in.pick([
+            "target",
+            "spans"
+        ])
+    }
+}

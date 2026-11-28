@@ -10,14 +10,15 @@ export default function (in: Input): Output {
     const { dependency, archive } = in
 
     const path = archive.path
+    const target = archive.target
 
-    if (path == null) {
+    if (path == null || target == null) {
         return dependency
     }
 
     return {
         ...dependency,
-        count: archive.target + 1,
+        count: target + 1,
         paths: dependency.paths.push(path)[0]
     }
 }

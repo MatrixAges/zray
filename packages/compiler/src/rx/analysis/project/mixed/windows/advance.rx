@@ -21,40 +21,54 @@
     <Call fn="../read_count" in={$store.mixed.effect} />
 
     <Call
-        fn="../stage"
+        module="../schedule/dispatch/plan"
         in={{
-            step: Operation.Step.Select,
+            rows: $in.rows,
             first: $ctx.read_count,
-            end: $ctx.refresh.limit
-        }}
-        setter={[$store.mixed.effect]}
-    />
-
-    <Call fn="../read_selection" in={$store.mixed.effect} />
-
-    <Call
-        module="dispatch"
-        in={{
-            selection: $ctx.read_selection,
-            limit: $ctx.refresh.limit
+            end: $ctx.refresh.limit,
+            keep_skipped: $in.retain,
+            prepared_positions: $ctx.refresh.prepared_positions,
+            prepared_cursor: $ctx.refresh.prepared_cursor
         }}
     />
 
-    <If on={$in.retain && $ctx.read_selection.action != Operation.Action.Exhausted}>
+    <If on={$ctx.plan.selection != null}>
         <Call
             fn="../stage"
             in={{
-                step: Operation.Step.Record,
-                selection: $ctx.read_selection
+                step: Operation.Step.SelectOwner,
+                row: $ctx.plan.selection.index
             }}
             setter={[$store.mixed.effect]}
+        />
+
+        <Call module="dispatch" in={$ctx.plan.selection} />
+
+        <If on={$in.retain}>
+            <Call
+                fn="../stage"
+                in={{
+                    step: Operation.Step.Record,
+                    selection: $ctx.plan.selection
+                }}
+                setter={[$store.mixed.effect]}
+            />
+        </If>
+
+        <Return
+            value={{
+                ...$ctx.refresh,
+                position: $ctx.dispatch,
+                prepared_cursor: $ctx.plan.prepared_next
+            }}
         />
     </If>
 
     <Return
         value={{
             ...$ctx.refresh,
-            position: $ctx.dispatch
+            position: $ctx.refresh.limit,
+            prepared_cursor: $ctx.plan.prepared_next
         }}
     />
 </Module>

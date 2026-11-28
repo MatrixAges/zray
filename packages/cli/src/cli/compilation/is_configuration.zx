@@ -1,8 +1,10 @@
+import bytes from "std:bytes"
+
 import endsWith from "../lint/ends_with"
 import { json_suffix, yaml_suffix } from "./const"
 
 export type Input = {
-    path: u8[],
+    path: string,
     explicit: bool
 }
 
@@ -13,11 +15,13 @@ export default function (in: Input): Output {
         return true
     }
 
+    const text = bytes.fromText(in.path)
+
     return endsWith({
-        text: in.path,
+        text,
         suffix: yaml_suffix
     }) || endsWith({
-        text: in.path,
+        text,
         suffix: json_suffix
     })
 }

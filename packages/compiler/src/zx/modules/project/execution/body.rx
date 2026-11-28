@@ -10,15 +10,12 @@
     <If on={$in.cache != null}>
         <Call module="cache/restore" in={$in.cache} />
 
-        <Call fn="../../semantic_cache/state/usage_slot" />
-
         <Call
-            fn="index.advanceLengthSlot"
-            in={[
-                $in.cache.usage,
-                $ctx.usage_slot,
-                1
-            ]}
+            fn="body_stage"
+            in={{
+                step: $ctx.restore ? Effect.Step.RecordReuse : Effect.Step.RecordAnalysis
+            }}
+            setter={[$store.body.effect]}
         />
 
         <If on={!$ctx.restore}>

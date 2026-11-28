@@ -8,9 +8,21 @@ const entry = @import("generated_execute_transform");
 const Input = std.meta.Child(entry.Input);
 const Ast = std.meta.Child(@FieldType(Input, "ast"));
 const Elements = std.meta.Child(@FieldType(Ast, "elements"));
+const Sort = std.meta.Child(std.meta.Child(@FieldType(Input, "sort")));
 const RenewalSource = std.meta.Child(std.meta.Child(@FieldType(Input, "renewal_source")));
 const RenewalWorkspace = @import("../growth/renew_workspace.zig");
 const Error = Lower.Error;
+const Usage = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
+
+const Effects = struct {
+    lowering: *Lower,
+    store_0: *Usage,
+    pub fn commit(self: *@This(), pending: anytype) Error!void {
+        const usage = pending.store_0 orelse return;
+        self.lowering.used[usage.symbol] = true;
+        self.store_0.* = usage;
+    }
+};
 
 const Context = struct {
     lowering: *Lower,
@@ -62,6 +74,7 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
     const self = context.lowering;
     const transform = context.transform;
     const result_type = self.program.expressions.types[@backingInt(context.id)];
+    const source_type = self.program.expressions.types[@backingInt(transform.target)];
     const has_context = transform.kind != .reduce and transform.initial != null;
     const context_symbol = if (has_context) @backingInt(transform.parameters[1]) else 0;
     const context_used = has_context and self.used[context_symbol];
@@ -78,12 +91,27 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
         .elements = &elements,
     };
 
+    const sort: Sort = if (transform.kind == .sort) .{
+        .id = @backingInt(context.id),
+        .writer = ast.writer,
+        .lower = ast.lower,
+        .body = ast.body,
+        .target = @backingInt(transform.target),
+        .environment = @backingInt(transform.initial.?),
+        .list_type = source_type,
+        .elements = &elements,
+        .selected = @import("../state_value/list.zig").selected(self, @fromBackingInt(source_type)),
+        .reusable = self.plan.get(context.id).in_place,
+        .errors = try @import("../error_effects.zig").expression(self, context.id),
+    } else undefined;
+
     const input: Input = .{
         .ast = &ast,
+        .sort = if (transform.kind == .sort) &sort else null,
         .kind = @fromBackingInt(@backingInt(transform.kind)),
         .id = @backingInt(context.id),
         .target = @backingInt(transform.target),
-        .source_type = self.program.expressions.types[@backingInt(transform.target)],
+        .source_type = source_type,
         .result_type = result_type,
         .result_selected = @import("../state_value/list.zig").selected(self, @fromBackingInt(result_type)),
         .body_expr = @backingInt(transform.body),
@@ -99,19 +127,15 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
         .renewal_source = renewal_source,
     };
 
-    const value = entry.executeIn(temporary, &input) catch |err| return switch (@as(anyerror, err)) {
+    var usage: Usage = &.{ .symbol = 0 };
+    var effects: Effects = .{ .lowering = self, .store_0 = &usage };
+
+    const value = entry.executeIn(temporary, &input, &effects) catch |err| return switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
         else => unreachable,
     };
 
     return @fromBackingInt(value.?);
-}
-
-pub fn lowerTransformSort(frame: *anyopaque, raw_id: u32) Error!u32 {
-    const self = borrow(frame);
-    const id: ir.ExprId = @fromBackingInt(raw_id);
-
-    return @backingInt(try @import("../sorting/root.zig").lower(self, id, self.program.expression(id).value.transform));
 }
 
 pub fn enterTransformParameters(frame: *anyopaque, id: u32) Error!void {

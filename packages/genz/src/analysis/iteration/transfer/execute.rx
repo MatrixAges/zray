@@ -10,17 +10,17 @@
     <Call
         fn="publish_ast"
         in={{
-            ...$in.pick([
-                "writer",
-                "body"
-            ]),
+            writer: $in.writer,
             output: $ctx.build
         }}
     />
 
     <Call
         fn="history/publish"
-        in={$ctx.build.record}
+        in={{
+            ...$ctx.build.record,
+            span: $ctx.publish_ast.span
+        }}
         setter={[$store.history.record]}
     />
 
@@ -33,5 +33,5 @@
         ]}
     />
 
-    <Return value={$ctx.publish_ast} />
+    <Return value={$ctx.publish_ast.omit(["span"])} />
 </Module>

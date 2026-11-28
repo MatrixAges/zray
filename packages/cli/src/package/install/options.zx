@@ -1,0 +1,20 @@
+import parse from "../../package_install"
+import { manifest_name } from "../workspace/const"
+
+import type { Input, Output as Parsed } from "../../package_install"
+
+export type Output = Parsed.Omit("path", "cursor") & {
+    path: string
+}
+
+export default function (in: Input): Output {
+    const options = parse(in)
+
+    return {
+        ...options.omit([
+            "path",
+            "cursor"
+        ]),
+        path: options.path ?? manifest_name
+    }
+}

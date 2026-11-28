@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import host from "lowering_host"
 import { Representation } from "lowering_host"
 
@@ -5,21 +6,27 @@ import { Route } from "../../iteration/evaluation/model"
 import read from "../read/evaluate"
 import { ReadAction } from "../read/model"
 import conditional from "./conditional"
+import unpack from "./unpack"
 
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { Output as Plan } from "../../iteration/evaluation/model"
+import type { Members } from "../read/model"
 import type { IterationExpressions } from "./model"
 
 export type Input = Plan & {
     frame: Lowering,
     writer: AstWriter,
     expressions: IterationExpressions,
+    members: Members,
     id: u32,
     argument?: u32
 }
 
-export type Output = u32
+export type Output = {
+    expression: u32,
+    reused: bool
+}
 
 export default function (in: Input): Output {
     const { frame, writer, expressions, id, probe } = in
@@ -37,138 +44,148 @@ export default function (in: Input): Output {
         "conditional_no"
     ])
 
-    switch (in.route) {
-        case Route.Argument: return in.argument ?? host.invalidLowering()
-        case Route.Cached:
-            const value = in.value ?? host.invalidLowering()
-
-            host.reuseIteration(frame, id)
-
-            return value
-        case Route.Fallback: return host.lowerRegular(
+    const expression = match in.route {
+        Route.Argument => in.argument ?? host.invalidLowering(),
+        Route.Cached => in.value ?? host.invalidLowering(),
+        Route.Fallback => host.lowerRegular(
             frame,
             id,
             probe.checked,
             probe.value
-        )
-        case Route.Binary: return host.lowerRegular(
+        ),
+        Route.Binary => host.lowerRegular(
             frame,
             id,
             probe.checked,
             probe.value
-        )
-        case Route.Unpack:
-            const value = host.lowerRegular(frame, id, probe.checked, probe.value)
-
-            return host.lowerUnpack(frame, id, value)
-        case Route.Reference: return read({
+        ),
+        Route.Unpack => unpack({
             frame,
             writer,
-            state: null,
+            type_id: expressions.types[integers.widen(id)],
+            value: host.lowerRegular(frame, id, probe.checked, probe.value)
+        }),
+        Route.Reference => read({
+            frame,
+            writer,
+            projection: null,
+            members: in.members,
             expressions: read_expressions,
             row: id,
             action: ReadAction.Reference,
             iteration: true,
             result_type: null
-        })
-        case Route.Field: return read({
+        }),
+        Route.Field => read({
             frame,
             writer,
-            state: null,
+            projection: null,
+            members: in.members,
             expressions: read_expressions,
             row: id,
             action: ReadAction.Field,
             iteration: true,
             result_type: null
-        })
-        case Route.Unwrap: return read({
+        }),
+        Route.Unwrap => read({
             frame,
             writer,
-            state: null,
+            projection: null,
+            members: in.members,
             expressions: read_expressions,
             row: id,
             action: ReadAction.Unwrap,
             iteration: true,
             result_type: null
-        })
-        case Route.TupleField: return read({
+        }),
+        Route.TupleField => read({
             frame,
             writer,
-            state: null,
+            projection: null,
+            members: in.members,
             expressions: read_expressions,
             row: id,
             action: ReadAction.TupleField,
             iteration: true,
             result_type: null
-        })
-        case Route.Index: return read({
+        }),
+        Route.Index => read({
             frame,
             writer,
-            state: null,
+            projection: null,
+            members: in.members,
             expressions: read_expressions,
             row: id,
             action: ReadAction.Index,
             iteration: true,
             result_type: null
-        })
-        case Route.Length: return read({
+        }),
+        Route.Length => read({
             frame,
             writer,
-            state: null,
+            projection: null,
+            members: in.members,
             expressions: read_expressions,
             row: id,
             action: ReadAction.Length,
             iteration: true,
             result_type: null
-        })
-        case Route.Some: return read({
+        }),
+        Route.Some => read({
             frame,
             writer,
-            state: null,
+            projection: null,
+            members: in.members,
             expressions: read_expressions,
             row: id,
             action: ReadAction.Wrap,
             iteration: true,
             result_type: null
-        })
-        case Route.None: return read({
+        }),
+        Route.None => read({
             frame,
             writer,
-            state: null,
+            projection: null,
+            members: in.members,
             expressions: read_expressions,
             row: id,
             action: ReadAction.Empty,
             iteration: true,
             result_type: null
-        })
-        case Route.Update: return host.lowerMutation(frame, id)
-        case Route.Mutation: return host.lowerMutation(frame, id)
-        case Route.Aggregate: return host.lowerAggregate(
+        }),
+        Route.Update => host.lowerMutation(frame, id),
+        Route.Mutation => host.lowerMutation(frame, id),
+        Route.Aggregate => host.lowerAggregate(
             frame,
             id,
             Representation.Iteration
-        )
-        case Route.List: return host.lowerAggregate(frame, id, Representation.Iteration)
-        case Route.Collection: return host.lowerCollection(
+        ),
+        Route.List => host.lowerAggregate(frame, id, Representation.Iteration),
+        Route.Collection => host.lowerCollection(
             frame,
             id,
             Representation.Iteration
-        )
-        case Route.Scope: return host.lowerScope(frame, id, Representation.Iteration)
-        case Route.Call: return host.lowerCall(
+        ),
+        Route.Scope => host.lowerScope(frame, id, Representation.Iteration),
+        Route.Call => host.lowerCall(
             frame,
             id,
             Representation.Iteration,
             in.value_call
-        )
-        case Route.Conditional: return conditional({
+        ),
+        Route.Conditional => conditional({
             frame,
             writer,
             expressions: conditional_expressions,
             id,
             value: false
-        })
-        case Route.Match: return host.lowerMatch(frame, id, false)
-        case Route.Inspect: return host.invalidLowering()
+        }),
+        Route.Match => host.lowerMatch(frame, id, false),
+        _ => host.invalidLowering()
+    }
+
+    return {
+        expression,
+        reused: in.route == Route.Cached
     }
 }

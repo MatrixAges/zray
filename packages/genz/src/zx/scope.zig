@@ -85,12 +85,7 @@ fn lowerBinding(self: *Lower, output: *std.ArrayList(node.Statement), binding: s
 }
 
 fn publishBinding(self: *Lower, output: *std.ArrayList(node.Statement), binding: schedule.Binding, result_type: ir.TypeId, mutable: bool) Lower.Error!node.Block {
-    var sequence = self.builder.statementSequence(self.workspace);
-
-    defer if (generated) sequence.deinit();
-
-    const local = if (generated) &sequence else output;
-    const borrowed = if (binding.symbol) |symbol| try @import("value_call/locals.zig").optionalCall(self, local, symbol, binding.value, result_type) else null;
+    const borrowed = if (binding.symbol) |symbol| try @import("value_call/locals.zig").optionalCall(self, output, symbol, binding.value, result_type) else null;
 
     const value = borrowed orelse switch (binding.action) {
         .Discard => try @import("iteration.zig").discard(self, binding.value),
@@ -99,7 +94,7 @@ fn publishBinding(self: *Lower, output: *std.ArrayList(node.Statement), binding:
         else => unreachable,
     };
 
-    return @import("binding.zig").publish(self, local, .{
+    return @import("binding/seed.zig").publish(self, output, .{
         .symbol = binding.symbol,
         .value = value,
         .by_value = binding.action == .Value,

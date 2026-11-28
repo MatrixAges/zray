@@ -1,20 +1,23 @@
 import host from "lowering_host"
 
+import anchorValue from "./anchor"
 import emitFieldPath from "./emit_field_path"
 import segment from "./segment"
 
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
-import type { Input as PlanInput, Path } from "../../access/projection/model"
+import type { Anchors, Input as PlanInput, Path } from "../../access/projection/model"
 
 export type ProjectionInput = PlanInput & {
     frame: Lowering,
     writer: AstWriter,
+    anchors: Anchors
 }
 
 export type Input = Path & {
     frame: Lowering,
     writer: AstWriter,
+    anchors: Anchors
 }
 
 export type Output = u32?
@@ -28,7 +31,11 @@ export default function (in: Input): Output {
 
     const base = match {
         in.managed => host.readList(frame, anchor),
-        _ => host.readAnchor(frame, anchor)
+        _ => anchorValue({
+            frame,
+            anchors: in.anchors,
+            operand: anchor
+        })
     }
 
     const root = match {

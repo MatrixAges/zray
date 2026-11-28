@@ -81,7 +81,6 @@ pub fn run(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_only
         .ast = &.{
             .lower = @ptrCast(self),
             .writer = @ptrCast(self),
-            .sequence = @ptrCast(&body),
             .elements = &element_source,
         },
         .represented = lists.selected(self, source_type),
@@ -142,11 +141,16 @@ pub fn run(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_only
     return @fromBackingInt(entry.executeIn(memory.allocator(), &input, host) catch |err| return publication.failure(err));
 }
 
-pub fn clipCollectionTarget(frame: *anyopaque, body: *anyopaque, target: u32, value: u32) Error!u32 {
+pub fn clipStateOwnership(frame: *anyopaque, body: *anyopaque, origin: ?u32, value: u32, type_id: ?u32) Error!u32 {
     const lowering = evaluation.borrow(frame);
     const sequence: *Sequence = @ptrCast(@alignCast(body));
+    const ownership = @import("../state_value/ownership.zig");
+    const source: node.ExpressionId = @fromBackingInt(value);
 
-    return @backingInt(try @import("../state_value/ownership.zig").clip(lowering, sequence, @fromBackingInt(target), @fromBackingInt(value)));
+    return @backingInt(if (origin) |target|
+        try ownership.clip(lowering, sequence, @fromBackingInt(target), source)
+    else
+        try ownership.erase(lowering, sequence, @fromBackingInt(type_id.?), source));
 }
 
 pub fn writeCollectionElement(frame: *anyopaque, body: *anyopaque, list_type: u32, value: u32) Error!u32 {

@@ -28,7 +28,6 @@ pub const State = struct {
     graph: ?graph.Result = null,
     scopes: []compiler.project.PackageScope = &.{},
     binding: scope.Storage = undefined,
-    real: []const u8 = undefined,
     result: Result = .{},
     failure: effects.Failure = .{},
     pub fn get(handle: *const anyopaque) *State {
@@ -53,10 +52,12 @@ pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, scratch: std.mem
     const outcome = rules.workspace_project.executeIn(scratch, &.{
         .project = @ptrCast(&reference),
         .config_path = config_path,
-    }) catch |err| return state.failure.unwrap(err);
+        .entry = entry,
+        .windows = @import("builtin").os.tag == .windows,
+    }, io) catch |err| return state.failure.unwrap(err);
 
     if (outcome.owner) |owner| {
-        try publishProject(&state, owner);
+        try publishProject(&state, owner, outcome.entry.?);
     } else if (outcome.outside_package) {
         state.result.diagnostic = rules.workspace_project_constants.@"zx.constants".outside_package;
     }
@@ -102,18 +103,10 @@ pub fn loadProjectGraph(handle: *const anyopaque, path: []const u8) Error!?u64 {
     return self.scopes.len;
 }
 
-pub fn owningProjectScope(handle: *const anyopaque) Error!?u64 {
-    const self = State.get(handle);
-
-    self.real = std.Io.Dir.cwd().realPathFileAlloc(self.io, self.entry, self.allocator) catch |err| return self.failure.save(err);
-
-    return compiler.project.package_scope.owner(self.scopes, self.real);
-}
-
-fn publishProject(self: *State, owner: u64) !void {
+fn publishProject(self: *State, owner: u64, entry: []const u8) !void {
     const manifests = try self.scratch.alloc(Manifest, self.scopes.len);
 
     for (self.graph.?.packages, manifests) |package, *manifest| manifest.* = package.manifest;
 
-    self.result = .{ .scopes = self.scopes, .manifests = manifests, .entry = self.real, .owner = @intCast(owner) };
+    self.result = .{ .scopes = self.scopes, .manifests = manifests, .entry = try self.allocator.dupe(u8, entry), .owner = @intCast(owner) };
 }

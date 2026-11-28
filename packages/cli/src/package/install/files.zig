@@ -40,7 +40,9 @@ pub const Publication = struct {
     digest: [64]u8,
 };
 
-pub fn render(allocator: std.mem.Allocator, prepared: @import("model.zig").Prepared) !Publication {
+pub const Prepared = struct { lock: Lock, paths: []const []const u8, source: ?[]const u8 = null };
+
+pub fn render(allocator: std.mem.Allocator, prepared: Prepared) !Publication {
     const source = prepared.source orelse try std.json.Stringify.valueAlloc(allocator, prepared.lock, .{ .whitespace = .indent_2 });
     const digest = hash(source);
     const mapping = try std.json.Stringify.valueAlloc(allocator, Installation{ .format_version = @import("cli_source").graph_constants.@"zx.constants".mapping_version, .lock_sha256 = &digest, .paths = prepared.paths }, .{ .whitespace = .indent_2 });

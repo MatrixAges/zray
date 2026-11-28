@@ -7,7 +7,6 @@ const Consumer = @import("../../iteration_consumer.zig").Consumer;
 const SeedParameters = @import("../parameters_seed.zig");
 const Fields = @import("../fields/root.zig");
 const Result = @import("../result.zig");
-const State = @import("../state.zig");
 const state_scope = @import("../../state_value/scope.zig");
 const Represented = @typeInfo(@TypeOf(@import("../../state_value/root.zig").enter)).@"fn".return_type.?;
 const InitialGuard = @import("../../iteration_value/initial.zig");
@@ -68,7 +67,7 @@ step_scope: union(UpdateScope) {
     Ordinary: state_scope.Frame(.Deferred),
 } = .None,
 next: Step.Values = undefined,
-tracker: ?State.Tracker = undefined,
+tracker: ?[]const u8 = undefined,
 state_info: StateInfo = .{ .name = &.{}, .reference = 0, .forwarded = null },
 pub fn create(lowering: *Lower, id: ir.ExprId, iteration: ir.Iteration, mode: Result.Mode, consumer: ?Consumer) Self {
     return .{

@@ -28,29 +28,41 @@
                         "fetch",
                         "catalog",
                         "root",
-                        "members"
+                        "members",
+                        "count",
+                        "maximum_packages"
                     ]),
                     release: $ctx.advanceDependency
                 }}
             />
 
-            <Call
-                fn="../effects.acceptArchive"
-                in={[
-                    $in.catalog.build,
-                    $ctx.archive.target
-                ]}
-            />
+            <If on={$ctx.archive.target != null}>
+                <Call
+                    fn="../effects.acceptArchive"
+                    in={[
+                        $in.catalog.build,
+                        $ctx.archive.target
+                    ]}
+                />
 
-            <Call
-                fn="next"
-                in={{
-                    dependency: $in,
-                    archive: $ctx.archive
+                <Call
+                    fn="next"
+                    in={{
+                        dependency: $in,
+                        archive: $ctx.archive
+                    }}
+                />
+
+                <Return value={$ctx.next} />
+            </If>
+
+            <Return
+                value={{
+                    ...$in,
+                    status: $ctx.archive.status,
+                    running: false
                 }}
             />
-
-            <Return value={$ctx.next} />
         </Else>
     </If>
 </Module>

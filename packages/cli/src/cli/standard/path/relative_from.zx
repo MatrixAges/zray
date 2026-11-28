@@ -1,0 +1,16 @@
+import os from "std:os"
+import { relativePathFrom } from "publication_host"
+
+import relativePosix from "./relative_posix"
+
+export type Input = [string, string]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (os.platform() == "win32") {
+        return relativePathFrom(in[0], in[1])
+    }
+
+    return relativePosix(in)
+}

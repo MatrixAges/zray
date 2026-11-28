@@ -4,12 +4,10 @@ const storage = @import("storage.zig");
 const Context = storage.Context;
 const Error = storage.Error;
 
-pub fn openCollection(handle: *const anyopaque, root: []const u8, entry: ?[]const u8) Error![]const u8 {
+pub fn observeResourcePath(handle: *const anyopaque, path: []const u8) Error!void {
     const self = Context.get(handle);
 
-    if (entry) |path| if (self.inputs) |inputs| inputs.add(self.io, path) catch |err| return self.fail(err);
-
-    return std.Io.Dir.cwd().realPathFileAlloc(self.io, root, self.allocator) catch |err| return self.fail(err);
+    if (self.inputs) |inputs| inputs.add(self.io, path) catch |err| return self.fail(err);
 }
 
 pub fn readBundle(handle: *const anyopaque, absolute: []const u8) Error![]const []const u8 {

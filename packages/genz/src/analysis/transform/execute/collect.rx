@@ -4,6 +4,8 @@
 
     <Args in={Transform.Collection} out={u32} />
 
+    <Store from="effects" as="effects" />
+
     <Call
         module="context"
         in={$in.pick([
@@ -69,6 +71,14 @@
                 true
             ]}
         />
+
+        <Else>
+            <Call
+                fn="mark_element"
+                in={$in.element_symbol}
+                setter={[$store.effects.usage]}
+            />
+        </Else>
     </If>
 
     <Call
@@ -78,7 +88,6 @@
                 "ast",
                 "callback",
                 "result_type",
-                "element_symbol",
                 "element_name"
             ]),
             map: $ctx.prepare_collection.map,

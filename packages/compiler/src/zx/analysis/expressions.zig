@@ -6,6 +6,7 @@ const Analyzer = @import("analyzer.zig");
 const Types = @import("types.zig");
 const numbers = @import("numbers.zig");
 const aggregates = @import("aggregates.zig");
+const string_literal = @import("../frontend/string_literal.zig");
 
 pub fn analyze(self: *Analyzer, expression: anytype, expected: ?ir.TypeId) zx.Error!ir.ExprId {
     const span = expression.span;
@@ -20,7 +21,7 @@ pub fn analyze(self: *Analyzer, expression: anytype, expected: ?ir.TypeId) zx.Er
 
     switch (syntax.value(expression)) {
         .number => |text| return numbers.literal(self, text, span, aggregates.payload(self, expected), false),
-        .string => |text| return self.append(.{ .span = span, .type_id = Types.scalarId(.string), .value = .{ .string = try @import("strings.zig").decode(self.allocator, text[1 .. text.len - 1]) } }),
+        .string => |text| return self.append(.{ .span = span, .type_id = Types.scalarId(.string), .value = .{ .string = try string_literal.decode(self.allocator, text[1 .. text.len - 1]) } }),
         .boolean => |value| return self.append(.{ .span = span, .type_id = Types.scalarId(.bool), .value = .{ .boolean = value } }),
         .identifier => |name| {
             if (std.mem.eql(u8, name.text, "_")) {
@@ -79,7 +80,7 @@ pub fn analyze(self: *Analyzer, expression: anytype, expected: ?ir.TypeId) zx.Er
                 if (std.mem.eql(u8, name, "error") and self.lookup(name) == null and @import("constants/lookup.zig").find(self, name) == null) return @import("capture.zig").member(self, field.name, span, aggregates.payload(self, expected));
             }
 
-            if (@import("enum_owner.zig").resolve(self, field.target)) |type_id| {
+            if (@import("expression_binding.zig").resolveEnumeration(self, field.target)) |type_id| {
                 for (self.types.get(type_id).enumeration.members, 0..) |member, index| {
                     if (std.mem.eql(u8, member, field.name.text)) return self.append(.{ .span = span, .type_id = type_id, .value = .{ .enum_value = @intCast(index) } });
                 }
@@ -241,7 +242,7 @@ pub fn analyze(self: *Analyzer, expression: anytype, expected: ?ir.TypeId) zx.Er
 
             return @import("iteration/block.zig").analyzeValue(self, body, expected);
         },
-        .template => return @import("strings.zig").template(self, expression),
+        .template => return template(self, expression),
     }
 }
 
@@ -266,7 +267,7 @@ fn probeType(self: *const Analyzer, value: anytype, declared: bool) ?ir.TypeId {
         .field => |field| blk: {
             const target_value = syntax.value(field.target);
 
-            if (@import("enum_owner.zig").resolve(self, field.target)) |id| break :blk id;
+            if (@import("expression_binding.zig").resolveEnumeration(self, field.target)) |id| break :blk id;
 
             if (target_value == .identifier and std.mem.startsWith(u8, target_value.identifier.text, "$")) {
                 for (0..self.stores.count()) |store_index| {
@@ -288,7 +289,7 @@ fn probeType(self: *const Analyzer, value: anytype, declared: bool) ?ir.TypeId {
                     if (std.mem.eql(u8, item.name, field.name.text)) {
                         const field_type = self.types.get(item.type_id);
 
-                        break :blk if (!declared and field_type == .optional and @import("refinement/field_fact.zig").contains(self, value)) field_type.optional else item.type_id;
+                        break :blk if (!declared and field_type == .optional and @import("refinement.zig").containsField(self, value)) field_type.optional else item.type_id;
                     }
                 }
             }
@@ -373,4 +374,24 @@ fn comparable(self: *const Analyzer, id: ir.TypeId) bool {
         .optional => |child| comparable(self, child),
         else => false,
     };
+}
+
+fn template(self: *Analyzer, expression: anytype) zx.Error!ir.ExprId {
+    const template_parts = syntax.value(expression).template;
+    const parts = try self.allocator.alloc(ir.ExprId, template_parts.len);
+
+    for (0..template_parts.len) |index| {
+        const part = syntax.item(template_parts, index);
+
+        parts[index] = switch (part) {
+            .text => |text| try self.append(.{ .span = expression.span, .type_id = Types.scalarId(.string), .value = .{ .string = try string_literal.decodeTemplate(self.allocator, text) } }),
+            .expression => |value| try self.expression(value, null),
+        };
+
+        const value_type = self.types.get(self.node(parts[index]).type_id);
+
+        if (value_type != .scalar or value_type.scalar == .void) return self.reporter.fail(.type_mismatch, expression.span, "template interpolation requires a scalar value");
+    }
+
+    return self.append(.{ .span = expression.span, .type_id = Types.scalarId(.string), .value = .{ .template = parts } });
 }

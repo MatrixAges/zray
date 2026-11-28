@@ -144,7 +144,6 @@ fn deliver(self: *Lower, body: ?*Sequence, input: Input) Lower.Error!Result {
     const call: Call = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
-        .body = if (body) |sequence| @ptrCast(sequence) else null,
         .request = &input,
     };
 
@@ -153,8 +152,9 @@ fn deliver(self: *Lower, body: ?*Sequence, input: Input) Lower.Error!Result {
         else => unreachable,
     };
 
-    return .{
-        .root = @fromBackingInt(published.root),
-        .block = .{ .start = @intCast(published.start), .len = @intCast(published.count) },
-    };
+    const block: node.Block = .{ .start = @intCast(published.start), .len = @intCast(published.count) };
+
+    if (body) |sequence| try sequence.append(block);
+
+    return .{ .root = @fromBackingInt(published.root), .block = block };
 }

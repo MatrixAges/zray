@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const Builder = @import("../../builder.zig");
-const Request = @import("../abi.zig").Request;
+const Request = @import("../host.zig").Request;
 const Source = std.meta.Child(@typeInfo(@FieldType(Request, "operands")).optional.child);
 const Symbols = std.meta.Child(@FieldType(Source, "symbols"));
 const Metadata = std.meta.Child(@FieldType(Source, "metadata"));
@@ -83,9 +83,9 @@ pub const Frame = struct {
         };
     }
 
-    pub fn bind(self: *Frame, mapping: *const @import("../../mapping.zig")) void {
-        self.symbols = @import("../operands.zig").symbolView(Symbols, mapping);
-        self.input.mapping = mapping.expressions;
+    pub fn bind(self: *Frame, bindings: []const u32, locals_base: usize, symbol_count: usize, expressions: []const u32) void {
+        self.symbols = .{ .bindings = bindings, .locals_base = locals_base, .count = symbol_count };
+        self.input.mapping = expressions;
     }
 
     pub fn commit(builder: *Builder, publication: anytype) Builder.Error!void {

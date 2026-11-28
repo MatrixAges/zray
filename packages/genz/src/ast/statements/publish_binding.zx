@@ -1,0 +1,23 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import columns from "./binding_columns"
+import publishSpan from "./publish_span"
+
+import type { AstWriter, BindingRows } from "ast_rows"
+
+export type Input = {
+    writer: AstWriter,
+    rows: BindingRows
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const { rows, writer } = in
+
+    return publishSpan({
+        writer,
+        ...columns(rows),
+        ownership: AstPayloadOwnership.BorrowingText
+    })
+}

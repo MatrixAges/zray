@@ -1,5 +1,4 @@
-import { relativePathFrom } from "publication_host"
-
+import relativeFrom from "../../../standard/path/relative_from"
 import resolvePathParts from "../../../standard/path/resolve"
 
 import type { AnalysisInput } from "./model"
@@ -16,6 +15,9 @@ export default function (in: Input): Output {
 
     return {
         root,
-        owner: relativePathFrom(root, in.entry)
+        owner: relativeFrom([
+            root,
+            in.entry
+        ])
     }
 }

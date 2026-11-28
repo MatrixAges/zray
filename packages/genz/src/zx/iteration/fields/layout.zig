@@ -19,7 +19,6 @@ pub fn build(self: *Lower, body: anytype, args: Input) Lower.Error!node.Expressi
     const input: Parameters = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
-        .body = @ptrCast(body),
         .types = &types,
         .type_id = @backingInt(args.type_id),
         .borrowed = args.borrowed,
@@ -37,6 +36,8 @@ pub fn build(self: *Lower, body: anytype, args: Input) Lower.Error!node.Expressi
     defer scratch.deinit();
 
     const result = entry.executeIn(memory.allocator(), &input) catch |err| return failure(err);
+
+    try body.append(@import("../../construction/publication.zig").unpackSpan(result.span));
     @import("../../../node/import_rows.zig").appendBorrowed(self.allocator, &self.builder.nodes.expressions, result.expressions) catch |err| return failure(err);
 
     return @fromBackingInt(result.root);

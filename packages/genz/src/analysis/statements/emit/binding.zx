@@ -32,9 +32,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const borrowed = prepareScopeBinding(
+    const prepared = prepareScopeBinding(
         context.writer,
-        context.sequence,
         symbol,
         value,
         context.output_type
@@ -42,7 +41,8 @@ export default function (in: Input): Output {
 
     const by_value = integers.andBits(bits, integers.widenByte(value_route)) != 0
 
-    const lowered: u32 = borrowed ?? match {
+    const lowered: u32 = match {
+        prepared != null => prepared.value,
         by_value => host.lowerValueExpression(context.frame, value),
         _ => host.lowerExpression(context.frame, value, false, null)
     }
@@ -54,7 +54,11 @@ export default function (in: Input): Output {
         publication: {
             frame: context.frame,
             writer: context.writer,
-            sequence: context.sequence,
+            parts: match {
+                prepared != null => prepared.parts,
+                _ => []
+            },
+            last: prepared == null ? 0 : prepared.last,
             policy: {
                 has_symbol: true,
                 used,

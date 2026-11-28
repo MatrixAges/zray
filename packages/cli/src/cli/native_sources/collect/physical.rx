@@ -5,7 +5,7 @@
     <Args in={Collection.PhysicalInput} out={Path.Resolution} />
 
     <Call
-        fn="../index.observePhysicalResource"
+        fn="../index.observeResourcePath"
         in={[
             $in.collection,
             $in.path
@@ -13,10 +13,18 @@
     />
 
     <Call
+        fn="../../publication/target/index.resolvePublicationPath"
+        in={[
+            $in.path,
+            false
+        ]}
+    />
+
+    <Call
         fn="../path/relative"
         in={{
             root: $in.canonical_root,
-            path: $ctx.observePhysicalResource,
+            path: $ctx.resolvePublicationPath,
             separator: $in.separator
         }}
     />

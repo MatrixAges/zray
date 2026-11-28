@@ -1,5 +1,7 @@
-import type { ListColumn, TextColumn } from "memory"
+import type { TextColumn } from "memory"
 import type { GraphIO, Mapping } from "package_graph_host"
+import type { Edge } from "../../package_rules/workspace/edges/model"
+import type { Manifests } from "../../package_rules/workspace/manifest/model"
 
 export enum Status {
     Valid,
@@ -24,20 +26,17 @@ export type Members = {
 
 export type Installed = Read & Members
 
-export type Declarations = {
-    names: TextColumn,
-    production: ListColumn,
-    development: ListColumn
-}
-
 export type Input = Workspace & {
+    graph: GraphIO,
     external: bool,
     missing_path: string,
     missing_name: string
 }
 
-export type Workspace = Installed & {
-    declarations: Declarations
+export type Workspace = Members & {
+    root: string,
+    declarations: Manifests,
+    limit: u64
 }
 
 export type InstalledRow = {
@@ -48,8 +47,13 @@ export type InstalledRow = {
 export type Result = {
     status: Status,
     diagnostic?: string,
-    keep_rows?: u64,
+    workspace?: WorkspaceEdges,
     installed?: InstalledRow[]
+}
+
+export type WorkspaceEdges = {
+    edges: Edge[],
+    offsets: u64[]
 }
 
 export type InstalledLoaded = Members & {

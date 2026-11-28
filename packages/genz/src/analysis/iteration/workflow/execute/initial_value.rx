@@ -1,4 +1,5 @@
 <Module>
+    <Type from="spans" as="Statements" />
     <Type from="model" as="Loop" />
     <Type from="../../initial/model" as="Initial" />
 
@@ -41,8 +42,6 @@
         />
     </If>
 
-    <Call fn="index.readAstOrigin" in={$in.writer} />
-
     <Call
         module="../../../aggregate/binding/operand"
         in={{
@@ -50,11 +49,18 @@
                 "frame",
                 "writer"
             ]),
-            sequence: $in.body_seq,
-            expression_base: $ctx.readAstOrigin.expression_base,
-            serial: $ctx.readAstOrigin.serial,
             value: $ctx.initial_operand
         }}
+    />
+
+    <Call
+        fn="record_spans"
+        in={{
+            state: $store.loop_state.state,
+            target: Statements.Target.Body,
+            spans: [$ctx.operand.span]
+        }}
+        setter={[$store.loop_state.state]}
     />
 
     <If on={$in.initial_plan.guard == Initial.Guard.None}>

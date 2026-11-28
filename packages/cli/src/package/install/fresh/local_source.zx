@@ -1,6 +1,7 @@
 import strings from "std:string"
 import { resolvePathParts } from "lexical_path"
-import { relativePathFrom } from "publication_host"
+
+import relativeFrom from "../../../standard/path/relative_from"
 
 import type { Archive as Input } from "../model"
 
@@ -12,7 +13,10 @@ export default function (in: Input): Output {
         in.release.archive
     ])
 
-    const relative = relativePathFrom(in.root, absolute)
+    const relative = relativeFrom([
+        in.root,
+        absolute
+    ])
 
     return strings.replaceAll(relative, "\\", "/")
 }

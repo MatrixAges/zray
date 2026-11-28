@@ -42,6 +42,7 @@ fn seal(header: []u8, payload: []const u8, compiler: []const u8) void {
 pub const Payload = struct {
     bytes: []const u8,
     maximum_depth: usize,
+    current_ir: bool,
 };
 
 pub fn open(source: []const u8, compiler_digest: [32]u8) ?Payload {
@@ -52,11 +53,16 @@ pub fn open(source: []const u8, compiler_digest: [32]u8) ?Payload {
     const input: std.meta.Child(opening.Input) = .{
         .source = source,
         .compiler = &compiler_hex,
+        .ir_version = @import("zx").ir_version,
     };
 
     const payload = (columns.invoke(opening.executeValue, scratch.allocator(), &input) catch |err| {
         std.debug.panic("semantic cache header could not be checked: {s}", .{@errorName(err)});
     }) orelse return null;
 
-    return .{ .bytes = source[@intCast(payload.start)..], .maximum_depth = @intCast(payload.maximum_depth) };
+    return .{
+        .bytes = source[@intCast(payload.start)..],
+        .maximum_depth = @intCast(payload.maximum_depth),
+        .current_ir = payload.current_ir,
+    };
 }

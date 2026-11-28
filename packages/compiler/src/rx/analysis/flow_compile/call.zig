@@ -15,7 +15,7 @@ pub fn prepare(compiler: *Compiler, row: u32, work: *Self) Compiler.Error!void {
     const options = compiler.inputs;
     const id = options.ids[row];
     const base = options.shared_functions;
-    const callee = try @import("../project/mixed/function.zig").programView(compiler.metadataAllocator(), base.at(@backingInt(id)), id, base, options.types, options.native_modules);
+    const callee = try @import("../project/mixed/state.zig").programView(compiler.metadataAllocator(), base.at(@backingInt(id)), id, base, options.types, options.native_modules);
     const input = options.calls.items(.input)[row];
 
     work.row = row;

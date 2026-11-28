@@ -88,7 +88,7 @@ const Frame = struct {
                     .Manifest => self.previous.?.paths,
                     .Directory => try self.listFiles(allocator),
                 },
-                .preserve_fingerprint = plan.prune == .Directory,
+                .prune = plan.prune,
             };
 
             input.trimming = &trimming;

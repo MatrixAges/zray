@@ -1,19 +1,19 @@
 const std = @import("std");
 
-const Rule = struct {
-    name: []const u8,
-    seed_path: []const u8,
-    root_path: []const u8,
+const seed_rules = .{
+    .naming = "bootstrap/naming.zig",
+    .condition_policy = "bootstrap/condition_policy.zig",
+    .loop_postfix = "bootstrap/loop_postfix.zig",
 };
 
-const rules = [_]Rule{
-    .{ .name = "lint_layout", .seed_path = "src/layout/rule.zig", .root_path = "src/layout/rule.zig" },
-    .{ .name = "lint_rx", .seed_path = "src/rx/rule.zig", .root_path = "src/rx/rule.zig" },
-    .{ .name = "lint_config", .seed_path = "src/configuration/rule.zig", .root_path = "src/configuration/rule.zig" },
-    .{ .name = "lint_source", .seed_path = "src/source/rule.zig", .root_path = "src/source/rule.zig" },
-    .{ .name = "naming", .seed_path = "bootstrap/naming.zig", .root_path = "src/naming/root.zig" },
-    .{ .name = "condition_policy", .seed_path = "bootstrap/condition_policy.zig", .root_path = "src/condition/policy.zig" },
-    .{ .name = "loop_postfix", .seed_path = "bootstrap/loop_postfix.zig", .root_path = "src/loop/postfix.zig" },
+const generated_rules = [_][]const u8{
+    "lint_layout",
+    "lint_rx",
+    "lint_config",
+    "lint_source",
+    "naming",
+    "condition_policy",
+    "loop_postfix",
 };
 
 pub fn build(b: *std.Build) void {
@@ -40,27 +40,22 @@ pub fn build(b: *std.Build) void {
 
     module.addOptions("lint_options", options);
 
-    for (rules) |rule| {
-        if (seed and
-            !std.mem.eql(u8, rule.name, "naming") and
-            !std.mem.eql(u8, rule.name, "condition_policy") and
-            !std.mem.eql(u8, rule.name, "loop_postfix")) continue;
-
-        const rule_module = b.createModule(.{
-            .root_source_file = b.path(if (seed) rule.seed_path else rule.root_path),
-            .target = target,
-            .optimize = optimize,
-        });
-
-        if (generated) |directory| {
-            rule_module.addImport("generated", b.createModule(.{
-                .root_source_file = directory.path(b, b.fmt("{s}.zig", .{rule.name})),
+    if (generated) |directory| {
+        for (generated_rules) |name| {
+            module.addImport(name, b.createModule(.{
+                .root_source_file = directory.path(b, b.fmt("{s}.zig", .{name})),
                 .target = target,
                 .optimize = optimize,
             }));
         }
-
-        module.addImport(rule.name, rule_module);
+    } else {
+        inline for (@typeInfo(@TypeOf(seed_rules)).@"struct".field_names) |name| {
+            module.addImport(name, b.createModule(.{
+                .root_source_file = b.path(@field(seed_rules, name)),
+                .target = target,
+                .optimize = optimize,
+            }));
+        }
     }
 
     const library = b.addLibrary(.{ .name = "zxc_lint", .root_module = module });

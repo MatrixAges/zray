@@ -2,7 +2,23 @@ const std = @import("std");
 const genz = @import("genz");
 const node = genz.node;
 pub const groups = genz.zx.partition;
-pub const layout = @import("partition/layout.zig");
+
+pub const layout = struct {
+    pub const available = @import("parser_options").generated_parser;
+    const entry = if (available) @import("generated_partition_layout") else void;
+
+    pub const FunctionFiles = struct {
+        paths: []const []const u8,
+        names: []const []const u8,
+        sizes: []const u64,
+    };
+
+    pub const Plan = if (available)
+        @typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload
+    else
+        void;
+};
+
 pub const File = struct { path: []const u8, source: []const u8 };
 pub const demand = @import("partition/demand.zig");
 pub const Scanning = @import("partition/scanning.zig");

@@ -19,13 +19,17 @@
             }}
         />
 
+        <Loop on={$in.running}>
+            <Call module="collect_binding" />
+        </Loop>
+
         <Call
             fn="workflow.collectAstStatements"
             in={[
                 $in.writer,
                 [],
                 [],
-                $ctx.collect,
+                $ctx.collect_binding.spans,
                 0,
                 true
             ]}

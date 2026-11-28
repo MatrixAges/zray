@@ -1,17 +1,11 @@
-export declare function appendLayoutExpressions(
-    writer: AstWriter,
-    rows: ExpressionRows,
-    layouts: ExpressionLayouts
-): void throws { OutOfMemory }
-
 export declare function projectLoopField(
+    allocator,
     writer: AstWriter,
-    body: AstSequence,
     origin: u32,
     type_id: u32,
     value: u32,
     slot: u32
-): u32 throws { OutOfMemory }
+): StatementValue throws { OutOfMemory }
 
 export declare function materializeBorrowedObject(
     writer: AstWriter,
@@ -33,21 +27,12 @@ export declare function emitBorrowedCall(
 ): u32 throws { OutOfMemory }
 
 export declare function prepareScopeBinding(
+    allocator,
     writer: AstWriter,
-    sequence: AstSequence,
     symbol: u32?,
     value: u32,
     type_id: u32
-): u32? throws { OutOfMemory }
-
-export declare function publishScopeBinding(
-    writer: AstWriter,
-    sequence: AstSequence,
-    symbol: u32?,
-    value: u32,
-    layout: bool,
-    mutable: bool
-): u64 throws { OutOfMemory }
+): PreparedBinding? throws { OutOfMemory }
 
 export declare function prepareObjectFields(
     allocator,
@@ -56,11 +41,12 @@ export declare function prepareObjectFields(
     id: u32
 ): u32? throws { OutOfMemory }
 
-export declare function clipCollectionTarget(
+export declare function clipStateOwnership(
     writer: AstWriter,
     body: AstSequence,
-    target: u32,
-    value: u32
+    origin: u32?,
+    value: u32,
+    type_id: u32?
 ): u32 throws { OutOfMemory }
 
 export declare function writeCollectionElement(
@@ -93,18 +79,3 @@ export declare function bindTransformElement(
     source_type: u32,
     symbol: u32
 ): u8[] throws { OutOfMemory }
-
-export declare function storeFilterTransformValue(
-    writer: AstWriter,
-    sequence: AstSequence,
-    result_type: u32,
-    symbol: u32,
-    value: u32
-): u32 throws { OutOfMemory }
-
-export declare function convertReduceValue(
-    writer: AstWriter,
-    sequence: AstSequence,
-    result_type: u32,
-    value: u32
-): u32 throws { OutOfMemory }

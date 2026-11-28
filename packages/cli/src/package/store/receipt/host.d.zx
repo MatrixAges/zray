@@ -11,12 +11,16 @@ export type TreeEntry = {
     path: string
 }
 
+export type ReceiptFile = {
+    path: string,
+    sha256: string,
+    executable: bool
+}
+
 export type LoadedReceipt = {
     format_version: u32,
     archive_hash: string,
-    paths: string[],
-    hashes: string[],
-    executables: bool[]
+    entries: ReceiptFile[]
 }
 
 export type HashedFile = {
@@ -25,7 +29,9 @@ export type HashedFile = {
 }
 
 export declare function receiptIsFile(receipt: Receipt): bool throws { ReceiptHostFailure }
-export declare function loadReceipt(receipt: Receipt): LoadedReceipt throws { ReceiptHostFailure }
+export declare function loadReceipt(allocator, receipt: Receipt): LoadedReceipt throws {
+    ReceiptHostFailure
+}
 export declare function nextTreeEntry(receipt: Receipt): TreeEntry? throws { ReceiptHostFailure }
 export declare function openTreeFile(receipt: Receipt, path: string): bool? throws { ReceiptHostFailure }
 export declare function hashTreeFile(receipt: Receipt, remaining: u64): HashedFile? throws {

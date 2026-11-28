@@ -3,26 +3,31 @@ const ast = @import("dsl").ast;
 const dsl = @import("dsl");
 const lint = @import("lint");
 const adapter = @import("xml_adapter");
-const syntax = @import("xml_syntax.zig");
+const generated = @import("generated_xml");
+const SyntaxDocument = generated.Output;
 const layout = @import("generated_xml_links");
 const Attribute = lint.rx.NodeView.Attribute;
-const RawTree = @FieldType(std.meta.Child(syntax.Document), "tree");
+const RawTree = @FieldType(std.meta.Child(SyntaxDocument), "tree");
 const Tree = if (@typeInfo(RawTree) == .pointer) std.meta.Child(RawTree) else RawTree;
 const Row = std.meta.Child(@FieldType(Tree, "nodes"));
+pub const Result = OwnedResult(Document);
+const SyntaxResult = OwnedResult(SyntaxDocument);
 
-pub const Result = struct {
-    arena: std.heap.ArenaAllocator,
-    value: union(enum) { document: Document, diagnostic: dsl.Diagnostic },
-    pub fn deinit(self: *Result) void {
-        self.arena.deinit();
+fn OwnedResult(comptime Parsed: type) type {
+    return struct {
+        arena: std.heap.ArenaAllocator,
+        value: union(enum) { document: Parsed, diagnostic: dsl.Diagnostic },
+        pub fn deinit(self: *@This()) void {
+            self.arena.deinit();
 
-        self.* = undefined;
-    }
-};
+            self.* = undefined;
+        }
+    };
+}
 
 const Document = struct {
     source: []const u8,
-    syntax: syntax.Document,
+    syntax: SyntaxDocument,
     first: []const u64,
     next: []const u64,
     decoded: []const u8,
@@ -32,7 +37,7 @@ const Document = struct {
 };
 
 pub fn parse(allocator: std.mem.Allocator, source: []const u8, comptime schema: bool) std.mem.Allocator.Error!Result {
-    var parsed = try syntax.parse(allocator, source);
+    var parsed = try parseSyntax(allocator, source);
 
     errdefer parsed.deinit();
 
@@ -201,4 +206,33 @@ const Children = struct {
 
 fn slice(source: []const u8, span: anytype) []const u8 {
     return source[@intCast(span.start)..@intCast(span.end)];
+}
+
+pub fn parseSyntax(allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!SyntaxResult {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    errdefer arena.deinit();
+
+    const output = generated.execute(&arena, &.{ .source = source, .expressions = true }) catch |err| switch (err) {
+        error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+        else => {
+            const message = try std.fmt.allocPrint(arena.allocator(), "internal compiler error: generated XML parser failed with {s}", .{@errorName(err)});
+
+            return .{ .arena = arena, .value = .{ .diagnostic = .{
+                .code = .syntax,
+                .location = .{ .offset = 0, .line = 1, .column = 1 },
+                .element = "",
+                .message = message,
+            } } };
+        },
+    };
+
+    if (output.control.message.len != 0) return .{ .arena = arena, .value = .{ .diagnostic = .{
+        .code = .syntax,
+        .location = adapter.location(output.control.issue),
+        .element = "",
+        .message = output.control.message,
+    } } };
+
+    return .{ .arena = arena, .value = .{ .document = output } };
 }

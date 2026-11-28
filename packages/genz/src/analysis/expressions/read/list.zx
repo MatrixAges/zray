@@ -5,23 +5,25 @@ import host from "lowering_host"
 import { items_field } from "../../iteration/types/const"
 import { Property } from "../../state/queries/model"
 import query from "../../state/queries/read"
+import lowerType from "../../types/type_expression"
 import emitField from "./emit_field"
 import emitIndex from "./emit_index"
 import emitLength from "./emit_length"
 import { ReadAction } from "./model"
+import rawProjection from "./raw_projection"
 
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
-import type { StateQueries } from "./model"
+import type { Projection } from "./model"
 
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
-    state?: StateQueries,
+    projection?: Projection,
     action: ReadAction,
     iteration: bool,
     type_id: u32,
-    target_type?: u32,
+    target_type: u32,
     result_type?: u32,
     operand: u32,
     detail?: u32
@@ -34,7 +36,11 @@ export default function (in: Input): Output {
 
     if (in.action == ReadAction.Length) {
         const result_type = match {
-            iteration => host.lowerType(frame, in.type_id, false),
+            iteration => lowerType([
+                frame,
+                in.type_id,
+                false
+            ]),
             _ => in.result_type ?? host.invalidLowering()
         }
 
@@ -49,7 +55,20 @@ export default function (in: Input): Output {
             })
         }
 
-        const raw = host.readRawList(frame, operand)
+        const projection = in.projection
+
+        if (projection == null) {
+            return host.invalidLowering()
+        }
+
+        const raw = rawProjection({
+            frame,
+            writer,
+            projection,
+            operand,
+            type_id: in.target_type,
+            nested: true
+        })
 
         const value = raw ?? host.readList(frame, operand)
 
@@ -82,7 +101,20 @@ export default function (in: Input): Output {
         })
     }
 
-    const raw = host.readRawList(frame, operand)
+    const projection = in.projection
+
+    if (projection == null) {
+        return host.invalidLowering()
+    }
+
+    const raw = rawProjection({
+        frame,
+        writer,
+        projection,
+        operand,
+        type_id: in.target_type,
+        nested: true
+    })
 
     const target = raw ?? host.readList(frame, operand)
 
@@ -95,14 +127,12 @@ export default function (in: Input): Output {
         position
     })
 
-    const state = in.state
-
-    if (state == null || !state.active) {
+    if (!projection.active) {
         return value
     }
 
     if (!query({
-        value: state.queries[integers.widen(in.type_id)],
+        value: projection.queries[integers.widen(in.type_id)],
         property: Property.Represented
     })) {
         return value
@@ -112,5 +142,5 @@ export default function (in: Input): Output {
         return host.readRepresentedValue(frame, in.type_id, value)
     }
 
-    return host.readElement(frame, in.target_type ?? host.invalidLowering(), value)
+    return host.readElement(frame, in.target_type, value)
 }

@@ -6,12 +6,11 @@
     <Call fn="declare" in={$in.declaration} />
 
     <Call
-        fn="../../statements/rows.appendAstBindingRows"
-        in={[
-            $in.writer,
-            $in.body,
-            $ctx.declare
-        ]}
+        fn="../../../ast/statements/publish_binding"
+        in={{
+            writer: $in.writer,
+            rows: $ctx.declare
+        }}
     />
 
     <If on={$in.tracking != null}>
@@ -19,14 +18,26 @@
             fn="track"
             in={{
                 writer: $in.writer,
-                body: $in.body,
                 name: $in.tracking,
                 expression_base: $in.expression_base
             }}
         />
 
-        <Return value={$ctx.track} />
+        <Return
+            value={{
+                mark: $ctx.track.mark,
+                spans: [
+                    $ctx.publish_binding,
+                    $ctx.track.span
+                ]
+            }}
+        />
     </If>
 
-    <Return value={null} />
+    <Return
+        value={{
+            mark: null,
+            spans: [$ctx.publish_binding]
+        }}
+    />
 </Module>

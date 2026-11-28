@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const Parser = @import("parser.zig");
 const lex = @import("lexer").lex;
-const compact = @import("compact_output.zig");
 const diagnostic = @import("diagnostic.zig");
 const retention = @import("retention/host.zig");
 
@@ -53,7 +52,7 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
     if (@import("parser_options").generated_parser) {
         const generated = @import("generated_expression");
         const adapter = @import("program_adapter/root.zig");
-        var scratch = zx.Arena.init(compact.scratch_backing);
+        var scratch = zx.Arena.init(retention.scratch_backing);
 
         defer scratch.deinit();
 

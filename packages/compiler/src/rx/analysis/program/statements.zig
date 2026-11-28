@@ -7,7 +7,6 @@ const Plan = @import("control/plan.zig");
 const Writer = @import("control/writer.zig");
 const Invocation = @import("statements/invocation.zig");
 const inlineValue = @import("expression.zig").inlineValue;
-const direct = @import("linking/direct.zig");
 const generated = @import("rx_options").generated_graph;
 const Self = @This();
 pub const Error = Builder.Error;
@@ -147,7 +146,11 @@ pub fn evaluateArgument(self: *const Self, invocation: *const Module.Call) Error
 }
 
 pub fn unitArgument(self: *const Self, invocation: *const Module.Call) Error!ir.ExprId {
-    return direct.unit(self.builder, invocation.argument.symbols.at(0).span);
+    return self.builder.seedExpression(.{
+        .type_id = @import("frontend").types.scalarId(.void),
+        .span = invocation.argument.symbols.at(0).span,
+        .value = .unit,
+    });
 }
 
 pub fn bindGetters(self: *const Self, cursor: *Writer.Cursor, invocation: *const Module.Call) Error!void {

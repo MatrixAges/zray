@@ -1,7 +1,7 @@
 <Module>
     <Type from="execute_model" as="Projection" />
 
-    <Args in={Projection.Execute} out={u32} />
+    <Args in={Projection.Execute} out={Projection.Published} />
 
     <Call module="build" in={$in.projection} />
 
@@ -10,8 +10,7 @@
         in={{
             ...$in.pick([
                 "frame",
-                "writer",
-                "body"
+                "writer"
             ]),
             output: $ctx.build
         }}

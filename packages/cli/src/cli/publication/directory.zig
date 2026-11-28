@@ -27,6 +27,10 @@ pub fn deinit(self: *Self) void {
     self.directory.close(self.io);
 }
 
+pub fn relativePathFrom(allocator: std.mem.Allocator, base: []const u8, target: []const u8) std.mem.Allocator.Error![]const u8 {
+    return std.fs.path.relativeAllocWindows(allocator, base, null, base, target);
+}
+
 pub fn copyPublishedFile(io: std.Io, source: []const u8, destination: []const u8) std.Io.Dir.CopyFileError!void {
     return std.Io.Dir.cwd().copyFile(source, .cwd(), destination, io, .{ .make_path = true });
 }

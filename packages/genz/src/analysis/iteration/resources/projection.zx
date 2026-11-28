@@ -2,6 +2,7 @@ import { readAstOrigin } from "ast_rows"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 
+import lowerType from "../../types/type_expression"
 import { Requirement } from "../projection/model"
 
 import type { AstWriter } from "ast_rows"
@@ -45,7 +46,11 @@ export default function (in: Input): Output {
                         StoredType.IterationType
                     ),
                 _ =>
-                    host.lowerType(frame, id, false),
+                    lowerType([
+                        frame,
+                        id,
+                        false
+                    ]),
             }
 
             const origin = readAstOrigin(writer)

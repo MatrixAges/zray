@@ -90,8 +90,9 @@ fn visitImport(self: *Project, frame: *LoadFrame, header: anytype, import_row: u
     const scope = frame.packageScope(self.options.package_scopes, unit.path);
     const scoped = scope.nativeInterfaces(self.options.native_interfaces);
     const externals = scope.externals(self.options.externals);
+    var delivery: Loading.DeliveryRoute = undefined;
 
-    const route = switch (try Loading.route(self.arena.child_allocator, &frame.imported_names, self.options.internal_modules, scoped, externals, item)) {
+    const route = switch (try Loading.route(self.arena.child_allocator, &frame.imported_names, self.options.internal_modules, scoped, externals, item, &delivery)) {
         .duplicate => |name| return self.reporter.fail(.name, name.span, "duplicate import binding"),
         .selected => |selected| selected,
     };

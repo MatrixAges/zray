@@ -2,7 +2,7 @@ const std = @import("std");
 const compiler = @import("compiler");
 const zx = @import("zx");
 const analysis = @import("analyze.zig");
-const inventory = @import("publication_host").inventory;
+const constants = @import("cli_source").library_publication_constants.@"zx.constants";
 const layout = @import("cli_source").library_legacy_output;
 const selection = @import("cli_source").compiled_manifest_selection;
 const Legacy = std.meta.Child(layout.Input);
@@ -64,7 +64,7 @@ pub fn load(allocator: std.mem.Allocator, options: analysis.Options) !analysis.R
 }
 
 fn legacySingle(allocator: std.mem.Allocator, options: analysis.Options) !bool {
-    const path = try std.fs.path.resolve(allocator, &.{ options.loaded.project.root_dir, inventory.name });
+    const path = try std.fs.path.resolve(allocator, &.{ options.loaded.project.root_dir, constants.inventory_name });
 
     if (options.inputs) |inputs| try inputs.add(options.io, path);
 
@@ -73,7 +73,7 @@ fn legacySingle(allocator: std.mem.Allocator, options: analysis.Options) !bool {
         else => return err,
     };
 
-    const bytes = std.Io.Dir.cwd().readFileAlloc(options.io, path, options.backing, .limited(inventory.limit)) catch |err| switch (err) {
+    const bytes = std.Io.Dir.cwd().readFileAlloc(options.io, path, options.backing, .limited(constants.inventory_limit)) catch |err| switch (err) {
         error.FileNotFound => return false,
         else => return err,
     };

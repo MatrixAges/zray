@@ -35,7 +35,9 @@ pub fn analyze(analyzer: *Analyzer, source: anytype, parameter_types: []const ir
     for (parameters, 0..) |*parameter, index| {
         parameter.* = try analyzer.bind(syntax.item(lambda.parameters, index), parameter_types[index], start);
 
-        analyzer.symbols.ownership.items[@backingInt(parameter.*)] = if (try analyzer.types.containsList(parameter_types[index])) .Borrowed else .Copy;
+        const contains_list = @import("../types/construct_seed.zig").containsList(&analyzer.types, parameter_types[index]);
+
+        analyzer.symbols.ownership.items[@backingInt(parameter.*)] = if (contains_list) .Borrowed else .Copy;
     }
 
     const body = try analyzer.expression(lambda.body, expected);

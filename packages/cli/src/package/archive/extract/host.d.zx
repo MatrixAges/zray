@@ -1,27 +1,5 @@
 export type Directory = opaque
 
-export enum EntryKind {
-    Directory,
-    File,
-    Other
-}
-
-export type Entry = {
-    name: string,
-    kind: EntryKind,
-    executable: bool,
-    content: u8[],
-    end: u64
-}
-
-export declare function nextTar(allocator, source: u8[], offset: u64): Entry? throws {
-    EndOfStream, InvalidCharacter, OutOfMemory, Overflow, PaxInvalidAttributeEnd,
-    PaxNullInKeyword, PaxNullInValue, PaxSizeAttrOverflow, ReadFailed, StreamTooLong,
-    TarHeader, TarHeaderChksum, TarHeadersTooBig, TarInsufficientBuffer,
-    TarNumericValueNegative, TarNumericValueTooBig, TarUnsupportedHeader,
-    UnexpectedEndOfStream
-}
-
 export declare function makeTarDirectory(io, directory: Directory, path: string): void throws {
     AccessDenied, AntivirusInterference, BadPathName, Canceled, DeviceBusy, DiskQuota,
     FileBusy, FileLocksUnsupported, FileNotFound, FileTooBig, IsDir, LinkQuotaExceeded,

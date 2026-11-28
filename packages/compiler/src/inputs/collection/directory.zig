@@ -33,8 +33,10 @@ pub fn file(allocator: std.mem.Allocator, base: []const u8, name: []const u8, pr
     const rule = @import("generated_input_directory_file");
 
     const request: std.meta.Child(rule.Input) = .{
-        .prefix = base,
+        .base = base,
+        .parent = "",
         .name = name,
+        .prefix_length = prefix_length,
         .lookup_limit = lookup_limit,
     };
 
@@ -43,7 +45,7 @@ pub fn file(allocator: std.mem.Allocator, base: []const u8, name: []const u8, pr
     return .{
         .kind = @fromBackingInt(@intCast(@backingInt(selected.kind))),
         .path = selected.path,
-        .relative = selected.path[prefix_length..],
+        .relative = selected.relative,
         .lookup = selected.lookup,
         .retain = selected.retain,
     };

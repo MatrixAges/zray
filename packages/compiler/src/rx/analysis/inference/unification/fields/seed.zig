@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../../types.zig");
 const Plan = @import("../plan.zig");
-const merge = @import("../../unify.zig").merge;
+const merge = @import("../../unify/seed.zig").merge;
 const missing_message = @import("../fields.zig").missing_message;
 
 pub fn combine(graph: *Graph, left: Graph.Fields.View, right: Graph.Fields.View, span: zx.Span, depth: usize) zx.Error!Graph.Fields.View {

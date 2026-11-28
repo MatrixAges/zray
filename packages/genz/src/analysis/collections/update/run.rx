@@ -28,18 +28,23 @@
         in={{
             frame: $in.ast.lower,
             writer: $in.ast.writer,
-            body: $in.ast.sequence,
             update: $ctx.prepare_input
         }}
     />
 
     <Call
-        fn="../../aggregate/execute/finish_block"
+        module="../workflow/apply_work"
+        in={{
+            spans: [$ctx.execute.span]
+        }}
+    />
+
+    <Call
+        module="../workflow/finish_block"
         in={{
             frame: $in.ast.lower,
             writer: $in.ast.writer,
-            sequence: $in.ast.sequence,
-            value: $ctx.execute
+            value: $ctx.execute.root
         }}
     />
 

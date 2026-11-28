@@ -1,4 +1,4 @@
-import type { AstSequence, AstWriter } from "ast_rows"
+import type { AstWriter } from "ast_rows"
 
 export type Declaration = {
     name: u8[],
@@ -9,7 +9,6 @@ export type Declaration = {
 
 export type Input = {
     writer: AstWriter,
-    body: AstSequence,
     declaration: Declaration,
     tracking?: u8[],
     expression_base: u32
@@ -17,7 +16,6 @@ export type Input = {
 
 export type Tracking = {
     writer: AstWriter,
-    body: AstSequence,
     name: u8[],
     expression_base: u32
 }
@@ -27,4 +25,7 @@ export type Tracker = {
     value: u32
 }
 
-export type Output = Tracker?
+export type Output = {
+    mark?: Tracker,
+    spans: u64[]
+}

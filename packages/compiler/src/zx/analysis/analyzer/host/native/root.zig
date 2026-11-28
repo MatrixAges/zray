@@ -59,7 +59,7 @@ pub fn convert(comptime contents: enum { header, full }, allocator: std.mem.Allo
         };
     }
 
-    const tables = try @import("finish.zig").apply(&context, program.declarations, import_names.items, if (program.function_name) |name| name.text else null);
+    const tables = try context.finish(program.declarations, import_names.items, if (program.function_name) |name| name.text else null);
     const constants = try allocator.alloc(*const model.Constant, program.constants.len);
 
     for (program.constants, roots, constants) |item, root, *value| value.* = try context.keep(model.Constant, .{

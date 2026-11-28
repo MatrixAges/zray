@@ -35,6 +35,15 @@ pub fn decode(io: std.Io, allocator: std.mem.Allocator, file: File, inputs: ?*In
     return manifest.parseInto(allocator, bytes);
 }
 
+pub fn readInstalled(io: std.Io, allocator: std.mem.Allocator, path: []const u8, inputs: ?*Inputs) !Manifest {
+    if (inputs) |observed| try observed.add(io, path);
+
+    return switch (try decode(io, allocator, .{ .path = path, .physical = path }, inputs)) {
+        .data => |data| data,
+        .diagnostic => error.InvalidInstalledManifest,
+    };
+}
+
 pub fn diagnostic(allocator: std.mem.Allocator, path: []const u8, issue: @import("model.zig").Diagnostic) std.mem.Allocator.Error![]const u8 {
     return std.fmt.allocPrint(allocator, "{s}:{d}:{d}: manifest: {s}", .{ path, issue.line, issue.column, issue.message });
 }

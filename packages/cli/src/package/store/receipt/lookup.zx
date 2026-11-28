@@ -13,11 +13,11 @@ export default function (in: Input): Output {
 
     return loop(0, {
         while: index =>
-            index < in.paths.length &&
-            !bytes.equals(bytes.fromText(in.paths[index]), wanted),
+            index < in.entries.length &&
+            !bytes.equals(bytes.fromText(in.entries[index].path), wanted),
         next: index => {
             index += 1
         },
-        return: index => index < in.paths.length ? index : null
+        return: index => index < in.entries.length ? index : null
     })
 }

@@ -2,7 +2,9 @@ import type { Directory } from "package_extract_host"
 
 export type Input = {
     directory: Directory,
-    source: u8[]
+    source: u8[],
+    names: string,
+    maximum_name: u64
 }
 
 export type Claimed = {
@@ -17,15 +19,34 @@ export type AdmitInput = {
 export enum Action {
     Skip,
     Directory,
-    File,
-    Unsupported
+    File
 }
 
 export enum Status {
     Valid,
     InvalidPackageArchivePath,
     DuplicatePackageArchivePath,
-    UnsupportedPackageTarEntry
+    UnsupportedPackageTarEntry,
+    TarHeader,
+    TarHeaderChksum,
+    TarInsufficientBuffer
+}
+
+export type Entry = {
+    name: string,
+    directory: bool,
+    executable: bool,
+    content: u8[],
+    next: u64
+}
+
+export type ReadInput = Input.Pick("source", "names", "maximum_name") & {
+    offset: u64
+}
+
+export type ReadResult = {
+    status: Status,
+    entry?: Entry
 }
 
 export type Classified = {

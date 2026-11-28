@@ -1,19 +1,19 @@
 <Module>
     <Type from="execute_model" as="Types" />
-    <Type from="../../../statements/rows" as="AST" />
 
-    <Args in={Types.Execute} out={u32} />
+    <Args in={Types.Execute} out={Types.Published} />
 
     <Call module="build" in={$in.request} />
 
     <Call fn="../../../statements/rows.requireAllocation" in={$ctx.build.valid} />
-    <Call fn="../../../../ast/statements/empty_variables" in={{}} />
 
     <Call
-        fn="../../../statements/rows.appendLayoutExpressions"
+        fn="../../../statements/rows.appendExtendedExpressions"
         in={[
             $in.writer,
             $ctx.build.expressions,
+            null,
+            null,
             $ctx.build.layouts
         ]}
     />
@@ -28,14 +28,13 @@
     />
 
     <Call
-        fn="../../../statements/rows.appendStatementSequence"
-        in={[
-            $in.writer,
-            $in.body,
-            $ctx.build.statements,
-            $ctx.empty_variables,
-            AST.AstSequenceMode.Owned
-        ]}
+        fn="../../../../ast/statements/publish_span"
+        in={{
+            writer: $in.writer,
+            rows: $ctx.build.statements,
+            variables: null,
+            ownership: Types.AstPayloadOwnership.Owned
+        }}
     />
 
     <Loop on={$in.running}>
@@ -59,5 +58,10 @@
         ]}
     />
 
-    <Return value={$ctx.build.root} />
+    <Return
+        value={{
+            root: $ctx.build.root,
+            span: $ctx.publish_span
+        }}
+    />
 </Module>

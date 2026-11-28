@@ -54,16 +54,30 @@
     />
 
     <If on={$in.analysis.consumer == null}>
-        <Call
-            fn="index.wrapLoweredList"
-            in={[
-                $in.frame,
-                $in.analysis.subject,
-                $ctx.build.root
-            ]}
-        />
+        <Call fn="../../state/list/selected" in={$in.list_selection} />
 
-        <Return value={$ctx.wrapLoweredList} />
+        <If on={$ctx.selected}>
+            <Call
+                module="../../state/list/emit"
+                in={{
+                    lower: $in.frame,
+                    writer: $in.writer,
+                    type_id: $in.result_type,
+                    operation: SIMD.Operation.Wrap,
+                    value: $ctx.build.root,
+                    known: {
+                        condition: null,
+                        unique: null
+                    },
+                    condition: 0,
+                    unique: 0,
+                    storage: SIMD.Storage.Plain,
+                    flag: false
+                }}
+            />
+
+            <Return value={$ctx.emit} />
+        </If>
     </If>
 
     <Return value={$ctx.build.root} />

@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../types.zig");
 const Kind = @import("../nodes.zig").Kind;
-const Closure = @import("../object_closure.zig");
 const Replay = @import("replay.zig");
 pub const Context = std.meta.Child(@FieldType(Replay.View, "readiness"));
 const Cache = std.meta.Child(@FieldType(Context, "cache"));
@@ -17,6 +16,18 @@ const Slot = struct {
     const known: usize = 0;
     const spread: usize = 1;
     const selection: usize = 2;
+};
+
+const CacheStorage = struct {
+    revision: u64 = 0,
+    index: [2][]const u32 = @splat(&.{}),
+    edges: [4][]const u64 = @splat(&.{}),
+    marks: [3][]const bool = @splat(&.{}),
+};
+
+pub const Closure = struct {
+    arena: std.heap.ArenaAllocator,
+    cache: CacheStorage = .{},
 };
 
 pub const Session = struct {
@@ -84,6 +95,8 @@ pub fn updateReadiness(session: *Session, rebuild: bool, position: u64, spread: 
         .revision = graph.object_revision,
         .rebuild = rebuild,
         .spread = spread,
+        .shared = shared,
+        .position = position,
     };
 
     const outcome = update.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
@@ -108,12 +121,8 @@ pub fn updateReadiness(session: *Session, rebuild: bool, position: u64, spread: 
         cache.index[Slot.keys] = snapshot.keys;
     }
 
-    if (outcome.marks) |marks| {
-        if (spread or shared) cache.marks[Slot.spread] = marks;
-        if (!spread or shared) cache.marks[Slot.selection] = marks;
+    if (outcome.spread_marks) |marks| cache.marks[Slot.spread] = marks;
+    if (outcome.selection_marks) |marks| cache.marks[Slot.selection] = marks;
 
-        return marks[@intCast(position)];
-    }
-
-    return false;
+    return outcome.ready;
 }

@@ -1,9 +1,8 @@
 const std = @import("std");
 const State = @import("state.zig");
 const generated = @import("rx_options").generated_graph;
-const admission = if (generated) @import("generated_rx_mixed_body_admit") else void;
-const Source = if (generated) @FieldType(std.meta.Child(admission.Input), "source") else enum { ZX, RX, Store };
-pub const Action = if (generated) admission.Output else enum { Skip, MissingSignature, AnalyzeZX, LowerRX };
+const Source = enum { ZX, RX, Store };
+pub const Action = enum { Skip, MissingSignature, AnalyzeZX, LowerRX };
 
 pub fn run(comptime rule: type, backing: std.mem.Allocator, input: *const std.meta.Child(rule.Input), host: anytype) State.Error!void {
     var scratch = std.heap.ArenaAllocator.init(backing);
@@ -33,7 +32,7 @@ pub fn snapshot(comptime Store: type) std.meta.Child(Store) {
     };
 }
 
-pub fn admit(state: *const State, index: usize) Action {
+pub fn admitSeed(state: *const State, index: usize) Action {
     const source: Source = switch (state.graph.sources.at(index)) {
         .zx => .ZX,
         .rx => .RX,
@@ -41,13 +40,6 @@ pub fn admit(state: *const State, index: usize) Action {
     };
 
     const signature = if (source == .ZX) state.signature_indices[index] else 0;
-
-    if (comptime generated) {
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
-        const input: std.meta.Child(admission.Input) = .{ .source = source, .signature = signature };
-
-        return @import("zx").columns.invoke(admission.executeValue, empty.allocator(), &input) catch unreachable;
-    }
 
     return switch (source) {
         .ZX => if (signature == 0) .MissingSignature else if (signature < 0) .Skip else .AnalyzeZX,

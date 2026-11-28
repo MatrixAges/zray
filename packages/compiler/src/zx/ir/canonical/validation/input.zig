@@ -31,12 +31,7 @@ pub fn Storage(comptime Input: type) type {
             self.table = ir.TypeTable.borrow(@TypeOf(self.table), program.types);
             self.functions = @import("../functions/input.zig").view(@TypeOf(self.functions), program.functions);
 
-            if (verified.types) |value| self.prefix = .{
-                .rows = value.rows,
-                .children = value.children,
-                .fields = value.fields,
-                .names = value.names,
-            };
+            if (verified.types) |value| self.prefix = zx.columns.view(Prefix, value);
 
             self.context = .{
                 .table = &self.table,

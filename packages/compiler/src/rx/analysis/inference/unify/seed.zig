@@ -1,5 +1,4 @@
 const zx = @import("zx");
-const messages = @import("messages.zig");
 const Graph = @import("../types.zig");
 const Plan = @import("../unification/plan.zig");
 const Commit = @import("../unification/commit.zig");
@@ -45,7 +44,7 @@ fn combine(self: *Graph, left: Graph.Shape, right: Graph.Shape, route: Plan.Rout
             try merge(self, a, b, span, depth + 1);
         },
         .Object => return .{ .object = try Fields.combine(self, left.object, right.object, span, depth + 1) },
-        else => |issue| return self.reporter.fail(.type_mismatch, span, messages.shape(issue)),
+        else => |issue| return self.reporter.fail(.type_mismatch, span, shapeMessage(issue)),
     }
 
     return left;
@@ -70,4 +69,17 @@ fn applyKnown(self: *Graph, shape: Graph.Shape, concrete: ?zx.ir.Type, span: zx.
         },
         .unknown => unreachable,
     }
+}
+
+fn shapeMessage(route: Plan.Route) []const u8 {
+    return switch (route) {
+        .SequenceMismatch => "a sequence requires a list or tuple type",
+        .ShapeMismatch => "incompatible inferred input shapes",
+        .TupleMismatch => "incompatible inferred tuple lengths",
+        .ConcreteMismatch => "input uses require different concrete types",
+        .ConcreteObjectMismatch => "input object requirements conflict with its complete type",
+        .ConcreteContainerMismatch => "input container requirements conflict with its complete type",
+        .ConcreteTupleMismatch => "input tuple requirements conflict with its complete type",
+        else => unreachable,
+    };
 }

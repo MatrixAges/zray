@@ -15,17 +15,22 @@ export enum Step {
     Merge
 }
 
+export type ResultType = {
+    kind: u8,
+    payload: u32
+}
+
 export type Entry = {
     types: Ports,
     input: u32,
     type_only: bool,
     stores: u64,
-    returns_unit: bool,
+    output: ResultType,
     graph_ready: bool
 }
 
 export type Called = {
-    returns_unit: bool,
+    output: ResultType,
     returned?: u64
 }
 

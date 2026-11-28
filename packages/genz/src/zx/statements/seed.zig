@@ -59,13 +59,18 @@ fn emit(self: *Lower, output: *std.ArrayList(node.Statement), values: ir.Block, 
     output.clearRetainingCapacity();
 
     var consumed_previous = false;
-    const transaction = try @import("../store/begin.zig").lower(self, values, offset);
+
+    const transaction = if (try @import("../store/begin_seed.zig").statement(self, values, offset)) |begin|
+        try self.builder.statements(&.{begin})
+
+    else
+        node.Block{};
 
     const body = switch (values.at(offset)) {
         .evaluate => |id| try self.builder.statements(&.{.{ .discard = try @import("../iteration.zig").discard(self, id) }}),
         .parallel => |invocations| try @import("../parallel/root.zig").lower(self, invocations),
         .constant => |binding| bound: {
-            const bind = @import("../binding.zig");
+            const bind = @import("../binding/seed.zig");
 
             if (bind.before(self, binding.value, binding.symbol, false) == .Task) {
                 break :bound try @import("../tasks/root.zig").bind(self, self.names[@backingInt(binding.symbol)], binding.value, false);

@@ -148,17 +148,34 @@ pub fn sourceStatus(result: Compile.Status) Status {
 
 pub fn createBuildBindings(allocator: std.mem.Allocator, handle: *const anyopaque) (Error || std.mem.Allocator.Error)!*const NodeBindings {
     const self = State.get(handle);
-    const bindings = @import("../node/bindings.zig").create(allocator, self.bundle, self.context.options) catch |err| return self.failure.save(err);
-    const row = try allocator.create(NodeBindings);
+    const bundle = self.bundle;
 
-    row.* = .{
-        .module = bindings.module_path,
-        .declaration = bindings.declaration_path,
-        .module_source = bindings.module_source,
-        .declaration_source = bindings.declarations,
+    const plan = @import("cli_source").node_binding_paths.executeIn(allocator, &.{
+        .output = self.context.options.output.?,
+        .runner = bundle.runner != null,
+        .signature = bundle.signature != null,
+    }) catch |err| return self.failure.save(err);
+
+    switch (plan.status) {
+        .Ready => {},
+        .UnsupportedNodeRunner => return self.failure.save(error.UnsupportedNodeRunner),
+        .NodeAddonExtensionRequired => return self.failure.save(error.NodeAddonExtensionRequired),
+        .MissingNodeSignature => return self.failure.save(error.MissingNodeSignature),
+    }
+
+    const paths = plan.paths.?;
+    const signature = bundle.signature.?;
+    const declarations = @import("napi_declarations").render(allocator, signature.types, signature.input, signature.output) catch |err| return self.failure.save(err);
+    const bindings = try allocator.create(NodeBindings);
+
+    bindings.* = .{
+        .module = paths.module,
+        .declaration = paths.declaration,
+        .module_source = paths.source,
+        .declaration_source = declarations,
     };
 
-    return row;
+    return bindings;
 }
 
 pub fn openStagedOutput(allocator: std.mem.Allocator, handle: *const anyopaque) (Error || std.mem.Allocator.Error)!*const CommandDestination {

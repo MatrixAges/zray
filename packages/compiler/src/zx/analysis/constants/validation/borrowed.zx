@@ -7,7 +7,7 @@ import {
     scalar_enumeration
 } from "core/constant/const"
 import { ExpressionKind } from "core/expression_table/kinds"
-import columns from "memory/columns"
+import memory from "memory"
 
 import literal from "./literal"
 
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     const { row, type_id, types } = in
     const { values } = in.constants
 
-    const kind = columns.readScalarKind(values, row)
+    const kind = memory.readScalarKind(values, row)
     const integer = kind == scalar_integer || kind == scalar_negative_integer
 
     return literal({
@@ -40,17 +40,17 @@ export default function (in: Input): Output {
             _ => ExpressionKind.None,
         },
         integer: match {
-            integer => columns.readScalarMagnitude(values, row),
+            integer => memory.readScalarMagnitude(values, row),
             _ => 0,
         },
         negative: kind == scalar_negative_integer,
         floating: match {
-            kind == scalar_float => columns.readScalarFloat(values, row),
+            kind == scalar_float => memory.readScalarFloat(values, row),
             _ => 0.0,
         },
         enumeration: match {
             kind == scalar_enumeration =>
-                columns.readScalarEnumeration(values, row),
+                memory.readScalarEnumeration(values, row),
             _ => 0,
         }
     })

@@ -12,13 +12,10 @@ pub fn bind(self: *Lower, body: *Sequence, value: node.ExpressionId) Lower.Error
     const input: std.meta.Child(entry.Input) = .{
         .writer = @ptrCast(self),
         .frame = @ptrCast(self),
-        .sequence = @ptrCast(body),
         .value = @backingInt(value),
-        .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
-        .serial = self.serial,
     };
 
-    return execute(self, entry, &input);
+    return execute(self, entry, &input, body);
 }
 
 pub fn finish(self: *Lower, body: node.Block, value: node.ExpressionId, guard: ?Guard) Lower.Error!node.ExpressionId {
@@ -41,10 +38,10 @@ pub fn finish(self: *Lower, body: node.Block, value: node.ExpressionId, guard: ?
         } else null,
     };
 
-    return execute(self, entry, &input);
+    return execute(self, entry, &input, null);
 }
 
-fn execute(self: *Lower, comptime entry: type, input: entry.Input) Lower.Error!node.ExpressionId {
+fn execute(self: *Lower, comptime entry: type, input: entry.Input, body: anytype) Lower.Error!node.ExpressionId {
     var scratch = std.heap.ArenaAllocator.init(self.workspace);
     var buffer: [std.heap.page_size_min]u8 = undefined;
     var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
@@ -52,6 +49,8 @@ fn execute(self: *Lower, comptime entry: type, input: entry.Input) Lower.Error!n
     defer scratch.deinit();
 
     const result = entry.executeIn(buffered.allocator(), input) catch |err| return failure(err);
+
+    if (@TypeOf(body) != @TypeOf(null)) try body.append(@import("../construction/publication.zig").unpackSpan(result.span));
 
     return @fromBackingInt(if (entry.Output == u32) result else result.root);
 }

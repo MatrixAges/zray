@@ -1,9 +1,9 @@
 const std = @import("std");
 const zx = @import("zx");
 const generated = @import("parser_options").generated_parser;
-const path_index = @import("../path_index.zig");
+const index_entry = if (generated) @import("generated_zig_path_index") else void;
 pub const batch_size = if (generated) @import("generated_partition_scan_constants").@"zx.constants".batch_size else 8;
-const Index = if (generated) path_index.Index else zx.bytes.Map(u32);
+const Index = if (generated) std.meta.Child(index_entry.Output) else zx.bytes.Map(u32);
 const Self = @This();
 pub const References = struct { callees: []const u32, variants: []const []const u8 };
 pub const Error = std.mem.Allocator.Error || error{ UnterminatedImport, UnsupportedFunctionReference, MissingFunctionFile };
@@ -41,7 +41,12 @@ pub fn init(allocator: std.mem.Allocator, paths: []const []const u8) Error!Self 
         return .{ .index = index };
     }
 
-    return .{ .index = try path_index.build(allocator, paths) };
+    const output = index_entry.executeIn(allocator, paths) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => @panic("invalid path index input"),
+    };
+
+    return .{ .index = zx.columns.view(Index, output) };
 }
 
 pub fn scan(self: *const Self, allocator: std.mem.Allocator, files: anytype, output: Columns) Error!void {

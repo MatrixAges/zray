@@ -7,7 +7,10 @@ export enum Status {
     LockFileOutdated,
     WorkspaceChangedDuringInstall,
     LockChangedDuringInstall,
-    PackageInstallationTooLarge
+    PackageInstallationTooLarge,
+    PackageArchiveIdentityMismatch,
+    ArchiveContainsWorkspace,
+    InvalidLockPackageCount
 }
 
 export type LockedArchives = {
@@ -27,6 +30,7 @@ export type Input = {
     fetch: Fetch,
     members: u64,
     maximum_edges: u64,
+    maximum_packages: u64,
     maximum_bytes: u64,
     root: string,
     has_lock: bool,
@@ -41,6 +45,7 @@ export type Fresh = {
     fetch: Fetch,
     members: u64,
     maximum_edges: u64,
+    maximum_packages: u64,
     root: string
 }
 
@@ -49,6 +54,8 @@ export type Archive = {
     fetch: Fetch,
     catalog: Catalog,
     members: u64,
+    count: u64,
+    maximum_packages: u64,
     root: string,
     release: Release
 }
@@ -63,8 +70,14 @@ export type ArchiveSource = {
 }
 
 export type ArchiveOutcome = {
-    target: u64,
+    status: Status,
+    target?: u64,
     path?: string
+}
+
+export type FreshOutcome = {
+    status: Status,
+    paths: string[]
 }
 
 export type Replay = {

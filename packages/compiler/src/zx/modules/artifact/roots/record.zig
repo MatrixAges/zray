@@ -51,7 +51,8 @@ pub fn View(comptime Target: type) type {
                 .function_exports = &self.function_exports,
                 .dependencies = &self.dependencies,
                 .has_body = record.body != .types,
-                .body_function = if (record.own_function) |id| @backingInt(id) else if (record.body == .function) @backingInt(record.body.function) else null,
+                .function_id = if (record.body == .function) @backingInt(record.body.function) else null,
+                .own_function = if (record.own_function) |id| @backingInt(id) else null,
             };
         }
     };

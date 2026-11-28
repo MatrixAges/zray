@@ -1,3 +1,5 @@
+import { CompiledCallStatus } from "./admission_model"
+
 export type Input = {
     executable: bool,
     setter: bool,
@@ -5,18 +7,13 @@ export type Input = {
     orchestration: bool
 }
 
-export enum Output {
-    Executable,
-    MissingFunction,
-    Setter,
-    Transaction
-}
+export type Output = CompiledCallStatus
 
 export default function (in: Input): Output {
     return match {
-        !in.executable => Output.MissingFunction,
-        in.setter => Output.Setter,
-        in.has_stores && !in.orchestration => Output.Transaction,
-        _ => Output.Executable
+        !in.executable => CompiledCallStatus.MissingFunction,
+        in.setter => CompiledCallStatus.Setter,
+        in.has_stores && !in.orchestration => CompiledCallStatus.Transaction,
+        _ => CompiledCallStatus.Ready
     }
 }

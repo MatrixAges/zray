@@ -1,6 +1,7 @@
 const std = @import("std");
 const host = @import("../host.zig");
-const model = @import("../model.zig");
+const manifest = @import("../../manifest/input.zig");
+const pkgs = @import("pkgs");
 
 pub fn verifyLockedManifest(handle: *const anyopaque, row: u64, path: []const u8) host.Error!void {
     const self = host.Context.get(handle);
@@ -9,7 +10,7 @@ pub fn verifyLockedManifest(handle: *const anyopaque, row: u64, path: []const u8
     defer scratch.deinit();
 
     const memory = scratch.allocator();
-    const data = model.read(self.io, memory, path, null, memory) catch |err| return self.fail(err);
+    const data = manifest.readInstalled(self.io, memory, path, null) catch |err| return self.fail(err);
 
-    if (!model.matches(data, self.lock.?.lock.packages[@intCast(row)])) return self.fail(error.InstalledManifestDoesNotMatchLock);
+    if (!pkgs.workspace.manifest.matches(data, self.lock.?.lock.packages[@intCast(row)])) return self.fail(error.InstalledManifestDoesNotMatchLock);
 }

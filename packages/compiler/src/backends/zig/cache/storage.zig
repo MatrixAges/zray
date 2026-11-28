@@ -1,6 +1,6 @@
 const std = @import("std");
 const Self = @This();
-const envelope = @import("envelope.zig");
+const generated = @import("parser_options").generated_parser;
 const stack_capacity = 256;
 const path_capacity = 512;
 
@@ -24,14 +24,33 @@ pub fn read(self: Self, allocator: std.mem.Allocator, key: [32]u8) !?[]u8 {
 
     const total = try file.length(self.io);
 
-    if (comptime @import("parser_options").generated_parser) {
-        const size = envelope.payloadSize(total) orelse return error.InvalidCache;
-        var recorded: [envelope.header_width]u8 = undefined;
+    if (comptime generated) {
+        const constants = @import("generated_generation_cache_constants").@"zx.constants";
+        const layout = @import("generated_generation_cache_layout");
+        const inspect = @import("generated_generation_cache_inspect");
+
+        comptime std.debug.assert(constants.marker.len == constants.marker_width);
+
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        const fixed = empty.allocator();
+        const checked = layout.executeValue(fixed, .{ .size = total, .reading = true }) catch unreachable;
+
+        if (!checked.accepted) return error.InvalidCache;
+
+        var recorded: [constants.header_width]u8 = undefined;
 
         if (try file.readPositionalAll(self.io, &recorded, 0) != recorded.len) return error.InvalidCache;
-        if (!envelope.matches(&recorded, &self.compiler_hex, &key_hex, size)) return error.InvalidCache;
 
-        return try self.readPayload(allocator, file, size, recorded.len);
+        const valid = inspect.executeValue(fixed, &.{
+            .header = &recorded,
+            .compiler = &self.compiler_hex,
+            .key = &key_hex,
+            .payload_size = checked.payload_size,
+        }) catch unreachable;
+
+        if (!valid) return error.InvalidCache;
+
+        return try self.readPayload(allocator, file, @intCast(checked.payload_size), recorded.len);
     }
 
     var buffer: [stack_capacity]u8 = undefined;
@@ -58,14 +77,24 @@ fn readPayload(self: Self, allocator: std.mem.Allocator, file: std.Io.File, size
 pub fn write(self: Self, allocator: std.mem.Allocator, key: [32]u8, source: []const u8) !bool {
     const key_hex = std.fmt.bytesToHex(key, .lower);
     var buffer: [stack_capacity]u8 = undefined;
+    var frame_buffer: [if (generated) 2048 else 0]u8 = undefined;
 
-    const header = if (comptime @import("parser_options").generated_parser)
-        envelope.prepare(&buffer, &self.compiler_hex, &key_hex, source.len)
+    const header = if (comptime generated) frame: {
+        const encode = @import("generated_generation_cache_envelope");
+        var frame_memory = std.heap.FixedBufferAllocator.init(&frame_buffer);
 
-    else
-        self.seedHeader(&buffer, &key_hex, source.len, false);
+        const encoded = (encode.executeIn(frame_memory.allocator(), &.{
+            .compiler = &self.compiler_hex,
+            .key = &key_hex,
+            .size = source.len,
+            .reading = false,
+        }) catch |err| {
+            std.debug.panic("generation cache header could not be encoded: {s}", .{@errorName(err)});
+        }) orelse return false;
 
-    const header_bytes = (header orelse return false).bytes;
+        break :frame encoded.bytes;
+    } else (self.seedHeader(&buffer, &key_hex, source.len, false) orelse return false).bytes;
+
     var path_buffer: [path_capacity]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&path_buffer, allocator);
     const path = try self.filePath(scratch.allocator(), &key_hex);
@@ -85,11 +114,11 @@ pub fn write(self: Self, allocator: std.mem.Allocator, key: [32]u8, source: []co
 
     defer file.close(self.io);
 
-    const written = try file.writeStreaming(self.io, header_bytes, &.{source}, 1);
+    const written = try file.writeStreaming(self.io, header, &.{source}, 1);
 
-    if (written < header_bytes.len) try file.writeStreamingAll(self.io, header_bytes[written..]);
+    if (written < header.len) try file.writeStreamingAll(self.io, header[written..]);
 
-    const payload_written = written -| header_bytes.len;
+    const payload_written = written -| header.len;
 
     try file.writeStreamingAll(self.io, source[payload_written..]);
 
@@ -99,7 +128,9 @@ pub fn write(self: Self, allocator: std.mem.Allocator, key: [32]u8, source: []co
 /// A record is written in place rather than through a temporary file and a rename, which cost more than the write
 /// itself. Every record of a key holds the same bytes, and the header holds the source length, so a record cut short
 /// or caught mid-write reads as invalid and is generated again.
-fn seedHeader(self: *const Self, buffer: []u8, key: []const u8, size: u64, reading: bool) ?envelope.Header {
+const SeedHeader = struct { bytes: []const u8, payload_size: usize };
+
+fn seedHeader(self: *const Self, buffer: []u8, key: []const u8, size: u64, reading: bool) ?SeedHeader {
     const marker = "zxc.zig.source.v2\n";
     const header_size = marker.len + 2 * 65 + 17;
     const maximum_source = 64 * 1024 * 1024;
@@ -116,7 +147,7 @@ fn seedHeader(self: *const Self, buffer: []u8, key: []const u8, size: u64, readi
 }
 
 fn filePath(self: Self, allocator: std.mem.Allocator, key: []const u8) std.mem.Allocator.Error![]u8 {
-    if (comptime !@import("parser_options").generated_parser) return std.fmt.allocPrint(allocator, "{s}/{s}.cache", .{ self.directory, key });
+    if (comptime !generated) return std.fmt.allocPrint(allocator, "{s}/{s}.cache", .{ self.directory, key });
 
     const path = @import("generated_generation_cache_path");
     var buffer: [512]u8 = undefined;

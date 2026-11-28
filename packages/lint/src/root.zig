@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const syntax = zx.syntax.borrow;
-pub const attribute_required = @import("lint_layout").attributeRequired;
+pub const attribute_required = layout.attributeRequired;
 pub const layout = @import("layout/root.zig");
 
 pub const spacing = struct {
@@ -11,13 +11,101 @@ pub const spacing = struct {
     pub const format = source.formatEdits;
 };
 
-pub const indentation = @import("indentation/root.zig");
+pub const indentation = layout.indentation;
 pub const header = zx.syntax.header;
 pub const source = @import("source.zig");
-pub const length = @import("lint_config").length;
+pub const length = configuration.length;
 pub const rx = @import("rx/root.zig");
-pub const configuration = @import("configuration/root.zig");
-pub const NameKind = @import("naming").NameKind;
+
+pub const configuration = struct {
+    const generated = @import("lint_config");
+    const Input = std.meta.Child(generated.Input);
+    const FieldItem = std.meta.Child(std.meta.Child(@FieldType(Input, "fields")));
+
+    pub const length = struct {
+        pub const default_maximum: usize = 240;
+        pub const Exceeded = struct { lines: usize, maximum: usize };
+
+        pub fn check(text: []const u8, maximum: usize) ?Exceeded {
+            const lines = checkLength(text, maximum) orelse return null;
+
+            return .{ .lines = lines, .maximum = maximum };
+        }
+        pub fn count(text: []const u8) usize {
+            return checkLength(text, null).?;
+        }
+    };
+    fn checkLength(text: []const u8, maximum: ?usize) ?usize {
+        var storage: [256]u8 = undefined;
+        var fixed = std.heap.FixedBufferAllocator.init(&storage);
+
+        const output = generated.executeValue(fixed.allocator(), .{
+            .mode = .Length,
+            .source = text,
+            .maximum = if (maximum) |limit| @intCast(limit) else null,
+            .fields = &.{},
+        }) catch unreachable;
+
+        return if (output.lines) |lines| @intCast(lines) else null;
+    }
+    fn formatYaml(allocator: std.mem.Allocator, text: []const u8, fields: anytype) std.mem.Allocator.Error![]u8 {
+        return (try runYaml(allocator, text, fields, .Format)).?;
+    }
+    fn formatYamlEdits(allocator: std.mem.Allocator, text: []const u8, fields: anytype) std.mem.Allocator.Error!?[]u8 {
+        return runYaml(allocator, text, fields, .Edits);
+    }
+    fn runYaml(allocator: std.mem.Allocator, text: []const u8, fields: anytype, mode: @FieldType(Input, "mode")) std.mem.Allocator.Error!?[]u8 {
+        var arena = std.heap.ArenaAllocator.init(allocator);
+
+        defer arena.deinit();
+
+        const temporary = arena.allocator();
+        var small: [1]FieldItem = undefined;
+
+        const items = if (fields.len <= small.len)
+            small[0..fields.len]
+        else
+            try temporary.alloc(FieldItem, fields.len);
+
+        for (fields, items) |field, *item| {
+            item.* = .{ .start = field.span.start, .end = field.span.end, .preserve_trailing = field.preserve_trailing };
+        }
+
+        const output = generated.executeValue(temporary, .{ .mode = mode, .source = text, .maximum = null, .fields = items }) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        return if (output.formatted) |formatted| try allocator.dupe(u8, formatted) else null;
+    }
+    pub const json = struct {
+        pub fn format(allocator: std.mem.Allocator, text: []const u8) ![]u8 {
+            const parsed = try std.json.parseFromSlice(std.json.Value, allocator, text, .{ .allocate = .alloc_always, .parse_numbers = false });
+
+            defer parsed.deinit();
+
+            const formatted = try std.json.Stringify.valueAlloc(allocator, parsed.value, .{ .whitespace = .indent_4 });
+
+            defer allocator.free(formatted);
+
+            return std.fmt.allocPrint(allocator, "{s}\n", .{formatted});
+        }
+    };
+    pub const yaml = struct {
+        pub const Field = struct { span: zx.Span, preserve_trailing: bool };
+
+        pub fn format(allocator: std.mem.Allocator, text: []const u8, fields: []const Field) std.mem.Allocator.Error![]u8 {
+            return formatYaml(allocator, text, fields);
+        }
+        pub fn formatEdits(allocator: std.mem.Allocator, text: []const u8, fields: []const Field) std.mem.Allocator.Error!?[]u8 {
+            return formatYamlEdits(allocator, text, fields);
+        }
+    };
+};
+
+const seed = @import("lint_options").seed;
+const naming = @import("naming");
+pub const NameKind = if (seed) naming.NameKind else enum { value, callable, type_decl, imported_value };
 
 const ExpressionContext = struct {
     kind: enum { zx, rx, zx_style, rx_style },
@@ -27,8 +115,29 @@ const ExpressionContext = struct {
 
 const readability = @import("readability.zig");
 const loop_postfix = @import("loop_postfix");
-const condition_policy = @import("condition_policy");
-pub const checkName = @import("naming").checkName;
+
+pub fn checkName(name: []const u8, kind: NameKind) bool {
+    if (comptime seed) return naming.checkName(name, kind);
+
+    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+
+    return naming.executeValue(fixed.allocator(), .{ .name = name, .kind = switch (kind) {
+        .value => .Value,
+        .callable => .Callable,
+        .type_decl => .TypeDecl,
+        .imported_value => .ImportedValue,
+    } }) catch unreachable;
+}
+
+const LoopKind = if (seed) loop_postfix.Kind else @FieldType(std.meta.Child(loop_postfix.Input), "kind");
+
+fn checkLoopPostfix(kind: LoopKind, receiver: LoopKind, callee: LoopKind, name: []const u8) bool {
+    if (comptime seed) return loop_postfix.check(kind, receiver, callee, name);
+
+    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+
+    return loop_postfix.executeIn(fixed.allocator(), &.{ .kind = kind, .receiver = receiver, .callee = callee, .name = name }) catch unreachable;
+}
 
 pub fn checkNames(program: zx.ast.Program) ?zx.Diagnostic {
     return checkViewNames(header.Native{ .program = program }, program.contracts, program.body);
@@ -108,7 +217,7 @@ fn checkBlock(block: anytype, context: ExpressionContext) ?zx.Diagnostic {
                 if (checkNestedExpression(binding.value, false, context)) |issue| return issue;
             },
             .branch => |branch| {
-                if ((context.kind == .zx_style or context.kind == .rx_style) and condition_policy.check(branch.condition.condition_terms, branch.condition.condition_list, true)) return .{ .code = .style, .span = branch.condition.span, .message = "if conditions with more than two terms must use a separate condition binding" };
+                if ((context.kind == .zx_style or context.kind == .rx_style) and readability.checkCondition(branch.condition.condition_terms, branch.condition.condition_list, true)) return .{ .code = .style, .span = branch.condition.span, .message = "if conditions with more than two terms must use a separate condition binding" };
                 if (checkNestedExpression(branch.condition, false, context)) |issue| return issue;
                 if (checkBlock(branch.yes, context)) |issue| return issue;
 
@@ -181,7 +290,7 @@ fn checkNestedExpression(expression: anytype, nested: bool, context: ExpressionC
             return checkConditionList(expression, expression.span.start, nested, context);
         }
 
-        if (condition_policy.check(expression.condition_terms, expression.condition_list, false)) return .{ .code = .style, .span = expression.span, .message = "boolean expressions with more than three terms must use a condition list" };
+        if (readability.checkCondition(expression.condition_terms, expression.condition_list, false)) return .{ .code = .style, .span = expression.span, .message = "boolean expressions with more than three terms must use a condition list" };
 
         const value = syntax.value(expression);
 
@@ -196,14 +305,14 @@ fn checkNestedExpression(expression: anytype, nested: bool, context: ExpressionC
             const target_value = syntax.value(target);
             const callee = if (target_value == .call) syntax.value(target_value.call.callee) else target_value;
 
-            const kind: loop_postfix.Kind = switch (value) {
+            const kind: LoopKind = switch (value) {
                 .field => .Field,
                 .index => .Index,
                 .call => .Call,
                 else => .Other,
             };
 
-            if (loop_postfix.check(kind, if (target_value == .call) .Call else .Other, if (callee == .identifier) .Identifier else .Other, if (callee == .identifier) callee.identifier.text else "")) {
+            if (checkLoopPostfix(kind, if (target_value == .call) .Call else .Other, if (callee == .identifier) .Identifier else .Other, if (callee == .identifier) callee.identifier.text else "")) {
                 return .{ .code = .style, .span = .{ .start = target.span.end, .end = expression.span.end }, .message = "move loop result processing into its return callback" };
             }
         }

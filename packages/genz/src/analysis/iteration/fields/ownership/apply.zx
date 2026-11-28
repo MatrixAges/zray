@@ -3,34 +3,42 @@ import { projectLoopField } from "ast_rows"
 
 import type { Input as Execution } from "./execute_model"
 
-export type Input = Execution.Pick("writer", "body", "origin", "requests", "values")
+export type Input = Execution.Pick("writer", "origin", "requests", "values")
 
-export type Output = u32[]
+export type Output = {
+    replacements: u32[],
+    spans: u64[]
+}
 
 export default function (in: Input): Output {
-    const { writer, body, origin, requests, values } = in
+    const { writer, origin, requests, values } = in
 
     const empty: u32[] = []
+    const spans: u64[] = []
 
     return loop({
         row: 0,
-        replacements: empty
+        replacements: empty,
+        spans
     }, {
         while: state => state.row < requests.fields.length,
         next: state => {
             const field = integers.widen(requests.fields[state.row])
             const value = projectLoopField(
                 writer,
-                body,
                 origin,
                 requests.types[state.row],
                 values[field],
                 requests.slots[state.row]
             )
 
-            state.replacements = state.replacements.push(value)[0]
+            state.replacements = state.replacements.push(value.root)[0]
+            state.spans = state.spans.push(value.span)[0]
             state.row += 1
         },
-        return: state => state.replacements
+        return: state => ({
+            replacements: state.replacements,
+            spans: state.spans
+        })
     })
 }

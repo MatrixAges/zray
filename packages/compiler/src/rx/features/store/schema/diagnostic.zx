@@ -1,0 +1,30 @@
+import { Issue } from "./model"
+
+import type { Diagnostic, Finding as Input } from "./model"
+
+export type Output = Diagnostic?
+
+export default function (in: Input): Output {
+    return match in.issue {
+        Issue.DuplicateType => {
+            where: in.where,
+            attribute: "as",
+            message: "Duplicate RX declaration"
+        },
+        Issue.LateType => {
+            where: in.where,
+            attribute: "from",
+            message: "Type declarations must precede Store objects"
+        },
+        Issue.MissingObject => {
+            attribute: "",
+            message: "Store requires at least one Object"
+        },
+        Issue.DuplicateField => {
+            where: in.where,
+            attribute: "name",
+            message: "Store object field path is already declared"
+        },
+        _ => null
+    }
+}

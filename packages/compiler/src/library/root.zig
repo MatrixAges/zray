@@ -28,6 +28,15 @@ pub const Result = struct {
         self.* = undefined;
     }
 
+    pub fn graph(self: *const Result) frontend.project.compiled.Graph {
+        return .{
+            .program = self.program,
+            .exports = self.exports,
+            .nominal_types = self.nominal_types,
+            .store_initializers = self.store_initializers,
+        };
+    }
+
     pub fn module(self: *const Result, index: usize) error{InvalidModule}!ir.Program {
         if (index >= self.exports.len) return error.InvalidModule;
 

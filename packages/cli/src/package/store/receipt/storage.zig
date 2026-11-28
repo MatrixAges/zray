@@ -1,12 +1,18 @@
 const std = @import("std");
 const abi = @import("cli_abi");
 const archive = @import("../../archive.zig");
-const Receipt = @import("../receipt.zig").Receipt;
 const constants = @import("cli_source").store_constants.@"zx.constants";
 const LoadedReceipt = abi.layouts.@"zig:package_receipt_host".LoadedReceipt;
 const TreeEntry = abi.layouts.@"zig:package_receipt_host".TreeEntry;
 const HashedFile = abi.layouts.@"zig:package_receipt_host".HashedFile;
+const ReceiptFile = abi.layouts.@"zig:package_receipt_host".ReceiptFile;
 pub const Error = error{ReceiptHostFailure};
+
+const Receipt = struct {
+    format_version: u32 = constants.receipt_version,
+    archive_sha256: []const u8,
+    files: []const ReceiptFile,
+};
 
 pub const State = struct {
     io: std.Io,
@@ -17,9 +23,6 @@ pub const State = struct {
     loaded_view: LoadedReceipt = undefined,
     tree_view: TreeEntry = undefined,
     hashed_view: HashedFile = undefined,
-    paths: [][]const u8 = &.{},
-    hashes: [][]const u8 = &.{},
-    executables: []bool = &.{},
     package: ?std.Io.Dir = null,
     walker: ?std.Io.Dir.Walker = null,
     file: ?std.Io.File = null,
@@ -50,9 +53,6 @@ pub const State = struct {
         }
 
         if (self.package) |directory| directory.close(self.io);
-        if (self.executables.len != 0) self.allocator.free(self.executables);
-        if (self.hashes.len != 0) self.allocator.free(self.hashes);
-        if (self.paths.len != 0) self.allocator.free(self.paths);
         if (self.parsed) |parsed| parsed.deinit();
         if (self.source) |source| self.allocator.free(source);
     }
@@ -65,7 +65,7 @@ pub fn receiptIsFile(handle: *const anyopaque) Error!bool {
     return stat.kind == .file;
 }
 
-pub fn loadReceipt(handle: *const anyopaque) Error!*const LoadedReceipt {
+pub fn loadReceipt(allocator: std.mem.Allocator, handle: *const anyopaque) Error!*const LoadedReceipt {
     const self = State.get(handle);
     const io = self.io;
     const file = self.directory.openFile(io, constants.receipt_file, .{ .follow_symlinks = false }) catch |err| return self.fail(err);
@@ -78,24 +78,13 @@ pub fn loadReceipt(handle: *const anyopaque) Error!*const LoadedReceipt {
     self.source = source;
     const parsed = std.json.parseFromSlice(Receipt, self.allocator, source, .{}) catch |err| return self.fail(err);
     self.parsed = parsed;
-    const files = parsed.value.files;
 
-    self.paths = self.allocator.alloc([]const u8, files.len) catch |err| return self.fail(err);
-    self.hashes = self.allocator.alloc([]const u8, files.len) catch |err| return self.fail(err);
-    self.executables = self.allocator.alloc(bool, files.len) catch |err| return self.fail(err);
-
-    for (files, 0..) |entry, index| {
-        self.paths[index] = entry.path;
-        self.hashes[index] = entry.sha256;
-        self.executables[index] = entry.executable;
-    }
+    const entries = @import("zx").columns.pointers(@FieldType(LoadedReceipt, "entries"), allocator, parsed.value.files) catch |err| return self.fail(err);
 
     self.loaded_view = .{
         .format_version = parsed.value.format_version,
         .archive_hash = parsed.value.archive_sha256,
-        .paths = self.paths,
-        .hashes = self.hashes,
-        .executables = self.executables,
+        .entries = entries,
     };
 
     return &self.loaded_view;

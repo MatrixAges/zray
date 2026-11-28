@@ -1,0 +1,19 @@
+<Module>
+    <Type from="../../../call/admission_model" as="Admission" />
+    <Type from="effect" as="Effect" />
+
+    <Args in={Admission.CompiledCallStatus} out={void} />
+
+    <Store from="invocation" as="invocation" />
+
+    <Call fn="../../../call/compiled_issue" in={$in} />
+
+    <Call
+        fn="stage"
+        in={{
+            step: Effect.Step.RejectLibrary,
+            library_issue: $ctx.compiled_issue
+        }}
+        setter={[$store.invocation.effect]}
+    />
+</Module>

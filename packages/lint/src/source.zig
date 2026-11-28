@@ -1,6 +1,15 @@
 const std = @import("std");
 const zx = @import("zx");
 const spacing = @import("source/boundaries.zig");
+const generated = @import("lint_source");
+const Request = std.meta.Child(generated.Input);
+const BorrowedRequest = @typeInfo(@TypeOf(generated.executeValue)).@"fn".param_types[1].?;
+const BorrowedOutput = @typeInfo(@typeInfo(@TypeOf(generated.executeValue)).@"fn".return_type.?).error_union.payload;
+const AbiSpan = std.meta.Child(std.meta.Elem(@FieldType(Request, "comments")));
+const AbiImport = std.meta.Child(std.meta.Elem(@FieldType(Request, "imports")));
+const AbiBoundary = std.meta.Elem(@FieldType(BorrowedRequest, "boundaries"));
+const EditRows = @typeInfo(@FieldType(Request, "edits")).optional.child;
+const AbiEdit = std.meta.Child(std.meta.Elem(EditRows));
 
 pub const Edit = struct {
     span: zx.Span,
@@ -8,7 +17,32 @@ pub const Edit = struct {
 };
 
 pub fn formatEdits(allocator: std.mem.Allocator, source: []const u8, edits: []const Edit) std.mem.Allocator.Error![]u8 {
-    return @import("lint_source").formatEdits(allocator, source, edits);
+    if (edits.len == 0) return allocator.dupe(u8, source);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const temporary = arena.allocator();
+    const values = try temporary.alloc(AbiEdit, edits.len);
+
+    for (edits, values) |edit, *value| {
+        value.* = .{ .start = edit.span.start, .end = edit.span.end, .replacement = edit.replacement };
+    }
+
+    const output = try execute(temporary, .{
+        .apply = true,
+        .edits = try zx.columns.pointers(EditRows, temporary, @as([]const AbiEdit, values)),
+        .source = source,
+        .comments = &.{},
+        .imports = &.{},
+        .declarations = &.{},
+        .constants = &.{},
+        .function_start = 0,
+        .boundaries = &.{},
+    });
+
+    return std.mem.concat(allocator, u8, output.parts.?);
 }
 
 const Header = zx.syntax.header;
@@ -65,22 +99,14 @@ pub fn checkView(allocator: std.mem.Allocator, source: []const u8, comments: any
 
     defer arena.deinit();
 
-    const prepared = try prepareView(arena.allocator(), source, comments, view, body);
+    const temporary = arena.allocator();
+    const output = try execute(temporary, try prepareView(temporary, false, source, comments, view, body));
 
-    const span = try @import("lint_source").check(
-        arena.allocator(),
-        source,
-        prepared.comments,
-        prepared.imports,
-        prepared.declarations,
-        prepared.constants,
-        view.functionStart(),
-        prepared.boundaries,
-    ) orelse return null;
+    if (!output.has_edits) return null;
 
     return .{
         .code = .spacing,
-        .span = .{ .start = @intCast(span.start), .end = @intCast(span.end) },
+        .span = .{ .start = @intCast(output.first_start), .end = @intCast(output.first_end) },
         .message = "import order or blank lines do not match built-in rules; run zxc fmt",
     };
 }
@@ -96,35 +122,21 @@ pub fn formatView(allocator: std.mem.Allocator, source: []const u8, comments: an
 
     defer arena.deinit();
 
-    const prepared = try prepareView(arena.allocator(), source, comments, view, body);
+    const temporary = arena.allocator();
+    const output = try execute(temporary, try prepareView(temporary, true, source, comments, view, body));
 
-    return @import("lint_source").format(
-        allocator,
-        source,
-        prepared.comments,
-        prepared.imports,
-        prepared.declarations,
-        prepared.constants,
-        view.functionStart(),
-        prepared.boundaries,
-    );
+    return allocator.dupe(u8, output.formatted);
 }
 
-fn PreparedView() type {
-    const rule = @import("lint_source");
-
-    return struct {
-        comments: []const rule.Span,
-        imports: []const rule.Import,
-        declarations: []const rule.Span,
-        constants: []const rule.Span,
-        boundaries: []const spacing.Boundary,
+fn execute(temporary: std.mem.Allocator, request: BorrowedRequest) std.mem.Allocator.Error!BorrowedOutput {
+    return generated.executeValue(temporary, request) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
     };
 }
 
-fn prepareView(temporary: std.mem.Allocator, source: []const u8, comments: anytype, view: anytype, body: anytype) std.mem.Allocator.Error!PreparedView() {
-    const rule = @import("lint_source");
-    const comment_spans = try temporary.alloc(rule.Span, comments.len);
+fn prepareView(temporary: std.mem.Allocator, apply: bool, source: []const u8, comments: anytype, view: anytype, body: anytype) std.mem.Allocator.Error!BorrowedRequest {
+    const comment_spans = try temporary.alloc(AbiSpan, comments.len);
 
     for (comments, comment_spans) |position, *slot| {
         const span = Header.span(position);
@@ -132,7 +144,7 @@ fn prepareView(temporary: std.mem.Allocator, source: []const u8, comments: anyty
         slot.* = .{ .start = span.start, .end = span.end };
     }
 
-    const imports = try temporary.alloc(rule.Import, view.importCount());
+    const imports = try temporary.alloc(AbiImport, view.importCount());
 
     for (imports, 0..) |*slot, index| {
         const item = view.importAt(index);
@@ -146,7 +158,7 @@ fn prepareView(temporary: std.mem.Allocator, source: []const u8, comments: anyty
         };
     }
 
-    const declarations = try temporary.alloc(rule.Span, view.declarationCount());
+    const declarations = try temporary.alloc(AbiSpan, view.declarationCount());
 
     for (declarations, 0..) |*slot, index| {
         const span = view.declarationAt(index).span;
@@ -154,7 +166,7 @@ fn prepareView(temporary: std.mem.Allocator, source: []const u8, comments: anyty
         slot.* = .{ .start = span.start, .end = span.end };
     }
 
-    const constants = try temporary.alloc(rule.Span, view.constantCount());
+    const constants = try temporary.alloc(AbiSpan, view.constantCount());
 
     for (constants, 0..) |*slot, index| {
         const span = view.constantAt(index).span;
@@ -163,12 +175,29 @@ fn prepareView(temporary: std.mem.Allocator, source: []const u8, comments: anyty
     }
 
     const boundaries = if (body) |value| try spacing.collectBody(temporary, source, value) else &.{};
+    const rows = try temporary.alloc(AbiBoundary, boundaries.len);
+
+    for (boundaries, rows) |boundary, *row| {
+        row.* = .{
+            .left = boundary.left,
+            .right = boundary.right,
+            .left_start = boundary.left_start,
+            .right_end = boundary.right_end,
+            .adjacent = boundary.adjacent,
+            .same_kind = boundary.same_kind,
+            .same_shape = boundary.same_shape,
+        };
+    }
 
     return .{
-        .comments = comment_spans,
-        .imports = imports,
-        .declarations = declarations,
-        .constants = constants,
-        .boundaries = boundaries,
+        .apply = apply,
+        .source = source,
+        .edits = null,
+        .comments = try zx.columns.pointers(@FieldType(BorrowedRequest, "comments"), temporary, @as([]const AbiSpan, comment_spans)),
+        .imports = try zx.columns.pointers(@FieldType(BorrowedRequest, "imports"), temporary, @as([]const AbiImport, imports)),
+        .declarations = try zx.columns.pointers(@FieldType(BorrowedRequest, "declarations"), temporary, @as([]const AbiSpan, declarations)),
+        .constants = try zx.columns.pointers(@FieldType(BorrowedRequest, "constants"), temporary, @as([]const AbiSpan, constants)),
+        .function_start = view.functionStart(),
+        .boundaries = rows,
     };
 }

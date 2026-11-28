@@ -10,7 +10,7 @@ const Request = std.meta.Child(@FieldType(State, "request"));
 lowering: *Lower,
 sequence: *Sequence,
 
-state: State = .{ .request = null, .result = 0 },
+state: State = .{ .request = null, .result = 0, .parts = &.{}, .last = 0 },
 
 pub const Host = struct {
     work: *Self,
@@ -24,12 +24,23 @@ pub fn runCollectionWork(self: *Self, pending: ?View) Lower.Error!void {
     const state = pending orelse return;
 
     self.state.result = try self.resolve(state.request orelse unreachable);
+    self.state.parts = self.sequence.parts.items;
+    self.state.last = self.sequence.last;
 }
 
 fn resolve(self: *Self, request: Request) Lower.Error!u32 {
     const lowering = self.lowering;
     const sequence = self.sequence;
 
+    if (request.spans) |spans| {
+        const publication = @import("../construction/publication.zig");
+
+        for (spans) |span| try sequence.append(publication.unpackSpan(span));
+
+        return 0;
+    }
+
+    if (request.write) |write| return @backingInt(try @import("../state_value/elements.zig").write(lowering, sequence, @fromBackingInt(write.source_type), @fromBackingInt(write.value)));
     if (request.target) |target| return @backingInt(try lowering.expr(@fromBackingInt(target)));
 
     if (request.clip) |clip| return @backingInt(try @import("../state_value/ownership.zig").clip(

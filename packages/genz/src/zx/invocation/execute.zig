@@ -11,6 +11,7 @@ const Input = std.meta.Child(entry.Input);
 const Error = Lower.Error;
 const Api = evaluation.Api;
 const Target = std.meta.Child(@FieldType(Input, "target"));
+const Store = std.meta.Child(std.meta.Child(@FieldType(Input, "store")));
 
 pub fn regular(lowering: *Lower, operation: Operation, plan: Regular) Error!node.ExpressionId {
     var body = lowering.builder.statementSequence(lowering.workspace);
@@ -24,6 +25,15 @@ pub fn regular(lowering: *Lower, operation: Operation, plan: Regular) Error!node
     };
 
     const function_id = @backingInt(operation.function);
+
+    const store: Store = if (plan.stores) .{
+        .writer = @ptrCast(lowering),
+        .frame = @ptrCast(lowering),
+        .mapping = operation.stores,
+        .readable = lowering.program.functions.stores[function_id].readable,
+        .store_count = lowering.program.stores.count(),
+        .pending_name = lowering.pending_name,
+    } else undefined;
 
     const input: Input = .{
         .frame = @ptrCast(lowering),
@@ -41,13 +51,13 @@ pub fn regular(lowering: *Lower, operation: Operation, plan: Regular) Error!node
             else => null,
         },
         .clip = false,
-        .mapping = if (plan.stores) operation.stores else null,
+        .store = if (plan.stores) &store else null,
         .convert = if (plan.convert_output) .Value else null,
         .finish = true,
         .unwrap_empty = true,
     };
 
-    return evaluation.invokeWith(lowering, entry, &input);
+    return run(lowering, &input);
 }
 
 pub fn value(lowering: *Lower, body: *Sequence, operation: Operation, borrowed: bool, pointer: bool) Error!node.ExpressionId {
@@ -88,7 +98,7 @@ pub fn value(lowering: *Lower, body: *Sequence, operation: Operation, borrowed: 
             .Value => .Value,
         },
         .clip = plan.clip,
-        .mapping = null,
+        .store = null,
         .convert = switch (plan.return_mode) {
             .Keep => null,
             .Borrow => .Borrow,
@@ -100,17 +110,22 @@ pub fn value(lowering: *Lower, body: *Sequence, operation: Operation, borrowed: 
         .unwrap_empty = false,
     };
 
-    return evaluation.invokeWith(lowering, entry, &input);
+    return run(lowering, &input);
 }
 
-pub fn lowerCallStore(frame: *anyopaque, function_id: u32, operand: u32, mapping: []const u32) Error!u32 {
-    const operation: Operation = .{
-        .function = @fromBackingInt(function_id),
-        .argument = @fromBackingInt(operand),
-        .stores = mapping,
-    };
+fn run(lowering: *Lower, input: entry.Input) Error!node.ExpressionId {
+    var scratch = std.heap.ArenaAllocator.init(lowering.workspace);
+    var buffer: [512]u8 = undefined;
+    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
 
-    return @backingInt(try @import("../store.zig").adapter(evaluation.borrow(frame), operation));
+    defer scratch.deinit();
+
+    const output = entry.executeIn(memory.allocator(), input) catch |err|
+        return @import("../construction/publication.zig").failure(err);
+
+    lowering.uses_context = lowering.uses_context or output.uses_context;
+
+    return @fromBackingInt(output.expression);
 }
 
 pub fn emitLoweredCall(frame: *anyopaque, body: *anyopaque, target: *const @import("execution_abi").layouts.@"zig:ast_rows".CallTarget, value_id: u32, store: ?u32) Error!u32 {

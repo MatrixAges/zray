@@ -20,7 +20,6 @@
         in={{
             frame: $in.ast.lower,
             writer: $in.ast.writer,
-            body: $in.ast.sequence,
             rows: {
                 ...$in.rows,
                 ...$in.pick([
@@ -45,5 +44,12 @@
         }}
     />
 
-    <Return value={$ctx.execute} />
+    <Call
+        module="apply_work"
+        in={{
+            spans: [$ctx.execute.span]
+        }}
+    />
+
+    <Return value={$ctx.execute.root} />
 </Module>

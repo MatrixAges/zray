@@ -1,35 +1,31 @@
 <Module>
-    <Type from="../windows" as="Windows" />
+    <Type from="../body/model" as="Body" />
     <Type from="../operation" as="Operation" />
 
-    <Args in={Windows.Dispatch} out={u64} />
+    <Args in={Operation.Selection} out={u64} />
 
     <Store from="../operation" as="mixed" />
 
-    <If on={$in.selection.action == Operation.Action.Exhausted}>
-        <Return value={$in.limit} />
-    </If>
-
-    <Switch on={$in.selection.action}>
-        <Case value={Operation.Action.MissingSignature}>
+    <Switch on={$in.action}>
+        <Case value={Body.Action.MissingSignature}>
             <Call
                 fn="../stage"
                 in={{
                     step: Operation.Step.Reject,
-                    selection: $in.selection
+                    selection: $in
                 }}
                 setter={[$store.mixed.effect]}
             />
         </Case>
 
-        <Case value={Operation.Action.AnalyzeZX}>
-            <Call module="../body/execute_zx" in={$in.selection} />
+        <Case value={Body.Action.AnalyzeZX}>
+            <Call module="../body/execute_zx" in={$in} />
         </Case>
 
-        <Case value={Operation.Action.LowerRX}>
-            <Call module="../body/execute_rx" in={$in.selection} />
+        <Case value={Body.Action.LowerRX}>
+            <Call module="../body/execute_rx" in={$in} />
         </Case>
     </Switch>
 
-    <Return value={$in.selection.following} />
+    <Return value={$in.following} />
 </Module>

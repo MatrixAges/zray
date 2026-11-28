@@ -1,13 +1,15 @@
-import { relativePathFrom } from "publication_host"
-
 import isAbsolute from "../../standard/path/absolute"
+import relativeFrom from "../../standard/path/relative_from"
 import { Issue } from "./model"
 import within from "./within"
 
 import type { RelativeInput as Input, Resolution as Output } from "./model"
 
 export default function (in: Input): Output {
-    const relative = relativePathFrom(in.root, in.path)
+    const relative = relativeFrom([
+        in.root,
+        in.path
+    ])
 
     const accepted = within({
         path: relative,

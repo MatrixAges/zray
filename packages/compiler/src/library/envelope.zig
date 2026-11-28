@@ -60,7 +60,7 @@ pub fn writeFile(io: std.Io, file: std.Io.File, payload: anytype) !void {
     std.json.Stringify.value(payload, .{}, &hashed.writer) catch return writer.err.?;
     hashed.writer.flush() catch return writer.err.?;
 
-    const digest = std.fmt.bytesToHex(hashed.hasher.finalResult(), .lower);
+    const digest = hashed.hasher.finalResult();
     var scratch_buffer: [256]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&scratch_buffer);
     const text = header.executeValue(scratch.allocator(), &digest) catch unreachable;

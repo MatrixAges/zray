@@ -1,5 +1,3 @@
-import { Action } from "./operation"
-
 import type { Command as Input } from "./operation"
 
 export type Output = void
@@ -9,13 +7,14 @@ export default function (in: Input, {
 }): Output {
     $store.mixed.effect = {
         ...in,
-        action: Action.Exhausted,
-        index: 0,
-        position: 0,
-        following: 0,
-        prepared_row: null,
+        positions: [],
         count: 0,
         prepared: null,
-        accepted: false
+        accepted: false,
+        entry_present: false,
+        entry_function: null,
+        entry_natives: [],
+        entry_rx: false,
+        entry_members: false
     }
 }

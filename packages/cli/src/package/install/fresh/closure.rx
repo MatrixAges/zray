@@ -1,5 +1,6 @@
 <Module>
     <Type from="model" as="Fresh" />
+    <Type from="../model" as="Installation" />
 
     <Args in={Fresh.Closure} out={Fresh.Closure} />
 
@@ -22,6 +23,7 @@
                 "root",
                 "paths",
                 "members",
+                "maximum_packages",
                 "owner",
                 "count"
             ]),
@@ -33,6 +35,8 @@
         value={{
             ...$in,
             owner: $in.owner + 1,
+            running: $ctx.edges.status == Installation.Status.Installed,
+            status: $ctx.edges.status,
             consumed: $in.consumed + $ctx.edges.consumed,
             count: $ctx.edges.count,
             paths: $ctx.edges.paths

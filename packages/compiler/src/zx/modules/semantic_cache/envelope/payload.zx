@@ -1,10 +1,12 @@
 import { maximum_json_depth } from "../../../artifact_codec/const"
 
-import type { Layout as Input, Payload as Output } from "./model"
+import type { Payload as Output } from "./model"
+
+export type Input = Output.Omit("maximum_depth")
 
 export default function (in: Input): Output {
     return {
-        start: in.payload_start,
+        ...in,
         maximum_depth: maximum_json_depth
     }
 }

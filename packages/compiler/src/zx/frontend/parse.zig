@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const Parser = @import("parser.zig");
 const lex = @import("lexer").lex;
-const compact = @import("compact_output.zig");
 const diagnostic = @import("diagnostic.zig");
 const retention = @import("retention/host.zig");
 
@@ -27,7 +26,7 @@ pub const ModuleResult = @import("module_result.zig").Result;
 const Mode = enum { native, analysis, format };
 
 pub fn parse(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!Result {
-    var scratch = zx.Arena.init(compact.scratch_backing);
+    var scratch = zx.Arena.init(retention.scratch_backing);
 
     defer scratch.deinit();
 
@@ -37,7 +36,7 @@ pub fn parse(allocator: std.mem.Allocator, source: []const u8, file_name: []cons
 }
 
 pub fn parseModule(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
-    var scratch = zx.Arena.init(compact.scratch_backing);
+    var scratch = zx.Arena.init(retention.scratch_backing);
 
     defer scratch.deinit();
 
@@ -45,7 +44,7 @@ pub fn parseModule(allocator: std.mem.Allocator, source: []const u8, file_name: 
 }
 
 pub fn parseAnalysisModule(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
-    var scratch = zx.Arena.init(compact.scratch_backing);
+    var scratch = zx.Arena.init(retention.scratch_backing);
 
     defer scratch.deinit();
 

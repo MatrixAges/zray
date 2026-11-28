@@ -4,7 +4,6 @@ const node = @import("../../node.zig");
 const Context = @import("root.zig");
 const Lower = @import("../lower.zig");
 const aggregate = @import("../aggregate.zig");
-const evaluation = @import("../expressions/evaluate.zig");
 const generated = @import("genz_options").generated_analysis;
 
 const ArgumentHost = struct {
@@ -101,10 +100,4 @@ fn install(context: *Context, body: *Context.Statements, argument: ir.ExprId, ty
 
     context.argument = .{ .id = argument, .value = input };
     context.argument_binding = try self.cache.bind(self.allocator, argument, input);
-}
-
-pub fn convertIterationCall(handle: *anyopaque, result_type: u32, value: u32) Lower.Error!u32 {
-    const context = evaluation.borrow(handle).iteration_value.?;
-
-    return @backingInt(try @import("conversion.zig").convert(context, @fromBackingInt(result_type), @fromBackingInt(value), false));
 }

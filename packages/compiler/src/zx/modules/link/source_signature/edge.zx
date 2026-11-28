@@ -29,6 +29,7 @@ export default function (in: Input): Output {
     }
 
     const files = memory.readTextListColumn(providers.files, target)
+    const intrinsics = memory.selectListColumn(null, providers.intrinsics, target)
 
     return loop({
         row: 0,
@@ -43,11 +44,7 @@ export default function (in: Input): Output {
                 id,
                 input_type: memory.readListOptionalU32(providers.inputs, target, row),
                 output_type: memory.readListOptionalU32(providers.outputs, target, row),
-                intrinsic: memory.readListOptionalU8(
-                    providers.intrinsics,
-                    target,
-                    row
-                )
+                intrinsic: memory.readColumnOptionalU8(intrinsics, row)
             })) {
                 const index = integers.widen(id)
 

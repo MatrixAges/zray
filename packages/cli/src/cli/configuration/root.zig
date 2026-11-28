@@ -4,7 +4,8 @@ const Options = @import("../options.zig");
 const pkgs = @import("pkgs");
 const yaml = @import("yaml.zig");
 const Error = error{ OutOfMemory, Canceled };
-const Content = @import("cli_abi").layouts.@"zig:lint_workflow_host".ConfigurationContent;
+const layouts = @import("cli_abi").layouts.@"zig:lint_workflow_host";
+const Content = layouts.ConfigurationContent;
 const Layout = @import("cli_abi").native.@"zig:lint_workflow_host".Layout;
 
 pub fn toLayout(kind: ?Options.ConfigKind) Layout {
@@ -78,10 +79,21 @@ fn view(allocator: std.mem.Allocator, content: struct {
     return result;
 }
 
-pub fn readConfiguration(allocator: std.mem.Allocator, io: std.Io, path: []const u8, limit: u64) Error!*const Content {
-    const input = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(@intCast(limit))) catch |err| return view(allocator, .{ .error_name = try errorName(err) });
+pub fn readInput(allocator: std.mem.Allocator, io: std.Io, path: []const u8, limit: u64, propagate_cancel: bool) Error!*const layouts.InputRead {
+    const result = try allocator.create(layouts.InputRead);
 
-    return view(allocator, .{ .bytes = input });
+    const input = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(@intCast(limit))) catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+        if (err == error.Canceled and propagate_cancel) return error.Canceled;
+
+        result.* = .{ .bytes = null, .error_name = @errorName(err) };
+
+        return result;
+    };
+
+    result.* = .{ .bytes = input, .error_name = "" };
+
+    return result;
 }
 
 pub fn formatConfigurationManifest(allocator: std.mem.Allocator, input: []const u8, path: []const u8) Error!*const Content {

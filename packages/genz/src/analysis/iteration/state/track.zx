@@ -4,11 +4,17 @@ import { AstPayloadOwnership } from "ast_rows"
 
 import emptyExpressions from "../../../ast/expressions/empty"
 import emptyForms from "../../../ast/expressions/forms/empty"
+import publishBinding from "../../../ast/statements/publish_binding"
 import { ExpressionsKind } from "../../../printer/model/expressions"
 import { StatementsKind } from "../../../printer/model/statements"
 import binding from "../../binding/emit"
 
-import type { Tracker as Output, Tracking as Input } from "./model"
+import type { Tracker, Tracking as Input } from "./model"
+
+export type Output = {
+    mark: Tracker,
+    span: u64
+}
 
 export default function (in: Input): Output {
     const base = integers.widen(in.expression_base)
@@ -20,7 +26,10 @@ export default function (in: Input): Output {
         value: in.expression_base
     })
 
-    ast.appendAstBindingRows(in.writer, in.body, declaration)
+    const span = publishBinding({
+        writer: in.writer,
+        rows: declaration
+    })
 
     ast.appendExpressionRows(
         in.writer,
@@ -49,7 +58,10 @@ export default function (in: Input): Output {
     )
 
     return {
-        target: integers.narrow(base + 1),
-        value: integers.narrow(base + 2)
+        mark: {
+            target: integers.narrow(base + 1),
+            value: integers.narrow(base + 2)
+        },
+        span
     }
 }

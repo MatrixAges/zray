@@ -1,7 +1,7 @@
 const std = @import("std");
 const Analysis = @import("frontend").AnalysisResult;
 const generating = @import("genz").zx.modules;
-const names = @import("names.zig");
+const names = @import("genz").zx.names;
 const references = @import("genz").zx.references;
 const fingerprint = @import("fingerprint.zig");
 pub const Batch = @import("batch.zig");
@@ -18,6 +18,34 @@ pub const File = struct {
 };
 
 pub const StoreInitializer = struct { identity: []const u8, schema_version: u32, module_name: []const u8, type_name: []const u8 };
+
+pub const InitializerView = struct {
+    const memory = @import("zx").memory;
+    const Self = @This();
+
+    keys: memory.TextColumn,
+    modules: memory.TextColumn,
+    types: memory.TextColumn,
+    count: usize,
+    pub fn init(rows: []const StoreInitializer) Self {
+        return .{
+            .keys = memory.borrowTextColumn("identity", rows),
+            .modules = memory.borrowTextColumn("module_name", rows),
+            .types = memory.borrowTextColumn("type_name", rows),
+            .count = rows.len,
+        };
+    }
+
+    pub fn input(self: *const Self, comptime Target: type) Target {
+        return .{
+            .keys = @ptrCast(&self.keys),
+            .modules = @ptrCast(&self.modules),
+            .types = @ptrCast(&self.types),
+            .count = self.count,
+        };
+    }
+};
+
 pub const Signature = struct { types: @import("zx").ir.TypeTable, input: @import("zx").ir.TypeId, output: @import("zx").ir.TypeId };
 
 pub const Bundle = struct {
@@ -121,7 +149,7 @@ pub fn functionFilesAnalyzed(owned: std.mem.Allocator, batch: *const Batch, need
 }
 
 fn functionFilesPlanned(owned: std.mem.Allocator, batch: *const Batch, graph: references.Reachability, roots: []const []const u8, native_names: []const []const u8) Error![]const File {
-    const units = try @import("function_units.zig").create(batch.backing, graph, &.{});
+    const units = try publishFunctionUnits(batch.backing, graph, &.{});
 
     defer batch.backing.free(units);
 
@@ -155,4 +183,47 @@ pub fn typeNamesAnalyzed(owned: std.mem.Allocator, workspace: std.mem.Allocator,
 
 pub fn nativeModules(owned: std.mem.Allocator, program: @import("zx").ir.Program) std.mem.Allocator.Error!@import("zx").ir.NativeModuleTable {
     return @import("native_catalog.zig").create(owned, program.native_modules);
+}
+
+pub fn publishFunctionUnits(allocator: std.mem.Allocator, graph: @import("genz").zx.references.Reachability, regular: []const u8) std.mem.Allocator.Error![]generating.FunctionUnit {
+    const zx = @import("zx");
+    const Function = generating.FunctionUnit;
+    const needed = graph.needed;
+
+    if (comptime !@import("parser_options").generated_parser) {
+        const units = try allocator.alloc(Function, graph.count);
+        var row: usize = 0;
+
+        for (needed, 0..) |wanted, index| {
+            if (!wanted) continue;
+
+            units[row] = .{ .id = @fromBackingInt(@intCast(index)), .regular = regular.len != 0 and regular[index] != 0 };
+            row += 1;
+        }
+
+        return units;
+    }
+
+    var buffer: [2048]u8 align(@alignOf(u64)) = undefined;
+    var backing = std.heap.BufferFirstAllocator.init(&buffer, allocator);
+    var scratch = std.heap.ArenaAllocator.init(backing.allocator());
+
+    defer scratch.deinit();
+
+    const plan = @import("generated_function_unit_plan");
+    const Input = std.meta.Child(plan.Input);
+    const input: Input = .{ .count = graph.count, .needed = needed, .regular = regular };
+
+    const planned = zx.columns.invoke(plan.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    const units = try allocator.alloc(Function, planned.len);
+
+    for (planned, units) |item, *unit| {
+        unit.* = .{ .id = @fromBackingInt(item.id), .regular = item.regular };
+    }
+
+    return units;
 }

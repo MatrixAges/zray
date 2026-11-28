@@ -1,5 +1,6 @@
 <Module>
     <Type from="workflow" as="Linking" />
+    <Type from="admission" as="Admission" />
 
     <Args in={Linking.Request} out={Linking.Output} />
 
@@ -21,6 +22,16 @@
     </If>
 
     <If on={$in.plan != null}>
+        <Call fn="admission" in={$in.plan} />
+
+        <If on={$ctx.admission != Admission.Output.Ready}>
+            <Return
+                value={{
+                    rejected: $ctx.admission
+                }}
+            />
+        </If>
+
         <Call module="plan" in={$in.plan} />
 
         <If on={$ctx.plan.returned != null}>

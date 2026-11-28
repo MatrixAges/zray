@@ -1,0 +1,48 @@
+import integers from "std:integer"
+
+import plan from "../../access/projection/plan_path"
+import allowsRaw from "../../access/projection/raw"
+import emitPath from "./path"
+
+import type { AstWriter } from "ast_rows"
+import type { Lowering } from "lowering_host"
+import type { Projection } from "./model"
+
+export type Input = {
+    frame: Lowering,
+    writer: AstWriter,
+    projection: Projection,
+    operand: u32,
+    type_id: u32,
+    nested: bool
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const { frame, writer, projection, operand, type_id, nested } = in
+
+    if (!allowsRaw({
+        storage: projection.storage,
+        type_id,
+        query: projection.queries[integers.widen(type_id)],
+        active: projection.active,
+        iteration: projection.iteration,
+        loop_fields: projection.loop_fields != null,
+        nested
+    })) {
+        return null
+    }
+
+    const path = plan({
+        ...projection.path,
+        id: operand
+    })
+
+    return emitPath({
+        ...path,
+        frame,
+        writer,
+        anchors: projection.anchors
+    })
+}

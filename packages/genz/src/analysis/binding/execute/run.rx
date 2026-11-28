@@ -28,22 +28,35 @@
     />
 
     <Call
-        fn="../../statements/rows.appendAstBindingRows"
-        in={[
-            $in.writer,
-            $in.sequence,
-            $ctx.emit
-        ]}
+        fn="../../../ast/statements/publish_binding"
+        in={{
+            writer: $in.writer,
+            rows: $ctx.emit
+        }}
     />
 
     <Call
-        fn="../../statements/rows.statementSequenceBlock"
+        fn="../../node_headers/block/sequence/record"
+        in={{
+            sequence: {
+                parts: $in.parts,
+                last: $in.last
+            },
+            span: $ctx.publish_binding
+        }}
+    />
+
+    <Call
+        fn="../../statements/rows.collectAstStatements"
         in={[
             $in.writer,
-            $in.sequence,
+            [],
+            [],
+            $ctx.record.parts,
+            $ctx.record.last,
             true
         ]}
     />
 
-    <Return value={$ctx.statementSequenceBlock} />
+    <Return value={$ctx.collectAstStatements} />
 </Module>

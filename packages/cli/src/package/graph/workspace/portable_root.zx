@@ -1,0 +1,16 @@
+import os from "std:os"
+
+import resolve from "../../../standard/path/resolve"
+import portable from "../../workspace/paths/portable"
+
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (os.platform() != "win32") {
+        return in
+    }
+
+    return portable(resolve([in]))
+}

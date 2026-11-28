@@ -65,7 +65,7 @@ pub fn create(owned: std.mem.Allocator, workspace: std.mem.Allocator, library: *
 
 fn analyze(frame: *const Frame, index: usize, first: usize, end: usize) Error!void {
     const view = if (frame.file_imports)
-        try @import("library_entry.zig").create(frame.owned, frame.library, index)
+        try functionEntry(frame.owned, frame.library, index)
     else
         try frame.library.module(index);
 
@@ -81,7 +81,7 @@ fn publish(frame: *const Frame, index: usize, first: usize, end: usize) std.mem.
     const batch = &frame.published.batches[index];
     const program = &batch.program;
     const imports = try references.imports(frame.owned, batch.backing, program.expressions, program.contracts, batch.names.functions, frame.plan.member_ids[first..end]);
-    const identity = try @import("publication/identity.zig").create(frame.owned, .Public, frame.library.exports[index].name);
+    const identity = try @import("publication/initializer.zig").Identity.create(frame.owned, .Public, frame.library.exports[index].name);
     const analysis = &batch.analysis.value;
 
     frame.published.modules[index] = .{
@@ -96,4 +96,30 @@ fn publish(frame: *const Frame, index: usize, first: usize, end: usize) std.mem.
     };
 
     frame.published.roots[index] = program;
+}
+
+fn functionEntry(allocator: std.mem.Allocator, library: *const Library, index: usize) (std.mem.Allocator.Error || error{InvalidModule})!zx.ir.Program {
+    if (comptime !@import("parser_options").generated_parser) return @import("library_entry_seed.zig").create(allocator, library, index);
+
+    var program = try library.module(index);
+    const entry = @import("generated_library_entry");
+    const Input = std.meta.Child(entry.Input);
+
+    const input: Input = .{
+        .function_id = if (library.exports[index].function) |id| @backingInt(id) else null,
+        .input_type = @backingInt(program.input_type),
+        .output_type = @backingInt(program.output_type),
+        .store_count = program.stores.count(),
+    };
+
+    const result = zx.columns.invoke(entry.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    const wrapper = result orelse return program;
+
+    try @import("frontend").applyForwardedBody(allocator, @ptrCast(&program), wrapper);
+
+    return program;
 }

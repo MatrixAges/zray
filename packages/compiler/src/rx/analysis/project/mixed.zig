@@ -5,13 +5,11 @@ const Module = @import("../module.zig");
 const Frame = @import("history.zig").Frame;
 const State = @import("mixed/state.zig");
 const Inputs = @import("call_inputs.zig");
-const Schedule = @import("mixed/schedule.zig");
 const Ahead = @import("mixed/ahead.zig");
 const Rx = @import("mixed/rx.zig");
 const Zx = @import("mixed/zx.zig");
 const Reuse = @import("mixed/reuse.zig");
-const Publication = @import("mixed/publication.zig");
-const Dispatch = @import("mixed/schedule/dispatch.zig").Result;
+const Dispatch = Ahead.Dispatch;
 const Export = @import("../project.zig").Export;
 const generated = @import("rx_options").generated_graph;
 
@@ -71,11 +69,19 @@ const Transaction = struct {
     fn execute(self: *Transaction) Error!void {
         if (comptime generated) {
             const entry = @import("generated_rx_execute_mixed");
-            const batch_ends = @import("history/columns.zig").words(std.mem.sliceAsBytes(self.derived.dependencies.batch_ends));
+            const columns = @import("history/columns.zig");
+            const graph = &self.derived.dependencies;
+            const batch_ends = columns.words(std.mem.sliceAsBytes(graph.batch_ends));
+            const order = columns.words(std.mem.sliceAsBytes(graph.order));
 
             const input: std.meta.Child(entry.Input) = .{
                 .batch_ends = @ptrCast(&batch_ends),
-                .length = self.derived.dependencies.order.len,
+                .length = graph.order.len,
+                .rows = &.{
+                    .order = @ptrCast(&order),
+                    .sources = &.{ .zx_count = graph.sources.zx_count, .rx_end = graph.sources.rx_end },
+                    .signatures = self.state.signature_indices,
+                },
                 .has_exports = self.exports.len != 0,
                 .retain = self.keep_skipped,
             };
@@ -83,19 +89,24 @@ const Transaction = struct {
             const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
 
             var snapshot: std.meta.Child(Store) = .{
-                .step = .Select,
+                .step = .SelectOwner,
                 .first = null,
                 .end = null,
                 .row = null,
                 .selection = null,
-                .action = .Exhausted,
-                .index = 0,
-                .position = 0,
-                .following = 0,
-                .prepared_row = null,
+                .positions = &.{},
                 .count = 0,
                 .prepared = null,
                 .accepted = false,
+                .visible = null,
+                .function = null,
+                .entry = null,
+                .message = null,
+                .entry_present = false,
+                .entry_function = null,
+                .entry_natives = &.{},
+                .entry_rx = false,
+                .entry_members = false,
             };
 
             var store: Store = &snapshot;
@@ -110,26 +121,12 @@ const Transaction = struct {
                     const state = current.state;
 
                     switch (effect.step) {
-                        .Prefetch => host.snapshot.count = try current.prefetch(.{ .first = @intCast(effect.first.?), .end = @intCast(effect.end.?) }),
-                        .RestorePrefix => host.snapshot.count = try current.reuse.reuse(state, @intCast(effect.first.?), @intCast(effect.end.?)),
-                        .Select => {
-                            const next = current.ahead.next(state, @intCast(effect.first.?), @intCast(effect.end.?), current.keep_skipped);
-
-                            host.snapshot.action = .Exhausted;
-
-                            if (next) |selected| {
-                                const Action = @FieldType(std.meta.Child(Store), "action");
-                                state.owner = selected.index;
-
-                                host.snapshot.action = switch (selected.action) {
-                                    inline else => |tag| @field(Action, @tagName(tag)),
-                                };
-                                host.snapshot.index = selected.index;
-                                host.snapshot.position = selected.position;
-                                host.snapshot.following = selected.following;
-                                host.snapshot.prepared_row = selected.prepared_row;
-                            }
+                        .Prefetch => {
+                            host.snapshot.count = try current.prefetch(.{ .first = @intCast(effect.first.?), .end = @intCast(effect.end.?) });
+                            host.snapshot.positions = current.ahead.items.items(.position);
                         },
+                        .RestorePrefix => host.snapshot.count = try current.reuse.reuse(state, @intCast(effect.first.?), @intCast(effect.end.?)),
+                        .SelectOwner => state.owner = @intCast(effect.row.?),
                         .Reject => return current.reject(@intCast(effect.selection.?.index)),
                         .PreparedZX => host.snapshot.prepared = current.ahead.zxRow(if (effect.row) |row| @intCast(row) else null),
                         .AcceptZX => host.snapshot.accepted = current.ahead.acceptsZX(state, @intCast(effect.row.?)),
@@ -146,7 +143,22 @@ const Transaction = struct {
 
                             try current.reuse.analyzed(state, @intCast(selected.index), @intCast(selected.position));
                         },
-                        .Materialize => try current.materialize(),
+                        .ReadEntry => {
+                            const publication = state.openEntry(current.output);
+                            const id = if (publication.loaded != null) state.finished.function(state.owner) else null;
+                            host.snapshot.entry_present = publication.loaded != null;
+                            host.snapshot.entry_function = if (id) |function| @backingInt(function) else null;
+                            host.snapshot.entry_natives = publication.table.native_modules;
+                            host.snapshot.entry_rx = state.graph.sources.at(state.owner) == .rx;
+                            host.snapshot.entry_members = if (publication.loaded) |loaded| loaded.members.len != 0 else false;
+                        },
+                        .RejectEntry => return state.openEntry(current.output).reject(effect.message.?),
+                        .PublishType => state.openEntry(current.output).installType(@intCast(effect.visible.?)),
+                        .PublishFunction => {
+                            const entry_id = if (effect.entry) |id| @as(?@import("zx").ir.FunctionId, @fromBackingInt(id)) else null;
+
+                            try state.openEntry(current.output).installFunction(@fromBackingInt(effect.function.?), @intCast(effect.visible.?), entry_id);
+                        },
                         .Observations => try current.publishObservations(),
                         .Exports => try current.publishExports(),
                         .Retain => current.reuse.finish(state, current.selected, current.sources),
@@ -164,7 +176,7 @@ const Transaction = struct {
     fn executeSeed(self: *Transaction) Error!void {
         const state = self.state;
         const dependencies = &self.derived.dependencies;
-        var window: Schedule.Window = .{ .first = 0, .end = 0 };
+        var window: Ahead.Window = .{ .first = 0, .end = 0 };
         var batch: usize = 0;
         var position: usize = 0;
 
@@ -180,7 +192,7 @@ const Transaction = struct {
 
             position = try self.reuse.reuse(state, position, window.first);
 
-            const next = self.ahead.next(state, position, window.first, self.keep_skipped) orelse {
+            const next = self.ahead.nextSeed(state, position, window.first) orelse {
                 position = window.first;
 
                 continue;
@@ -200,22 +212,18 @@ const Transaction = struct {
             position = next.following;
         }
 
-        try self.materialize();
+        try state.openEntry(self.output).installSeed(self.exports.len != 0);
         try self.publishObservations();
         try self.publishExports();
 
         self.reuse.finish(state, self.selected, self.sources);
     }
-
-    fn prefetch(self: *Transaction, window: Schedule.Window) std.mem.Allocator.Error!usize {
+    fn prefetch(self: *Transaction, window: Ahead.Window) std.mem.Allocator.Error!usize {
         const consumed = try self.ahead.analyze(self.state, self.cache, self.sources, self.derived.*, &self.reuse, window, self.arguments);
 
         std.debug.assert(consumed != 0 and consumed <= window.end - window.first);
 
         return consumed;
-    }
-    fn materialize(self: *Transaction) Error!void {
-        try Publication.materialize(self.state, self.output, self.exports.len != 0);
     }
     fn publishObservations(self: *Transaction) std.mem.Allocator.Error!void {
         const observed = self.entry orelse return;

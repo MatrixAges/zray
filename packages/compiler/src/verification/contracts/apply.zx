@@ -1,9 +1,9 @@
+import { ContractKind } from "core/contract_table/model"
 import host from "verification_host"
 
 import conjunction from "../scalar/conjunction"
 import require from "./require"
 
-import type { ContractKind as Kind } from "core/contract_table/model"
 import type { ContractSource, ContractValue, SymbolicPath } from "verification_host"
 
 export enum Mode {
@@ -15,14 +15,20 @@ export enum Mode {
 export type Input = SymbolicPath & {
     source: ContractSource,
     output?: ContractValue,
-    kinds: Kind[],
-    selected: Kind,
+    kinds: ContractKind[],
     mode: Mode
 }
 
 export type Output = SymbolicPath
 
 export default function (in: Input): Output {
+    const selected = match in.mode {
+        Mode.Returned => ContractKind.Ensures,
+        _ => ContractKind.Requires
+    }
+
+    const only_safety = in.mode == Mode.Entry
+
     return loop({
         row: 0,
         path: in.path,
@@ -30,12 +36,11 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < in.kinds.length,
         next: state => {
-            const { source, output, kinds, selected, mode } = in
+            const { source, output, kinds } = in
 
             if (kinds[state.row] == selected) {
                 const path = state.path
                 const clause = host.evaluateClause(source, state.row, output)
-                const only_safety = mode == Mode.Entry
 
                 if (only_safety) {
                     const violation = require({

@@ -1,0 +1,87 @@
+import { ascii_null } from "core/ascii/const"
+import memory from "memory"
+
+import {
+    block_size,
+    directory_entry,
+    mode_offset,
+    mode_width,
+    owner_execute_bit,
+    regular_file,
+    type_offset
+} from "../package/archive/tar/const"
+import octal from "../package/archive/tar/header_octal"
+import readSize from "../package/archive/tar/read_size"
+import { Status } from "./model"
+import readName from "./read_name"
+
+import type { ReadInput, ReadResult as Output } from "./model"
+
+export type Input = [ReadInput, string?]
+
+export default function (in: Input): Output {
+    const [archive, long_name] = in
+    const { source, offset } = archive
+
+    const length = readSize({
+        source,
+        offset
+    })
+
+    if (length == null) {
+        return {
+            status: Status.TarHeader
+        }
+    }
+
+    const kind = source[offset + type_offset]
+    const directory = kind == directory_entry
+
+    const supported = (
+        - directory
+        - or kind == regular_file
+        - or kind == ascii_null
+    )
+
+    if (!supported) {
+        return {
+            status: Status.UnsupportedPackageTarEntry
+        }
+    }
+
+    const mode = octal({
+        source,
+        start: offset + mode_offset,
+        width: mode_width
+    })
+
+    if (mode == null) {
+        return {
+            status: Status.TarHeader
+        }
+    }
+
+    const name = readName([
+        archive,
+        long_name
+    ])
+
+    if (name == null) {
+        return {
+            status: Status.TarInsufficientBuffer
+        }
+    }
+
+    const payload = offset + block_size
+
+    return {
+        status: Status.Valid,
+        entry: {
+            name,
+            directory,
+            executable: (mode / owner_execute_bit) % 2 != 0,
+            content: memory.borrowU8Range(source, payload, length),
+            next: payload + length + (block_size - length % block_size) % block_size
+        }
+    }
+}

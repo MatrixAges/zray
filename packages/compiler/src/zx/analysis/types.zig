@@ -69,12 +69,6 @@ pub fn get(self: *const Self, id: ir.TypeId) ir.Type {
     return self.items.view().at(@backingInt(id));
 }
 
-pub fn containsList(self: *const Self, id: ir.TypeId) std.mem.Allocator.Error!bool {
-    if (!@import("parser_options").generated_parser) return seed.containsList(self, id);
-
-    return @import("semantic/query.zig").contains(self.allocator, self.items.view(), id, false);
-}
-
 pub fn object(self: *Self, fields: Fields) zx.Error!ir.TypeId {
     if (!@import("parser_options").generated_parser) return seed.object(self, fields);
 

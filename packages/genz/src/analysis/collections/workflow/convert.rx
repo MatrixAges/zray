@@ -20,7 +20,6 @@
             in={{
                 frame: $in.ast.lower,
                 writer: $in.ast.writer,
-                body: $in.ast.sequence,
                 source: {
                     value: $in.result,
                     bases: {
@@ -35,7 +34,17 @@
             }}
         />
 
-        <Return value={$ctx.execute} />
+        <Call
+            module="apply_work"
+            in={{
+                spans: [
+                    $ctx.execute.binding,
+                    $ctx.execute.body
+                ]
+            }}
+        />
+
+        <Return value={$ctx.execute.root} />
     </If>
 
     <Return value={$in.result} />

@@ -31,14 +31,16 @@ const Frame = struct {
     }
 };
 
-pub fn run(comptime mode: @FieldType(Input, "mode"), graph: *Graph, source: Graph.Id) zx.Error!?Graph.Id {
+pub fn hint(graph: *Graph, source: Graph.Id) zx.Error!?Graph.Id {
+    if (comptime !@import("rx_options").generated_graph) return @import("seed.zig").hint(graph, source);
+
     var frame: Frame = .{ .graph = graph };
 
     frame.bind();
 
     const input: Input = .{
         .view = &frame.view,
-        .mode = mode,
+        .mode = .Hint,
         .value = @backingInt(source),
     };
 

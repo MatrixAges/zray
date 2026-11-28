@@ -1,6 +1,6 @@
 const std = @import("std");
 const ir = @import("zx").ir;
-const missing = @import("../linking.zig").missing;
+const missing = @import("seed.zig").missing;
 
 pub fn append(storage: *ir.ExpressionStorage, row: anytype) void {
     const Kind = std.meta.Elem(@FieldType(ir.ExpressionTable, "kinds"));

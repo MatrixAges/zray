@@ -45,10 +45,16 @@ export default function (in: Input): Output {
 
             const text = match entry {
                 0 => null,
-                _ => columns.readReferencedOptionalBytes(cache.texts, entry - 1)
+                _ => columns.readBorrowedRowOptionalText(
+                    columns.readReferencedBytes(
+                        cache.texts,
+                        entry - 1
+                    ),
+                    0
+                )
             }
 
-            if (text != null && bytes.equals(text, source)) {
+            if (text != null && bytes.equals(bytes.fromText(text), source)) {
                 const empty: u8[] = []
 
                 state.hits = state.hits.push(entry)[0]

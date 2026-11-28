@@ -1,0 +1,26 @@
+import segments from "./segments"
+import walk from "./walk"
+
+import type { Input, Path as Output } from "./model"
+
+export default function (in: Input): Output {
+    const path = walk(in)
+
+    if (path.anchor != null) {
+        return segments({
+            anchor: path.anchor,
+            walk: path,
+            field_count: path.fields.length,
+            key_count: path.keys.length,
+            managed: false
+        })
+    }
+
+    return segments({
+        anchor: path.fallback,
+        walk: path,
+        field_count: path.fallback_fields,
+        key_count: path.fallback_keys,
+        managed: true
+    })
+}

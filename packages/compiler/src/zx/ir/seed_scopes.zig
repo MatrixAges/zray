@@ -11,7 +11,7 @@ program: ir.Program,
 active: []bool,
 declared: []bool,
 declaration_owner: []?ir.ExprId,
-pure_functions: ?@import("parallel.zig").Result = null,
+pure_functions: ?[]const bool = null,
 callback_depth: usize = 0,
 pure_callback_depth: usize = 0,
 task_depth: usize = 0,
@@ -37,7 +37,7 @@ pub fn validate(allocator: std.mem.Allocator, program: ir.Program) std.mem.Alloc
 
     var self = Self{ .allocator = allocator, .program = program, .active = active, .declared = declared, .declaration_owner = declaration_owner };
 
-    defer if (self.pure_functions) |*pure| pure.deinit();
+    defer if (self.pure_functions) |pure| allocator.free(pure);
     defer self.refinement.deinit(allocator);
 
     if (!try self.block(program.body.block(), 0)) return false;
@@ -85,7 +85,7 @@ fn block(self: *Self, statements: ir.Block, depth: usize) std.mem.Allocator.Erro
             },
             .parallel => |invocations| {
                 if (invocations.len == 0) return false;
-                if (self.pure_functions == null) self.pure_functions = try @import("parallel.zig").functions(self.allocator, self.program);
+                if (self.pure_functions == null) self.pure_functions = try @import("seed_parallel.zig").functions(self.allocator, self.program);
 
                 for (0..invocations.len) |invocation_index| {
                     const invocation = invocations.at(invocation_index);
@@ -94,7 +94,7 @@ fn block(self: *Self, statements: ir.Block, depth: usize) std.mem.Allocator.Erro
 
                     const value = self.program.expression(invocation.value).value;
 
-                    if (value != .call or !self.pure_functions.?.values[@backingInt(value.call.function)]) return false;
+                    if (value != .call or !self.pure_functions.?[@backingInt(value.call.function)]) return false;
                 }
 
                 for (0..invocations.len) |invocation_index| {
@@ -346,7 +346,7 @@ fn expression(self: *Self, id: ir.ExprId, depth: usize) std.mem.Allocator.Error!
 
             break :blk true;
         },
-        .call => |call| (self.pure_callback_depth == 0 or call.stores.len == 0) and (self.task_depth == 0 or try @import("tasks.zig").callSafe(self.allocator, self.program.functions, call.function)) and try self.expression(call.argument, depth + 1),
+        .call => |call| (self.pure_callback_depth == 0 or call.stores.len == 0) and (self.task_depth == 0 or try @import("seed_tasks.zig").callSafe(self.allocator, self.program.functions, call.function)) and try self.expression(call.argument, depth + 1),
         .list_operation => |operation| try self.expression(operation.target, depth + 1) and try self.sequence(operation.arguments, depth + 1),
         .transform => |transform| blk: {
             if (!try self.expression(transform.target, depth + 1)) break :blk false;

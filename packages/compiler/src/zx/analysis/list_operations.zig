@@ -11,7 +11,7 @@ const text_element = "concatText requires a byte list";
 pub fn analyze(self: *Analyzer, expression: anytype, target: ir.ExprId) zx.Error!ir.ExprId {
     const call = syntax.value(expression).call;
 
-    if (std.mem.eql(u8, syntax.value(call.callee).field.name.text, "with")) return @import("list_replacement.zig").analyze(self, expression, target);
+    if (std.mem.eql(u8, syntax.value(call.callee).field.name.text, "with")) return replaceAt(self, expression, target);
 
     const text = std.mem.eql(u8, syntax.value(call.callee).field.name.text, text_method);
     const kind = if (text) ir.ListOperation.concat else std.meta.stringToEnum(ir.ListOperation, syntax.value(call.callee).field.name.text) orelse return self.reporter.fail(.name, expression.span, "unknown list operation");
@@ -51,4 +51,16 @@ pub fn analyze(self: *Analyzer, expression: anytype, target: ir.ExprId) zx.Error
     } });
 
     return self.append(.{ .span = expression.span, .type_id = result_type, .value = .{ .list_operation = .{ .kind = kind, .target = target, .arguments = arguments } } });
+}
+
+fn replaceAt(self: *Analyzer, expression: anytype, target: ir.ExprId) zx.Error!ir.ExprId {
+    const call = syntax.value(expression).call;
+    const list_type = self.node(target).type_id;
+
+    if (call.arguments.len != 2) return self.reporter.fail(.type_mismatch, expression.span, "with requires an index and replacement value");
+
+    const index = try self.expression(syntax.item(call.arguments, 0), Types.scalarId(.u64));
+    const value = try self.expression(syntax.item(call.arguments, 1), self.types.get(list_type).list);
+
+    return self.append(.{ .span = expression.span, .type_id = list_type, .value = .{ .list_update = .{ .target = target, .index = index, .value = value } } });
 }

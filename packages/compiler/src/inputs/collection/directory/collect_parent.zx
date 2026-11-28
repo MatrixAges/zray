@@ -1,9 +1,7 @@
 import { Kind as EntryKind } from "std:fs"
-import memory from "memory"
 
-import kind from "../kind"
-import { Kind } from "../kind"
 import qualify from "../qualify"
+import file from "./file"
 
 import type { DirectoryEntry } from "std:fs"
 import type { File } from "./model"
@@ -47,32 +45,26 @@ export default function (in: Input): Output {
 
                 state.children = state.children.push(relative)[0]
             } else if (entry.kind == EntryKind.File) {
-                const selected = kind(entry.name)
+                const route = file({
+                    base: prefix,
+                    parent,
+                    name: entry.name,
+                    prefix_length: prefix.length
+                })
 
-                if (selected != Kind.Ignored) {
-                    const path = qualify({
-                        prefix,
-                        parent,
-                        name: entry.name
-                    })
-                    const relative = memory.borrowTextRange(
-                        path,
-                        prefix.length,
-                        path.length - prefix.length
-                    )
-
+                if (route != null) {
                     const complete: Entry = {
                         ...entry
                     }
 
                     state.files = state.files.push({
-                        path,
-                        relative,
+                        path: route.path,
+                        relative: route.relative,
                         inode: complete.inode,
                         size: complete.size,
                         mtime_ns: complete.mtime_ns,
                         ctime_ns: complete.ctime_ns,
-                        retain: selected != Kind.RX
+                        retain: route.retain
                     })[0]
                 }
             }

@@ -1,7 +1,7 @@
 const std = @import("std");
 const manifest = @import("../../package/manifest.zig");
-const layout = @import("../../package/manifest/layout.zig");
-const yaml = @import("lint").configuration.yaml;
+const Scanner = @import("manifest_yaml_scanner");
+const rule = @import("cli_source").manifest_format;
 pub const Formatted = struct { bytes: []const u8, allocated: bool = true };
 
 pub fn format(allocator: std.mem.Allocator, source: []const u8, path: []const u8, errors: *std.Io.Writer) !?Formatted {
@@ -21,8 +21,22 @@ pub fn format(allocator: std.mem.Allocator, source: []const u8, path: []const u8
 
     defer scratch.deinit();
 
-    const fields = try layout.collect(scratch.allocator(), source);
-    const formatted = try yaml.formatEdits(allocator, source, fields) orelse return .{ .bytes = source, .allocated = false };
+    _ = try std.unicode.Utf8View.init(source);
+
+    const temporary = scratch.allocator();
+    const tokens = try Scanner.read(temporary, source);
+
+    const formatted_view = try rule.executeIn(temporary, &.{
+        .tokens = &.{
+            .kinds = tokens.kinds,
+            .starts = tokens.starts,
+            .ends = tokens.ends,
+            .block_scalars = tokens.block_scalars,
+        },
+        .source = source,
+    }) orelse return .{ .bytes = source, .allocated = false };
+
+    const formatted = try allocator.dupe(u8, formatted_view);
 
     errdefer allocator.free(formatted);
 

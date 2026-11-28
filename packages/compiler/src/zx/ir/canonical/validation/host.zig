@@ -3,7 +3,8 @@ const zx = @import("zx");
 const ir = zx.ir;
 const generated = @import("generated_ir_validation");
 const Storage = @import("input.zig").Storage(std.meta.Child(generated.Input));
-const Verified = @import("../../validate.zig").Verified;
+const validation = @import("../../validate.zig");
+const Verified = validation.Verified;
 
 pub const Result = struct {
     verified: Verified,
@@ -32,7 +33,7 @@ pub fn verify(allocator: std.mem.Allocator, program: *const ir.Program, verified
     return .{
         .verified = .{
             .functions = @intCast(result.functions),
-            .types = zx.columns.view(@import("type_prefix.zig"), result.types),
+            .types = zx.columns.view(validation.TypePrefix, result.types),
             .native = result.native,
         },
         .stores_owned = result.stores_owned,

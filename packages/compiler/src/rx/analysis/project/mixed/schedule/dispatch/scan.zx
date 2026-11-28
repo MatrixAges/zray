@@ -1,3 +1,5 @@
+import memory from "memory"
+
 import source from "../../../source_graph/source"
 import { Kind } from "../../../source_graph/source"
 
@@ -22,7 +24,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.position < end && !state.selected,
         next: state => {
-            const index = order[state.position]
+            const index = memory.readColumnIndex(order, state.position)
             const row = source({
                 sources,
                 owner: index

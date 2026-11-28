@@ -1,4 +1,4 @@
-import { convertReduceValue } from "ast_rows"
+import { clipStateOwnership } from "ast_rows"
 
 import type { AstSequence, AstWriter } from "ast_rows"
 
@@ -17,5 +17,5 @@ export default function (in: Input): Output {
         return in.value
     }
 
-    return convertReduceValue(in.writer, in.sequence, in.result_type, in.value)
+    return clipStateOwnership(in.writer, in.sequence, null, in.value, in.result_type)
 }

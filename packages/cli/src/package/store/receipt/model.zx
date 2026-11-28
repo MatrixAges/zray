@@ -1,4 +1,4 @@
-import type { LoadedReceipt, Receipt, TreeEntry } from "package_receipt_host"
+import type { LoadedReceipt, Receipt, ReceiptFile, TreeEntry } from "package_receipt_host"
 
 export enum Status {
     Valid,
@@ -20,13 +20,8 @@ export type HeaderInput = {
     expected: string
 }
 
-export type PathsInput = {
-    paths: string[],
-    hashes: string[]
-}
-
 export type LookupInput = {
-    paths: string[],
+    entries: ReceiptFile[],
     path: string
 }
 
@@ -40,9 +35,7 @@ export type FileInput = {
 
 export type ScanInput = {
     receipt: Receipt,
-    paths: string[],
-    hashes: string[],
-    executables: bool[]
+    entries: ReceiptFile[]
 }
 
 export type Walk = ScanInput & {
@@ -59,6 +52,6 @@ export type Admission = {
     remaining: u64
 }
 
-export type Candidate = Walk.Pick("paths", "visited", "bytes") & {
+export type Candidate = Walk.Pick("entries", "visited", "bytes") & {
     entry: TreeEntry
 }

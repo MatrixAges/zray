@@ -1,5 +1,4 @@
 import memory from "memory"
-import columns from "memory/columns"
 
 import { Kind } from "../model"
 
@@ -48,29 +47,35 @@ export default function (in: Input): Output {
             executable: providers.functions[target] != null,
             members: {
                 names: memory.selectListText(null, source.names, target),
-                namespaces: memory.selectListColumn(source.namespaces, target),
-                ids: memory.selectListColumn(source.ids, target),
-                inputs: memory.selectListColumn(source.inputs, target),
-                outputs: memory.selectListColumn(source.outputs, target),
-                intrinsics: memory.selectListColumn(source.intrinsics, target),
+                namespaces: memory.selectListColumn(null, source.namespaces, target),
+                ids: memory.selectListColumn(null, source.ids, target),
+                inputs: memory.selectListColumn(null, source.inputs, target),
+                outputs: memory.selectListColumn(null, source.outputs, target),
+                intrinsics: memory.selectListColumn(null, source.intrinsics, target),
                 count: memory.listLength(source.ids, target)
             },
             signatures: {
                 files: memory.selectListText(null, signatures.files, target),
-                input_types: memory.selectListColumn(signatures.input_types, target),
-                output_types: memory.selectListColumn(signatures.output_types, target),
-                ownership: memory.selectListColumn(signatures.ownership, target)
+                input_types:
+                    memory.selectListColumn(null, signatures.input_types, target),
+                output_types:
+                    memory.selectListColumn(null, signatures.output_types, target),
+                ownership: memory.selectListColumn(
+                    null,
+                    signatures.ownership,
+                    target
+                )
             },
             aliases: {
                 names: memory.selectListText(null, aliases.names, target),
-                ids: memory.selectListColumn(aliases.ids, target),
+                ids: memory.selectListColumn(null, aliases.ids, target),
                 count: memory.listLength(aliases.ids, target)
             },
-            kinds: memory.selectListColumn(providers.kinds, target),
+            kinds: memory.selectListColumn(null, providers.kinds, target),
             constants: {
                 names: memory.selectListText(null, constants.names, target),
-                types: columns.selectListValue(null, constants.types, target),
-                values: columns.selectListValue(null, constants.values, target),
+                types: memory.selectListColumn(null, constants.types, target),
+                values: memory.selectListColumn(null, constants.values, target),
                 count: memory.listLength(constants.names, target)
             },
             types: providers.types[target]

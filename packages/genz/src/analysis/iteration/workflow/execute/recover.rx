@@ -1,9 +1,12 @@
 <Module>
+    <Type from="spans" as="Statements" />
     <Type from="emission_model" as="Loop" />
     <Type from="model" as="Types" />
     <Type from="../../fields/projection/model" as="Projection" />
 
     <Args in={Loop.Recovery} out={u32} />
+
+    <Store from="state" as="loop_state" />
 
     <If on={$in.restore && $in.fields != null}>
         <Call
@@ -36,8 +39,6 @@
             }}
         />
 
-        <Call fn="index.readAstOrigin" in={$in.writer} />
-
         <Call
             module="../../../aggregate/binding/operand"
             in={{
@@ -45,11 +46,18 @@
                     "frame",
                     "writer"
                 ]),
-                sequence: $in.projected_seq,
-                value: $ctx.project_fields,
-                expression_base: $ctx.readAstOrigin.expression_base,
-                serial: $ctx.readAstOrigin.serial
+                value: $ctx.project_fields
             }}
+        />
+
+        <Call
+            fn="record_spans"
+            in={{
+                state: $store.loop_state.state,
+                target: Statements.Target.Projected,
+                spans: [$ctx.operand.span]
+            }}
+            setter={[$store.loop_state.state]}
         />
 
         <Return value={$ctx.operand.root} />

@@ -6,8 +6,6 @@ pub const Files = std.meta.Child(@FieldType(Input, "current"));
 pub const Snapshot = std.meta.Child(@FieldType(Input, "previous"));
 const source = @import("parser_options").generated_parser;
 const envelope_seed = @import("snapshot/envelope_seed.zig");
-pub const binary_records = source;
-pub const records = if (source) @import("snapshot/records.zig") else void;
 pub const storage_limit: usize = if (source) @import("generated_input_snapshot_constants").@"zx.constants".snapshot_limit else envelope_seed.limit;
 const Hash = std.crypto.hash.Blake3;
 const Tag = [Hash.digest_length * 2]u8;
@@ -43,17 +41,9 @@ pub const Observation = struct {
 pub fn open(allocator: std.mem.Allocator, bytes: []const u8) std.mem.Allocator.Error!?[]const u8 {
     if (comptime !source) return envelope_seed.open(bytes, checksum);
 
-    const split = @import("generated_input_snapshot_split");
     const accept = @import("generated_input_snapshot_accept");
-    const frame = split.executeValue(allocator, bytes) catch |err| return envelopeFailure(err);
 
-    if (!frame.valid) return null;
-
-    const tag = checksum(frame.payload);
-    const input: std.meta.Child(accept.Input) = .{ .stored = frame.checksum, .actual = &tag };
-    const valid = zx.columns.invoke(accept.executeValue, allocator, &input) catch |err| return envelopeFailure(err);
-
-    return if (valid) frame.payload else null;
+    return accept.executeValue(allocator, bytes) catch |err| return envelopeFailure(err);
 }
 
 pub fn seal(payload: []const u8) ?Tag {

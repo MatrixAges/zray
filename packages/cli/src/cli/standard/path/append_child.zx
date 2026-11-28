@@ -1,0 +1,26 @@
+import os from "std:os"
+import { ascii_backslash, ascii_slash } from "core/ascii/const"
+
+export type Input = [string, string]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [parent, child] = in
+
+    if (parent == "") {
+        return child
+    }
+
+    const windows = os.platform() == "win32"
+    const last = parent[parent.length - 1]
+    const separated = last == ascii_slash || (windows && last == ascii_backslash)
+
+    if (separated) {
+        return `${parent}${child}`
+    }
+
+    const separator = windows ? "\\" : "/"
+
+    return `${parent}${separator}${child}`
+}

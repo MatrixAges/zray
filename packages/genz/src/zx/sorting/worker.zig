@@ -1,6 +1,4 @@
 const std = @import("std");
-const ir = @import("zx").ir;
-const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const reuse = @import("../scope/reuse.zig");
 const scope = @import("../functions/scope.zig");
@@ -8,9 +6,10 @@ const rows = @import("../construction/publication.zig");
 const evaluation = @import("../expressions/evaluate.zig");
 const Api = evaluation.Api;
 const Error = Lower.Error;
-pub const Result = struct { declaration: u32, io: bool, process: bool };
 
-pub fn build(self: *Lower, value: ir.Transform, child: node.ExpressionId, errors: ?[]const []const u8) Error!Result {
+pub fn buildSortComparator(allocator: std.mem.Allocator, frame: *anyopaque, id: u32, child: u32, errors: ?[]const []const u8) Error!*const Api.SortComparator {
+    const self = evaluation.borrow(frame);
+    const value = self.program.expression(@fromBackingInt(id)).value.transform;
     var worker = scope.inherit(self, .Sort);
 
     try scope.reserve(&worker, self.allocator, .Sort);
@@ -33,15 +32,18 @@ pub fn build(self: *Lower, value: ir.Transform, child: node.ExpressionId, errors
         .worker = @ptrCast(&worker),
         .parameters = @import("../../node/view.zig").slice([]const u32, value.parameters),
         .list_type = @backingInt(self.program.expression(value.target).type_id),
-        .child = @backingInt(child),
+        .child = child,
         .body_expr = @backingInt(value.body),
         .output_type = @backingInt(self.program.expression(value.body).type_id),
         .errors = errors,
     };
 
     const declaration = entry.executeIn(memory.allocator(), &input) catch |err| return rows.failure(err);
+    const result = try allocator.create(Api.SortComparator);
 
-    return .{ .declaration = declaration, .io = worker.uses_io, .process = worker.uses_process };
+    result.* = .{ .declaration = declaration, .io = worker.uses_io, .process = worker.uses_process };
+
+    return result;
 }
 
 pub fn bindSortWorkerNames(frame: *anyopaque, parameters: []const u32, names: []const []const u8) void {

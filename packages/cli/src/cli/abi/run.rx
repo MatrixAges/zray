@@ -37,17 +37,26 @@
     />
 
     <Call
-        fn="index.renderAbiRoot"
+        fn="index.renderAbiDeclarations"
+        in={[
+            [],
+            $ctx.build.aliases,
+            false
+        ]}
+    />
+
+    <Call
+        fn="root"
         in={[
             $in.source,
-            $ctx.build.aliases
+            $ctx.renderAbiDeclarations
         ]}
     />
 
     <Return
         value={{
             status: Plan.Status.Valid,
-            source: $ctx.renderAbiRoot,
+            source: $ctx.root,
             views: $ctx.files
         }}
     />

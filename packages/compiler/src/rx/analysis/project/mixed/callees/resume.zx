@@ -1,5 +1,5 @@
+import { CompiledCallStatus } from "../../../call/admission_model"
 import admit from "../../../call/compiled_admission"
-import { Output as Admission } from "../../../call/compiled_admission"
 import {
     not_executable_library,
     not_executable_zx,
@@ -33,10 +33,10 @@ export default function (in: Input): Output {
         })
 
         return match permitted {
-            Admission.Executable => {
+            CompiledCallStatus.Ready => {
                 function_id: id
             },
-            Admission.MissingFunction => {
+            CompiledCallStatus.MissingFunction => {
                 message: not_executable_library
             },
             _ => {

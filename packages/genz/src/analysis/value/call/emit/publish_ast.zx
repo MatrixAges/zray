@@ -1,17 +1,18 @@
 import { AstColumn } from "ast_rows"
 import ast from "ast_rows"
-import { AstPayloadOwnership, AstSequenceMode } from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
+import publishSpan from "../../../../ast/statements/publish_span"
 import { Variant } from "../../../functions/requests/model"
 
-import type { PublishAst as Input } from "./execute_model"
+import type { PublishAst as Input, Published as Output } from "./execute_model"
 
-export type Output = u32
+export type { Published as Output } from "./execute_model"
 
 export default function (in: Input): Output {
-    const { frame, writer, body, target, output } = in
+    const { frame, writer, has_body, target, output } = in
 
     requireAllocation(output.context.valid)
 
@@ -55,44 +56,30 @@ export default function (in: Input): Output {
 
     if (operand_name != null) {
         ast.replaceAstIdentifier(writer, first + output.name_index, operand_name)
+    }
 
-        if (output.body.tags.length != 0) {
-            if (body != null) {
-                if (output.body.constant_name.length != 0) {
-                    ast.appendStatementSequence(
-                        writer,
-                        body,
-                        {
-                            ...output.body,
-                            constant_name: [operand_name]
-                        },
-                        output.context.variables,
-                        AstSequenceMode.SelectedBorrowingText
-                    )
-                } else {
-                    ast.appendStatementSequence(
-                        writer,
-                        body,
-                        output.body,
-                        output.context.variables,
-                        AstSequenceMode.SelectedBorrowingText
-                    )
-                }
-            }
-        }
-    } else if (output.body.tags.length != 0) {
-        if (body != null) {
-            ast.appendStatementSequence(
-                writer,
-                body,
-                output.body,
-                output.context.variables,
-                AstSequenceMode.SelectedBorrowingText
-            )
-        }
+    const statements = match {
+        operand_name != null && output.body.constant_name.length != 0 => ({
+            ...output.body,
+            constant_name: [operand_name]
+        }),
+        _ => output.body
+    }
+
+    const span = match {
+        has_body => publishSpan({
+            writer,
+            rows: statements,
+            variables: output.context.variables,
+            ownership: AstPayloadOwnership.SelectedBorrowingText
+        }),
+        _ => 0
     }
 
     host.finishGeneratedAst(frame, output.context.serial, output.uses_allocator)
 
-    return output.root
+    return {
+        root: output.root,
+        span
+    }
 }

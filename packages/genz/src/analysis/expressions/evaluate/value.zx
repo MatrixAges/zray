@@ -1,5 +1,5 @@
 import host from "lowering_host"
-import { Representation } from "lowering_host"
+import { IterationResult, Representation } from "lowering_host"
 
 import { Expression } from "../../value/call/model"
 import emitDereference from "../read/emit_dereference"
@@ -53,7 +53,11 @@ export default function (in: Input): Output {
             Representation.Value
         )
         case Expression.Scope: return host.lowerScope(frame, id, Representation.Value)
-        case Expression.Iteration: return host.lowerIteration(frame, id, true)
+        case Expression.Iteration: return host.lowerIteration(
+            frame,
+            id,
+            IterationResult.Value
+        )
         case Expression.Match: return host.lowerMatch(frame, id, true)
         case Expression.Conditional: return conditional({
             frame,

@@ -1,10 +1,27 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
+import type { Anchors, Input as Path } from "../../access/projection/model"
+import type { Storage } from "../../state/locals/storage"
 import type { Query } from "../../state/queries/model"
 
-export type StateQueries = {
+export type Projection = {
+    anchors: Anchors,
+    path: Path.Omit("id"),
+    storage: Storage,
     queries: Query[],
-    active: bool
+    active: bool,
+    iteration: bool,
+    loop_fields?: LoopFields
+}
+
+export type LoopFields = {
+    states: bool[],
+    borrowed: bool[]
+}
+
+export type Members = {
+    field_names: string[],
+    type_first: u32[]
 }
 
 export enum ReadAction {
@@ -34,10 +51,24 @@ export type ReadExpressions = {
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
-    state?: StateQueries,
+    projection?: Projection,
+    members: Members,
     expressions: ReadExpressions,
     row: u32,
     action: ReadAction,
     iteration: bool,
     result_type?: u32
+}
+
+export type Member = {
+    frame: Lowering,
+    writer: AstWriter,
+    type_id: u32,
+    action: ReadAction,
+    iteration: bool,
+    projection?: Projection,
+    members: Members,
+    operand: u32,
+    target_type: u32,
+    index: u32
 }

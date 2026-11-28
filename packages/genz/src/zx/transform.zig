@@ -13,7 +13,7 @@ pub fn lower(self: *Lower, id: ir.ExprId, value: ir.Transform) Lower.Error!node.
 }
 
 fn lowerSeed(self: *Lower, id: ir.ExprId, value: ir.Transform) Lower.Error!node.ExpressionId {
-    if (value.kind == .sort) return @import("sorting/root.zig").lower(self, id, value);
+    if (value.kind == .sort) return @import("sorting/root_seed.zig").lower(self, id, value);
 
     const state_symbols = try @import("state_value/locals.zig").parameters(self, value);
 
