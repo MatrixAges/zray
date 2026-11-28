@@ -261,7 +261,7 @@ fn matchesGraph(earlier: Graph, current: Graph, earlier_shape: *const [32]u8, cu
     const earlier_paths = earlier.modules.items(.path);
     const current_paths = current.modules.items(.path);
 
-    if (!@import("../history/admission.zig").sameInputs(earlier_shape, current_shape, earlier_paths.len, current_paths.len)) return false;
+    if (!history.sameInputs(earlier_shape, current_shape, earlier_paths.len, current_paths.len)) return false;
     if (!earlier_boundary.eql(current_boundary.*)) return false;
     if (!std.mem.eql(usize, earlier.order, current.order)) return false;
     if (earlier_paths.ptr == current_paths.ptr) return true;

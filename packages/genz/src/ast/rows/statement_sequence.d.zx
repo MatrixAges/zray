@@ -1,13 +1,13 @@
 export declare function astStatementCount(writer: AstWriter): u32
 
-export declare function tailAstStatementRows(
+export declare function collectAstStatements(
     writer: AstWriter,
     starts: u32[],
-    counts: u32[]
-): u32 throws { OutOfMemory }
-
-export declare function tailAstPackedStatements(writer: AstWriter, spans: u64[]): u64
-    throws { OutOfMemory }
+    counts: u32[],
+    parts: u64[],
+    last: u64,
+    at_tail: bool
+): u64 throws { OutOfMemory }
 
 export declare function appendAstCleanupRows(
     writer: AstWriter,
@@ -18,12 +18,6 @@ export declare function appendAstCleanupRows(
     defer_starts: u32[],
     defer_counts: u32[]
 ): u64 throws { OutOfMemory }
-
-export declare function appendAstSequenceSpan(target: AstSequence, span: u64): void
-    throws { OutOfMemory }
-
-export declare function finishAstSequence(writer: AstWriter, target: AstSequence): u64
-    throws { OutOfMemory }
 
 export declare function takeAstSequence(
     writer: AstWriter,

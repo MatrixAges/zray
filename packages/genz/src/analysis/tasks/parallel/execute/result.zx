@@ -1,10 +1,9 @@
 import { convertStateValue, StateValueMode } from "ast_rows"
 
-import type { AstSequence, AstWriter } from "ast_rows"
+import type { AstWriter } from "ast_rows"
 
 export type Input = {
     writer: AstWriter,
-    body: AstSequence,
     type_id: u32,
     value: u32,
     construct: bool
@@ -16,7 +15,7 @@ export default function (in: Input): Output {
     if (in.construct) {
         return convertStateValue(
             in.writer,
-            in.body,
+            null,
             in.type_id,
             in.value,
             StateValueMode.Construct,

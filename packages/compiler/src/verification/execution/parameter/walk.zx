@@ -15,7 +15,7 @@ import type { Input, Walked } from "./model"
 export type Output = Walked
 
 export default function walk(in: Input): Output {
-    const { types, type_id, path, index, proof } = in
+    const { types, type_id, path, proof, position, plan } = in
 
     const row = integers.widen(type_id)
     const shape = kind(types.kinds[row])
@@ -26,13 +26,18 @@ export default function walk(in: Input): Output {
         const count = integers.widen(types.second[row])
         const object = shape == Kind.Object
         const children = object ? types.field_types : types.children
+        const first_child = plan.size
 
         const initial: Walked = {
-            rows: in.rows.push({
-                type_id,
-                fields: count
-            })[0],
-            index
+            plan: {
+                ...plan,
+                size: first_child + count,
+                rows: plan.rows.push({
+                    position,
+                    first: first_child,
+                    fields: count
+                })[0]
+            }
         }
 
         return loop({
@@ -55,9 +60,9 @@ export default function walk(in: Input): Output {
                     types,
                     type_id: children[first + state.field],
                     path: child_path,
-                    index: state.walked.index,
                     proof,
-                    rows: state.walked.rows
+                    position: first_child + state.field,
+                    plan: state.walked.plan
                 })
                 state.field += 1
             },
@@ -67,18 +72,21 @@ export default function walk(in: Input): Output {
 
     if (shape == Kind.Scalar && start == scalar_void) {
         return {
-            rows: in.rows.push({
-                type_id,
-                fields: 0
-            })[0],
-            index
+            plan: {
+                ...plan,
+                rows: plan.rows.push({
+                    position,
+                    first: 0,
+                    fields: 0
+                })[0]
+            }
         }
     }
 
     const publication = leaf({
         type_id,
         path,
-        index,
+        index: plan.inputs.length,
         proof,
         width: match shape {
             Kind.Enumeration => enumWidth(integers.widen(types.second[row])),
@@ -93,17 +101,35 @@ export default function walk(in: Input): Output {
 
     if (publication == null) {
         return {
-            rows: in.rows,
-            index,
+            plan,
             diagnostic: invalid_parameter_type
         }
     }
 
+    const { symbol, declaration, domain } = publication
+
+    const declared = match {
+        declaration != null => plan.declarations.push(declaration)[0],
+        _ => plan.declarations
+    }
+
+    const declarations = domain == null ? declared : declared.push(domain)[0]
+
     return {
-        rows: in.rows.push({
-            ...publication,
-            fields: 0
-        })[0],
-        index: index + 1
+        plan: {
+            size: plan.size,
+            rows: plan.rows.push({
+                position,
+                first: 0,
+                fields: 0,
+                symbol
+            })[0],
+            inputs: plan.inputs.push({
+                symbol,
+                path,
+                type_id
+            })[0],
+            declarations
+        }
     }
 }

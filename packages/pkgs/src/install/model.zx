@@ -1,5 +1,5 @@
 import type { TextColumn } from "memory"
-import type { Catalog } from "../registry/model"
+import type { Catalog, Release, ReleaseColumns } from "../registry/model"
 import type { Rows } from "../workspace/target/model"
 
 export enum Status {
@@ -39,14 +39,13 @@ export type Scan = {
 }
 
 export type Input = Scan & {
-    catalog: Catalog
+    catalog: Catalog & ReleaseColumns
 }
 
 export type Result = {
     status: Status,
     cursor: u64,
-    package: u64,
-    release: u64,
+    release?: Release,
     pending_name?: string,
     rows: Row[]
 }

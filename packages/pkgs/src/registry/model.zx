@@ -7,9 +7,12 @@ export type Catalog = {
     limit: u64
 }
 
-export type Validation = Catalog & {
+export type ReleaseColumns = {
     archives: ListColumn,
-    digests: ListColumn,
+    digests: ListColumn
+}
+
+export type Validation = Catalog & ReleaseColumns & {
     format: u32
 }
 
@@ -34,7 +37,18 @@ export type Selection = {
     found: bool
 }
 
-export type Query = Catalog & {
+export type Release = {
+    version: string,
+    archive: string,
+    sha256: string
+}
+
+export type SelectedRelease = {
+    status: Status,
+    value?: Release
+}
+
+export type Query = Catalog & ReleaseColumns & {
     name: string,
     range: string
 }

@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Index" />
 
-    <Args in={Index.Query} out={Index.Selection} />
+    <Args in={Index.Query} out={Index.SelectedRelease} />
 
     <Call
         fn="../version/matches"
@@ -19,10 +19,7 @@
     <If on={$ctx.matches == null}>
         <Return
             value={{
-                status: Index.Status.InvalidRange,
-                found: false,
-                package: 0,
-                release: 0
+                status: Index.Status.InvalidRange
             }}
         />
     </If>
@@ -39,10 +36,7 @@
     <If on={$ctx.find == null}>
         <Return
             value={{
-                status: Index.Status.Valid,
-                found: false,
-                package: 0,
-                release: 0
+                status: Index.Status.Valid
             }}
         />
     </If>
@@ -59,5 +53,31 @@
         }}
     />
 
-    <Return value={$ctx.highest} />
+    <If on={$ctx.highest.status == Index.Status.Valid && $ctx.highest.found}>
+        <Call
+            fn="release"
+            in={{
+                ...$in.pick([
+                    "versions",
+                    "archives",
+                    "digests"
+                ]),
+                row: $ctx.highest.package,
+                release: $ctx.highest.release
+            }}
+        />
+
+        <Return
+            value={{
+                status: Index.Status.Valid,
+                value: $ctx.release
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            status: $ctx.highest.status
+        }}
+    />
 </Module>

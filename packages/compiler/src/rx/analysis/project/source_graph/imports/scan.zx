@@ -1,21 +1,29 @@
 import encoding from "std:encoding"
+import memory from "memory"
 
 import { role_dependency } from "../references/const"
 import { Kind as DeliveryKind } from "../references/send"
 import classifyImport from "./classify"
 
-import type { Imports, Scan } from "../references/model"
+import type { Imports, NativeImports, Scan } from "../references/model"
 import type { ReferenceDelivery, Site } from "../references/send"
 
 export type Input = {
     scan: Scan,
-    imports: Imports
+    imports?: Imports,
+    native?: NativeImports
 }
 
 export type Output = ReferenceDelivery[]
 
 export default function (in: Input): Output {
-    const { scan, imports } = in
+    const { scan, imports, native } = in
+
+    const count = match {
+        imports != null => imports.rows.length,
+        native != null => native.count,
+        _ => 0
+    }
 
     const deliveries: ReferenceDelivery[] = []
 
@@ -24,17 +32,27 @@ export default function (in: Input): Output {
         done: false,
         deliveries
     }, {
-        while: state => state.index < imports.rows.length && !state.done,
+        while: state => state.index < count && !state.done,
         next: state => {
-            const item = imports.rows[state.index]
-            const span = item.path
-            const reference = encoding.sliceBytes(
-                imports.source,
-                span.start + 1,
-                span.end - 1
-            )
+            const index = state.index
+            const reference = match {
+                imports != null => encoding.sliceBytes(
+                    imports.source,
+                    imports.rows[index].path.start + 1,
+                    imports.rows[index].path.end - 1
+                ),
+                native != null => memory.readTextColumn(native.paths, index),
+                _ => ""
+            }
+
+            const offset = match {
+                imports != null => imports.rows[index].span.start,
+                native != null => memory.readColumnIndex(native.offsets, index),
+                _ => 0
+            }
+
             const site: Site = {
-                offset: item.span.start,
+                offset,
                 role: role_dependency
             }
 

@@ -3,40 +3,7 @@
 
     <Args in={Request.Analyze} out={Request.Summary} />
 
-    <If on={$in.registered.failure == null}>
-        <Call
-            fn="host.restoreGenerationAnalysis"
-            in={[
-                $in.host,
-                $in.fingerprints.digest
-            ]}
-        />
-
-        <If on={$ctx.restoreGenerationAnalysis != null}>
-            <Return
-                value={{
-                    text: $ctx.restoreGenerationAnalysis,
-                    failure: null
-                }}
-            />
-        </If>
-    </If>
-
-    <Call
-        fn="host.prepareGenerationTemplates"
-        in={[
-            $in.host,
-            $in.catalog
-        ]}
-    />
-
-    <Call
-        fn="host.prepareGenerationModules"
-        in={[
-            $in.host,
-            $in.catalog
-        ]}
-    />
+    <Call module="analysis_inputs" in={$in} />
 
     <If on={$in.registered.failure != null}>
         <Return
@@ -53,8 +20,8 @@
             $in.host,
             $in.fingerprints,
             $in.registered,
-            $ctx.prepareGenerationTemplates,
-            $ctx.prepareGenerationModules
+            $ctx.analysis_inputs.cached,
+            $ctx.analysis_inputs.prepared
         ]}
     />
 

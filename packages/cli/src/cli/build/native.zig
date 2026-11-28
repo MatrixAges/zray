@@ -66,27 +66,29 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
     module_columns.init(project);
 
     const options = context.options;
-    const host = @tagName(builtin.cpu.arch) ++ "-" ++ @tagName(builtin.os.tag);
 
-    const target = options.target orelse if (!std.mem.eql(u8, host, @import("bundle").zig_host))
-        try builtin.target.zigTriple(scratch)
+    const target_query = if (options.target) |triple|
+        std.Target.Query.parse(.{ .arch_os_abi = triple })
+
     else
-        null;
+        std.Target.Query{};
+
+    const backend_target: layouts.BackendTarget = if (target_query) |query| .{
+        .arch = if (query.cpu_arch) |arch| @tagName(arch) else null,
+        .os = if (query.os_tag) |os| @tagName(os) else null,
+        .host_arch = @tagName(builtin.cpu.arch),
+        .host_os = @tagName(builtin.os.tag),
+        .node_library = options.node_library,
+    } else |_| undefined;
+
+    const settings = try command.settings(scratch, bundle, project, options, toolchain);
 
     const invocation: std.meta.Child(entry.Input) = .{
         .build = @ptrCast(&reference),
         .node = options.host == .node,
+        .target = if (target_query) |_| &backend_target else |_| null,
         .assembly = options.assembly,
-        .command = &.{
-            .tool = toolchain.executable,
-            .library = toolchain.library,
-            .optimize = @tagName(options.optimize),
-            .target = target,
-            .cpu = options.cpu,
-            .libraries = project.config.libraries,
-            .state = bundle.state_module,
-            .imports = bundle.entry.imports,
-        },
+        .command = &settings,
         .observed = context.watch != null,
         .previous_backend = previous_backend,
         .observed_paths = observed_paths,
@@ -115,6 +117,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
         .Failed => .failed,
         .BackendFailed => .backend_failed,
         .Retry => .retry,
+        .InvalidTarget => if (target_query) |_| unreachable else |err| err,
         .IncompleteInputs => error.IncompleteBackendInputs,
         .ConflictingOutputPaths => error.ConflictingOutputPaths,
         .NodeBindingWouldOverwriteFile => error.NodeBindingWouldOverwriteFile,

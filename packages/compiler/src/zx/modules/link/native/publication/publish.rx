@@ -3,13 +3,15 @@
 
     <Args in={Publication.Input} out={void} />
 
-    <Call fn="reserve" in={$in} />
+    <Store from="rows" as="rows" />
+
+    <Call fn="reserve" in={$in} setter={[$store.rows.pending]} />
 
     <Loop on={$in.index < $in.count}>
         <Call
             module="next"
             in={{
-                ...$in.omit(["destination"]),
+                ...$in,
                 index: 0,
                 count: $ctx.reserve
             }}

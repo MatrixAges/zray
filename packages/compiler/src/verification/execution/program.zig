@@ -7,7 +7,10 @@ const block = @import("block.zig");
 const verify = @import("generated_verify_symbolic_program");
 const hardware = @import("generated_model_symbolic_program");
 const called = @import("generated_call_symbolic_program");
-const Parameter = @import("output_execution_abi").layouts.@"zig:verification_program_host".Parameter;
+const query = @import("generated_verification_query");
+const Admission = std.meta.Child(verify.Output);
+const Parameters = @typeInfo(@FieldType(Admission, "parameters")).optional.child;
+const Parameter = std.meta.Elem(@FieldType(std.meta.Child(Parameters), "rows"));
 const unit: terms.Value = .{ .fields = &.{} };
 
 pub fn generate(conditions: *Conditions, result: std.mem.Allocator, temporary: std.mem.Allocator) zx.Error!Conditions.Query {
@@ -16,18 +19,36 @@ pub fn generate(conditions: *Conditions, result: std.mem.Allocator, temporary: s
     try runner.admit(verify, false);
     try runner.admit(verify, true);
 
-    return @import("../query/output.zig").render(
-        result,
-        temporary,
-        conditions.graph.?,
-        runner.prefix,
-        .{
-            .declarations = conditions.declarations.items,
-            .violations = conditions.violations,
-            .precondition = runner.precondition,
-        },
-        conditions.inputs.items,
-    );
+    var scratch = std.heap.ArenaAllocator.init(temporary);
+
+    defer scratch.deinit();
+
+    const definitions = conditions.graph.?.definitions.slice();
+
+    const input: std.meta.Child(query.Input) = .{
+        .declarations = runner.declarations,
+        .precondition = runner.precondition,
+        .violations = conditions.violations,
+        .names = definitions.items(.name),
+        .expressions = definitions.items(.expression),
+        .widths = definitions.items(.width),
+        .precondition_count = runner.prefix,
+    };
+
+    const assembled = query.executeIn(scratch.allocator(), &input) catch |err| return switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+        else => unreachable,
+    };
+
+    const feasibility = try result.dupe(u8, assembled.feasibility);
+
+    errdefer result.free(feasibility);
+
+    return .{
+        .feasibility = feasibility,
+        .correctness = try result.dupe(u8, assembled.correctness),
+        .inputs = runner.inputs,
+    };
 }
 
 pub fn model(conditions: *Conditions, result: std.mem.Allocator) zx.Error!Conditions.Model {
@@ -38,7 +59,7 @@ pub fn model(conditions: *Conditions, result: std.mem.Allocator) zx.Error!Condit
     try runner.admit(hardware, false);
 
     return .{
-        .inputs = conditions.inputs.items,
+        .inputs = runner.inputs,
         .output = runner.result,
         .definitions = conditions.graph.?.definitions.slice(),
     };
@@ -62,6 +83,8 @@ const Runner = struct {
     prefix: usize = undefined,
     continuation: []const u8 = undefined,
     result: terms.Evaluation = undefined,
+    declarations: []const []const u8 = &.{},
+    inputs: []const Conditions.Input = &.{},
     fn release(self: *const Runner) void {
         if (self.checkpoint) |checkpoint| self.conditions.scratch.rewindRetainingCapacity(checkpoint);
     }
@@ -84,7 +107,7 @@ const Runner = struct {
         const plan = rule.executeIn(self.result_allocator, &request) catch |err| return execution.failure(err);
 
         if (plan.diagnostic) |diagnostic| return reject(conditions, diagnostic);
-        try self.run(plan.steps, plan.rows orelse &.{});
+        try self.run(plan.steps, plan.parameters);
     }
     fn callPlan(self: *Runner, returned: ?u64) zx.Error!void {
         const conditions = self.conditions;
@@ -99,19 +122,15 @@ const Runner = struct {
         const plan = called.executeIn(allocator.allocator(), &input) catch |err| return execution.failure(err);
 
         if (plan.diagnostic) |diagnostic| return reject(conditions, diagnostic);
-        try self.run(plan.steps, &.{});
+        try self.run(plan.steps, null);
     }
-    fn run(self: *Runner, steps: anytype, rows: []const *const Parameter) zx.Error!void {
+    fn run(self: *Runner, steps: anytype, parameters: ?Parameters) zx.Error!void {
         const conditions = self.conditions;
 
         for (steps) |step| switch (step) {
             .EnsureGraph => try conditions.ensureGraph(),
             .BeginCall => self.checkpoint = conditions.scratch.checkpoint(),
-            .PublishParameter => {
-                var remaining = rows;
-
-                conditions.input = try parameter(conditions, self.result_allocator, &remaining);
-            },
+            .PublishParameter => try self.publishParameter(parameters.?),
             .EntryPreconditions, .CallPreconditions => {
                 const prepared = try execution.apply(conditions, if (step == .CallPreconditions) .Called else .Entry, &.{
                     .path = "true",
@@ -136,7 +155,31 @@ const Runner = struct {
             .Merge => self.result = try execution.merge(conditions),
         };
     }
+
+    fn publishParameter(self: *Runner, plan: Parameters) std.mem.Allocator.Error!void {
+        const values = try self.conditions.allocator.alloc(terms.Value, @intCast(plan.size));
+
+        for (plan.rows[1..]) |row| values[@intCast(row.position)] = parameterValue(row, values);
+
+        const inputs = try self.result_allocator.alloc(Conditions.Input, plan.inputs.len);
+
+        for (inputs, plan.inputs) |*input, row| {
+            input.* = .{ .symbol = row.symbol, .path = row.path, .type_id = @fromBackingInt(row.type_id) };
+        }
+
+        self.conditions.input = parameterValue(plan.rows[0], values);
+        self.declarations = plan.declarations;
+        self.inputs = inputs;
+    }
 };
+
+fn parameterValue(row: Parameter, values: []const terms.Value) terms.Value {
+    if (row.symbol) |symbol| return .{ .scalar = symbol };
+
+    const first: usize = @intCast(row.first);
+
+    return .{ .fields = values[first..][0..@intCast(row.fields)] };
+}
 
 fn returnsUnit(program: *const zx.ir.Program) bool {
     const target = program.typeOf(program.output_type);
@@ -150,24 +193,4 @@ fn reject(conditions: *Conditions, diagnostic: anytype) zx.Error {
 
 fn runBody(conditions: *Conditions, path: []const u8) zx.Error![]const u8 {
     return block.execute(conditions, conditions.program.body.block(), path);
-}
-
-fn parameter(conditions: *Conditions, result: std.mem.Allocator, rows: *[]const *const Parameter) std.mem.Allocator.Error!terms.Value {
-    const source = rows.*[0];
-
-    rows.* = rows.*[1..];
-
-    if (source.symbol) |symbol| {
-        if (source.declaration) |text| try conditions.declarations.append(conditions.allocator, text);
-        if (source.domain) |text| try conditions.declarations.append(conditions.allocator, text);
-        try conditions.inputs.append(result, .{ .symbol = symbol, .path = source.path.?, .type_id = @fromBackingInt(source.type_id) });
-
-        return .{ .scalar = symbol };
-    }
-
-    const fields = try conditions.allocator.alloc(terms.Value, @intCast(source.fields));
-
-    for (fields) |*field| field.* = try parameter(conditions, result, rows);
-
-    return .{ .fields = fields };
 }

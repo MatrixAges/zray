@@ -53,13 +53,18 @@ pub fn renderStageBuild(allocator: std.mem.Allocator, handle: *const anyopaque) 
     return @import("../../library_config.zig").render(allocator, self.config, self.layout.public, self.layout.generated, self.abi.views) catch |err| self.failure.save(err);
 }
 
-pub fn writeStageInventory(handle: *const anyopaque, external_includes: []const []const u8) Error!void {
+pub fn writeStageInventory(
+    handle: *const anyopaque,
+    external_includes: []const []const u8,
+    paths: []const []const u8,
+    digests: []const []const u8,
+) Error!void {
     const self = State.get(handle);
 
-    writeInventory(self, external_includes) catch |err| return self.failure.save(err);
+    writeInventory(self, external_includes, .{ .paths = paths, .digests = digests }) catch |err| return self.failure.save(err);
 }
 
-fn writeInventory(self: *State, external_includes: []const []const u8) !void {
+fn writeInventory(self: *State, external_includes: []const []const u8, managed: InventoryFiles) !void {
     const request = self.request;
     var file = try self.disk.create(inventory.name);
 
@@ -77,7 +82,7 @@ fn writeInventory(self: *State, external_includes: []const []const u8) !void {
         .store_initializers = request.bundle.store_initializers,
         .native_sources_bundled = resources.bundled_files.items.len != 0,
         .bundled_files = resources.bundled_files.items,
-        .managed_files = self.managed,
+        .managed_files = managed,
         .native_dependencies = resources.dependencies,
         .generated_modules = InventoryModules{ .rows = self.layout.generated },
         .external_build_requirements = .{
@@ -101,6 +106,20 @@ const InventoryModules = struct {
 
         for (self.rows) |row| {
             try writer.write(.{ .name = row.name, .path = row.path, .dependencies = row.dependencies });
+        }
+
+        try writer.endArray();
+    }
+};
+
+const InventoryFiles = struct {
+    paths: []const []const u8,
+    digests: []const []const u8,
+    pub fn jsonStringify(self: InventoryFiles, writer: anytype) !void {
+        try writer.beginArray();
+
+        for (self.paths, self.digests) |path, digest| {
+            try writer.write(inventory.File{ .path = path, .sha256 = digest });
         }
 
         try writer.endArray();

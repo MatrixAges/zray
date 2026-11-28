@@ -31,17 +31,16 @@
         </If>
 
         <Else>
-            <If on={$in.imports != null}>
-                <Call
-                    fn="../imports/scan"
-                    in={{
-                        scan: $in.scan,
-                        imports: $in.imports
-                    }}
-                />
+            <Call
+                fn="../imports/scan"
+                in={{
+                    scan: $in.scan,
+                    imports: $in.imports,
+                    native: $in.native_imports
+                }}
+            />
 
-                <Return value={$ctx.scan} />
-            </If>
+            <Return value={$ctx.scan} />
         </Else>
     </If>
 

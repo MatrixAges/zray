@@ -5,7 +5,10 @@ export type Output = u64
 export default function (in: Input, {
     $store
 }): Output {
-    $store.rows.pending = in
+    $store.rows.pending = {
+        ...in,
+        reserve_modules: null
+    }
 
     return in.index + 1
 }

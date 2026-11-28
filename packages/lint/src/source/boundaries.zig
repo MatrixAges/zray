@@ -13,8 +13,8 @@ pub const Boundary = struct {
     same_shape: bool = false,
 };
 
-pub fn collectBody(allocator: std.mem.Allocator, source: []const u8, body: anytype) std.mem.Allocator.Error![]const Boundary {
-    var collector: Collector = .{ .allocator = allocator, .source = source };
+pub fn collectBody(allocator: std.mem.Allocator, _: []const u8, body: anytype) std.mem.Allocator.Error![]const Boundary {
+    var collector: Collector = .{ .allocator = allocator };
 
     errdefer collector.result.deinit(allocator);
 
@@ -25,7 +25,6 @@ pub fn collectBody(allocator: std.mem.Allocator, source: []const u8, body: anyty
 
 const Collector = struct {
     allocator: std.mem.Allocator,
-    source: []const u8,
     result: std.ArrayList(Boundary) = .empty,
     fn block(self: *Collector, value: anytype) std.mem.Allocator.Error!void {
         for (0..value.statements.len) |index| {
@@ -56,9 +55,13 @@ const Collector = struct {
             }
         }
 
-        if (value.statements.len > 0 and self.source[value.span.start] == '{') {
-            try self.result.append(self.allocator, .{ .left = value.span.start + 1, .right = syntax.item(value.statements, 0).span.start });
-            try self.result.append(self.allocator, .{ .left = syntax.item(value.statements, value.statements.len - 1).span.end, .right = value.span.end - 1 });
+        if (value.statements.len > 0) {
+            try self.result.append(self.allocator, .{
+                .left = syntax.item(value.statements, 0).span.start,
+                .right = syntax.item(value.statements, value.statements.len - 1).span.end,
+                .left_start = value.span.start,
+                .right_end = value.span.end,
+            });
         }
     }
 };

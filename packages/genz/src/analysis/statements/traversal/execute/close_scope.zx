@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import { joinAstStatementRows } from "ast_rows"
+import { collectAstStatements } from "ast_rows"
 
 import packSpan from "../../../node_headers/block/span"
 
@@ -18,9 +18,7 @@ export default function (in: Input): Output {
     const { writer, writes } = in
 
     const count = integers.widen(in.count)
-    const empty: u32[] = []
-    const zero: u32 = 0
-    const total: u64 = 0
+    const empty: u64[] = []
 
     if (count == 0) {
         return 0
@@ -32,7 +30,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < count,
         next: state => {
-            state.values = state.values.push(zero)[0]
+            state.values = state.values.push(0)[0]
             state.row += 1
         },
         return: state => state.values
@@ -40,24 +38,22 @@ export default function (in: Input): Output {
 
     const rows = loop({
         index: 0,
-        starts: blank,
-        counts: blank,
-        total
+        parts: blank
     }, {
         while: state => state.index < writes.length,
         next: state => {
             const write = writes[state.index]
             const previous = write.previous
 
-            state.total -= integers.widen(state.counts[write.row])
-            state.total += integers.widen(write.count)
-            state.starts = state.starts.with(write.row, write.start)
-            state.counts = state.counts.with(write.row, write.count)
+            const span = packSpan({
+                start: write.start,
+                count: integers.widen(write.count)
+            })
+
+            state.parts = state.parts.with(write.row, span)
 
             if (previous != null) {
-                state.total -= integers.widen(state.counts[previous])
-                state.starts = state.starts.with(previous, zero)
-                state.counts = state.counts.with(previous, zero)
+                state.parts = state.parts.with(previous, 0)
             }
 
             state.index += 1
@@ -65,8 +61,5 @@ export default function (in: Input): Output {
         return: state => state
     })
 
-    return packSpan({
-        start: joinAstStatementRows(writer, rows.starts, rows.counts),
-        count: rows.total
-    })
+    return collectAstStatements(writer, [], [], rows.parts, 0, false)
 }

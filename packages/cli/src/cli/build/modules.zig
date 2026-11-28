@@ -1,16 +1,16 @@
 const std = @import("std");
 const compiler = @import("compiler");
 const State = @import("../build.zig").State;
-const artifacts = @import("../artifacts.zig");
 const process = @import("backend_protocol").process;
 const Error = @import("../sources/effects.zig").Error;
+const NativeTranslation = @import("cli_abi").layouts.@"zig:native_build_host".NativeTranslation;
 
 pub fn spawnNativeTranslation(
     allocator: std.mem.Allocator,
     handle: *const anyopaque,
     arguments: []const []const u8,
     observed: bool,
-) (Error || std.mem.Allocator.Error)!?[]const u8 {
+) (Error || std.mem.Allocator.Error)!?*const NativeTranslation {
     const self = State.get(handle);
     const translation = &self.translation.?;
     var result = process.run(self.context.io, translation.arena.child_allocator, arguments, &self.environment.?, .translation) catch |err| return self.failure.save(err);
@@ -33,15 +33,9 @@ pub fn spawnNativeTranslation(
         transferred = true;
     }
 
-    return digest;
-}
+    const generated = try allocator.create(NativeTranslation);
 
-pub fn writeNativeAdapter(handle: *const anyopaque, path: []const u8) Error!void {
-    const self = State.get(handle);
-    const context = self.context;
-    const allocator = context.allocator;
-    const adapter = compiler.zig.host.cAdapter(allocator) catch |err| return self.failure.save(err);
+    generated.* = .{ .digest = digest, .adapter = try compiler.zig.host.cAdapter(allocator) };
 
-    defer allocator.free(adapter);
-    artifacts.retain(context.io, allocator, path, adapter) catch |err| return self.failure.save(err);
+    return generated;
 }

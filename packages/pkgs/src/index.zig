@@ -52,6 +52,8 @@ pub fn validate(self: Index) !void {
 pub fn select(self: Index, package_name: []const u8, requirement: []const u8) !?Release {
     const names = memory.borrowTextColumn("name", self.packages);
     const versions = memory.borrowListColumn([]const u8, "versions", "version", self.packages);
+    const archives = memory.borrowListColumn([]const u8, "versions", "archive", self.packages);
+    const digests = memory.borrowListColumn([]const u8, "versions", "sha256", self.packages);
     var empty = std.heap.FixedBufferAllocator.init(&.{});
 
     const chosen = rules.index_select.executeValue(empty.allocator(), .{
@@ -61,10 +63,12 @@ pub fn select(self: Index, package_name: []const u8, requirement: []const u8) !?
         .limit = std.math.maxInt(usize),
         .names = @ptrCast(&names),
         .versions = @ptrCast(&versions),
+        .archives = @ptrCast(&archives),
+        .digests = @ptrCast(&digests),
     }) catch unreachable;
 
     switch (chosen.status) {
-        .Valid => return if (chosen.found) self.packages[@intCast(chosen.package)].versions[@intCast(chosen.release)] else null,
+        .Valid => return if (chosen.value) |value| .{ .version = value.version, .archive = value.archive, .sha256 = value.sha256 } else null,
         .InvalidRange => return error.InvalidRange,
         .InvalidVersion => return error.InvalidVersion,
         .Overflow => return error.Overflow,

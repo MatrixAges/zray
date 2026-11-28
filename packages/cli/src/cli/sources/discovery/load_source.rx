@@ -1,7 +1,7 @@
 <Module>
     <Type from="index" as="Discovery" />
 
-    <Args in={Discovery.Input} out={void} />
+    <Args in={[Discovery.Input, string]} out={void} />
 
     <Store from="seen" as="seen" />
 
@@ -20,7 +20,7 @@
             <Call
                 fn="index.loadImportText"
                 in={[
-                    $in,
+                    $in[0],
                     $ctx.selectImportFile
                 ]}
             />

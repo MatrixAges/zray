@@ -1,4 +1,6 @@
+import integers from "std:integer"
 import { Kind } from "hardware_graph_host"
+import memory from "memory"
 
 import type { Node } from "hardware_graph_host"
 import type { InputPort, InputWalk } from "./model"
@@ -28,7 +30,12 @@ export default function (in: Input): Output {
     return {
         ...walk,
         row: walk.row + 1,
-        ports: walk.ports.push(port)[0],
+        ports: walk.ports.push({
+            ...port,
+            name: memory.readTextColumn(walk.input_names, walk.row),
+            path: memory.readTextColumn(walk.input_paths, walk.row),
+            node: integers.narrow(walk.row)
+        })[0],
         nodes: walk.nodes.push({
             node,
             origin: null

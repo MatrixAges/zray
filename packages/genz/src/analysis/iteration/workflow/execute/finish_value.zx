@@ -1,4 +1,7 @@
-import { finishAstSequence, tailAstPackedStatements } from "ast_rows"
+import {
+    statementSequenceBlock,
+    collectAstStatements
+} from "ast_rows"
 
 import finishStored from "../../../aggregate/execute/finish_stored"
 
@@ -18,7 +21,7 @@ export default function (in: Input): Output {
     const first = in.update.first
 
     if (in.projected) {
-        const span = finishAstSequence(writer, body_seq)
+        const span = statementSequenceBlock(writer, body_seq, true)
 
         const guard: BlockGuard? = match {
             first != null && fallback != null => {
@@ -42,7 +45,7 @@ export default function (in: Input): Output {
         return value
     }
 
-    const span = tailAstPackedStatements(writer, [guard_info.body])
+    const span = collectAstStatements(writer, [], [], [guard_info.body], 0, true)
 
     return finishStored({
         frame,

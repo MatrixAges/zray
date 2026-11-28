@@ -28,7 +28,7 @@ pub fn init(self: *Self, allocator: *const std.mem.Allocator, input: *const Inpu
 
     const source = library.program.functions;
 
-    self.functions.init(destination.functions, source, self.first, library.instance);
+    self.functions.init(source, self.first, library.instance);
 
     self.offsets = TypeView.offsets(destination.types);
 
@@ -44,14 +44,12 @@ pub fn init(self: *Self, allocator: *const std.mem.Allocator, input: *const Inpu
 
     if (self.needs_interface) self.public.init(input, library.instance, self.first, initializer_tail);
 
-    self.reserve = .{ .storage = self.functions.target.storage, .resource = @ptrCast(&self.owner), .shape = null, .count = source.count() };
+    self.reserve = .{ .current = self.first, .count = source.count() };
 
     const types: *const TypeView.Target = &self.types.target;
-    const natives: *const @TypeOf(self.natives.destination) = &self.natives.destination;
 
     self.input = .{
         .types = zx.columns.pointer(@FieldType(Layout, "types"), types),
-        .natives = zx.columns.pointer(@FieldType(Layout, "natives"), natives),
         .reserve = &self.reserve,
         .functions = &self.functions.input,
         .interface = if (self.needs_interface) &self.public.request else null,

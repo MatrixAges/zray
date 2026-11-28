@@ -2,9 +2,9 @@ import integers from "std:integer"
 
 import name from "../../../../verification/ports/name"
 
-import type { OutputPort, OutputWrite as Input } from "./model"
+import type { OutputWrite as Input, Port } from "./model"
 
-export type Output = OutputPort[]?
+export type Output = Port[]?
 
 export default function (in: Input): Output {
     const { sort, leaf, node, ports } = in
@@ -21,10 +21,10 @@ export default function (in: Input): Output {
     })
 
     return ports.push({
-        symbol,
+        name: symbol,
         path: leaf.path,
         node,
-        width: leaf.width,
+        width: sort.width,
         boolean: leaf.boolean,
         signed: leaf.signed
     })[0]

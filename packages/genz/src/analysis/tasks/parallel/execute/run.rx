@@ -9,7 +9,6 @@
         in={$in.pick([
             "frame",
             "writer",
-            "body",
             "tasks"
         ])}
     />
@@ -41,7 +40,7 @@
     <Call
         module="../build"
         in={{
-            futures: $ctx.branches,
+            futures: $ctx.branches.futures,
             results: $ctx.labels.results,
             values: $ctx.labels.values,
             fields: $in.fields,
@@ -70,7 +69,8 @@
         fn="../../rows.appendAstFields"
         in={[
             $in.writer,
-            $ctx.build.fields
+            $ctx.build.fields,
+            true
         ]}
     />
 
@@ -88,7 +88,6 @@
         fn="result"
         in={{
             writer: $in.writer,
-            body: $in.body,
             type_id: $in.type_id,
             value: $ctx.build.root,
             construct: $ctx.build.construct
@@ -104,18 +103,22 @@
     />
 
     <Call
-        fn="../../rows.appendAstSequenceSpan"
-        in={[
-            $in.body,
-            $ctx.body
-        ]}
+        fn="../../../node_headers/block/sequence/record"
+        in={{
+            sequence: $ctx.branches.sequence,
+            span: $ctx.body
+        }}
     />
 
     <Call
-        fn="../../rows.finishAstSequence"
+        fn="../../rows.collectAstStatements"
         in={[
             $in.writer,
-            $in.body
+            [],
+            [],
+            $ctx.record.parts,
+            $ctx.record.last,
+            true
         ]}
     />
 
@@ -124,7 +127,7 @@
         in={{
             frame: $in.frame,
             writer: $in.writer,
-            span: $ctx.finishAstSequence,
+            span: $ctx.collectAstStatements,
             value: $ctx.result,
             guard: null
         }}

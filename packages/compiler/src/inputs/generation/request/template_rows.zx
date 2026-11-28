@@ -1,0 +1,28 @@
+import bytes from "std:bytes"
+
+import type { GenerationDocument } from "generation_host"
+
+export type Input = GenerationDocument[]
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const rows: u64[] = []
+
+    return loop({
+        row: 0,
+        rows
+    }, {
+        while: state => state.row < in.length,
+        next: state => {
+            const source = bytes.fromText(in[state.row].source)
+
+            if (bytes.indexOfText(source, 0, "templateFile") != null) {
+                state.rows = state.rows.push(state.row)[0]
+            }
+
+            state.row += 1
+        },
+        return: state => state.rows
+    })
+}

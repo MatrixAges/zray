@@ -5,28 +5,12 @@ pub const AtomicRows = @import("atomic_rows.zig");
 pub const atomicRowsCount = AtomicRows.count;
 pub const atomicRowLength = AtomicRows.rowLength;
 pub const loadAtomicCell = AtomicRows.load;
-const column_set = @import("column_set.zig");
 pub const ByteWriter = @import("byte_writer.zig");
-pub const ColumnSet = column_set.ColumnSet;
-pub const bindColumnSet = column_set.bind;
 const column_length = @import("column_length.zig");
 pub const ColumnLengths = column_length.Lengths;
 pub const borrowColumnLengths = column_length.borrow;
 pub const readLengthSlot = column_length.read;
 pub const advanceLengthSlot = column_length.advance;
-pub const columnSetSlotCount = column_set.slotCount;
-pub const columnSetFirstLength = column_set.firstLength;
-pub const functionColumnGrowth = column_set.growth;
-pub const nativeColumnGrowth = column_set.growth;
-pub const reserveColumnCell = column_set.reserveCell;
-pub const borrowFunctionRecord = column_set.borrowRecord;
-pub const borrowFunctionBodyRecord = column_set.borrowRecord;
-pub const borrowFunctionNativeRecord = column_set.borrowRecord;
-pub const emptyFunctionNativeRecord = column_set.zeroRecord;
-pub const functionRowLayout = column_set.rowLayout;
-pub const functionBodyLayout = column_set.projectedLayout;
-pub const functionNativeLayout = column_set.projectedLayout;
-pub const writeColumnCell = column_set.writeCell;
 pub const column_transfer = @import("column_transfer.zig");
 pub const reserveTransferColumn = column_transfer.reserveOne;
 pub const copyTransferRange = column_transfer.copyRange;
@@ -35,7 +19,7 @@ pub const releaseTransferItem = column_transfer.releaseItem;
 pub const cloneTextList = column_transfer.cloneTextList;
 
 pub inline fn freeOwnedText(resource: *const anyopaque, text: []const u8) void {
-    column_set.borrowAllocator(resource).free(text);
+    column_transfer.borrowAllocator(resource).free(text);
 }
 
 pub inline fn requireAllocation(success: bool) std.mem.Allocator.Error!void {
@@ -95,7 +79,7 @@ pub const selectListValue = selectScopedList;
 pub const selectProjectedList = rows.selectProjectedList;
 
 pub inline fn selectScopedList(allocator: std.mem.Allocator, scratch: ?*const anyopaque, source: *const anyopaque, index: u64) error{ IndexOutOfBounds, OutOfMemory }!*const anyopaque {
-    const views = if (scratch) |resource| column_set.borrowAllocator(resource) else allocator;
+    const views = if (scratch) |resource| column_transfer.borrowAllocator(resource) else allocator;
 
     return rows.selectList(views, source, index);
 }
@@ -110,7 +94,6 @@ pub const readIndirectTextColumn = rows.readIndirectText;
 pub const readColumnU8 = rows.readColumnU8;
 pub const readColumnBool = rows.readColumnBool;
 pub const readColumnOptionalBool = rows.readColumnOptionalBool;
-pub const readColumnI32 = rows.readColumnI32;
 pub const readColumnU16 = rows.readColumnU16;
 pub const readColumnU32 = rows.readColumnU32;
 pub const readColumnU64 = rows.readColumnU64;

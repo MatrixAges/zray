@@ -68,6 +68,19 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.
     }
 
     const generated = generate(b, compiler, files, "build/source.json", "cli");
+    const abi = b.createModule(.{ .root_source_file = generated.path(b, "types.zig"), .target = target, .optimize = optimize });
+    const shared_standard = compiler.module("generated_standard");
+
+    const standard = b.createModule(.{
+        .root_source_file = b.path("build/standard.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "cli_abi", .module = abi },
+            .{ .name = "shared_standard", .module = shared_standard },
+            .{ .name = "zx", .module = core.module("core") },
+        },
+    });
 
     const artifact_io = b.addModule("artifact_io", .{
         .root_source_file = b.path("src/cli/build/workspace/io.zig"),
@@ -86,13 +99,13 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "zxc_abi", .module = b.createModule(.{ .root_source_file = generated.path(b, "types.zig") }) },
-            .{ .name = "zxc_standard", .module = compiler.module("generated_standard") },
+            .{ .name = "zxc_abi", .module = abi },
+            .{ .name = "zxc_standard", .module = standard },
             .{ .name = "zxc_string", .module = compiler.module("generated_string") },
             .{ .name = "memory", .module = core.module("memory") },
             .{ .name = "memory/columns", .module = core.module("memory") },
             .{ .name = "memory/maps", .module = maps },
-            .{ .name = "lexical_path", .module = compiler.module("generated_standard") },
+            .{ .name = "lexical_path", .module = shared_standard },
             .{ .name = "artifact_io", .module = artifact_io },
         },
     });

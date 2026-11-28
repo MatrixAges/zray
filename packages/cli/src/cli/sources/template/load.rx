@@ -25,6 +25,20 @@
                     $ctx.resolveTemplateReference
                 ]}
             />
+
+            <If on={$ctx.readTemplateFile != null}>
+                <Call
+                    fn="record_file"
+                    in={{
+                        loaded: $store.seen.loaded,
+                        file: {
+                            path: $ctx.resolveTemplateReference,
+                            source: $ctx.readTemplateFile
+                        }
+                    }}
+                    setter={[$store.seen.loaded]}
+                />
+            </If>
         </If>
     </If>
 </Module>

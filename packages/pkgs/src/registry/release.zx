@@ -1,0 +1,20 @@
+import memory from "memory"
+
+import type { Catalog, Release, ReleaseColumns } from "./model"
+
+export type Input = Catalog.Pick("versions") & ReleaseColumns & {
+    row: u64,
+    release: u64
+}
+
+export type Output = Release
+
+export default function (in: Input): Output {
+    const { row, release } = in
+
+    return {
+        version: memory.readListText(in.versions, row, release),
+        archive: memory.readListText(in.archives, row, release),
+        sha256: memory.readListText(in.digests, row, release)
+    }
+}

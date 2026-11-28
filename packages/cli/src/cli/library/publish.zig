@@ -1,6 +1,5 @@
 const std = @import("std");
 const host = @import("publication_host");
-const inventory = host.inventory;
 const rule = @import("cli_source").library_stage_write;
 const constants = @import("cli_source").library_publication_constants.@"zx.constants";
 const storage = @import("stage/storage.zig");
@@ -8,8 +7,16 @@ const Error = storage.Error;
 pub const Request = storage.Request;
 pub const resources = @import("resources.zig");
 pub const output = @import("stage/output.zig");
+const InventoryState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
 
-pub fn write(request: Request) ![]const inventory.File {
+const InventoryHost = struct {
+    store_0: *InventoryState,
+    pub fn commit(self: *InventoryHost, pending: anytype) error{}!void {
+        if (pending.store_0) |next| self.store_0.* = next;
+    }
+};
+
+pub fn write(request: Request) ![]const []const u8 {
     const directory = try std.Io.Dir.cwd().openDir(request.io, request.directory, .{});
 
     defer directory.close(request.io);
@@ -36,7 +43,10 @@ pub fn write(request: Request) ![]const inventory.File {
     paths.init(request.loaded, &request.allocator);
     native_columns.init(request.loaded);
 
-    rule.executeIn(request.allocator, &.{
+    var collected: InventoryState = &.{ .paths = &.{}, .digests = &.{} };
+    var inventory_host: InventoryHost = .{ .store_0 = &collected };
+
+    const outcome = rule.executeIn(request.allocator, &.{
         .stage = @ptrCast(&stage_ref),
         .files = &state.files,
         .resources = &.{
@@ -46,9 +56,9 @@ pub fn write(request: Request) ![]const inventory.File {
             .modules = &native_columns.view,
             .count = modules.len,
         },
-    }, request.io) catch |err| return failure.unwrap(err);
+    }, &inventory_host, request.io) catch |err| return failure.unwrap(err);
 
-    return state.managed;
+    return outcome orelse error.InvalidLibraryInventory;
 }
 
 pub fn prepareStageAbi(handle: *const anyopaque) Error!void {
@@ -78,11 +88,4 @@ pub fn prepareStageLayout(handle: *const anyopaque, library_paths: []const []con
     };
 
     self.borrowFiles();
-}
-
-pub fn collectStageInventory(handle: *const anyopaque) Error!void {
-    const self = storage.State.get(handle);
-    const request = self.request;
-
-    self.managed = inventory.collect(request.io, request.allocator, request.directory) catch |err| return self.failure.save(err);
 }

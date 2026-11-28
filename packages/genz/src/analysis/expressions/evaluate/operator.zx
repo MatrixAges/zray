@@ -1,10 +1,12 @@
 import integers from "std:integer"
 import {
-    appendAstLiteralRows,
+    appendExpressionRows,
+    AstPayloadOwnership,
     astExpressionCount
 } from "ast_rows"
 import host from "lowering_host"
 
+import emptyExpressions from "../../../ast/expressions/empty"
 import emitUnary from "../../operators/unary"
 import binary from "./binary"
 
@@ -58,19 +60,14 @@ export default function (in: Input): Output {
         operand: value
     })
 
-    appendAstLiteralRows(
+    appendExpressionRows(
         writer,
         {
-            ...emitted,
-            integer: [],
-            float: [],
-            string: [],
-            boolean: [],
-            enum_literal: [],
-            error_value: [],
-            builtin_name: []
+            ...emptyExpressions({}),
+            ...emitted
         },
-        []
+        null,
+        AstPayloadOwnership.Borrowed
     )
 
     return root

@@ -8,9 +8,8 @@ const Statements = if (generated) @import("../../node/blocks.zig").Sequence else
 
 pub const Mode = enum { value, value_layout, row_value, pointer, layout, row_layout, borrow, view_value, view_layout };
 
-pub fn convertStateValue(frame: *anyopaque, body: *anyopaque, type_id: u32, value_id: u32, mode: @import("execution_abi").layouts.@"zig:ast_rows".StateValueMode, bind: bool) Lower.Error!u32 {
+pub fn convertStateValue(frame: *anyopaque, body: ?*anyopaque, type_id: u32, value_id: u32, mode: @import("execution_abi").layouts.@"zig:ast_rows".StateValueMode, bind: bool) Lower.Error!u32 {
     const self = @import("../expressions/evaluate.zig").borrow(frame);
-    const sequence: *Statements = @ptrCast(@alignCast(body));
     const expression: node.ExpressionId = @fromBackingInt(value_id);
     const target: ir.TypeId = @fromBackingInt(type_id);
 
@@ -22,6 +21,7 @@ pub fn convertStateValue(frame: *anyopaque, body: *anyopaque, type_id: u32, valu
         return @backingInt(try @import("../iteration_value/conversion.zig").convert(context, target, expression, mode == .IterationOutput));
     }
 
+    const sequence: *Statements = @ptrCast(@alignCast(body.?));
     const source = if (bind) try aggregate.bind(self, sequence, expression) else expression;
 
     const conversion_mode: Mode = switch (mode) {

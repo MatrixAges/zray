@@ -12,7 +12,12 @@
     />
 
     <If on={$ctx.place == Body.Placement.Append && $in.destination != null}>
-        <Call module="../../signature/publication/reserve_columns" in={$in.destination} />
+        <Call
+            module="../../signature/publication/reserve_columns"
+            in={{
+                current: $in.first
+            }}
+        />
     </If>
 
     <If on={$ctx.place == Body.Placement.Invalid}>

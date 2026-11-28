@@ -39,25 +39,23 @@
         }}
     />
 
-    <If on={$ctx.prepare == null}>
+    <If on={$ctx.prepare.invalid_target}>
+        <Return value={IO.Status.InvalidTarget} />
+    </If>
+
+    <If on={$ctx.prepare.command == null}>
         <Call fn="index.reportStagedTranslationFailure" in={$in.build} />
 
         <Return value={IO.Status.Failed} />
 
         <Else>
-            <Call
-                fn="index.writeBackendCommand"
-                in={[
-                    $in.build,
-                    $ctx.prepare
-                ]}
-            />
+            <Call module="write_command" in={$ctx.prepare.command} />
 
             <Call
                 fn="index.spawnStagedBackend"
                 in={[
                     $in.build,
-                    $ctx.prepare
+                    $ctx.prepare.command.arguments
                 ]}
             />
 

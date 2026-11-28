@@ -11,7 +11,6 @@ const zx = @import("zx");
 const ir = zx.ir;
 const frontend = @import("frontend");
 const columns = @import("history/columns.zig");
-const admission = @import("history/admission.zig");
 const Graph = @import("source_graph/model.zig").Graph;
 const Types = frontend.project.artifact.type_link.Table;
 const generated = @import("rx_options").generated_graph;
@@ -171,8 +170,8 @@ pub const History = struct {
     pub fn bodiesOnly(self: *const History, sources: []const frontend.project.Source, cache: *frontend.project.ParseCache) std.mem.Allocator.Error!bool {
         const earlier = if (self.previous) |*value| value else return false;
 
-        if (comptime generated) return admission.bodies(self, earlier, sources, cache);
-        if (!admission.sameInputs(&earlier.frame, &self.frame, earlier.sources.len, sources.len)) return false;
+        if (comptime generated) return checkBodyEdits(self, earlier, sources, cache);
+        if (!sameInputs(&earlier.frame, &self.frame, earlier.sources.len, sources.len)) return false;
 
         const paths = earlier.derived.dependencies.modules.items(.path)[0..sources.len];
 
@@ -189,7 +188,7 @@ pub const History = struct {
     pub fn signatures(self: *const History, sources: []const frontend.project.Source, graph: *const Graph, entries: []const u64) ?frontend.project.signature_project.Data {
         const earlier = if (self.previous) |*value| value else return null;
 
-        return if (admission.signed(self, earlier, sources, graph, entries)) earlier.derived.signatures else null;
+        return if (sameSignatures(self, earlier, sources, graph, entries)) earlier.derived.signatures else null;
     }
     /// The digest of the RX source at `path`.
     pub fn rxDigest(self: *const History, path: []const u8) ?[32]u8 {
@@ -208,4 +207,137 @@ fn sameBodyHeader(cache: *frontend.project.ParseCache, path: []const u8, earlier
     const shared = std.mem.indexOfDiff(u8, earlier, current) orelse return false;
 
     return shared > body;
+}
+
+fn checkBodyEdits(history: *const History, earlier: *const Retained, current: []const frontend.project.Source, cache: *frontend.project.ParseCache) std.mem.Allocator.Error!bool {
+    const rule = @import("generated_rx_history_body_edits");
+    const Input = std.meta.Child(rule.Input);
+    const Pair = std.meta.Child(@FieldType(Input, "sources"));
+    const View = std.meta.Child(@FieldType(Pair, "earlier"));
+    const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
+    const Snapshot = std.meta.Child(Store);
+    const before = columns.SourceColumns.init(earlier.sources);
+    const after = columns.SourceColumns.init(current);
+    var snapshot: Snapshot = .{ .row = 0, .opening = null };
+    var store: Store = &snapshot;
+    var arena = std.heap.ArenaAllocator.init(cache.allocator);
+
+    defer arena.deinit();
+
+    var buffer: [512]u8 = undefined;
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+
+    const Host = struct {
+        cache: *frontend.project.ParseCache,
+        paths: []const []const u8,
+        sources: []const frontend.project.Source,
+        store_0: *Store,
+        snapshot: *Snapshot,
+        pub fn commit(self: *@This(), pending: rule.zx_pending) std.mem.Allocator.Error!void {
+            const effect = pending.store_0 orelse return;
+            const row: usize = @intCast(effect.row);
+            const parsed = try self.cache.getModule(self.sources[row].source, self.paths[row]);
+
+            self.snapshot.* = .{ .row = effect.row, .opening = parsed.bodyStart() };
+        }
+    };
+
+    var host: Host = .{
+        .cache = cache,
+        .paths = earlier.derived.dependencies.modules.items(.path)[0..earlier.sources.len],
+        .sources = current,
+        .store_0 = &store,
+        .snapshot = &snapshot,
+    };
+
+    const input: Input = .{
+        .identity = &.{
+            .earlier = &earlier.frame,
+            .current = &history.frame,
+            .earlier_count = earlier.sources.len,
+            .current_count = current.len,
+        },
+        .sources = &.{
+            .earlier = &before.view(View),
+            .current = &after.view(View),
+            .earlier_count = before.count,
+            .current_count = after.count,
+        },
+    };
+
+    return rule.executeIn(scratch.allocator(), &input, &host) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+}
+
+pub fn sameInputs(earlier: *const [32]u8, current: *const [32]u8, earlier_count: usize, current_count: usize) bool {
+    if (comptime generated) {
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+        return @import("generated_rx_history_inputs").executeValue(empty.allocator(), &.{
+            .earlier = earlier,
+            .current = current,
+            .earlier_count = earlier_count,
+            .current_count = current_count,
+        }) catch unreachable;
+    }
+
+    return earlier_count == current_count and std.mem.eql(u8, earlier, current);
+}
+
+fn sameSignatures(history: *const History, earlier: *const Retained, sources: []const frontend.project.Source, after: *const Graph, rows: []const u64) bool {
+    const before = &earlier.derived.dependencies;
+    const earlier_paths = before.modules.items(.path)[0..before.sources.zx_count];
+    const current_paths = after.modules.items(.path)[0..after.sources.zx_count];
+
+    if (comptime generated and @sizeOf(usize) == @sizeOf(u64) and @alignOf(usize) >= @alignOf(u64)) {
+        const rule = @import("generated_rx_history_signatures");
+        const Input = std.meta.Child(rule.Input);
+        const Pair = std.meta.Child(@FieldType(Input, "sources"));
+        const View = std.meta.Child(@FieldType(Pair, "earlier"));
+        const old_sources = columns.SourceColumns.init(earlier.sources);
+        const new_sources = columns.SourceColumns.init(sources);
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+        return rule.executeValue(empty.allocator(), &.{
+            .inputs = &.{
+                .earlier = &earlier.shape,
+                .current = &history.shape,
+                .earlier_count = earlier_paths.len,
+                .current_count = current_paths.len,
+            },
+            .entries = &.{
+                .earlier_order = @ptrCast(before.order),
+                .earlier_paths = earlier_paths,
+                .current_paths = current_paths,
+                .current_rows = rows,
+            },
+            .sources = &.{
+                .earlier = &old_sources.view(View),
+                .current = &new_sources.view(View),
+                .earlier_count = earlier.sources.len,
+                .current_count = sources.len,
+            },
+        }) catch unreachable;
+    }
+
+    if (!sameInputs(&earlier.shape, &history.shape, earlier_paths.len, current_paths.len)) return false;
+
+    var selected: usize = 0;
+
+    for (before.order) |row| {
+        if (row >= earlier_paths.len) continue;
+        if (selected == rows.len or !zx.bytes.equal(earlier_paths[row], current_paths[@intCast(rows[selected])])) return false;
+
+        selected += 1;
+    }
+
+    if (selected != rows.len or earlier.sources.len != sources.len) return false;
+
+    for (earlier.sources, sources) |*old, *new| {
+        if (!zx.bytes.equal(old.path, new.path) or !zx.bytes.equal(old.source, new.source)) return false;
+    }
+
+    return true;
 }

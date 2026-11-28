@@ -21,21 +21,6 @@ pub fn borrow(comptime Layout: type, source: anytype) Layout {
     return result;
 }
 
-pub fn Tail(comptime Target: type) type {
-    const Row = std.meta.Child(@typeInfo(@FieldType(Target, "shape")).optional.child);
-
-    return struct {
-        const Self = @This();
-
-        slots: [@typeInfo(Row).@"struct".field_names.len]*anyopaque,
-        storage: zx.memory.ColumnSet,
-        pub fn init(self: *Self, destination: *ir.FunctionStorage) void {
-            self.slots = zx.memory.bindColumnSet(Row, true, destination);
-            self.storage = &self.slots;
-        }
-    };
-}
-
 pub fn view(comptime Layout: type, source: anytype) Layout {
     var result: Layout = undefined;
 

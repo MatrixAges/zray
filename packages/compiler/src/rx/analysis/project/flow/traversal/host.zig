@@ -10,6 +10,10 @@ const execution = @import("../../workflow/execute.zig");
 const entry = @import("generated_rx_traverse_flow");
 const Input = std.meta.Child(entry.Input);
 const Label = Flow.Case.Label.Kind;
+const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
+const Snapshot = std.meta.Child(Store);
+const LoopPredicate = std.meta.Child(std.meta.Child(@FieldType(Snapshot, "loop_predicate")));
+const LoopTypes = std.meta.Child(@FieldType(LoopPredicate, "types"));
 const memory = zx.memory;
 const Error = error{ OutOfMemory, InvalidSource, InvalidFlow };
 
@@ -24,6 +28,8 @@ const State = struct {
     task: Compiler.TaskOutput = undefined,
     return_value: *const zx.ir.Program = undefined,
     case_label: ?*const zx.ir.Program = null,
+    loop_predicate: LoopPredicate = undefined,
+    loop_types: LoopTypes = undefined,
     cursor: View = undefined,
     parent_return: Saved = undefined,
     slots: [2]*usize,
@@ -70,11 +76,9 @@ pub fn run(target: anytype, plan: *const Flow.Plan) @TypeOf(target.closeCase()) 
         .items = plan.items,
     };
 
-    const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
-
     const Host = struct {
         state: *State,
-        reply: *std.meta.Child(Store),
+        reply: *Snapshot,
         store_0: *Store,
         pub fn commit(host: *@This(), pending: entry.zx_pending) Error!void {
             const effect = pending.store_0 orelse return;
@@ -82,7 +86,9 @@ pub fn run(target: anytype, plan: *const Flow.Plan) @TypeOf(target.closeCase()) 
 
             switch (effect.step) {
                 .Refresh => refreshFlowCursor(work, effect.next),
-                .PrepareCall => host.reply.flag = try prepareFlowCall(work, effect.item.?),
+                .PrepareCall => try prepareFlowCall(work, host.reply, effect.item.?),
+                .RejectLoop => return work.call.lowering.rejectLoop(work.target.lowering.compiler),
+                .LowerLoop => try work.call.lowering.lowerLoop(work.target.lowering.compiler, effect.id),
                 .BindGetters => try callEffect(work, "bindGetters"),
                 .EvaluateArgument => try callEffect(work, "argument"),
                 .CreateUnit => try callEffect(work, "unit"),
@@ -113,7 +119,7 @@ pub fn run(target: anytype, plan: *const Flow.Plan) @TypeOf(target.closeCase()) 
         }
     };
 
-    var reply = execution.snapshot(std.meta.Child(Store), .{ .step = .Refresh, .flag = false });
+    var reply = execution.snapshot(Snapshot, .{ .step = .Refresh, .flag = false });
     var store: Store = &reply;
     var host: Host = .{ .state = &state, .reply = &reply, .store_0 = &store };
     var scratch_buf: [2048]u8 = undefined;
@@ -181,17 +187,37 @@ fn refreshFlowCursor(state: *State, next: ?u64) void {
     }
 }
 
-fn prepareFlowCall(state: *State, item: u32) Error!bool {
+fn prepareFlowCall(state: *State, reply: *Snapshot, item: u32) Error!void {
     switch (state.target) {
         .inference => |target| {
             try InferCall.prepare(target.walker, item, &state.call.inference);
 
-            return state.call.inference.invocation.input != null;
+            reply.flag = state.call.inference.invocation.input != null;
+            reply.loop_predicate = null;
         },
         .lowering => |target| {
-            try LowerCall.prepare(target.compiler, item, &state.call.lowering);
+            const work = &state.call.lowering;
+            const compiler = target.compiler;
 
-            return state.call.lowering.input != null;
+            try LowerCall.prepare(compiler, item, work);
+
+            reply.flag = work.input != null;
+            reply.loop_predicate = null;
+
+            if (work.loop_condition) |predicate| {
+                const callee = work.invocation.callee;
+
+                state.loop_types = zx.columns.view(LoopTypes, compiler.types);
+
+                state.loop_predicate = .{
+                    .predicate = predicate.value,
+                    .input_type = @backingInt(callee.input_type),
+                    .output_type = @backingInt(callee.output_type),
+                    .types = &state.loop_types,
+                };
+
+                reply.loop_predicate = &state.loop_predicate;
+            }
         },
     }
 }

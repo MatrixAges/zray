@@ -1,5 +1,7 @@
-import { appendAstLiteralRows, astExpressionCount } from "ast_rows"
+import { appendExpressionRows, AstPayloadOwnership, astExpressionCount } from "ast_rows"
 
+import emptyExpressions from "../../../ast/expressions/empty"
+import emptyForms from "../../../ast/expressions/forms/empty"
 import { ExpressionsKind } from "../../../printer/model/expressions"
 
 import type { AstWriter } from "ast_rows"
@@ -13,24 +15,19 @@ export type Output = u32
 
 export default function (in: Input): Output {
     const base = astExpressionCount(in.writer)
-    const empty: u32[][] = []
 
-    appendAstLiteralRows(
+    appendExpressionRows(
         in.writer,
         {
+            ...emptyExpressions({}),
             tags: [ExpressionsKind.Boolean],
-            offsets: [0],
-            integer: [],
-            float: [],
-            string: [],
-            boolean: [in.value],
-            enum_literal: [],
-            error_value: [],
-            unary_operator: [],
-            unary_operand: [],
-            builtin_name: []
+            offsets: [0]
         },
-        empty
+        {
+            ...emptyForms({}),
+            boolean: [in.value]
+        },
+        AstPayloadOwnership.Borrowed
     )
 
     return base

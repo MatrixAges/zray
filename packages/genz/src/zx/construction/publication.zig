@@ -115,33 +115,25 @@ pub fn appendLayoutExpressions(writer: *anyopaque, source: *const Ast.Expression
     return appendRows(self, &self.builder.nodes.expressions, &joined, .Owned);
 }
 
-pub fn appendAstFields(writer: *anyopaque, source: *const Ast.FieldRows) Lower.Error!void {
+pub fn appendAstFields(writer: *anyopaque, source: *const Ast.FieldRows, borrow_text: bool) Lower.Error!void {
     const self = borrow(writer);
+    const target = &self.builder.nodes.field_columns;
 
-    _ = fields.appendBorrowingText(self.allocator, &self.builder.nodes.field_columns, source) catch |err| return failure(err);
-}
-
-pub fn appendOwnedAstFields(writer: *anyopaque, source: *const Ast.FieldRows) Lower.Error!void {
-    const self = borrow(writer);
-
-    fields.append(self.allocator, &self.builder.nodes.field_columns, source) catch |err| return failure(err);
+    if (borrow_text) {
+        _ = fields.appendBorrowingText(self.allocator, target, source) catch |err| return failure(err);
+    } else {
+        fields.append(self.allocator, target, source) catch |err| return failure(err);
+    }
 }
 
 pub fn astStatementCount(writer: *anyopaque) u32 {
     return @intCast(borrow(writer).builder.nodes.statements.tags.items.len);
 }
 
-pub fn tailAstStatementRows(writer: *anyopaque, starts: []const u32, counts: []const u32) Lower.Error!u32 {
-    const self = borrow(writer);
-    const block = try blocks.tail(self.allocator, self.builder.nodes, starts, counts);
-
-    return block.start;
-}
-
-pub fn tailAstPackedStatements(writer: *anyopaque, spans: []const u64) Lower.Error!u64 {
+pub fn collectAstStatements(writer: *anyopaque, starts: []const u32, counts: []const u32, parts: []const u64, last: u64, at_tail: bool) Lower.Error!u64 {
     const self = borrow(writer);
 
-    return packSpan(try blocks.joinStatementSpans(self.allocator, self.builder.nodes, spans, true));
+    return packSpan(try blocks.collectStatements(self.allocator, self.builder.nodes, starts, counts, parts, last, at_tail));
 }
 
 pub fn appendAstFunctions(writer: *anyopaque, source: *const Ast.FunctionRows) Lower.Error!void {
@@ -195,17 +187,6 @@ fn appendRows(self: *Lower, target: anytype, source: anytype, mode: Ast.AstPaylo
     };
 
     return result catch |err| failure(err);
-}
-
-pub fn retainAstIds(writer: *anyopaque, ids: []const u32) Lower.Error![]const u32 {
-    return borrow(writer).allocator.dupe(u32, ids);
-}
-
-pub fn appendAstLiteralRows(writer: *anyopaque, source: *const Ast.AstLiteralRows, arguments: []const []const u32) Lower.Error!void {
-    const self = borrow(writer);
-    const rows = view.join(source.*, .{ .builtin_arguments = arguments });
-
-    return appendRows(self, &self.builder.nodes.expressions, &rows, .Borrowed);
 }
 
 pub fn appendAstObjectFields(writer: *anyopaque, source: *const Ast.AstObjectFields) Lower.Error!void {
@@ -314,23 +295,12 @@ pub fn extendStatementSequence(handle: *anyopaque, suffix: *anyopaque) Lower.Err
     return target.extend(source);
 }
 
-pub fn statementSequenceBlock(writer: *anyopaque, handle: *anyopaque) Lower.Error!u64 {
+pub fn statementSequenceBlock(writer: *anyopaque, handle: *anyopaque, at_tail: bool) Lower.Error!u64 {
     const target: *Sequence = @ptrCast(@alignCast(handle));
-    const block = try target.block(borrow(writer).allocator);
+    const allocator = borrow(writer).allocator;
+    const block = if (at_tail) try target.finish(allocator) else try target.block(allocator);
 
     return packSpan(block);
-}
-
-pub fn appendAstSequenceSpan(handle: *anyopaque, span: u64) Lower.Error!void {
-    const target: *Sequence = @ptrCast(@alignCast(handle));
-
-    return target.append(unpackSpan(span));
-}
-
-pub fn finishAstSequence(writer: *anyopaque, handle: *anyopaque) Lower.Error!u64 {
-    const target: *Sequence = @ptrCast(@alignCast(handle));
-
-    return packSpan(try target.finish(borrow(writer).allocator));
 }
 
 pub fn takeAstSequence(writer: *anyopaque, handle: *anyopaque, at_tail: bool) Lower.Error!u64 {
@@ -341,13 +311,6 @@ pub fn takeAstSequence(writer: *anyopaque, handle: *anyopaque, at_tail: bool) Lo
     target.clearRetainingCapacity();
 
     return packSpan(span);
-}
-
-pub fn joinAstStatementRows(writer: *anyopaque, starts: []const u32, counts: []const u32) Lower.Error!u32 {
-    const self = borrow(writer);
-    const block = try blocks.join(self.allocator, self.builder.nodes, starts, counts);
-
-    return block.start;
 }
 
 pub fn executeSpan(self: *Lower, comptime fragment: type, input: fragment.Input) Lower.Error!node.Block {

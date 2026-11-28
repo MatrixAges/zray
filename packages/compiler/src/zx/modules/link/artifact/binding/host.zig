@@ -7,6 +7,7 @@ const admission = @import("../admission/host.zig");
 const dependencies = @import("../../dependencies/host.zig");
 const native = @import("../../native/host.zig");
 const function_destination = @import("../../signature/publication/destination.zig");
+const function_rows = @import("../../../artifact/materializing/publication/host.zig");
 const Binding = dependencies.Binding;
 const Body = std.meta.Child(@FieldType(Binding, "body"));
 const Control = std.meta.Child(@typeInfo(@FieldType(Body, "control")).optional.child);
@@ -26,7 +27,7 @@ const empty = function_destination.empty(Empty);
 
 pub const Window = struct {
     providers: dependencies.Providers,
-    target: function_destination.View(Destination),
+    target: Destination,
     scratch: *std.heap.ArenaAllocator,
     owned: *std.heap.ArenaAllocator,
     view: View,
@@ -35,7 +36,6 @@ pub const Window = struct {
         _ = setup;
 
         self.providers.init(builder);
-        self.target.init(&builder.allocator, &builder.functions);
 
         self.scratch = scratch;
         self.owned = owned;
@@ -44,7 +44,9 @@ pub const Window = struct {
 
     pub fn bind(self: *Window, builder: *Builder, registration: []const u64) Builder.Error!void {
         for (registration) |index| {
-            self.view.borrow(builder, @intCast(index), &self.providers, &self.target.input);
+            self.target = .{ .current = builder.functions.count() };
+
+            self.view.borrow(builder, @intCast(index), &self.providers, &self.target);
 
             var host: Host = .{ .view = &self.view, .builder = builder };
 
@@ -63,11 +65,10 @@ pub const Window = struct {
             if (bound.body) |body| {
                 const publish_input: abi.PublishInput = .{
                     .request = try zx.columns.bridge(@FieldType(abi.PublishInput, "request"), self.scratch.allocator(), body),
-                    .storage = self.target.input.storage,
                     .empty = &empty,
                 };
 
-                const published = abi.publish.executeIn(self.owned.allocator(), &publish_input) catch |err| switch (@as(anyerror, err)) {
+                const published = abi.publish.executeIn(self.owned.allocator(), &publish_input, &host) catch |err| switch (@as(anyerror, err)) {
                     error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
                     else => return error.InvalidModule,
                 };
@@ -225,7 +226,9 @@ const Host = struct {
     pub fn commit(self: *Host, pending: anytype) Builder.Error!void {
         inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |name| {
             if (@field(pending, name)) |publication| {
-                if (comptime @hasField(std.meta.Child(@TypeOf(publication)), "row")) {
+                if (comptime function_rows.pendingType(@TypeOf(publication))) {
+                    try function_rows.commit(&self.builder.functions, self.builder.allocator, publication);
+                } else if (comptime @hasField(std.meta.Child(@TypeOf(publication)), "row")) {
                     try publishSignature(self.builder, publication.row.?);
 
                     self.view.signatures.refreshLinked(&self.builder.functions);

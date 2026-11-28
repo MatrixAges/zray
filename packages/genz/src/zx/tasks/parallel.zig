@@ -13,16 +13,11 @@ pub fn lower(self: *Lower, type_id: zx.ir.TypeId, branches: Branches) Lower.Erro
 
     defer scratch.deinit();
 
-    var body = self.builder.statementSequence(scratch.allocator());
-
-    defer body.deinit();
-
     const output_type = self.program.typeOf(type_id);
 
     const input: std.meta.Child(entry.Input) = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
-        .body = @ptrCast(&body),
         .type_id = @backingInt(type_id),
         .tasks = branches.tasks[0..branches.len],
         .fields = branches.fields[0..branches.len],

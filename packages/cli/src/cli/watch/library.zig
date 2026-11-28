@@ -2,7 +2,7 @@ const std = @import("std");
 const Inputs = @import("watch_inputs").Inputs;
 const host = @import("publication_host");
 
-pub fn publish(io: std.Io, backing: std.mem.Allocator, staging: []const u8, output: []const u8, managed: []const host.inventory.File, inputs: *Inputs) !bool {
+pub fn publish(io: std.Io, backing: std.mem.Allocator, staging: []const u8, output: []const u8, managed_paths: []const []const u8, inputs: *Inputs) !bool {
     var arena = std.heap.ArenaAllocator.init(backing);
 
     defer arena.deinit();
@@ -20,10 +20,6 @@ pub fn publish(io: std.Io, backing: std.mem.Allocator, staging: []const u8, outp
     defer verification.deinit();
 
     const observation = &verification;
-    const managed_paths = try allocator.alloc([]const u8, managed.len);
-
-    for (managed, managed_paths) |file, *path| path.* = file.path;
-
     const publish_entry = @import("cli_source").publish_library;
     const Request = std.meta.Child(publish_entry.Input);
 

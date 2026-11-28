@@ -52,59 +52,17 @@ pub fn declaration(self: *Lower, output: *@import("../../node/declarations.zig")
 }
 
 pub fn initialize(self: *Lower) Lower.Error!node.Block {
-    if (!generated) {
-        var body: std.ArrayList(node.Statement) = .empty;
+    var body: std.ArrayList(node.Statement) = .empty;
 
-        try seed.initialize(self, &body);
+    try seed.initialize(self, &body);
 
-        return self.builder.statements(body.items);
-    }
-
-    const entry = @import("generated_store_pending_initial");
-    const Input = std.meta.Child(entry.Input);
-    const block = self.program.body.block();
-
-    const input: Input = .{
-        .writer = @ptrCast(self),
-        .mode = @fromBackingInt(@backingInt(self.program.store_mode)),
-        .store_count = self.program.stores.count(),
-        .name = self.pending_name,
-        .control = zx.columns.pointer(@FieldType(Input, "control"), block.control),
-        .first = block.first,
-        .count = block.len,
-    };
-
-    return publication.executeSpan(self, entry, &input);
+    return self.builder.statements(body.items);
 }
 
 pub fn finish(self: *Lower) Lower.Error!node.Block {
-    const body = self.program.body;
-
-    if (!generated) {
-        if (seed.active(self) and !zx.ir.terminates(body.block())) return self.builder.statements(&.{.{ .expression = try seed.commit(self) }});
-
-        return .{};
+    if (seed.active(self) and !zx.ir.terminates(self.program.body.block())) {
+        return self.builder.statements(&.{.{ .expression = try seed.commit(self) }});
     }
 
-    const entry = @import("generated_store_fallthrough");
-    const Input = std.meta.Child(entry.Input);
-    const Block = std.meta.Child(@FieldType(Input, "body"));
-
-    const block: Block = .{
-        .control = zx.columns.pointer(@FieldType(Block, "control"), body.control),
-        .block = if (body.root) |root| @backingInt(root) else null,
-    };
-
-    const transaction: std.meta.Child(@FieldType(Input, "transaction")) = .{
-        .mode = @fromBackingInt(@backingInt(self.program.store_mode)),
-        .count = self.program.stores.count(),
-    };
-
-    const input: Input = .{
-        .transaction = &transaction,
-        .body = &block,
-        .writer = @ptrCast(self),
-    };
-
-    return publication.executeSpan(self, entry, &input);
+    return .{};
 }

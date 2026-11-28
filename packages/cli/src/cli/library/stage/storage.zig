@@ -33,7 +33,6 @@ pub const State = struct {
     abi: abi.Result = undefined,
     layout: layout.Plan = undefined,
     config: project.Config = undefined,
-    managed: []const host.inventory.File = &.{},
     aliases: FileRows = undefined,
     generated: FileRows = undefined,
     public: FileRows = undefined,

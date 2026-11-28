@@ -1,3 +1,4 @@
+import type { ReadColumn, TextColumn } from "memory"
 import type { Import } from "../../../../../zx/frontend/parser/imports/model"
 import type { Registry } from "../../../../../zx/modules/semantic_cache/discovery/find"
 import type { Cursor } from "../../../../dependency_graph/reference/tree/model"
@@ -34,12 +35,19 @@ export type Imports = {
     rows: Import[]
 }
 
+export type NativeImports = {
+    paths: TextColumn,
+    offsets: ReadColumn,
+    count: u64
+}
+
 export type Input = {
     scan: Scan,
     xml?: Xml,
     indexed?: References,
     cursor?: Cursor,
-    imports?: Imports
+    imports?: Imports,
+    native_imports?: NativeImports
 }
 
 export type Output = ReferenceDelivery[]

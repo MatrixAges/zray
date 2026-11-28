@@ -73,7 +73,7 @@ pub const Frame = struct {
             .plan = try zx.columns.bridge(@FieldType(PublishInput, "plan"), self.workspace, &restored.plan),
         };
 
-        var host = self.publication.surface.host(self.payload);
+        var host = self.publication.surface.host(self.payload, current.functions, current.allocator);
 
         const published = publish_entry.executeIn(self.payload, &publish_input, &host) catch |err|
             return verification.publicationError(err);

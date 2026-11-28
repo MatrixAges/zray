@@ -30,6 +30,7 @@ export type Input = Sizes & {
     types: Ports,
     input_types: ReadColumn,
     input_names: TextColumn,
+    input_paths: TextColumn,
     rows: DefinitionRows,
     output_path: string,
     output_type: u32,
@@ -42,21 +43,22 @@ export type InputPort = Sort & {
     signed: bool
 }
 
-export type OutputPort = {
-    symbol: string,
+export type Port = {
+    name: string,
     path: string,
     node: u32,
-    width: u64,
+    width: u16,
     boolean: bool,
     signed: bool
 }
 
-export type InputWalk = Input.Pick("inputs", "input_types", "types") & {
-    row: u64,
-    valid: bool,
-    ports: InputPort[],
-    nodes: Row[]
-}
+export type InputWalk =
+    Input.Pick("inputs", "input_types", "input_names", "input_paths", "types") & {
+        row: u64,
+        valid: bool,
+        ports: Port[],
+        nodes: Row[]
+    }
 
 export type DefinitionRows = {
     names: string[],
@@ -91,7 +93,7 @@ export type OutputFrame = OutputTree.Pick("type_id", "value", "path") & {
 export type OutputWalk =
     OutputTree.Pick("graph", "variables", "types", "value_layout") & {
         stack: OutputFrame[],
-        ports: OutputPort[],
+        ports: Port[],
         valid: bool,
         running: bool
     }
@@ -112,19 +114,19 @@ export type OutputSearch = {
 
 export type Outputs = {
     graph: Graph,
-    ports: OutputPort[]
+    ports: Port[]
 }
 
 export type Output = {
     nodes: Row[],
     safe: u32,
-    inputs: InputPort[],
-    outputs: OutputPort[]
+    inputs: Port[],
+    outputs: Port[]
 }
 
 export type OutputWrite = {
     sort: Sort,
     leaf: OutputLeaf,
     node: u32,
-    ports: OutputPort[]
+    ports: Port[]
 }

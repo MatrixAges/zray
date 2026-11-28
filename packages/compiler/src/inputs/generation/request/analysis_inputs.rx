@@ -1,0 +1,53 @@
+<Module>
+    <Type from="model" as="Request" />
+
+    <Args in={Request.Analyze} out={Request.AnalysisInputs} />
+
+    <If on={$in.registered.failure == null}>
+        <Call
+            fn="../../../rx/analysis/project/history/resident/exact"
+            in={{
+                ...$in.history,
+                current: $in.fingerprints.digest
+            }}
+        />
+
+        <If on={$ctx.exact != 0}>
+            <Return
+                value={{
+                    cached: $ctx.exact
+                }}
+            />
+        </If>
+    </If>
+
+    <Call fn="template_rows" in={$in.catalog.sources} />
+
+    <Call
+        fn="../../fingerprint/text"
+        in={{
+            first: $in.packages.specifiers,
+            second: $in.packages.entries,
+            count: $in.packages.count
+        }}
+    />
+
+    <Call
+        fn="host.prepareGenerationInputs"
+        in={[
+            $in.host,
+            {
+                catalog: $in.catalog,
+                template_rows: $ctx.template_rows,
+                package_digest: $ctx.text
+            }
+        ]}
+    />
+
+    <Return
+        value={{
+            cached: 0,
+            prepared: $ctx.prepareGenerationInputs
+        }}
+    />
+</Module>

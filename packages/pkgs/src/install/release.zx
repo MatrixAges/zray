@@ -1,10 +1,10 @@
 import { Status as Registry } from "../registry/model"
 import { Status } from "./model"
 
-import type { Selection } from "../registry/model"
+import type { SelectedRelease } from "../registry/model"
 import type { Result } from "./model"
 
-export type Input = Selection & Result.Pick("cursor", "rows") & {
+export type Input = SelectedRelease & Result.Pick("cursor", "rows") & {
     name: string
 }
 
@@ -12,7 +12,8 @@ export type Output = Result
 
 export default function (in: Input): Output {
     const status = match in.status {
-        Registry.Valid => in.found ? Status.Archive : Status.PackageVersionNotFound,
+        Registry.Valid =>
+            in.value != null ? Status.Archive : Status.PackageVersionNotFound,
         Registry.InvalidRange => Status.InvalidRange,
         Registry.Overflow => Status.Overflow,
         _ => Status.InvalidVersion
@@ -21,14 +22,10 @@ export default function (in: Input): Output {
     const pending = status == Status.Archive
 
     return {
-        ...in.omit([
-            "status",
-            "found",
-            "cursor",
-            "name"
-        ]),
         status,
+        rows: in.rows,
         cursor: pending ? in.cursor - 1 : in.cursor,
-        pending_name: pending ? in.name : null
+        pending_name: pending ? in.name : null,
+        release: in.value
     }
 }

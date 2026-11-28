@@ -1,30 +1,25 @@
-import columns from "memory/columns"
+import type { FunctionNativeRow } from "memory/columns"
 
-import publishRecords from "./publish_records"
+export type Input = FunctionNativeRow?
 
-import type { ColumnSet, FunctionBodyRow, FunctionNativeRow } from "memory/columns"
-
-export type Input = {
-    storage: ColumnSet,
-    body: FunctionBodyRow,
-    native?: FunctionNativeRow
-}
-
-export type Output = void
+export type Output = FunctionNativeRow
 
 export default function (in: Input): Output {
-    const { storage, body, native } = in
-
-    const binding = match {
-        native != null => columns.borrowFunctionNativeRecord(native),
-        _ => columns.emptyFunctionNativeRecord(null)
+    if (in != null) {
+        return in
     }
 
-    publishRecords({
-        storage,
-        body: columns.borrowFunctionBodyRecord(body),
-        native: binding,
-        body_layout: columns.functionBodyLayout(null, null, null),
-        native_layout: columns.functionNativeLayout(null, null, null)
-    })
+    return {
+        native_inputs: null,
+        native_modules: null,
+        native_members: [],
+        native_exports: null,
+        native_allocators: false,
+        native_io: false,
+        native_process: false,
+        native_tuples: false,
+        native_fallible: false,
+        native_errors: null,
+        native_concurrent: false
+    }
 }

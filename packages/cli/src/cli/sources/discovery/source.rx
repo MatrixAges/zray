@@ -12,10 +12,19 @@
     />
 
     <Call
+        fn="../../standard/path/resolve"
+        in={[
+            $in.root,
+            $ctx.prepareSource
+        ]}
+    />
+
+    <Call
         fn="index.openHeader"
         in={[
             $in.discovery,
-            $in.row
+            $in.row,
+            $ctx.resolve
         ]}
     />
 
@@ -24,12 +33,11 @@
             module="load_import"
             in={{
                 discovery: $in.discovery,
+                owner: $ctx.resolve,
                 count: $ctx.openHeader,
                 index: 0,
                 running: $ctx.openHeader != 0
             }}
         />
     </Loop>
-
-    <Call fn="index.closeHeader" in={$in.discovery} />
 </Module>

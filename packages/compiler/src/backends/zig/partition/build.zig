@@ -27,7 +27,7 @@ pub fn plan(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocat
         .callees = scanned.callees,
         .variants = scanned.variants,
         .inline_names = scanned.inline_names,
-        .files = &.{ .paths = columns.paths, .bodies = @ptrCast(&bodies) },
+        .files = &.{ .paths = columns.paths, .names = columns.names, .bodies = @ptrCast(&bodies) },
         .support = &.{
             .sources = @ptrCast(&sources),
             .index = &index,
@@ -56,7 +56,6 @@ pub fn plan(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocat
         .owner = allocator,
         .workspace = workspace,
         .columns = columns,
-        .roots = zx.columns.slice(@FieldType(parallel.Rendering, "roots"), result.roots.?),
         .jobs = publication.jobs,
         .files = files,
     });

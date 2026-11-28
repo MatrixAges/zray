@@ -6,24 +6,41 @@ const generated = @import("generated_compiled_library");
 const generated_publish = @import("generated_compiled_library_publish");
 const Input = @import("input.zig");
 const Installation = @import("installation.zig");
+const FunctionStorage = @import("zx").ir.FunctionStorage;
+const function_rows = @import("../../artifact/materializing/publication/host.zig");
 const StoreState = std.meta.Child(@FieldType(generated.zx_pending, "store_0"));
-const PublishStoreState = std.meta.Child(@FieldType(generated_publish.zx_pending, "store_0"));
 
 const StoreHost = struct {
     store_0: *StoreState,
-    natives: *@import("../../link/native/host.zig").View,
+    installation: *Installation,
+    storage: *FunctionStorage,
     pub fn commit(self: *StoreHost, pending: anytype) std.mem.Allocator.Error!void {
-        if (pending.store_0) |next| self.store_0.* = next;
-        if (pending.store_1) |row| try self.natives.publish(row);
+        inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |name| {
+            if (@field(pending, name)) |row| {
+                if (comptime function_rows.pendingType(@TypeOf(row))) {
+                    try function_rows.commit(self.storage, self.installation.owner, row);
+                } else if (comptime @hasField(std.meta.Child(@TypeOf(row)), "preparing")) {
+                    self.store_0.* = row;
+                } else {
+                    try self.installation.natives.publish(row);
+                }
+            }
+        }
     }
 };
 
 const PublishStoreHost = struct {
-    store_0: *PublishStoreState,
+    completed: u64 = 0,
+    storage: *FunctionStorage,
     interface: *@import("interface.zig").View,
     allocator: std.mem.Allocator,
     pub fn commit(self: *PublishStoreHost, pending: anytype) std.mem.Allocator.Error!void {
-        if (pending.store_0) |next| self.store_0.* = next;
+        if (pending.store_0) |row| {
+            self.storage.publishColumns(row.function_row.?, @intCast(row.completed - 1));
+
+            self.completed = row.completed;
+        }
+
         if (pending.store_1) |row| try self.interface.commit(self.allocator, row);
     }
 };
@@ -70,14 +87,12 @@ pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: D
     var installation: Installation = undefined;
     var state_value: std.meta.Child(StoreState) = .{ .preparing = false };
     var state_ptr: StoreState = &state_value;
-    var publish_value: std.meta.Child(PublishStoreState) = .{ .completed = 0 };
-    var publish_ptr: PublishStoreState = &publish_value;
 
     input.init(temporary, &graph, library.instance, library.artifact, destination, options.seed, options.selected, options.export_buckets);
     installation.init(&allocator, &input, &library, destination, options.call_scratch, options.initializer_tail);
 
-    var host: StoreHost = .{ .store_0 = &state_ptr, .natives = &installation.natives };
-    var publish_host: PublishStoreHost = .{ .store_0 = &publish_ptr, .interface = &installation.public, .allocator = installation.owner };
+    var host: StoreHost = .{ .store_0 = &state_ptr, .installation = &installation, .storage = destination.functions };
+    var publish_host: PublishStoreHost = .{ .storage = destination.functions, .interface = &installation.public, .allocator = installation.owner };
 
     const request: std.meta.Child(generated.Input) = .{
         .plan = &input.input,
@@ -115,7 +130,7 @@ pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: D
     errdefer if (installation.needs_interface) installation.public.release(installation.owner, plan.selection);
 
     {
-        defer @import("../../column_lengths.zig").publish(destination.functions, publish_ptr.completed);
+        defer @import("../../column_lengths.zig").publish(destination.functions, publish_host.completed);
 
         generated_publish.executeIn(installation.owner, &publication, &publish_host) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,

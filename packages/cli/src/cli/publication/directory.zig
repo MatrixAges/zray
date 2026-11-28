@@ -111,10 +111,3 @@ pub fn copyDirectoryFile(handle: *const anyopaque, relative: []const u8, target:
 
     self.directory.copyFile(relative, .cwd(), target, self.io, .{ .make_path = true }) catch |err| return self.failure.save(err);
 }
-
-pub fn removeRetiredFile(io: std.Io, target: []const u8) std.Io.Dir.DeleteFileError!void {
-    std.Io.Dir.cwd().deleteFile(io, target) catch |err| switch (err) {
-        error.FileNotFound => {},
-        else => return err,
-    };
-}

@@ -1,9 +1,12 @@
+const zx = @import("zx");
 const rx = @import("rx");
 const project = @import("frontend").project;
 const Reference = @import("model.zig").Reference;
 const dependency = rx.dependency_reference;
-pub const collectZx = @import("zx_edges.zig").collect;
-pub const collect = if (@import("rx_options").generated_graph) @import("references/scan.zig").collect else collectSeed;
+const position = @import("position.zig");
+const Collector = @import("collect.zig");
+const generated = @import("rx_options").generated_graph;
+pub const collect = if (generated) @import("references/scan.zig").collect else collectSeed;
 
 pub fn collectSeed(collector: anytype, source: rx.ModuleSource) @TypeOf(collector.*).Error!void {
     var references: dependency.Iterator = .{};
@@ -61,4 +64,31 @@ fn local(collector: anytype, path: []const u8, entry: dependency.Entry) @TypeOf(
 
 fn invalidPath(collector: anytype, location: rx.ast.Location) @TypeOf(collector.*).Error {
     return collector.fail(location, "source dependency escapes the project root or is not a valid module path");
+}
+
+pub fn collectZx(collector: anytype, parsed: *const project.ParseCache.ModuleResult) @TypeOf(collector.*).Error!void {
+    switch (parsed.*) {
+        .native => |*native| {
+            const program = native.value.parsed.ast;
+
+            if (comptime generated) return @import("references/scan.zig").collectNativeZx(collector, program.imports);
+
+            return collectZxSeed(collector, zx.syntax.header.Native{ .program = program });
+        },
+        .indexed => |*indexed| if (project.ParseCache.indexed_enabled) {
+            const header = indexed.header();
+
+            if (comptime generated) return @import("references/scan.zig").collectZx(collector, header);
+
+            return collectZxSeed(collector, header);
+        } else unreachable,
+    }
+}
+
+fn collectZxSeed(collector: anytype, header: anytype) @TypeOf(collector.*).Error!void {
+    for (0..header.importCount()) |index| {
+        const item = header.importAt(index);
+
+        try collector.import(item.path, position.imported(item.span.start, @TypeOf(collector) != *Collector), .dependency, null);
+    }
 }

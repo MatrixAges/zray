@@ -1,5 +1,4 @@
 const std = @import("std");
-const column_set = @import("column_set.zig");
 const Bytes = []const u8;
 const Kind = enum { value, strided, repeated, text, optional_text, words, texts, optional_texts, text_views, optional_text_views };
 
@@ -60,7 +59,7 @@ pub fn bind(target: anytype, source: anytype, comptime copy_payloads: bool, comp
     return .{
         .source = @ptrCast(source.ptr),
         .source_count = source.len,
-        .storage = column_set.erase(target),
+        .storage = erase(target),
         .width = @sizeOf(Value),
         .kind = comptime kind(Value, copy_payloads, borrow_text),
         .grow = struct {
@@ -182,13 +181,13 @@ pub fn publish(columns: []const Column, count: usize) void {
 }
 
 pub fn cloneTextList(resource: *const anyopaque, source: []const Bytes) ?[]const Bytes {
-    return clone(column_set.borrowAllocator(resource), source, false) catch null;
+    return clone(borrowAllocator(resource), source, false) catch null;
 }
 
 pub fn reserveOne(resource: *const anyopaque, target: *const anyopaque, count: u64) std.mem.Allocator.Error!u64 {
     const length = std.math.cast(usize, count) orelse return error.OutOfMemory;
 
-    return columnFrom(target).reserve(column_set.borrowAllocator(resource), length);
+    return columnFrom(target).reserve(borrowAllocator(resource), length);
 }
 
 pub inline fn copyRange(target: *const anyopaque, offset: u64, row: u64, count: u64) void {
@@ -203,7 +202,7 @@ pub inline fn copyRange(target: *const anyopaque, offset: u64, row: u64, count: 
 pub fn retainItem(resource: *const anyopaque, target: *const anyopaque, from: u64, to: u64, retained: ?[]const Bytes) bool {
     const column = columnFrom(target);
     const row = column.storage.items.len + @as(usize, @intCast(to));
-    const allocator = column_set.borrowAllocator(resource);
+    const allocator = borrowAllocator(resource);
 
     switch (column.kind) {
         .value, .strided, .repeated => unreachable,
@@ -235,7 +234,7 @@ pub fn releaseItem(resource: *const anyopaque, target: *const anyopaque, row: u6
             const payload = Payload(format);
             const destination: [*]const payload.Value = @ptrCast(@alignCast(column.storage.items.ptr));
 
-            release(column_set.borrowAllocator(resource), destination[column.storage.items.len + @as(usize, @intCast(row))], payload.borrow_text);
+            release(borrowAllocator(resource), destination[column.storage.items.len + @as(usize, @intCast(row))], payload.borrow_text);
         },
     }
 }
@@ -355,4 +354,23 @@ fn release(allocator: std.mem.Allocator, value: anytype, comptime borrow_text: b
         },
         else => unreachable,
     }
+}
+
+inline fn erase(target: anytype) *std.ArrayList(u8) {
+    comptime {
+        const Storage = std.meta.Child(@TypeOf(target));
+        const Erased = std.ArrayList(u8);
+
+        std.debug.assert(@sizeOf(Storage) == @sizeOf(Erased) and @alignOf(Storage) == @alignOf(Erased));
+        std.debug.assert(@offsetOf(Storage, "items") == @offsetOf(Erased, "items"));
+        std.debug.assert(@offsetOf(Storage, "capacity") == @offsetOf(Erased, "capacity"));
+    }
+
+    return @ptrCast(target);
+}
+
+pub fn borrowAllocator(resource: *const anyopaque) std.mem.Allocator {
+    const allocator: *const std.mem.Allocator = @ptrCast(@alignCast(resource));
+
+    return allocator.*;
 }

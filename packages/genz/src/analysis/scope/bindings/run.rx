@@ -20,10 +20,14 @@
         />
 
         <Call
-            fn="workflow.tailAstPackedStatements"
+            fn="workflow.collectAstStatements"
             in={[
                 $in.writer,
-                $ctx.collect
+                [],
+                [],
+                $ctx.collect,
+                0,
+                true
             ]}
         />
 
@@ -32,7 +36,7 @@
             in={{
                 frame: $in.frame,
                 writer: $in.writer,
-                span: $ctx.tailAstPackedStatements,
+                span: $ctx.collectAstStatements,
                 value: $ctx.prepare.value,
                 guard: null
             }}

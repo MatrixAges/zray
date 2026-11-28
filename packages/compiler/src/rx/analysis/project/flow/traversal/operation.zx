@@ -1,3 +1,5 @@
+import type { Input as LoopPredicate } from "./calls/loop_predicate"
+
 export enum FlowKind {
     Call,
     Parallel,
@@ -21,6 +23,8 @@ export type Coverage = {
 export enum Step {
     Refresh,
     PrepareCall,
+    RejectLoop,
+    LowerLoop,
     BindGetters,
     EvaluateArgument,
     CreateUnit,
@@ -69,5 +73,6 @@ export type Command = {
 export type Operation = Command & {
     flag: bool,
     result_id?: u32,
-    truth?: bool
+    truth?: bool,
+    loop_predicate?: LoopPredicate
 }

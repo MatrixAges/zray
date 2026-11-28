@@ -18,6 +18,7 @@ pub fn build(comptime Graph: type, allocator: std.mem.Allocator, scratch: std.me
     const origins = rows.items(.origin);
     const input_types = zx.memory.borrowReadColumn(zx.ir.TypeId, "type_id", model.inputs);
     const input_names = zx.memory.borrowTextColumn("symbol", model.inputs);
+    const input_paths = zx.memory.borrowTextColumn("path", model.inputs);
     const definition_files = zx.memory.borrowTextColumn("file_name", origins);
 
     const input: Input = .{
@@ -25,6 +26,7 @@ pub fn build(comptime Graph: type, allocator: std.mem.Allocator, scratch: std.me
         .inputs = model.inputs.len,
         .input_types = @ptrCast(&input_types),
         .input_names = @ptrCast(&input_names),
+        .input_paths = @ptrCast(&input_paths),
         .definitions = rows.len,
         .rows = &.{
             .names = rows.items(.name),
@@ -65,34 +67,26 @@ pub fn build(comptime Graph: type, allocator: std.mem.Allocator, scratch: std.me
         result.* = if (Graph == Circuit) .{ .node = value, .origin = origin } else node.legacy(&value, origin);
     }
 
-    const inputs = try allocator.alloc(ir.Port, graph.inputs.len);
-
-    for (graph.inputs, model.inputs, inputs, 0..) |port, original, *result, index| {
-        result.* = .{
-            .name = original.symbol,
-            .path = original.path,
-            .sort = .{ .width = port.width, .boolean = port.boolean },
-            .signed = port.signed,
-            .node = @fromBackingInt(@as(u32, @intCast(index))),
-        };
-    }
-
-    const outputs = try allocator.alloc(ir.Port, graph.outputs.len);
-
-    for (graph.outputs, outputs) |port, *result| {
-        result.* = .{
-            .name = try allocator.dupe(u8, port.symbol),
-            .path = try allocator.dupe(u8, port.path),
-            .sort = .{ .width = @intCast(port.width), .boolean = port.boolean },
-            .signed = port.signed,
-            .node = @fromBackingInt(port.node),
-        };
-    }
-
     return .{
         .nodes = nodes,
-        .inputs = inputs,
-        .outputs = outputs,
+        .inputs = try ports(allocator, graph.inputs, false),
+        .outputs = try ports(allocator, graph.outputs, true),
         .safe = @fromBackingInt(graph.safe),
     };
+}
+
+fn ports(allocator: std.mem.Allocator, rows: anytype, comptime copy_text: bool) std.mem.Allocator.Error![]const ir.Port {
+    const result = try allocator.alloc(ir.Port, rows.len);
+
+    for (rows, result) |row, *port| {
+        port.* = .{
+            .name = if (copy_text) try allocator.dupe(u8, row.name) else row.name,
+            .path = if (copy_text) try allocator.dupe(u8, row.path) else row.path,
+            .sort = .{ .width = row.width, .boolean = row.boolean },
+            .signed = row.signed,
+            .node = @fromBackingInt(row.node),
+        };
+    }
+
+    return result;
 }

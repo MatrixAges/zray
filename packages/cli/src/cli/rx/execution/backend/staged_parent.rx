@@ -1,0 +1,15 @@
+<Module>
+    <Args in={string} out={void} />
+
+    <Call fn="index.dirname" in={$in} />
+
+    <If on={$ctx.dirname != "."}>
+        <Call
+            fn="index.mkdir"
+            in={{
+                path: $ctx.dirname,
+                recursive: true
+            }}
+        />
+    </If>
+</Module>

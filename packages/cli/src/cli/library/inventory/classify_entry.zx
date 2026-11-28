@@ -4,22 +4,22 @@ import { ResourceKind } from "publication_host"
 
 import admit from "../../native_sources/inventory/admit"
 import { backslash, slash } from "../../package/workspace/const"
+import { inventory_name } from "../publication/const"
 import { Action } from "./model"
 
 import type { ResourceEntry } from "publication_host"
 import type { Decision as Output } from "./model"
 
 export type Input = {
-    entry: ResourceEntry,
-    name: string
+    entry: ResourceEntry
 }
 
 export default function (in: Input): Output {
-    const { entry, name } = in
+    const { entry } = in
 
     const regular = entry.kind == ResourceKind.Regular
 
-    if (regular && entry.path != name) {
+    if (regular && entry.path != inventory_name) {
         const portable = string.replaceAll(entry.path, backslash, slash)
 
         const valid = admit({

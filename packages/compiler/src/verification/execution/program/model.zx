@@ -1,14 +1,6 @@
-import type { Table } from "core/type_table/model"
-import type { Parameter } from "verification_program_host"
+import type { Plan as Parameters, Ports } from "../parameter/model"
 
-export type Ports = Table.Pick(
-    "kinds",
-    "first",
-    "second",
-    "children",
-    "field_types",
-    "field_names"
-)
+export type { Ports } from "../parameter/model"
 
 export enum Step {
     EnsureGraph,
@@ -48,5 +40,5 @@ export type Plan = {
 }
 
 export type Admission = Plan & {
-    rows?: Parameter[]
+    parameters?: Parameters
 }

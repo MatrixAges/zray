@@ -23,17 +23,11 @@ const State = struct {
     entry: []const u8,
     recorded: bool,
     failure: effects.Failure = .{},
-    owner: ?[]const u8 = null,
     parsed: *const ModuleResult = undefined,
     reference: compiler.project.ModuleReference = undefined,
     path: []const u8 = undefined,
     span: zx.Span = undefined,
     resolved_view: ResolvedImport = undefined,
-    fn close(self: *State) void {
-        if (self.owner) |owner| self.traversal.allocator.free(owner);
-
-        self.owner = null;
-    }
     fn imported(self: *const State, index: usize) zx.syntax.header.Import {
         return switch (self.parsed.*) {
             .native => |*result| (zx.syntax.header.Native{ .program = result.value.parsed.ast }).importAt(index),
@@ -49,8 +43,6 @@ pub fn run(traversal: *Traversal, path: []const u8, source: []const u8, recorded
     var load: State = .{ .traversal = traversal, .project = project, .entry = source, .recorded = recorded };
     const reference = &load;
 
-    defer load.close();
-
     if (traversal.seen_arena == null) traversal.seen_arena = std.heap.ArenaAllocator.init(traversal.allocator);
 
     var state_value: std.meta.Child(StoreState) = .{ .paths = traversal.seen_paths, .has_rx = false };
@@ -60,6 +52,7 @@ pub fn run(traversal: *Traversal, path: []const u8, source: []const u8, recorded
     rule.execute(&traversal.seen_arena.?, &.{
         .discovery = @ptrCast(&reference),
         .path = path,
+        .root = project.root_dir,
     }, &host) catch |err| return load.failure.unwrap(err);
 
     traversal.seen_paths = state_ptr.paths;
@@ -84,20 +77,19 @@ pub fn registerRoot(handle: *const anyopaque) Error!u64 {
     return first;
 }
 
-pub fn prepareSource(handle: *const anyopaque, row: u64) Error!void {
+pub fn prepareSource(handle: *const anyopaque, row: u64) Error![]const u8 {
     const self = effects.state(State, handle);
     const traversal = self.traversal;
     const item = &traversal.sources.items[@intCast(row)];
     item.* = @import("../templates.zig").prepare(traversal.io, traversal.allocator, item.*, self.project, traversal.inputs) catch |err| return self.failure.save(err);
+
+    return item.path;
 }
 
-pub fn openHeader(handle: *const anyopaque, row: u64) Error!u64 {
+pub fn openHeader(handle: *const anyopaque, row: u64, owner: []const u8) Error!u64 {
     const self = effects.state(State, handle);
     const traversal = self.traversal;
     const item = &traversal.sources.items[@intCast(row)];
-    const owner = std.fs.path.resolve(traversal.allocator, &.{ self.project.root_dir, item.path }) catch |err| return self.failure.save(err);
-    self.owner = owner;
-
     const parsed = traversal.cache.getModule(item.source, owner) catch |err| return self.failure.save(err);
 
     self.parsed = parsed;
@@ -110,16 +102,12 @@ pub fn openHeader(handle: *const anyopaque, row: u64) Error!u64 {
     };
 }
 
-pub fn closeHeader(handle: *const anyopaque) void {
-    effects.state(State, handle).close();
-}
-
-pub fn resolveImport(handle: *const anyopaque, index: u64) Error!*const ResolvedImport {
+pub fn resolveImport(handle: *const anyopaque, index: u64, owner: []const u8) Error!*const ResolvedImport {
     const self = effects.state(State, handle);
     const imported = self.imported(@intCast(index));
     var reporter: zx.Reporter = .{};
 
-    const reference = compiler.project.resolveModuleReference(self.traversal.allocator, self.owner.?, imported.path, self.project, &reporter, imported.span) catch |err| {
+    const reference = compiler.project.resolveModuleReference(self.traversal.allocator, owner, imported.path, self.project, &reporter, imported.span) catch |err| {
         if (err == error.OutOfMemory) return self.failure.save(err);
 
         self.resolved_view = .{ .target = .Deferred, .path = "" };
@@ -151,7 +139,7 @@ pub fn admitCompiledImport(handle: *const anyopaque) Error!void {
     _ = libraries.add(traversal.io, self.reference.target.compiled, self.project, traversal.inputs) catch |err| return self.failure.save(err);
 }
 
-pub fn selectImportFile(handle: *const anyopaque) Error!?[]const u8 {
+pub fn selectImportFile(handle: *const anyopaque, owner: []const u8) Error!?[]const u8 {
     const self = effects.state(State, handle);
     const traversal = self.traversal;
 
@@ -159,7 +147,7 @@ pub fn selectImportFile(handle: *const anyopaque) Error!?[]const u8 {
         const path = @import("../module_path.zig").select(traversal.io, traversal.allocator, self.path, traversal.inputs) catch |err| return self.failure.save(err);
         var reporter: zx.Reporter = .{};
 
-        compiler.project.checkFileTarget(self.owner.?, path, self.project, &reporter, self.span) catch |err| {
+        compiler.project.checkFileTarget(owner, path, self.project, &reporter, self.span) catch |err| {
             if (err == error.OutOfMemory) return self.failure.save(err);
 
             return null;

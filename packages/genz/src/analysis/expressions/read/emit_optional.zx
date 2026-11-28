@@ -6,10 +6,8 @@ import { requireAllocation } from "memory"
 
 import accessColumns from "../../../ast/rows/access_columns"
 import optional from "../../access/optional"
-import operandIds from "../operand_ids"
 
 import type { AstWriter } from "ast_rows"
-import type { Pair } from "../operand_ids"
 
 export type Input = {
     writer: AstWriter,
@@ -28,19 +26,6 @@ export default function (in: Input): Output {
 
     requireAllocation(output.valid)
 
-    const arguments: Pair? = match {
-        output.rows.builtin_arguments.length == 0 => null,
-        _ => {
-            first: output.rows.builtin_arguments[0][0],
-            second: output.rows.builtin_arguments[0][1]
-        }
-    }
-
-    const ids = operandIds({
-        writer: in.writer,
-        arguments
-    })
-
     const columns = accessColumns({
         rows: {
             ...output.rows.omit(["builtin_arguments"]),
@@ -48,14 +33,14 @@ export default function (in: Input): Output {
             field_name: [],
             dereference: []
         },
-        arguments: ids
+        arguments: output.rows.builtin_arguments
     })
 
     appendExpressionRows(
         in.writer,
         columns.rows,
         columns.forms,
-        AstPayloadOwnership.Borrowed
+        AstPayloadOwnership.BorrowingText
     )
 
     return output.root

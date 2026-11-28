@@ -1,7 +1,7 @@
 const std = @import("std");
+const zx = @import("zx");
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const stores = @import("../store/transaction.zig");
 const prelude = @import("prelude/build.zig");
 const borrow = @import("../expressions/evaluate.zig").borrow;
 const publication = @import("../construction/publication.zig");
@@ -9,8 +9,31 @@ const Error = Lower.Error;
 
 pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declaration {
     const entry = @import("generated_lower_function_body");
+    const Input = std.meta.Child(entry.Input);
+    const Contracts = std.meta.Child(@FieldType(Input, "contracts"));
+    const Transaction = std.meta.Child(@FieldType(Input, "transaction"));
+    const body = self.program.body;
+    const block = body.block();
+    var predicate: Lower = undefined;
 
-    const input: std.meta.Child(entry.Input) = .{
+    const contracts: Contracts = .{
+        .parent = @ptrCast(self),
+        .predicate = @ptrCast(&predicate),
+        .writer = @ptrCast(self),
+        .kinds = zx.columns.slice(@FieldType(Contracts, "kinds"), self.program.contracts.kinds),
+        .predicates = self.program.contracts.predicates,
+    };
+
+    const transaction: Transaction = .{
+        .mode = @fromBackingInt(@backingInt(self.program.store_mode)),
+        .name = self.pending_name,
+        .control = zx.columns.pointer(@FieldType(Transaction, "control"), block.control),
+        .first = block.first,
+        .count = block.len,
+        .block = if (body.root) |root| @backingInt(root) else null,
+    };
+
+    const input: Input = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
         .name = name,
@@ -23,6 +46,8 @@ pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declarat
         .process = self.entry_flags.process,
         .value = self.value_output,
         .public_value = self.public_value_output,
+        .contracts = &contracts,
+        .transaction = &transaction,
     };
 
     var scratch = std.heap.ArenaAllocator.init(self.workspace);
@@ -31,15 +56,15 @@ pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declarat
 
     defer scratch.deinit();
 
-    const body = entry.executeIn(memory.allocator(), &input) catch |err| return publication.failure(err);
+    const output = entry.executeIn(memory.allocator(), &input) catch |err| return publication.failure(err);
 
     return .{ .function = .{
-        .name = body.name,
-        .parameters = @import("../../node/import_fields.zig").materializeBorrowingText(self.allocator, body.parameters) catch |err| return publication.failure(err),
-        .return_type = @fromBackingInt(body.return_type),
-        .body = .{ .start = body.start, .len = body.count },
-        .exported = body.exported,
-        .inlined = body.inlined,
+        .name = output.name,
+        .parameters = @import("../../node/import_fields.zig").materializeBorrowingText(self.allocator, output.parameters) catch |err| return publication.failure(err),
+        .return_type = @fromBackingInt(output.return_type),
+        .body = .{ .start = output.start, .len = output.count },
+        .exported = output.exported,
+        .inlined = output.inlined,
     } };
 }
 
@@ -58,22 +83,6 @@ pub fn lowerFunctionStatements(frame: *anyopaque) Error!u64 {
     return publication.packSpan(try self.statements(self.program.body.block()));
 }
 
-pub fn lowerFunctionContracts(frame: *anyopaque) Error!u64 {
-    return publication.packSpan(try @import("../contracts.zig").preconditions(borrow(frame)));
-}
-
 pub fn lowerFunctionPrelude(frame: *anyopaque, exported: bool, io: bool, process: bool) Error!u64 {
     return publication.packSpan(try prelude.lower(borrow(frame), .{ .exported = exported, .io = io, .process = process }));
-}
-
-pub fn lowerFunctionPending(frame: *anyopaque) Error!u64 {
-    return publication.packSpan(try stores.initialize(borrow(frame)));
-}
-
-pub fn lowerFunctionReferences(frame: *anyopaque) Error!u64 {
-    return publication.packSpan(try borrow(frame).referenceBlock());
-}
-
-pub fn lowerFunctionCommit(frame: *anyopaque) Error!u64 {
-    return publication.packSpan(try stores.finish(borrow(frame)));
 }

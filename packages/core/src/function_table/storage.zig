@@ -94,6 +94,29 @@ pub fn appendBodyAssumeCapacity(self: *Self, signature: ir.Signature, store_mode
     self.stores.appendAssumeCapacity(owned.stores orelse &empty_stores);
 }
 
+pub fn publishBody(self: *Self, body: anytype) void {
+    @import("publication/host.zig").publishBody(self, body, null);
+}
+
+/// Transfers typed column values into an already reserved row.
+pub fn publishColumns(self: *Self, row: anytype, index: ?usize) void {
+    const columns = @import("../columns.zig");
+
+    inline for (@typeInfo(std.meta.Child(@TypeOf(row))).@"struct".field_names) |name| {
+        if (comptime std.mem.eql(u8, name, "zx_origin")) continue;
+
+        const column = &@field(self, name);
+        const Value = std.meta.Elem(@TypeOf(column.items));
+        const value = columns.view(Value, @field(row, name));
+
+        if (index) |offset| {
+            column.allocatedSlice()[column.items.len + offset] = value;
+        } else {
+            column.appendAssumeCapacity(value);
+        }
+    }
+}
+
 pub fn reserve(self: *Self, allocator: std.mem.Allocator, additional: usize) std.mem.Allocator.Error!void {
     if (additional > std.math.maxInt(u32) - self.count()) return error.OutOfMemory;
 

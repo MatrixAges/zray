@@ -8,7 +8,6 @@ const analysis = @import("analyze.zig");
 const installation = @import("../toolchain.zig");
 const Error = @import("../sources/effects.zig").Error;
 const rule = @import("cli_source").library_build;
-const Inventory = @import("publication_host").inventory;
 
 pub const Build = struct {
     configured: Loaded,
@@ -19,7 +18,7 @@ pub const Build = struct {
     bundle: ?compiler.zig.LibraryBundle = null,
     native: Loaded = undefined,
     staging: ?[]const u8 = null,
-    managed: []const Inventory.File = &.{},
+    managed_paths: []const []const u8 = &.{},
     fn deinit(self: *Build, context: *const Compile.Context) void {
         if (self.staging) |path| std.Io.Dir.cwd().deleteTree(context.io, path) catch {};
         if (self.bundle) |*bundle| bundle.deinit();
@@ -164,7 +163,7 @@ pub fn stageLibraryBuild(handle: *const anyopaque) Error!void {
     const context = &self.context;
     const build = &self.library_build.?;
 
-    build.managed = @import("publish.zig").write(.{
+    build.managed_paths = @import("publish.zig").write(.{
         .io = context.io,
         .allocator = context.allocator,
         .backing = context.backing,
@@ -181,5 +180,5 @@ pub fn publishLibraryBuild(handle: *const anyopaque) Error!bool {
     const context = &self.context;
     const build = &self.library_build.?;
 
-    return @import("../watch/library.zig").publish(context.io, context.backing, build.staging.?, context.options.output.?, build.managed, self.inputs().?) catch |err| return self.failure.save(err);
+    return @import("../watch/library.zig").publish(context.io, context.backing, build.staging.?, context.options.output.?, build.managed_paths, self.inputs().?) catch |err| return self.failure.save(err);
 }

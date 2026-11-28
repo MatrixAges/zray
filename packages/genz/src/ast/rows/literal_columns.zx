@@ -1,0 +1,36 @@
+import emptyExpressions from "../expressions/empty"
+import emptyForms from "../expressions/forms/empty"
+
+import type { AstLiteralRows } from "ast_rows"
+import type { Columns } from "./expression_columns"
+
+export type Input = AstLiteralRows & {
+    builtin_arguments: u32[][]
+}
+
+export type Output = Columns
+
+export default function (in: Input): Output {
+    return {
+        rows: {
+            ...emptyExpressions({}),
+            ...in.omit([
+                "float",
+                "boolean",
+                "string",
+                "enum_literal",
+                "error_value"
+            ])
+        },
+        forms: {
+            ...emptyForms({}),
+            ...in.pick([
+                "float",
+                "boolean",
+                "string",
+                "enum_literal",
+                "error_value"
+            ])
+        }
+    }
+}

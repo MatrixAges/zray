@@ -53,10 +53,11 @@
     />
 
     <Call
-        fn="../../rows.appendOwnedAstFields"
+        fn="../../rows.appendAstFields"
         in={[
             $in.writer,
-            $ctx.prepare.fields
+            $ctx.prepare.fields,
+            false
         ]}
     />
 
@@ -102,12 +103,12 @@
         }}
     />
 
-    <Call fn="index.readWorkerReferenceBody" in={$in.worker} />
+    <Call fn="index.collectLoweredReferences" in={$in.worker} />
 
     <Call fn="reference" />
 
     <Call
-        fn="../../rows.tailAstStatementRows"
+        fn="../../rows.collectAstStatements"
         in={[
             $in.writer,
             [
@@ -117,9 +118,14 @@
             [
                 $ctx.discard - $ctx.astStatementCount,
                 $ctx.reference.count
-            ]
+            ],
+            [],
+            0,
+            true
         ]}
     />
+
+    <Call fn="index.joinedRange" />
 
     <Call
         module="finish"
@@ -132,7 +138,7 @@
             errors: $in.errors,
             parameters_first: $ctx.prepare.first,
             parameters_count: $ctx.prepare.count,
-            body_first: $ctx.tailAstStatementRows
+            body_first: $ctx.joinedRange.start
         }}
     />
 

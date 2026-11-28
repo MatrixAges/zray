@@ -135,7 +135,7 @@ pub fn function(self: *Self, name: []const u8, exported: bool) Error!node.Declar
     try @import("functions/context.zig").prepare(self, errors);
 
     const body = try self.statements(self.program.body.block());
-    const preconditions = try @import("contracts.zig").preconditions(self);
+    const preconditions = try @import("contracts/seed.zig").lower(self);
     const has_stores = self.program.stores.count() != 0;
     const stores = @import("store/transaction.zig");
     const prelude = try @import("functions/prelude/build.zig").lower(self, .{ .exported = exported, .io = needs_io, .process = needs_process });

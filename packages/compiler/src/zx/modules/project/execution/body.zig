@@ -9,6 +9,7 @@ const Unit = project_api.Unit;
 const Inputs = @import("../../module_input.zig");
 const indexed = @import("../../parse_cache.zig").indexed_enabled;
 const publication = @import("../publication/host.zig");
+const function_rows = @import("../../artifact/materializing/publication/host.zig");
 const exports = @import("../../public_exports.zig");
 const restore = @import("../../semantic_cache/restore.zig");
 const cache_entries = @import("../../semantic_cache/entries.zig");
@@ -48,6 +49,7 @@ const StoreHost = struct {
     snapshot: if (generated) *std.meta.Child(StoreState) else void,
     store_0: if (std.mem.eql(u8, EffectSlot, "store_0")) *StoreState else void = undefined,
     store_1: if (std.mem.eql(u8, EffectSlot, "store_1")) *StoreState else void = undefined,
+    store_2: if (std.mem.eql(u8, EffectSlot, "store_2")) *StoreState else void = undefined,
     pub fn commit(host: *StoreHost, pending: anytype) zx.Error!void {
         const body = host.body;
 
@@ -71,9 +73,17 @@ const StoreHost = struct {
             .ReserveRecord => try body.project.modules.ensureTotalCapacityPrecise(body.project.allocator, @intCast(effect.count.?)),
         };
 
-        const export_slot = if (comptime std.mem.eql(u8, EffectSlot, "store_0")) "store_1" else "store_0";
-
-        if (@field(pending, export_slot)) |row| try body.exports.commit(body.project.allocator, row);
+        inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |name| {
+            if (comptime !std.mem.eql(u8, name, EffectSlot)) {
+                if (@field(pending, name)) |row| {
+                    if (comptime function_rows.pendingType(@TypeOf(row))) {
+                        try function_rows.commit(&body.project.functions, body.project.allocator, row);
+                    } else {
+                        try body.exports.commit(body.project.allocator, row);
+                    }
+                }
+            }
+        }
     }
     fn publishPlan(host: *StoreHost, effect: StoreState) void {
         const body = host.body;

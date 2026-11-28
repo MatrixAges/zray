@@ -195,6 +195,10 @@ pub fn exactAnalysis(self: *const Self, fingerprint: *const [32]u8) ?Restored {
 
     if (count == 0) return null;
 
+    return self.analysisAt(count);
+}
+
+pub fn analysisAt(self: *const Self, count: usize) Restored {
     const epoch = &self.epochs.items[count - 1];
 
     return .{ .parent_count = count, .library = &epoch.library, .module_count = epoch.module_count };

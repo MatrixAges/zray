@@ -4,19 +4,7 @@ export type ReferenceRow = opaque
 export type IndirectTextColumn = opaque
 export type ReadColumn = opaque
 export type ListColumn = opaque
-export type ColumnSet = opaque
-export type ColumnGrowth = opaque
 export type ColumnAllocator = opaque
-
-export type ColumnRecord = u8[]
-
-export type ColumnCell = {
-    slot: u64,
-    offset: u64,
-    width: u64
-}
-
-export type ColumnRowLayout = ColumnCell[]
 
 export enum ColumnOwnership {
     Copy,
@@ -47,31 +35,6 @@ export type LinkedSignatureColumns = {
     native_fallible: bool[]
 }
 
-export type FunctionRow = {
-    files: string,
-    input_types: u32,
-    output_types: u32,
-    ownership: ColumnOwnership,
-    store_modes: ColumnStoreMode,
-    contracts: Contracts,
-    native_inputs?: ColumnNames,
-    native_modules?: u32,
-    native_members: string[],
-    native_exports?: string,
-    native_allocators: bool,
-    native_io: bool,
-    native_process: bool,
-    native_tuples: bool,
-    native_fallible: bool,
-    native_errors: ColumnErrors,
-    native_concurrent: bool,
-    symbols: Symbols,
-    expressions: Expressions,
-    control: Control,
-    roots?: u32,
-    stores: Stores
-}
-
 export type SignatureRow = {
     files: string,
     input_types: u32,
@@ -96,43 +59,6 @@ export type ForwardedBody = {
     control: Control,
     root: u32,
     contracts: Contracts
-}
-
-export type FunctionBodyRow = {
-    files: string,
-    input_types: u32,
-    output_types: u32,
-    ownership: ColumnOwnership,
-    store_modes: ColumnStoreMode,
-    contracts: Contracts,
-    symbols: Symbols,
-    expressions: Expressions,
-    control: Control,
-    roots?: u32,
-    stores: Stores
-}
-
-export type FunctionNativeRow = {
-    native_inputs?: ColumnNames,
-    native_modules?: u32,
-    native_members: string[],
-    native_exports?: string,
-    native_allocators: bool,
-    native_io: bool,
-    native_process: bool,
-    native_tuples: bool,
-    native_fallible: bool,
-    native_errors: ColumnErrors,
-    native_concurrent: bool
-}
-
-export type NativeModuleRow = {
-    identities?: string,
-    import_names: string,
-    specifiers: string,
-    type_ids: u32[],
-    type_names: string[],
-    type_namespaces: string[]
 }
 
 export type TypeColumns = {
@@ -174,4 +100,57 @@ export type Complete = {
     control: Control[]
     roots: u32?[]
     stores: Stores[]
+}
+
+export type FunctionRow = {
+    files: string,
+    input_types: u32,
+    output_types: u32,
+    ownership: ColumnOwnership,
+    store_modes: ColumnStoreMode,
+    contracts: Contracts,
+    native_inputs?: ColumnNames,
+    native_modules?: u32,
+    native_members: string[],
+    native_exports?: string,
+    native_allocators: bool,
+    native_io: bool,
+    native_process: bool,
+    native_tuples: bool,
+    native_fallible: bool,
+    native_errors: ColumnErrors,
+    native_concurrent: bool,
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    roots?: u32,
+    stores: Stores
+}
+
+export type FunctionBodyRow = {
+    files: string,
+    input_types: u32,
+    output_types: u32,
+    ownership: ColumnOwnership,
+    store_modes: ColumnStoreMode,
+    contracts: Contracts,
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    roots?: u32,
+    stores: Stores
+}
+
+export type FunctionNativeRow = {
+    native_inputs?: ColumnNames,
+    native_modules?: u32,
+    native_members: string[],
+    native_exports?: string,
+    native_allocators: bool,
+    native_io: bool,
+    native_process: bool,
+    native_tuples: bool,
+    native_fallible: bool,
+    native_errors: ColumnErrors,
+    native_concurrent: bool
 }

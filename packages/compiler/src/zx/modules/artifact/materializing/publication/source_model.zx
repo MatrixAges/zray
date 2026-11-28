@@ -6,7 +6,7 @@ import type { Symbols } from "core/symbol_table/model"
 import type { Mapping } from "../../remapping/model"
 import type { Output as External } from "../copy_external"
 import type { Input as FunctionInput, Owned } from "../function_model"
-import type { Attributes, Columns, Publication, Target } from "./model"
+import type { Attributes, Columns, Publication } from "./model"
 
 export type Source = Columns
 
@@ -28,7 +28,6 @@ export type Row = FunctionInput.Omit("control") & {
 export type Link = Owned?
 
 export type Binding = {
-    target: Target,
     empty: Empty,
     max_offset: u64
 }
@@ -68,7 +67,7 @@ export type Traversal = {
     running: bool
 }
 
-export type Append = Input.Pick("target", "empty") & {
+export type Append = Input.Pick("empty") & {
     value: Owned,
     row: u64
 }

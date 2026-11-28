@@ -27,14 +27,6 @@
     />
 
     <Call
-        fn="rows.retainAstIds"
-        in={[
-            $in.writer,
-            $ctx.prepare.cast_arguments
-        ]}
-    />
-
-    <Call
         fn="../../../aggregate/binding/operand_rows"
         in={{
             name: $ctx.retainLoweringText,
@@ -47,7 +39,7 @@
         in={{
             bound: $ctx.reference,
             identifiers: $ctx.operand_rows.expressions.identifier,
-            cast_arguments: $ctx.retainAstIds,
+            cast_arguments: $ctx.prepare.cast_arguments,
             values: $in.values,
             object: $ctx.object
         }}
@@ -78,7 +70,7 @@
             $in.writer,
             $ctx.result.expressions.rows,
             $ctx.result.expressions.forms,
-            AST.AstPayloadOwnership.Borrowed
+            AST.AstPayloadOwnership.BorrowingText
         ]}
     />
 

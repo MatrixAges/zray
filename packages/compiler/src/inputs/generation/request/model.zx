@@ -1,4 +1,5 @@
 import type {
+    GenerationArtifact,
     GenerationCatalog,
     GenerationInterface,
     GenerationIO,
@@ -7,13 +8,19 @@ import type {
     GenerationRegistration,
     PreparedGeneration
 } from "generation_host"
+import type {
+    Input as ExactHistory
+} from "../../../rx/analysis/project/history/resident/exact"
 import type { Document } from "../../fingerprint/model"
 import type { Time } from "../../snapshot/age"
 import type { Snapshot } from "../../snapshot/records/model"
 import type { Fields as PackageFields } from "./packages"
 
+export type History = ExactHistory.Omit("current")
+
 export type Input = {
     host: GenerationIO,
+    history: History,
     write: bool,
     stamp_path: string,
     roots: GenerationRoot[],
@@ -77,7 +84,14 @@ export type Prepared = Analysis & {
 }
 
 export type Analyze = Analysis & {
-    host: GenerationIO
+    host: GenerationIO,
+    history: History,
+    packages: PackageFields
+}
+
+export type AnalysisInputs = {
+    cached: u64,
+    prepared?: GenerationArtifact
 }
 
 export type Refresh = Analyze & {

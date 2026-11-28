@@ -1,4 +1,4 @@
-import { finishAstSequence } from "ast_rows"
+import { statementSequenceBlock } from "ast_rows"
 
 import finishStored from "./finish_stored"
 
@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     return finishStored({
         frame,
         writer,
-        span: finishAstSequence(writer, sequence),
+        span: statementSequenceBlock(writer, sequence, true),
         value,
         guard: null
     })

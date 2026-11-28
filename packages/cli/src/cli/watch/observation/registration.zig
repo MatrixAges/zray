@@ -13,7 +13,6 @@ const Target = struct {
 
 pub const Context = struct {
     inputs: *Inputs,
-    io: std.Io,
     target: Target = undefined,
     slot: storage.Slot = undefined,
     prior: storage.Fact = undefined,
@@ -35,7 +34,7 @@ pub const Context = struct {
 pub const Addition = struct { entry: *Inputs.Observation, inserted: bool };
 
 pub fn add(inputs: *Inputs, io: std.Io, path: []const u8, directory_entries: bool) !Addition {
-    var context: Context = .{ .io = io, .inputs = inputs };
+    var context: Context = .{ .inputs = inputs };
     const handle = &context;
     var arena = std.heap.ArenaAllocator.init(inputs.arena.child_allocator);
     var space: [512]u8 = undefined;
@@ -48,7 +47,7 @@ pub fn add(inputs: *Inputs, io: std.Io, path: []const u8, directory_entries: boo
         .path = path,
         .directory_entries = directory_entries,
         .backend_input = false,
-    }) catch |err| return if (err == error.ObservationFailure) context.failure.? else err;
+    }, io) catch |err| return if (err == error.ObservationFailure) context.failure.? else err;
 
     return .{ .entry = context.target.value.?, .inserted = admission == .New };
 }
@@ -137,38 +136,6 @@ fn previous(self: *Context, path: []const u8) ?*const storage.Prior {
     self.reusable = .{ .request = &self.version_request, .fact = &self.previous_fact };
 
     return &self.reusable;
-}
-
-const empty_fact: storage.Fact = .{ .kind = .Missing, .tag = 0, .digest = &.{}, .physical_path = "" };
-
-pub fn readCurrent(allocator: std.mem.Allocator, handle: *const anyopaque, request: *const storage.RegistrationRequest) std.mem.Allocator.Error!*const storage.RegistrationReading {
-    const io = Context.get(handle).io;
-    const result = try allocator.create(storage.RegistrationReading);
-
-    if (request.previous) |prior| {
-        const classification = try reader.classify(allocator, io, request.path, prior);
-
-        const fact = if (classification.failure) |failure| failed: {
-            const value = try allocator.create(storage.Fact);
-            value.* = .{ .kind = .Failed, .tag = failure, .digest = &.{}, .physical_path = "" };
-
-            break :failed value;
-        } else &empty_fact;
-
-        result.* = .{ .fact = fact, .unchanged = classification.unchanged };
-
-        return result;
-    }
-
-    const reading = try source.read.executeIn(allocator, &.{
-        .path = request.path,
-        .directory_entries = request.directory_entries,
-        .started = null,
-    }, io);
-
-    result.* = .{ .fact = reading.fact, .unchanged = false };
-
-    return result;
 }
 
 pub fn publishObservation(handle: *const anyopaque, next: *const storage.Publication) Error!void {

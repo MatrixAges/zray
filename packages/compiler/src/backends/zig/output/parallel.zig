@@ -33,18 +33,21 @@ pub const Rendering = struct {
     owner: std.mem.Allocator,
     workspace: std.mem.Allocator,
     columns: generation.layout.FunctionFiles,
-    roots: @FieldType(generation.layout.Plan, "roots"),
     jobs: Jobs,
     files: []generation.File,
     fn publish(self: Rendering, job: std.meta.Elem(Jobs), file: anytype) !void {
         const source = switch (file.kind) {
-            .Stub => try generation.namedStub(self.owner, self.workspace, self.columns.names[job.index], job.variants, job.comptime_entry),
-            .Exports => blk: {
-                const selected = self.roots[job.index];
+            .Stub => blk: {
+                const stub = job.stub.?;
 
-                break :blk try generation.indexedExports(self.owner, self.workspace, self.columns.names, selected.entries, selected.variants);
+                break :blk try generation.namedStub(self.owner, self.workspace, stub.name, stub.variants, stub.comptime_entry);
             },
-            .Modules => try generation.indexedRoot(self.owner, self.workspace, self.columns, self.roots[job.index].callees),
+            .Exports => blk: {
+                const root = job.root.?;
+
+                break :blk try generation.indexedExports(self.owner, self.workspace, self.columns.names, root.entries, root.variants);
+            },
+            .Modules => try generation.indexedRoot(self.owner, self.workspace, self.columns, job.root.?.callees),
         };
 
         self.files[@intCast(file.destination)].source = source;
@@ -99,7 +102,7 @@ const Work = struct {
             const input: Input = .{
                 .jobs = &self.request,
                 .row = row,
-                .render = if (job) |item| &.{ .destination = item.destination, .root = item.root } else null,
+                .render = if (job) |item| &.{ .destination = item.destination, .root = item.root != null } else null,
             };
 
             const outcome = worker.executeIn(allocator, &input) catch |err| {

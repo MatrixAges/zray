@@ -4,7 +4,8 @@
     <Args in={Function.Input} out={Function.Block} />
 
     <Call fn="index.lowerFunctionStatements" in={$in.frame} />
-    <Call fn="index.lowerFunctionContracts" in={$in.frame} />
+
+    <Call module="../../precondition/execute/walk" in={$in.contracts} />
 
     <Call
         fn="index.lowerFunctionPrelude"
@@ -16,11 +17,32 @@
         ]}
     />
 
-    <Call fn="index.lowerFunctionReferences" in={$in.frame} />
+    <Call fn="index.collectLoweredReferences" in={$in.frame} />
 
     <If on={$in.store_count != 0}>
-        <Call fn="index.lowerFunctionPending" in={$in.frame} />
-        <Call fn="index.lowerFunctionCommit" in={$in.frame} />
+        <Call
+            module="../../../store/transaction/initialize"
+            in={{
+                ...$in.transaction.omit(["block"]),
+                writer: $in.writer,
+                store_count: $in.store_count
+            }}
+        />
+
+        <Call
+            module="../../../store/transaction/fallthrough"
+            in={{
+                transaction: {
+                    mode: $in.transaction.mode,
+                    count: $in.store_count
+                },
+                body: $in.transaction.pick([
+                    "control",
+                    "block"
+                ]),
+                writer: $in.writer
+            }}
+        />
 
         <Call
             fn="join"
@@ -28,11 +50,11 @@
                 writer: $in.writer,
                 spans: [
                     $ctx.lowerFunctionPrelude,
-                    $ctx.lowerFunctionPending,
-                    $ctx.lowerFunctionReferences,
-                    $ctx.lowerFunctionContracts,
+                    $ctx.initialize,
+                    $ctx.collectLoweredReferences,
+                    $ctx.walk,
                     $ctx.lowerFunctionStatements,
-                    $ctx.lowerFunctionCommit
+                    $ctx.fallthrough
                 ]
             }}
         />
@@ -46,8 +68,8 @@
                     writer: $in.writer,
                     spans: [
                         $ctx.lowerFunctionPrelude,
-                        $ctx.lowerFunctionReferences,
-                        $ctx.lowerFunctionContracts,
+                        $ctx.collectLoweredReferences,
+                        $ctx.walk,
                         $ctx.lowerFunctionStatements
                     ]
                 }}

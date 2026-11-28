@@ -14,11 +14,9 @@ allocator: std.mem.Allocator,
 scratch: *zx.Arena,
 program: ir.Program,
 reporter: *zx.Reporter,
-declarations: std.ArrayList([]const u8) = .empty,
 violations: []const []const u8 = &.{},
 
 input: Value = undefined,
-inputs: std.ArrayList(Input) = .empty,
 returns: std.ArrayList(Return) = .empty,
 call_depth: usize = 0,
 

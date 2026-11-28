@@ -4,46 +4,20 @@ const ir = zx.ir;
 const Project = @import("../../../project.zig").Project;
 const generated = @import("generated_project_execute_body");
 const Input = std.meta.Child(@FieldType(std.meta.Child(generated.Input), "installation"));
-const Layouts = @import("project_execution_abi").layouts.@"zig:memory/columns";
-const Function = Layouts.FunctionBodyRow;
-const Functions = std.meta.Child(@FieldType(Input, "functions"));
-const target: ?*const Layouts.FunctionRow = null;
-const body_shape: ?*const Function = null;
-const native_shape: ?*const Layouts.FunctionNativeRow = null;
-const growth = zx.memory.functionColumnGrowth(target, @as(?@FieldType(Functions, "growth"), null));
-const body_layout = zx.memory.functionBodyLayout(body_shape, target, @as(?@FieldType(Functions, "body_layout"), null));
-const native_layout = zx.memory.functionNativeLayout(native_shape, target, @as(?@FieldType(Functions, "native_layout"), null));
-const empty_native = zx.memory.emptyFunctionNativeRecord(native_shape);
+const Function = std.meta.Child(@FieldType(Input, "function"));
 const Rows = std.meta.Child(@FieldType(Input, "records"));
 const Self = @This();
 
-slots: [@typeInfo(Layouts.FunctionRow).@"struct".field_names.len]*anyopaque,
-columns: zx.memory.ColumnSet,
-functions: Functions,
 function: Function,
 record_rows: Rows,
 cache_rows: Rows,
 input: Input,
 pub fn bind(self: *Self, project: *Project) void {
-    self.slots = zx.memory.bindColumnSet(Layouts.FunctionRow, true, &project.functions);
-    self.columns = &self.slots;
-
-    self.functions = .{
-        .storage = @ptrCast(&self.columns),
-        .resource = @ptrCast(&project.allocator),
-        .maximum_count = std.math.maxInt(u32),
-        .growth = growth,
-        .body_layout = body_layout,
-        .native_layout = native_layout,
-        .empty_native = empty_native,
-    };
-
     self.record_rows = capacity(project.modules);
     self.cache_rows = capacity(project.cache_records);
 
     self.input = .{
-        .functions = &self.functions,
-        .function = std.mem.asBytes(&self.function),
+        .function = &self.function,
         .records = &self.record_rows,
         .cache = &self.cache_rows,
     };

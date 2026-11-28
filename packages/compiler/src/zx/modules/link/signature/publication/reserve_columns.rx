@@ -1,9 +1,13 @@
 <Module>
-    <Type from="reserve" as="Signature" />
+    <Type from="model" as="Signature" />
 
-    <Args in={Signature.Input} out={void} />
+    <Args in={Signature.Destination} out={void} />
 
-    <Call fn="reserve" in={$in} />
-
-    <Call fn="../../../../../core/column_set/reserve" />
+    <Call
+        module="../../../artifact/materializing/publication/reserve_columns"
+        in={{
+            current: $in.current,
+            count: 1
+        }}
+    />
 </Module>

@@ -11,12 +11,16 @@ pub const Resolver = struct {
     index: Index,
     names: memory.TextColumn,
     versions: memory.ListColumn,
+    archives: memory.ListColumn,
+    digests: memory.ListColumn,
     pub fn init(members: anytype, index: Index) Resolver {
         return .{
             .members = Members.manifests(members),
             .index = index,
             .names = memory.borrowTextColumn("name", index.packages),
             .versions = memory.borrowListColumn([]const u8, "versions", "version", index.packages),
+            .archives = memory.borrowListColumn([]const u8, "versions", "archive", index.packages),
+            .digests = memory.borrowListColumn([]const u8, "versions", "sha256", index.packages),
         };
     }
 };
@@ -63,7 +67,14 @@ pub const Dependencies = struct {
 
         const next = rules.install_advance.executeValue(allocator, &.{
             .members = &.{ .names = @ptrCast(&members.names), .versions = @ptrCast(&members.versions), .paths = @ptrCast(&members.paths), .count = members.count, .local = &.{} },
-            .catalog = &.{ .names = @ptrCast(&resolver.names), .versions = @ptrCast(&resolver.versions), .count = resolver.index.packages.len, .limit = limit },
+            .catalog = &.{
+                .names = @ptrCast(&resolver.names),
+                .versions = @ptrCast(&resolver.versions),
+                .archives = @ptrCast(&resolver.archives),
+                .digests = @ptrCast(&resolver.digests),
+                .count = resolver.index.packages.len,
+                .limit = limit,
+            },
             .production = &self.production.input(),
             .development = &self.development.input(),
             .owner = owner,
@@ -95,9 +106,11 @@ pub const Dependencies = struct {
             .Archive => pending: {
                 self.cursor = next.cursor;
 
+                const release = next.release.?;
+
                 break :pending .{
                     .name = next.pending_name.?,
-                    .release = resolver.index.packages[@intCast(next.package)].versions[@intCast(next.release)],
+                    .release = .{ .version = release.version, .archive = release.archive, .sha256 = release.sha256 },
                 };
             },
             .TooManyLockDependencies => error.TooManyLockDependencies,

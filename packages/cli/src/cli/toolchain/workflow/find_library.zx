@@ -1,5 +1,5 @@
+import { stat } from "std:fs"
 import { resolvePathParts as resolve } from "lexical_path"
-import { probeLibrary } from "toolchain_host"
 
 import join from "../../standard/path/join"
 import { library_probe } from "../const"
@@ -40,7 +40,9 @@ export default function (in: Input): Output {
                 library_probe
             ])
 
-            if (probeLibrary(path)) {
+            const [failure, _] = try stat(path)
+
+            if (failure == null) {
                 state.found = candidate
             }
 

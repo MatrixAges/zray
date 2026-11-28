@@ -9,11 +9,11 @@ const tail = @import("tail.zig");
 const Registry = @import("../../../compiled/initializer_registry.zig");
 const columns = @import("../../../artifact/materializing/publication/columns.zig");
 const remap = @import("../../../artifact/nodes/remap.zig");
+const function_rows = @import("../../../artifact/materializing/publication/host.zig");
 const validation = @import("../../../../ir/validate.zig");
 const generated = @import("generated_source_link_publication");
 const preparation = @import("generated_source_link_preparation");
 const StoreState = std.meta.Child(@FieldType(preparation.zx_pending, "store_0"));
-const PublicationStoreState = std.meta.Child(@FieldType(generated.zx_pending, "store_0"));
 
 const StoreHost = struct {
     store_0: *StoreState,
@@ -25,12 +25,20 @@ const StoreHost = struct {
 };
 
 const PublicationStoreHost = struct {
-    completed: *u64,
-    store_0: *PublicationStoreState,
-    pub fn commit(self: *PublicationStoreHost, pending: anytype) error{}!void {
-        if (pending.store_0) |next| {
-            self.store_0.* = next;
-            self.completed.* = next.completed;
+    completed: u64 = 0,
+    storage: *ir.FunctionStorage,
+    allocator: std.mem.Allocator,
+    pub fn commit(self: *PublicationStoreHost, pending: anytype) std.mem.Allocator.Error!void {
+        inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |name| {
+            if (@field(pending, name)) |row| {
+                if (comptime function_rows.pendingType(@TypeOf(row))) {
+                    try function_rows.commit(self.storage, self.allocator, row);
+                } else {
+                    self.storage.publishColumns(row.function_row.?, @intCast(row.completed - 1));
+
+                    self.completed = row.completed;
+                }
+            }
         }
     }
 };
@@ -114,7 +122,6 @@ pub fn merge(comptime form: source.Form, program: *const ir.Program, origins: Or
         bindings = .{
             .source = borrow(@FieldType(Native, "source"), &native_view.rows),
             .base = borrow(@FieldType(Native, "base"), &native_view.base),
-            .destination = borrow(@FieldType(Native, "destination"), &native_view.destination),
         };
     }
 
@@ -223,10 +230,10 @@ fn requireReady(status: anytype) source.Error!void {
 fn execute(value: anytype, storage: *ir.FunctionStorage, owner: *const std.mem.Allocator, mappings: *const Mappings, initializer: ?*const InitializerRegistration, allocator: std.mem.Allocator) !generated.Output {
     const batch = @TypeOf(value) == ir.FunctionTable;
     const InputRow = if (batch) Batch else Single;
-    var binding: tail.Storage(InputRow) = undefined;
-    var input = binding.init(storage);
+    var input = tail.Storage(InputRow).input();
+    var host: PublicationStoreHost = .{ .storage = storage, .allocator = owner.* };
 
-    defer @import("../../../column_lengths.zig").publish(storage, binding.completed);
+    defer @import("../../../column_lengths.zig").publish(storage, host.completed);
 
     var external: if (batch) void else std.meta.Child(@typeInfo(@FieldType(Root, "external")).optional.child) = undefined;
     var attributes: if (batch) void else std.meta.Child(@FieldType(Root, "attributes")) = undefined;
@@ -235,11 +242,8 @@ fn execute(value: anytype, storage: *ir.FunctionStorage, owner: *const std.mem.A
 
     input.source = &input_rows;
     input.mappings = mappings;
-    const reserve: Reservation = .{ .storage = input.target.storage, .shape = null, .resource = @ptrCast(owner), .count = count };
+    const reserve: Reservation = .{ .current = storage.count(), .count = count };
     const write: Write = .{ .batch = if (batch) &input else null, .root = if (batch) null else &input, .initializer = initializer };
-    var state_value: std.meta.Child(PublicationStoreState) = .{ .completed = 0 };
-    var state_ptr: PublicationStoreState = &state_value;
-    var host: PublicationStoreHost = .{ .completed = &binding.completed, .store_0 = &state_ptr };
 
     return generated.executeIn(allocator, &.{ .reserve = if (count != 0) &reserve else null, .write = if (count != 0) &write else null }, &host);
 }

@@ -4,12 +4,22 @@
 
     <Args in={Special.Input} out={Lint.SemanticPass} />
 
-    <Call fn="../index.checkSpecialSource" in={$in.check} />
+    <Call
+        module="../reachable/check"
+        in={{
+            document: $in.document,
+            maximum_lines: $in.maximum_lines,
+            item: {
+                path: $in.path
+            }
+        }}
+    />
 
-    <If on={!$ctx.checkSpecialSource}>
+    <If on={$ctx.check != null}>
         <Return
             value={{
-                outcome: Lint.SemanticOutcome.Invalid
+                outcome: Lint.SemanticOutcome.Invalid,
+                failure: $ctx.check
             }}
         />
     </If>

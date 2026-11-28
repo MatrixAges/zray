@@ -4,23 +4,20 @@
     <Args in={Snapshot.AddReading} out={Snapshot.Publication} />
 
     <Call
-        fn="index.readCurrent"
-        in={[
-            $in.registration,
-            {
-                path: $in.slot.path,
-                directory_entries: $in.directory_entries
-            }
-        ]}
+        module="read"
+        in={{
+            path: $in.slot.path,
+            directory_entries: $in.directory_entries
+        }}
     />
 
     <If on={$in.slot.prior != null}>
-        <If on={$ctx.readCurrent.fact.kind != Snapshot.FactKind.Failed}>
+        <If on={$ctx.read.fact.kind != Snapshot.FactKind.Failed}>
             <Call
                 module="compare_prior"
                 in={{
                     ...$in,
-                    current: $ctx.readCurrent.fact,
+                    current: $ctx.read.fact,
                     prior: $in.slot.prior
                 }}
             />
@@ -35,7 +32,7 @@
             consumed: false,
             consistent: $in.slot.prior == null,
             backend_preloaded: $in.slot.backend_preloaded && !$in.backend_input,
-            fact: $ctx.readCurrent.fact
+            fact: $ctx.read.fact
         }}
     />
 </Module>

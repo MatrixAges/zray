@@ -1,25 +1,8 @@
 import type { Capacity } from "core/row_buffer"
-import type {
-    ColumnAllocator,
-    ColumnGrowth,
-    ColumnRecord,
-    ColumnRowLayout,
-    ColumnSet
-} from "memory/columns"
-
-export type Functions = {
-    storage: ColumnSet,
-    resource: ColumnAllocator,
-    maximum_count: u64,
-    growth: ColumnGrowth,
-    body_layout: ColumnRowLayout,
-    native_layout: ColumnRowLayout,
-    empty_native: ColumnRecord
-}
+import type { FunctionBodyRow } from "memory/columns"
 
 export type Installation = {
-    functions: Functions,
-    function: ColumnRecord,
+    function: FunctionBodyRow,
     records: Capacity,
     cache: Capacity
 }

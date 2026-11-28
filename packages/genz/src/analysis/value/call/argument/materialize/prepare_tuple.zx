@@ -1,4 +1,4 @@
-import { lowerBorrowedOperand, readAstOrigin, retainAstIds } from "ast_rows"
+import { lowerBorrowedOperand, readAstOrigin } from "ast_rows"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 
@@ -32,7 +32,6 @@ export default function (in: Input): Output {
         return: state => state.values
     })
 
-    const retained = retainAstIds(in.writer, values)
     const layout = host.materializeType(in.lowering, in.type_id, StoredType.AbiLayout)
     const current = readAstOrigin(in.writer)
 
@@ -42,7 +41,7 @@ export default function (in: Input): Output {
         sequence: in.sequence,
         value: 0,
         layout,
-        values: retained,
+        values,
         expression_base: current.expression_base,
         serial: current.serial,
         object: null

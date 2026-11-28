@@ -11,7 +11,7 @@ pub fn validate(io: std.Io, allocator: std.mem.Allocator, path: []const u8, scop
 pub fn validateWithInputs(io: std.Io, allocator: std.mem.Allocator, path: []const u8, scopes: []const compiler.project.PackageScope, inputs: ?*Inputs) !void {
     if (scopes.len == 0) return;
 
-    var registration: Registration = if (inputs) |observed| .{ .io = io, .inputs = observed } else undefined;
+    var registration: Registration = if (inputs) |observed| .{ .inputs = observed } else undefined;
     const reference = &registration;
     const owner = compiler.project.package_scope.owner(scopes, path);
 

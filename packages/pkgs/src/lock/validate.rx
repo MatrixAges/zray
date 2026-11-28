@@ -4,10 +4,7 @@
 
     <Args in={Lock.Input} out={Lock.Status} />
 
-    <Call
-        fn="packages"
-        in={$in.omit(["graph"])}
-    />
+    <Call fn="packages" in={$in} />
 
     <If on={$ctx.packages.status != Lock.Status.Valid}>
         <Return value={$ctx.packages.status} />
@@ -28,7 +25,15 @@
         <Return value={$ctx.dependencies} />
     </If>
 
-    <Call module="../graph/check" in={$in.graph} />
+    <Call
+        module="../graph/check"
+        in={{
+            targets: $in.edges.targets,
+            count: $in.packages.count,
+            ranked: true,
+            initial_marks: $in.packages.flags
+        }}
+    />
 
     <Switch on={$ctx.check.status}>
         <Case value={Graph.Status.CyclicPackageDependencies}>

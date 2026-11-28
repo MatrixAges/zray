@@ -6,8 +6,6 @@ const rule = @import("generated_native_link");
 pub const Input = std.meta.Child(rule.Input);
 const Plan = std.meta.Child(@typeInfo(@FieldType(Input, "plan")).optional.child);
 const Publication = std.meta.Child(@FieldType(Input, "publication"));
-const Destination = std.meta.Child(@FieldType(Publication, "destination"));
-const Row = std.meta.Child(std.meta.Child(@FieldType(Destination, "shape")));
 const Table = std.meta.Child(@FieldType(Publication, "source"));
 const strings = @import("../../compiled/host/native.zig").strings;
 
@@ -15,17 +13,12 @@ pub const View = struct {
     input: Input,
     base: Table,
     rows: Table,
-    slots: [@typeInfo(Row).@"struct".field_names.len]*anyopaque,
-    columns: zx.memory.ColumnSet,
     modules: *ir.NativeModuleStorage,
     allocator: std.mem.Allocator,
     plan: Plan,
     publication: Publication,
-    destination: Destination,
     pub fn init(self: *View, allocator: *const std.mem.Allocator, modules: *ir.NativeModuleStorage, source: ir.NativeModuleTable, types: []const u32, plan: bool) void {
         self.rows = zx.columns.columns(Table, source);
-        self.slots = zx.memory.bindColumnSet(Row, true, modules);
-        self.columns = &self.slots;
         self.modules = modules;
         self.allocator = allocator.*;
 
@@ -34,13 +27,7 @@ pub const View = struct {
             self.plan = .{ .base = &self.base, .source = &self.rows, .types = types };
         }
 
-        self.destination = .{
-            .storage = @ptrCast(&self.columns),
-            .shape = null,
-            .resource = @ptrCast(allocator),
-        };
-
-        self.publication = .{ .source = &self.rows, .mapping = types, .rows = null, .destination = &self.destination };
+        self.publication = .{ .source = &self.rows, .mapping = types, .rows = null };
         self.input = .{ .plan = if (plan) &self.plan else null, .publication = &self.publication };
     }
     pub fn commit(self: *View, pending: anytype) std.mem.Allocator.Error!void {
@@ -48,6 +35,11 @@ pub const View = struct {
     }
     pub fn publish(self: *View, row: anytype) std.mem.Allocator.Error!void {
         const allocator = self.allocator;
+
+        if (row.reserve_modules) |count| {
+            return self.modules.reserve(allocator, @intCast(count));
+        }
+
         const specifier = try allocator.dupe(u8, row.specifier);
 
         errdefer allocator.free(specifier);

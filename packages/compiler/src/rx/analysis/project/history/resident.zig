@@ -4,7 +4,7 @@ const memory = zx.memory;
 const columns = zx.columns;
 const Digest = @import("../history.zig").Digest;
 const Source = @import("frontend").project.Source;
-const SourceColumns = @import("admission.zig").SourceColumns;
+const SourceColumns = @import("columns.zig").SourceColumns;
 const generated = @import("rx_options").generated_graph;
 const Error = std.mem.Allocator.Error;
 pub const Selection = struct { parent_count: usize = 0, rx_only: bool = false, same_input: bool = false };

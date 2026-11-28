@@ -48,6 +48,9 @@ fn issueRow(allocator: std.mem.Allocator, line: usize, column: usize, code: []co
 
 pub fn parseLintRx(allocator: std.mem.Allocator, handle: *const anyopaque, source: []const u8) Error!?*const Issue {
     const parsed = state(?rx.document.Parsed, handle);
+
+    rx.document.release(parsed);
+
     parsed.* = try rx.document.parse(allocator, source, true);
 
     if (parsed.*.?.value != .diagnostic) return null;

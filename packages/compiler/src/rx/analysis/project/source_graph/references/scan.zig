@@ -7,6 +7,7 @@ const Reference = @import("../model.zig").Reference;
 const position = @import("../position.zig");
 const rule = @import("generated_rx_scan_source_graph");
 const Input = std.meta.Child(rule.Input);
+const NativeImports = std.meta.Child(std.meta.Child(@FieldType(Input, "native_imports")));
 const Scan = std.meta.Child(@FieldType(Input, "scan"));
 const Registry = std.meta.Child(@typeInfo(@FieldType(Scan, "internal")).optional.child);
 const internal_fields = .{ .names = "module", .specifiers = "specifier", .identities = "identity" };
@@ -70,6 +71,7 @@ pub fn collect(collector: anytype, source: rx.ModuleSource) @TypeOf(collector.*)
         } else null,
         .cursor = if (indexed == null) &cursor.borrow(Tree, &allocator) else null,
         .imports = null,
+        .native_imports = null,
     });
 }
 
@@ -78,12 +80,33 @@ pub fn collectZx(collector: anytype, header: anytype) @TypeOf(collector.*).Error
 
     if (imports.len == 0) return;
 
+    const Imports = std.meta.Child(std.meta.Child(@FieldType(Input, "imports")));
+
+    return scanZx(collector, &.{
+        .source = header.source,
+        .rows = zx.columns.slice(@FieldType(Imports, "rows"), imports),
+    }, null);
+}
+
+pub fn collectNativeZx(collector: anytype, imports: []const zx.ast.Import) @TypeOf(collector.*).Error!void {
+    if (imports.len == 0) return;
+
+    const paths = zx.memory.borrowTextColumn("path", imports);
+    const offsets = zx.memory.borrowNestedColumn(usize, &.{ "span", "start" }, imports);
+
+    return scanZx(collector, null, &.{
+        .paths = @ptrCast(&paths),
+        .offsets = @ptrCast(&offsets),
+        .count = imports.len,
+    });
+}
+
+fn scanZx(collector: anytype, imports: @FieldType(Input, "imports"), native_imports: ?*const NativeImports) @TypeOf(collector.*).Error!void {
     const discovering = @TypeOf(collector) != *Collector;
     const internal = internalColumns(if (discovering) &.{} else collector.options.internal_modules);
     const packages = zx.memory.borrowTextColumn("specifier", collector.dependencies());
-    const Imports = std.meta.Child(std.meta.Child(@FieldType(Input, "imports")));
 
-    try execute(collector, &.{
+    return execute(collector, &.{
         .scan = &.{
             .internal = if (discovering) null else &internalView(&internal),
             .packages = &.{ .items = @ptrCast(&packages), .length = packages.count },
@@ -93,10 +116,8 @@ pub fn collectZx(collector: anytype, header: anytype) @TypeOf(collector.*).Error
         .xml = null,
         .indexed = null,
         .cursor = null,
-        .imports = &.{
-            .source = header.source,
-            .rows = zx.columns.slice(@FieldType(Imports, "rows"), imports),
-        },
+        .imports = imports,
+        .native_imports = native_imports,
     });
 }
 

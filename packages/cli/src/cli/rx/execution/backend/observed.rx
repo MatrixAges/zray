@@ -34,20 +34,18 @@
         }}
     />
 
-    <If on={$ctx.prepare != null}>
-        <Call
-            fn="index.writeBackendCommand"
-            in={[
-                $in.build,
-                $ctx.prepare
-            ]}
-        />
+    <If on={$ctx.prepare.invalid_target}>
+        <Return value={IO.Status.InvalidTarget} />
+    </If>
+
+    <If on={$ctx.prepare.command != null}>
+        <Call module="write_command" in={$ctx.prepare.command} />
 
         <Call
             fn="index.spawnObservedBackend"
             in={[
                 $in.build,
-                $ctx.prepare
+                $ctx.prepare.command.arguments
             ]}
         />
     </If>
@@ -56,7 +54,7 @@
         fn="index.resolveObservedNativeInputs"
         in={[
             $in.build,
-            $ctx.prepare == null
+            $ctx.prepare.command == null
         ]}
     />
 

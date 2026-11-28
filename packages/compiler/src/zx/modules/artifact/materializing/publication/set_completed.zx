@@ -1,4 +1,4 @@
-export type Input = u64
+import type { Output as Input } from "./write"
 
 export type Output = void
 
@@ -6,6 +6,7 @@ export default function (in: Input, {
     $store
 }): Output {
     $store.progress.state = {
-        completed: in
+        completed: in.index + 1,
+        function_row: in.function_row
     }
 }

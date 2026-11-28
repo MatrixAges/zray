@@ -10,7 +10,8 @@
         fn="index.resolveImport"
         in={[
             $in.discovery,
-            $in.index
+            $in.index,
+            $in.owner
         ]}
     />
 
@@ -29,7 +30,13 @@
                     />
 
                     <Else>
-                        <Call module="load_source" in={$in.discovery} />
+                        <Call
+                            module="load_source"
+                            in={[
+                                $in.discovery,
+                                $in.owner
+                            ]}
+                        />
                     </Else>
                 </If>
             </Else>

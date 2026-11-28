@@ -1,4 +1,4 @@
-import { convertStateValue, emitLoweredCall, finishAstSequence } from "ast_rows"
+import { convertStateValue, emitLoweredCall, statementSequenceBlock } from "ast_rows"
 import host from "lowering_host"
 
 import finishStored from "../../aggregate/execute/finish_stored"
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         return converted
     }
 
-    const span = finishAstSequence(writer, body)
+    const span = statementSequenceBlock(writer, body, true)
 
     if (unwrap_empty && unpackSpan(span).count == 0) {
         return converted

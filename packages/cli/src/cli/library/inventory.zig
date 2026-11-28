@@ -6,7 +6,6 @@ pub const name = constants.inventory_name;
 pub const limit = constants.inventory_limit;
 pub const File = struct { path: []const u8, sha256: []const u8 };
 pub const Inventory = struct { format_version: u32, bundled_files: []const File = &.{}, managed_files: ?[]const File = null };
-pub const collect = @import("inventory/collector.zig").collect;
 
 pub fn read(io: std.Io, allocator: std.mem.Allocator, directory: []const u8) !?std.json.Parsed(Inventory) {
     const path = try std.fs.path.join(allocator, &.{ directory, name });

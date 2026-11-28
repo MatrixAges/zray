@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Stage" />
 
-    <Args in={Stage.Input} out={void} />
+    <Args in={Stage.Input} out={string[]?} />
 
     <Call fn="index.prepareStageAbi" in={$in.stage} />
 
@@ -65,13 +65,26 @@
         />
     </Task>
 
-    <Call fn="index.collectStageInventory" in={$in.stage} />
+    <Call
+        module="../inventory/collect"
+        in={{
+            directory: $in.resources.directory
+        }}
+    />
+
+    <If on={!$ctx.collect.valid}>
+        <Return value={null} />
+    </If>
 
     <Call
         fn="index.writeStageInventory"
         in={[
             $in.stage,
-            $ctx.write.external_includes
+            $ctx.write.external_includes,
+            $ctx.collect.paths,
+            $ctx.collect.digests
         ]}
     />
+
+    <Return value={$ctx.collect.paths} />
 </Module>

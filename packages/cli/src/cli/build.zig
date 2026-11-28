@@ -27,7 +27,6 @@ pub const State = struct {
     node_sources: ?NodeSources = null,
     node_library: ?[]const u8 = null,
     runner: ?[]const u8 = null,
-    target: abi.BackendTarget = undefined,
     configuration: []const u8 = undefined,
     abi: @import("abi.zig").Result = undefined,
     abi_views: @import("project/native_paths.zig").Abi = undefined,

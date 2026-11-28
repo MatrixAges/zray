@@ -1,6 +1,5 @@
 import integers from "std:integer"
 import memory from "memory"
-import columns from "memory/columns"
 
 import text from "../../../../ir/canonical/native/text"
 import unique from "../unique"
@@ -76,7 +75,7 @@ export default function (in: Input): Output {
             const input = memory.readListOptionalU32(members.inputs, row, index)
             const output = memory.readListOptionalU32(members.outputs, row, index)
             const intrinsic =
-                columns.readListOptionalU8(members.intrinsics, row, index)
+                memory.readListOptionalU8(members.intrinsics, row, index)
 
             const named = text(name) || (name == "" && intrinsic != null)
 

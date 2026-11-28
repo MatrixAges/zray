@@ -22,22 +22,48 @@ export default function (in: Input): Output {
         next: state => {
             const item = in.boundaries[state.index]
 
-            const separate = separation({
-                source: in.source,
-                item
-            })
-
-            if (separate != null) {
-                const edit = resolve({
+            if (item.adjacent) {
+                const separate = separation({
                     source: in.source,
-                    comments: in.comments,
-                    left: item.left,
-                    right: item.right,
-                    separate
+                    item
                 })
 
-                if (edit != null) {
-                    state.edits = state.edits.push(edit)[0]
+                if (separate != null) {
+                    const edit = resolve({
+                        source: in.source,
+                        comments: in.comments,
+                        left: item.left,
+                        right: item.right,
+                        separate
+                    })
+
+                    if (edit != null) {
+                        state.edits = state.edits.push(edit)[0]
+                    }
+                }
+            } else if (in.source[item.left_start] == 123) {
+                const opening = resolve({
+                    source: in.source,
+                    comments: in.comments,
+                    left: item.left_start + 1,
+                    right: item.left,
+                    separate: false
+                })
+
+                if (opening != null) {
+                    state.edits = state.edits.push(opening)[0]
+                }
+
+                const closing = resolve({
+                    source: in.source,
+                    comments: in.comments,
+                    left: item.right,
+                    right: item.right_end - 1,
+                    separate: false
+                })
+
+                if (closing != null) {
+                    state.edits = state.edits.push(closing)[0]
                 }
             }
 

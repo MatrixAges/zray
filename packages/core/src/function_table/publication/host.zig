@@ -1,17 +1,12 @@
 const std = @import("std");
 const ir = @import("../../ir.zig");
 const columns = @import("../../columns.zig");
-const memory = @import("memory");
 const generated = @import("generated_function_table_publish");
-const Input = std.meta.Child(generated.Input);
-const Body = std.meta.Child(@FieldType(Input, "body"));
-const Native = std.meta.Child(@typeInfo(@FieldType(Input, "native")).optional.child);
-const Row = @import("../../ir/schema.zig").Columns.FunctionRow;
+const OptionalNative = @typeInfo(@TypeOf(generated.executeValue)).@"fn".param_types[1].?;
+const Native = std.meta.Child(OptionalNative);
+const Body = @import("../../ir/schema.zig").Columns.FunctionBodyRow;
 
 pub fn append(storage: *ir.FunctionStorage, signature: ir.Signature, store_mode: ir.StoreMode, control: ir.ControlBody, owned: ir.FunctionStorage.Descriptors) void {
-    const slots = memory.bindColumnSet(Row, true, storage);
-    const target: memory.ColumnSet = &slots;
-
     const body: Body = .{
         .files = signature.file_name,
         .input_types = @backingInt(signature.input_type),
@@ -38,13 +33,16 @@ pub fn append(storage: *ir.FunctionStorage, signature: ir.Signature, store_mode:
         .native_fallible = external.fallible,
         .native_errors = external.errors,
         .native_concurrent = external.concurrent,
+        .zx_origin = null,
     } else null;
 
-    var scratch = std.heap.FixedBufferAllocator.init(&.{});
+    publishBody(storage, &body, native);
+}
 
-    generated.executeIn(scratch.allocator(), &Input{
-        .storage = @ptrCast(&target),
-        .body = &body,
-        .native = if (native) |*value| value else null,
-    }) catch unreachable;
+pub fn publishBody(storage: *ir.FunctionStorage, body: anytype, native: OptionalNative) void {
+    var scratch = std.heap.FixedBufferAllocator.init(&.{});
+    const binding = generated.executeValue(scratch.allocator(), native) catch unreachable;
+
+    storage.publishColumns(body, null);
+    storage.publishColumns(&binding, null);
 }

@@ -99,6 +99,12 @@ export type PreparedGeneration = {
     digests: GenerationDigest[]
 }
 
+export type GenerationPreparation = {
+    catalog: GenerationCatalog,
+    template_rows: u64[],
+    package_digest: u8[]
+}
+
 export declare function readGenerationFiles(
     allocator,
     io,
@@ -106,22 +112,10 @@ export declare function readGenerationFiles(
     input: GenerationRead
 ): GenerationReadResult throws { GenerationRequestFailed }
 
-export declare function restoreGenerationAnalysis(
-    io,
-    host: GenerationIO,
-    digest: u8[]
-): string? throws { GenerationRequestFailed }
-
-export declare function prepareGenerationTemplates(
+export declare function prepareGenerationInputs(
     allocator,
     host: GenerationIO,
-    catalog: GenerationCatalog
-): GenerationArtifact throws { GenerationRequestFailed }
-
-export declare function prepareGenerationModules(
-    allocator,
-    host: GenerationIO,
-    catalog: GenerationCatalog
+    input: GenerationPreparation
 ): GenerationArtifact throws { GenerationRequestFailed }
 
 export declare function generateFromPreparedInputs(
@@ -129,6 +123,6 @@ export declare function generateFromPreparedInputs(
     host: GenerationIO,
     fingerprints: PreparedGeneration,
     bindings: GenerationRegistration,
-    sources: GenerationArtifact,
-    modules: GenerationArtifact
+    cached: u64,
+    prepared: GenerationArtifact?
 ): string throws { GenerationRequestFailed }

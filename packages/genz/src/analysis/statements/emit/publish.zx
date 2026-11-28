@@ -1,4 +1,4 @@
-import { tailAstPackedStatements } from "ast_rows"
+import { collectAstStatements } from "ast_rows"
 
 import unpackSpan from "../../tasks/worker/execute/reference"
 import commit from "../traversal/commit"
@@ -10,10 +10,10 @@ export default function (in: Input): Output {
     const prefix = unpackSpan(in.prefix)
 
     const combined = match {
-        prefix.count != 0 => tailAstPackedStatements(in.context.writer, [
+        prefix.count != 0 => collectAstStatements(in.context.writer, [], [], [
             in.prefix,
             in.span
-        ]),
+        ], 0, true),
         _ => in.span
     }
 

@@ -1,0 +1,38 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import integers from "std:integer"
+import strings from "std:string"
+
+import quote from "../../../package/manifest/write/json/quote"
+
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [invalid, _] = try encoding.encodeUtf8(in)
+
+    if (invalid == null) {
+        return quote(in)
+    }
+
+    const raw = bytes.fromText(in)
+    const initial: string[] = []
+
+    const values = loop({
+        index: 0,
+        values: initial
+    }, {
+        while: state => state.index < raw.length,
+        next: state => {
+            const value = integers.widenByte(raw[state.index])
+            state.values = state.values.push(`${value}`)[0]
+            state.index += 1
+        },
+        return: state => state.values
+    })
+
+    const joined = strings.join(",\n    ", values)
+
+    return `[\n    ${joined}\n  ]`
+}

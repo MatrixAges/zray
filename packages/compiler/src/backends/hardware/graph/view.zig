@@ -88,8 +88,17 @@ pub fn scan(self: *const Self) Scan {
     return .{ .graph = &self.graph, .nodes = &self.nodes };
 }
 
-pub fn validate(self: *const Self, allocator: std.mem.Allocator) bool {
-    return validate_graph.executeIn(allocator, &self.scan()) catch |err| switch (@as(anyerror, err)) {
+pub fn validate(module: ir.Module) bool {
+    var scratch: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+
+    defer scratch.deinit();
+
+    const allocator = scratch.allocator();
+    var view: Self = undefined;
+
+    view.init(allocator, module) catch return false;
+
+    return validate_graph.executeIn(allocator, &view.scan()) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => false,
         else => unreachable,
     };

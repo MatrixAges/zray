@@ -48,6 +48,7 @@ pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std
         .InvalidZxcCacheDirectory => return error.InvalidZxcCacheDirectory,
         .MissingUserCacheDirectory => return error.MissingUserCacheDirectory,
         .InvalidUserCacheDirectory => return error.InvalidUserCacheDirectory,
+        .OutOfMemory => return error.OutOfMemory,
     }
 
     state.staging = null;

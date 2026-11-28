@@ -125,12 +125,24 @@ pub fn Publication(comptime Input: type) type {
         const Host = struct {
             surface: *Self,
             allocator: std.mem.Allocator,
+            functions: *ir.FunctionStorage,
+            function_allocator: std.mem.Allocator,
             pub fn commit(self: *Host, pending: anytype) std.mem.Allocator.Error!void {
-                if (pending.store_0) |row| try self.surface.publishExport(self.allocator, row);
+                const function_rows = @import("materializing/publication/host.zig");
+
+                inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |name| {
+                    if (@field(pending, name)) |row| {
+                        if (comptime function_rows.pendingType(@TypeOf(row))) {
+                            try function_rows.commit(self.functions, self.function_allocator, row);
+                        } else {
+                            try self.surface.publishExport(self.allocator, row);
+                        }
+                    }
+                }
             }
         };
-        pub fn host(self: *Self, allocator: std.mem.Allocator) Host {
-            return .{ .surface = self, .allocator = allocator };
+        pub fn host(self: *Self, allocator: std.mem.Allocator, functions: *ir.FunctionStorage, function_allocator: std.mem.Allocator) Host {
+            return .{ .surface = self, .allocator = allocator, .functions = functions, .function_allocator = function_allocator };
         }
         pub fn release(self: *const Self, allocator: std.mem.Allocator) void {
             for (self.export_target[0..self.written]) |item| allocator.free(item.name);

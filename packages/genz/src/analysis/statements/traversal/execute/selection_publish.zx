@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import { joinAstStatementRows } from "ast_rows"
+import { collectAstStatements } from "ast_rows"
 
 import unpackSpan from "../../../tasks/worker/execute/reference"
 import saveScopeWrites from "./save_scope_writes"
@@ -20,13 +20,13 @@ export default function (in: Input): Output {
     const outer = unpackSpan(in.outer)
     const tail = in.tail
 
-    const start = joinAstStatementRows(context.writer, [
+    const start = unpackSpan(collectAstStatements(context.writer, [
         outer.start,
         tail.start
     ], [
         outer.count,
         tail.count
-    ])
+    ], [], 0, false)).start
 
     const write: Write = {
         row: integers.widen(first),

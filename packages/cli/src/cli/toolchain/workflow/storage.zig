@@ -1,5 +1,4 @@
 const std = @import("std");
-const constants = @import("../../toolchain.zig").constants;
 const extract = @import("../extract.zig");
 const Error = error{ToolchainHostFailure};
 
@@ -69,20 +68,6 @@ pub fn openCache(handle: *const anyopaque, path: []const u8) Error!bool {
     return true;
 }
 
-pub fn marker(allocator: std.mem.Allocator, handle: *const anyopaque, directory: []const u8) Error![]const u8 {
-    const self = State.get(handle);
-    const dir = std.Io.Dir.cwd().openDir(self.io, directory, .{}) catch return self.fail(error.IncompleteToolchainCache);
-
-    defer dir.close(self.io);
-
-    var buffer: [constants.marker_limit + 1]u8 = undefined;
-    const text = dir.readFile(self.io, constants.ready_file, &buffer) catch return self.fail(error.IncompleteToolchainCache);
-
-    if (text.len > constants.marker_limit) return self.fail(error.IncompleteToolchainCache);
-
-    return allocator.dupe(u8, text) catch |err| self.fail(err);
-}
-
 pub fn regularFile(handle: *const anyopaque, directory: []const u8, path: []const u8) Error!bool {
     const self = State.get(handle);
     const dir = std.Io.Dir.cwd().openDir(self.io, directory, .{}) catch return self.fail(error.IncompleteToolchainCache);
@@ -145,10 +130,4 @@ pub fn extractStandard(handle: *const anyopaque, path: []const u8) Error!void {
 
     defer directory.close(self.io);
     extract.resources(self.io, self.allocator, directory) catch |err| return self.fail(err);
-}
-
-pub fn probeLibrary(io: std.Io, path: []const u8) bool {
-    std.Io.Dir.cwd().access(io, path, .{}) catch return false;
-
-    return true;
 }

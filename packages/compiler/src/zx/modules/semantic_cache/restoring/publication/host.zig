@@ -36,7 +36,7 @@ stores: Stores,
 columns: Columns,
 has_columns: bool,
 surface: Surface(std.meta.Child(@FieldType(Input, "surface"))),
-functions: destination.View(Destination),
+functions: Destination,
 empty: Empty,
 validation: verification.View,
 input: Input,
@@ -83,9 +83,7 @@ pub fn bind(self: *Self, frame: *@import("../run.zig").Frame) void {
     if (empty_types) self.scalars = ir.TypeTable.borrow(Table, scalar_rows);
 
     self.stores = zx.columns.columns(Stores, module.stores);
-
-    self.functions.init(&target.allocator, target.functions);
-
+    self.functions = .{ .current = target.functions.count() };
     self.empty = destination.empty(Empty);
 
     self.input = .{
@@ -97,7 +95,7 @@ pub fn bind(self: *Self, frame: *@import("../run.zig").Frame) void {
         .scalars = if (empty_types) &self.scalars else null,
         .reuse_store_types = if (source) |value| sameColumn(module.stores.types, value.stores.types) else false,
         .surface = &self.surface.input,
-        .functions = &self.functions.input,
+        .functions = &self.functions,
         .empty = &self.empty,
         .path = target.path,
     };

@@ -6,16 +6,6 @@ pub const Input = @typeInfo(traversal.Input).pointer.child;
 const Result = @typeInfo(@TypeOf(traversal.executeValue(undefined, undefined))).error_union.payload;
 const Mode = enum { workspace, lock };
 
-pub fn input(targets: *const memory.ListColumn, initial_marks: []const u8, ranked: bool) Input {
-    return .{
-        .targets = @ptrCast(targets),
-        .count = initial_marks.len,
-        .limit = null,
-        .ranked = ranked,
-        .initial_marks = initial_marks,
-    };
-}
-
 pub fn prepare(storage: []u8, packages: anytype, comptime mode: Mode) void {
     if (mode == .lock) {
         for (packages, storage) |package, *mark| mark.* = @intFromBool(package.source == .workspace);

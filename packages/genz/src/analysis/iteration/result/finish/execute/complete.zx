@@ -5,7 +5,7 @@ import {
     convertStateValue,
     StateValueMode,
     statementSequenceBlock,
-    tailAstPackedStatements
+    collectAstStatements
 } from "ast_rows"
 
 import identifierRows from "../../../../aggregate/binding/identifier_rows"
@@ -77,14 +77,14 @@ export default function (in: Input): Output {
         _ => state
     }
 
-    const appended = statementSequenceBlock(writer, body)
+    const appended = statementSequenceBlock(writer, body, false)
 
-    const span = tailAstPackedStatements(writer, [
+    const span = collectAstStatements(writer, [], [], [
         renewals,
         declarations,
         frame_span,
         appended
-    ])
+    ], 0, true)
 
     const checked: Guard? = match {
         guard == null => null,

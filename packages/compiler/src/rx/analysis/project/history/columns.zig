@@ -2,6 +2,7 @@
 //! same fields as its storage, each holding that list's items.
 const std = @import("std");
 const zx = @import("zx");
+const Source = @import("frontend").project.Source;
 const generated = @import("rx_options").generated_graph;
 
 /// The length of every column of `Storage`.
@@ -155,3 +156,20 @@ fn slices(left: anytype, right: @TypeOf(left)) bool {
 
     return true;
 }
+
+pub const SourceColumns = struct {
+    paths: zx.memory.TextColumn,
+    texts: zx.memory.TextColumn,
+    count: usize,
+    pub fn init(sources: []const Source) SourceColumns {
+        return .{
+            .paths = zx.memory.borrowTextColumn("path", sources),
+            .texts = zx.memory.borrowTextColumn("source", sources),
+            .count = sources.len,
+        };
+    }
+
+    pub fn view(self: *const SourceColumns, comptime View: type) View {
+        return .{ .paths = @ptrCast(&self.paths), .texts = @ptrCast(&self.texts) };
+    }
+};

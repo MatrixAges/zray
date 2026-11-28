@@ -1,0 +1,25 @@
+import append from "./append"
+
+import type { Sequence } from "./model"
+
+export type Input = {
+    sequence: Sequence,
+    span: u64
+}
+
+export type Output = Sequence
+
+export default function (in: Input): Output {
+    const updated = append({
+        last: in.sequence.last,
+        span: in.span
+    })
+
+    const emitted = updated.emit
+    const parts = in.sequence.parts
+
+    return {
+        parts: emitted == null ? parts : parts.push(emitted)[0],
+        last: updated.last
+    }
+}

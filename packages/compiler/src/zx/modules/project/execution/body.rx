@@ -5,6 +5,7 @@
     <Args in={Execution.Body} out={Execution.BodyResult} />
 
     <Store from="body_work" as="body" />
+    <Store from="../../artifact/materializing/publication/columns" as="columns" />
 
     <If on={$in.cache != null}>
         <Call module="cache/restore" in={$in.cache} />
@@ -53,13 +54,10 @@
 
     <If on={$ctx.plan.append}>
         <Call
-            fn="../../../../core/column_set/reserve"
+            module="../../artifact/materializing/publication/reserve_columns"
             in={{
-                resource: $in.installation.functions.resource,
-                storage: $in.installation.functions.storage,
-                growth: $in.installation.functions.growth,
-                count: 1,
-                limit: $in.installation.functions.maximum_count
+                current: $ctx.body_plan.linked_count,
+                count: 1
             }}
         />
 
@@ -72,14 +70,9 @@
         />
 
         <Call
-            fn="../../../../core/function_table/publication/publish_records"
-            in={{
-                storage: $in.installation.functions.storage,
-                body: $in.installation.function,
-                native: $in.installation.functions.empty_native,
-                body_layout: $in.installation.functions.body_layout,
-                native_layout: $in.installation.functions.native_layout
-            }}
+            fn="../../artifact/materializing/publication/stage_body"
+            in={$in.installation.function}
+            setter={[$store.columns.pending]}
         />
     </If>
 

@@ -22,10 +22,7 @@ pub fn finish(allocator: std.mem.Allocator, temporary: std.mem.Allocator, module
     surface.init(module.exports, module.constant_exports, .{ .mapped = mapping });
     errdefer surface.release(allocator);
 
-    var target: destination.View(Destination) = undefined;
-
-    target.init(&allocator, state.functions);
-
+    const target: Destination = .{ .current = state.functions.count() };
     var arena = std.heap.ArenaAllocator.init(temporary);
 
     defer arena.deinit();
@@ -36,12 +33,12 @@ pub fn finish(allocator: std.mem.Allocator, temporary: std.mem.Allocator, module
         .store_source = &source_stores,
         .surface = &surface.input,
         .path = module.path,
-        .destination = &target.input,
+        .destination = &target,
         .empty = &empty,
         .retained = if (function) |value| zx.columns.pointer(Entry, value) else null,
     };
 
-    var host = surface.host(allocator);
+    var host = surface.host(allocator, state.functions, allocator);
     const outcome = rule.executeIn(allocator, &request, &host) catch |err| return verification.publicationError(err);
     const published = outcome orelse return error.InvalidModule;
     var validation: verification.View = undefined;

@@ -20,7 +20,8 @@
         fn="../../rows.appendAstFields"
         in={[
             $in.writer,
-            $in.fragment.fields
+            $in.fragment.fields,
+            true
         ]}
     />
 
@@ -55,13 +56,18 @@
     />
 
     <Call
-        fn="index.joinAstStatementRows"
+        fn="index.collectAstStatements"
         in={[
             $in.writer,
             $in.fragment.body.starts,
-            $in.fragment.body.counts
+            $in.fragment.body.counts,
+            [],
+            0,
+            false
         ]}
     />
+
+    <Call fn="../../../tasks/worker/execute/reference" />
 
     <Call
         fn="../../rows.appendAstFunctions"
@@ -69,7 +75,7 @@
             $in.writer,
             {
                 ...$in.fragment.declarations.omit(["tags"]),
-                function_body_start: [$ctx.joinAstStatementRows]
+                function_body_start: [$ctx.reference.start]
             }
         ]}
     />

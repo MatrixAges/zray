@@ -1,6 +1,7 @@
 import type { ReadColumn, TextColumn } from "memory"
 import type {
     BackendCache,
+    BackendTarget,
     CommandDestination,
     CommandOptions,
     NativeBuild,
@@ -17,6 +18,7 @@ export type BuildMode = {
 
 export type Invocation = BuildMode & {
     node: bool,
+    target?: BackendTarget,
     assembly?: string,
     command: CommandSettings,
     native: NativeWalk,
@@ -28,6 +30,16 @@ export type Invocation = BuildMode & {
 export type Preparation = Invocation & {
     cache: BackendCache,
     files?: CommandDestination
+}
+
+export type Prepared = {
+    command?: PreparedCommand,
+    invalid_target: bool
+}
+
+export type PreparedCommand = {
+    directory: string,
+    arguments: string[]
 }
 
 export type CommandSettings = CommandOptions.Pick(

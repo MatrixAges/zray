@@ -1,25 +1,12 @@
 <Module>
     <Type from="model" as="Edit" />
 
-    <Args in={Edit.Admission} out={u64?} />
-
-    <If on={$in.row != null}>
-        <Call
-            module="advance"
-            in={{
-                sources: $in.sources,
-                row: $in.row,
-                opening: $in.opening
-            }}
-        />
-
-        <Return value={$ctx.advance} />
-    </If>
+    <Args in={Edit.Admission} out={bool} />
 
     <Call fn="../inputs" in={$in.identity} />
 
     <If on={!$ctx.inputs}>
-        <Return value={null} />
+        <Return value={false} />
     </If>
 
     <Call
@@ -30,5 +17,20 @@
         }}
     />
 
-    <Return value={$ctx.source} />
+    <If on={$ctx.source != null}>
+        <Loop on={$in.admitted && $in.row < $in.sources.current_count}>
+            <Call
+                module="advance"
+                in={{
+                    sources: $in.sources,
+                    row: $ctx.source,
+                    admitted: true
+                }}
+            />
+        </Loop>
+
+        <Return value={$ctx.advance.admitted} />
+    </If>
+
+    <Return value={false} />
 </Module>

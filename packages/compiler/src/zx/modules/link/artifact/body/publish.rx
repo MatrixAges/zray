@@ -3,6 +3,8 @@
 
     <Args in={Publication.Input} out={Publication.Output?} />
 
+    <Store from="../../../artifact/materializing/publication/columns" as="columns" />
+
     <Call module="../../../artifact/materializing/own_function" in={$in.request.body} />
 
     <If on={$ctx.own_function != null}>
@@ -21,12 +23,8 @@
             />
 
             <Call
-                fn="../../../../../core/function_table/publication/publish"
-                in={{
-                    storage: $in.storage,
-                    body: $ctx.row,
-                    native: null
-                }}
+                fn="../../../artifact/materializing/publication/stage_body"
+                setter={[$store.columns.pending]}
             />
 
             <Call fn="slot" in={$in.request.append} />

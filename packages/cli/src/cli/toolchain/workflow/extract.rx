@@ -96,8 +96,8 @@
         }}
     />
 
-    <If on={!$ctx.ready}>
-        <Return value={Toolchain.Status.IncompleteToolchainCache} />
+    <If on={$ctx.ready != Toolchain.Status.Ready}>
+        <Return value={$ctx.ready} />
     </If>
 
     <Call

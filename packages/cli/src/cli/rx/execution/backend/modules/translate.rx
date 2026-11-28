@@ -42,7 +42,7 @@
         <Return value={null} />
 
         <Else>
-            <Call fn="../translation_digest" in={$ctx.spawnNativeTranslation} />
+            <Call fn="../translation_digest" in={$ctx.spawnNativeTranslation.digest} />
 
             <Call
                 fn="../../../../backend_dependencies/cache_path"
@@ -62,11 +62,11 @@
             />
 
             <Call
-                fn="../index.writeNativeAdapter"
-                in={[
-                    $in.build,
-                    $ctx.native_path
-                ]}
+                module="../../../../workspace_files/retain_file"
+                in={{
+                    path: $ctx.native_path,
+                    source: $ctx.spawnNativeTranslation.adapter
+                }}
             />
 
             <Return

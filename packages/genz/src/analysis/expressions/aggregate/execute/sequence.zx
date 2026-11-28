@@ -3,8 +3,7 @@ import { convertStateValue, StateValueMode, writeCollectionElement } from "ast_r
 import {
     appendExpressionRows,
     AstPayloadOwnership,
-    astExpressionCount,
-    retainAstIds
+    astExpressionCount
 } from "ast_rows"
 import host from "lowering_host"
 
@@ -87,12 +86,11 @@ export default function (in: Input): Output {
 
     if (plan.result == Result.Tuple || plan.result == Result.LayoutTuple) {
         const base = astExpressionCount(writer)
-        const retained = retainAstIds(writer, expressions)
 
         const columns = operandsColumns({
             tags: [ExpressionsKind.Tuple],
             offsets: [0],
-            tuple: [retained],
+            tuple: [expressions],
             builtin_name: [],
             builtin_arguments: [],
             identifier: [],
@@ -106,7 +104,7 @@ export default function (in: Input): Output {
             writer,
             columns.rows,
             columns.forms,
-            AstPayloadOwnership.Borrowed
+            AstPayloadOwnership.BorrowingText
         )
 
         return {

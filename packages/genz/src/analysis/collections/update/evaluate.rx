@@ -1,5 +1,6 @@
 <Module>
     <Type from="workflow" as="Update" />
+    <Type from="../../statements/rows" as="AST" />
 
     <Args in={Update.Input} out={Update.Evaluated} />
 
@@ -47,18 +48,23 @@
     />
 
     <Call
-        module="../../intrinsics/guard/append"
+        module="../../intrinsics/guard/publish_children"
         in={{
             writer: $in.ast.writer,
             fragment: $ctx.check_bounds
         }}
     />
 
+    <Call fn="../../../ast/statements/empty_variables" in={{}} />
+
     <Call
-        fn="../../statements/rows.appendAstSequenceSpan"
+        fn="../../statements/rows.appendStatementSequence"
         in={[
+            $in.ast.writer,
             $in.ast.sequence,
-            $ctx.append
+            $ctx.check_bounds.roots,
+            $ctx.empty_variables,
+            AST.AstSequenceMode.BorrowingText
         ]}
     />
 

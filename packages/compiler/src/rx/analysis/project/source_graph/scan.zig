@@ -5,7 +5,6 @@ const Collector = @import("collect.zig");
 const Frontier = @import("frontier.zig");
 const model = @import("model.zig");
 const rx_edges = @import("rx_edges.zig");
-const zx_edges = @import("zx_edges.zig");
 
 pub const Scan = struct {
     collector: *Collector,
@@ -89,7 +88,7 @@ pub const Scan = struct {
             return error.InvalidGraph;
         }
 
-        try zx_edges.collect(collector, parsed);
+        try rx_edges.collectZx(collector, parsed);
     }
     fn collectRX(self: *Scan, owner: usize, module: rx.ModuleSource) Collector.Error!void {
         self.collector.begin(owner, "");

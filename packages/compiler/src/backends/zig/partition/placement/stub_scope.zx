@@ -37,10 +37,11 @@ export default function (in: Input): Output {
             })[0]
             state.jobs = state.jobs.push({
                 destination,
-                index: callee,
-                root: false,
-                variants: demand.variants[index],
-                comptime_entry: !in.use_prefix
+                stub: {
+                    name: in.originals.names[integers.widen(callee)],
+                    variants: demand.variants[index],
+                    comptime_entry: !in.use_prefix
+                }
             })[0]
             state.index += 1
         },

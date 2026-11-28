@@ -247,10 +247,6 @@ pub inline fn readColumnOptionalBool(source: *const anyopaque, index: u64) error
     return readColumn(?bool, source, index);
 }
 
-pub inline fn readColumnI32(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!i32 {
-    return readColumn(i32, source, index);
-}
-
 pub inline fn readColumnU16(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!u16 {
     return readColumn(u16, source, index);
 }

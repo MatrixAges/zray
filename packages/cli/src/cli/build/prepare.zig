@@ -1,13 +1,11 @@
 const std = @import("std");
 const compiler = @import("compiler");
-const builtin = @import("builtin");
 const source = @import("cli_source");
 const zx = @import("zx");
 const State = @import("../build.zig").State;
 const artifacts = @import("../artifacts.zig");
 const node_resources = @import("../node/resources.zig");
 const Error = @import("../sources/effects.zig").Error;
-const BackendTarget = @import("cli_abi").layouts.@"zig:native_build_host".BackendTarget;
 const WorkspaceFiles = @import("cli_abi").layouts.@"zig:native_build_host".WorkspaceFiles;
 const NodeTarget = @import("cli_abi").native.@"zig:native_build_host".NodeTarget;
 
@@ -58,27 +56,6 @@ pub fn prepareBackendAbi(handle: *const anyopaque) Error!u64 {
     self.abi_views.init(self.abi.views);
 
     return self.abi.views.len;
-}
-
-pub fn readNativeTarget(handle: *const anyopaque) Error!*const BackendTarget {
-    const self = State.get(handle);
-    const options = self.context.options;
-
-    const query = if (options.target) |triple|
-        std.Target.Query.parse(.{ .arch_os_abi = triple }) catch |err| return self.failure.save(err)
-
-    else
-        std.Target.Query{};
-
-    self.target = .{
-        .arch = if (query.cpu_arch) |arch| @tagName(arch) else null,
-        .os = if (query.os_tag) |os| @tagName(os) else null,
-        .host_arch = @tagName(builtin.cpu.arch),
-        .host_os = @tagName(builtin.os.tag),
-        .node_library = options.node_library,
-    };
-
-    return &self.target;
 }
 
 pub fn generateNodeRunner(handle: *const anyopaque, wasm: bool) Error!void {
@@ -148,21 +125,4 @@ pub fn retainNodeResources(handle: *const anyopaque, target: NodeTarget) Error!?
     }, context.io) catch |err| return self.failure.save(err);
 
     return node_library;
-}
-
-pub fn prepareStagedParents(handle: *const anyopaque) Error!void {
-    const self = State.get(handle);
-    const io = self.context.io;
-    const staged = self.staged.?;
-
-    ensureParent(io, staged.binary) catch |err| return self.failure.save(err);
-
-    if (staged.assembly) |path| ensureParent(io, path) catch |err| return self.failure.save(err);
-}
-
-fn ensureParent(io: std.Io, path: []const u8) !void {
-    const parent = std.fs.path.dirname(path) orelse return;
-    var directory = try std.Io.Dir.cwd().createDirPathOpen(io, parent, .{});
-
-    directory.close(io);
 }

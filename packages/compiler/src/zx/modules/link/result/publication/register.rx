@@ -3,6 +3,8 @@
 
     <Args in={Result.Registration} out={void} />
 
+    <Store from="../../../artifact/materializing/publication/columns" as="columns" />
+
     <Call module="../../signature/publication/reserve_columns" in={$in.destination} />
 
     <Call
@@ -17,11 +19,7 @@
     />
 
     <Call
-        fn="../../../../../core/function_table/publication/publish"
-        in={{
-            storage: $in.destination.storage,
-            body: $ctx.row,
-            native: null
-        }}
+        fn="../../../artifact/materializing/publication/stage_body"
+        setter={[$store.columns.pending]}
     />
 </Module>

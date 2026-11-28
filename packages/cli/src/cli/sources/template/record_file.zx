@@ -1,0 +1,18 @@
+import type { TemplateFile } from "source_loader_host"
+import type { Loaded } from "./model"
+
+export type Input = {
+    loaded: Loaded,
+    file: TemplateFile
+}
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.seen.loaded = {
+        ...in.loaded,
+        files: in.loaded.files.push(in.file)[0]
+    }
+}

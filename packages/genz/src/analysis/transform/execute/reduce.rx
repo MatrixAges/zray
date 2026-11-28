@@ -70,7 +70,8 @@
         fn="index.outerBlock"
         in={[
             $in.ast.writer,
-            $in.ast.body
+            $in.ast.body,
+            false
         ]}
     />
 
@@ -78,7 +79,8 @@
         fn="index.callbackBlock"
         in={[
             $in.ast.writer,
-            $in.ast.loop
+            $in.ast.loop,
+            false
         ]}
     />
 
@@ -86,7 +88,8 @@
         fn="index.elementBlock"
         in={[
             $in.ast.writer,
-            $in.ast.binding
+            $in.ast.binding,
+            false
         ]}
     />
 
@@ -95,7 +98,7 @@
     <Call fn="index.reduceCallbackRange" in={$ctx.callbackBlock} />
 
     <Call
-        fn="index.joinAstStatementRows"
+        fn="index.collectAstStatements"
         in={[
             $in.ast.writer,
             [
@@ -105,14 +108,19 @@
             [
                 $ctx.reduceElementRange.count,
                 $ctx.reduceCallbackRange.count
-            ]
+            ],
+            [],
+            0,
+            false
         ]}
     />
+
+    <Call fn="../../tasks/worker/execute/reference" />
 
     <Call
         fn="split_reduce_spans"
         in={{
-            start: $ctx.joinAstStatementRows,
+            start: $ctx.reference.start,
             element: $ctx.reduceElementRange.count,
             callback: $ctx.reduceCallbackRange.count
         }}

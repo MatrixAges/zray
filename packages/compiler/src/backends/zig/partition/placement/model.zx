@@ -1,8 +1,10 @@
 import type { TextColumn } from "memory"
 import type { Scope } from "../demand/model"
+import type { Root } from "../layout/model"
 
 export type State = {
     paths: string[],
+    names: string[],
     bodies: TextColumn
 }
 
@@ -13,8 +15,12 @@ export type File = {
 
 export type Job = {
     destination: u64,
-    index: u32,
-    root: bool,
+    root?: Root,
+    stub?: Stub
+}
+
+export type Stub = {
+    name: string,
     variants: u8[][],
     comptime_entry: bool
 }
@@ -22,7 +28,8 @@ export type Job = {
 export type Input = {
     files: State,
     members: u32[][],
-    scopes: Scope[]
+    scopes: Scope[],
+    roots: Root[]
 }
 
 export type Output = {

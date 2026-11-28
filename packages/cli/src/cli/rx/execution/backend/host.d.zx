@@ -5,6 +5,7 @@ export enum Status {
     Failed,
     BackendFailed,
     Retry,
+    InvalidTarget,
     IncompleteInputs,
     ConflictingOutputPaths,
     NodeBindingWouldOverwriteFile
@@ -78,6 +79,11 @@ export type NodeBindings = {
     declaration_source: string
 }
 
+export type NativeTranslation = {
+    digest: u8[],
+    adapter: string
+}
+
 export declare function createBuildBindings(allocator, build: NativeBuild): NodeBindings
     throws { SourceLoadFailure, OutOfMemory }
 export declare function openStagedOutput(allocator, build: NativeBuild): CommandDestination
@@ -129,9 +135,6 @@ export declare function encodeBackendConfiguration(build: NativeBuild): void thr
 export declare function prepareBackendAbi(build: NativeBuild): u64 throws {
     SourceLoadFailure
 }
-export declare function readNativeTarget(build: NativeBuild): BackendTarget throws {
-    SourceLoadFailure
-}
 export declare function generateNodeRunner(build: NativeBuild, wasm: bool): void throws {
     SourceLoadFailure
 }
@@ -143,18 +146,9 @@ export declare function writeBackendWorkspace(allocator, build: NativeBuild): Wo
 export declare function retainNodeResources(build: NativeBuild, target: NodeTarget): string? throws {
     SourceLoadFailure
 }
-export declare function prepareStagedParents(build: NativeBuild): void throws {
-    SourceLoadFailure
-}
-
-export declare function writeBackendCommand(build: NativeBuild, arguments: string[]): void
-    throws { SourceLoadFailure }
-
 export declare function spawnNativeTranslation(
     allocator,
     build: NativeBuild,
     arguments: string[],
     observed: bool
-): u8[]? throws { SourceLoadFailure, OutOfMemory }
-export declare function writeNativeAdapter(build: NativeBuild, path: string): void
-    throws { SourceLoadFailure }
+): NativeTranslation? throws { SourceLoadFailure, OutOfMemory }

@@ -1,5 +1,17 @@
 import type { AstWriter, FieldRows } from "ast_rows"
+import type { Control } from "core/control_table/model"
+import type { StoreMode } from "core/function_table/complete"
 import type { Lowering } from "lowering_host"
+import type { Input as Contracts } from "../../precondition/execute/model"
+
+export type Transaction = {
+    mode: StoreMode,
+    name: u8[],
+    control: Control,
+    first: u64,
+    count: u64,
+    block?: u32
+}
 
 export type Input = {
     frame: Lowering,
@@ -13,7 +25,9 @@ export type Input = {
     io: bool,
     process: bool,
     value: bool,
-    public_value: bool
+    public_value: bool,
+    contracts: Contracts,
+    transaction: Transaction
 }
 
 export type Sections = {

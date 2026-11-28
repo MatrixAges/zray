@@ -1,18 +1,16 @@
-import integers from "std:integer"
-
 import { root_file, functions_file } from "./const"
 
+import type { Root } from "../layout/model"
 import type { Output as Publication } from "./model"
 
 export type Input = Publication & {
-    prefixes: string[]
+    prefixes: string[],
+    roots: Root[]
 }
 
 export type Output = Publication
 
 export default function (in: Input): Output {
-    const empty_variants: u8[][] = []
-
     return loop({
         scope: 0,
         files: in.files,
@@ -33,10 +31,7 @@ export default function (in: Input): Output {
             })[0]
             state.jobs = state.jobs.push({
                 destination,
-                index: integers.narrow(scope),
-                root: true,
-                variants: empty_variants,
-                comptime_entry: false
+                root: in.roots[scope]
             })[0]
             state.scope += 1
         },

@@ -2,6 +2,11 @@ export type Discovery = opaque
 
 export type Template = opaque
 
+export type TemplateFile = {
+    path: string,
+    source: u8[]
+}
+
 export enum Target {
     Deferred,
     Compiled,
@@ -14,14 +19,24 @@ export type ResolvedImport = {
 }
 
 export declare function registerRoot(discovery: Discovery): u64 throws { SourceLoadFailure }
-export declare function prepareSource(discovery: Discovery, row: u64): void throws { SourceLoadFailure }
-export declare function openHeader(discovery: Discovery, row: u64): u64 throws { SourceLoadFailure }
-export declare function closeHeader(discovery: Discovery): void
-export declare function resolveImport(discovery: Discovery, index: u64): ResolvedImport throws { SourceLoadFailure }
+export declare function prepareSource(discovery: Discovery, row: u64): string
+    throws { SourceLoadFailure }
+export declare function openHeader(discovery: Discovery, row: u64, owner: string): u64
+    throws { SourceLoadFailure }
+export declare function resolveImport(
+    discovery: Discovery,
+    index: u64,
+    owner: string
+): ResolvedImport throws { SourceLoadFailure }
 export declare function admitCompiledImport(discovery: Discovery): void throws { SourceLoadFailure }
-export declare function selectImportFile(discovery: Discovery): string? throws { SourceLoadFailure }
+export declare function selectImportFile(discovery: Discovery, owner: string): string?
+    throws { SourceLoadFailure }
 export declare function loadImportText(discovery: Discovery, path: string): bool throws { SourceLoadFailure }
 
 export declare function resolveTemplateReference(template: Template, owner: string, index: u64): string? throws { SourceLoadFailure }
-export declare function readTemplateFile(template: Template, path: string): void throws { SourceLoadFailure }
-export declare function expandSourceTemplate(template: Template): void throws { SourceLoadFailure }
+export declare function readTemplateFile(template: Template, path: string): u8[]?
+    throws { SourceLoadFailure }
+export declare function expandSourceTemplate(
+    template: Template,
+    files: TemplateFile[]
+): void throws { SourceLoadFailure }

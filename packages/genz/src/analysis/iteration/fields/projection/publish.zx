@@ -53,6 +53,7 @@ export default function (in: Input): Output {
     }
 
     const forms: ExpressionForms = {
+        float: [],
         boolean: [],
         string: [],
         enum_literal: [],
@@ -78,7 +79,7 @@ export default function (in: Input): Output {
     }
 
     appendExpressionRows(writer, rows, forms, AstPayloadOwnership.Borrowed)
-    appendAstFields(writer, result.fields)
+    appendAstFields(writer, result.fields, true)
 
     return result.root
 }

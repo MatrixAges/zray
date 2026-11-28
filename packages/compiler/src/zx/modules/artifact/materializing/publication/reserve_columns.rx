@@ -3,7 +3,9 @@
 
     <Args in={Artifact.Input} out={void} />
 
+    <Store from="columns" as="columns" />
+
     <Call fn="reserve" in={$in} />
 
-    <Call fn="../../../../../core/column_set/reserve" />
+    <Call fn="stage_reserve" setter={[$store.columns.pending]} />
 </Module>

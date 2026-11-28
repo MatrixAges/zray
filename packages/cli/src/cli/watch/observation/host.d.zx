@@ -87,17 +87,6 @@ export type ContentRequest = {
     started?: Timestamp
 }
 
-export type RegistrationRequest = {
-    path: string,
-    directory_entries: bool,
-    previous?: VersionRequest
-}
-
-export type RegistrationReading = {
-    fact: Fact,
-    unchanged: bool
-}
-
 export declare function classify(
     allocator,
     io,
@@ -116,12 +105,6 @@ export declare function openRegistration(
     path: string,
     directory_entries: bool
 ): Slot throws { ObservationFailure }
-
-export declare function readCurrent(
-    allocator,
-    registration: Registration,
-    request: RegistrationRequest
-): RegistrationReading throws { OutOfMemory }
 
 export declare function publishObservation(
     registration: Registration,

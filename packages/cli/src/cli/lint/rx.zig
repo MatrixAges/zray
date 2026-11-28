@@ -7,21 +7,6 @@ const Error = effects.Error;
 const State = @import("semantic.zig").State;
 const LintGateway = @import("cli_abi").layouts.@"zig:lint_workflow_host".LintGateway;
 
-pub fn checkSpecialSource(handle: *const anyopaque) Error!bool {
-    const self = State.get(handle);
-    var context = self.context.*;
-    const path = self.loaded.project.entry;
-    const source = std.Io.Dir.cwd().readFileAlloc(context.io, path, context.allocator, .limited(16 * 1024 * 1024)) catch |err| return self.failure.save(err);
-
-    defer context.allocator.free(source);
-
-    context.options.input = path;
-
-    const status = @import("source.zig").check(context, source) catch |err| return self.failure.save(err);
-
-    return status == .success;
-}
-
 pub fn collectLintStore(handle: *const anyopaque) Error!bool {
     const self = State.get(handle);
     const context = self.context;

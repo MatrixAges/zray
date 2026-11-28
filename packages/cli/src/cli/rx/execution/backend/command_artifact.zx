@@ -1,0 +1,48 @@
+import strings from "std:string"
+import { directory_separator as slash } from "compiler_rules/path/const"
+
+import argument from "./command_argument"
+import { command_manifest } from "./const"
+
+import type { PreparedCommand } from "./model"
+
+export type Input = PreparedCommand
+
+export type Output = {
+    path: string,
+    source: string
+}
+
+export default function (in: Input): Output {
+    const path = `${in.directory}${slash}${command_manifest}`
+
+    if (in.arguments.length == 0) {
+        return {
+            path,
+            source: "[]"
+        }
+    }
+
+    const initial: string[] = []
+
+    const values = loop({
+        index: 0,
+        values: initial
+    }, {
+        while: state => state.index < in.arguments.length,
+        next: state => {
+            const value = argument(in.arguments[state.index])
+
+            state.values = state.values.push(value)[0]
+            state.index += 1
+        },
+        return: state => state.values
+    })
+
+    const joined = strings.join(",\n  ", values)
+
+    return {
+        path,
+        source: `[\n  ${joined}\n]`
+    }
+}

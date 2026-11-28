@@ -77,10 +77,13 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
 
     const scratch = arena.allocator();
     const now = compiler.input_snapshot.timestamp(std.Io.Timestamp.now(io, .real).nanoseconds);
+    const epochs = @import("zx").memory.borrowReadFields(.{ .fingerprints = "fingerprint" }, resident.epochs.items);
+    const history = epochs.bind(std.meta.Child(@FieldType(Input, "history")));
 
     const input: Input = .{
         .packages = &packages,
         .host = @ptrCast(&context),
+        .history = &history,
         .write = request.write,
         .stamp_path = stamp_path,
         .roots = try generationRoots(scratch, project.roots),
@@ -118,8 +121,9 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
 
 const Error = error{GenerationRequestFailed};
 
-const PreparedModules = struct {
-    rows: []const @import("rx").ModuleSource,
+const PreparedInputs = struct {
+    sources: []const compiler.project.Source,
+    modules: []const @import("rx").ModuleSource,
     packages: []const compiler.project.Package,
 };
 
@@ -406,46 +410,62 @@ fn observedVersion(version: Files.Version, output: *std.meta.Child(Host.Generati
     return output;
 }
 
-pub fn restoreGenerationAnalysis(io: std.Io, reference: *const anyopaque, digest: []const u8) Error!?[]const u8 {
+pub fn prepareGenerationInputs(allocator: std.mem.Allocator, reference: *const anyopaque, plan: Host.GenerationPreparation) Error!Host.GenerationArtifact {
     const host = borrow(GenerationIO, reference);
-    const saved = host.resident.exactAnalysis(digest[0..@sizeOf(fingerprint.Digest)]) orelse return null;
+    const prepared = prepareInputs(host, plan) catch |err| return host.fail(err);
 
-    return generation.restore(host.target(io), saved, host.project.entries.len) catch |err| host.fail(err);
+    return @ptrCast(try keep(host, allocator, prepared));
 }
 
-pub fn prepareGenerationTemplates(allocator: std.mem.Allocator, reference: *const anyopaque, catalog: Host.GenerationCatalog) Error!Host.GenerationArtifact {
-    const host = borrow(GenerationIO, reference);
-    const templates = host.owned.alloc(compiler.project.Resource, catalog.templates.len) catch |err| return host.fail(err);
-    const input = host.owned.alloc(compiler.project.Source, catalog.sources.len) catch |err| return host.fail(err);
+fn prepareInputs(host: *const GenerationIO, plan: Host.GenerationPreparation) !PreparedInputs {
+    const catalog = plan.catalog;
+    const templates = try host.owned.alloc(compiler.project.Resource, catalog.templates.len);
+    const sources = try host.owned.alloc(compiler.project.Source, catalog.sources.len);
 
     for (templates, catalog.templates) |*slot, doc| slot.* = .{ .path = doc.path, .source = doc.source };
-    for (input, catalog.sources) |*slot, doc| slot.* = .{ .path = doc.path, .source = doc.source, .templates = templates };
+    for (sources, catalog.sources) |*slot, doc| slot.* = .{ .path = doc.path, .source = doc.source, .templates = templates };
 
-    const sources = host.prepareTemplates(input) catch |err| return host.fail(err);
+    for (plan.template_rows) |row| {
+        const source = &sources[@intCast(row)];
+        var reporter: @import("zx").Reporter = .{};
 
-    return @ptrCast(try keep(host, allocator, sources));
-}
+        source.* = compiler.project.resources.expand(host.owned, source.*, .{ .entry = "" }, &reporter) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
 
-pub fn prepareGenerationModules(allocator: std.mem.Allocator, reference: *const anyopaque, catalog: Host.GenerationCatalog) Error!Host.GenerationArtifact {
-    const host = borrow(GenerationIO, reference);
-    const packages = host.retainPackages(catalog.packages) catch |err| return host.fail(err);
-    const input = host.owned.alloc(@import("rx").TextSource, catalog.modules.len) catch |err| return host.fail(err);
+            std.debug.print("{s}: {s}\n", .{ source.path, reporter.diagnostic.?.message });
+
+            return error.InvalidTemplateResource;
+        };
+    }
+
+    const packages = try host.retainPackages(catalog.packages);
+    const input = try host.owned.alloc(@import("rx").TextSource, catalog.modules.len);
 
     for (input, catalog.modules) |*slot, doc| slot.* = .{ .path = doc.path, .source = doc.source, .packages = packages };
 
-    const rows = host.prepareModules(input, packages) catch |err| return host.fail(err);
+    const digest = plan.package_digest[0..@sizeOf(fingerprint.Digest)].*;
 
-    return @ptrCast(try keep(host, allocator, PreparedModules{ .rows = rows, .packages = packages }));
+    return .{
+        .sources = sources,
+        .modules = try host.resident.modules.prepare(host.owned, input, digest),
+        .packages = packages,
+    };
 }
 
-pub fn generateFromPreparedInputs(io: std.Io, reference: *const anyopaque, digests: Host.PreparedGeneration, interfaces: Host.GenerationRegistration, sources: *const anyopaque, modules: *const anyopaque) Error![]const u8 {
+pub fn generateFromPreparedInputs(io: std.Io, reference: *const anyopaque, digests: Host.PreparedGeneration, interfaces: Host.GenerationRegistration, cached: u64, artifact: ?Host.GenerationArtifact) Error![]const u8 {
     const host = borrow(GenerationIO, reference);
+
+    if (cached != 0) {
+        const saved = host.resident.analysisAt(@intCast(cached));
+
+        return generation.restore(host.target(io), saved, host.project.entries.len) catch |err| host.fail(err);
+    }
+
     const ready = materializeDigests(host.owned, digests) catch |err| return host.fail(err);
     const bindings = materializeInterfaces(host, interfaces) catch |err| return host.fail(err);
-    const source_rows = borrow([]const compiler.project.Source, sources);
-    const prepared = borrow(PreparedModules, modules);
+    const prepared = borrow(PreparedInputs, artifact.?);
 
-    return host.emit(io, ready, prepared.packages, bindings, source_rows.*, prepared.rows) catch |err| host.fail(err);
+    return host.emit(io, ready, prepared.packages, bindings, prepared.sources, prepared.modules) catch |err| host.fail(err);
 }
 
 fn materializeInterfaces(host: *const GenerationIO, typed: Host.GenerationRegistration) !interface_inputs.Result {

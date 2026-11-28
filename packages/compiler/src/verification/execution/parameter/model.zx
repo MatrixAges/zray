@@ -1,28 +1,49 @@
+import type { Table } from "core/type_table/model"
 import type { Parameter } from "verification_program_host"
-import type { Ports } from "../program/model"
+
+export type Ports = Table.Pick(
+    "kinds",
+    "first",
+    "second",
+    "children",
+    "field_types",
+    "field_names"
+)
 
 export type Input = {
     types: Ports,
     type_id: u32,
     path: string,
-    index: u64,
     proof: bool,
-    rows: Parameter[]
+    position: u64,
+    plan: Plan
 }
 
 export type Walked = {
-    rows: Parameter[],
-    index: u64,
+    plan: Plan,
     diagnostic?: string
 }
 
-export type Leaf = Input.Pick("type_id", "path", "index", "proof") & {
+export type Binding = {
+    symbol: string,
+    path: string,
+    type_id: u32
+}
+
+export type Plan = {
+    size: u64,
+    rows: Parameter[],
+    inputs: Binding[],
+    declarations: string[]
+}
+
+export type Leaf = Input.Pick("type_id", "path", "proof") & {
+    index: u64,
     width: u64,
     members: u64
 }
 
-export type Publication = Leaf.Pick("type_id", "path") & {
-    symbol: string,
+export type Publication = Binding & {
     declaration?: string,
     domain?: string
 }

@@ -1,12 +1,30 @@
 <Module>
     <Type from="model" as="Edit" />
 
-    <Args in={Edit.Edit} out={u64?} />
+    <Args in={Edit.Cursor} out={Edit.Cursor} />
 
-    <Call fn="header" in={$in} />
+    <Store from="parse" as="parse" />
+
+    <Call fn="request_opening" in={$in.row} setter={[$store.parse.effect]} />
+
+    <Call fn="read_opening" in={$store.parse.effect} />
+
+    <Call
+        fn="header"
+        in={{
+            sources: $in.sources,
+            row: $in.row,
+            opening: $ctx.read_opening
+        }}
+    />
 
     <If on={!$ctx.header}>
-        <Return value={null} />
+        <Return
+            value={{
+                ...$in,
+                admitted: false
+            }}
+        />
     </If>
 
     <Call
@@ -17,5 +35,11 @@
         }}
     />
 
-    <Return value={$ctx.source} />
+    <Return
+        value={{
+            sources: $in.sources,
+            row: $ctx.source ?? $in.row,
+            admitted: $ctx.source != null
+        }}
+    />
 </Module>

@@ -41,18 +41,16 @@
 
     <If on={$ctx.openRegistration.reusable != null}>
         <Call
-            fn="index.readCurrent"
+            fn="index.classify"
             in={[
-                $in.registration,
-                {
-                    path: $ctx.openRegistration.path,
-                    directory_entries: false,
-                    previous: $ctx.openRegistration.reusable.request
-                }
+                $ctx.openRegistration.path,
+                $ctx.openRegistration.reusable.request
             ]}
         />
 
-        <If on={$ctx.readCurrent.fact.kind == Snapshot.FactKind.Failed}>
+        <If on={$ctx.classify.failure != null}>
+            <Call fn="probe_fact" in={$ctx.classify} />
+
             <Call
                 fn="index.publishObservation"
                 in={[
@@ -62,7 +60,7 @@
                         consumed: false,
                         consistent: true,
                         backend_preloaded: false,
-                        fact: $ctx.readCurrent.fact
+                        fact: $ctx.probe_fact.fact
                     }
                 ]}
             />
@@ -70,7 +68,7 @@
             <Return value={$ctx.admit} />
         </If>
 
-        <If on={$ctx.readCurrent.unchanged}>
+        <If on={$ctx.classify.unchanged}>
             <Call
                 fn="index.publishObservation"
                 in={[
@@ -92,7 +90,6 @@
     <Call
         module="read_current"
         in={{
-            registration: $in.registration,
             slot: $ctx.openRegistration,
             directory_entries: $in.directory_entries,
             backend_input: $in.backend_input

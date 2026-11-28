@@ -1,8 +1,7 @@
 import {
     appendExpressionRows,
     AstPayloadOwnership,
-    astExpressionCount,
-    retainAstIds
+    astExpressionCount
 } from "ast_rows"
 
 import accessColumns from "../../../ast/rows/access_columns"
@@ -24,10 +23,10 @@ export type Output = u32
 export default function (in: Input): Output {
     const base = astExpressionCount(in.writer)
 
-    const pair = retainAstIds(in.writer, [
+    const pair = [
         in.layout,
         in.value
-    ])
+    ]
 
     const columns = accessColumns({
         rows: {
@@ -46,7 +45,7 @@ export default function (in: Input): Output {
         in.writer,
         columns.rows,
         columns.forms,
-        AstPayloadOwnership.Borrowed
+        AstPayloadOwnership.BorrowingText
     )
 
     return base

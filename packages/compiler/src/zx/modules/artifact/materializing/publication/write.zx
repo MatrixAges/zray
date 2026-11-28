@@ -3,23 +3,21 @@ import { ColumnStoreMode } from "memory/columns"
 
 import signature from "../../../link/signature/publication/signature_row"
 
-import type { ColumnSet, FunctionRow } from "memory/columns"
+import type { FunctionRow } from "memory/columns"
 import type { Payload } from "./model"
 
 export type Input = {
-    storage: ColumnSet,
     function: Payload,
     row: u64
 }
 
 export type Output = {
-    storage: ColumnSet,
-    row: FunctionRow,
-    index?: u64
+    function_row: FunctionRow,
+    index: u64
 }
 
 export default function (in: Input): Output {
-    const { storage, function: value, row } = in
+    const { function: value, row } = in
 
     const fields = signature({
         signature: value.pick([
@@ -39,8 +37,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        storage,
-        row: {
+        function_row: {
             ...fields,
             store_modes: match value.store_mode {
                 StoreMode.transaction => ColumnStoreMode.transaction,

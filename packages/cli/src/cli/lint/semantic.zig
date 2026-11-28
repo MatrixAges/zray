@@ -125,9 +125,11 @@ pub fn loadSemanticProject(handle: *const anyopaque, manifest: bool) Error!?*con
     return &self.project_view;
 }
 
-pub fn prepareSemanticSpecial(handle: *const anyopaque, entry: ?[]const u8) Error!void {
+pub fn prepareSemanticSpecial(handle: *const anyopaque, entry: ?[]const u8) Error![]const u8 {
     const self = State.get(handle);
     self.loaded.project.entry = std.fs.path.resolve(self.context.allocator, &.{ self.loaded.project.root_dir, entry.? }) catch |err| return self.failure.save(err);
+
+    return self.loaded.project.entry;
 }
 
 pub fn analyzeSemanticLibrary(handle: *const anyopaque, use_entry: bool, entry: ?[]const u8) Error!?[]const *const abi.LintItem {

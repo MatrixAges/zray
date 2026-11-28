@@ -70,6 +70,6 @@ pub fn readWorkerState(allocator: std.mem.Allocator, handle: *anyopaque) Lower.E
     return body;
 }
 
-pub fn readWorkerReferenceBody(handle: *anyopaque) Lower.Error!u64 {
+pub fn collectLoweredReferences(handle: *anyopaque) Lower.Error!u64 {
     return rows.packSpan(try evaluation.borrow(handle).referenceBlock());
 }
