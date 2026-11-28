@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import host from "lowering_host"
+import { CollectionAccess } from "lowering_host"
 import { Representation } from "lowering_host"
 
 import { Route } from "../../iteration/evaluation/model"
@@ -48,23 +49,32 @@ export default function (in: Input): Output {
     const expression = match in.route {
         Route.Argument => in.argument ?? host.invalidLowering(),
         Route.Cached => in.value ?? host.invalidLowering(),
-        Route.Fallback => host.lowerRegular(
+        Route.Fallback => host.lowerExplicitExpression(
             frame,
             id,
             probe.checked,
-            probe.value
+            probe.value,
+            false
         ),
-        Route.Binary => host.lowerRegular(
+        Route.Binary => host.lowerExplicitExpression(
             frame,
             id,
             probe.checked,
-            probe.value
+            probe.value,
+            false
         ),
         Route.Unpack => unpack({
             frame,
             writer,
             type_id: expressions.types[integers.widen(id)],
-            value: host.lowerRegular(frame, id, probe.checked, probe.value)
+            value:
+                host.lowerExplicitExpression(
+                    frame,
+                    id,
+                    probe.checked,
+                    probe.value,
+                    false
+                )
         }),
         Route.Reference => read({
             frame,
@@ -162,8 +172,6 @@ export default function (in: Input): Output {
             iteration: true,
             result_type: null
         }),
-        Route.Update => host.lowerMutation(frame, id),
-        Route.Mutation => host.lowerMutation(frame, id),
         Route.Aggregate => host.lowerAggregate(
             frame,
             id,
@@ -173,8 +181,7 @@ export default function (in: Input): Output {
         Route.Collection => host.lowerCollection(
             frame,
             id,
-            Representation.Iteration,
-            false
+            CollectionAccess.Iteration
         ),
         Route.Scope => host.lowerScope(frame, id, Representation.Iteration),
         Route.Call => host.lowerCall(

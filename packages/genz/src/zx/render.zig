@@ -8,7 +8,7 @@ pub const state = @import("state.zig");
 pub const io = @import("io.zig");
 pub const value_call = @import("value_call/root.zig");
 pub const state_value = @import("state_value/root.zig");
-pub const capabilities = @import("capabilities.zig");
+pub const capabilities = @import("io.zig").Capabilities;
 pub const tasks = @import("tasks/root.zig");
 pub const references = @import("references.zig");
 pub const names = @import("names.zig");
@@ -93,7 +93,7 @@ fn initializePreparedWithConcurrency(temporary: std.mem.Allocator, workspace: st
     return initializeAnalyzed(temporary, workspace, program, facts, null, !program.type_only);
 }
 
-const TypeScratch = @import("types/scratch.zig");
+const TypeScratch = @import("types.zig").TypeScratch;
 const Analysis = @import("function_analysis.zig");
 const generated = @import("genz_options").generated_analysis;
 

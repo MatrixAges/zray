@@ -1,7 +1,7 @@
 const std = @import("std");
 const ir = @import("zx").ir;
 const Nodes = @import("../artifact/nodes.zig");
-const Error = @import("../artifact/model.zig").Error || error{ConflictingInterface};
+const Error = @import("../artifact.zig").Error || error{ConflictingInterface};
 
 pub fn link(temporary: std.mem.Allocator, modules: *ir.NativeModuleStorage, source: ir.NativeModuleTable, mapping: []?ir.NativeModuleId, nodes: *Nodes) Error!void {
     if (source.count() == 0) return;

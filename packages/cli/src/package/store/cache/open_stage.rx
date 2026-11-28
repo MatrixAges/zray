@@ -3,12 +3,41 @@
 
     <Store from="staging" as="staging" />
 
-    <Call fn="index.createStaging" in={$in} />
+    <Call fn="staging_parent" in={$in} />
+
+    <Call
+        fn="index.mkdir"
+        in={{
+            path: $ctx.staging_parent,
+            recursive: true
+        }}
+    />
+
+    <Call fn="index.stagingNonce" />
+
+    <Call
+        fn="staging_path"
+        in={[
+            $ctx.staging_parent,
+            $ctx.stagingNonce
+        ]}
+    />
+
+    <Call
+        fn="index.createDirectory"
+        in={{
+            path: $ctx.staging_path,
+            recursive: false
+        }}
+    />
 
     <Call
         fn="record_staging"
+        in={{
+            path: $ctx.staging_path
+        }}
         setter={[$store.staging.lease]}
     />
 
-    <Return value={$ctx.createStaging.path} />
+    <Return value={$ctx.staging_path} />
 </Module>

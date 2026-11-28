@@ -1,0 +1,31 @@
+import { Operation } from "../../../modules/intrinsic/model"
+
+export type Input = u8?
+
+export type Output = Operation?
+
+export default function (in: Input): Output {
+    if (in == null) {
+        return null
+    }
+
+    return match in {
+        0 => Operation.Pick,
+        1 => Operation.Omit,
+        2 => Operation.Identity,
+        3 => Operation.IsNil,
+        4 => Operation.IsNotNil,
+        5 => Operation.Head,
+        6 => Operation.Last,
+        7 => Operation.Take,
+        8 => Operation.TakeRight,
+        9 => Operation.Drop,
+        10 => Operation.DropRight,
+        11 => Operation.Sum,
+        12 => Operation.Min,
+        13 => Operation.Max,
+        14 => Operation.Clamp,
+        15 => Operation.InRange,
+        _ => null
+    }
+}

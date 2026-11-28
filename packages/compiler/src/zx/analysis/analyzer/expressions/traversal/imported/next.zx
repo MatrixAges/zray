@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import row from "core/type_table/row"
 
+import readBinding from "../../../imports/read"
 import { Phase, Action } from "../model"
 import intrinsic from "../utilities/next"
 import finish from "./finish"
@@ -15,8 +16,13 @@ export type Output = Work
 export default function (in: Input): Output {
     const frame = in.frames.imported[in.frames.imported.length - 1]
 
+    const imported = readBinding({
+        imports: in.imports,
+        index: frame.import_index
+    })
+
     if (frame.index == frame.arguments.length) {
-        if (in.imports.intrinsics[frame.import_index] != null) {
+        if (imported.intrinsic != null) {
             return {
                 ...in,
                 phase: Phase.Intrinsic
@@ -26,11 +32,11 @@ export default function (in: Input): Output {
         return finish(in)
     }
 
-    if (in.imports.intrinsics[frame.import_index] != null) {
+    if (imported.intrinsic != null) {
         return intrinsic(in)
     }
 
-    const input = in.imports.input_types[frame.import_index]
+    const input = imported.input_type
 
     if (input == null) {
         return invalid({

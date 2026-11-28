@@ -1,7 +1,8 @@
 const std = @import("std");
 const bundle = @import("bundle");
 const reference = @import("zig_archive");
-
+const rules = @import("cli_source");
+const abi = @import("cli_abi").native.@"zig:toolchain_host";
 pub const embedded = reference.embedded;
 
 pub fn zip(io: std.Io, directory: std.Io.Dir, archive: []const u8) !void {
@@ -27,7 +28,7 @@ pub fn zip(io: std.Io, directory: std.Io.Dir, archive: []const u8) !void {
     try directory.deleteFile(io, "zig.zip");
 }
 
-pub fn tar(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir, archive: []const u8) !void {
+fn xz(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir, archive: []const u8) !void {
     var input: std.Io.Reader = .fixed(archive);
     var decompressed = try std.compress.xz.Decompress.init(&input, allocator, &.{});
 
@@ -40,9 +41,8 @@ pub fn tar(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir, arch
     while (try decompressed.reader.readSliceShort(&remaining) != 0) {}
 }
 
-/// Unpacks the zxc standard sources and licenses into `directory`.
-pub fn resources(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir) anyerror!void {
-    var input: std.Io.Reader = .fixed(bundle.archive);
+fn gzip(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir, archive: []const u8) !void {
+    var input: std.Io.Reader = .fixed(archive);
     const buffer = try allocator.alloc(u8, std.compress.flate.max_window_len);
 
     defer allocator.free(buffer);
@@ -67,4 +67,39 @@ pub fn zigArchive(io: std.Io, allocator: std.mem.Allocator) ![]const u8 {
         error.FileNotFound => error.ZxcZigRequired,
         else => err,
     };
+}
+
+pub fn withZigArchive(allocator: std.mem.Allocator, io: std.Io, path: []const u8, expected: []const u8, is_zip: bool) anyerror!abi.Status {
+    var scratch = std.heap.ArenaAllocator.init(allocator);
+
+    defer scratch.deinit();
+
+    const temporary = scratch.allocator();
+    const archive = try zigArchive(io, temporary);
+
+    return rules.toolchain_unpack_zig.executeIn(temporary, &.{
+        .directory = path,
+        .archive = archive,
+        .expected = expected,
+        .zip = is_zip,
+    }, io);
+}
+
+pub fn extractZip(io: std.Io, path: []const u8, archive: []const u8) !void {
+    const directory = try std.Io.Dir.cwd().openDir(io, path, .{});
+
+    defer directory.close(io);
+
+    try zip(io, directory, archive);
+}
+
+pub fn extractTar(allocator: std.mem.Allocator, io: std.Io, path: []const u8, archive: []const u8, compression: abi.TarCompression) !void {
+    const directory = try std.Io.Dir.cwd().openDir(io, path, .{});
+
+    defer directory.close(io);
+
+    switch (compression) {
+        .Xz => try xz(io, allocator, directory, archive),
+        .Gzip => try gzip(io, allocator, directory, archive),
+    }
 }

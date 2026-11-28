@@ -52,7 +52,7 @@ pub fn entries(allocator: std.mem.Allocator, source: anytype, roots: [][]const u
         .count = source.len,
     };
 
-    const rows = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
+    const rows = rule.executeIn(scratch.allocator(), &input) catch unreachable;
 
     for (rows, roots, exports) |row, *root, *exported| {
         root.* = row.path;
@@ -305,7 +305,7 @@ pub const FileVersions = struct {
         defer arena.deinit();
 
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-        const result = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
+        const result = rule.executeIn(scratch.allocator(), &input) catch unreachable;
 
         for (result.rows, 0..) |row, index| {
             const position: usize = @intCast(row);
@@ -365,7 +365,7 @@ pub const ModuleVersions = struct {
             .packages = packages,
         };
 
-        const result = try zx.columns.invoke(rule.executeValue, allocator, &input);
+        const result = try rule.executeIn(allocator, &input);
 
         return .{ .whole = result.whole, .prefix = @intCast(result.prefix), .tail = result.tail };
     }
@@ -441,7 +441,7 @@ pub const Snapshot = struct {
 
         const accept = @import("generated_input_snapshot_accept");
 
-        return accept.executeValue(allocator, bytes) catch |err| return envelopeFailure(err);
+        return accept.executeIn(allocator, bytes) catch |err| return envelopeFailure(err);
     }
     pub fn seal(payload: []const u8) ?Tag {
         var empty = std.heap.FixedBufferAllocator.init(&.{});

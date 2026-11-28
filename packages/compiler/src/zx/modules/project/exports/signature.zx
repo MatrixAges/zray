@@ -1,5 +1,7 @@
 import memory from "memory"
 
+import readByte from "../../../../core/column_view/byte"
+
 import type { DefaultSignature, Signature } from "./model"
 
 export type Input = {
@@ -12,7 +14,10 @@ export type Output = DefaultSignature
 export default function (in: Input): Output {
     const { signature, row } = in
 
-    const kind = memory.readColumnU8(signature.kinds, row)
+    const kind = readByte({
+        column: signature.kinds,
+        row
+    })
 
     if (kind == signature.callable) {
         return {
@@ -20,7 +25,10 @@ export default function (in: Input): Output {
                 input_type: memory.readColumnU32(signature.inputs, row),
                 output_type: memory.readColumnU32(signature.outputs, row)
             },
-            has_store: memory.readColumnBool(signature.stores, row),
+            has_store: readByte({
+                column: signature.stores,
+                row
+            }) != 0,
             invalid: false
         }
     }

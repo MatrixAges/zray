@@ -184,7 +184,7 @@ fn planPublication(workspace: std.mem.Allocator, exports: []const Export, functi
         },
     };
 
-    const collected = zx.columns.invoke(rule.executeValue, workspace, &input) catch |err| switch (@as(anyerror, err)) {
+    const collected = rule.executeIn(workspace, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
@@ -241,7 +241,7 @@ fn completePublication(allocator: std.mem.Allocator, exports: []const Export, ty
         .type_only = type_only,
     };
 
-    const flags = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+    const flags = rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };

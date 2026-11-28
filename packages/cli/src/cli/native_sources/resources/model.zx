@@ -1,15 +1,17 @@
+export { Kind as FileKind } from "std:fs"
 export { ResourceKind } from "publication_host"
 
+import type { Registration } from "snapshot_host"
 import type { Directory } from "publication_host"
 
 export type Input = {
     walk: Directory,
-    track_directories: bool,
+    registration?: Registration,
+    root: string,
     running: bool
 }
 
 export type Step = Input & {
-    root: string,
     valid: bool
 }
 

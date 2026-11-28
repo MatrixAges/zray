@@ -1,5 +1,6 @@
 <Module>
     <Type from="declare" as="Pending" />
+    <Type from="../rows" as="AST" />
 
     <Args in={Pending.Input} out={Pending.Output} />
 
@@ -24,13 +25,15 @@
         <Call fn="expand_types" in={$ctx.declaration.expressions} />
 
         <Call
-            fn="../rows.appendExtendedExpressions"
+            fn="../rows.appendExpressionRows"
             in={[
                 $in.writer,
                 $ctx.expand_types.expressions,
                 null,
-                $ctx.expand_types.extensions,
-                null
+                AST.AstPayloadOwnership.BorrowingText,
+                {
+                    extensions: $ctx.expand_types.extensions
+                }
             ]}
         />
 

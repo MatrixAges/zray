@@ -56,7 +56,7 @@ pub fn bindRoutes(allocator: std.mem.Allocator, definition: anytype, exports: []
         .routes = &data,
     };
 
-    const published = (zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+    const published = (rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     }) orelse return error.MissingGatewayService;
@@ -211,7 +211,7 @@ const Workflow = struct {
             .count = count,
         };
 
-        return zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        return rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow => error.OutOfMemory,
             else => unreachable,
         };
@@ -263,7 +263,7 @@ fn bindState(allocator: std.mem.Allocator, library: *const Library, bundle: Bund
         .independent = independent,
     };
 
-    const output = zx.columns.invoke(entry.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+    const output = entry.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
     };

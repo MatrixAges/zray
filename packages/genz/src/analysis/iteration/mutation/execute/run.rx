@@ -1,22 +1,31 @@
 <Module>
+    <Type from="../../../expressions/evaluate/iteration" as="Iteration" />
     <Type from="model" as="Mutation" />
 
-    <Args in={Mutation.Input} out={u32} />
+    <Args in={Mutation.Evaluation} out={Iteration.Output} />
 
-    <Call fn="prepare" in={$in} />
+    <If
+        on={$in.route == Mutation.Route.Update || $in.route == Mutation.Route.Mutation}
+    >
+        <Call
+            module="lower"
+            in={{
+                lower: $in.frame,
+                writer: $in.writer,
+                expressions: $in.mutation,
+                id: $in.id
+            }}
+        />
 
-    <Call module="../build" />
+        <Return
+            value={{
+                expression: $ctx.lower,
+                reused: false
+            }}
+        />
+    </If>
 
-    <Call
-        fn="publish"
-        in={{
-            ...$in.pick([
-                "lower",
-                "writer"
-            ]),
-            built: $ctx.build
-        }}
-    />
+    <Call fn="../../../expressions/evaluate/iteration" in={$in.omit(["mutation"])} />
 
-    <Return value={$ctx.publish} />
+    <Return value={$ctx.iteration} />
 </Module>

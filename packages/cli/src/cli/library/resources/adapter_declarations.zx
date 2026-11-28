@@ -1,0 +1,18 @@
+import type { Output } from "../../genz/analysis/abi/view/model"
+import type { Output as Input } from "../../genz/analysis/host/bindings/c_adapter"
+
+export default function (in: Input): Output {
+    return {
+        first: 0,
+        valid: in.valid,
+        declarations: in.declarations,
+        expressions: {
+            ...in.expressions,
+            identifier: [],
+            field_target: [],
+            field_name: [],
+            namespace_type_start: [],
+            namespace_type_len: []
+        }
+    }
+}

@@ -66,7 +66,7 @@ pub const AttributeRows = struct {
 
 const Structure = struct {
     const binding = @import("generated_rx_bind_attributes");
-    const BindOutput = @typeInfo(@TypeOf(binding.executeValue(undefined, undefined))).error_union.payload;
+    const BindOutput = std.meta.Child(binding.Output);
     pub const supports = AttributeRows.supports;
 
     pub fn bind(node: anytype, fields: []const []const u8, required: []const u64, slots_arg: []u64) struct { issue: @FieldType(BindOutput, "issue"), row: usize } {
@@ -82,7 +82,7 @@ const Structure = struct {
 
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-        const finding = zx.columns.invoke(binding.executeValue, scratch.allocator(), &.{ .rows = &view, .fields = fields, .required = required }) catch unreachable;
+        const finding = binding.executeIn(scratch.allocator(), &.{ .rows = &view, .fields = fields, .required = required }) catch unreachable;
 
         @memcpy(slots_arg, finding.slots);
 
@@ -106,7 +106,10 @@ const Structure = struct {
         if (text.len == 0) return null;
 
         const values = zx.memory.borrowTextColumn("value", text);
-        const row = execute(@import("generated_rx_schema_native_text"), &.{ .text = @ptrCast(&values), .count = text.len }) orelse return null;
+        const rule = @import("generated_rx_schema_native_text");
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const row = (rule.executeIn(scratch.allocator(), &.{ .text = @ptrCast(&values), .count = text.len }) catch unreachable) orelse return null;
 
         return text[@intCast(row)].location;
     }
@@ -199,5 +202,43 @@ pub const Tree = struct {
 
     pub fn location(node: anytype, found: anytype) ast.Location {
         return at(node, found).location();
+    }
+};
+
+pub const attribute_roles = struct {
+    const Role = if (@import("rx_options").generated_rules) @import("generated_attribute_role").Output else enum { Static, Value, Expression, Type };
+
+    pub fn typeValue(element: []const u8, attribute: []const u8) bool {
+        return role(element, attribute) == .Type;
+    }
+    fn nativeValue(element: []const u8, attribute: []const u8) bool {
+        if (std.mem.eql(u8, element, "Call")) return std.mem.eql(u8, attribute, "in");
+        if (std.mem.eql(u8, element, "Switch")) return std.mem.eql(u8, attribute, "on");
+
+        inline for (.{ "Return", "Case", "Emit", "Field" }) |tag| {
+            if (std.mem.eql(u8, element, tag)) return std.mem.eql(u8, attribute, "value");
+        }
+
+        return false;
+    }
+    pub fn role(element: []const u8, attribute: []const u8) Role {
+        if (comptime @import("rx_options").generated_rules) {
+            const rule = @import("generated_attribute_role");
+            var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+            return rule.executeValue(empty.allocator(), .{ .element = element, .attribute = attribute }) catch unreachable;
+        }
+
+        if (nativeValue(element, attribute)) return .Value;
+        if (std.mem.eql(u8, element, "Field") and std.mem.eql(u8, attribute, "type")) return .Type;
+        if (std.mem.eql(u8, element, "Args") and (std.mem.eql(u8, attribute, "in") or std.mem.eql(u8, attribute, "out"))) return .Type;
+
+        const expression = (std.mem.eql(u8, element, "Task") and std.mem.eql(u8, attribute, "out")) or
+            ((std.mem.eql(u8, element, "If") or std.mem.eql(u8, element, "Loop")) and std.mem.eql(u8, attribute, "on")) or
+            (std.mem.eql(u8, element, "Call") and std.mem.eql(u8, attribute, "setter")) or
+            (std.mem.eql(u8, element, "Store") and std.mem.eql(u8, attribute, "version")) or
+            (std.mem.eql(u8, element, "Gateway") and (std.mem.eql(u8, attribute, "max_header_bytes") or std.mem.eql(u8, attribute, "max_body_bytes")));
+
+        return if (expression) .Expression else .Static;
     }
 };

@@ -99,7 +99,7 @@ fn runWorker(task: anytype, context: anytype, count: usize, pending: ?[]const u6
 
         route_scratch.reset();
 
-        const route = zx.columns.invoke(worker.executeValue, route_scratch.allocator(), &input) catch unreachable;
+        const route = worker.executeIn(route_scratch.allocator(), &input) catch unreachable;
 
         context.step(row, locate(jobs, route)) catch |err| {
             _ = task.failure.cmpxchgStrong(0, @intFromError(err), .monotonic, .monotonic);
@@ -282,7 +282,7 @@ fn produceSeed(owned: std.mem.Allocator, temporary: std.mem.Allocator, jobs: *co
 
 const source_plan = @import("generated_function_sources_plan");
 const SourcePlanInput = std.meta.Child(source_plan.Input);
-pub const SourcePlan = @typeInfo(@typeInfo(@TypeOf(source_plan.executeValue)).@"fn".return_type.?).error_union.payload;
+pub const SourcePlan = source_plan.Output;
 const Disk = std.meta.Child(@typeInfo(@FieldType(SourcePlanInput, "disk")).optional.child);
 
 fn planSources(allocator: std.mem.Allocator, fetched: []const Cache.Fetched, cached: *const Cache) std.mem.Allocator.Error!SourcePlan {
@@ -307,7 +307,7 @@ fn planSources(allocator: std.mem.Allocator, fetched: []const Cache.Fetched, cac
 }
 
 pub fn runSourcePlan(allocator: std.mem.Allocator, input: SourcePlanInput) std.mem.Allocator.Error!SourcePlan {
-    return zx.columns.invoke(source_plan.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+    return source_plan.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
         else => unreachable,
     };
@@ -479,7 +479,7 @@ pub fn completeRegularCalls(owned: std.mem.Allocator, batch: *const Batch, roots
     const ids = zx.memory.borrowReadColumn(zx.ir.FunctionId, "id", units);
     const regular = zx.memory.borrowReadColumn(bool, "regular", units);
     const input: BuildInput = .{ .keys = batch.names.functions, .units = &.{ .ids = @ptrCast(&ids), .regular = @ptrCast(&regular), .count = units.len }, .values = values };
-    const built = zx.columns.invoke(indexing.executeValue, temporary, &input) catch |err| return demandFailure(err);
+    const built = indexing.executeIn(temporary, &input) catch |err| return demandFailure(err);
 
     if (built.pending.len == 0) return;
 
@@ -554,7 +554,7 @@ const DemandScan = struct {
             var buffered = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
             const input: ScanInput = .{ .sources = self.sources, .ranges = &self.ranges, .position = position, .table = self.table };
 
-            const hits = zx.columns.invoke(scanning.executeValue, buffered.allocator(), &input) catch |err| {
+            const hits = scanning.executeIn(buffered.allocator(), &input) catch |err| {
                 const problem = demandFailure(err);
 
                 _ = self.error_code.cmpxchgStrong(0, @intFromError(problem), .monotonic, .monotonic);
@@ -672,7 +672,7 @@ const Publication = struct {
                 input.first = first;
                 input.end = first + @min(chunk_size, self.count - first);
 
-                const result = copying.executeValue(fba.allocator(), &input) catch |err| {
+                const result = copying.executeIn(fba.allocator(), &input) catch |err| {
                     _ = self.error_code.cmpxchgStrong(0, @intFromError(failure(err)), .monotonic, .monotonic);
 
                     return;

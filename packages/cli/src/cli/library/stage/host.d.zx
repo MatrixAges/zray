@@ -31,9 +31,21 @@ export type UnbundledModule = {
     c_imports: bool
 }
 
-export declare function prepareStageAbi(stage: Stage): void throws { PublicationFailure }
+export type StageAbiFile = {
+    module: string,
+    name: string,
+    path: string,
+    source: string
+}
+
+export type StageAbi = {
+    source: string,
+    views: StageAbiFile[]
+}
+
 export declare function prepareStageLayout(
     stage: Stage,
+    abi: StageAbi,
     layout: PublicationLayout,
     library_paths: string[],
     unbundled: UnbundledModule[]
@@ -56,4 +68,3 @@ export declare function bundleNativeModule(
     includes: string[],
     record_bundle: bool
 ): string[] throws { PublicationFailure }
-export declare function renderLibraryNativeAdapter(allocator): string throws { OutOfMemory }

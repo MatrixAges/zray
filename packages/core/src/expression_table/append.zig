@@ -7,7 +7,7 @@ pub fn expression(self: *Storage, allocator: std.mem.Allocator, input: ir.Expres
     var source = input;
     const retained = retainedOffset(self, source);
 
-    try @import("reserve.zig").expression(self, allocator, source);
+    try @import("storage.zig").Capacity.expression(self, allocator, source);
     if (retained) |first| restoreRetained(self, &source, first);
 
     const row: struct { model.ExpressionKind, usize } = switch (source.value) {
@@ -177,18 +177,18 @@ pub fn expression(self: *Storage, allocator: std.mem.Allocator, input: ir.Expres
 
             break :blk .{ .ListUpdate, payload };
         },
-        .list => |value| .{ .List, @import("append/collections.zig").sequence(self, value) },
-        .tuple => |value| .{ .Tuple, @import("append/collections.zig").sequence(self, value) },
-        .template => |value| .{ .Template, @import("append/collections.zig").sequence(self, value) },
-        .list_operation => |value| .{ .ListOperation, @import("append/collections.zig").collection(self, value) },
-        .transform => |value| .{ .Transform, @import("append/collections.zig").transform(self, value) },
-        .task => |value| .{ .Task, @import("append/control.zig").task(self, value) },
-        .parallel => |value| .{ .Parallel, @import("append/control.zig").parallel(self, value) },
-        .iteration => |value| .{ .Iteration, @import("append/control.zig").iteration(self, value) },
-        .scope => |value| .{ .Scope, @import("append/aggregates.zig").scope(self, value) },
-        .call => |value| .{ .Call, @import("append/aggregates.zig").call(self, value) },
-        .match_expr => |value| .{ .Match, @import("append/aggregates.zig").match(self, value) },
-        .object => |value| .{ .Object, @import("append/aggregates.zig").object(self, value) },
+        .list => |value| .{ .List, @import("append.zig").Collections.sequence(self, value) },
+        .tuple => |value| .{ .Tuple, @import("append.zig").Collections.sequence(self, value) },
+        .template => |value| .{ .Template, @import("append.zig").Collections.sequence(self, value) },
+        .list_operation => |value| .{ .ListOperation, @import("append.zig").Collections.collection(self, value) },
+        .transform => |value| .{ .Transform, @import("append.zig").Collections.transform(self, value) },
+        .task => |value| .{ .Task, @import("append.zig").Control.task(self, value) },
+        .parallel => |value| .{ .Parallel, @import("append.zig").Control.parallel(self, value) },
+        .iteration => |value| .{ .Iteration, @import("append.zig").Control.iteration(self, value) },
+        .scope => |value| .{ .Scope, @import("append.zig").Aggregates.scope(self, value) },
+        .call => |value| .{ .Call, @import("append.zig").Aggregates.call(self, value) },
+        .match_expr => |value| .{ .Match, @import("append.zig").Aggregates.match(self, value) },
+        .object => |value| .{ .Object, @import("append.zig").Aggregates.object(self, value) },
     };
 
     return header(self, row[0], row[1], source.type_id, source.span);
@@ -253,3 +253,183 @@ fn retainedSlice(comptime Id: type, values: []const u32, first: usize, count: us
 
     return @as([*]const Id, @ptrCast(values.ptr))[first..][0..count];
 }
+
+pub const Aggregates = struct {
+    pub fn scope(self: *Storage, value: ir.Scope) usize {
+        const payload = scopeHeader(self, value.result, value.bindings.len);
+
+        for (value.bindings) |binding| {
+            self.scope_symbols.appendAssumeCapacity(if (binding.symbol) |symbol| @backingInt(symbol) else null);
+            self.scope_values.appendAssumeCapacity(@backingInt(binding.value));
+            self.scope_borrows.appendAssumeCapacity(binding.borrow);
+        }
+
+        return payload;
+    }
+
+    pub fn scopeHeader(self: *Storage, result: ir.ExprId, count: usize) usize {
+        const payload = self.scope_results.items.len;
+
+        self.scope_results.appendAssumeCapacity(@backingInt(result));
+        self.scope_first.appendAssumeCapacity(@intCast(self.scope_symbols.items.len));
+        self.scope_count.appendAssumeCapacity(@intCast(count));
+
+        return payload;
+    }
+
+    pub fn call(self: *Storage, value: @FieldType(@FieldType(ir.Expression, "value"), "call")) usize {
+        const payload = self.call_functions.items.len;
+
+        self.call_functions.appendAssumeCapacity(@backingInt(value.function));
+        self.call_arguments.appendAssumeCapacity(@backingInt(value.argument));
+        self.call_store_first.appendAssumeCapacity(@intCast(self.call_stores.items.len));
+        self.call_store_count.appendAssumeCapacity(@intCast(value.stores.len));
+        self.call_stores.appendSliceAssumeCapacity(value.stores);
+
+        return payload;
+    }
+
+    pub fn match(self: *Storage, value: ir.Match) usize {
+        const payload = matchHeader(self, value.subject, value.fallback, value.arms.len);
+
+        for (value.arms) |arm| {
+            self.match_conditions.appendAssumeCapacity(@backingInt(arm.condition));
+            self.match_results.appendAssumeCapacity(@backingInt(arm.result));
+        }
+
+        return payload;
+    }
+
+    pub fn matchHeader(self: *Storage, subject: ?ir.ExprId, fallback: ir.ExprId, count: usize) usize {
+        const payload = self.match_subjects.items.len;
+
+        self.match_subjects.appendAssumeCapacity(if (subject) |id| @backingInt(id) else null);
+        self.match_fallbacks.appendAssumeCapacity(@backingInt(fallback));
+        self.match_first.appendAssumeCapacity(@intCast(self.match_conditions.items.len));
+        self.match_count.appendAssumeCapacity(@intCast(count));
+
+        return payload;
+    }
+
+    pub fn object(self: *Storage, value: @FieldType(@FieldType(ir.Expression, "value"), "object")) usize {
+        const payload = objectHeader(self, value.fields.len, value.evaluation.len);
+
+        for (value.fields) |field| {
+            self.object_field_indices.appendAssumeCapacity(field.index);
+            self.object_field_values.appendAssumeCapacity(@backingInt(field.value));
+        }
+
+        for (value.evaluation) |evaluation| self.object_evaluation_values.appendAssumeCapacity(@backingInt(evaluation));
+
+        return payload;
+    }
+    pub fn objectHeader(self: *Storage, fields: usize, evaluation: usize) usize {
+        const payload = self.object_first.items.len;
+
+        self.object_first.appendAssumeCapacity(@intCast(self.object_field_indices.items.len));
+        self.object_count.appendAssumeCapacity(@intCast(fields));
+        self.object_evaluation_first.appendAssumeCapacity(@intCast(self.object_evaluation_values.items.len));
+        self.object_evaluation_count.appendAssumeCapacity(@intCast(evaluation));
+
+        return payload;
+    }
+};
+
+pub const Collections = struct {
+    pub fn sequence(self: *Storage, values: []const ir.ExprId) usize {
+        const payload = sequenceHeader(self, values.len);
+
+        for (values) |value| self.sequence_items.appendAssumeCapacity(@backingInt(value));
+
+        return payload;
+    }
+    pub fn sequenceHeader(self: *Storage, count: usize) usize {
+        const payload = self.sequence_first.items.len;
+
+        self.sequence_first.appendAssumeCapacity(@intCast(self.sequence_items.items.len));
+        self.sequence_count.appendAssumeCapacity(@intCast(count));
+
+        return payload;
+    }
+
+    pub fn collection(self: *Storage, value: @FieldType(@FieldType(ir.Expression, "value"), "list_operation")) usize {
+        const payload = collectionHeader(self, value.kind, value.target, value.arguments.len);
+
+        for (value.arguments) |argument| self.collection_arguments.appendAssumeCapacity(@backingInt(argument));
+
+        return payload;
+    }
+
+    const Collection = @FieldType(@FieldType(ir.Expression, "value"), "list_operation");
+
+    pub fn collectionHeader(self: *Storage, kind: @FieldType(Collection, "kind"), target: ir.ExprId, count: usize) usize {
+        const payload = self.collection_kinds.items.len;
+
+        self.collection_kinds.appendAssumeCapacity(model.convertEnum(model.CollectionKind, kind));
+        self.collection_targets.appendAssumeCapacity(@backingInt(target));
+        self.collection_first.appendAssumeCapacity(@intCast(self.collection_arguments.items.len));
+        self.collection_count.appendAssumeCapacity(@intCast(count));
+
+        return payload;
+    }
+
+    pub fn transform(self: *Storage, value: ir.Transform) usize {
+        const payload = transformHeader(self, value);
+
+        for (value.parameters) |parameter| self.transform_parameters.appendAssumeCapacity(@backingInt(parameter));
+
+        return payload;
+    }
+    pub fn transformHeader(self: *Storage, value: ir.Transform) usize {
+        const payload = self.transform_kinds.items.len;
+
+        self.transform_kinds.appendAssumeCapacity(model.convertEnum(model.TransformKind, value.kind));
+        self.transform_targets.appendAssumeCapacity(@backingInt(value.target));
+        self.transform_bodies.appendAssumeCapacity(@backingInt(value.body));
+        self.transform_initials.appendAssumeCapacity(if (value.initial) |initial| @backingInt(initial) else null);
+        self.transform_first.appendAssumeCapacity(@intCast(self.transform_parameters.items.len));
+        self.transform_count.appendAssumeCapacity(@intCast(value.parameters.len));
+
+        return payload;
+    }
+};
+
+pub const Control = struct {
+    pub fn task(self: *Storage, value: ir.Task) usize {
+        const payload = self.task_bodies.items.len;
+
+        self.task_bodies.appendAssumeCapacity(@backingInt(value.body));
+        self.task_capture_first.appendAssumeCapacity(@intCast(self.task_captures.items.len));
+        self.task_capture_count.appendAssumeCapacity(@intCast(value.captures.len));
+        for (value.captures) |capture| self.task_captures.appendAssumeCapacity(@backingInt(capture));
+
+        return payload;
+    }
+    pub fn parallel(self: *Storage, values: []const ir.ParallelBranch) usize {
+        const payload = self.parallel_first.items.len;
+
+        self.parallel_first.appendAssumeCapacity(@intCast(self.parallel_tasks.items.len));
+        self.parallel_count.appendAssumeCapacity(@intCast(values.len));
+
+        for (values) |value| {
+            self.parallel_tasks.appendAssumeCapacity(@backingInt(value.task));
+            self.parallel_fields.appendAssumeCapacity(value.field);
+        }
+
+        return payload;
+    }
+
+    pub fn iteration(self: *Storage, value: ir.Iteration) usize {
+        const payload = self.iteration_initials.items.len;
+
+        self.iteration_initials.appendAssumeCapacity(@backingInt(value.initial));
+        self.iteration_condition_parameters.appendAssumeCapacity(@backingInt(value.condition_parameter));
+        self.iteration_parameters.appendAssumeCapacity(@backingInt(value.parameter));
+        self.iteration_environment_symbols.appendAssumeCapacity(if (value.environment_symbol) |id| @backingInt(id) else null);
+        self.iteration_conditions.appendAssumeCapacity(@backingInt(value.condition));
+        self.iteration_bodies.appendAssumeCapacity(@backingInt(value.body));
+        self.iteration_postconditions.appendAssumeCapacity(value.postcondition);
+
+        return payload;
+    }
+};

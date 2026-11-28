@@ -38,9 +38,10 @@ pub fn exact(epochs: anytype, fingerprint: *const [32]u8) usize {
         .current = fingerprint,
     };
 
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
+    var buffer: [512]u8 = undefined;
+    var empty = std.heap.FixedBufferAllocator.init(&buffer);
 
-    return @intCast(columns.invoke(rule.executeValue, empty.allocator(), &input) catch unreachable);
+    return @intCast(rule.executeIn(empty.allocator(), &input) catch unreachable);
 }
 
 pub fn select(epochs: anytype, frame: *const [32]u8, shape: *const [32]u8, digests: []const Digest, sources: []const Source) Selection {
@@ -76,8 +77,9 @@ pub fn select(epochs: anytype, frame: *const [32]u8, shape: *const [32]u8, diges
         .frame = frame,
     };
 
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
-    const found = columns.invoke(rule.executeValue, empty.allocator(), &input) catch unreachable;
+    var buffer: [512]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+    const found = rule.executeIn(scratch.allocator(), &input) catch unreachable;
 
     return .{ .parent_count = @intCast(found.parent_count), .rx_only = found.rx_only, .same_input = found.same_input };
 }
@@ -105,7 +107,7 @@ pub fn publication(allocator: std.mem.Allocator, selected: Selection, borrowed: 
         .digests = &.{ .earlier = @ptrCast(&earlier), .current = @ptrCast(&after), .width = @sizeOf(@FieldType(Digest, "digest")) },
     };
 
-    const plan = columns.invoke(rule.executeValue, allocator, &input) catch |err| return switch (@as(anyerror, err)) {
+    const plan = rule.executeIn(allocator, &input) catch |err| return switch (@as(anyerror, err)) {
         error.OutOfMemory => error.OutOfMemory,
         else => unreachable,
     };

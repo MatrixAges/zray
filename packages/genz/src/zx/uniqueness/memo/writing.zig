@@ -60,7 +60,7 @@ pub fn save(memo: *const Memo, allocator: std.mem.Allocator) Error![]u8 {
         .flowed = flowed.borrow(memo.flowed.keys.items, flows, &flow_fields),
     };
 
-    const encoded = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (err) {
+    const encoded = rule.executeIn(scratch.allocator(), &input) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => std.debug.panic("memo disk write failed: {s}", .{@errorName(err)}),
     };

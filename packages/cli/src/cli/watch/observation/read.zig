@@ -109,7 +109,7 @@ fn readContent(io: std.Io, allocator: std.mem.Allocator, request: *const storage
 
     const before = if (request.started != null) try file.stat(io) else undefined;
 
-    result.digest = @import("artifact_io").digestFile(io, file) catch return error.ReadFailed;
+    result.digest = digestFile(io, file) catch return error.ReadFailed;
 
     const physical = try physicalPath(io, allocator, path);
 
@@ -203,4 +203,20 @@ pub fn observationTime(allocator: std.mem.Allocator, io: std.Io, enabled: bool) 
     started.* = timestamp(std.Io.Timestamp.now(io, .real).nanoseconds);
 
     return started;
+}
+
+pub fn digestFile(io: std.Io, file: std.Io.File) std.Io.File.Reader.Error![32]u8 {
+    var buffer: [8192]u8 = undefined;
+    var reader = file.reader(io, &buffer);
+    var hash = std.crypto.hash.sha2.Sha256.init(.{});
+
+    while (true) {
+        const chunk = reader.interface.peekGreedy(1) catch |err| switch (err) {
+            error.EndOfStream => return hash.finalResult(),
+            error.ReadFailed => return reader.err.?,
+        };
+
+        hash.update(chunk);
+        reader.interface.tossBuffered();
+    }
 }

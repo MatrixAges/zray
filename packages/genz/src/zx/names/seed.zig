@@ -17,7 +17,7 @@ pub fn createWith(allocator: std.mem.Allocator, program: ir.Program, origins: an
 
     defer if (known == null) allocator.free(io_functions);
 
-    const process_functions = if (known) |facts| facts.process else try @import("../capabilities.zig").functions(allocator, program, .process);
+    const process_functions = if (known) |facts| facts.process else try @import("../io.zig").Capabilities.functions(allocator, program, .process);
 
     defer if (known == null) allocator.free(process_functions);
 

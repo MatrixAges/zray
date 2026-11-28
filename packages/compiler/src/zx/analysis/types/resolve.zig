@@ -4,10 +4,8 @@ const ir = zx.ir;
 const Types = @import("../types.zig");
 const seed = @import("resolve_seed.zig");
 const generated = @import("generated_type_resolution");
-const model = @import("../semantic/resolving/host/model.zig");
 const Origins = @import("../../modules/nominal_origins.zig");
 const TypeTail = @import("../semantic/merging/publication/view.zig");
-const Names = @import("../semantic/resolving/host/names.zig");
 
 pub fn initialize(self: *Types, view: anytype) zx.Error!void {
     if (!@import("parser_options").generated_parser) return seed.initialize(self, view);
@@ -27,7 +25,7 @@ pub fn node(self: *Types, view: anytype, value: @TypeOf(view).Ref) zx.Error!ir.T
     return execute(self, view, .{ .node = value });
 }
 
-fn Request(comptime View: type) type {
+fn ResolveRequest(comptime View: type) type {
     return struct {
         initialize: bool = false,
         name: ?zx.ast.Name = null,
@@ -35,7 +33,7 @@ fn Request(comptime View: type) type {
     };
 }
 
-fn execute(types: *Types, view: anytype, request: Request(@TypeOf(view))) zx.Error!zx.ir.TypeId {
+fn execute(types: *Types, view: anytype, request: ResolveRequest(@TypeOf(view))) zx.Error!zx.ir.TypeId {
     var arena = std.heap.ArenaAllocator.init(types.scratch orelse types.allocator);
 
     defer arena.deinit();
@@ -45,13 +43,13 @@ fn execute(types: *Types, view: anytype, request: Request(@TypeOf(view))) zx.Err
 
     try source.init(allocator, view, request.node);
 
-    const base = zx.ir.TypeTable.borrow(model.Table, types.items.view());
-    const Aliases = std.meta.Child(@FieldType(model.Context, "aliases"));
+    const base = zx.ir.TypeTable.borrow(Abi.Table, types.items.view());
+    const Aliases = std.meta.Child(@FieldType(Abi.Context, "aliases"));
     const aliases = @import("../semantic/resolving/host/aliases.zig").borrow(types.aliases);
     const alias_view = aliases.view(Aliases);
-    const resolved = types.resolved.view(model.Cache);
+    const resolved = types.resolved.view(Abi.Cache);
 
-    const context: model.Context = .{
+    const context: Abi.Context = .{
         .source = &source.value,
         .base = &base,
         .resolved = &resolved,
@@ -60,14 +58,14 @@ fn execute(types: *Types, view: anytype, request: Request(@TypeOf(view))) zx.Err
         .native_interface = types.native_interface,
     };
 
-    const name = if (request.name) |value| @import("../semantic/resolving/host/native.zig").named(value) else model.empty_name;
-    const delta = zx.ir.TypeTable.borrow(model.Table, .{});
-    const cache: model.Cache = .{ .names = &.{}, .ids = &.{} };
-    const selected: model.Request = .{ .context = &context, .delta = &delta, .cache = &cache, .initialize = request.initialize, .named = request.name != null, .name = &name, .reference = &source.reference };
-    const origins = Origins.Table.borrow(model.Bindings, if (types.shared) |shared| shared.origins.items.view() else .{});
+    const name = if (request.name) |value| NativeInput.sourceName(value) else Abi.empty_name;
+    const delta = zx.ir.TypeTable.borrow(Abi.Table, .{});
+    const cache: Abi.Cache = .{ .names = &.{}, .ids = &.{} };
+    const selected: Abi.Request = .{ .context = &context, .delta = &delta, .cache = &cache, .initialize = request.initialize, .named = request.name != null, .name = &name, .reference = &source.reference };
+    const origins = Origins.Table.borrow(Abi.Bindings, if (types.shared) |shared| shared.origins.items.view() else .{});
     const origin: Origins.Origin = if (types.shared) |shared| shared.origin else .{ .source = "" };
 
-    const identity: model.Origin = .{
+    const identity: Abi.Origin = .{
         .kind = switch (origin) {
             .source => 0,
             .native => 1,
@@ -80,7 +78,7 @@ fn execute(types: *Types, view: anytype, request: Request(@TypeOf(view))) zx.Err
         .member = if (origin == .external) origin.external.member else "",
     };
 
-    const input: model.Input = .{ .request = &selected, .shared = types.shared != null, .origins = &origins, .origin = &identity };
+    const input: Abi.Input = .{ .request = &selected, .shared = types.shared != null, .origins = &origins, .origin = &identity };
 
     const result = generated.execute(&arena, &input) catch |err| switch (err) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
@@ -108,7 +106,7 @@ fn execute(types: *Types, view: anytype, request: Request(@TypeOf(view))) zx.Err
 
         errdefer pending.release();
 
-        try types.resolved.publish(types.allocator, zx.columns.pointer(*const Names.Cache, result.cache));
+        try types.resolved.publish(types.allocator, zx.columns.pointer(*const NameCache.Cache, result.cache));
 
         pending.publish();
     }
@@ -125,14 +123,14 @@ fn execute(types: *Types, view: anytype, request: Request(@TypeOf(view))) zx.Err
 const SourceInput = struct {
     const Self = @This();
 
-    tree: model.Tree = model.empty_tree,
-    indexed: model.Indexed = model.empty_indexed,
-    value: model.Source = undefined,
-    reference: model.Reference = model.empty_reference,
+    tree: Abi.Tree = Abi.empty_tree,
+    indexed: Abi.Indexed = Abi.empty_indexed,
+    value: Abi.Source = undefined,
+    reference: Abi.Reference = Abi.empty_reference,
     fn init(self: *Self, allocator: std.mem.Allocator, view: anytype, root: ?@TypeOf(view).Ref) std.mem.Allocator.Error!void {
         if (comptime @hasField(@TypeOf(view), "storage")) {
-            inline for (@typeInfo(model.Tree).@"struct".field_names) |name| {
-                @field(self.tree, name) = borrowColumn(@FieldType(model.Tree, name), @field(view.storage.types, name));
+            inline for (@typeInfo(Abi.Tree).@"struct".field_names) |name| {
+                @field(self.tree, name) = borrowColumn(@FieldType(Abi.Tree, name), @field(view.storage.types, name));
             }
 
             self.indexed = .{ .bytes = view.source, .types = &self.tree, .order = view.storage.type_order, .declarations = &.{}, .members = &.{} };
@@ -141,8 +139,8 @@ const SourceInput = struct {
             const Data = if (@typeInfo(Storage) == .pointer) @typeInfo(Storage).pointer.child else Storage;
 
             if (comptime @hasField(Data, "declarations")) {
-                self.indexed.declarations = borrowColumn(@FieldType(model.Indexed, "declarations"), view.storage.declarations);
-                self.indexed.members = borrowColumn(@FieldType(model.Indexed, "members"), view.storage.members);
+                self.indexed.declarations = borrowColumn(@FieldType(Abi.Indexed, "declarations"), view.storage.declarations);
+                self.indexed.members = borrowColumn(@FieldType(Abi.Indexed, "members"), view.storage.members);
             }
 
             self.value = .{ .indexed = &self.indexed, .native = null };
@@ -152,7 +150,7 @@ const SourceInput = struct {
                 .enumeration => |index| .{ .enumeration = true, .index = index },
             };
         } else {
-            var native: @import("../semantic/resolving/host/native.zig") = .{ .allocator = allocator };
+            var native: NativeInput = .{ .allocator = allocator };
             const converted = try native.prepare(view.items, root);
 
             self.value = .{ .indexed = &self.indexed, .native = converted.source };
@@ -207,3 +205,271 @@ fn compatible(comptime Target: type, comptime Source: type) void {
         else => @compileError("type source ABI leaf type differs"),
     }
 }
+
+pub const Abi = struct {
+    pub const Input = child(generated.Input);
+    pub const Request = child(@FieldType(Input, "request"));
+    pub const Bindings = child(@FieldType(Input, "origins"));
+    pub const Origin = child(@FieldType(Input, "origin"));
+    pub const Context = child(@FieldType(Request, "context"));
+    pub const Table = child(@FieldType(Context, "base"));
+    pub const Cache = child(@FieldType(Context, "resolved"));
+    pub const Source = child(@FieldType(Context, "source"));
+    pub const Indexed = child(@FieldType(Source, "indexed"));
+    pub const Tree = child(@FieldType(Indexed, "types"));
+    pub const Native = child(@typeInfo(@FieldType(Source, "native")).optional.child);
+    pub const Node = child(child(@FieldType(Native, "nodes")));
+    pub const Field = child(child(@FieldType(Native, "fields")));
+    pub const Item = child(child(@FieldType(Native, "items")));
+    pub const Entry = child(child(@FieldType(Native, "declarations")));
+    pub const Enumeration = child(child(@FieldType(Native, "enumerations")));
+    pub const Name = child(@FieldType(Request, "name"));
+    pub const Reference = child(@FieldType(Request, "reference"));
+    pub const empty_name: Name = .{ .text = "", .start = 0, .end = 0 };
+    pub const empty_reference: Reference = .{ .enumeration = false, .index = 0 };
+    pub const empty_tree: Tree = .{ .nodes = &.{}, .fields = &.{}, .items = &.{} };
+    pub const empty_indexed: Indexed = .{ .bytes = &.{}, .types = &empty_tree, .order = &.{}, .declarations = &.{}, .members = &.{} };
+
+    fn child(comptime T: type) type {
+        return @typeInfo(T).pointer.child;
+    }
+};
+
+pub const NameCache = struct {
+    const memory = zx.memory;
+    const publication = @import("generated_type_resolution_publication");
+    const lookup = @import("generated_resolved_name_lookup");
+    const Input = std.meta.Child(publication.Input);
+    pub const Cache = std.meta.Child(@FieldType(Input, "cache"));
+    const Self = @This();
+
+    const Columns = struct {
+        names: std.ArrayList([]const u8) = .empty,
+        ids: std.ArrayList(u32) = .empty,
+    };
+    columns: Columns = .{},
+    buckets: []u32 = &.{},
+    pub fn count(self: *const Self) u32 {
+        return @intCast(self.columns.names.items.len);
+    }
+    pub fn view(self: *const Self, comptime Layout: type) Layout {
+        return .{ .names = self.columns.names.items, .ids = self.columns.ids.items };
+    }
+    fn position(self: *const Self, name: []const u8) ?usize {
+        const keys = memory.borrowTextSlice(self.columns.names.items);
+        const InputView = std.meta.Child(lookup.Input);
+
+        const input: InputView = .{
+            .names = self.columns.names.items,
+            .keys = @ptrCast(&keys),
+            .buckets = self.buckets,
+            .name = name,
+        };
+
+        var scratch = std.heap.FixedBufferAllocator.init(&.{});
+        const row = lookup.executeIn(scratch.allocator(), &input) catch unreachable;
+
+        return @intCast(row orelse return null);
+    }
+    pub fn get(self: *const Self, name: []const u8) ?zx.ir.TypeId {
+        return @fromBackingInt(self.columns.ids.items[self.position(name) orelse return null]);
+    }
+    pub fn put(self: *Self, allocator: std.mem.Allocator, name: []const u8, id: zx.ir.TypeId) std.mem.Allocator.Error!void {
+        if (self.position(name)) |row| {
+            self.columns.ids.items[row] = @backingInt(id);
+
+            return;
+        }
+
+        try self.publish(allocator, &.{ .names = &.{name}, .ids = &.{@backingInt(id)} });
+    }
+    pub fn publish(self: *Self, allocator: std.mem.Allocator, cache: *const Cache) std.mem.Allocator.Error!void {
+        const first = self.columns.names.items.len;
+
+        if (cache.names.len != 0) {
+            const required = std.math.add(usize, first, cache.names.len) catch return error.OutOfMemory;
+
+            if (required > std.math.maxInt(u32)) return error.OutOfMemory;
+            try self.columns.names.ensureTotalCapacity(allocator, required);
+            try self.columns.ids.ensureTotalCapacity(allocator, required);
+
+            self.columns.names.appendSliceAssumeCapacity(cache.names);
+            self.columns.ids.appendSliceAssumeCapacity(cache.ids);
+        }
+
+        errdefer if (cache.names.len != 0) {
+            self.columns.names.shrinkRetainingCapacity(first);
+            self.columns.ids.shrinkRetainingCapacity(first);
+        };
+
+        const keys = memory.borrowTextSlice(self.columns.names.items);
+
+        const input: Input = .{
+            .cache = cache,
+            .keys = @ptrCast(&keys),
+            .buckets = self.buckets,
+            .first = first,
+        };
+
+        var arena = std.heap.ArenaAllocator.init(allocator);
+
+        defer arena.deinit();
+
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+
+        const updated = (publication.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
+        }) orelse return;
+
+        if (updated.rebuilt) |next| {
+            const owned = try allocator.dupe(u32, next);
+
+            allocator.free(self.buckets);
+
+            self.buckets = owned;
+        }
+
+        if (updated.changes) |changes| {
+            for (changes.slots, changes.entries) |slot, entry| {
+                self.buckets[@intCast(slot)] = entry;
+            }
+        }
+    }
+};
+
+pub const NativeInput = struct {
+    const ast = @import("zx").ast;
+    const Self = @This();
+    const Pending = struct { value: *const ast.Type, node: *Abi.Node };
+
+    allocator: std.mem.Allocator,
+    nodes: std.ArrayList(*const Abi.Node) = .empty,
+    fields: std.ArrayList(*const Abi.Field) = .empty,
+    items: std.ArrayList(*const Abi.Item) = .empty,
+    declarations: std.ArrayList(*const Abi.Entry) = .empty,
+    enumerations: std.ArrayList(*const Abi.Enumeration) = .empty,
+    members: std.ArrayList(*const Abi.Name) = .empty,
+    references: std.AutoHashMapUnmanaged(*const ast.Type, *const Abi.Reference) = .empty,
+    pending: std.ArrayList(Pending) = .empty,
+    pub fn prepare(self: *Self, declarations: []const ast.Declaration, root: ?*const ast.Type) std.mem.Allocator.Error!struct { source: *const Abi.Native, reference: Abi.Reference } {
+        for (declarations) |declaration| {
+            const name = try self.keep(Abi.Name, sourceName(declaration.name));
+            const declared = try self.reference(declaration.value);
+
+            try self.declarations.append(self.allocator, try self.keep(Abi.Entry, .{ .name = name, .value = declared }));
+        }
+
+        const root_reference = if (root) |value| (try self.reference(value)).* else Abi.empty_reference;
+
+        while (self.pending.pop()) |pending| try self.fill(pending);
+
+        return .{ .source = try self.keep(Abi.Native, .{
+            .nodes = self.nodes.items,
+            .fields = self.fields.items,
+            .items = self.items.items,
+            .declarations = self.declarations.items,
+            .enumerations = self.enumerations.items,
+            .members = self.members.items,
+        }), .reference = root_reference };
+    }
+    pub fn reference(self: *Self, value: *const ast.Type) std.mem.Allocator.Error!*const Abi.Reference {
+        if (self.references.get(value)) |found| return found;
+
+        const enumeration = value.* == .enumeration;
+        const result = try self.keep(Abi.Reference, .{ .enumeration = enumeration, .index = if (enumeration) self.enumerations.items.len else self.nodes.items.len });
+
+        try self.references.put(self.allocator, value, result);
+
+        if (enumeration) {
+            const first = self.members.items.len;
+
+            for (value.enumeration) |member| try self.members.append(self.allocator, try self.keep(Abi.Name, sourceName(member)));
+            try self.enumerations.append(self.allocator, try self.keep(Abi.Enumeration, .{ .first = first, .count = value.enumeration.len }));
+        } else {
+            const target = try self.allocator.create(Abi.Node);
+
+            try self.nodes.append(self.allocator, target);
+            try self.pending.append(self.allocator, .{ .value = value, .node = target });
+        }
+
+        return result;
+    }
+    fn fill(self: *Self, pending: Pending) std.mem.Allocator.Error!void {
+        var result: Abi.Node = .{ .kind = .Named, .name = &Abi.empty_name, .child = &Abi.empty_reference, .count = 0, .position = 0 };
+
+        switch (pending.value.*) {
+            .named => |name| result.name = try self.keep(Abi.Name, sourceName(name)),
+            .optional, .list => |child| {
+                result.kind = if (pending.value.* == .optional) .Optional else .List;
+                result.child = try self.reference(child);
+            },
+            .application => |application| {
+                result.kind = .Application;
+                result.name = try self.keep(Abi.Name, sourceName(application.name));
+                result.child = try self.reference(application.argument);
+            },
+            .selection => |selection| {
+                result.kind = .Selection;
+                result.name = try self.keep(Abi.Name, sourceName(selection.name));
+                result.child = try self.reference(selection.base);
+                result.count = selection.keys.len;
+                result.position = if (selection.keys.len == 0) 0 else self.items.items.len + 1;
+
+                for (selection.keys, 0..) |key, index| {
+                    const key_node = try self.keep(ast.Type, .{ .named = key });
+                    const value = try self.reference(key_node);
+                    const next = if (index + 1 == selection.keys.len) 0 else self.items.items.len + 2;
+
+                    try self.items.append(self.allocator, try self.keep(Abi.Item, .{ .value = value, .next = next }));
+                }
+            },
+            .intersection => |intersection| {
+                result.kind = .Intersection;
+                result.name = try self.keep(Abi.Name, sourceName(.{ .text = "&", .span = intersection.span }));
+                result.child = try self.reference(intersection.left);
+                result.position = (try self.reference(intersection.right)).index;
+            },
+            .object => |fields| {
+                result.kind = .Object;
+                result.count = fields.len;
+                result.position = if (fields.len == 0) 0 else self.fields.items.len + 1;
+
+                for (fields, 0..) |field, index| {
+                    const name = try self.keep(Abi.Name, sourceName(field.name));
+                    const child = try self.reference(field.value);
+                    const next = if (index + 1 == fields.len) 0 else self.fields.items.len + 2;
+
+                    try self.fields.append(self.allocator, try self.keep(Abi.Field, .{ .name = name, .value = child, .next = next }));
+                }
+            },
+            .tuple => |items| {
+                result.kind = .Tuple;
+                result.count = items.len;
+                result.position = if (items.len == 0) 0 else self.items.items.len + 1;
+
+                for (items, 0..) |item, index| {
+                    const child = try self.reference(item);
+                    const next = if (index + 1 == items.len) 0 else self.items.items.len + 2;
+
+                    try self.items.append(self.allocator, try self.keep(Abi.Item, .{ .value = child, .next = next }));
+                }
+            },
+            .enumeration => unreachable,
+        }
+
+        pending.node.* = result;
+    }
+
+    fn keep(self: *Self, comptime T: type, value: T) std.mem.Allocator.Error!*const T {
+        const result = try self.allocator.create(T);
+
+        result.* = value;
+
+        return result;
+    }
+    pub fn sourceName(name: ast.Name) Abi.Name {
+        return .{ .text = name.text, .start = name.span.start, .end = name.span.end };
+    }
+};

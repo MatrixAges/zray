@@ -5,6 +5,7 @@ import { Kind } from "core/type_table/model"
 
 import { ImportKind } from "../../../../frontend/parser/imports/model"
 import findAlias from "../../../semantic/resolving/alias"
+import identity from "../../imports/identity"
 import importName from "../../source/import_name"
 import localName from "./local_name"
 
@@ -88,13 +89,16 @@ export default function (in: Input): Output {
                             }, {
                                 while: binding =>
                                     !binding.found &&
-                                    binding.index < binding.bindings.names.length,
+                                    binding.index < binding.bindings.count,
                                 next: binding => {
+                                    const imported = identity({
+                                        imports: binding.bindings,
+                                        index: binding.index
+                                    })
+
                                     binding.found =
-                                        (
-                                            binding.bindings.namespaces[binding.index] ??
-                                                binding.bindings.names[binding.index]
-                                        ) == binding.name
+                                        (imported.namespace ?? imported.name) ==
+                                        binding.name
                                     binding.index += 1
                                 },
                                 return: state => state.found

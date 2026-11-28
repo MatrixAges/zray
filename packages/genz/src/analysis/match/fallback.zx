@@ -6,7 +6,8 @@ export type Output = u32
 
 export default function (in: Input): Output {
     return match {
-        in.layout => host.lowerValueExpression(in.frame, in.fallback),
+        in.layout =>
+            host.lowerExplicitExpression(in.frame, in.fallback, false, null, true),
         _ => host.lowerExpression(in.frame, in.fallback, false, null)
     }
 }

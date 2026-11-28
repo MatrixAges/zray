@@ -41,7 +41,7 @@ pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
         var input: Input = .{ .persistent = kept != null, .types = &types, .functions = &functions, .flow = null };
         const prepared = entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
         const plan = prepared.plan.?;
-        const slots = @import("slots/generated.zig").bind(program.types, plan.slots.*);
+        const slots = @import("slots.zig").bindGenerated(program.types, plan.slots.*);
         const contents = if (plan.hash) try identity.contents(allocator, &program) else &.{};
         const digest: [32]u8 = if (plan.hash) identity.types(program.types) else @splat(0);
         const flow = try Flow.create(allocator, workspace, program, slots, plan.slots.texts, contents, digest, kept);
@@ -68,7 +68,7 @@ pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
     return .{
         .slots = built.slots,
         .flow = try Flow.create(allocator, workspace, program, built.slots, built.texts, contents, types, kept),
-        .return_only = try @import("return_only.zig").create(allocator, program),
+        .return_only = try collectReturnOnly(allocator, program),
         .effects = {},
         .contents = contents,
         .types = types,
@@ -94,4 +94,19 @@ pub fn prefix(expressions: ir.ExpressionTable, operation: anytype) bool {
     const start = expressions.get(operation.arguments[0]).value;
 
     return start == .integer and start.integer == 0;
+}
+
+fn collectReturnOnly(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error![]const bool {
+    const result = try allocator.alloc(bool, program.functions.count());
+    const calls = @import("../entry_flags/seed.zig");
+
+    for (result, 0..) |*value, index| {
+        const function = program.functions.at(index);
+
+        value.* = function.external == null and function.stores.count() == 0 and
+            std.mem.indexOfScalar(std.meta.Child(@FieldType(ir.ControlTable, "statement_kinds")), function.body.control.statement_kinds, .Parallel) == null and
+            calls.calls(function.expressions, function.contracts, result[0..index]);
+    }
+
+    return result;
 }

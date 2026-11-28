@@ -15,6 +15,8 @@ const Decision = @typeInfo(@typeInfo(@TypeOf(querying.executeValue)).@"fn".retur
 const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
 pub const StoredTable = @FieldType(Decision, "table");
 
+const File = @This();
+
 pub fn inlineStored(self: *const Lower, list: ir.TypeId) bool {
     const entry = @import("generated_state_inline_stored");
     const Inline = std.meta.Child(entry.Input);
@@ -173,3 +175,25 @@ fn failure(err: anyerror) Lower.Error {
         else => @panic("invalid element emission"),
     };
 }
+
+pub const Elements = struct {
+    const generated = @import("genz_options").generated_analysis;
+    const seed = @import("elements_seed.zig");
+    const operations = if (generated) File else seed;
+    const Statements = if (generated) @import("../../node/blocks.zig").Sequence else std.ArrayList(node.Statement);
+    pub const inlineStored = operations.inlineStored;
+    pub const typeExpr = operations.typeExpr;
+    pub const read = operations.read;
+    pub const write = operations.write;
+    pub const convert = seed.convert;
+
+    pub fn expression(self: *Lower, list: ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
+        var body: Statements = if (generated) self.builder.statementSequence(self.workspace) else .empty;
+
+        defer if (generated) body.deinit();
+
+        const element = try Elements.read(self, &body, list, value);
+
+        return @import("../aggregate.zig").finish(self, &body, element);
+    }
+};

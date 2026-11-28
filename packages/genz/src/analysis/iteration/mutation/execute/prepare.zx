@@ -3,7 +3,6 @@ import { readAstOrigin } from "ast_rows"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 import host from "lowering_host"
 
-import { astFieldCount } from "../../../../ast/rows/counts"
 import lowerType from "../../../types/type_expression"
 import { Mode } from "../model"
 import bindOperand from "./bind_operand"
@@ -108,9 +107,6 @@ export default function (in: Input): Output {
         value,
         list_layout,
         result_layout,
-        bases: {
-            ...current,
-            field_base: astFieldCount(writer)
-        }
+        bases: current
     }
 }

@@ -2,8 +2,6 @@ import { readAstOrigin } from "ast_rows"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 
-import { astFieldCount } from "../../../ast/rows/counts"
-
 import type { Input as Output } from "./model"
 import type { Evaluated, Input as Request } from "./workflow"
 
@@ -31,14 +29,10 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const field_base = astFieldCount(in.ast.writer)
     const current = readAstOrigin(in.ast.writer)
 
     return {
-        bases: {
-            ...current,
-            field_base
-        },
+        bases: current,
         ...in.evaluated,
         layout,
         selected: in.represented,

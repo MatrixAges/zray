@@ -57,12 +57,13 @@ export default function (in: Input): Output {
                 writer,
                 identifierRows(name),
                 null,
-                AstPayloadOwnership.Borrowed
+                AstPayloadOwnership.Borrowed,
+                null
             )
             host.finishGeneratedAst(frame, ref.serial, false)
 
             if (observe) {
-                const count = host.observeIterationOperand(frame, item, ref.root)
+                const count = host.observeOperand(frame, item, ref.root, true)
 
                 state.prior = state.prior.push(count)[0]
             }

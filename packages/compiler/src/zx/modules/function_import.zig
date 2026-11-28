@@ -29,6 +29,31 @@ pub fn borrow(self: *const @This(), comptime Row: type) Row {
     return row;
 }
 
+pub fn takePublished(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]const Self {
+    const Item = std.meta.Elem(@TypeOf(rows));
+    const Row = if (@typeInfo(Item) == .pointer) std.meta.Child(Item) else Item;
+    const result = try allocator.alloc(Self, rows.len);
+
+    for (rows, result) |row, *slot| {
+        slot.* = .{
+            .name = row.name,
+            .namespace = if (@hasField(Row, "namespace")) row.namespace else null,
+            .id = publishedId(ir.FunctionId, row.id),
+            .input_type = publishedId(ir.TypeId, row.input_type),
+            .output_type = publishedId(ir.TypeId, row.output_type),
+            .intrinsic = if (@hasField(Row, "intrinsic")) publishedId(@import("intrinsic.zig").Operation, row.intrinsic) else null,
+        };
+    }
+
+    return result;
+}
+
+fn publishedId(comptime Id: type, value: anytype) ?Id {
+    const raw = if (comptime @typeInfo(@TypeOf(value)) == .optional) value orelse return null else value;
+
+    return @fromBackingInt(raw);
+}
+
 pub fn Output(comptime Target: type) type {
     return zx.memory.RowOutput(Self, Target, .{
         .name = &.{"name"},

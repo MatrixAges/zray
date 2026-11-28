@@ -1,9 +1,4 @@
-export type Token = {
-    text: string,
-    start: u64,
-    end: u64,
-    quoted: bool
-}
+import type { Diagnostic, Result as Lexed } from "../lexer/model"
 
 export type Reference = {
     start: u64,
@@ -11,9 +6,12 @@ export type Reference = {
     path: u8[]
 }
 
+export type Input = {
+    source: u8[],
+    lexed: Lexed
+}
+
 export type Output = {
     references: Reference[],
-    invalid: bool,
-    start: u64,
-    end: u64
+    diagnostic: Diagnostic
 }

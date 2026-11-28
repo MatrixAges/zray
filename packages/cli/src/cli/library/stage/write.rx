@@ -1,9 +1,18 @@
 <Module>
     <Type from="model" as="Stage" />
+    <Type from="../../abi/plan/model" as="AbiPlan" />
 
-    <Args in={Stage.Input} out={string[]?} />
+    <Args in={Stage.Input} out={Stage.Output} />
 
-    <Call fn="index.prepareStageAbi" in={$in.stage} />
+    <Call module="../../abi/run" in={$in.abi} />
+
+    <If on={$ctx.run.status != AbiPlan.Status.Valid}>
+        <Return
+            value={{
+                abi_status: $ctx.run.status
+            }}
+        />
+    </If>
 
     <Call module="../resources/write" in={$in.resources} />
     <Call module="../publication/layout/plan" in={$in.layout} />
@@ -12,6 +21,7 @@
         fn="index.prepareStageLayout"
         in={[
             $in.stage,
+            $ctx.run.omit(["status"]),
             $ctx.plan,
             $ctx.write.library_paths,
             $ctx.write.unbundled
@@ -76,7 +86,11 @@
     />
 
     <If on={!$ctx.collect.valid}>
-        <Return value={null} />
+        <Return
+            value={{
+                abi_status: AbiPlan.Status.Valid
+            }}
+        />
     </If>
 
     <Call
@@ -89,5 +103,10 @@
         ]}
     />
 
-    <Return value={$ctx.collect.paths} />
+    <Return
+        value={{
+            abi_status: AbiPlan.Status.Valid,
+            paths: $ctx.collect.paths
+        }}
+    />
 </Module>

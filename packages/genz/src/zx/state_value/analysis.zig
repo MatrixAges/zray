@@ -6,14 +6,14 @@ element_storage: []const bool = &.{},
 selected: []const bool,
 borrowed: []const bool,
 keys: []const [32]u8,
-queries: []const @import("queries.zig").Kind = &.{},
+queries: []const Queries.Kind = &.{},
 pub fn create(allocator: std.mem.Allocator, program: ir.Program, local: []const bool, exported: []const ir.FunctionId) std.mem.Allocator.Error!Self {
     const boxed = try allocator.alloc(bool, program.types.count());
 
     defer allocator.free(boxed);
     @memset(boxed, false);
 
-    const read_only = @import("read_only.zig");
+    const read_only = ReadOnly;
     const inline_rows = read_only.scope(program);
     const inline_records = try @import("seed_rows.zig").create(allocator, program, local, exported);
 
@@ -66,7 +66,7 @@ pub fn create(allocator: std.mem.Allocator, program: ir.Program, local: []const 
         if (seen[@backingInt(output)] == 0) duplicates(program, boxed, seen, @intCast(index + 2), output);
     }
 
-    try @import("frozen.zig").mark(allocator, program, boxed, inline_rows);
+    try Frozen.mark(allocator, program, boxed, inline_rows);
 
     const selected = try allocator.alloc(bool, program.types.count());
 
@@ -114,7 +114,7 @@ pub fn create(allocator: std.mem.Allocator, program: ir.Program, local: []const 
         hash.final(&keys[index]);
     }
 
-    const queries = try @import("queries.zig").create(allocator, program, selected);
+    const queries = try Queries.create(allocator, program, selected);
 
     return .{ .selected = selected, .borrowed = borrowed, .keys = keys, .queries = queries, .element_storage = element_storage };
 }
@@ -146,7 +146,7 @@ fn duplicates(program: ir.Program, boxed: []bool, seen: []u32, round: u32, id: i
 }
 
 pub fn represented(self: Self, program: ir.Program, id: ir.TypeId) bool {
-    if (comptime @import("genz_options").generated_analysis) return @import("queries.zig").read(self.queries[@backingInt(id)], .Represented);
+    if (comptime @import("genz_options").generated_analysis) return Queries.read(self.queries[@backingInt(id)], .Represented);
 
     return switch (program.typeOf(id)) {
         .optional => |child| self.represented(program, child),
@@ -155,7 +155,7 @@ pub fn represented(self: Self, program: ir.Program, id: ir.TypeId) bool {
 }
 
 pub fn inlineRows(self: Self, program: ir.Program, id: ir.TypeId) bool {
-    if (comptime @import("genz_options").generated_analysis) return @import("queries.zig").read(self.queries[@backingInt(id)], .InlineRows);
+    if (comptime @import("genz_options").generated_analysis) return Queries.read(self.queries[@backingInt(id)], .InlineRows);
 
     return switch (program.typeOf(id)) {
         .list => |child| program.typeOf(child) == .object and self.selected[@backingInt(child)],
@@ -194,7 +194,7 @@ pub fn name(self: Self, allocator: std.mem.Allocator, id: ir.TypeId, base: []con
 }
 
 pub fn nested(self: Self, program: ir.Program, id: ir.TypeId) bool {
-    if (comptime @import("genz_options").generated_analysis) return @import("queries.zig").read(self.queries[@backingInt(id)], .Nested);
+    if (comptime @import("genz_options").generated_analysis) return Queries.read(self.queries[@backingInt(id)], .Nested);
 
     return switch (program.typeOf(id)) {
         .optional => |child| self.represented(program, child),
@@ -256,3 +256,148 @@ pub fn mark(program: ir.Program, boxed: []bool, id: ir.TypeId) void {
         else => {},
     }
 }
+
+pub const Frozen = struct {
+    /// Records neither constructed nor forwarding aggregate state keep their ABI pointer. Child values retain their layouts and
+    /// convert at projection boundaries; shared identity, native and task boundaries are boxed before this pass.
+    pub fn mark(allocator: std.mem.Allocator, program: ir.Program, boxed: []bool, inline_rows: bool) std.mem.Allocator.Error!void {
+        const count = program.types.count();
+        const built = try allocator.alloc(bool, count);
+
+        defer allocator.free(built);
+        @memset(built, false);
+        constructions(built, program.expressions, program.contracts);
+
+        for (0..program.functions.count()) |index| {
+            const function = program.functions.at(index);
+
+            constructions(built, function.expressions, function.contracts);
+        }
+
+        for (0..program.functions.count()) |index| {
+            const function = program.functions.at(index);
+
+            if (function.external == null and !built[@backingInt(function.input_type)] and program.typeOf(function.input_type) == .object and @import("../value_call/analysis.zig").sharesAggregate(program, function.input_type, function.output_type)) {
+                built[@backingInt(function.input_type)] = true;
+            }
+        }
+
+        try @import("seed_rows.zig").carriers(allocator, program, boxed, built);
+
+        for (0..count) |index| {
+            if (program.types.at(index) == .object and !built[index] and !inline_rows) boxed[index] = true;
+        }
+    }
+
+    fn constructions(built: []bool, expressions: ir.ExpressionTable, contracts: ir.ContractTable) void {
+        for (expressions.kinds, expressions.types) |kind, type_id| {
+            if (kind == .Object or kind == .Tuple or kind == .Parallel) built[type_id] = true;
+        }
+
+        for (contracts.expressions) |table| constructions(built, table.*, .{});
+    }
+};
+
+pub const Queries = struct {
+    pub const Kind = if (@import("genz_options").generated_analysis)
+        std.meta.Child(@FieldType(std.meta.Child(@import("generated_function_facts").Output), "state_queries"))
+
+    else
+        u8;
+
+    const Property = if (@import("genz_options").generated_analysis)
+        @FieldType(std.meta.Child(@import("generated_state_query").Input), "property")
+    else
+        u8;
+
+    pub fn create(allocator: std.mem.Allocator, program: ir.Program, selected: []const bool) std.mem.Allocator.Error![]const Kind {
+        if (comptime !@import("genz_options").generated_analysis) return &.{};
+
+        const generated = @import("generated_state_query_plan");
+        const Input = std.meta.Child(generated.Input);
+        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), program.types);
+        const input: Input = .{ .types = &types, .selected = selected };
+        var scratch = std.heap.ArenaAllocator.init(allocator);
+
+        defer scratch.deinit();
+
+        const output = generated.executeIn(scratch.allocator(), &input) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        return allocator.dupe(Kind, output);
+    }
+    pub fn read(value: Kind, property: Property) bool {
+        const table = comptime build();
+
+        return table[@backingInt(value)][@backingInt(property)];
+    }
+
+    fn build() [@typeInfo(Kind).@"enum".field_names.len][@typeInfo(Property).@"enum".field_names.len]bool {
+        const generated = @import("generated_state_query");
+        var table: [@typeInfo(Kind).@"enum".field_names.len][@typeInfo(Property).@"enum".field_names.len]bool = undefined;
+
+        for (std.enums.values(Kind)) |value| {
+            for (std.enums.values(Property)) |property| {
+                const input: std.meta.Child(generated.Input) = .{ .value = value, .property = property };
+
+                table[@backingInt(value)][@backingInt(property)] = @import("zx").columns.invoke(generated.executeValue, std.heap.page_allocator, &input) catch unreachable;
+            }
+        }
+
+        return table;
+    }
+};
+
+pub const ReadOnly = struct {
+    /// The seed uses inline input rows only when no function can publish an aggregate or an external effect.
+    pub fn scope(program: ir.Program) bool {
+        if (program.stores.count() != 0 or !scalar(program, program.output_type)) return false;
+        if (@import("../entry_flags/seed.zig").parallel(program.body.block())) return false;
+        if (!expressions(program.expressions, program.contracts)) return false;
+
+        for (0..program.functions.count()) |index| {
+            const function = program.functions.at(index);
+
+            if (function.external != null or function.stores.count() != 0 or !scalar(program, function.output_type)) return false;
+            if (@import("../entry_flags/seed.zig").parallel(function.body.block())) return false;
+            if (!expressions(function.expressions, function.contracts)) return false;
+        }
+
+        return true;
+    }
+    fn scalar(program: ir.Program, id: ir.TypeId) bool {
+        return switch (program.typeOf(id)) {
+            .scalar, .enumeration, .error_set => true,
+            .optional => |child| scalar(program, child),
+            else => false,
+        };
+    }
+
+    fn expressions(table: ir.ExpressionTable, contracts: ir.ContractTable) bool {
+        if (table.collection_kinds.len != 0 or table.update_targets.len != 0 or table.parallel_count.len != 0 or table.task_bodies.len != 0 or table.awaits.len != 0 or table.cancellations.len != 0 or table.stores.len != 0) return false;
+        for (table.transform_kinds) |kind| if (kind != .Sort) return false;
+        for (contracts.expressions) |child| if (!expressions(child.*, .{})) return false;
+
+        return true;
+    }
+
+    pub fn record(program: ir.Program, id: ir.TypeId) bool {
+        return switch (program.typeOf(id)) {
+            .scalar => |value| value != .string and value != .void,
+            .enumeration, .error_set, .list => true,
+            .optional => |child| program.typeOf(child) != .object and record(program, child),
+            .object => |fields| result: {
+                for (0..fields.len) |index| {
+                    const child = fields.at(index).type_id;
+
+                    if (program.typeOf(child) == .object or !record(program, child)) break :result false;
+                }
+
+                break :result true;
+            },
+            else => false,
+        };
+    }
+};

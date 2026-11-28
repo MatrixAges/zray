@@ -6,8 +6,6 @@
     <Call fn="../../statements/rows.readAstOrigin" in={$in.writer} />
 
     <If on={$in.target.value != null}>
-        <Call fn="../../statements/rows.astFieldCount" in={$in.writer} />
-
         <Call
             module="../../value/call/emit/execute"
             in={{
@@ -16,10 +14,7 @@
                     "writer",
                     "value"
                 ]),
-                context: {
-                    ...$ctx.readAstOrigin,
-                    field_base: $ctx.astFieldCount
-                },
+                context: $ctx.readAstOrigin,
                 has_body: true,
                 target: $in.target.reference,
                 plan: $in.target.value

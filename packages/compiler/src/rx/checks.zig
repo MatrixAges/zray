@@ -101,7 +101,7 @@ fn source(comptime policy: Policy, attributes: anytype, node: anytype, reporter:
     var bytes: [512]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&bytes);
 
-    const result = (rule.executeValue(scratch.allocator(), &.{
+    const result = (rule.executeIn(scratch.allocator(), &.{
         .attributes = &.{
             .element = node.name(),
             .rows = &view,

@@ -41,7 +41,7 @@ pub fn normalize(self: *Lower, id: ir.ExprId, value: node.ExpressionId) Lower.Er
     const child = self.program.typeOf(type_id).list;
 
     const element = if (self.state_active)
-        try @import("state_value/elements.zig").typeExpr(self, type_id)
+        try @import("state_value/element_emission.zig").Elements.typeExpr(self, type_id)
     else
         try @import("iteration_value/types.zig").element(self, child);
 

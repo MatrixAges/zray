@@ -33,8 +33,6 @@ pub fn build(b: *std.Build) void {
     });
 
     host.addImport("package_store", @import("build/source.zig").store(b, target, optimize, core, pkgs.module("pkgs"), cli_source));
-    @import("build/source.zig").toolchain(b, target, optimize, host, cli_source);
-
     host.addImport("backend_protocol", @import("build/source.zig").backend(b, core, target, optimize, cli_source));
     host.addImport("watch_inputs", @import("build/source.zig").observations(b, compiler, core, target, optimize, cli_source));
     host.addImport("artifact_io", b.modules.get("artifact_io").?);
@@ -46,7 +44,6 @@ pub fn build(b: *std.Build) void {
         .imports = &.{
             .{ .name = "watch_inputs", .module = host.import_table.get("watch_inputs").? },
             .{ .name = "cli_source", .module = host.import_table.get("cli_source").? },
-            .{ .name = "artifact_io", .module = host.import_table.get("artifact_io").? },
             .{ .name = "zx", .module = host.import_table.get("zx").? },
         },
     });
@@ -63,7 +60,6 @@ pub fn build(b: *std.Build) void {
         .imports = &.{
             .{ .name = "watch_inputs", .module = host.import_table.get("watch_inputs").? },
             .{ .name = "cli_source", .module = host.import_table.get("cli_source").? },
-            .{ .name = "artifact_io", .module = host.import_table.get("artifact_io").? },
             .{ .name = "publication_host", .module = publication },
             .{ .name = "zx", .module = host.import_table.get("zx").? },
         },
@@ -83,7 +79,6 @@ pub fn build(b: *std.Build) void {
         "source_loader_host",
         "package_workspace_host",
         "native_scope_host",
-        "bundle_abi_host",
         "rx_collection_host",
         "rx_preparation_host",
         "rx_checking_host",
@@ -127,7 +122,21 @@ pub fn build(b: *std.Build) void {
     // The path may be relative to the directory the build ran in.
     zig_archive.addOption([]const u8, "base", std.process.currentPathAlloc(b.graph.io, b.allocator) catch @panic("unable to read the working directory"));
     host.addImport("bundle", bundle.module);
-    host.addOptions("zig_archive", zig_archive);
+
+    const toolchain = b.addModule("toolchain_cache", .{
+        .root_source_file = b.path("src/cli/toolchain.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "bundle", .module = bundle.module },
+            .{ .name = "cli_source", .module = cli_source },
+            .{ .name = "cli_abi", .module = cli_source.import_table.get("zxc_abi").? },
+            .{ .name = "zx", .module = core },
+        },
+    });
+
+    toolchain.addOptions("zig_archive", zig_archive);
+    host.addImport("toolchain_cache", toolchain);
 
     const binary = @import("build/binary.zig").create(b, target, optimize, .{
         .host = host,

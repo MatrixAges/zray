@@ -10,12 +10,6 @@ const generated = @import("genz_options").generated_analysis;
 pub fn lower(self: *Lower, id: ir.ExprId, value: ir.ExpressionRow, items: []const ir.ExprId, layout: bool) Lower.Error!node.ExpressionId {
     if (!generated) return seedLower(self, id, value, items, layout);
 
-    if (value.value == .list) {
-        if (try @import("../static_list.zig").lower(self, value, items)) |literal| {
-            return @import("../state_value/list.zig").wrap(self, value.type_id, literal, false);
-        }
-    }
-
     var body = self.builder.statementSequence(self.workspace);
 
     defer body.deinit();
@@ -23,12 +17,15 @@ pub fn lower(self: *Lower, id: ir.ExprId, value: ir.ExpressionRow, items: []cons
     const execute = @import("generated_lower_sequence_elements");
     const Input = std.meta.Child(execute.Input);
     const selected = value.value == .tuple and self.state_active and self.state_plan.selected[@backingInt(value.type_id)];
+    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
 
     const input: Input = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
         .type_id = @backingInt(value.type_id),
         .expression_types = self.program.expressions.types,
+        .expression_kinds = zx.columns.slice(@FieldType(Input, "expression_kinds"), self.program.expressions.kinds),
+        .types = &types,
         .kind = zx.columns.view(@FieldType(Input, "kind"), self.program.expressions.kinds[@backingInt(id)]),
         .layout = layout,
         .state_active = self.state_active,
@@ -47,8 +44,9 @@ pub fn lower(self: *Lower, id: ir.ExprId, value: ir.ExpressionRow, items: []cons
     for (output.spans) |span| try body.append(publication.unpackSpan(span));
 
     const result = switch (output.result) {
-        .Tuple => try self.construct(value.type_id, @fromBackingInt(output.tuple.?)),
-        .LayoutTuple => try @import("../state_value/origin.zig").tuple(self, value.type_id, @fromBackingInt(output.tuple.?)),
+        .StaticList => return @import("../state_value/list.zig").wrap(self, value.type_id, @fromBackingInt(output.root.?), false),
+        .Tuple => try self.construct(value.type_id, @fromBackingInt(output.root.?)),
+        .LayoutTuple => try @import("../state_value/origin.zig").tuple(self, value.type_id, @fromBackingInt(output.root.?)),
         .List, .Template => items: {
             const expressions = try self.allocator.alloc(node.ExpressionId, output.expressions.len);
 
@@ -71,7 +69,7 @@ fn seedLower(self: *Lower, id: ir.ExprId, value: ir.ExpressionRow, items: []cons
     const selected = value.value == .tuple and self.state_active and self.state_plan.selected[@backingInt(value.type_id)];
 
     if (value.value == .list) {
-        if (try @import("../static_list.zig").lower(self, value, items)) |literal| {
+        if (try @import("../static_list/seed.zig").lower(self, value, items)) |literal| {
             return @import("../state_value/list.zig").wrap(self, value.type_id, literal, false);
         }
     }
@@ -83,7 +81,7 @@ fn seedLower(self: *Lower, id: ir.ExprId, value: ir.ExpressionRow, items: []cons
         const bound = try aggregate.bind(self, &body, try self.expr(item));
 
         expressions[index] = switch (value.value) {
-            .list => try @import("../state_value/elements.zig").write(self, &body, value.type_id, bound),
+            .list => try @import("../state_value/element_emission.zig").Elements.write(self, &body, value.type_id, bound),
             .tuple => if (self.state_active and !selected)
                 try @import("../state_value/conversion.zig").convert(self, &body, self.program.expression(item).type_id, bound, .pointer)
             else

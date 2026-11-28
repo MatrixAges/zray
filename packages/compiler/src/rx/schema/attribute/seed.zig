@@ -1,5 +1,5 @@
 const std = @import("std");
-const kinds = @import("../../attribute_kind.zig");
+const kinds = @import("../../schema.zig").attribute_roles;
 const paths = @import("../../paths.zig");
 const dsl = @import("dsl");
 const checks = @import("../../checks.zig");

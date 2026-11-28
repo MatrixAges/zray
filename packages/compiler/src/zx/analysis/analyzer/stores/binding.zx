@@ -2,6 +2,7 @@ import encoding from "std:encoding"
 import integers from "std:integer"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
+import memory from "memory"
 
 import contains from "../../semantic/querying/contains"
 import named from "../types/named"
@@ -25,7 +26,8 @@ export type Output = {
 export default function (in: Input): Output {
     const handles = in.bindings.handles
     const paths = in.bindings.paths
-    const bytes = encoding.encodeUtf8(handles[in.index])
+    const handle = memory.readTextColumn(handles, in.index)
+    const bytes = encoding.encodeUtf8(handle)
 
     if (bytes.length < 2 || bytes[0] != 36) {
         return {
@@ -35,18 +37,19 @@ export default function (in: Input): Output {
         }
     }
 
+    const path = memory.readTextColumn(paths, in.index)
+
     const duplicate = loop({
-        handles,
-        paths,
-        target: in.index,
         index: 0,
         found: false
     }, {
-        while: current => !current.found && current.index < current.target,
+        while: current => !current.found && current.index < in.index,
         next: current => {
+            const previous = memory.readTextColumn(handles, current.index)
+
             current.found =
-                current.handles[current.index] == current.handles[current.target] ||
-                current.paths[current.index] == current.paths[current.target]
+                previous == handle ||
+                memory.readTextColumn(paths, current.index) == path
             current.index += 1
         }
     })
@@ -59,8 +62,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const name = in.bindings.type_names[in.index]
-    const supplied = in.bindings.type_ids[in.index]
+    const name = memory.readOptionalTextColumn(in.bindings.type_names, in.index)
+    const supplied = memory.readColumnOptionalU32(in.bindings.type_ids, in.index)
 
     if ((name == null) == (supplied == null)) {
         return {

@@ -3,7 +3,7 @@ const zx = @import("zx");
 const Analysis = @import("../../../analysis/analyze.zig");
 const Record = @import("../../module_record.zig");
 const Nodes = @import("../nodes.zig");
-const model = @import("../model.zig");
+const model = @import("../../artifact.zig");
 const Origins = @import("../../nominal_origins.zig");
 const generated = @import("generated_artifact_extract");
 const Preparation = @import("run.zig");
@@ -87,7 +87,7 @@ pub fn extract(allocator: std.mem.Allocator, scratch: std.mem.Allocator, analysi
     const functions = zx.columns.view(zx.ir.SignatureTable, materialized.signatures);
 
     const function = if (materialized.function) |mapped|
-        @import("../materializing/descriptor.zig").function(mapped)
+        @import("../materializing/publication/host.zig").Descriptors.function(mapped)
 
     else
         null;

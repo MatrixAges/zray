@@ -217,7 +217,7 @@ const Preparation = struct {
     fn prepareRX(self: *Preparation, index: usize) State.Error!Rx.Prepared {
         const source = self.state.graph.sources.at(index).rx;
         const module = self.derived.loaded.modules[source];
-        const callees = @import("callees.zig");
+        const callees = @import("rx.zig").Callees;
         const ids = try callees.load(self.state, self.ahead.bindings.allocator(), self.cache, self.sources, module);
 
         return Rx.prepare(self.state, index, module, self.derived.resolved.at(source), ids, self.arguments.module(source), self.state.functions.view());

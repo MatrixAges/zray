@@ -19,7 +19,7 @@ pub const Facts = struct {
     identity_free: []const bool,
     errors: []const ?[]const []const u8,
     return_allocations: []const bool,
-    layout_types: []const @import("../iteration_layout/generated.zig").Type,
+    layout_types: []const @import("../iteration_layout.zig").Generated.Type,
     grows: []const bool,
 };
 

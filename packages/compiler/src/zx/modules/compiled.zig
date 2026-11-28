@@ -103,7 +103,7 @@ pub const resolve = struct {
                 .requested = target.artifact,
             };
 
-            const result = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+            const result = rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
                 else => unreachable,
             };
@@ -130,11 +130,11 @@ pub const resolve = struct {
 
 pub const imports = @import("compiled/imports.zig");
 pub const ExportIndex = @import("compiled/imports.zig").ExportIndex;
-pub const load = @import("compiled/load.zig").load;
+pub const load = Loading.load;
 
 pub const CallWorkspace = struct {
     const Context = @import("../analysis/analyze.zig").Context;
-    const loader = @import("compiled/load.zig");
+    const loader = Loading;
     types: ir.TypeStorage,
     origins: Origins,
     natives: ir.NativeModuleStorage,
@@ -169,11 +169,11 @@ pub const CallWorkspace = struct {
     }
 };
 
-pub const loadInto = @import("compiled/load.zig").loadInto;
-pub const validateHeader = @import("compiled/validate.zig").validateHeader;
-pub const validate = @import("compiled/validate.zig").validate;
-pub const validateIndexed = @import("compiled/validate.zig").validateIndexed;
-pub const validateLinked = @import("compiled/validate.zig").validateLinked;
+pub const loadInto = Loading.loadInto;
+pub const validateHeader = @import("compiled/host/input.zig").Validation.validateHeader;
+pub const validate = @import("compiled/host/input.zig").Validation.validate;
+pub const validateIndexed = @import("compiled/host/input.zig").Validation.validateIndexed;
+pub const validateLinked = @import("compiled/host/input.zig").Validation.validateLinked;
 
 pub fn copyTarget(allocator: std.mem.Allocator, value: Target) std.mem.Allocator.Error!Target {
     return .{
@@ -182,3 +182,68 @@ pub fn copyTarget(allocator: std.mem.Allocator, value: Target) std.mem.Allocator
         .name = try allocator.dupe(u8, value.name),
     };
 }
+
+pub const Loading = struct {
+    const model = @import("compiled.zig");
+
+    pub const Options = struct {
+        library: model.Library,
+        types: ir.TypeTable,
+        nominal_types: Origins.Table,
+        functions: *ir.FunctionStorage,
+        native_modules: *ir.NativeModuleStorage,
+        selected: ?[]const model.PublicReference = null,
+    };
+    pub const Destination = struct {
+        types: *ir.TypeStorage,
+        origins: *Origins,
+        functions: *ir.FunctionStorage,
+        native_modules: *ir.NativeModuleStorage,
+    };
+    pub const CallScratch = struct {
+        functions: std.mem.Allocator,
+        temporary: std.mem.Allocator,
+        export_buckets: ?[]u64 = null,
+    };
+    pub fn load(allocator: std.mem.Allocator, options: Options) !model.Loaded {
+        if (comptime !@import("parser_options").generated_parser) {
+            var result = try @import("compiled/seed_load.zig").load(allocator, .{
+                .library = options.library,
+                .types = options.types,
+                .nominal_types = options.nominal_types,
+                .functions = options.functions,
+                .native_modules = options.native_modules,
+            });
+
+            if (options.selected) |selected| result.exports = try selectSeed(allocator, result.exports, selected);
+
+            return result;
+        }
+
+        return @import("compiled/host/root.zig").loadOptions(allocator, options);
+    }
+    fn selectSeed(allocator: std.mem.Allocator, exports: []const model.Export, selected: []const model.PublicReference) ![]const model.Export {
+        const result = try allocator.alloc(model.Export, selected.len);
+
+        for (selected, result) |selection, *exported| {
+            exported.* = for (exports) |candidate| {
+                if (std.mem.eql(u8, candidate.name, selection.module)) break candidate;
+            } else return error.MissingPublicModule;
+
+            exported.name = try allocator.dupe(u8, selection.name);
+        }
+
+        return result;
+    }
+
+    pub fn loadInto(allocator: std.mem.Allocator, library: model.Library, destination: Destination) !model.Loaded {
+        if (comptime !@import("parser_options").generated_parser) return @import("compiled/seed_load.zig").loadInto(allocator, library, .{
+            .types = destination.types,
+            .origins = destination.origins,
+            .functions = destination.functions,
+            .native_modules = destination.native_modules,
+        });
+
+        return @import("compiled/host/root.zig").load(allocator, library, destination, .{});
+    }
+};

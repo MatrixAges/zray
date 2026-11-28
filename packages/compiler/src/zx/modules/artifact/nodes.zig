@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const Types = @import("build.zig").TypeCollector;
-const Error = @import("model.zig").Error;
+const Error = @import("../artifact.zig").Error;
 const Self = @This();
 const own = zx.columns.own;
 const remap = @import("nodes/remap.zig");
@@ -98,7 +98,7 @@ pub fn functionEntry(self: *Self, value: ir.Function, candidate: ?ir.FunctionId,
         const source = ir.FunctionView.borrow(&value);
         const linked = try remap.function(self, &source, candidate, structure);
 
-        return FunctionEntry.fromLinked(@import("materializing/descriptor.zig").function(linked), linked);
+        return FunctionEntry.fromLinked(@import("materializing/publication/host.zig").Descriptors.function(linked), linked);
     }
 
     var result = value;
@@ -218,7 +218,7 @@ pub fn external(self: *Self, value: ir.External) Error!ir.External {
 }
 
 pub fn externalMapped(self: *Self, value: ir.External, module: ir.NativeModuleId) Error!ir.External {
-    if (comptime generated) return @import("materializing/descriptor.zig").ownExternal(self.allocator, value, module);
+    if (comptime generated) return @import("materializing/publication/host.zig").Descriptors.ownExternal(self.allocator, value, module);
 
     var result = value;
 

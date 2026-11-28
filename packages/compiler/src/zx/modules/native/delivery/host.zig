@@ -1,12 +1,12 @@
 const std = @import("std");
 const zx = @import("zx");
+const Binding = @import("../../function_import.zig");
 const ir = zx.ir;
 const Native = @import("../../interface.zig").Native;
 const Loaded = @import("../../native.zig");
 const Origins = @import("../../nominal_origins.zig");
 const Project = @import("../../project.zig").Project;
-const publication = @import("../publication/host.zig");
-const destination = @import("../../artifact/materializing/descriptor.zig");
+const destination = @import("../../artifact/materializing/publication/host.zig").Descriptors;
 const TypeTail = @import("../../../analysis/semantic/merging/publication/view.zig");
 const loading = @import("generated_native_interface_load");
 const generated = @import("generated_native_interface_delivery");
@@ -70,7 +70,7 @@ pub fn load(project: *Project, entry: *const Native, module: ir.NativeModuleId, 
         slot.* = .{ .name = row.name, .type_id = @fromBackingInt(row.type_id) };
     }
 
-    const members = try publication.ownBindings(allocator, delivered.members);
+    const members = try Binding.takePublished(allocator, delivered.members);
 
     errdefer allocator.free(members);
 
@@ -79,7 +79,7 @@ pub fn load(project: *Project, entry: *const Native, module: ir.NativeModuleId, 
 
     const module_index = @backingInt(module);
 
-    publication.appendColumnsAssumeCapacity(&project.functions, delivered.functions);
+    zx.columns.appendColumnsAssumeCapacity(&project.functions, delivered.functions);
 
     project.native_modules.type_namespaces.items[module_index] = delivered.namespace;
     project.native_modules.type_names.items[module_index] = delivered.names;

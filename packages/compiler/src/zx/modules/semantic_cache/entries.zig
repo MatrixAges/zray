@@ -1,5 +1,5 @@
 const std = @import("std");
-const Artifact = @import("../artifact/model.zig");
+const Artifact = @import("../artifact.zig");
 const codec = @import("codec.zig");
 const generated = @import("parser_options").generated_parser;
 const ABI = @import("project_execution_abi").layouts.@"zig:project_host";

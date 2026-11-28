@@ -1,137 +1,97 @@
 <Module>
+    <Type from="../../../expressions/evaluate/regular" as="Regular" />
     <Type from="model" as="Parallel" />
     <Type from="../../rows" as="AST" />
 
-    <Args in={Parallel.Input} out={Parallel.Output} />
+    <Args in={Parallel.Evaluation} out={Regular.Output} />
 
     <Call
-        fn="branches"
-        in={$in.pick([
-            "frame",
-            "writer",
-            "tasks"
-        ])}
-    />
-
-    <Call fn="../../rows.readAstOrigin" in={$in.writer} />
-
-    <Call
-        fn="../labels"
-        in={{
-            ...$in.pick([
-                "frame",
-                "fields"
-            ]),
-            serial: $ctx.readAstOrigin.serial
-        }}
-    />
-
-    <Call
-        fn="../../rows.finishGeneratedAst"
+        fn="../../../types/type_expression"
         in={[
             $in.frame,
-            $ctx.labels.serial,
+            $in.type_id,
             false
         ]}
     />
 
-    <Call fn="../../rows.astFieldCount" in={$in.writer} />
+    <If on={$in.kind == Parallel.ExpressionKind.Parallel}>
+        <Call
+            module="lower"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer",
+                    "type_id"
+                ]),
+                ...$in.parallel
+            }}
+        />
+
+        <Return
+            value={{
+                expression: $ctx.lower,
+                uses_context: false,
+                uses_io: false
+            }}
+        />
+    </If>
+
+    <Call fn="../../../expressions/evaluate/literal_kind" in={$in.kind} />
+
+    <If on={$ctx.literal_kind}>
+        <Call fn="../../rows.astExpressionCount" in={$in.writer} />
+
+        <Call
+            fn="../../../expressions/evaluate/literal"
+            in={{
+                expressions: $in.expressions.pick([
+                    "kinds",
+                    "types",
+                    "payloads",
+                    "integers",
+                    "negative_integers",
+                    "floats",
+                    "strings",
+                    "booleans",
+                    "enumerations",
+                    "errors"
+                ]),
+                types: $in.types,
+                id: $in.id,
+                type_expr: $ctx.type_expression,
+                base: $ctx.astExpressionCount
+            }}
+        />
+
+        <Call fn="../../rows.requireAllocation" in={$ctx.literal.valid} />
+
+        <Call
+            fn="../../rows.appendExpressionRows"
+            in={[
+                $in.writer,
+                $ctx.literal.rows,
+                $ctx.literal.forms,
+                AST.AstPayloadOwnership.BorrowingText,
+                null
+            ]}
+        />
+
+        <Return
+            value={{
+                expression: $ctx.literal.root,
+                uses_context: false,
+                uses_io: false
+            }}
+        />
+    </If>
 
     <Call
-        module="../build"
+        fn="../../../expressions/evaluate/regular"
         in={{
-            futures: $ctx.branches.futures,
-            results: $ctx.labels.results,
-            values: $ctx.labels.values,
-            fields: $in.fields,
-            object_names: $in.object_names,
-            bases: {
-                ...$ctx.readAstOrigin,
-                serial: $ctx.labels.serial,
-                field_base: $ctx.astFieldCount
-            }
+            ...$in.omit(["parallel"]),
+            result_type: $ctx.type_expression
         }}
     />
 
-    <Call fn="../../rows.requireAllocation" in={$ctx.build.valid} />
-
-    <Call
-        fn="../../rows.appendExpressionRows"
-        in={[
-            $in.writer,
-            $ctx.build.expressions,
-            $ctx.build.forms,
-            AST.AstPayloadOwnership.BorrowingText
-        ]}
-    />
-
-    <Call
-        fn="../../rows.appendAstFields"
-        in={[
-            $in.writer,
-            $ctx.build.fields,
-            true
-        ]}
-    />
-
-    <Call
-        fn="../../rows.appendStatementRows"
-        in={[
-            $in.writer,
-            $ctx.build.statements,
-            null,
-            AST.AstPayloadOwnership.Borrowed
-        ]}
-    />
-
-    <Call
-        fn="result"
-        in={{
-            writer: $in.writer,
-            type_id: $in.type_id,
-            value: $ctx.build.root,
-            construct: $ctx.build.construct
-        }}
-    />
-
-    <Call
-        fn="body"
-        in={{
-            start: $ctx.readAstOrigin.statement_base,
-            count: $ctx.build.statements.tags.length
-        }}
-    />
-
-    <Call
-        fn="../../../node_headers/block/sequence/record"
-        in={{
-            sequence: $ctx.branches.sequence,
-            span: $ctx.body
-        }}
-    />
-
-    <Call
-        fn="../../rows.collectAstStatements"
-        in={[
-            $in.writer,
-            [],
-            [],
-            $ctx.record.parts,
-            $ctx.record.last,
-            true
-        ]}
-    />
-
-    <Call
-        fn="../../../aggregate/execute/finish_stored"
-        in={{
-            frame: $in.frame,
-            writer: $in.writer,
-            span: $ctx.collectAstStatements,
-            value: $ctx.result,
-            guard: null
-        }}
-    />
-
-    <Return value={$ctx.finish_stored} />
+    <Return value={$ctx.regular} />
 </Module>

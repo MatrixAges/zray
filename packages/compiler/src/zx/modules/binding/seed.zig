@@ -1,6 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
-const model = @import("members.zig");
+const model = @import("../binding.zig").ImportedMembers;
 const Symbols = model.Symbols;
 const Selection = model.Selection;
 
@@ -88,7 +88,7 @@ pub fn select(allocator: std.mem.Allocator, item: anytype, symbols: *const Symbo
     return .{ .aliases = aliases.view(), .constants = constants.view(), .functions = functions.view(), .namespace = namespace };
 }
 
-fn memberPosition(names: @import("members.zig").Names, name: []const u8) ?usize {
+fn memberPosition(names: @import("../binding.zig").ImportedMembers.Names, name: []const u8) ?usize {
     for (0..names.count()) |index| {
         if (std.mem.eql(u8, names.at(index), name)) return index;
     }

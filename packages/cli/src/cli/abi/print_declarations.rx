@@ -1,0 +1,20 @@
+<Module>
+    <Type from="../genz/analysis/abi/view/model" as="View" />
+
+    <Args in={View.Output} out={string} />
+
+    <Call fn="index.requireAllocation" in={$in.valid} />
+    <Call fn="printer_input" in={$in} />
+
+    <Call module="../genz/printer/range/render" />
+
+    <Call fn="index.requireAllocation" in={$ctx.render != null} />
+
+    <If on={$ctx.render != null}>
+        <Call fn="printed_text" in={$ctx.render} />
+
+        <Return value={$ctx.printed_text} />
+    </If>
+
+    <Return value={""} />
+</Module>

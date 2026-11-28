@@ -18,7 +18,7 @@ pub fn write(allocator: std.mem.Allocator, target: *std.Io.Writer, data: model.M
 
     defer arena.deinit();
 
-    const rendered = rule.executeValue(arena.allocator(), &Input{
+    const rendered = rule.executeIn(arena.allocator(), &Input{
         .identity = &.{
             .name = data.name,
             .version = data.version,

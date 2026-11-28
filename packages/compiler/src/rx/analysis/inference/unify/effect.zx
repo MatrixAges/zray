@@ -1,10 +1,14 @@
+import type { Addition } from "../unification/fields/publish"
+import type { Frame } from "./model"
+
 export enum Step {
     BeginWalk,
-    Prepare,
+    CaptureFrame,
     Push,
     Align,
     Pop,
-    MergeFields,
+    DescribeFields,
+    PublishFields,
     PublishShape,
     PublishConstraints,
     Intern
@@ -12,14 +16,14 @@ export enum Step {
 
 export type Command = {
     step: Step,
-    left?: u32,
-    right?: u32,
-    depth?: u64,
-    rooted?: bool,
+    frame?: Frame,
     existing_names?: string[],
     existing_values?: u32[],
     incoming_values?: u32[],
     closed?: bool,
+    length?: u64,
+    capacity?: u64,
+    additions?: Addition[],
     parent?: u32,
     child?: u32,
     allowed?: u16,
@@ -33,5 +37,12 @@ export type Command = {
 
 export type Effect = Command & {
     id: u32,
-    merged: u32[]
+    merged: u32[],
+    field_names: string[],
+    field_values: u32[],
+    positions: u64[],
+    prefix: u64,
+    field_length: u64,
+    field_capacity: u64,
+    published: u64
 }

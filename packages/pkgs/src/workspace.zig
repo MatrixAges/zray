@@ -77,9 +77,14 @@ pub const Members = struct {
         };
     }
     fn search(self: *const Members, kind: Key, value: []const u8, owner: []const u8, range: ?[]const u8, local: []const u8, base: usize) !?usize {
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
-        const selected = selection.executeValue(empty.allocator(), .{
+        defer arena.deinit();
+
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+
+        const selected = selection.executeIn(scratch.allocator(), &.{
             .count = self.count,
             .names = @ptrCast(&self.names),
             .paths = @ptrCast(&self.paths),
@@ -91,7 +96,10 @@ pub const Members = struct {
             .owner = owner,
             .range = range,
             .limit = std.math.maxInt(usize),
-        }) catch unreachable;
+        }) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => unreachable,
+        };
 
         return switch (selected.status) {
             .Found => @intCast(selected.row),
@@ -173,18 +181,19 @@ const LockRows = struct {
 
 pub const manifest = struct {
     const Pair = std.meta.Child(rules.manifest_matches.Input);
-    pub const Location = @typeInfo(@TypeOf(rules.first_external.executeValue(undefined, undefined))).error_union.payload;
+    pub const Location = std.meta.Child(rules.first_external.Output);
 
     pub fn inspect(members: anytype) Location {
         const production = memory.borrowListPath([]const u8, &.{ "manifest", "dependencies" }, &.{"requirement"}, members);
         const development = memory.borrowListPath([]const u8, &.{ "manifest", "dev_dependencies" }, &.{"requirement"}, members);
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        return rules.first_external.executeValue(empty.allocator(), &.{
+        return (rules.first_external.executeIn(scratch.allocator(), &.{
             .count = members.len,
             .production = @ptrCast(&production),
             .development = @ptrCast(&development),
-        }) catch unreachable;
+        }) catch unreachable).*;
     }
     pub fn firstExternal(members: anytype) ?Location {
         const location = inspect(members);
@@ -313,7 +322,7 @@ pub const graph = struct {
     const traversal = rules.dependency_graph;
     pub const depth_limit = 256;
     pub const Input = @typeInfo(traversal.Input).pointer.child;
-    const Result = @typeInfo(@TypeOf(traversal.executeValue(undefined, undefined))).error_union.payload;
+    const Result = std.meta.Child(traversal.Output);
     const Mode = enum { workspace, lock };
 
     pub fn prepare(storage: []u8, packages: anytype, comptime mode: Mode) void {
@@ -344,11 +353,13 @@ pub const graph = struct {
             .initial_marks = marks,
         };
 
-        return traversal.executeValue(arena.allocator(), &query);
+        const result = try traversal.executeIn(arena.allocator(), &query);
+
+        return result.*;
     }
 
     const assembly = @import("pkgs_source").workspace_graph;
-    const AssemblyResult = @typeInfo(@TypeOf(assembly.executeValue(undefined, undefined))).error_union.payload;
+    const AssemblyResult = std.meta.Child(assembly.Output);
     pub const AssemblyOutcome = struct { owner: u64, edge: u64, status: @FieldType(AssemblyResult, "status") };
 
     pub fn assemble(allocator: std.mem.Allocator, root: []const u8, packages: anytype, edges: anytype, capacity: u64) error{OutOfMemory}!AssemblyOutcome {
@@ -370,7 +381,7 @@ pub const graph = struct {
             break :path native;
         };
 
-        const result = assembly.executeValue(scratch, .{
+        const result = assembly.executeIn(scratch, &.{
             .manifests = &manifests.input(),
             .paths = @ptrCast(&paths),
             .root = portable_root,

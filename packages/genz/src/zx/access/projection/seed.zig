@@ -15,7 +15,7 @@ pub fn raw(self: *const Lower, id: ir.TypeId, is_nested: bool) bool {
 
     const kind = self.program.typeOf(id);
 
-    return kind == .list and self.program.typeOf(kind.list) == .list and @import("../../state_value/elements.zig").inlineStored(self, id);
+    return kind == .list and self.program.typeOf(kind.list) == .list and @import("../../state_value/element_emission.zig").Elements.inlineStored(self, id);
 }
 
 fn route(self: *const Lower, id: ir.ExprId) Plan {
@@ -69,7 +69,7 @@ pub fn result(self: *const Lower, id: ir.TypeId, target: ir.TypeId, raw_value: b
     if (!self.state_active or !self.state_plan.represented(self.program, id)) return .Direct;
     if (!is_field) return if (raw_value) .Value else .Element;
     if (!raw_value and self.state_plan.represented(self.program, target)) return .Direct;
-    if (self.program.typeOf(id) == .list and !@import("../../state_value/elements.zig").inlineStored(self, id)) return .Borrowed;
+    if (self.program.typeOf(id) == .list and !@import("../../state_value/element_emission.zig").Elements.inlineStored(self, id)) return .Borrowed;
 
     return .Value;
 }
@@ -143,7 +143,7 @@ fn finish(self: *Lower, id: ir.TypeId, target_type: ir.TypeId, value: node.Expre
         .Direct => value,
         .Borrowed => list.borrowed(self, id, value),
         .Value => @import("../../state_value/conversion.zig").read(self, id, value),
-        .Element => @import("../../state_value/elements.zig").expression(self, target_type, value),
+        .Element => @import("../../state_value/element_emission.zig").Elements.expression(self, target_type, value),
     };
 }
 

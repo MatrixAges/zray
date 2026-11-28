@@ -49,17 +49,19 @@ pub fn appendConstants(self: *Self, allocator: std.mem.Allocator, source: anytyp
     return self.state.constant_name.items[first..];
 }
 
-pub fn replaceConstant(self: *Self, allocator: std.mem.Allocator, index: usize, source: anytype) std.mem.Allocator.Error!void {
+pub fn replaceConstant(self: *Self, allocator: std.mem.Allocator, index: usize, source: anytype) std.mem.Allocator.Error![]const u8 {
     const entry = @import("generated_auxiliary_replace");
     const Request = Input(entry.executeState);
     const Value = @FieldType(Request, "value");
     const value = borrow(Child(Value), constant(source, source.offsets[0]));
 
-    return self.apply(allocator, entry, .{
+    try self.apply(allocator, entry, .{
         .state = self.state,
         .value = if (@typeInfo(Value) == .pointer) &value else value,
         .index = index,
     });
+
+    return self.state.constant_name.items[self.state.offsets.items[index]];
 }
 
 const Constant = struct { name: []const u8, type_expr: ?u32, value: u32, exported: bool };

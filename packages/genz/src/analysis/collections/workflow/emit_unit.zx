@@ -13,11 +13,17 @@ export type Output = u32
 export default function (in: Input): Output {
     const base = astExpressionCount(in)
 
-    appendExpressionRows(in, {
-        ...empty({}),
-        tags: [ExpressionsKind.Unit],
-        offsets: [0]
-    }, null, AstPayloadOwnership.BorrowingText)
+    appendExpressionRows(
+        in,
+        {
+            ...empty({}),
+            tags: [ExpressionsKind.Unit],
+            offsets: [0]
+        },
+        null,
+        AstPayloadOwnership.BorrowingText,
+        null
+    )
 
     return base
 }

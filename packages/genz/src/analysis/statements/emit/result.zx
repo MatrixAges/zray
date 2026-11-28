@@ -53,7 +53,8 @@ export default function (in: Input): Output {
     }
 
     const lowered: u32 = fused ?? match {
-        by_value => host.lowerValueExpression(context.frame, source),
+        by_value =>
+            host.lowerExplicitExpression(context.frame, source, false, null, true),
         _ => host.lowerExpression(context.frame, source, false, null)
     }
 

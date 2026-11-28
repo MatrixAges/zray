@@ -1,15 +1,13 @@
 const std = @import("std");
 const zx = @import("zx");
-const Round = @import("work/round.zig");
 const Summaries = @import("summaries.zig");
-const SummaryState = @import("summaries/lifecycle.zig");
+const SummaryState = @import("summaries.zig").Lifecycle;
 const Topology = @import("topology.zig");
 const Ahead = @import("ahead.zig");
 const Memo = @import("memo.zig");
-const dispatch = @import("work/dispatch.zig");
 const opening = @import("generated_uniqueness_open_program");
 const preparing = @import("generated_uniqueness_prepare_round");
-const Queue = std.meta.Child(@FieldType(dispatch.Advance, "state"));
+const Queue = std.meta.Child(@FieldType(Dispatch.Advance, "state"));
 const Self = @This();
 
 pub const Cursor = struct {
@@ -111,7 +109,7 @@ pub fn prepare(self: *Self, summaries: *const Summaries, active: []const bool, k
 }
 
 pub fn advance(self: *Self, comptime kind: Memo.Kind, phase: Round.Phase, frame: *Round.Frame, previous: ?Round.Feedback, following: bool, ahead: *Ahead, memo: *Memo) std.mem.Allocator.Error!Round.Claim {
-    const Input = dispatch.Advance;
+    const Input = Dispatch.Advance;
     const Feedback = std.meta.Child(@typeInfo(@FieldType(Input, "previous")).optional.child);
     const Plan = std.meta.Child(@typeInfo(@FieldType(Feedback, "plan")).optional.child);
     const fields = if (previous) |value| value.plan else null;
@@ -148,7 +146,7 @@ pub fn advance(self: *Self, comptime kind: Memo.Kind, phase: Round.Phase, frame:
         .previous = if (previous != null) &feedback else null,
     };
 
-    return dispatch.run(ahead, memo, kind, &input, self, frame);
+    return Dispatch.run(ahead, memo, kind, &input, self, frame);
 }
 
 inline fn invoke(comptime entry: type, allocator: std.mem.Allocator, input: entry.Input) std.mem.Allocator.Error!@typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload {
@@ -157,3 +155,174 @@ inline fn invoke(comptime entry: type, allocator: std.mem.Allocator, input: entr
         else => std.debug.panic("ownership queue failed: {s}", .{@errorName(err)}),
     };
 }
+
+const Dispatch = struct {
+    const updates = @import("summaries.zig").Updates;
+    const BodyRows = @import("memo.zig").BodyRows;
+    const Schedule = @import("ahead.zig").Schedule;
+    const entry = @import("generated_uniqueness_work_dispatch");
+    const probe_entry = @import("generated_uniqueness_memo_probe");
+    const ProbeInput = std.meta.Child(probe_entry.Input);
+    const RowsType = std.meta.Child(@FieldType(ProbeInput, "rows"));
+    const SummariesType = std.meta.Child(@FieldType(ProbeInput, "summaries"));
+    const TableType = std.meta.Child(@FieldType(ProbeInput, "table"));
+    pub const Advance = std.meta.Child(entry.Input);
+
+    pub fn run(ahead: *Ahead, memo: *Memo, comptime kind: Memo.Kind, request: *const Advance, work: *Self, frame: *const Round.Frame) std.mem.Allocator.Error!Round.Claim {
+        var scratch_buf: [4096]u8 = undefined;
+        var scratch = std.heap.ArenaAllocator.init(memo.arena.child_allocator);
+
+        defer scratch.deinit();
+
+        var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, scratch.allocator());
+        const allocator = fallback.allocator();
+
+        const chosen = zx.columns.invoke(entry.executeValue, allocator, request) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => std.debug.panic("ownership work dispatch failed: {s}", .{@errorName(err)}),
+        };
+
+        updates.commit(&.{}, frame.outputs, chosen.updates);
+
+        for (chosen.dirty) |index| frame.dirty[index] = true;
+
+        for (chosen.additions) |update| {
+            work.slots[update.slot] = update.body;
+            work.queued[update.body] = 1;
+        }
+
+        if (chosen.plan) |plan| {
+            const target = frame.plans.?;
+            const row = if (plan.entry) target.entry else &target.functions[plan.index];
+
+            @memcpy(std.mem.asBytes(row), plan.fields);
+        }
+
+        if (chosen.dequeued) |index| work.queued[index] = 0;
+
+        work.cursor = .{
+            .head = chosen.cursor.head,
+            .count = chosen.cursor.count,
+            .budget = chosen.cursor.budget,
+            .grew = chosen.cursor.grew,
+        };
+
+        const claim: Round.Claim = .{
+            .visit = if (chosen.body) |body| .{ .body = @intCast(body) } else if (chosen.exhausted) .exhausted else .done,
+            .pending = .{
+                .first = work.slots[@as(usize, @intCast(chosen.pending_start))..][0..@intCast(chosen.pending_first)],
+                .second = work.slots[0..@intCast(chosen.pending_second)],
+            },
+            .grew = chosen.grew,
+            .prefetch = chosen.prefetch,
+        };
+
+        const pool = ahead.pool;
+        const workers = pool.count();
+
+        if (!claim.prefetch or workers == 0 or claim.pending.first.len == 0) return claim;
+
+        const use_memo = !request.following and (kind != .planned or memo.persistent);
+        var views: BodyRows.Views(RowsType) = undefined;
+        const body_rows = if (use_memo) ahead.memo_rows.view(RowsType, &views) else undefined;
+        const summary = if (use_memo) BodyRows.summaries(SummariesType, ahead.summaries) else undefined;
+        const table_probe = if (use_memo) @field(memo, @tagName(kind)).probe(TableType) else undefined;
+        var first: usize = 0;
+        var probe_scratch = std.heap.ArenaAllocator.init(memo.arena.child_allocator);
+
+        defer probe_scratch.deinit();
+
+        while (Schedule.scan(ahead.states, ahead.dirty, ahead.recursive, claim.pending, first, workers)) |pos| {
+            const index: usize = @intCast(claim.pending.at(pos));
+
+            first = pos + 1;
+
+            if (use_memo) {
+                _ = probe_scratch.reset(.retain_capacity);
+
+                const input: ProbeInput = .{
+                    .rows = &body_rows,
+                    .summaries = &summary,
+                    .index = index,
+                    .table = &table_probe,
+                    .kind = @fromBackingInt(@backingInt(kind)),
+                };
+
+                const found = probe_entry.executeIn(probe_scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => std.debug.panic("ownership work probe failed: {s}", .{@errorName(err)}),
+                };
+
+                try memo.encoding.capture(found.state);
+
+                @memcpy(&memo.key, found.digest);
+
+                if (found.row != null) {
+                    _ = Schedule.transition(ahead.states, index, .Hold);
+
+                    continue;
+                }
+            }
+
+            _ = Schedule.transition(ahead.states, index, .Queue);
+
+            if (!pool.submit(@intCast(index))) {
+                _ = Schedule.transition(ahead.states, index, .Withdraw);
+
+                return claim;
+            }
+        }
+
+        return claim;
+    }
+};
+
+pub const Round = struct {
+    const Plan = @import("root.zig").Plan;
+    const Level = @import("level.zig").Level;
+
+    pub const Phase = if (@import("genz_options").generated_analysis)
+        @FieldType(@import("std").meta.Child(@import("generated_uniqueness_prepare_round").Input), "phase")
+    else
+        enum { Start, Replay, Settle, Demand, Plan, Commit, Done };
+
+    pub const Outcome = struct { exhausted: bool = false, grew: bool = false };
+    pub const Visit = union(enum) { done, exhausted, body: usize };
+
+    pub const Window = struct {
+        first: []const u64,
+        second: []const u64 = &.{},
+        pub fn at(self: Window, position: usize) u64 {
+            return if (position < self.first.len) self.first[position] else self.second[position - self.first.len];
+        }
+    };
+    pub const Settlement = struct {
+        active: []const bool,
+        outputs: [][]Level,
+        dirty: []bool,
+        changed: []const u64,
+        callers: []const u64,
+        body: usize,
+        levels: []const Level,
+    };
+    pub const Frame = struct {
+        active: []const bool,
+        outputs: [][]Level,
+        dirty: []bool,
+        callers: []const []const u64,
+        plans: ?PlanTarget = null,
+    };
+    pub const PlanTarget = struct {
+        functions: []Plan,
+        entry: *Plan,
+    };
+    pub const Feedback = struct {
+        body: usize,
+        changed: []const u64,
+        levels: []const Level = &.{},
+        grew: bool = false,
+        plan: ?[]const u8 = null,
+    };
+
+    pub const Claim = struct { visit: Visit, pending: Window, grew: bool, prefetch: bool };
+};

@@ -1,4 +1,5 @@
-import { compareFile } from "artifact_io"
+import bytes from "std:bytes"
+import { readFilePrefix } from "std:fs"
 
 import resolvePathParts from "../../standard/path/resolve"
 import { binding_marker } from "../const"
@@ -25,6 +26,8 @@ export default function (in: Input): Output {
         _ => null
     }
 
+    const marker = bytes.fromText(binding_marker)
+
     return loop({
         paths: [
             in.module,
@@ -40,9 +43,12 @@ export default function (in: Input): Output {
             if (assembly != null && resolvePathParts([path]) == assembly) {
                 state.status = Status.ConflictingPaths
             } else {
-                const generated = compareFile(path, binding_marker, true)
+                const prefix = readFilePrefix({
+                    path,
+                    max_bytes: marker.length
+                })
 
-                if (generated == false) {
+                if (prefix != null && !bytes.equals(prefix, marker)) {
                     state.status = Status.ForeignFile
                 }
             }

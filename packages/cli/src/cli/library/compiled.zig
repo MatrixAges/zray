@@ -35,7 +35,7 @@ pub fn load(allocator: std.mem.Allocator, options: analysis.Options) !analysis.R
     const modules = zx.memory.borrowReadColumn(?[]const u8, "module", config.exports);
     const Selection = std.meta.Child(selection.Input);
 
-    const selected = zx.columns.invoke(selection.executeValue, owned, &Selection{
+    const selected = selection.executeIn(owned, &Selection{
         .source = &.{ .count = exports.len, .names = @ptrCast(&names), .modules = @ptrCast(&modules) },
         .preserve_legacy = options.preserve_zig_entry,
     }) catch |err| switch (@as(anyerror, err)) {

@@ -5,7 +5,6 @@
     <Args in={Sort.Execute} out={Sort.Result} />
 
     <Call fn="../rows.readAstOrigin" in={$in.writer} />
-    <Call fn="../rows.astFieldCount" in={$in.writer} />
 
     <Call
         module="build"
@@ -14,10 +13,7 @@
                 "writer",
                 "lower"
             ]),
-            bases: {
-                ...$ctx.readAstOrigin,
-                field_base: $ctx.astFieldCount
-            }
+            bases: $ctx.readAstOrigin
         }}
     />
 
@@ -41,13 +37,15 @@
     />
 
     <Call
-        fn="../rows.appendExtendedExpressions"
+        fn="../rows.appendExpressionRows"
         in={[
             $in.writer,
             $ctx.retain_name,
             $ctx.build.forms,
-            $ctx.build.extra,
-            null
+            AST.AstPayloadOwnership.BorrowingText,
+            {
+                extensions: $ctx.build.extra
+            }
         ]}
     />
 

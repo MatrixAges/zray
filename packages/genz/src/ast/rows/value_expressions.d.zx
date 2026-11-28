@@ -7,8 +7,14 @@ export type AstCapture = {
 export type AstOrigin = {
     expression_base: u32,
     statement_base: u32,
+    field_base: u32,
     serial: u64,
     capture?: AstCapture
+}
+
+export type ExpressionDetails = {
+    extensions?: ExpressionExtensions,
+    layouts?: ExpressionLayouts
 }
 
 export declare function readAstOrigin(allocator, writer: AstWriter): AstOrigin
@@ -18,5 +24,6 @@ export declare function appendExpressionRows(
     writer: AstWriter,
     rows: ExpressionRows,
     forms: ExpressionForms?,
-    ownership: AstPayloadOwnership
+    ownership: AstPayloadOwnership,
+    details: ExpressionDetails?
 ): void throws { OutOfMemory }

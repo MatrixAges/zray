@@ -18,7 +18,7 @@ pub fn lower(self: *Lower, invocation: Operation) Lower.Error!node.ExpressionId 
     if (!self.state_active and self.allows_allocation and self.value_functions[@backingInt(invocation.function)] and self.state_plan.represented(self.program, callee_function.output_type)) return @import("../value_call/root.zig").pointerInvocation(self, invocation);
     if (self.allows_allocation and self.value_functions[@backingInt(invocation.function)] and self.constructed_outputs[@backingInt(invocation.function)]) return @import("../value_call/root.zig").pointerInvocation(self, invocation);
 
-    const scalar = @import("../types/scalar.zig").check(self.program.types, callee_function.output_type);
+    const scalar = @import("../types.zig").Scalar.check(self.program.types, callee_function.output_type);
     const needs_io = self.io_functions[@backingInt(invocation.function)];
     const needs_process = self.process_functions[@backingInt(invocation.function)];
     const arguments = try self.allocator.alloc(node.ExpressionId, 2 + @as(usize, @intFromBool(invocation.stores.len > 0)) + @as(usize, @intFromBool(needs_io)) + @as(usize, @intFromBool(needs_process)));

@@ -1,5 +1,10 @@
 import integers from "std:integer"
-import { convertStateValue, lowerBorrowedOperand, StateValueMode } from "ast_rows"
+import {
+    BorrowedOperandMode,
+    convertStateValue,
+    lowerBorrowedOperand,
+    StateValueMode
+} from "ast_rows"
 
 import publishOperand from "../../../../aggregate/execute/publish_operand"
 
@@ -11,7 +16,9 @@ export default function (in: Input): Output {
 
     const id = source.evaluation[in.index]
     const row = integers.widen(id)
-    const value = lowerBorrowedOperand(source.writer, id)
+
+    const value =
+        lowerBorrowedOperand(source.writer, id, BorrowedOperandMode.Auto, null)
 
     const bound = publishOperand({
         frame: source.lowering,

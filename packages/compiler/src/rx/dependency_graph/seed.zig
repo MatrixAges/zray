@@ -73,7 +73,7 @@ const Graph = struct {
         const key: ?[]const u8 = if (std.mem.eql(u8, node.name, "Import")) "from" else if (std.mem.eql(u8, node.name, "Call") and checks.attribute(node, "module") != null) "module" else null;
 
         if (key) |attribute| {
-            if (std.mem.eql(u8, attribute, "module") and @import("../module_reference.zig").isPackage(checks.attribute(node, attribute).?, self.sources[owner].packages)) return null;
+            if (std.mem.eql(u8, attribute, "module") and @import("../paths.zig").module_reference.isPackage(checks.attribute(node, attribute).?, self.sources[owner].packages)) return null;
 
             const path = paths.resolve(self.allocator, self.entries[owner], checks.attribute(node, attribute).?) catch |err| {
                 if (err == error.OutOfMemory) return error.OutOfMemory;

@@ -1,5 +1,5 @@
 const ir = @import("zx").ir;
-const Builder = @import("../../builder.zig");
+const Builder = @import("../../../program.zig").Builder;
 const Mapping = @import("../seed.zig").Mapping;
 const Value = @FieldType(ir.ExpressionRow, "value");
 const Storage = ir.ExpressionStorage;

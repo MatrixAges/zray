@@ -160,7 +160,7 @@ fn publishSeedDeclarations(nodes: *Nodes, program: *const ir.Program) program_li
 }
 
 const SeedInitializers = struct {
-    const Error = @import("../artifact/model.zig").Error;
+    const Error = @import("../artifact.zig").Error;
 
     pub fn link(nodes: *Nodes, values: []const Initializer, shared: []const Initializer) Error![]const Initializer {
         if (values.len == 0) return &.{};

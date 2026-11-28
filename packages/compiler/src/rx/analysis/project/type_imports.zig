@@ -4,7 +4,7 @@ const zx = @import("zx");
 const expressions = @import("frontend").expressions;
 const target = @import("../call/target.zig");
 const Graph = @import("source_graph/model.zig");
-const Signatures = @import("references/signatures.zig");
+const Signatures = @import("signatures.zig").SignatureIndex;
 const Declarations = @import("declarations.zig");
 const generated = @import("rx_options").generated_graph;
 

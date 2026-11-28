@@ -1,8 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const source = @import("cli_source");
-const disk = @import("artifact_io");
-pub const write = disk.write;
 
 pub const Prepared = struct {
     directory: []const u8,
@@ -48,10 +46,4 @@ pub fn prepare(io: std.Io, allocator: std.mem.Allocator, bundle: *const @import(
     }, io);
 
     return .{ .directory = prepared.directory, .module_paths = prepared.module_paths };
-}
-
-pub fn retain(io: std.Io, allocator: std.mem.Allocator, path: []const u8, content: []const u8) !void {
-    const needs_write = try source.workspace_retain.executeIn(allocator, &.{ .path = path, .source = content }, io);
-
-    if (needs_write) try write(io, path, content);
 }

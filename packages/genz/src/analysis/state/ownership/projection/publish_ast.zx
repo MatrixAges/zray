@@ -27,14 +27,16 @@ export default function (in: Input): Output {
                     writer,
                     segment.expressions,
                     segment.forms,
-                    AstPayloadOwnership.BorrowingText
+                    AstPayloadOwnership.BorrowingText,
+                    null
                 )
             } else {
                 ast.appendExpressionRows(
                     writer,
                     segment.expressions,
                     segment.forms,
-                    AstPayloadOwnership.Owned
+                    AstPayloadOwnership.Owned,
+                    null
                 )
             }
 
@@ -49,12 +51,17 @@ export default function (in: Input): Output {
         AstPayloadOwnership.Selected
     )
 
-    ast.hoistStatementRows(writer, result.storage, result.variables)
+    ast.appendStatementRows(
+        writer,
+        result.storage,
+        result.variables,
+        AstPayloadOwnership.Hoisted
+    )
 
     const declaration = result.declaration
 
     if (declaration != null) {
-        ast.appendAuxiliaryFunction(
+        ast.appendAstFunctions(
             writer,
             declaration.columns.omit(["tags"]),
             declaration.parameters

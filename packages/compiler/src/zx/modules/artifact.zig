@@ -1,10 +1,6 @@
 const std = @import("std");
 const Analysis = @import("../analysis/analyze.zig");
-const model = @import("artifact/model.zig");
-pub const Result = model.Result;
-pub const Module = model.Module;
-pub const Error = model.Error;
-pub const type_link = @import("type_link.zig");
+pub const type_link = TypeLink;
 pub const program_link = @import("link/program.zig");
 pub const source_initializer = @import("link/initializer/host.zig");
 pub const function_table = @import("link/function_table.zig");
@@ -49,3 +45,74 @@ pub fn extractValidated(allocator: std.mem.Allocator, scratch: std.mem.Allocator
 
     return .{ .arena = arena, .value = value };
 }
+
+const ir = @import("zx").ir;
+pub const Error = std.mem.Allocator.Error || error{ InvalidAnalysis, InvalidModule, InvalidIr, MissingNominalOrigin };
+
+pub const Module = struct {
+    path: []const u8,
+    source_digest: [32]u8,
+    dependencies: []const @import("module_record.zig").Import,
+    types: ir.TypeTable,
+    nominal_types: @import("nominal_origins.zig").Table,
+    exports: []const ir.Export,
+    constant_exports: []const ir.Constant = &.{},
+    constant_imports: []const ir.Constant = &.{},
+    type_imports: []const ir.Export,
+    function_imports: []const @import("function_import.zig"),
+    members: []const @import("function_import.zig") = &.{},
+    functions: ir.SignatureTable,
+    native_modules: ir.NativeModuleTable,
+    /// The body owns the local FunctionId immediately after the imported signatures.
+    function: ?ir.Function,
+    stores: ir.StoreTable,
+};
+
+pub const Result = struct {
+    arena: std.heap.ArenaAllocator,
+    value: Module,
+    pub fn deinit(self: *Result) void {
+        self.arena.deinit();
+
+        self.* = undefined;
+    }
+};
+
+pub const TypeLink = struct {
+    pub const Table = @import("link/types.zig");
+    const Types = Table;
+    const Origins = @import("nominal_origins.zig");
+    pub const Error = Types.Error;
+
+    pub const Result = struct {
+        arena: std.heap.ArenaAllocator,
+        types: ir.TypeTable,
+        nominal_types: Origins.Table,
+        mappings: []const []const ir.TypeId,
+        pub fn deinit(self: *@This()) void {
+            self.arena.deinit();
+
+            self.* = undefined;
+        }
+    };
+    pub fn merge(allocator: std.mem.Allocator, modules: []const Module) TypeLink.Error!TypeLink.Result {
+        var arena = std.heap.ArenaAllocator.init(allocator);
+
+        errdefer arena.deinit();
+
+        var temporary = std.heap.ArenaAllocator.init(allocator);
+
+        defer temporary.deinit();
+
+        var types = try Types.init(arena.allocator());
+        const mappings = try arena.allocator().alloc([]const ir.TypeId, modules.len);
+
+        for (modules, mappings, 0..) |module, *mapping, index| {
+            mapping.* = try types.append(temporary.allocator(), module);
+
+            if (index + 1 < modules.len and !temporary.reset(.retain_capacity)) return error.OutOfMemory;
+        }
+
+        return .{ .arena = arena, .types = types.items.view(), .nominal_types = types.origins.items.view(), .mappings = mappings };
+    }
+};

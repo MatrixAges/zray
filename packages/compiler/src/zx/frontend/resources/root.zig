@@ -10,6 +10,29 @@ pub const Location = struct { path: []const u8, source: []const u8, offset: usiz
 pub fn references(allocator: std.mem.Allocator, source: []const u8, reporter: *zx.Reporter) zx.Error![]const Reference {
     if (std.mem.indexOf(u8, source, "templateFile") == null) return &.{};
 
+    if (comptime @import("parser_options").generated_parser) {
+        const diagnostics = @import("../parse.zig").Diagnostics;
+
+        const output = generated.executeIn(allocator, source) catch |err| {
+            const issue = try diagnostics.generatedFailure(allocator, "resource scanner", err);
+
+            return reporter.fail(issue.code, issue.span, issue.message);
+        };
+
+        if (output.diagnostic.message.len != 0) return diagnostics.report(allocator, reporter, output.diagnostic);
+
+        const result = try allocator.alloc(Reference, output.references.len);
+
+        for (output.references, result) |reference, *item| {
+            item.* = .{
+                .span = .{ .start = @intCast(reference.start), .end = @intCast(reference.end) },
+                .path = reference.path,
+            };
+        }
+
+        return result;
+    }
+
     const lexed = try @import("lexer").lex(allocator, source, reporter);
     const Item = std.meta.Child(std.meta.Child(generated.Input));
     const tokens = try allocator.alloc(*const Item, lexed.tokens.len);
@@ -31,10 +54,7 @@ pub fn references(allocator: std.mem.Allocator, source: []const u8, reporter: *z
 
     for (output.references, result) |reference, *item| item.* = .{
         .span = .{ .start = @intCast(reference.start), .end = @intCast(reference.end) },
-        .path = if (comptime @import("parser_options").generated_parser)
-            reference.path
-        else
-            try literal.decode(allocator, reference.literal[1 .. reference.literal.len - 1]),
+        .path = try literal.decode(allocator, reference.literal[1 .. reference.literal.len - 1]),
     };
 
     return result;
@@ -90,7 +110,7 @@ pub fn expandReferences(allocator: std.mem.Allocator, source: project.Source, re
         const body = try std.mem.concat(allocator, u8, &.{ "`", content, "`" });
         var boundary: zx.Reporter = .{};
 
-        const end = @import("../template.zig").end(body, 0, &boundary, 0) catch |err| {
+        const end = @import("../parser.zig").Template.end(body, 0, &boundary, 0) catch |err| {
             if (err == error.OutOfMemory) return error.OutOfMemory;
 
             const issue = boundary.diagnostic.?;

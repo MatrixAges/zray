@@ -29,27 +29,27 @@
     </If>
 
     <Call
-        fn="files"
-        in={[
-            $in.names,
-            $ctx.build.views
-        ]}
+        module="render_files"
+        in={{
+            names: $in.names,
+            views: $ctx.build.views
+        }}
     />
 
     <Call
-        fn="index.renderAbiDeclarations"
-        in={[
-            [],
-            $ctx.build.aliases,
-            false
-        ]}
+        module="print"
+        in={{
+            names: [],
+            aliases: $ctx.build.aliases,
+            imported: false
+        }}
     />
 
     <Call
         fn="root"
         in={[
             $in.source,
-            $ctx.renderAbiDeclarations
+            $ctx.print
         ]}
     />
 
@@ -57,7 +57,7 @@
         value={{
             status: Plan.Status.Valid,
             source: $ctx.root,
-            views: $ctx.files
+            views: $ctx.render_files
         }}
     />
 </Module>

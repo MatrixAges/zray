@@ -34,7 +34,45 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
     _ = files.addCopyDirectory(b.path("src/cli/standard"), "standard", .{ .include_extensions = &.{ ".rx", ".zx" } });
     _ = files.addCopyDirectory(b.path("src/cli/project/scopes"), "scopes", .{ .include_extensions = &.{ ".rx", ".zx" } });
     _ = files.addCopyDirectory(b.path("src/cli/abi"), "abi", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyFile(compiler.namedLazyPath("abi_alias_type"), "abi/alias.zx");
+    const genz = b.dependency("genz", .{ .target = target, .optimize = optimize });
+    const genz_source = genz.path("src");
+
+    for ([_][]const u8{ "analysis/abi/view", "printer" }) |directory| {
+        _ = files.addCopyDirectory(genz.path(b.fmt("src/{s}", .{directory})), b.fmt("genz/{s}", .{directory}), .{ .include_extensions = &.{ ".rx", ".zx" } });
+    }
+
+    for ([_][]const u8{
+        "const.zx",
+        "analysis/host/bindings/c_adapter.zx",
+        "analysis/host/bindings/const.zx",
+        "analysis/host/bindings/declare.zx",
+        "analysis/host/bindings/model.zx",
+        "analysis/native_namespaces/const.zx",
+        "ast/declarations/constants.zx",
+        "ast/declarations/empty.zx",
+        "ast/declarations/model.zx",
+        "ast/expressions/header.zx",
+        "ast/expressions/namespace.zx",
+        "ast/snapshot/empty_declarations.zx",
+        "ast/snapshot/empty_expressions.zx",
+        "ast/snapshot/empty_statements.zx",
+    }) |file| {
+        _ = files.addCopyFile(genz_source.path(b, file), b.fmt("genz/{s}", .{file}));
+    }
+
+    const row_sources = [_][]const u8{ "expressions.d.zx", "statements.d.zx" };
+    var row_parts: [row_sources.len][]const u8 = undefined;
+
+    for (row_sources, &row_parts) |file, *part| {
+        const source = b.fmt("src/ast/rows/{s}", .{file});
+
+        b.dependOnFileContents(genz.path(source));
+
+        const path = genz.builder.root.joinString(b.allocator, source) catch @panic("out of memory");
+        part.* = std.Io.Dir.cwd().readFileAlloc(b.graph.io, path, b.allocator, .limited(1024 * 1024)) catch @panic("unable to read printer declarations");
+    }
+
+    _ = files.add("genz_rows/printer_rows.d.zx", std.mem.join(b.allocator, "\n", &row_parts) catch @panic("out of memory"));
     _ = files.addCopyDirectory(core.path("src/row_buffer"), "core/row_buffer", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyDirectory(core.path("src/native_module_table"), "core/native_module_table", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyDirectory(core.path("src/bytes/index"), "core/bytes/index", .{ .include_extensions = &.{".zx"} });
@@ -85,7 +123,7 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
     const abi = b.createModule(.{ .root_source_file = generated.path(b, "types.zig"), .target = target, .optimize = optimize });
     const shared_standard = compiler.module("generated_standard");
 
-    const standard = b.createModule(.{
+    const standard = b.addModule("artifact_io", .{
         .root_source_file = b.path("build/standard.zig"),
         .target = target,
         .optimize = optimize,
@@ -94,12 +132,6 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
             .{ .name = "shared_standard", .module = shared_standard },
             .{ .name = "zx", .module = core.module("core") },
         },
-    });
-
-    const artifact_io = b.addModule("artifact_io", .{
-        .root_source_file = b.path("src/cli/build/workspace/io.zig"),
-        .target = target,
-        .optimize = optimize,
     });
 
     const maps = b.addModule("memory_maps", .{
@@ -120,7 +152,6 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
             .{ .name = "memory/columns", .module = core.module("memory") },
             .{ .name = "memory/maps", .module = maps },
             .{ .name = "lexical_path", .module = shared_standard },
-            .{ .name = "artifact_io", .module = artifact_io },
         },
     });
 }
@@ -148,17 +179,6 @@ pub fn store(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.buil
     return module;
 }
 
-pub fn toolchain(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, host: *std.Build.Module, cli_source: *std.Build.Module) void {
-    const cache = b.addModule("toolchain_cache", .{
-        .root_source_file = b.path("src/cli/toolchain/cache.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "cli_source", .module = cli_source }},
-    });
-
-    host.addImport("toolchain_cache", cache);
-}
-
 pub fn observations(b: *std.Build, compiler: *std.Build.Dependency, core: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, cli_source: *std.Build.Module) *std.Build.Module {
     const module = b.addModule("watch_inputs", .{
         .root_source_file = b.path("src/watch_inputs.zig"),
@@ -166,7 +186,6 @@ pub fn observations(b: *std.Build, compiler: *std.Build.Dependency, core: *std.B
         .optimize = optimize,
         .imports = &.{
             .{ .name = "compiler", .module = compiler.module("compiler") },
-            .{ .name = "artifact_io", .module = b.modules.get("artifact_io").? },
             .{ .name = "cli_abi", .module = cli_source.import_table.get("zxc_abi").? },
             .{ .name = "cli_source", .module = cli_source },
             .{ .name = "zx", .module = core },

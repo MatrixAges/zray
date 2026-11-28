@@ -21,8 +21,8 @@ pub fn lower(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     try intrinsics.failIf(self, &body, try intrinsics.binary(self, .greater_equal, index, try self.field(source, "len")), "IndexOutOfBounds");
 
     const evaluated = try aggregate.bind(self, &body, try self.expr(update.value));
-    const value = try @import("state_value/elements.zig").write(self, &body, type_id, evaluated);
-    const element = try @import("state_value/elements.zig").typeExpr(self, type_id);
+    const value = try @import("state_value/element_emission.zig").Elements.write(self, &body, type_id, evaluated);
+    const element = try @import("state_value/element_emission.zig").Elements.typeExpr(self, type_id);
 
     const buffer = if (plan.in_place and !plan.deferred)
         try aggregate.bind(self, &body, try self.builtin(.constCast, &.{source}))

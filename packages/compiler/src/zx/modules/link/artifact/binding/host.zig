@@ -6,7 +6,7 @@ const Edges = dependencies.Edges;
 const admission = @import("../admission/host.zig");
 const dependencies = @import("../../dependencies/host.zig");
 const native = @import("../../native/host.zig");
-const function_destination = @import("../../../artifact/materializing/descriptor.zig");
+const function_destination = @import("../../../artifact/materializing/publication/host.zig").Descriptors;
 const function_rows = @import("../../../artifact/materializing/publication/host.zig");
 const Body = std.meta.Child(@FieldType(Binding, "body"));
 const Control = std.meta.Child(@typeInfo(@FieldType(Body, "control")).optional.child);
@@ -274,7 +274,7 @@ fn publishSignature(builder: *Builder, row: anytype) Builder.Error!void {
 
     errdefer allocator.free(file);
 
-    const owned = try @import("../../../artifact/materializing/descriptor.zig").ownExternal(allocator, external, module);
+    const owned = try @import("../../../artifact/materializing/publication/host.zig").Descriptors.ownExternal(allocator, external, module);
 
     builder.functions.appendSignatureAssumeCapacity(.{
         .file_name = file,

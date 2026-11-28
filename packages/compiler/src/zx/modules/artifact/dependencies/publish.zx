@@ -1,5 +1,7 @@
 import memory from "memory"
 
+import readByte from "../../../../core/column_view/byte"
+
 import type { ReadColumn, TextColumn } from "memory"
 import type { Header } from "../../module_record/model"
 
@@ -28,7 +30,10 @@ export default function (in: Input): Output {
     const { source, row } = in
     const { header } = source
 
-    const kind = memory.readColumnU8(header.target_kind, row)
+    const kind = readByte({
+        column: header.target_kind,
+        row
+    })
 
     const path: string? = match {
         kind == header.source_kind => memory.readTextColumn(source.path, row),

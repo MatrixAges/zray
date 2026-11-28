@@ -154,7 +154,7 @@ pub fn saveDiskSemanticEntry(handle: *const anyopaque, is_native: bool, index: u
 
     if (bytes.len >= SemanticCache.maximum_file_size) return;
 
-    @import("artifacts.zig").write(disk.io, location, bytes) catch |err| return self.failure.save(err);
+    @import("artifact_io").fs.writeFileAtomic(disk.io, .{ .path = location, .data = bytes, .make_path = true }) catch |err| return self.failure.save(err);
 
     entry.dirty = false;
 

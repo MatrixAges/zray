@@ -30,7 +30,8 @@ pub fn select(rows: anytype, comptime field: []const u8, name: []const u8, check
 
     const names = @import("zx").memory.borrowTextColumn(field, rows);
     const rule = @import("generated_project_package_select");
-    var scratch = std.heap.FixedBufferAllocator.init(&.{});
+    var buffer: [512]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
     const input: std.meta.Child(rule.Input) = .{
         .specifiers = &.{ .items = @ptrCast(&names), .length = names.count },
@@ -38,7 +39,7 @@ pub fn select(rows: anytype, comptime field: []const u8, name: []const u8, check
         .check_duplicates = check_duplicates,
     };
 
-    const selection = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
+    const selection = rule.executeIn(scratch.allocator(), &input) catch unreachable;
 
     return .{ .first = if (selection.first) |index| @intCast(index) else null, .duplicate = selection.duplicate };
 }
@@ -51,7 +52,8 @@ pub fn native(scoped: []const Native, name: []const u8, check_duplicates: bool) 
     const memory = @import("zx").memory;
     const standard = memory.borrowTextColumn("specifier", @as([]const Native, &interface.standard));
     const local = memory.borrowTextColumn("specifier", scoped);
-    var scratch = std.heap.FixedBufferAllocator.init(&.{});
+    var buffer: [512]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
     const input: Input = .{
         .standard = &.{ .items = @ptrCast(&standard), .length = standard.count },
@@ -60,7 +62,7 @@ pub fn native(scoped: []const Native, name: []const u8, check_duplicates: bool) 
         .check_duplicates = check_duplicates,
     };
 
-    const result = zx.columns.invoke(generated.executeValue, scratch.allocator(), &input) catch unreachable;
+    const result = generated.executeIn(scratch.allocator(), &input) catch unreachable;
 
     if (result.duplicate) return .duplicate;
 

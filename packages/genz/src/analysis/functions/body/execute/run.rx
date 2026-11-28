@@ -1,5 +1,6 @@
 <Module>
     <Type from="model" as="Function" />
+    <Type from="index" as="AST" />
 
     <Args in={Function.Input} out={Function.Output} />
 
@@ -19,7 +20,6 @@
     />
 
     <Call fn="index.readAstOrigin" in={$in.writer} />
-    <Call fn="index.astFieldCount" in={$in.writer} />
 
     <Call
         module="../../signature/build"
@@ -36,7 +36,6 @@
             errors: $ctx.prepareFunctionBody,
             bases: {
                 ...$ctx.readAstOrigin,
-                field_base: $ctx.astFieldCount,
                 capture: null
             }
         }}
@@ -47,7 +46,7 @@
     <Call fn="../../../../ast/expressions/empty_extensions" in={{}} />
 
     <Call
-        fn="index.appendExtendedExpressions"
+        fn="index.appendExpressionRows"
         in={[
             $in.writer,
             $ctx.build.expressions,
@@ -55,11 +54,13 @@
                 ...$ctx.emptyForms,
                 ...$ctx.build.forms
             },
+            AST.AstPayloadOwnership.BorrowingText,
             {
-                ...$ctx.empty_extensions,
-                ...$ctx.build.extra
-            },
-            null
+                extensions: {
+                    ...$ctx.empty_extensions,
+                    ...$ctx.build.extra
+                }
+            }
         ]}
     />
 

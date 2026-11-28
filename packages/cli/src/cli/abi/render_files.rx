@@ -1,0 +1,23 @@
+<Module>
+    <Type from="files" as="Files" />
+
+    <Args in={Files.Input} out={Files.Output} />
+
+    <If on={$in.views.length == 0}>
+        <Return value={[]} />
+    </If>
+
+    <Loop on={$in.running}>
+        <Call
+            module="render_file"
+            in={{
+                ...$in,
+                index: 0,
+                files: [],
+                running: true
+            }}
+        />
+    </Loop>
+
+    <Return value={$ctx.render_file.files} />
+</Module>

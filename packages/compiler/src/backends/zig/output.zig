@@ -211,7 +211,7 @@ pub const assembly = struct {
             .signatures = bundle.signatures orelse "",
         };
 
-        const output = try zx.columns.invoke(entry.executeValue, allocator, &input);
+        const output = try entry.executeIn(allocator, &input);
         const sections = sectionFields(Sections, output.sections);
         const files = try allocator.alloc(File, sections.length);
         const modules = try allocator.alloc(Module, public_count);
@@ -275,7 +275,7 @@ pub const assembly = struct {
 
             input.length = modules.len;
 
-            const grouped = try zx.columns.invoke(entry.executeValue, allocator, @as(*const Request, &input));
+            const grouped = try entry.executeIn(allocator, &input);
 
             for (grouped.functions, files[0..grouped.functions.len]) |item, *slot| {
                 slot.* = .{ .path = item.path, .source = item.source };
@@ -337,7 +337,7 @@ pub const assembly = struct {
             input.length = functions.len;
             input.separator = std.fs.path.sep_str;
 
-            const result = try zx.columns.invoke(entry.executeValue, allocator, @as(*const Request, &input));
+            const result = try entry.executeIn(allocator, &input);
 
             for (result.files, files) |item, *slot| {
                 slot.* = .{ .path = item.path, .source = item.source };

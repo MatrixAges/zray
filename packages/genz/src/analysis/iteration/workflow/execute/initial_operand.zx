@@ -14,7 +14,8 @@ export type Output = u32
 
 export default function (in: Input): Output {
     return match in.evaluation {
-        Evaluation.Value => host.lowerValueExpression(in.frame, in.initial),
+        Evaluation.Value =>
+            host.lowerExplicitExpression(in.frame, in.initial, false, null, true),
         _ => host.lowerExpression(in.frame, in.initial, false, null)
     }
 }

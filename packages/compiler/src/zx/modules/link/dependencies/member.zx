@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import memory from "memory"
 
+import readByte from "../../../../core/column_view/byte"
 import valid from "./binding_valid"
 import find from "./find"
 import { Status } from "./model"
@@ -59,7 +60,7 @@ export default function (in: Input): Output {
     const expected = integers.widen(id)
     const declarations = provider.signatures
 
-    if (expected >= memory.columnLength(declarations.input_types)) {
+    if (expected >= declarations.input_types.count) {
         return Status.Invalid
     }
 
@@ -90,7 +91,10 @@ export default function (in: Input): Output {
     const same_output = types[output_id] == linked.output_types[actual]
 
     const same_ownership =
-        memory.readColumnU8(declarations.ownership, expected) ==
+        readByte({
+            column: declarations.ownership,
+            row: expected
+        }) ==
         linked.ownership[actual]
 
     const compatible = (

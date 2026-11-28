@@ -1,6 +1,7 @@
 import type { AstWriter } from "ast_rows"
 import type { Expressions } from "core/expression_table/model"
 import type { Lowering } from "lowering_host"
+import type { Input as IterationInput } from "../../../expressions/evaluate/iteration"
 import type { Output as Built } from "../model"
 
 export type Operands = Expressions.Pick(
@@ -15,6 +16,12 @@ export type Operands = Expressions.Pick(
     "collection_arguments",
     "collection_first"
 )
+
+export { Route } from "../../evaluation/model"
+
+export type Evaluation = IterationInput & {
+    mutation: Operands
+}
 
 export type Input = {
     lower: Lowering,

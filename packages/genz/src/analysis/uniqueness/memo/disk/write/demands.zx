@@ -22,7 +22,8 @@ export default function (in: Input): Output {
 
     const last: u64 = rows.keys.length / sha256_digest_width
 
-    const initial: u8[][] = [bytes.encodeU32Le(population(rows))]
+    const empty: u8[][] = []
+    const initial = empty.push(bytes.encodeU32Le(population(rows)))[0]
 
     const collected = loop({
         index: first,

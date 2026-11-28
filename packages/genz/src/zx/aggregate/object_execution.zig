@@ -36,10 +36,18 @@ pub fn lower(self: *Lower, temporary: std.mem.Allocator, id: ir.ExprId, source: 
     return @fromBackingInt(entry.executeIn(temporary, &input) catch |err| return publication.failure(err));
 }
 
-pub fn publishObjectOperand(frame_handle: *anyopaque, item: u32, reference: u32) Error!u64 {
+pub fn observeOperand(frame_handle: *anyopaque, item: u32, reference: u32, iteration: bool) Error!u64 {
     const self = evaluation.borrow(frame_handle);
+    const expression: ir.ExprId = @fromBackingInt(item);
+    const value: node.ExpressionId = @fromBackingInt(reference);
 
-    return self.cache.observe(self.allocator, @fromBackingInt(item), @fromBackingInt(reference), self.cache_reads, null);
+    if (iteration) {
+        const context = self.iteration_value.?;
+
+        return context.cache.observe(self.allocator, expression, value, null, &context.reads);
+    }
+
+    return self.cache.observe(self.allocator, expression, value, self.cache_reads, null);
 }
 
 pub fn prepareObjectFields(allocator: std.mem.Allocator, frame: *anyopaque, id: u32) Error!?*const StateConversion {

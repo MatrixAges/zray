@@ -1,8 +1,9 @@
 const std = @import("std");
 const zx = @import("zx");
+const FunctionImport = @import("../../function_import.zig");
 const Native = @import("../../interface.zig").Native;
 const Loaded = @import("../../native.zig");
-const Artifact = @import("../../artifact/model.zig");
+const Artifact = @import("../../artifact.zig");
 const restoring = @import("../native.zig");
 const generated = @import("generated_native_restore");
 const publishing = @import("generated_native_restore_publish");
@@ -68,7 +69,6 @@ fn mapStatus(status: anytype) restoring.RestoreError!void {
 
 const InputFrame = struct {
     const ir = zx.ir;
-    const FunctionImport = @import("../../function_import.zig");
     const Current = @import("../native.zig").Current;
     const Origins = @import("../../nominal_origins.zig");
     const borrow = @import("../../../ir/canonical/borrow.zig");
@@ -157,8 +157,7 @@ const InputFrame = struct {
 const Publication = struct {
     const ir = zx.ir;
     const Current = @import("../native.zig").Current;
-    const publication = @import("../../native/publication/host.zig");
-    const function_target = @import("../../artifact/materializing/descriptor.zig");
+    const function_target = @import("../../artifact/materializing/publication/host.zig").Descriptors;
     const TypeTail = @import("../../../analysis/semantic/merging/publication/view.zig");
     const Publish = std.meta.Child(@import("generated_native_restore_publish").Input);
     const Members = std.meta.Child(@FieldType(Publish, "members"));
@@ -189,7 +188,7 @@ const Publication = struct {
             slot.* = .{ .name = row.name, .type_id = @fromBackingInt(row.type_id) };
         }
 
-        const members = try publication.ownBindings(allocator, value.members);
+        const members = try FunctionImport.takePublished(allocator, value.members);
 
         errdefer allocator.free(members);
 
@@ -198,7 +197,7 @@ const Publication = struct {
 
         const module = @backingInt(current.module);
 
-        publication.appendColumnsAssumeCapacity(current.functions, value.functions);
+        zx.columns.appendColumnsAssumeCapacity(current.functions, value.functions);
 
         current.modules.type_namespaces.items[module] = value.namespace;
         current.modules.type_names.items[module] = value.exports.names;

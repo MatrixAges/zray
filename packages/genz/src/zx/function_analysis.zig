@@ -14,7 +14,7 @@ tasks: []const bool,
 /// The errors each function raises, null where unknown.
 errors: []const ?[]const []const u8 = &.{},
 return_allocations: []const bool,
-layout_types: []const @import("iteration_layout/generated.zig").Type = &.{},
+layout_types: []const @import("iteration_layout.zig").Generated.Type = &.{},
 /// The pure functions that compare no represented aggregates by identity, themselves or through their callees.
 identity_free: []const bool = &.{},
 /// The functions whose output holds no part of their input.
@@ -208,10 +208,10 @@ fn remainingSeed(allocator: std.mem.Allocator, program: ir.Program, exported: []
     return .{
         .value = value,
         .io = try @import("io.zig").functions(allocator, program),
-        .process = try @import("capabilities.zig").functions(allocator, program, .process),
-        .tasks = try @import("tasks/allocator.zig").functions(allocator, program),
+        .process = try @import("io.zig").Capabilities.functions(allocator, program, .process),
+        .tasks = try @import("allocator.zig").Tasks.functions(allocator, program),
         .fresh_outputs = try freshOutputs(allocator, program),
-        .constructed_outputs = try @import("value_call/fresh.zig").functions(allocator, program),
+        .constructed_outputs = try @import("value_call/analysis.zig").Fresh.functions(allocator, program),
         .identity_free = try @import("iteration_layout/identity_free.zig").functions(allocator, program, value.pure),
         .errors = errors,
         .return_allocations = return_allocations,

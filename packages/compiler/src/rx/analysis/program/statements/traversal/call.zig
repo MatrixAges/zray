@@ -1,4 +1,4 @@
-const State = @import("host.zig").State;
+const State = @import("../../statements.zig").TraversalHost.State;
 const Error = @import("../../statements.zig").Error;
 const ExprId = @import("zx").ir.ExprId;
 const emit = @import("../../linking/call/host.zig");
@@ -85,7 +85,7 @@ pub const Invocation = struct {
     const zx = @import("zx");
     const ir = zx.ir;
     const Module = @import("../../../module.zig");
-    const Builder = @import("../../builder.zig");
+    const Builder = @import("../../../program.zig").Builder;
 
     pub const Import = struct {
         const std = @import("std");
@@ -245,7 +245,7 @@ pub const Invocation = struct {
         if (comptime generated) {
             self.stores = try write_call.prepare(builder, slots.count());
 
-            try @import("../../store/bind.zig").write(builder, slots, self.stores);
+            try @import("../../../program.zig").StoreBindings.write(builder, slots, self.stores);
         } else {
             self.stores = try builder.allocator.alloc(u32, slots.count());
 

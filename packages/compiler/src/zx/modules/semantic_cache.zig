@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const Context = @import("../analysis/analyze.zig").Context;
-const Artifact = @import("artifact/model.zig");
+const Artifact = @import("artifact.zig");
 const ParseCache = @import("parse_cache.zig");
 const Self = @This();
 pub const entry_store = @import("semantic_cache/entries.zig");

@@ -1,6 +1,6 @@
 const std = @import("std");
 const model = @import("../../compiled.zig");
-const load_model = @import("../load.zig");
+const load_model = @import("../../compiled.zig").Loading;
 const Destination = load_model.Destination;
 const generated = @import("generated_compiled_library");
 const generated_publish = @import("generated_compiled_library_publish");

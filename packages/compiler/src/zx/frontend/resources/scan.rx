@@ -1,1 +1,17 @@
-<Module fn="./scan" />
+<Module>
+    <Type from="model" as="Resources" />
+
+    <Args in={u8[]} out={Resources.Output} />
+
+    <Call fn="../lexer/scan" in={$in} />
+
+    <Call
+        fn="references"
+        in={{
+            source: $in,
+            lexed: $ctx.scan
+        }}
+    />
+
+    <Return value={$ctx.references} />
+</Module>

@@ -2,8 +2,8 @@ const std = @import("std");
 const zx = @import("zx");
 const Parser = @import("parser.zig");
 const lex = @import("lexer").lex;
-const diagnostic = @import("diagnostic.zig");
-const retention = @import("retention/host.zig");
+const diagnostic = @import("parse.zig").Diagnostics;
+const retention = @import("parse.zig").Retention;
 
 pub const Parsed = struct {
     source: []const u8,
@@ -51,7 +51,7 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
 
     if (@import("parser_options").generated_parser) {
         const generated = @import("generated_expression");
-        const adapter = @import("program_adapter/root.zig");
+        const adapter = @import("parse.zig").NativeTree;
         var scratch = zx.Arena.init(retention.scratch_backing);
 
         defer scratch.deinit();

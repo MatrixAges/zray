@@ -1,8 +1,8 @@
 const std = @import("std");
 const zx = @import("zx");
 const Declarations = @import("../../project/declarations.zig");
-const State = @import("state.zig");
-const Layout = @import("../layout.zig");
+const State = @import("../initializer.zig").State;
+const Layout = @import("../initializer.zig").Layout;
 const ir = zx.ir;
 const Value = @import("../initializer.zig").Value;
 

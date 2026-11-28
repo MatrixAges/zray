@@ -12,7 +12,7 @@ const Admission = enum { Push, Skip, Cycle, Depth };
 const SourceAction = if (enabled) @FieldType(Result(@import("generated_project_load_source")), "action") else enum { Descend, Bind, DeferSignature, SkipSignature, RejectRx, Missing, Cycle, Depth };
 
 fn Result(comptime module: type) type {
-    return @typeInfo(@TypeOf(module.executeValue(undefined, undefined))).error_union.payload;
+    return std.meta.Child(module.Output);
 }
 
 pub const Route = union(enum) { target: Target.Route, interface: Interface.Route };
@@ -88,7 +88,7 @@ pub fn route(allocator: std.mem.Allocator, claims: *Claims, internal: []const in
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
-        const result = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        const result = rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };
@@ -175,7 +175,8 @@ const Plan = struct {
 pub fn source(index: *const Index, state_column: []State, request: Source) Plan {
     if (comptime enabled) {
         const generated = @import("generated_project_load_source");
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const Input = std.meta.Child(generated.Input);
 
         const input: Input = .{
@@ -192,7 +193,7 @@ pub fn source(index: *const Index, state_column: []State, request: Source) Plan 
             .states = std.mem.sliceAsBytes(state_column),
         };
 
-        const plan = zx.columns.invoke(generated.executeValue, empty.allocator(), &input) catch unreachable;
+        const plan = generated.executeIn(scratch.allocator(), &input) catch unreachable;
 
         if (plan.cursor) |value| request.cursor.* = value;
 

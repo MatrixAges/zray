@@ -1,6 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
-const Symbols = @import("members.zig").Symbols;
+const Symbols = @import("../binding.zig").ImportedMembers.Symbols;
 const delivery = @import("generated_project_binding_delivery");
 const memory = @import("zx").memory;
 pub const Input = @FieldType(std.meta.Child(delivery.Input), "request");
@@ -154,7 +154,7 @@ fn record(comptime Target: type, fields: anytype) valueType(Target) {
 pub const Destinations = struct {
     const ir = zx.ir;
     const Binding = @import("../function_import.zig");
-    const BindingMembers = @import("members.zig");
+    const BindingMembers = @import("../binding.zig").ImportedMembers;
     const generated = @import("generated_project_binding_delivery");
     const DeliveryInput = std.meta.Child(generated.Input);
     const DeliveryDestinations = std.meta.Child(@FieldType(DeliveryInput, "destinations"));
@@ -208,7 +208,7 @@ pub const Reexports = struct {
     const ir = @import("zx").ir;
     const Signature = @import("../source_signature.zig");
     const FunctionImport = @import("../function_import.zig");
-    const BindingMembers = @import("members.zig");
+    const BindingMembers = @import("../binding.zig").ImportedMembers;
     const rule = @import("generated_project_binding_delivery");
     const DeliveryInput = std.meta.Child(rule.Input);
     const Rows = std.meta.Child(@typeInfo(@FieldType(DeliveryInput, "reexports")).optional.child);

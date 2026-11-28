@@ -18,7 +18,7 @@
 
     <If
         on={$ctx.nextEntry.kind == Resource.ResourceKind.Directory &&
-            !$in.track_directories}
+            $in.registration == null}
     >
         <Return value={$in} />
     </If>
@@ -31,27 +31,22 @@
         ]}
     />
 
-    <If on={$ctx.nextEntry.kind == Resource.ResourceKind.Directory}>
+    <If on={$in.registration != null}>
         <Call
-            fn="index.observeResource"
-            in={[
-                $in.walk,
-                $ctx.append_child,
-                true
-            ]}
+            module="../../observation/add"
+            in={{
+                registration: $in.registration,
+                path: $ctx.append_child,
+                directory_entries:
+                    $ctx.nextEntry.kind == Resource.ResourceKind.Directory,
+                backend_input: false
+            }}
         />
-
-        <Return value={$in} />
     </If>
 
-    <Call
-        fn="index.observeResource"
-        in={[
-            $in.walk,
-            $ctx.append_child,
-            false
-        ]}
-    />
+    <If on={$ctx.nextEntry.kind == Resource.ResourceKind.Directory}>
+        <Return value={$in} />
+    </If>
 
     <If on={$ctx.nextEntry.kind == Resource.ResourceKind.Regular}>
         <Call
@@ -67,15 +62,11 @@
     </If>
 
     <If on={$ctx.nextEntry.kind == Resource.ResourceKind.Symlink}>
-        <Call
-            fn="index.resourceLinkIsFile"
-            in={[
-                $in.walk,
-                $ctx.append_child
-            ]}
-        />
+        <Call fn="index.fromText" in={$ctx.append_child} />
 
-        <If on={$ctx.resourceLinkIsFile}>
+        <Call fn="index.statBytes" />
+
+        <If on={$ctx.statBytes.kind == Resource.FileKind.File}>
             <Call
                 fn="keep_path"
                 in={{

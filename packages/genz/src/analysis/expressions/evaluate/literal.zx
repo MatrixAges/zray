@@ -1,47 +1,25 @@
-import { appendExpressionRows, AstPayloadOwnership } from "ast_rows"
-import { requireAllocation } from "memory"
-
-import { astExpressionCount } from "../../../ast/rows/counts"
 import literalColumns from "../../../ast/rows/literal_columns"
 import decode from "../../literals/decode"
 import emit from "../../literals/emit"
 
-import type { AstWriter } from "ast_rows"
-import type { Input as DecodeInput } from "../../literals/model"
+import type { Columns } from "../../../ast/rows/expression_columns"
+import type { Input } from "../../literals/model"
 
-export type Input = DecodeInput.Omit("base") & {
-    writer: AstWriter
+export type Output = Columns & {
+    root: u32,
+    valid: bool
 }
 
-export type Output = u32
-
 export default function (in: Input): Output {
-    const base = astExpressionCount(in.writer)
-
-    const literal = decode({
-        expressions: in.expressions,
-        types: in.types,
-        id: in.id,
-        type_expr: in.type_expr,
-        base
-    })
-
     const emitted = emit({
-        literal,
+        literal: decode(in),
         type_expr: in.type_expr,
-        base
+        base: in.base
     })
 
-    requireAllocation(emitted.valid)
-
-    const columns = literalColumns(emitted.nodes)
-
-    appendExpressionRows(
-        in.writer,
-        columns.rows,
-        columns.forms,
-        AstPayloadOwnership.BorrowingText
-    )
-
-    return emitted.root
+    return {
+        ...literalColumns(emitted.nodes),
+        root: emitted.root,
+        valid: emitted.valid
+    }
 }

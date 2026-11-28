@@ -75,7 +75,7 @@ pub fn bindScope(handle: *const anyopaque, index: u64) Error!bool {
     const package = &self.graph.?.packages[owner];
     const scope = &self.scopes[owner];
 
-    const plan = zx.columns.invoke(rules.package_scope_bindings.executeValue, self.scratch, &Input{
+    const plan = rules.package_scope_bindings.executeIn(self.scratch, &Input{
         .owner = owner,
         .name = package.manifest.name,
         .targets = @ptrCast(&self.binding.dependencies.targets),

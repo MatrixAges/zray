@@ -1,6 +1,6 @@
 const std = @import("std");
 const ir = @import("zx").ir;
-const Builder = @import("../builder.zig");
+const Builder = @import("../../program.zig").Builder;
 pub const missing = std.math.maxInt(u32);
 
 pub const Plan = struct {

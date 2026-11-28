@@ -1,5 +1,5 @@
 const std = @import("std");
-const Module = @import("../../artifact/model.zig").Module;
+const Module = @import("../../artifact.zig").Module;
 pub const Error = std.mem.Allocator.Error || error{ InvalidModule, MissingModule, CyclicDependency };
 
 pub fn order(allocator: std.mem.Allocator, modules: []const Module, entry: []const u8) Error![]const u64 {

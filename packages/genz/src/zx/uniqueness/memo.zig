@@ -1,5 +1,6 @@
 const std = @import("std");
-const ir = @import("zx").ir;
+const zx = @import("zx");
+const ir = zx.ir;
 const Function = @import("function.zig");
 const Level = @import("level.zig").Level;
 const Growth = @import("growth.zig");
@@ -7,7 +8,6 @@ const Summaries = @import("summaries.zig");
 const Hash = @import("zx").Sha256;
 const Self = @This();
 const generated_encoding = @import("genz_options").generated_analysis;
-const Encoding = @import("memo/encoding.zig");
 const Table = @import("memo/table.zig").Table;
 /// Results of body analyses by the exact state they read: the body's identity, its own input summary, the output
 /// summaries of its callees, and its growth copies. An analysis is a pure function of that state, so a body met again
@@ -156,7 +156,7 @@ pub fn putSettled(self: *Self, key: Digest, passed: []const Function.Contributio
     const allocator = self.arena.allocator();
 
     if (generated_encoding) {
-        const held = try @import("function/summary.zig").retain(allocator, passed, output);
+        const held = try retainSettlement(allocator, passed, output);
 
         return self.putOwnedSettled(key, held.passed, held.output);
     }
@@ -179,7 +179,7 @@ pub fn getDemanded(self: *Self, summaries: *const Summaries, state: State) std.m
 /// Records the demand pass of the state `getDemanded` digested into `key`, with the growth copies it left.
 pub fn putDemanded(self: *Self, key: Digest, marks: []const Function.Mark, records: *const Growth.Store, grew: bool) std.mem.Allocator.Error!Demanded {
     const allocator = self.arena.allocator();
-    const retained = if (generated_encoding) try @import("retain.zig").marks(allocator, marks) else try allocator.dupe(Function.Mark, marks);
+    const retained = if (generated_encoding) try @import("row_output.zig").Retain.marks(allocator, marks) else try allocator.dupe(Function.Mark, marks);
 
     return self.putOwnedDemanded(key, retained, records, grew);
 }
@@ -228,7 +228,7 @@ pub fn putFlowed(self: *Self, key: Digest, held: []const bool, text_held: []cons
     const allocator = self.arena.allocator();
 
     const value = if (generated_encoding)
-        try @import("retain.zig").flow(allocator, held, text_held, written)
+        try @import("row_output.zig").Retain.flow(allocator, held, text_held, written)
     else
         Flowed{ .held = try allocator.dupe(bool, held), .text_held = try allocator.dupe(bool, text_held), .written = try allocator.dupe(bool, written) };
 
@@ -572,4 +572,99 @@ fn readValue(comptime T: type, allocator: std.mem.Allocator, reader: *std.Io.Rea
         .@"enum" => return @fromBackingInt(try readValue(@typeInfo(T).@"enum".tag_type, allocator, reader)),
         else => @compileError("unsupported memo field"),
     }
+}
+
+pub const BodyRows = struct {
+    const Bodies = @import("program/bodies.zig");
+    const no_identity: Digest = @splat(0);
+    identities: zx.memory.ReadColumn,
+    callees: []const []const u32,
+    normalized_keys: zx.memory.ListColumn,
+    normalized_wants: zx.memory.ListColumn,
+    renewed_keys: zx.memory.ListColumn,
+    renewed_wants: zx.memory.ListColumn,
+    pub fn init(self: *BodyRows, bodies: *const Bodies) void {
+        const units = bodies.units;
+        self.identities = zx.memory.borrowNestedColumn(Digest, &.{}, bodies.identities);
+        self.callees = bodies.callees;
+        self.normalized_keys = zx.memory.borrowListPath(@FieldType(Growth.Normalized, "id"), &.{ "growth", "normalized" }, &.{"id"}, units);
+        self.normalized_wants = zx.memory.borrowListPath(Level, &.{ "growth", "normalized" }, &.{"want"}, units);
+        self.renewed_keys = zx.memory.borrowListPath(u64, &.{ "growth", "renewed" }, &.{"key"}, units);
+        self.renewed_wants = zx.memory.borrowListPath(Level, &.{ "growth", "renewed" }, &.{"want"}, units);
+    }
+
+    pub fn Views(comptime View: type) type {
+        return std.meta.Child(@FieldType(View, "growth"));
+    }
+
+    pub fn view(self: *const BodyRows, comptime View: type, views: *Views(View)) View {
+        views.* = .{
+            .normalized_keys = @ptrCast(&self.normalized_keys),
+            .normalized_wants = @ptrCast(&self.normalized_wants),
+            .renewed_keys = @ptrCast(&self.renewed_keys),
+            .renewed_wants = @ptrCast(&self.renewed_wants),
+        };
+
+        return .{ .identities = @ptrCast(&self.identities), .callees = self.callees, .growth = views, .empty_identity = &no_identity };
+    }
+
+    pub fn summaries(comptime View: type, source: *const Summaries) View {
+        return zx.columns.borrow(View, &.{
+            .inputs = @as([]const []const u8, @ptrCast(source.input)),
+            .called_outputs = @as([]const []const u8, @ptrCast(source.output)),
+            .output_wants = @as([]const []const u8, @ptrCast(source.outputs)),
+            .called_input_wants = @as([]const []const u8, @ptrCast(source.inputs)),
+        });
+    }
+};
+
+const Encoding = struct {
+    allocator: std.mem.Allocator,
+    buffer: std.ArrayList(u8) = .empty,
+    state_end: usize = 0,
+    pub fn init(backing: std.mem.Allocator) Encoding {
+        return .{ .allocator = backing };
+    }
+    pub fn deinit(self: *Encoding) void {
+        self.buffer.deinit(self.allocator);
+    }
+    pub fn capture(self: *Encoding, encoded: anytype) std.mem.Allocator.Error!void {
+        try self.buffer.ensureTotalCapacity(self.allocator, @intCast(encoded.size));
+
+        self.buffer.clearRetainingCapacity();
+
+        for (encoded.chunks) |chunk| self.buffer.appendSliceAssumeCapacity(chunk);
+
+        self.state_end = @intCast(encoded.state_end);
+    }
+
+    pub fn stateEnd(self: *const Encoding) usize {
+        return self.state_end;
+    }
+    pub fn bytes(self: *const Encoding) []const u8 {
+        return self.buffer.items;
+    }
+};
+
+fn retainSettlement(owner: std.mem.Allocator, passed: []const Function.Contribution, output: []const Level) std.mem.Allocator.Error!Settled {
+    const retaining = @import("generated_uniqueness_result_retain");
+    const Input = std.meta.Child(retaining.Input);
+    const rows = @import("row_output.zig");
+    const source = rows.ContributionRows.init(passed);
+
+    const input: Input = .{
+        .source = &source.view(rows.Target(Input, "source")),
+        .output = @ptrCast(output),
+    };
+
+    var scratch = std.heap.ArenaAllocator.init(owner);
+
+    defer scratch.deinit();
+
+    const result = retaining.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => std.debug.panic("contribution retention failed: {s}", .{@errorName(err)}),
+    };
+
+    return rows.settlement(owner, result);
 }

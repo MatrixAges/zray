@@ -1,20 +1,33 @@
 import memory from "memory"
 
+import select from "../../../../../../core/list_column/select"
+
 import type { Body as Input, Fields as Output } from "./model"
 
 export default function (in: Input): Output {
     const { rows, summaries, index } = in
     const { growth, identities, empty_identity } = rows
-    const { projection } = growth
 
     const normalized = {
-        keys: memory.selectProjectedList(projection, 0, index),
-        wants: memory.selectProjectedList(projection, 1, index)
+        keys: select({
+            source: growth.normalized_keys,
+            row: index
+        }),
+        wants: select({
+            source: growth.normalized_wants,
+            row: index
+        })
     }
 
     const renewed = {
-        keys: memory.selectProjectedList(projection, 2, index),
-        wants: memory.selectProjectedList(projection, 3, index)
+        keys: select({
+            source: growth.renewed_keys,
+            row: index
+        }),
+        wants: select({
+            source: growth.renewed_wants,
+            row: index
+        })
     }
 
     const identity = match {
@@ -33,8 +46,8 @@ export default function (in: Input): Output {
         callees: rows.callees[index],
         own_input,
         normalized,
-        normalized_count: memory.columnLength(normalized.keys),
+        normalized_count: normalized.keys.count,
         renewed,
-        renewed_count: memory.columnLength(renewed.keys)
+        renewed_count: renewed.keys.count
     }
 }

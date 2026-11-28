@@ -2,6 +2,7 @@ import integers from "std:integer"
 
 import text from "../../semantic/resolving/source/text"
 
+import type { FunctionBinding } from "../../../modules/binding/model"
 import type { FunctionImports, ModuleInput } from "../context"
 import type { Prepared } from "../model"
 
@@ -38,13 +39,11 @@ export default function (in: Input): Output {
 
     const id = integers.narrow(in.module.context.functions.input_types.length)
 
-    const binding: FunctionImports = {
-        namespaces: [null],
-        names: [name],
-        ids: [id],
-        input_types: [in.state.input_type],
-        output_types: [in.state.local.output_type],
-        intrinsics: [null]
+    const binding: FunctionBinding = {
+        name,
+        id,
+        input_type: in.state.input_type,
+        output_type: in.state.local.output_type
     }
 
     return {
@@ -56,12 +55,9 @@ export default function (in: Input): Output {
             }
         },
         imports: {
-            namespaces: binding.namespaces.concat(imports.namespaces)[0],
-            names: binding.names.concat(imports.names)[0],
-            ids: binding.ids.concat(imports.ids)[0],
-            input_types: binding.input_types.concat(imports.input_types)[0],
-            output_types: binding.output_types.concat(imports.output_types)[0],
-            intrinsics: binding.intrinsics.concat(imports.intrinsics)[0]
+            columns: imports.columns,
+            locals: [binding],
+            count: imports.count + 1
         }
     }
 }

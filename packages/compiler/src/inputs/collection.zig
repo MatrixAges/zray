@@ -58,7 +58,7 @@ pub const catalog = struct {
             .kinds = &.{ .rows = @ptrCast(&kinds), .zx = @backingInt(Kind.ZX), .rx = @backingInt(Kind.RX) },
         };
 
-        const result = try zx.columns.invoke(rule.executeValue, allocator, &input);
+        const result = try rule.executeIn(allocator, &input);
 
         return .{
             .source_rows = result.sources,
@@ -170,7 +170,7 @@ pub const order = struct {
         const rule = @import("generated_input_path_apply");
         const paths = zx.memory.borrowTextColumn("path", rows);
         const input: std.meta.Child(rule.Input) = .{ .paths = @ptrCast(&paths), .count = rows.len };
-        const plan = try zx.columns.invoke(rule.executeValue, allocator, &input);
+        const plan = try rule.executeIn(allocator, &input);
         var start: usize = 0;
 
         for (plan.ends) |end_u64| {
@@ -209,7 +209,7 @@ pub const order = struct {
             .width = @sizeOf(Row),
         };
 
-        const records = try zx.columns.invoke(rule.executeValue, scratch.allocator(), &input);
+        const records = try rule.executeIn(scratch.allocator(), &input);
 
         for (records, target) |record, *slot| {
             @memcpy(std.mem.asBytes(slot), record);

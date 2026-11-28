@@ -136,7 +136,7 @@ fn publishGenerated(allocator: std.mem.Allocator, storage: std.mem.Allocator, sc
         .objects = &.{ .names = @ptrCast(&names), .identities = @ptrCast(&identities), .ids = @ptrCast(&ids), .count = objects.len },
     };
 
-    const result = zx.columns.invoke(binding_rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+    const result = binding_rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
@@ -261,7 +261,7 @@ pub const Bindings = struct {
             .first = first,
         };
 
-        const result = zx.columns.invoke(rule.executeValue, arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        const result = rule.executeIn(arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };

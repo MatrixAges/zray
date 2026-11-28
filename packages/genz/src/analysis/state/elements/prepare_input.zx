@@ -2,8 +2,6 @@ import { readAstOrigin } from "ast_rows"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 
-import { astFieldCount } from "../../../ast/rows/counts"
-
 import type { Execute as Input } from "./execute_model"
 import type { Input as Output } from "./model"
 
@@ -17,7 +15,6 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const field_base = astFieldCount(in.writer)
     const current = readAstOrigin(in.writer)
 
     return {
@@ -29,7 +26,7 @@ export default function (in: Input): Output {
         capture: current.capture,
         expression_base: current.expression_base,
         statement_base: current.statement_base,
-        field_base,
+        field_base: current.field_base,
         serial: current.serial
     }
 }

@@ -107,7 +107,7 @@ pub fn copyImport(allocator: std.mem.Allocator, item: anytype, target: Target.Wi
         };
     }
 
-    const names = try @import("module_record/names/host.zig").own(allocator, item, identity);
+    const names = try @import("module_record.zig").SeedNames.own(allocator, item, identity);
 
     return .{
         .kind = item.kind,
@@ -149,5 +149,35 @@ pub const Columns = struct {
             .native_kind = @intFromEnum(Target.Kind.native),
             .compiled_kind = @intFromEnum(Target.Kind.compiled),
         };
+    }
+};
+
+pub const SeedNames = struct {
+    const OwnedNames = struct {
+        locals: []const []const u8,
+        originals: []const []const u8 = &.{},
+        specifier: []const u8,
+        identity: ?[]const u8 = null,
+    };
+    pub fn own(allocator: std.mem.Allocator, item: anytype, identity: ?[]const u8) std.mem.Allocator.Error!OwnedNames {
+        const locals = try allocator.alloc([]const u8, item.nameCount());
+
+        for (locals, 0..) |*owned, index| owned.* = try allocator.dupe(u8, item.nameAt(index).text);
+
+        var originals: ?[][]const u8 = null;
+
+        for (locals, 0..) |local, index| {
+            const original = item.sourceAt(index).text;
+
+            if (originals == null and !std.mem.eql(u8, local, original)) {
+                originals = try allocator.alloc([]const u8, locals.len);
+
+                @memcpy(originals.?[0..index], locals[0..index]);
+            }
+
+            if (originals) |values| values[index] = if (std.mem.eql(u8, local, original)) local else try allocator.dupe(u8, original);
+        }
+
+        return .{ .locals = locals, .originals = originals orelse &.{}, .specifier = try allocator.dupe(u8, item.path), .identity = if (identity) |name| try allocator.dupe(u8, name) else null };
     }
 };

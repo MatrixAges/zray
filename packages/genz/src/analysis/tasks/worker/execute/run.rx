@@ -5,6 +5,7 @@
     <Args in={Worker.Input} out={Worker.Output} />
 
     <Store from="captures" as="captures" />
+    <Store from="worker_snapshot" as="worker_state" />
 
     <Call fn="../../rows.auxiliaryDeclarationCount" in={$in.writer} />
 
@@ -25,7 +26,6 @@
         ])}
     />
 
-    <Call fn="../../rows.astFieldCount" in={$in.writer} />
     <Call fn="../../rows.readAstOrigin" in={$in.writer} />
 
     <Call
@@ -37,7 +37,6 @@
             bases: {
                 ...$ctx.readAstOrigin,
                 capture: null,
-                field_base: $ctx.astFieldCount
             }
         }}
     />
@@ -50,7 +49,8 @@
             $in.writer,
             $ctx.prepare.expressions,
             null,
-            AST.AstPayloadOwnership.BorrowingText
+            AST.AstPayloadOwnership.BorrowingText,
+            null
         ]}
     />
 
@@ -82,7 +82,11 @@
         ]}
     />
 
-    <Call fn="index.readWorkerState" in={$in.worker} />
+    <Call
+        fn="refresh_worker"
+        in={$store.worker_state.state}
+        setter={[$store.worker_state.state]}
+    />
 
     <Call
         fn="index.lowerType"
@@ -101,7 +105,7 @@
             writer: $in.writer,
             captures: $in.captures,
             process: $in.process,
-            body: $ctx.readWorkerState
+            body: $store.worker_state.state
         }}
     />
 
@@ -111,7 +115,7 @@
             $in.writer,
             [],
             [],
-            $ctx.readWorkerState.references,
+            $store.worker_state.state.references,
             0,
             false
         ]}

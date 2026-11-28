@@ -5,38 +5,23 @@ export declare function appendStatementRows(
     ownership: AstPayloadOwnership
 ): void throws { OutOfMemory }
 
-export declare function hoistStatementRows(
-    writer: AstWriter,
-    rows: StatementRows,
-    variables: StatementVariables
-): void throws { OutOfMemory }
-
-export declare function appendAuxiliaryFunction(
-    writer: AstWriter,
-    columns: FunctionRows,
-    parameters: FieldRows
-): void throws { OutOfMemory }
-
-export declare function appendExtendedExpressions(
-    writer: AstWriter,
-    rows: ExpressionRows,
-    forms: ExpressionForms?,
-    extensions: ExpressionExtensions?,
-    layouts: ExpressionLayouts?
-): void throws { OutOfMemory }
-
 export declare function appendAstFields(writer: AstWriter, rows: FieldRows, borrow_text: bool): void
     throws { OutOfMemory }
 
-export declare function appendAstFunctions(writer: AstWriter, rows: FunctionRows): void
+export declare function appendAstFunctions(
+    writer: AstWriter,
+    rows: FunctionRows,
+    parameters: FieldRows?
+): void
     throws { OutOfMemory }
 
 export declare function astColumnCount(writer: AstWriter, column: AstColumn): u64
 
-export declare function appendAuxiliaryRow(writer: AstWriter, rows: ConstantRows): u8[]
-    throws { OutOfMemory }
-
-export declare function replaceAuxiliaryRow(writer: AstWriter, slot: u64, rows: ConstantRows): void
+export declare function publishAuxiliaryConstant(
+    writer: AstWriter,
+    rows: ConstantRows,
+    slot: u64?
+): u8[]
     throws { OutOfMemory }
 
 export declare function joinAstDeclarationRows(

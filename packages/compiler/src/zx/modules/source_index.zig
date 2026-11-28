@@ -95,10 +95,9 @@ pub const Known = struct {
 
 pub const Fixed = struct {
     const Self = @This();
-    const execute = @import("generated_byte_index_slot").executeValue;
-    const Parameter = @typeInfo(@TypeOf(execute)).@"fn".param_types[1].?;
-    const Input = if (@typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
-    const Slot = @typeInfo(@TypeOf(execute(undefined, undefined))).error_union.payload;
+    const SlotEntry = @import("generated_byte_index_slot");
+    const Input = std.meta.Child(SlotEntry.Input);
+    const Slot = std.meta.Child(SlotEntry.Output);
     const capacity_ratio = 2;
     pub const empty: Self = .{ .keys = &.{}, .buckets = &.{} };
     keys: [][]const u8,
@@ -145,7 +144,7 @@ pub const Fixed = struct {
 
         var buffer: [256]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const update = columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
+        const update = rule.executeIn(scratch.allocator(), &input) catch unreachable;
 
         if (!update.vacant) return false;
 
@@ -168,7 +167,7 @@ pub const Fixed = struct {
             .source = @ptrCast(paths),
         };
 
-        const indexed = @import("zx").columns.invoke(generated.executeValue, arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        const indexed = generated.executeIn(arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };
@@ -188,16 +187,17 @@ pub const Fixed = struct {
         return if (found.entry == 0) null else @intCast(found.entry - 1);
     }
     fn locate(self: *const Self, key: []const u8) Slot {
-        var scratch = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         const input: Input = .{
             .keys = self.keys,
-            .buckets = .{ .values = self.buckets },
+            .buckets = &.{ .values = self.buckets },
             .capacity = self.buckets.len,
             .key = key,
             .rows = null,
         };
 
-        return execute(scratch.allocator(), if (@typeInfo(Parameter) == .pointer) &input else input) catch unreachable;
+        return (SlotEntry.executeIn(scratch.allocator(), &input) catch unreachable).*;
     }
 };

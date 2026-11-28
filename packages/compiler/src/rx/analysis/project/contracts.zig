@@ -3,7 +3,7 @@ const frontend = @import("frontend");
 const zx = @import("zx");
 const Graph = @import("../inference/types.zig");
 const Prepared = @import("prepare.zig");
-const SourceMap = @import("../source_map.zig");
+const SourceMap = @import("../module.zig").SourceMap;
 const Source = PortSource;
 const generated = @import("rx_options").generated_graph;
 

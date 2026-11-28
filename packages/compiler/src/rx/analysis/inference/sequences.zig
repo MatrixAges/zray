@@ -216,8 +216,8 @@ const rule = @import("generated_rx_resolve_index");
 const Input = std.meta.Child(rule.Input);
 const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
 const Effect = std.meta.Child(Store);
-const Execution = @import("../project/workflow/execute.zig");
-const Publication = @import("projections/publish.zig");
+const Execution = @import("../project.zig").execution;
+const Publication = @import("solve/host.zig").Projection;
 
 fn register(graph: *Graph, pending: Index) zx.Error!void {
     const view = Target.borrow(std.meta.Child(@FieldType(Input, "graph")), graph);

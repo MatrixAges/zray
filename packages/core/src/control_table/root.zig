@@ -1,7 +1,7 @@
 const std = @import("std");
 const ir = @import("../ir.zig");
 const Table = @import("model.zig").Table;
-const read = @import("read.zig");
+const read = @import("model.zig").Rows;
 const Self = @This();
 
 control: *const Table = &.{},

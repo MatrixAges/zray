@@ -76,7 +76,7 @@ pub fn lower(self: *Lower, output: ?*@import("../../node/declarations.zig").Outp
         self.state_types[index] = if (self.state_plan.referenced(id)) try self.builder.expression(.{ .const_pointer = selected }) else selected;
         self.state_layouts[index] = selected;
 
-        if (value == .list and @import("elements.zig").inlineStored(self, id) and self.program.typeOf(value.list) == .object) {
+        if (value == .list and @import("element_emission.zig").Elements.inlineStored(self, id) and self.program.typeOf(value.list) == .object) {
             self.view_types[index] = try self.builder.expression(.{ .const_slice = self.abi_layouts[@backingInt(value.list)] });
         }
 

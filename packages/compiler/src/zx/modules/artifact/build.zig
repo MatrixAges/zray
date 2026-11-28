@@ -5,7 +5,7 @@ const Record = @import("../module_record.zig");
 const FunctionImport = @import("../function_import.zig");
 const Types = TypeCollector;
 const Nodes = @import("nodes.zig");
-const model = @import("model.zig");
+const model = @import("../artifact.zig");
 const Error = model.Error;
 const Self = @This();
 
@@ -255,7 +255,7 @@ fn collectRoots(allocator: std.mem.Allocator, program: ir.Program, record: Recor
 
 pub const TypeCollector = struct {
     const NominalOrigins = @import("../nominal_origins.zig");
-    const CollectionError = @import("model.zig").Error;
+    const CollectionError = @import("../artifact.zig").Error;
     allocator: std.mem.Allocator,
     temporary: std.mem.Allocator,
     source: ir.TypeTable,

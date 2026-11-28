@@ -141,7 +141,7 @@ pub fn selectIndexed(allocator: std.mem.Allocator, candidate: []const u8, source
         },
     };
 
-    const result = zx.columns.invoke(rule.executeValue, workspace, &input) catch |err| switch (@as(anyerror, err)) {
+    const result = rule.executeIn(workspace, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
         else => unreachable,
     };

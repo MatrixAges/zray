@@ -7,13 +7,15 @@
     <Call fn="../../rows.requireAllocation" in={$in.fragment.valid} />
 
     <Call
-        fn="../../rows.appendExtendedExpressions"
+        fn="../../rows.appendExpressionRows"
         in={[
             $in.writer,
             $in.fragment.expressions,
             $in.fragment.forms,
-            $in.fragment.extra,
-            null
+            AST.AstPayloadOwnership.BorrowingText,
+            {
+                extensions: $in.fragment.extra
+            }
         ]}
     />
 
@@ -77,7 +79,8 @@
             {
                 ...$in.fragment.declarations.omit(["tags"]),
                 function_body_start: [$ctx.reference.start]
-            }
+            },
+            null
         ]}
     />
 </Module>

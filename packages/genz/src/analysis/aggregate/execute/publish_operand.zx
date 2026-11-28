@@ -45,7 +45,14 @@ export default function (in: Input): Output {
         rows: rows.statements
     })
 
-    appendExpressionRows(writer, rows.expressions, null, AstPayloadOwnership.Borrowed)
+    appendExpressionRows(
+        writer,
+        rows.expressions,
+        null,
+        AstPayloadOwnership.Borrowed,
+        null
+    )
+
     host.finishGeneratedAst(frame, bound.serial, false)
 
     return {

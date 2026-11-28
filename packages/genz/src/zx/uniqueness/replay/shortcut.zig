@@ -39,11 +39,11 @@ pub fn nextSeed(self: Cursor, active: []const bool, trace: *const Trace, changed
 pub const Replacement = struct { visit: u32, value: @import("../memo.zig").Planned };
 
 pub fn publish(allocator: std.mem.Allocator, trace: *Trace, replay: *const Trace.Replay, replacements: []const Replacement, active: []const bool) std.mem.Allocator.Error!@import("../root.zig").Result {
-    const PlanWriter = @import("../program/visit/plan_writer.zig");
+    const PlanWriter = @import("../root.zig").PlanWriter;
     var output = try PlanWriter.init(allocator, active);
 
     if (@import("genz_options").generated_analysis) {
-        try @import("shortcut/publication.zig").apply(allocator, trace, replay, replacements, &output);
+        try Publication.apply(allocator, trace, replay, replacements, &output);
     } else {
         var position: usize = 0;
 
@@ -66,3 +66,49 @@ pub fn publish(allocator: std.mem.Allocator, trace: *Trace, replay: *const Trace
 
     return output.result();
 }
+
+const Publication = struct {
+    const zx = @import("zx");
+    const Function = @import("../function.zig");
+    const PlanWriter = @import("../root.zig").PlanWriter;
+    const Reads = @import("../trace.zig").OrderedRows.Planned;
+    const publishing = @import("generated_uniqueness_shortcut_publish");
+    const Input = std.meta.Child(publishing.Input);
+
+    pub fn apply(allocator: std.mem.Allocator, trace: *Trace, replay: *const Trace.Replay, replacements: []const Replacement, output: *PlanWriter) std.mem.Allocator.Error!void {
+        const recorded = Reads.init(&.{"value"}, trace.planned.entries);
+        const replacement = Reads.init(&.{"value"}, replacements);
+        const View = std.meta.Child(@FieldType(Input, "recorded"));
+        var scratch = std.heap.ArenaAllocator.init(allocator);
+
+        defer scratch.deinit();
+
+        const input: Input = .{
+            .planned = trace.planned.starts,
+            .changed = replay.changed,
+            .recorded = &recorded.view(View),
+            .replacements = &replacement.view(View),
+        };
+
+        const result = publishing.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        for (result.functions) |update| output.rows[@intCast(update.body)] = try Function.Plan.fromColumns(update.value).copy(allocator);
+        if (result.entry) |entry| output.entry = try Function.Plan.fromColumns(entry).copy(allocator);
+
+        for (replacements) |replacement_row| {
+            trace.planned.entries[replacement_row.visit].value = replacement_row.value;
+        }
+
+        @memcpy(trace.identities, replay.identities);
+    }
+};
+
+pub const Replacements = struct {
+    items: std.ArrayList(Replacement) = .empty,
+    pub fn rows(self: *const Replacements) []const Replacement {
+        return self.items.items;
+    }
+};

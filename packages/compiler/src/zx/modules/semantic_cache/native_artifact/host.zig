@@ -1,10 +1,10 @@
 const std = @import("std");
 const zx = @import("zx");
+const Binding = @import("../../function_import.zig");
 const ir = zx.ir;
 const Native = @import("../../interface.zig").Native;
-const Artifact = @import("../../artifact/model.zig");
+const Artifact = @import("../../artifact.zig");
 const Origins = @import("../../nominal_origins.zig");
-const publication = @import("../../native/publication/host.zig");
 const TypeTail = @import("../../../analysis/semantic/merging/publication/view.zig");
 const generated = @import("generated_native_artifact");
 const publishing = @import("generated_native_artifact_publish");
@@ -74,7 +74,7 @@ pub fn create(allocator: std.mem.Allocator, entry: Native, fingerprint: [32]u8, 
     try type_tail.commit(value.publication);
 
     const exports = try payload.alloc(ir.Export, value.exports.names.len);
-    const bindings = try publication.ownBindings(payload, value.members.bindings);
+    const bindings = try Binding.takePublished(payload, value.members.bindings);
     var signatures: ir.SignatureStorage = .{};
 
     for (value.exports.names, value.exports.ids, exports) |name, id, *slot| {
@@ -85,7 +85,7 @@ pub fn create(allocator: std.mem.Allocator, entry: Native, fingerprint: [32]u8, 
         try @field(signatures, name).ensureTotalCapacityPrecise(payload, value.members.signatures.len);
     }
 
-    publication.appendColumnsAssumeCapacity(&signatures, value.members.signatures);
+    zx.columns.appendColumnsAssumeCapacity(&signatures, value.members.signatures);
 
     return .{ .arena = arena, .value = .{
         .path = value.path,

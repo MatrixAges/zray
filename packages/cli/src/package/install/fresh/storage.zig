@@ -98,7 +98,7 @@ pub fn advanceDependency(handle: *const anyopaque, index: u64, cursor: u64, rema
     const resolver = &fresh.resolver;
     const limit = std.math.maxInt(usize);
 
-    const next = advance.executeValue(allocator, &.{
+    const next = advance.executeIn(allocator, &.{
         .members = &.{
             .names = @ptrCast(&resolver.members.names),
             .paths = @ptrCast(&resolver.members.paths),

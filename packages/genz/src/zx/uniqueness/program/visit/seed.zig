@@ -2,12 +2,11 @@ const std = @import("std");
 const Context = @import("../host.zig").Context;
 const Function = @import("../../function.zig");
 const Plan = Function.Plan;
-const Feedback = @import("../../work/round.zig").Feedback;
+const Feedback = @import("../../work.zig").Round.Feedback;
 const Error = std.mem.Allocator.Error;
-const select = @import("select.zig");
 const Growth = @import("../../growth.zig");
 
-fn applyDemand(ctx: *Context, allocator: std.mem.Allocator, growth: *Growth.Store, rows: Growth.Rows, marks: []const Function.Mark, origin: select.Origin) Error![]const u64 {
+fn applyDemand(ctx: *Context, allocator: std.mem.Allocator, growth: *Growth.Store, rows: Growth.Rows, marks: []const Function.Mark, origin: Origin) Error![]const u64 {
     if (origin == .Ahead) try Growth.restore(growth, rows);
 
     const changed = try Function.replayMarksSeed(allocator, ctx.summaries, marks);
@@ -21,7 +20,7 @@ pub fn settle(ctx: *Context, round: *std.heap.ArenaAllocator, index: usize) Erro
     const rounds = &ctx.rounds.?;
     const recalled = (try ctx.replay.recall(.settled, index)) orelse try ctx.memo.getSettled(ctx.summaries, ctx.bodies.state(ctx.summaries, index));
     const early = try rounds.ahead.take(.settled, index);
-    const origin = select.choose(recalled != null, early != null);
+    const origin = selectOrigin(recalled != null, early != null);
     var changed: []const u64 = undefined;
 
     const settled = switch (origin) {
@@ -51,7 +50,7 @@ pub fn demand(ctx: *Context, round: *std.heap.ArenaAllocator, index: usize) Erro
     const growth = &ctx.bodies.units[index].growth;
     const recalled = (try ctx.replay.recall(.demanded, index)) orelse try ctx.memo.getDemanded(ctx.summaries, state);
     const early = try rounds.ahead.take(.demanded, index);
-    const origin = select.choose(recalled != null, early != null);
+    const origin = selectOrigin(recalled != null, early != null);
     var changed: []const u64 = undefined;
 
     const demanded = switch (origin) {
@@ -93,7 +92,7 @@ pub fn plan(ctx: *Context, round: *std.heap.ArenaAllocator, index: usize) Error!
         null;
 
     const early = try rounds.ahead.take(.planned, index);
-    const origin = select.choose(recalled != null, early != null);
+    const origin = selectOrigin(recalled != null, early != null);
 
     const built = switch (origin) {
         .Cached => recalled.?.plan(),
@@ -114,4 +113,10 @@ pub fn plan(ctx: *Context, round: *std.heap.ArenaAllocator, index: usize) Error!
 
         break :stored try built.copy(ctx.allocator);
     } else built;
+}
+
+const Origin = enum { Cached, Ahead, Analyze };
+
+fn selectOrigin(cached: bool, ahead: bool) Origin {
+    return if (cached) .Cached else if (ahead) .Ahead else .Analyze;
 }

@@ -12,7 +12,7 @@ unwrapped: []const ir.TypeId,
 pub const Built = struct { slots: Self, texts: []const bool };
 
 pub fn init(allocator: std.mem.Allocator, types: ir.TypeTable) std.mem.Allocator.Error!Built {
-    if (@import("genz_options").generated_analysis) return @import("slots/generated.zig").build(allocator, types);
+    if (@import("genz_options").generated_analysis) return buildGenerated(allocator, types);
 
     return seed(allocator, types);
 }
@@ -156,7 +156,7 @@ pub fn unwrap(self: *const Self, type_id: ir.TypeId) ir.TypeId {
 
 /// The list type stored at slot `slot` of a value of `type_id`.
 pub fn listType(self: *const Self, type_id: ir.TypeId, slot: u32) ir.TypeId {
-    if (@import("genz_options").generated_analysis) return @import("slots/query.zig").listType(self, type_id, slot);
+    if (@import("genz_options").generated_analysis) return generatedListType(self, type_id, slot);
 
     var current = self.unwrap(type_id);
     var remaining = slot;
@@ -173,7 +173,7 @@ pub fn listType(self: *const Self, type_id: ir.TypeId, slot: u32) ir.TypeId {
 
 /// Member indices leading from a value of `type_id` to slot `slot`.
 pub fn path(self: *const Self, allocator: std.mem.Allocator, type_id: ir.TypeId, slot: u32) std.mem.Allocator.Error![]const u32 {
-    if (@import("genz_options").generated_analysis) return @import("slots/query.zig").path(allocator, self, type_id, slot);
+    if (@import("genz_options").generated_analysis) return generatedPath(allocator, self, type_id, slot);
 
     var steps: std.ArrayList(u32) = .empty;
     var current = self.unwrap(type_id);
@@ -190,4 +190,59 @@ pub fn path(self: *const Self, allocator: std.mem.Allocator, type_id: ir.TypeId,
     }
 
     return steps.toOwnedSlice(allocator);
+}
+
+fn buildGenerated(allocator: std.mem.Allocator, types: ir.TypeTable) std.mem.Allocator.Error!Built {
+    const generated = @import("generated_uniqueness_slots");
+    const Input = std.meta.Child(generated.Input);
+
+    const input = Input{
+        .kinds = types.kinds,
+        .first = types.first,
+        .second = types.second,
+        .children = types.children,
+        .field_types = types.field_types,
+    };
+
+    const output = @import("zx").columns.invoke(generated.executeValue, allocator, &input) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    return .{ .slots = bindGenerated(types, output), .texts = output.texts };
+}
+
+pub fn bindGenerated(types: ir.TypeTable, output: anytype) Self {
+    comptime std.debug.assert(@typeInfo(ir.TypeId).@"enum".tag_type == u32);
+
+    return .{
+        .types = types,
+        .counts = output.counts,
+        .offsets = output.offsets,
+        .members = @ptrCast(output.members),
+        .unwrapped = @ptrCast(output.unwrapped),
+    };
+}
+
+fn generatedListType(slots: *const Self, type_id: ir.TypeId, slot: u32) ir.TypeId {
+    const generated = @import("generated_uniqueness_list_type");
+    const Input = std.meta.Child(generated.Input);
+    const Layout = std.meta.Child(@FieldType(Input, "layout"));
+    const layout = Layout{ .offsets = slots.offsets, .members = @ptrCast(slots.members), .unwrapped = @ptrCast(slots.unwrapped) };
+    var memory = std.heap.FixedBufferAllocator.init(&.{});
+    const value = generated.executeIn(memory.allocator(), &.{ .layout = &layout, .kinds = slots.types.kinds, .type_id = @backingInt(type_id), .slot = slot }) catch |err| std.debug.panic("allocation-free slot query failed: {s}", .{@errorName(err)});
+
+    return @fromBackingInt(value);
+}
+
+fn generatedPath(allocator: std.mem.Allocator, slots: *const Self, type_id: ir.TypeId, slot: u32) std.mem.Allocator.Error![]const u32 {
+    const generated = @import("generated_uniqueness_slot_path");
+    const Input = std.meta.Child(generated.Input);
+    const Layout = std.meta.Child(@FieldType(Input, "layout"));
+    const layout = Layout{ .offsets = slots.offsets, .members = @ptrCast(slots.members), .unwrapped = @ptrCast(slots.unwrapped) };
+
+    return generated.executeIn(allocator, &.{ .layout = &layout, .kinds = slots.types.kinds, .type_id = @backingInt(type_id), .slot = slot }) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
 }

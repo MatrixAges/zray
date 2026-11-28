@@ -6,15 +6,13 @@ export declare function buildSortComparator(
     errors: u8[][]?
 ): SortComparator throws { OutOfMemory }
 
-export declare function readWorkerState(allocator, worker: Lowering): WorkerState
-    throws { OutOfMemory }
-
-export declare function startInlineTask(
+export declare function launchTask(
+    allocator,
     frame: Lowering,
     task: u32,
-    name: u8[],
+    name: u8[]?,
     concurrent: bool
-): u64 throws { OutOfMemory }
+): StartedTask throws { OutOfMemory }
 
 export declare function buildParallelWorker(frame: Lowering, function_id: u32): u32
     throws { OutOfMemory }

@@ -1,4 +1,4 @@
-import { lowerExpression, lowerValueExpression } from "lowering_host"
+import { lowerExpression, lowerExplicitExpression } from "lowering_host"
 
 import type { Lowering } from "lowering_host"
 
@@ -12,7 +12,7 @@ export type Output = u32
 
 export default function (in: Input): Output {
     return match {
-        in.by_value => lowerValueExpression(in.frame, in.step),
+        in.by_value => lowerExplicitExpression(in.frame, in.step, false, null, true),
         _ => lowerExpression(in.frame, in.step, false, null)
     }
 }

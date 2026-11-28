@@ -1,6 +1,8 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const pkgs = @import("pkgs");
 pub const archive = @import("archive.zig");
+pub const unpack = archive.unpackStaging;
 pub const receipt = @import("store/receipt.zig");
 pub const transfer = @import("store/download.zig");
 pub const constants = @import("cli_source").store_constants.@"zx.constants";
@@ -8,7 +10,6 @@ pub const constants = @import("cli_source").store_constants.@"zx.constants";
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{
     @This(),
     @import("archive/extract/storage.zig"),
-    @import("store/cache/storage.zig"),
     @import("store/download.zig"),
     receipt,
 }).resolve;
@@ -61,4 +62,42 @@ pub fn prepare(io: std.Io, allocator: std.mem.Allocator, release: pkgs.Index.Rel
         .Ready => allocator.dupe(u8, package),
         inline else => |reason| @field(anyerror, @tagName(reason)),
     };
+}
+
+pub fn publishStaging(io: std.Io, staging: []const u8, destination: []const u8) !bool {
+    const moved: std.Io.Dir.RenamePreserveError!void = if (builtin.os.tag == .windows or builtin.os.tag == .linux)
+        std.Io.Dir.cwd().renamePreserve(staging, .cwd(), destination, io)
+
+    else
+        std.Io.Dir.cwd().rename(staging, .cwd(), destination, io);
+
+    moved catch |err| switch (err) {
+        error.PathAlreadyExists, error.DirNotEmpty => return false,
+        else => return err,
+    };
+
+    return true;
+}
+
+pub fn download(allocator: std.mem.Allocator, io: std.Io, source: []const u8, base: []const u8) ![]const u8 {
+    const payload = try transfer.read(io, allocator, source, base);
+
+    return payload.bytes;
+}
+
+pub fn readBlob(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !?[]const u8 {
+    return std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(archive.maximum_archive + 1)) catch |err| switch (err) {
+        error.FileNotFound => null,
+        else => return err,
+    };
+}
+
+pub fn stagingNonce(allocator: std.mem.Allocator, io: std.Io) std.mem.Allocator.Error![]const u8 {
+    var random: [16]u8 = undefined;
+
+    io.random(&random);
+
+    const hex = std.fmt.bytesToHex(random, .lower);
+
+    return allocator.dupe(u8, &hex);
 }

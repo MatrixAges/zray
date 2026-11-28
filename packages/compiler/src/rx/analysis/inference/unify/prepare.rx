@@ -1,0 +1,35 @@
+<Module>
+    <Type from="model" as="Walk" />
+    <Type from="effect" as="Unification" />
+
+    <Args in={Walk.Prepare} out={void} />
+
+    <Store from="unification" as="unification" />
+
+    <Call
+        fn="plan"
+        in={{
+            ...$in.omit(["view"]),
+            graph: $in.view.graph,
+            parents: $in.view.parents,
+            types: $in.view.types
+        }}
+    />
+
+    <Call
+        fn="snapshot"
+        in={{
+            view: $in.view,
+            plan: $ctx.plan
+        }}
+    />
+
+    <Call
+        fn="stage"
+        in={{
+            step: Unification.Step.CaptureFrame,
+            frame: $ctx.snapshot
+        }}
+        setter={[$store.unification.effect]}
+    />
+</Module>

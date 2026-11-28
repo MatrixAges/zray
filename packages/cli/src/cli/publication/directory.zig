@@ -1,5 +1,7 @@
 const std = @import("std");
-const Inputs = @import("watch_inputs").Inputs;
+const watch = @import("watch_inputs");
+const Inputs = watch.Inputs;
+const Registration = watch.observation.registration.Context;
 const abi = @import("publication_abi");
 const effects = @import("effects.zig");
 const ResourceEntry = abi.layouts.@"zig:publication_host".ResourceEntry;
@@ -11,12 +13,9 @@ io: std.Io,
 allocator: std.mem.Allocator,
 failure: *effects.Failure,
 source: []const u8,
-inputs: ?*Inputs = null,
 opened: bool = false,
 directory: std.Io.Dir = undefined,
 walker: std.Io.Dir.Walker = undefined,
-path: []const u8 = &.{},
-
 resource_view: ResourceEntry = undefined,
 pub fn deinit(self: *Self) void {
     if (!self.opened) return;
@@ -58,7 +57,7 @@ pub fn listPublicationDirectory(allocator: std.mem.Allocator, io: std.Io, source
     return rows.toOwnedSlice(allocator);
 }
 
-pub fn resourceKind(kind: std.Io.File.Kind) Kind {
+fn resourceKind(kind: std.Io.File.Kind) Kind {
     return switch (kind) {
         .file => .Regular,
         .directory => .Directory,
@@ -70,26 +69,12 @@ pub fn resourceKind(kind: std.Io.File.Kind) Kind {
 pub fn openDirectory(handle: *const anyopaque, follow_symlinks: bool) effects.Error!void {
     const self = effects.state(Self, handle);
 
-    if (self.inputs) |observed| observed.addDirectory(self.io, self.source) catch |err| return self.failure.save(err);
-
-    return self.open(follow_symlinks);
-}
-
-pub fn open(self: *Self, follow_symlinks: bool) effects.Error!void {
     self.directory = std.Io.Dir.cwd().openDir(self.io, self.source, .{ .iterate = true, .follow_symlinks = follow_symlinks }) catch |err| return self.failure.save(err);
 
     errdefer self.directory.close(self.io);
 
     self.walker = self.directory.walk(self.allocator) catch |err| return self.failure.save(err);
     self.opened = true;
-}
-
-pub fn advance(self: *Self) effects.Error!?std.Io.File.Kind {
-    const item = (nextWalkEntry(&self.walker, self.io) catch |err| return self.failure.save(err)) orelse return null;
-
-    self.path = item.path;
-
-    return item.kind;
 }
 
 fn nextWalkEntry(walker: *std.Io.Dir.Walker, io: std.Io) !?std.Io.Dir.Walker.Entry {
@@ -100,9 +85,10 @@ fn nextWalkEntry(walker: *std.Io.Dir.Walker, io: std.Io) !?std.Io.Dir.Walker.Ent
 
 pub fn nextEntry(handle: *const anyopaque) effects.Error!*const ResourceEntry {
     const self = effects.state(Self, handle);
+    const entry = nextWalkEntry(&self.walker, self.io) catch |err| return self.failure.save(err);
 
-    self.resource_view = if (try self.advance()) |kind|
-        .{ .kind = resourceKind(kind), .path = self.path }
+    self.resource_view = if (entry) |item|
+        .{ .kind = resourceKind(item.kind), .path = item.path }
 
     else
         .{ .kind = .End, .path = "" };
@@ -114,4 +100,56 @@ pub fn copyDirectoryFile(handle: *const anyopaque, relative: []const u8, target:
     const self = effects.state(Self, handle);
 
     self.directory.copyFile(relative, .cwd(), target, self.io, .{ .make_path = true }) catch |err| return self.failure.save(err);
+}
+
+const rule = @import("cli_source").native_directory_files;
+const StoreState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
+
+const StoreHost = struct {
+    store_0: *StoreState,
+    pub fn commit(self: *StoreHost, pending: anytype) error{}!void {
+        if (pending.store_0) |next| self.store_0.* = next;
+    }
+};
+
+pub fn files(io: std.Io, allocator: std.mem.Allocator, path: []const u8, inputs: ?*Inputs) ![]const []const u8 {
+    var failure: effects.Failure = .{};
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    var walk: Self = .{ .io = io, .allocator = arena.allocator(), .failure = &failure, .source = path };
+
+    defer walk.deinit();
+
+    var registration: Registration = if (inputs) |observed| .{ .inputs = observed } else undefined;
+    const reference = &registration;
+    const state = &walk;
+    var discovered: StoreState = &.{ .paths = &.{} };
+    var host: StoreHost = .{ .store_0 = &discovered };
+
+    const outcome = rule.execute(&arena, &.{
+        .walk = @ptrCast(&state),
+        .root = path,
+        .registration = if (inputs != null) @ptrCast(&reference) else null,
+        .running = true,
+    }, &host, io) catch |err| return if (err == error.ObservationFailure) registration.failure.? else failure.unwrap(err);
+
+    if (!outcome.supported) return error.UnsupportedNativeResource;
+
+    const result = try allocator.alloc([]const u8, outcome.paths.len);
+    var initialized: usize = 0;
+
+    errdefer {
+        for (result[0..initialized]) |item| allocator.free(item);
+
+        allocator.free(result);
+    }
+
+    for (outcome.paths, 0..) |item, index| {
+        result[index] = try allocator.dupe(u8, item);
+        initialized += 1;
+    }
+
+    return result;
 }

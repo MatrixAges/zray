@@ -114,7 +114,7 @@ pub fn invalidRootName(allocator: std.mem.Allocator, roots: anytype) std.mem.All
     var buffer: [512]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
-    const output = zx.columns.invoke(generated.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+    const output = generated.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         error.IndexOutOfBounds => unreachable,
         else => unreachable,

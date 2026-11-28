@@ -1,5 +1,5 @@
 const std = @import("std");
-const Scratch = @import("scratch.zig");
+const Scratch = @import("../types.zig").TypeScratch;
 const Id = @import("../../node.zig").ExpressionId;
 
 pub fn prepare(self: *Scratch, count: usize) std.mem.Allocator.Error!Scratch.Columns {

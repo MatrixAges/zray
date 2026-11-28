@@ -8,7 +8,6 @@ const Binding = @import("../../../function_import.zig");
 const Initializer = @import("../../../compiled.zig").StoreInitializer;
 const Error = @import("../../program.zig").Error;
 const remap = @import("../../../artifact/nodes/remap.zig");
-const Entry = @import("../entry/host.zig").Entry;
 const generated = @import("generated_source_surface");
 const Input = std.meta.Child(generated.Input);
 const Declarations = std.meta.Child(@typeInfo(@FieldType(Input, "declarations")).optional.child);
@@ -22,7 +21,7 @@ const Prefix = std.meta.Child(@typeInfo(@FieldType(Initializers, "prefix")).opti
 const Publication = struct {
     allocator: std.mem.Allocator,
     shared: []const Initializer,
-    entry: *const Entry,
+    entry: *const EntryView.Entry,
     surface: ?*Surface = null,
     rows: []Initializer = &.{},
     first: usize = 0,
@@ -84,7 +83,7 @@ pub fn publish(body: *const Source.Body, nodes: *Nodes, tail: *const ir.Function
     const allocator = nodes.allocator;
     const storage = body.destination.functions;
 
-    var entry: Entry = .{
+    var entry: EntryView.Entry = .{
         .program = &input.program,
         .storage = storage,
         .nodes = nodes,
@@ -168,19 +167,7 @@ pub fn publish(body: *const Source.Body, nodes: *Nodes, tail: *const ir.Function
     const published = selected orelse return error.InvalidModule;
     const first: usize = @intCast(published.initializer_prefix);
     const owned = publication.rows;
-    const member_output = try allocator.alloc(Binding, published.rows.len);
-
-    for (published.rows, member_output) |row, *slot| {
-        slot.* = .{
-            .name = row.name,
-            .namespace = row.namespace,
-            .id = if (row.id) |id| @fromBackingInt(id) else null,
-            .input_type = if (row.input_type) |id| @fromBackingInt(id) else null,
-            .output_type = if (row.output_type) |id| @fromBackingInt(id) else null,
-            .intrinsic = if (row.intrinsic) |id| @fromBackingInt(id) else null,
-        };
-    }
-
+    const member_output = try Binding.takePublished(allocator, published.rows);
     const result = output.surface;
 
     result.exports = if (declared and surface.exports().len != 0) surface.exports() else program.exports;
@@ -191,3 +178,82 @@ pub fn publish(body: *const Source.Body, nodes: *Nodes, tail: *const ir.Function
     result.store_initializers = if (owned.len != 0) owned else if (first != 0) shared[0..first] else &.{};
     result.members = member_output;
 }
+
+pub const EntryView = struct {
+    const EntryInput = std.meta.Child(@FieldType(Input, "entry"));
+    const Candidate = std.meta.Child(@typeInfo(@FieldType(EntryInput, "candidate")).optional.child);
+    const Body = std.meta.Child(@FieldType(Candidate, "source"));
+    const FunctionMapping = std.meta.Child(@FieldType(EntryInput, "functions"));
+
+    pub const Entry = struct {
+        program: *const ir.Program,
+        storage: *ir.FunctionStorage,
+        nodes: *Nodes,
+        temporary: std.mem.Allocator,
+        candidate: Candidate = undefined,
+        current: Body = undefined,
+        last: Body = undefined,
+        mapping: FunctionMapping = undefined,
+        pub fn bind(self: *Entry, tail: *const ir.FunctionTable, first: usize) EntryInput {
+            const program = self.program;
+            const count = if (program.type_only or program.expressions.call_functions.len == 0) 0 else tail.count();
+
+            if (count != 0) {
+                const row = count - 1;
+
+                self.current = body(ir.FunctionView.borrow(program));
+                self.last = body(ir.FunctionView.at(tail, row));
+
+                self.candidate = .{
+                    .source = &self.current,
+                    .last = &self.last,
+                    .calls = program.expressions.call_functions,
+                    .function = @intCast(first + row),
+                    .native = tail.native_modules[row] != null,
+                };
+            }
+
+            self.mapping = @import("../../../artifact/nodes/remap.zig").idMapping(FunctionMapping, self.nodes.functions);
+
+            return .{
+                .candidate = if (count != 0) &self.candidate else null,
+                .type_only = program.type_only,
+                .next = self.storage.count(),
+                .functions = &self.mapping,
+            };
+        }
+    };
+    fn body(view: ir.FunctionView) Body {
+        return .{
+            .file = view.signature.file_name,
+            .input_type = @backingInt(view.signature.input_type),
+            .output_type = @backingInt(view.signature.output_type),
+            .ownership = @backingInt(view.signature.output_ownership),
+            .store_mode = @backingInt(view.store_mode),
+            .root = if (view.body.root) |id| @backingInt(id) else null,
+            .control = std.mem.asBytes(view.body.control),
+            .stores = columns(view.stores),
+            .symbols = columns(view.symbols),
+            .expressions = columns(view.expressions),
+            .contracts = columns(view.contracts),
+        };
+    }
+    // The views are used only for pointer and length comparison. The payload stays in its original columns.
+    fn columns(table: anytype) []const []const u8 {
+        const Table = std.meta.Child(@TypeOf(table));
+        const fields = @typeInfo(Table).@"struct".field_types;
+
+        comptime {
+            for (fields) |Slice| {
+                if (@typeInfo(Slice).pointer.size != .slice or @sizeOf(Slice) != @sizeOf([]const u8) or
+                    @alignOf(Slice) != @alignOf([]const u8)) @compileError("Expected a table of slice descriptors");
+            }
+
+            if (@sizeOf(Table) != fields.len * @sizeOf([]const u8)) @compileError("Unexpected column descriptor layout");
+        }
+
+        const descriptors: [*]const []const u8 = @ptrCast(table);
+
+        return descriptors[0..fields.len];
+    }
+};

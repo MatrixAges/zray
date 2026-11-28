@@ -5,7 +5,6 @@
     <Args in={Sort.ExecuteInput} out={Sort.ExecuteOutput} />
 
     <Call fn="../rows.readAstOrigin" in={$in.writer} />
-    <Call fn="../rows.astFieldCount" in={$in.writer} />
     <Call fn="../rows.astDeclarationCount" in={$in.writer} />
 
     <Call
@@ -16,7 +15,6 @@
             bases: {
                 ...$ctx.readAstOrigin,
                 capture: null,
-                field_base: $ctx.astFieldCount
             },
             declaration_base: $ctx.astDeclarationCount
         }}
@@ -25,13 +23,15 @@
     <Call fn="../rows.requireAllocation" in={$ctx.build.valid} />
 
     <Call
-        fn="../rows.appendExtendedExpressions"
+        fn="../rows.appendExpressionRows"
         in={[
             $in.writer,
             $ctx.build.expressions,
             $ctx.build.forms,
-            $ctx.build.extra,
-            null
+            AST.AstPayloadOwnership.BorrowingText,
+            {
+                extensions: $ctx.build.extra
+            }
         ]}
     />
 
@@ -58,7 +58,8 @@
         fn="../rows.appendAstFunctions"
         in={[
             $in.writer,
-            $ctx.build.declarations.omit(["tags"])
+            $ctx.build.declarations.omit(["tags"]),
+            null
         ]}
     />
 

@@ -1,5 +1,6 @@
 <Module>
     <Type from="model" as="Sort" />
+    <Type from="../rows" as="AST" />
 
     <Args in={Sort.Declaration} out={void} />
 
@@ -34,22 +35,24 @@
     <Call fn="../rows.requireAllocation" in={$ctx.publish.valid} />
 
     <Call
-        fn="../rows.appendExtendedExpressions"
+        fn="../rows.appendExpressionRows"
         in={[
             $in.writer,
             $ctx.publish.expressions,
             null,
-            $ctx.publish.extensions,
-            null
+            AST.AstPayloadOwnership.BorrowingText,
+            {
+                extensions: $ctx.publish.extensions
+            }
         ]}
     />
 
     <Call
-        fn="../rows.replaceAuxiliaryRow"
+        fn="../rows.publishAuxiliaryConstant"
         in={[
             $in.writer,
-            $in.slot,
-            $ctx.publish.declarations.omit(["tags"])
+            $ctx.publish.declarations.omit(["tags"]),
+            $in.slot
         ]}
     />
 </Module>

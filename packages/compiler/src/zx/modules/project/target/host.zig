@@ -13,7 +13,7 @@ pub const Target = union(enum) { source: []const u8, compiled: compiled.Target }
 pub const Resolved = struct { target: Target, source_row: ?usize = null };
 pub const SourceSelection = struct { path: []const u8, row: ?usize = null };
 pub const Route = if (enabled) Output(@import("generated_project_import_route")) else enum { File, Package, Intrinsic, Interface, Invalid };
-pub const Scope = @import("scope.zig");
+pub const Scope = @import("../../package_scope.zig").ImportScope;
 
 pub const Memory = struct {
     source: std.mem.Allocator,
@@ -227,7 +227,7 @@ fn resolveFile(allocator: std.mem.Allocator, from: []const u8, path: []const u8,
         .index = &.{ .keys = table.keys, .buckets = @ptrCast(&table.buckets), .capacity = table.buckets.len },
     };
 
-    const selected = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+    const selected = rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
         else => unreachable,
     };

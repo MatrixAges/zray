@@ -7,7 +7,7 @@ const Lower = @import("../lower.zig");
 const rows = @import("../../node/import_rows.zig");
 
 pub fn literal(self: *Lower, type_id: ir.TypeId, values: []const node.ExpressionId) Lower.Error!node.ExpressionId {
-    const element = try @import("../state_value/elements.zig").typeExpr(self, type_id);
+    const element = try @import("../state_value/element_emission.zig").Elements.typeExpr(self, type_id);
 
     if (!@import("genz_options").generated_analysis) return seed(self, element, values);
 

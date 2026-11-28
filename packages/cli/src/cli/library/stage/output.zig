@@ -13,7 +13,7 @@ pub fn writeStageArtifact(handle: *const anyopaque) Error!void {
 
 fn writeArtifact(self: *State) !void {
     const request = self.request;
-    var file = try self.disk.create(constants.library_file);
+    var file = try self.directory.createFileAtomic(request.io, constants.library_file, .{ .make_path = true, .replace = true });
 
     defer file.deinit(request.io);
 
@@ -29,7 +29,7 @@ pub fn writeStageManifest(handle: *const anyopaque) Error!void {
 
 fn writeManifest(self: *State) !void {
     const request = self.request;
-    var file = try self.disk.create(constants.package_file);
+    var file = try self.directory.createFileAtomic(request.io, constants.package_file, .{ .make_path = true, .replace = true });
 
     defer file.deinit(request.io);
 
@@ -65,7 +65,7 @@ pub fn writeStageInventory(
 
 fn writeInventory(self: *State, external_includes: []const []const u8, managed: InventoryFiles) !void {
     const request = self.request;
-    var file = try self.disk.create(constants.inventory_name);
+    var file = try self.directory.createFileAtomic(request.io, constants.inventory_name, .{ .make_path = true, .replace = true });
 
     defer file.deinit(request.io);
 

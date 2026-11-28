@@ -1,7 +1,7 @@
 const std = @import("std");
 const generated = @import("genz_options").generated_analysis;
 const entry = if (generated) @import("generated_lower_loop") else struct {};
-const Representation = @import("../iteration_layout/select.zig").Representation;
+const Representation = @import("../iteration_layout.zig").SelectionPlan.Representation;
 const Mode = @import("result.zig").Mode;
 const ParameterLayout = @import("parameters_seed.zig").Layout;
 

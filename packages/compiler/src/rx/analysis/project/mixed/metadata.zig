@@ -28,10 +28,13 @@ pub fn capture(flow: *Flow) std.mem.Allocator.Error!?*Self {
         const lists = functionRows(calls);
         var input: std.meta.Child(rule.Input) = .{ .functions = @ptrCast(&lists), .first = 0, .count = calls.len, .shared_functions = functions };
         const descriptor: *const std.meta.Child(rule.Input) = &input;
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         while (input.first < input.count) {
-            const plan = zx.columns.invoke(rule.executeValue, empty.allocator(), descriptor) catch unreachable;
+            scratch.reset();
+
+            const plan = rule.executeIn(scratch.allocator(), descriptor) catch unreachable;
 
             for (calls[@intCast(input.first)..@intCast(plan.end)]) |*call| detach(call, types, plan.shared);
 
@@ -91,10 +94,13 @@ pub fn publish(self: *Self, state: *const State) std.mem.Allocator.Error!void {
         const lists = functionRows(self.calls);
         var input: std.meta.Child(rule.Input) = .{ .functions = @ptrCast(&lists), .first = 0, .count = self.calls.len };
         const descriptor: *const std.meta.Child(rule.Input) = &input;
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         while (input.first < input.count) {
-            const plan = zx.columns.invoke(rule.executeValue, empty.allocator(), descriptor) catch unreachable;
+            scratch.reset();
+
+            const plan = rule.executeIn(scratch.allocator(), descriptor) catch unreachable;
             const first: usize = @intCast(input.first);
             const end: usize = @intCast(plan.end);
 

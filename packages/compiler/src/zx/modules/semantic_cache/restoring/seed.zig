@@ -1,6 +1,6 @@
 const std = @import("std");
 const ir = @import("zx").ir;
-const model = @import("../../artifact/model.zig");
+const model = @import("../../artifact.zig");
 const Nodes = @import("../../artifact/nodes.zig");
 const native = @import("../../link/native.zig");
 const Record = @import("../../module_record.zig");

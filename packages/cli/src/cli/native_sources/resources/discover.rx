@@ -5,22 +5,48 @@
 
     <Store from="collected" as="state" />
 
-    <Call fn="index.resourceRoot" in={$in.walk} />
-
-    <If on={$ctx.resourceRoot.kind == Resource.ResourceKind.Regular}>
-        <Return
-            value={{
-                supported: true,
-                paths: [$ctx.resourceRoot.path]
+    <If on={$in.registration != null}>
+        <Call
+            module="../../observation/add"
+            in={{
+                registration: $in.registration,
+                path: $in.root,
+                directory_entries: false,
+                backend_input: false
             }}
         />
     </If>
 
-    <If on={$ctx.resourceRoot.kind != Resource.ResourceKind.Directory}>
+    <Call fn="index.fromText" in={$in.root} />
+
+    <Call fn="index.statBytes" />
+
+    <If on={$ctx.statBytes.kind == Resource.FileKind.File}>
+        <Return
+            value={{
+                supported: true,
+                paths: [$in.root]
+            }}
+        />
+    </If>
+
+    <If on={$ctx.statBytes.kind != Resource.FileKind.Directory}>
         <Return
             value={{
                 supported: false,
                 paths: []
+            }}
+        />
+    </If>
+
+    <If on={$in.registration != null}>
+        <Call
+            module="../../observation/add"
+            in={{
+                registration: $in.registration,
+                path: $in.root,
+                directory_entries: true,
+                backend_input: false
             }}
         />
     </If>
@@ -38,7 +64,6 @@
             module="step"
             in={{
                 ...$in,
-                root: $ctx.resourceRoot.path,
                 running: true,
                 valid: true
             }}

@@ -1,4 +1,4 @@
-import memory from "memory"
+import readByte from "../../../../core/column_view/byte"
 
 import type { Header as Input } from "../../module_record/model"
 
@@ -13,7 +13,10 @@ export default function (in: Input): Output {
     }, {
         while: current => current.valid && current.index < count,
         next: current => {
-            current.valid = memory.readColumnU8(target_kind, current.index) !=
+            current.valid = readByte({
+                column: target_kind,
+                row: current.index
+            }) !=
                 compiled_kind
             current.index += 1
         },

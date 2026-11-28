@@ -195,7 +195,7 @@ fn registerFunctionFiles(owned: std.mem.Allocator, batch: *const Batch, units: [
         .native_names = native_names,
     };
 
-    const result = zx.columns.invoke(registration.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+    const result = registration.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };

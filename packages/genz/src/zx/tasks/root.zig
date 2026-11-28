@@ -4,7 +4,6 @@ const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const view = @import("../../node/view.zig");
 const rows = @import("../construction/publication.zig");
-const context = @import("../construction/context.zig");
 const evaluate = @import("../expressions/evaluate.zig");
 const generated = @import("genz_options").generated_analysis;
 const seed = @import("root_seed.zig");
@@ -50,7 +49,6 @@ fn launch(self: *Lower, id: ir.ExprId, concurrent: bool, name: ?[]const u8) Lowe
 
     const input: Input = .{
         .writer = @ptrCast(self),
-        .bases = &context.snapshot(std.meta.Child(@FieldType(Input, "bases")), self),
         .worker = @backingInt(worker),
         .process = process,
         .concurrent = concurrent,
@@ -67,6 +65,12 @@ fn launch(self: *Lower, id: ir.ExprId, concurrent: bool, name: ?[]const u8) Lowe
     return .{ .value = @fromBackingInt(output.value), .block = .{ .start = output.first, .len = output.count } };
 }
 
-pub fn startInlineTask(handle: *anyopaque, task: u32, name: []const u8, concurrent: bool) Lower.Error!u64 {
-    return rows.packSpan(try bind(evaluate.borrow(handle), name, @fromBackingInt(task), concurrent));
+const StartedTask = evaluate.Api.StartedTask;
+
+pub fn launchTask(allocator: std.mem.Allocator, handle: *anyopaque, task: u32, name: ?[]const u8, concurrent: bool) Lower.Error!*const StartedTask {
+    const started = try launch(evaluate.borrow(handle), @fromBackingInt(task), concurrent, name);
+    const result = try allocator.create(StartedTask);
+    result.* = .{ .expression = @backingInt(started.value), .span = rows.packSpan(started.block) };
+
+    return result;
 }

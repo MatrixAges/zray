@@ -13,7 +13,6 @@
         />
 
         <Call fn="model.readAstOrigin" in={$in.ast.writer} />
-        <Call fn="model.astFieldCount" in={$in.ast.writer} />
 
         <Call
             module="../result/execute"
@@ -22,10 +21,7 @@
                 writer: $in.ast.writer,
                 source: {
                     value: $in.result,
-                    bases: {
-                        ...$ctx.readAstOrigin,
-                        field_base: $ctx.astFieldCount
-                    }
+                    bases: $ctx.readAstOrigin
                 },
                 preparation: {
                     ...$in.conversion,

@@ -8,9 +8,9 @@ const imports = @import("project/mixed/imports.zig");
 
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{
     @This(),
-    @import("inference/construction/object.zig"),
+    @import("inference/object_closure/replay.zig").Construction,
     @import("inference/fields/host.zig"),
-    @import("inference/object_closure/host.zig"),
+    @import("inference/object_closure/replay.zig").Readiness,
     @import("inference/object_closure/replay.zig"),
     @import("inference/resolve/host.zig"),
     @import("inference/unify/host.zig"),

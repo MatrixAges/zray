@@ -9,23 +9,29 @@ const Api = evaluation.Api;
 const Error = Lower.Error;
 const entry = @import("generated_execute_sort_worker");
 const Bindings = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
+const Snapshot = std.meta.Child(@FieldType(entry.zx_pending, "store_1"));
+const snapshot = @import("../tasks/worker.zig").snapshot;
 
 const Parameters = struct {
     parent: *Lower,
     worker: *Lower,
     store_0: *Bindings,
+    store_1: *Snapshot,
+    state: *std.meta.Child(Snapshot),
     pub fn commit(self: *@This(), pending: anytype) Error!void {
-        const bindings = pending.store_0 orelse return;
+        if (pending.store_0) |bindings| {
+            reuse.setNames(self.parent, bindings.symbols, bindings.names);
 
-        reuse.setNames(self.parent, bindings.symbols, bindings.names);
+            self.worker.state_symbols.state = .{
+                .count = bindings.count,
+                .keys = .{ .items = bindings.keys, .storage = .plain },
+                .buckets = .{ .items = bindings.buckets, .storage = .plain },
+            };
 
-        self.worker.state_symbols.state = .{
-            .count = bindings.count,
-            .keys = .{ .items = bindings.keys, .storage = .plain },
-            .buckets = .{ .items = bindings.buckets, .storage = .plain },
-        };
+            self.store_0.* = bindings;
+        }
 
-        self.store_0.* = bindings;
+        if (pending.store_1 != null) snapshot(std.meta.Child(Snapshot), self.worker, self.state);
     }
 };
 
@@ -70,7 +76,12 @@ pub fn buildSortComparator(allocator: std.mem.Allocator, frame: *anyopaque, id: 
     };
 
     var bindings: Bindings = &.{ .symbols = &.{}, .names = &.{}, .count = 0, .keys = &.{}, .buckets = &.{} };
-    var parameters: Parameters = .{ .parent = self, .worker = &worker, .store_0 = &bindings };
+    var state: std.meta.Child(Snapshot) = undefined;
+
+    snapshot(@TypeOf(state), &worker, &state);
+
+    var observed: Snapshot = &state;
+    var parameters: Parameters = .{ .parent = self, .worker = &worker, .store_0 = &bindings, .store_1 = &observed, .state = &state };
     const declaration = entry.executeIn(memory.allocator(), &input, &parameters) catch |err| return rows.failure(err);
     const result = try allocator.create(Api.SortComparator);
 

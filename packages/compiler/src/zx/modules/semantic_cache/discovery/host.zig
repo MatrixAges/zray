@@ -51,8 +51,7 @@ pub fn prefetch(header: anytype, path: []const u8, project: *const Options, call
 
     while (batch.first < total) {
         batch.count = @min(batch_size, total - batch.first);
-
-        const scanned = try zx.columns.invoke(rule.executeValue, scratch.allocator(), @as(*const Input, &request));
+        const scanned = try rule.executeIn(scratch.allocator(), &request);
 
         const keys = if (scanned.needs_scope) |mask| resolved: {
             const interfaces = scopes.nativeInterfaces(project.package_scopes, path, project.native_interfaces);
@@ -62,7 +61,7 @@ pub fn prefetch(header: anytype, path: []const u8, project: *const Options, call
             request.scoped = &scope_view;
             request.eligible = mask;
 
-            const resumed = try zx.columns.invoke(rule.executeValue, scratch.allocator(), @as(*const Input, &request));
+            const resumed = try rule.executeIn(scratch.allocator(), &request);
 
             request.eligible = null;
 

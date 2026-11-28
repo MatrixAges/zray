@@ -31,7 +31,7 @@ pub fn verifyWithPrefix(allocator: std.mem.Allocator, program: *const ir.Program
     const comparison = if (limit != 0) coverage.bindChecked(&program.functions, previous.?, limit) else null;
     const input: Request = .{ .program = &storage.input, .comparison = if (comparison) |*value| value else null };
 
-    const output = zx.columns.invoke(generated.executeValue, arena.allocator(), @as(*const Request, &input)) catch |err| switch (@as(anyerror, err)) {
+    const output = generated.executeIn(arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => return null,
     };

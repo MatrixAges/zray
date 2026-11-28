@@ -6,7 +6,7 @@ const Lower = @import("../lower.zig");
 pub fn eligible(self: *const Lower, id: ir.ExprId, slot: u32) bool {
     if (!@import("genz_options").generated_analysis) return @import("ownership/query_seed.zig").eligible(self, id, slot);
 
-    return @import("ownership/query.zig").eligible(self, id, slot);
+    return Query.eligible(self, id, slot);
 }
 
 pub fn clip(self: *Lower, body: anytype, id: ir.ExprId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
@@ -40,7 +40,7 @@ pub fn count(self: *const Lower, id: ir.TypeId) u32 {
 pub fn needed(self: *const Lower, id: ir.ExprId, type_id: ir.TypeId, slot: u32) bool {
     if (!@import("genz_options").generated_analysis) return @import("ownership/query_seed.zig").needed(self, id, type_id, slot);
 
-    return @import("ownership/query.zig").needed(self, id, type_id, slot);
+    return Query.needed(self, id, type_id, slot);
 }
 
 pub const Projection = struct {
@@ -61,11 +61,11 @@ pub const Projection = struct {
         const Request = std.meta.Child(preparation.Input);
         const PlanInput = std.meta.Child(@FieldType(Request, "plan"));
         const Outline = std.meta.Child(@FieldType(PlanInput, "source"));
-        const Query = std.meta.Child(@FieldType(Outline, "source"));
-        const Facts = std.meta.Child(@FieldType(Query, "facts"));
+        const QueryInput = std.meta.Child(@FieldType(Outline, "source"));
+        const Facts = std.meta.Child(@FieldType(QueryInput, "facts"));
         const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Facts, "types")), self.program.types);
-        const facts = @import("ownership/query.zig").borrowFacts(Facts, self, &types);
-        const query: Query = .{ .facts = &facts, .node = @backingInt(id), .type_id = @backingInt(type_id), .slot = slot };
+        const facts = Query.borrowFacts(Facts, self, &types);
+        const query: QueryInput = .{ .facts = &facts, .node = @backingInt(id), .type_id = @backingInt(type_id), .slot = slot };
         const outline: Outline = .{ .source = &query, .referenced = self.state_plan.borrowed };
 
         const plan_input: PlanInput = .{
@@ -123,6 +123,77 @@ pub const Projection = struct {
         return switch (err) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
             else => @panic("invalid ownership projection generation"),
+        };
+    }
+};
+
+pub const Query = struct {
+    const zx = @import("zx");
+
+    pub fn eligible(self: *const Lower, id: ir.ExprId, slot: u32) bool {
+        const module = @import("generated_ownership_eligible");
+        const Input = std.meta.Child(module.Input);
+
+        const input: Input = .{
+            .first = self.plan.slot_first,
+            .transfers = self.plan.transfers,
+            .node = @backingInt(id),
+            .slot = slot,
+        };
+
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+        return zx.columns.invoke(module.executeValue, empty.allocator(), &input) catch unreachable;
+    }
+    pub fn needed(self: *const Lower, id: ir.ExprId, type_id: ir.TypeId, slot: u32) bool {
+        const module = @import("generated_ownership_needed");
+        const Input = std.meta.Child(module.Input);
+        const Facts = std.meta.Child(@FieldType(Input, "facts"));
+        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Facts, "types")), self.program.types);
+        const facts = borrowFacts(Facts, self, &types);
+
+        const input: Input = .{
+            .facts = &facts,
+            .node = @backingInt(id),
+            .type_id = @backingInt(type_id),
+            .slot = slot,
+        };
+
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+        return zx.columns.invoke(module.executeValue, empty.allocator(), &input) catch unreachable;
+    }
+    pub fn outlined(self: *const Lower, id: ir.ExprId, type_id: ir.TypeId, slot: u32) bool {
+        const module = @import("generated_ownership_outlined");
+        const Input = std.meta.Child(module.Input);
+        const Source = std.meta.Child(@FieldType(Input, "source"));
+        const Facts = std.meta.Child(@FieldType(Source, "facts"));
+        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Facts, "types")), self.program.types);
+        const facts = borrowFacts(Facts, self, &types);
+
+        const source: Source = .{
+            .facts = &facts,
+            .node = @backingInt(id),
+            .type_id = @backingInt(type_id),
+            .slot = slot,
+        };
+
+        const input: Input = .{
+            .source = &source,
+            .referenced = self.state_plan.borrowed,
+        };
+
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+        return zx.columns.invoke(module.executeValue, empty.allocator(), &input) catch unreachable;
+    }
+    pub fn borrowFacts(comptime Facts: type, self: *const Lower, types: @FieldType(Facts, "types")) Facts {
+        return .{
+            .types = types,
+            .selected = self.state_plan.selected,
+            .counts = self.slot_counts,
+            .first = self.plan.slot_first,
+            .transfers = self.plan.transfers,
         };
     }
 };

@@ -6,21 +6,26 @@ const Lower = @import("../lower.zig");
 const rows = @import("../construction/publication.zig");
 const reuse = @import("../scope/reuse.zig");
 const scope = @import("../functions/scope.zig");
-const evaluation = @import("../expressions/evaluate.zig");
-const Api = evaluation.Api;
 const entry = @import("generated_execute_task_worker");
 const Captures = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
+const Snapshot = std.meta.Child(@FieldType(entry.zx_pending, "store_1"));
 
 const CaptureNames = struct {
     lowering: *Lower,
+    worker: *const Lower,
     store_0: *Captures,
+    store_1: *Snapshot,
+    state: *std.meta.Child(Snapshot),
     pub fn commit(self: *@This(), pending: anytype) Lower.Error!void {
-        const captures = pending.store_0 orelse return;
-        const names = self.lowering.builder.nodes.field_columns.fields.name.values.items;
+        if (pending.store_0) |captures| {
+            const names = self.lowering.builder.nodes.field_columns.fields.name.values.items;
 
-        reuse.setNames(self.lowering, captures.symbols, names[captures.first..][0..captures.symbols.len]);
+            reuse.setNames(self.lowering, captures.symbols, names[captures.first..][0..captures.symbols.len]);
 
-        self.store_0.* = captures;
+            self.store_0.* = captures;
+        }
+
+        if (pending.store_1 != null) snapshot(std.meta.Child(Snapshot), self.worker, self.state);
     }
 };
 
@@ -58,16 +63,18 @@ pub fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!node.Expres
     };
 
     var captures: Captures = &.{ .symbols = &.{}, .first = 0 };
-    var bindings: CaptureNames = .{ .lowering = self, .store_0 = &captures };
+    var state: std.meta.Child(Snapshot) = undefined;
+
+    snapshot(@TypeOf(state), &worker, &state);
+
+    var observed: Snapshot = &state;
+    var bindings: CaptureNames = .{ .lowering = self, .worker = &worker, .store_0 = &captures, .store_1 = &observed, .state = &state };
     const result = entry.executeIn(memory.allocator(), &input, &bindings) catch |err| return rows.failure(err);
 
     return @fromBackingInt(result);
 }
 
-pub fn readWorkerState(allocator: std.mem.Allocator, handle: *anyopaque) Lower.Error!*const Api.WorkerState {
-    const worker = evaluation.borrow(handle);
-    const body = try allocator.create(Api.WorkerState);
-
+pub fn snapshot(comptime SnapshotType: type, worker: *const Lower, body: *SnapshotType) void {
     body.* = .{
         .uses_allocator = worker.uses_allocator,
         .uses_io = worker.uses_io,
@@ -76,6 +83,4 @@ pub fn readWorkerState(allocator: std.mem.Allocator, handle: *anyopaque) Lower.E
         .names = worker.names,
         .references = worker.reference_storage.items,
     };
-
-    return body;
 }

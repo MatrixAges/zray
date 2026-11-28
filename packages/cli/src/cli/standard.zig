@@ -23,7 +23,7 @@ pub fn resolve(allocator: std.mem.Allocator, loaded: project.Loaded, required: [
         .required = required,
     };
 
-    const plan = try zx.columns.invoke(linkage.executeValue, allocator, &input);
+    const plan = try linkage.executeIn(allocator, &input);
 
     switch (plan.status) {
         .Selected => {},

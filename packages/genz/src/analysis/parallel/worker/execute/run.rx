@@ -23,7 +23,6 @@
     />
 
     <Call fn="../../../tasks/rows.readAstOrigin" in={$in.writer} />
-    <Call fn="../../../tasks/rows.astFieldCount" in={$in.writer} />
     <Call fn="../../../tasks/rows.astDeclarationCount" in={$in.writer} />
 
     <Call
@@ -36,7 +35,6 @@
             bases: {
                 ...$ctx.readAstOrigin,
                 capture: null,
-                field_base: $ctx.astFieldCount
             }
         }}
     />
@@ -45,13 +43,15 @@
     <Call fn="extensions" in={$ctx.build.extra} />
 
     <Call
-        fn="../../../tasks/rows.appendExtendedExpressions"
+        fn="../../../tasks/rows.appendExpressionRows"
         in={[
             $in.writer,
             $ctx.build.expressions,
             $ctx.build.forms,
-            $ctx.extensions,
-            null
+            AST.AstPayloadOwnership.BorrowingText,
+            {
+                extensions: $ctx.extensions
+            }
         ]}
     />
 
@@ -69,7 +69,8 @@
         fn="../../../tasks/rows.appendAstFunctions"
         in={[
             $in.writer,
-            $ctx.build.declarations.omit(["tags"])
+            $ctx.build.declarations.omit(["tags"]),
+            null
         ]}
     />
 

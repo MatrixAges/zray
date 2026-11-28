@@ -1,6 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
-const Artifact = @import("../artifact/model.zig");
+const Artifact = @import("../artifact.zig");
 const generated = @import("parser_options").generated_parser;
 pub const marker = if (generated) @import("generated_semantic_cache_constants").@"zx.constants".marker else "zxc.module.v7\n";
 
@@ -290,7 +290,7 @@ const Admission = struct {
             .function_body = if (module.function != null) &function else null,
         };
 
-        return columns.invoke(rule.executeValue, temporary, &input) catch |err| switch (@as(anyerror, err)) {
+        return rule.executeIn(temporary, &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
             else => false,
         };

@@ -1,0 +1,22 @@
+import type { ReadColumn } from "memory"
+
+export type Input = {
+    column: ReadColumn,
+    row: u64
+}
+
+export type Output = u8
+
+export default function (in: Input): Output {
+    const { column, row } = in
+
+    const bytes = column.bytes
+
+    // Use the slice bounds check for rows outside the view as well.
+    const position = match {
+        row < column.count => row * column.stride + column.offset,
+        _ => bytes.length
+    }
+
+    return bytes[position]
+}

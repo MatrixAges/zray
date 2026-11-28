@@ -5,6 +5,7 @@
     <Args in={Worker.Input} out={Worker.Output} />
 
     <Store from="parameters" as="parameters" />
+    <Store from="../../../tasks/worker/execute/worker_snapshot" as="worker_state" />
 
     <Call fn="../../rows.astExpressionCount" in={$in.writer} />
 
@@ -23,7 +24,8 @@
             $in.writer,
             $ctx.prepare.expressions,
             null,
-            AST.AstPayloadOwnership.BorrowingText
+            AST.AstPayloadOwnership.BorrowingText,
+            null
         ]}
     />
 
@@ -60,7 +62,11 @@
         ]}
     />
 
-    <Call fn="index.readWorkerState" in={$in.worker} />
+    <Call
+        fn="../../../tasks/worker/execute/refresh_worker"
+        in={$store.worker_state.state}
+        setter={[$store.worker_state.state]}
+    />
 
     <Call
         fn="prepare_operands"
@@ -68,7 +74,7 @@
             worker_writer: $in.worker_writer,
             parameters: $in.parameters,
             list_type: $in.list_type,
-            used_symbols: $ctx.readWorkerState.used,
+            used_symbols: $store.worker_state.state.used,
             left: $ctx.prepare.left,
             right: $ctx.prepare.right
         }}
@@ -87,13 +93,17 @@
         ]}
     />
 
-    <Call fn="index.effects" in={$in.worker} />
+    <Call
+        fn="../../../tasks/worker/execute/refresh_worker"
+        in={$store.worker_state.state}
+        setter={[$store.worker_state.state]}
+    />
 
     <Call
         fn="uses_environment"
         in={{
             parameters: $in.parameters,
-            used: $ctx.effects.used
+            used: $store.worker_state.state.used
         }}
     />
 
@@ -103,7 +113,7 @@
             $in.worker_writer,
             [],
             [],
-            $ctx.effects.references,
+            $store.worker_state.state.references,
             0,
             false
         ]}
@@ -114,7 +124,6 @@
     <Call fn="index.leftOperandSpan" in={$ctx.operand.spans[0]} />
     <Call fn="index.rightOperandSpan" in={$ctx.operand.spans[1]} />
     <Call fn="../../rows.readAstOrigin" in={$in.writer} />
-    <Call fn="../../rows.astFieldCount" in={$in.writer} />
     <Call fn="../../rows.astDeclarationCount" in={$in.writer} />
 
     <Call
@@ -127,9 +136,9 @@
             raw: $ctx.operand.raw,
             elements: $ctx.operand.elements,
             used: $ctx.operand.used,
-            uses_allocator: $ctx.effects.uses_allocator,
-            uses_io: $ctx.effects.uses_io,
-            uses_process: $ctx.effects.uses_process,
+            uses_allocator: $store.worker_state.state.uses_allocator,
+            uses_io: $store.worker_state.state.uses_io,
+            uses_process: $store.worker_state.state.uses_process,
             uses_environment: $ctx.uses_environment,
             references: $ctx.reference,
             left: $ctx.leftOperandSpan,
@@ -137,7 +146,6 @@
             bases: {
                 ...$ctx.readAstOrigin,
                 capture: null,
-                field_base: $ctx.astFieldCount
             },
             declaration_base: $ctx.astDeclarationCount
         }}

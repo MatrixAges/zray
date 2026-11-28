@@ -1,4 +1,5 @@
 import host from "lowering_host"
+import { CollectionAccess } from "lowering_host"
 import { IterationResult, Representation } from "lowering_host"
 
 import { Expression } from "../../value/call/model"
@@ -50,8 +51,7 @@ export default function (in: Input): Output {
         case Expression.Collection: return host.lowerCollection(
             frame,
             id,
-            Representation.Value,
-            false
+            CollectionAccess.Value
         )
         case Expression.Scope: return host.lowerScope(frame, id, Representation.Value)
         case Expression.Iteration: return host.lowerIteration(

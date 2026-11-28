@@ -1,0 +1,23 @@
+import memory from "memory"
+
+import type { ListColumn, ReadColumn } from "memory"
+
+export type Input = {
+    source: ListColumn,
+    row: u64
+}
+
+export type Output = ReadColumn
+
+export default function (in: Input): Output {
+    const { source, row } = in
+
+    const count = memory.listLength(source, row)
+
+    return {
+        bytes: memory.borrowListBytes(source, row),
+        count,
+        offset: 0,
+        stride: source.stride
+    }
+}

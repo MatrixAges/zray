@@ -1,6 +1,6 @@
 const ir = @import("zx").ir;
 const rows = @import("seed_rows.zig");
-const read_only = @import("read_only.zig");
+const read_only = @import("analysis.zig").ReadOnly;
 
 /// Same fresh-object sharing boundary as Source state/shared; aliases retain identity.
 pub fn mark(program: ir.Program, visible: []const bool, blocked: []bool, expressions: ir.ExpressionTable) void {

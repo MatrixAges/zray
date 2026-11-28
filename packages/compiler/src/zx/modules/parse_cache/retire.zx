@@ -1,5 +1,6 @@
 import integers from "std:integer"
-import memory from "memory"
+
+import readByte from "../../../core/column_view/byte"
 
 import type { ReadColumn } from "memory"
 
@@ -20,7 +21,10 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < count,
         next: state => {
-            if (memory.readColumnBool(marks, first + state.row)) {
+            if (readByte({
+                column: marks,
+                row: first + state.row
+            }) != 0) {
                 state.retained =
                     integers.orBits(state.retained, integers.bitMask(state.row))
             }

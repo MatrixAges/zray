@@ -17,7 +17,8 @@ export default function (in: Input): Output {
         writer,
         result.expressions,
         result.forms,
-        AstPayloadOwnership.Owned
+        AstPayloadOwnership.Owned,
+        null
     )
 
     ast.appendStatementRows(
@@ -29,7 +30,13 @@ export default function (in: Input): Output {
 
     ast.appendAstFields(writer, result.fields, true)
     host.finishGeneratedAst(frame, result.serial, result.uses_allocator)
-    ast.hoistStatementRows(writer, output.storage, result.variables)
+
+    ast.appendStatementRows(
+        writer,
+        output.storage,
+        result.variables,
+        AstPayloadOwnership.Hoisted
+    )
 
     return result.root
 }

@@ -99,7 +99,7 @@ pub fn digestPublishedFile(allocator: std.mem.Allocator, io: std.Io, path: []con
 
     defer file.close(io);
 
-    const hash = try @import("artifact_io").digestFile(io, file);
+    const hash = try @import("watch_inputs").observation.read.digestFile(io, file);
     const hex = std.fmt.bytesToHex(hash, .lower);
 
     return allocator.dupe(u8, &hex);

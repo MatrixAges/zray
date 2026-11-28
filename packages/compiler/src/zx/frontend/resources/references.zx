@@ -1,0 +1,88 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+import memory from "memory"
+
+import { Kind, Symbol } from "../lexer/token_model"
+import decodedBytes from "../string_literal/decoded_bytes"
+import { template_function, template_call_message } from "./const"
+
+import type { Input, Reference, Output } from "./model"
+
+export default function (in: Input): Output {
+    const { source, lexed } = in
+    const { tokens, diagnostic } = lexed
+
+    const name = bytes.fromText(template_function)
+    const references: Reference[] = []
+
+    return loop({
+        index: 0,
+        references,
+        diagnostic
+    }, {
+        while: current => current.diagnostic.message == "" &&
+            current.index < tokens.length,
+        next: current => {
+            const index = current.index
+            const span = tokens[index].span
+
+            current.index += 1
+
+            const width = span.end - span.start
+            const member = index > 0 && tokens[index - 1].symbol == Symbol.Dot
+            const open = index + 1 < tokens.length &&
+                tokens[index + 1].symbol == Symbol.OpenParen
+            const matches = width == name.length &&
+                bytes.startsWith(source, span.start, name)
+
+            const call = (
+                - matches
+                - and !member
+                - and open
+            )
+
+            if (call) {
+                const valid =
+                    index + 3 < tokens.length &&
+                    tokens[index + 2].kind == Kind.String &&
+                    tokens[index + 3].symbol == Symbol.CloseParen
+
+                if (!valid) {
+                    current.diagnostic = {
+                        code: "module",
+                        start: span.start,
+                        end: span.end,
+                        message: template_call_message
+                    }
+                } else {
+                    const value = tokens[index + 2].span
+                    const start = value.start + 1
+                    const length = value.end - start - 1
+                    const literal = memory.borrowU8Range(source, start, length)
+                    const decoded = decodedBytes({
+                        source: literal,
+                        template: false
+                    })
+                    const path = decoded ??
+                        bytes.fromText(strings.copy(
+                            encoding.decodeUtf8(
+                                literal
+                            )
+                        ))
+
+                    current.references = current.references.push({
+                        start: span.start,
+                        end: tokens[index + 3].span.end,
+                        path
+                    })[0]
+                    current.index += 3
+                }
+            }
+        },
+        return: current => {
+            references: current.references,
+            diagnostic: current.diagnostic
+        }
+    })
+}

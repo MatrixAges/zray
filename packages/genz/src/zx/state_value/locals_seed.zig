@@ -43,7 +43,7 @@ pub fn parameters(self: *Lower, transform: ir.Transform) Lower.Error![]const ir.
 
     if (self.state_active) {
         if (transform.kind == .reduce) try add(self, &symbols, transform.parameters[0]);
-        if (@import("elements.zig").inlineStored(self, self.program.expression(transform.target).type_id)) try add(self, &symbols, transform.parameters[if (transform.kind == .reduce) @as(usize, 1) else 0]);
+        if (@import("element_emission.zig").Elements.inlineStored(self, self.program.expression(transform.target).type_id)) try add(self, &symbols, transform.parameters[if (transform.kind == .reduce) @as(usize, 1) else 0]);
     }
 
     return symbols.toOwnedSlice(self.allocator);

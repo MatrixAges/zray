@@ -3,7 +3,8 @@ const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../../node.zig");
 const publication = @import("../construction/publication.zig");
-const StateConversion = @import("execution_abi").layouts.@"zig:ast_rows".StateConversion;
+const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
+const StateConversion = Ast.StateConversion;
 const Lower = @import("../lower.zig");
 const evaluation = @import("../expressions/evaluate.zig");
 const generated = @import("genz_options").generated_analysis;
@@ -18,7 +19,7 @@ pub fn borrow(self: *Lower, body: anytype, id: ir.ExprId) Error!node.ExpressionI
 
     defer scratch.deinit();
 
-    const output = try lowerBorrowedOperand(memory.allocator(), @ptrCast(self), @backingInt(id));
+    const output = try lowerBorrowedOperand(memory.allocator(), @ptrCast(self), @backingInt(id), .Auto, null);
 
     for (output.parts) |span| try body.append(publication.unpackSpan(span));
     try body.append(publication.unpackSpan(output.last));
@@ -26,7 +27,13 @@ pub fn borrow(self: *Lower, body: anytype, id: ir.ExprId) Error!node.ExpressionI
     return @fromBackingInt(output.root);
 }
 
-pub fn lowerBorrowedOperand(allocator: std.mem.Allocator, writer: *anyopaque, id: u32) Error!*const StateConversion {
+pub fn lowerBorrowedOperand(allocator: std.mem.Allocator, writer: *anyopaque, id: u32, mode: Ast.BorrowedOperandMode, bound: ?u32) Error!*const StateConversion {
+    switch (mode) {
+        .Auto => {},
+        .Object => return @import("argument_object.zig").materializeBorrowedObject(allocator, writer, id),
+        .BindCall => return emitBorrowedCall(allocator, writer, id, bound.?),
+    }
+
     const self = evaluation.borrow(writer);
     const entry = @import("generated_materialize_borrowed_argument");
     const Input = std.meta.Child(entry.Input);
@@ -82,7 +89,7 @@ pub fn lowerBorrowedOperand(allocator: std.mem.Allocator, writer: *anyopaque, id
     return result;
 }
 
-pub fn emitBorrowedCall(allocator: std.mem.Allocator, writer: *anyopaque, id: u32, value: u32) Error!*const StateConversion {
+fn emitBorrowedCall(allocator: std.mem.Allocator, writer: *anyopaque, id: u32, value: u32) Error!*const StateConversion {
     const self = evaluation.borrow(writer);
     const invocation = self.program.expression(@fromBackingInt(id)).value.call;
     const scope = @import("../state_value/root.zig").enterBorrowed(self);

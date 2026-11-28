@@ -1,7 +1,7 @@
 import integers from "std:integer"
 import { kind_enumeration } from "core/type_table/const"
-import memory from "memory"
 
+import readByte from "../../../../core/column_view/byte"
 import { Kind, Status } from "./model"
 import typeId from "./type_id"
 
@@ -37,7 +37,10 @@ export default function (in: Input): Output {
 
     if (
         enumeration &&
-            memory.readColumnU8(provider.kinds, export_id) != kind_enumeration
+            readByte({
+                column: provider.kinds,
+                row: export_id
+            }) != kind_enumeration
     ) {
         return Status.Conflict
     }

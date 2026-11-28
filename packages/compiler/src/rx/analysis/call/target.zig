@@ -166,7 +166,7 @@ fn loadIn(allocator: std.mem.Allocator, options: Options) std.mem.Allocator.Erro
     var callee = analyzed.value.ir;
 
     if (selected.named) {
-        const id = @import("named.zig").linked(analyzed.modules, entry_path, member.?) orelse
+        const id = @import("../call.zig").named.linked(analyzed.modules, entry_path, member.?) orelse
             return failure(allocator, .{ .path = options.owner, .location = target.value_location, .code = "module", .message = "ZX source does not export the selected callable function" });
 
         const function = callee.functions.at(@backingInt(id));

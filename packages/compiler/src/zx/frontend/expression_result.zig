@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const parser = @import("parse_expression.zig");
-const program = @import("syntax/program.zig");
+const program = @import("module_result.zig").IndexedSyntax;
 pub const indexed_enabled = @import("parser_options").generated_parser;
 pub const View = if (indexed_enabled) program.View(@import("generated_expression").Output) else void;
 

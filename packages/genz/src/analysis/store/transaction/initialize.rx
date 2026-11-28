@@ -17,7 +17,6 @@
     </If>
 
     <Call fn="../rows.readAstOrigin" in={$in.writer} />
-    <Call fn="../rows.astFieldCount" in={$in.writer} />
 
     <Call
         fn="null_fields"
@@ -25,10 +24,7 @@
             ...$in.omit([
                 "writer",
             ]),
-            bases: {
-                ...$ctx.readAstOrigin,
-                field_base: $ctx.astFieldCount
-            }
+            bases: $ctx.readAstOrigin
         }}
     />
 
@@ -59,7 +55,8 @@
             $in.writer,
             $ctx.pending_binding.expressions,
             $ctx.pending_binding.forms,
-            AST.AstPayloadOwnership.BorrowingText
+            AST.AstPayloadOwnership.BorrowingText,
+            null
         ]}
     />
 

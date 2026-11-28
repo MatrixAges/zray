@@ -1,5 +1,6 @@
 import memory from "memory"
 
+import readByte from "../../../../core/column_view/byte"
 import mark from "./mark"
 
 import type { Request } from "./model"
@@ -28,7 +29,10 @@ export default function (in: Input): Output {
     }, {
         while: state => state.valid && state.index < edges.count,
         next: state => {
-            const kind = memory.readColumnU8(edges.target_kind, state.index)
+            const kind = readByte({
+                column: edges.target_kind,
+                row: state.index
+            })
 
             if (kind == edges.native_kind) {
                 const specifier = memory.readTextColumn(edges.specifier, state.index)

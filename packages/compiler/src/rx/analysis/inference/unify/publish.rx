@@ -11,7 +11,22 @@
         <Call
             fn="stage"
             in={{
-                step: Unification.Step.MergeFields
+                step: Unification.Step.DescribeFields
+            }}
+            setter={[$store.unification.effect]}
+        />
+
+        <Call fn="read_fields" in={$store.unification.effect} />
+
+        <Call fn="../unification/fields/publish" />
+
+        <Call
+            fn="stage"
+            in={{
+                step: Unification.Step.PublishFields,
+                length: $ctx.read_fields.length,
+                capacity: $ctx.publish.capacity,
+                additions: $ctx.publish.additions
             }}
             setter={[$store.unification.effect]}
         />

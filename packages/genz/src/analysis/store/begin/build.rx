@@ -21,16 +21,12 @@
     </If>
 
     <Call fn="../rows.readAstOrigin" in={$in.writer} />
-    <Call fn="../rows.astFieldCount" in={$in.writer} />
 
     <Call
         fn="emit"
         in={{
             slots: $ctx.collect,
-            bases: {
-                ...$ctx.readAstOrigin,
-                field_base: $ctx.astFieldCount
-            }
+            bases: $ctx.readAstOrigin
         }}
     />
 
@@ -42,7 +38,8 @@
             $in.writer,
             $ctx.emit.expressions,
             $ctx.emit.forms,
-            AST.AstPayloadOwnership.Owned
+            AST.AstPayloadOwnership.Owned,
+            null
         ]}
     />
 

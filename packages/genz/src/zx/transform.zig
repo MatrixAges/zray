@@ -45,21 +45,21 @@ fn lowerSeed(self: *Lower, id: ir.ExprId, value: ir.Transform) Lower.Error!node.
     try bindSeedContext(self, &body, value);
 
     if (value.kind == .map) {
-        const allocation = try self.call(try self.field(try self.builder.identifier("allocator"), "alloc"), &.{ try @import("state_value/elements.zig").typeExpr(self, self.program.expression(id).type_id), try self.field(source, "len") }, true);
+        const allocation = try self.call(try self.field(try self.builder.identifier("allocator"), "alloc"), &.{ try @import("state_value/element_emission.zig").Elements.typeExpr(self, self.program.expression(id).type_id), try self.field(source, "len") }, true);
         result = try aggregate.bind(self, &body, allocation);
         index_capture = try self.fresh("index");
 
         try loop.append(self.allocator, .{ .assignment = .{
             .target = try self.builder.expression(.{ .index = .{ .target = result, .index = try self.builder.identifier(index_capture.?) } }),
-            .value = try @import("state_value/elements.zig").write(self, &loop, self.program.expression(id).type_id, try aggregate.bind(self, &loop, callback)),
+            .value = try @import("state_value/element_emission.zig").Elements.write(self, &loop, self.program.expression(id).type_id, try aggregate.bind(self, &loop, callback)),
         } });
     } else {
         const name = try self.fresh("items");
-        const buffer_type = try self.call(try self.field(try self.builder.identifier("std"), "ArrayList"), &.{try @import("state_value/elements.zig").typeExpr(self, self.program.expression(id).type_id)}, false);
+        const buffer_type = try self.call(try self.field(try self.builder.identifier("std"), "ArrayList"), &.{try @import("state_value/element_emission.zig").Elements.typeExpr(self, self.program.expression(id).type_id)}, false);
 
         try body.append(self.allocator, .{ .variable = .{ .name = name, .type_expr = buffer_type, .value = try self.builder.expression(.{ .enum_literal = "empty" }) } });
 
-        const append_value = try @import("state_value/elements.zig").write(self, &loop, self.program.expression(id).type_id, try self.builder.identifier(capture));
+        const append_value = try @import("state_value/element_emission.zig").Elements.write(self, &loop, self.program.expression(id).type_id, try self.builder.identifier(capture));
         const append = node.Statement{ .expression = try self.call(try self.field(try self.builder.identifier(name), "append"), &.{ try self.builder.identifier("allocator"), append_value }, true) };
 
         self.used[@backingInt(element)] = true;

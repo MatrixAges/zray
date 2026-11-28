@@ -14,7 +14,7 @@ pub fn publish(self: *Lower, exported: bool) Lower.Error!Stored {
     const indirect = @typeInfo(Parameter) == .pointer;
     const Input = if (indirect) std.meta.Child(Parameter) else Parameter;
     const Bases = std.meta.Child(@FieldType(Input, "bases"));
-    const bases = @import("../construction/context.zig").snapshot(Bases, self);
+    const bases = @import("../construction/publication.zig").snapshot(Bases, self);
     const input: Input = .{ .bases = &bases, .exported = exported, .shared_types = self.shared_types };
     const output = entry.executeValue(self.allocator, if (indirect) &input else input) catch |err| return failure(err);
 

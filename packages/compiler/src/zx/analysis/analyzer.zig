@@ -5,6 +5,7 @@ const syntax = zx.syntax.borrow;
 const Types = @import("types.zig");
 const expressions = Expressions;
 const Self = @This();
+const AnalyzerOwner = Self;
 
 allocator: std.mem.Allocator,
 reporter: *zx.Reporter,
@@ -26,8 +27,8 @@ expression_units: std.ArrayList([]const u8) = .empty,
 allow_store: bool = false,
 lambda_depth: usize = 0,
 scope_floor: usize = 0,
-collection_captures: ?*@import("collections/captures.zig") = null,
-pipeline: ?struct { symbol: ir.SymbolId, depth: usize, owner: ?*@import("collections/captures.zig"), scope_start: usize, uses: usize = 0 } = null,
+collection_captures: ?*CollectionCaptures = null,
+pipeline: ?struct { symbol: ir.SymbolId, depth: usize, owner: ?*CollectionCaptures, scope_start: usize, uses: usize = 0 } = null,
 refinement: @import("refinement_seed") = .{},
 pub const FunctionImport = @import("../modules/function_import.zig");
 
@@ -419,7 +420,7 @@ pub const Aggregates = struct {
 
 pub const BindingPattern = struct {
     const Analyzer = Self;
-    const Scope = @import("iteration/block.zig");
+    const Scope = IterationBlock;
 
     pub fn statements(analyzer: *Analyzer, target: *std.ArrayList(ir.Statement), pattern: anytype, value: ir.ExprId, scope_start: usize) zx.Error!void {
         var sink = StatementSink{ .analyzer = analyzer, .target = target, .scope_start = scope_start };
@@ -593,7 +594,7 @@ const Calls = struct {
                 return importedCall(self, syntax_expression, function, call_expected);
             }
 
-            if (std.mem.eql(u8, name.text, "loop")) return @import("iteration/root.zig").analyze(self, syntax_expression, call_expected);
+            if (std.mem.eql(u8, name.text, "loop")) return Iteration.analyze(self, syntax_expression, call_expected);
             if (std.mem.eql(u8, name.text, "parallel")) return Tasks.parallel(self, syntax_expression);
 
             return self.reporter.fail(.name, name.span, "unknown imported function");
@@ -701,7 +702,7 @@ const Calls = struct {
 };
 
 pub const ExpressionBindings = struct {
-    const Builder = @import("collections/builder.zig");
+    const Builder = CollectionBuilder;
     const Analyzer = Self;
 
     pub fn bind(self: *Analyzer, name: zx.ast.Name, type_id: zx.ir.TypeId) zx.Error!void {
@@ -1104,7 +1105,7 @@ const Expressions = struct {
             .state_block => |body| {
                 if (self.lambda_depth == 0) return self.reporter.fail(.unsupported, span, "state update blocks are only allowed in loop");
 
-                return @import("iteration/block.zig").analyzeValue(self, body, expected);
+                return IterationBlock.analyzeValue(self, body, expected);
             },
             .template => return template(self, syntax_expression),
         }
@@ -1419,7 +1420,7 @@ const ListOperations = struct {
             .map => if (hint != null and self.types.get(hint.?) == .list) self.types.get(hint.?).list else null,
         };
 
-        const callback = try @import("collections/captures.zig").analyzeCallback(self, syntax.item(arguments, 0), parameters, body_hint);
+        const callback = try CollectionCaptures.analyzeCallback(self, syntax.item(arguments, 0), parameters, body_hint);
 
         if (kind == .sort and !Types.isInteger(self.node(callback.body).type_id) and !Types.isFloat(self.node(callback.body).type_id)) return self.reporter.fail(.type_mismatch, syntax_expression.span, "sort comparator must return a number");
 
@@ -1430,7 +1431,7 @@ const ListOperations = struct {
             .map => try self.types.wrap(.list, self.node(callback.body).type_id),
         };
 
-        return @import("collections/lower.zig").lower(self, .{
+        return CollectionLowering.lower(self, .{
             .span = syntax_expression.span,
             .tuple_result = tuple_result,
             .projection = projection,
@@ -1536,7 +1537,7 @@ const MatchAnalysis = struct {
 
 const ObjectSelection = struct {
     const Analyzer = Self;
-    const Builder = @import("collections/builder.zig");
+    const Builder = CollectionBuilder;
     const selection = @import("../frontend/object_selection.zig");
 
     pub fn analyze(self: *Analyzer, syntax_expression: anytype, source: ir.ExprId) zx.Error!ir.ExprId {
@@ -2118,7 +2119,7 @@ const Tasks = struct {
 
 const Utilities = struct {
     const Analyzer = Self;
-    const Builder = @import("collections/builder.zig");
+    const Builder = CollectionBuilder;
     pub const Operation = @import("../modules/intrinsic.zig").Operation;
 
     pub fn arity(operation: Operation) usize {
@@ -2255,7 +2256,7 @@ const Utilities = struct {
         else
             try choice(builder, try binary(builder, if (operation == .min) .less else .greater, first, second), first, second);
 
-        const result = try @import("collections/lower.zig").lower(analyzer, .{
+        const result = try CollectionLowering.lower(analyzer, .{
             .span = builder.span,
             .kind = .reduce,
             .target = source,
@@ -2334,5 +2335,864 @@ const Utilities = struct {
             .bindings = try analyzer.allocator.dupe(ir.ScopeBinding, &.{.{ .symbol = result, .value = iteration }}),
             .result = try builder.field(try builder.reference(result), "result"),
         } });
+    }
+};
+
+const CollectionBuilder = struct {
+    pub const Field = struct { name: []const u8, value: ir.ExprId };
+    analyzer: *AnalyzerOwner,
+    span: zx.Span,
+    pub fn expression(self: CollectionBuilder, type_id: ir.TypeId, value: @FieldType(ir.Expression, "value")) zx.Error!ir.ExprId {
+        return self.analyzer.append(.{ .span = self.span, .type_id = type_id, .value = value });
+    }
+    pub fn symbol(self: CollectionBuilder, name: []const u8, type_id: ir.TypeId) zx.Error!ir.SymbolId {
+        const id: ir.SymbolId = @fromBackingInt(@intCast(self.analyzer.symbols.count()));
+
+        try self.analyzer.symbols.append(self.analyzer.allocator, .{ .name = name, .type_id = type_id, .span = self.span });
+
+        return id;
+    }
+
+    pub fn reference(self: CollectionBuilder, id: ir.SymbolId) zx.Error!ir.ExprId {
+        return self.expression(self.analyzer.symbols.at(@backingInt(id)).type_id, .{ .reference = id });
+    }
+
+    pub fn integer(self: CollectionBuilder, value: u64) zx.Error!ir.ExprId {
+        return self.expression(Types.scalarId(.u64), .{ .integer = value });
+    }
+
+    pub fn field(self: CollectionBuilder, target: ir.ExprId, name: []const u8) zx.Error!ir.ExprId {
+        const fields = self.analyzer.types.get(self.analyzer.node(target).type_id).object;
+
+        for (0..fields.len) |index| {
+            const selected = fields.at(index);
+
+            if (std.mem.eql(u8, selected.name, name)) return self.expression(selected.type_id, .{ .field = .{ .target = target, .index = @intCast(index) } });
+        }
+
+        unreachable;
+    }
+
+    pub fn object(self: CollectionBuilder, values: []const Field) zx.Error!ir.ExprId {
+        const fields = try Types.Fields.init(self.analyzer.allocator, values.len);
+        const evaluation = try self.analyzer.allocator.alloc(ir.ExprId, values.len);
+
+        for (values, evaluation, 0..) |value, *evaluated, index| {
+            fields.set(index, value.name, self.analyzer.node(value.value).type_id);
+
+            evaluated.* = value.value;
+        }
+
+        const type_id = try self.analyzer.types.object(fields);
+        const ordered = self.analyzer.types.get(type_id).object;
+        const result = try self.analyzer.allocator.alloc(ir.ObjectField, values.len);
+
+        for (result, 0..) |*field_value, index| {
+            for (values) |value| {
+                if (std.mem.eql(u8, value.name, ordered.at(index).name)) {
+                    field_value.* = .{ .index = @intCast(index), .value = value.value };
+
+                    break;
+                }
+            }
+        }
+
+        return self.expression(type_id, .{ .object = .{ .fields = result, .evaluation = evaluation } });
+    }
+
+    pub fn tuple(self: CollectionBuilder, values: []const ir.ExprId) zx.Error!ir.ExprId {
+        const types = try self.analyzer.allocator.alloc(ir.TypeId, values.len);
+
+        for (values, types) |value, *type_id| type_id.* = self.analyzer.node(value).type_id;
+
+        return self.expression(try self.analyzer.types.tuple(types), .{ .tuple = values });
+    }
+
+    pub fn push(self: CollectionBuilder, target: ir.ExprId, value: ir.ExprId) zx.Error!ir.ExprId {
+        const type_id = self.analyzer.node(target).type_id;
+        const operation = try self.expression(try self.analyzer.types.tuple(&.{ type_id, Types.scalarId(.void) }), .{ .list_operation = .{ .kind = .push, .target = target, .arguments = try self.analyzer.allocator.dupe(ir.ExprId, &.{value}) } });
+
+        return self.expression(type_id, .{ .tuple_field = .{ .target = operation, .index = 0 } });
+    }
+};
+
+const CollectionCaptures = struct {
+    pub const Binding = struct { source: ir.SymbolId, target: ir.SymbolId, value: ir.ExprId };
+    start: usize,
+    floor: usize,
+    parent: ?*CollectionCaptures,
+    bindings: std.ArrayList(Binding) = .empty,
+    pub fn resolve(self: *CollectionCaptures, analyzer: *AnalyzerOwner, name: zx.ast.Name) zx.Error!?ir.SymbolId {
+        var index = self.start;
+
+        while (index > self.floor) {
+            index -= 1;
+            const source = analyzer.active.items[index];
+
+            if (std.mem.eql(u8, analyzer.symbols.at(@backingInt(source)).name, name.text)) return try self.capture(analyzer, source, name.span);
+        }
+
+        if (self.parent) |parent| {
+            if (try parent.resolve(analyzer, name)) |source| return try self.capture(analyzer, source, name.span);
+        }
+
+        return null;
+    }
+    pub fn bySymbol(self: *CollectionCaptures, analyzer: *AnalyzerOwner, owner: ?*CollectionCaptures, source: ir.SymbolId, span: zx.Span) zx.Error!?ir.SymbolId {
+        if (self == owner) return source;
+
+        const parent_symbol = if (self.parent) |parent| try parent.bySymbol(analyzer, owner, source, span) else if (owner == null) source else null;
+
+        return if (parent_symbol) |symbol| try self.capture(analyzer, symbol, span) else null;
+    }
+
+    pub fn cachedSymbol(self: *const CollectionCaptures, owner: ?*CollectionCaptures, source: ir.SymbolId) ?ir.SymbolId {
+        if (self == owner) return source;
+
+        const parent_symbol = if (self.parent) |parent| parent.cachedSymbol(owner, source) else if (owner == null) source else null;
+        const symbol = parent_symbol orelse return null;
+
+        for (self.bindings.items) |binding| if (binding.source == symbol) return binding.target;
+
+        return null;
+    }
+
+    fn capture(self: *CollectionCaptures, analyzer: *AnalyzerOwner, source: ir.SymbolId, span: zx.Span) zx.Error!ir.SymbolId {
+        for (self.bindings.items) |binding| if (binding.source == source) return binding.target;
+
+        const value = try AnalyzerOwner.Refinement.reference(analyzer, source, span);
+        const type_id = analyzer.node(value).type_id;
+
+        if (analyzer.types.get(type_id) == .task) return analyzer.reporter.fail(.ownership, span, "collection callbacks cannot repeatedly consume a captured task handle");
+
+        const target: ir.SymbolId = @fromBackingInt(@intCast(analyzer.symbols.count()));
+
+        try analyzer.symbols.append(analyzer.allocator, .{ .name = try analyzer.allocator.dupe(u8, analyzer.symbols.at(@backingInt(source)).name), .type_id = type_id, .span = span, .ownership = .borrowed });
+        try self.bindings.append(analyzer.allocator, .{ .source = source, .target = target, .value = value });
+
+        return target;
+    }
+
+    pub const Callback = struct { parameters: []const ir.SymbolId, captures: []const Binding, body: ir.ExprId };
+
+    pub fn analyzeCallback(analyzer: *AnalyzerOwner, source: anytype, parameter_types: []const ir.TypeId, expected: ?ir.TypeId) zx.Error!Callback {
+        if (syntax.value(source) != .lambda) return analyzer.reporter.fail(.type_mismatch, source.span, "collection callback must be an inline lambda");
+
+        const lambda = syntax.value(source).lambda;
+
+        if (lambda.parameters.len > parameter_types.len) return analyzer.reporter.fail(.type_mismatch, source.span, "too many collection callback parameters");
+
+        const start = analyzer.active.items.len;
+        const floor = analyzer.scope_floor;
+        const parent = analyzer.collection_captures;
+        var captures = CollectionCaptures{ .start = start, .floor = floor, .parent = parent };
+
+        analyzer.scope_floor = start;
+        analyzer.collection_captures = &captures;
+        analyzer.lambda_depth += 1;
+
+        defer {
+            analyzer.active.shrinkRetainingCapacity(start);
+
+            analyzer.scope_floor = floor;
+            analyzer.collection_captures = parent;
+            analyzer.lambda_depth -= 1;
+        }
+
+        const parameters = try analyzer.allocator.alloc(ir.SymbolId, lambda.parameters.len);
+
+        for (parameters, 0..) |*parameter, index| {
+            parameter.* = try analyzer.bind(syntax.item(lambda.parameters, index), parameter_types[index], start);
+
+            const contains_list = @import("types/construct_seed.zig").containsList(&analyzer.types, parameter_types[index]);
+
+            analyzer.symbols.ownership.items[@backingInt(parameter.*)] = if (contains_list) .Borrowed else .Copy;
+        }
+
+        const body = try analyzer.expression(lambda.body, expected);
+
+        return .{ .parameters = parameters, .captures = try captures.bindings.toOwnedSlice(analyzer.allocator), .body = body };
+    }
+};
+
+const CollectionLowering = struct {
+    const Builder = CollectionBuilder;
+    const Callback = CollectionCaptures.Callback;
+    pub const Options = struct { tuple_result: bool = false, projection: ?u64 = null, span: zx.Span, kind: @FieldType(ir.Transform, "kind"), target: ir.ExprId, initial: ?ir.ExprId, ignored: ?ir.ExprId, callback: Callback, result_type: ir.TypeId };
+
+    pub fn lower(analyzer: *AnalyzerOwner, options: Options) zx.Error!ir.ExprId {
+        if (options.kind == .sort) return lowerSort(analyzer, options);
+
+        const builder = Builder{ .analyzer = analyzer, .span = options.span };
+        const source_symbol = try builder.symbol("$collection_source", analyzer.node(options.target).type_id);
+        const source = try builder.reference(source_symbol);
+        var bindings: std.ArrayList(ir.ScopeBinding) = .empty;
+
+        try bindings.append(analyzer.allocator, .{ .symbol = source_symbol, .value = options.target, .borrow = true });
+
+        if (options.ignored) |ignored| {
+            const type_id = analyzer.node(ignored).type_id;
+            const symbol = if (type_id == Types.scalarId(.void)) null else try builder.symbol("$collection_argument", type_id);
+
+            try bindings.append(analyzer.allocator, .{ .symbol = symbol, .value = ignored, .borrow = true });
+        }
+
+        const initial_result = switch (options.kind) {
+            .sort => unreachable,
+            .map, .filter => try builder.expression(options.result_type, .{ .list = &.{} }),
+            .every, .some => try builder.expression(Types.scalarId(.bool), .{ .boolean = options.kind == .every }),
+            .reduce => options.initial orelse try builder.expression(options.result_type, .{ .index = .{ .target = source, .index = try builder.integer(0) } }),
+        };
+
+        var fields: std.ArrayList(Builder.Field) = .empty;
+
+        try fields.appendSlice(analyzer.allocator, &.{
+            .{ .name = "source", .value = source },
+            .{ .name = "index", .value = try builder.integer(@intFromBool(options.kind == .reduce and options.initial == null)) },
+            .{ .name = "result", .value = initial_result },
+        });
+
+        if (options.callback.captures.len != 0) {
+            const values = try analyzer.allocator.alloc(ir.ExprId, options.callback.captures.len);
+
+            for (options.callback.captures, values) |capture, *value| value.* = capture.value;
+            try fields.append(analyzer.allocator, .{ .name = "captures", .value = try builder.tuple(values) });
+        }
+
+        const initial = try builder.object(fields.items);
+        const state_type = analyzer.node(initial).type_id;
+        const condition_parameter = try builder.symbol("$collection_condition", state_type);
+        const parameter = try builder.symbol("$collection_state", state_type);
+
+        analyzer.symbols.ownership.items[@backingInt(condition_parameter)] = .Borrowed;
+        analyzer.symbols.ownership.items[@backingInt(parameter)] = .Borrowed;
+
+        const iteration = try builder.expression(state_type, .{ .iteration = .{
+            .initial = initial,
+            .condition_parameter = condition_parameter,
+            .parameter = parameter,
+            .condition = try condition(builder, options.kind, condition_parameter),
+            .body = try lowerStep(builder, options.kind, parameter, options.callback),
+            .postcondition = false,
+        } });
+
+        const result_symbol = try builder.symbol("$collection_result", state_type);
+
+        try bindings.append(analyzer.allocator, .{ .symbol = result_symbol, .value = iteration });
+
+        var result = try builder.field(try builder.reference(result_symbol), "result");
+
+        if (options.tuple_result) {
+            if (options.projection) |slot| {
+                if (options.kind == .reduce) {
+                    if (slot == 0) result = source;
+                } else if (slot == 1) result = try builder.expression(Types.scalarId(.void), .unit);
+            } else if (options.kind == .reduce) {
+                result = try builder.tuple(&.{ source, result });
+            } else {
+                result = try builder.tuple(&.{ result, try builder.expression(Types.scalarId(.void), .unit) });
+            }
+        }
+
+        return builder.expression(analyzer.node(result).type_id, .{ .scope = .{
+            .bindings = try bindings.toOwnedSlice(analyzer.allocator),
+            .result = result,
+        } });
+    }
+
+    fn condition(builder: Builder, kind: @FieldType(ir.Transform, "kind"), parameter: ir.SymbolId) zx.Error!ir.ExprId {
+        const current = try builder.reference(parameter);
+        const length = try builder.expression(Types.scalarId(.u64), .{ .length = try builder.field(current, "source") });
+        const bound = try builder.expression(Types.scalarId(.bool), .{ .binary = .{ .operator = .less, .left = try builder.field(current, "index"), .right = length } });
+
+        if (kind != .every and kind != .some) return bound;
+
+        const result = try builder.field(current, "result");
+        const continuing = if (kind == .every) result else try builder.expression(Types.scalarId(.bool), .{ .unary = .{ .operator = .not, .operand = result } });
+
+        return builder.expression(Types.scalarId(.bool), .{ .binary = .{ .operator = .logical_and, .left = bound, .right = continuing } });
+    }
+    fn lowerSort(analyzer: *AnalyzerOwner, options: Options) zx.Error!ir.ExprId {
+        const builder = Builder{ .analyzer = analyzer, .span = options.span };
+        const list_type = analyzer.node(options.target).type_id;
+        const element_type = analyzer.types.get(list_type).list;
+        const values = try analyzer.allocator.alloc(ir.ExprId, options.callback.captures.len);
+
+        for (values, options.callback.captures) |*value, capture| value.* = capture.value;
+
+        const environment = try builder.tuple(values);
+        const parameter = try builder.symbol("$sort_context", analyzer.node(environment).type_id);
+        const context = try builder.reference(parameter);
+        const bindings = try analyzer.allocator.alloc(ir.ScopeBinding, values.len);
+
+        for (bindings, options.callback.captures, 0..) |*binding, capture, index| {
+            const value = try builder.expression(analyzer.symbols.at(@backingInt(capture.target)).type_id, .{ .tuple_field = .{ .target = context, .index = @intCast(index) } });
+
+            binding.* = .{ .symbol = capture.target, .value = value, .borrow = true };
+        }
+
+        const body = try builder.expression(analyzer.node(options.callback.body).type_id, .{ .scope = .{ .bindings = bindings, .result = options.callback.body } });
+        const parameters = try analyzer.allocator.alloc(ir.SymbolId, 3);
+
+        for (parameters[0..2], 0..) |*symbol, index| symbol.* = if (index < options.callback.parameters.len) options.callback.parameters[index] else try builder.symbol(if (index == 0) "$sort_left" else "$sort_right", element_type);
+
+        parameters[2] = parameter;
+
+        const sorted = try builder.expression(list_type, .{ .transform = .{ .kind = .sort, .target = options.target, .parameters = parameters, .body = body, .initial = environment } });
+        const result_symbol = try builder.symbol("$sort_result", list_type);
+        const value = try builder.reference(result_symbol);
+        const unit = try builder.expression(Types.scalarId(.void), .unit);
+        const result = if (options.projection) |slot| (if (slot == 0) value else unit) else try builder.tuple(&.{ value, unit });
+
+        return builder.expression(analyzer.node(result).type_id, .{ .scope = .{ .bindings = try analyzer.allocator.dupe(ir.ScopeBinding, &.{.{ .symbol = result_symbol, .value = sorted }}), .result = result } });
+    }
+
+    fn lowerStep(builder: Builder, kind: @FieldType(ir.Transform, "kind"), parameter: ir.SymbolId, callback: Callback) zx.Error!ir.ExprId {
+        const analyzer = builder.analyzer;
+        const current = try builder.reference(parameter);
+        const source = try builder.field(current, "source");
+        const index = try builder.field(current, "index");
+        const previous = try builder.field(current, "result");
+        const element_type = analyzer.types.get(analyzer.node(source).type_id).list;
+        const element = try builder.expression(element_type, .{ .index = .{ .target = source, .index = index } });
+        const item_symbol = try builder.symbol("$collection_item", element_type);
+        const item = try builder.reference(item_symbol);
+        var bindings: std.ArrayList(ir.ScopeBinding) = .empty;
+
+        try bindings.append(analyzer.allocator, .{ .symbol = item_symbol, .value = element, .borrow = true });
+
+        if (callback.captures.len != 0) {
+            const context = try builder.field(current, "captures");
+
+            for (callback.captures, 0..) |capture, position| {
+                const type_id = analyzer.symbols.at(@backingInt(capture.target)).type_id;
+                const value = try builder.expression(type_id, .{ .tuple_field = .{ .target = context, .index = @intCast(position) } });
+
+                try bindings.append(analyzer.allocator, .{ .symbol = capture.target, .value = value, .borrow = true });
+            }
+        }
+
+        const parameters: []const ir.ExprId = if (kind == .reduce) &.{ previous, item, index, source } else &.{ item, index, source };
+
+        for (callback.parameters, 0..) |symbol, position| try bindings.append(analyzer.allocator, .{
+            .symbol = symbol,
+            .value = parameters[position],
+            .borrow = kind != .reduce or position != 0,
+        });
+
+        const computed = try builder.symbol("$collection_value", analyzer.node(callback.body).type_id);
+
+        try bindings.append(analyzer.allocator, .{ .symbol = computed, .value = callback.body });
+
+        const value = try builder.reference(computed);
+
+        const result = switch (kind) {
+            .sort => unreachable,
+            .map => try builder.push(previous, value),
+            .filter => try builder.expression(analyzer.node(previous).type_id, .{ .conditional = .{ .condition = value, .yes = try builder.push(previous, item), .no = previous } }),
+            .reduce, .every, .some => value,
+        };
+
+        const next_index = try builder.expression(Types.scalarId(.u64), .{ .binary = .{ .operator = .add, .left = index, .right = try builder.integer(1) } });
+        var fields: std.ArrayList(Builder.Field) = .empty;
+
+        try fields.appendSlice(analyzer.allocator, &.{ .{ .name = "source", .value = source }, .{ .name = "index", .value = next_index }, .{ .name = "result", .value = result } });
+        if (callback.captures.len != 0) try fields.append(analyzer.allocator, .{ .name = "captures", .value = try builder.field(current, "captures") });
+
+        const next = try builder.object(fields.items);
+
+        return builder.expression(analyzer.node(current).type_id, .{ .scope = .{ .bindings = try bindings.toOwnedSlice(analyzer.allocator), .result = next } });
+    }
+};
+
+const IterationBlock = struct {
+    const statements = AnalyzerOwner.Statements;
+
+    analyzer: *AnalyzerOwner,
+    state: ir.SymbolId,
+    scope_start: usize,
+    bindings: std.ArrayList(ir.ScopeBinding) = .empty,
+    pub fn analyze(analyzer: *AnalyzerOwner, source: anytype, parameter: ir.SymbolId) zx.Error!ir.ExprId {
+        const start = analyzer.active.items.len;
+        const facts = analyzer.refinement.mark();
+
+        defer analyzer.active.shrinkRetainingCapacity(start);
+        defer analyzer.refinement.restore(facts);
+
+        var self = IterationBlock{ .analyzer = analyzer, .state = parameter, .scope_start = start };
+
+        for (0..source.statements.len) |index| try self.statement(syntax.item(source.statements, index));
+
+        const result = try self.reference(self.state, source.span);
+
+        return analyzer.append(.{ .span = source.span, .type_id = analyzer.node(result).type_id, .value = .{ .scope = .{
+            .bindings = try self.bindings.toOwnedSlice(analyzer.allocator),
+            .result = result,
+        } } });
+    }
+    pub fn analyzeValue(analyzer: *AnalyzerOwner, source: anytype, expected: ?ir.TypeId) zx.Error!ir.ExprId {
+        const start = analyzer.active.items.len;
+        const facts = analyzer.refinement.mark();
+
+        defer analyzer.active.shrinkRetainingCapacity(start);
+        defer analyzer.refinement.restore(facts);
+
+        var self = IterationBlock{ .analyzer = analyzer, .state = @fromBackingInt(0), .scope_start = analyzer.scope_floor };
+
+        for (0..source.statements.len) |index| {
+            const item = syntax.item(source.statements, index);
+
+            if (item.value == .result) {
+                if (index + 1 != source.statements.len or item.value.result == null) return analyzer.reporter.fail(.return_path, item.span, "callback blocks require a final return value");
+
+                const result = try analyzer.expression(item.value.result.?, expected);
+
+                return analyzer.append(.{ .span = source.span, .type_id = analyzer.node(result).type_id, .value = .{ .scope = .{
+                    .bindings = try self.bindings.toOwnedSlice(analyzer.allocator),
+                    .result = result,
+                } } });
+            }
+
+            switch (item.value) {
+                .constant, .destructure, .evaluate => try self.statement(item),
+                else => return analyzer.reporter.fail(.unsupported, item.span, "value callback blocks support local bindings and a final return"),
+            }
+        }
+
+        return analyzer.reporter.fail(.return_path, source.span, "callback blocks require a final return value");
+    }
+    fn statement(self: *IterationBlock, source: anytype) zx.Error!void {
+        const analyzer = self.analyzer;
+
+        switch (source.value) {
+            .evaluate => |value| try self.bindings.append(analyzer.allocator, .{ .symbol = null, .value = try AnalyzerOwner.Statements.evaluate(analyzer, value) }),
+            .constant => |binding| {
+                try self.bindingName(binding.name);
+
+                const annotation = if (binding.annotation) |value| try analyzer.resolveType(value) else null;
+                const value = try analyzer.expression(binding.value, annotation);
+                _ = try self.bind(binding.name, value, self.scope_start);
+            },
+            .destructure => |binding| {
+                const value = try analyzer.expression(binding.value, null);
+                const target = analyzer.types.get(analyzer.node(value).type_id);
+
+                if (binding.pattern) |pattern| {
+                    const patterns = AnalyzerOwner.BindingPattern;
+                    const is_flat = patterns.flat(pattern);
+
+                    if (analyzer.node(value).value == .capture and !is_flat) return analyzer.reporter.fail(.type_mismatch, source.span, "try destructuring requires a flat complete tuple binding");
+                    if (analyzer.node(value).value != .capture and !(is_flat and target == .tuple and binding.names.len <= target.tuple.len)) return patterns.scope(self, pattern, value);
+                }
+
+                const strict = analyzer.node(value).value == .capture or binding.pattern == null;
+
+                if (target != .tuple or (strict and target.tuple.len != binding.names.len)) return analyzer.reporter.fail(.type_mismatch, source.span, "tuple destructuring must match every result slot");
+
+                const saved = try self.temporary(value);
+                const symbols = try analyzer.allocator.alloc(?ir.SymbolId, target.tuple.len);
+
+                @memset(symbols, null);
+
+                for (0..binding.names.len, 0..) |view_index, index| {
+                    const type_id = target.tuple.at(view_index);
+                    const name = syntax.item(binding.names, index);
+
+                    if (std.mem.eql(u8, name.text, "_")) continue;
+                    try self.bindingName(name);
+
+                    const item = try analyzer.append(.{ .span = name.span, .type_id = type_id, .value = .{ .tuple_field = .{ .target = saved, .index = @intCast(index) } } });
+                    symbols[index] = try self.bind(name, item, self.scope_start);
+                }
+
+                try analyzer.refinement.bind(analyzer.allocator, analyzer.nodes.view(), value, symbols);
+            },
+            .state_update => |update| {
+                const location = try analyzer.expression(update.target, null);
+
+                if (update.operator == null and analyzer.node(location).value == .reference and analyzer.node(location).value.reference == self.state) {
+                    const value = try analyzer.expression(update.value, analyzer.node(location).type_id);
+
+                    try self.advance(value, source.span);
+
+                    return;
+                }
+
+                const place = try prepareUpdate(self, location, update.operator != null);
+                const target = place.value;
+                const type_id = analyzer.node(target).type_id;
+                var value = try analyzer.expression(update.value, type_id);
+
+                if (update.operator) |operator| {
+                    if (!Types.isInteger(type_id) and !Types.isFloat(type_id)) return analyzer.reporter.fail(.type_mismatch, source.span, "compound updates require numeric state values");
+
+                    value = try analyzer.append(.{ .span = source.span, .type_id = type_id, .value = .{ .binary = .{ .operator = operator, .left = target, .right = value } } });
+                }
+
+                try self.advance(try replaceUpdate(analyzer, place, value), source.span);
+            },
+            .branch => |branch| {
+                const condition = try analyzer.expression(branch.condition, Types.scalarId(.bool));
+                const facts = analyzer.refinement.mark();
+
+                try analyzer.refinement.assume(analyzer.allocator, analyzer.nodes.view(), condition, true);
+
+                const yes = try analyze(analyzer, branch.yes, self.state);
+
+                analyzer.refinement.restore(facts);
+
+                try analyzer.refinement.assume(analyzer.allocator, analyzer.nodes.view(), condition, false);
+
+                const no = if (branch.no) |body| try analyze(analyzer, body, self.state) else try self.reference(self.state, source.span);
+
+                analyzer.refinement.restore(facts);
+
+                const value = try analyzer.append(.{ .span = source.span, .type_id = analyzer.node(yes).type_id, .value = .{ .conditional = .{ .condition = condition, .yes = yes, .no = no } } });
+
+                try self.advance(value, source.span);
+            },
+            .switch_stmt => |switch_value| try self.switchStatement(switch_value, source.span),
+            .result => return analyzer.reporter.fail(.return_path, source.span, "loop steps yield state at the block end; return is not allowed"),
+            .store_set => return analyzer.reporter.fail(.capability, source.span, "Store writes are not allowed in loop callbacks"),
+        }
+    }
+
+    fn switchStatement(self: *IterationBlock, source: anytype, span: zx.Span) zx.Error!void {
+        const analyzer = self.analyzer;
+        const subject = try analyzer.expression(source.subject, null);
+        const type_id = analyzer.node(subject).type_id;
+        const target = analyzer.types.get(type_id);
+
+        if (!statements.isSwitchSubject(type_id, target)) return analyzer.reporter.fail(.type_mismatch, source.subject.span, "switch requires an enum, finite error, integer, bool or string");
+
+        var arms: std.ArrayList(ir.MatchArm) = .empty;
+        var fallback: ?ir.ExprId = null;
+
+        for (0..source.cases.len) |index| {
+            const case = syntax.item(source.cases, index);
+
+            if (case.value) |label_source| {
+                const label = try analyzer.expression(label_source, type_id);
+
+                if (!statements.isCaseConstant(analyzer.node(label).value)) return analyzer.reporter.fail(.type_mismatch, label_source.span, "case labels must be literals, enum members or finite errors");
+                for (arms.items) |arm| if (statements.equalCaseConstants(analyzer.node(arm.condition).value, analyzer.node(label).value)) return analyzer.reporter.fail(.name, label_source.span, "duplicate switch case");
+                try arms.append(analyzer.allocator, .{ .condition = label, .result = try analyze(analyzer, case.body, self.state) });
+            } else {
+                if (fallback != null) return analyzer.reporter.fail(.name, case.span, "duplicate switch default");
+
+                fallback = try analyze(analyzer, case.body, self.state);
+            }
+        }
+
+        const result = try analyzer.append(.{ .span = span, .type_id = analyzer.symbols.at(@backingInt(self.state)).type_id, .value = .{ .match_expr = .{
+            .subject = subject,
+            .arms = try arms.toOwnedSlice(analyzer.allocator),
+            .fallback = fallback orelse try self.reference(self.state, span),
+        } } });
+
+        try self.advance(result, span);
+    }
+    pub fn bindingName(self: *IterationBlock, name: zx.ast.Name) zx.Error!void {
+        try AnalyzerOwner.Statements.bindingName(self.analyzer, name);
+        if (std.mem.eql(u8, name.text, self.analyzer.symbols.at(@backingInt(self.state)).name)) return self.analyzer.reporter.fail(.name, name.span, "the loop state parameter cannot be redeclared");
+    }
+
+    pub fn bind(self: *IterationBlock, name: zx.ast.Name, value: ir.ExprId, scope_start: usize) zx.Error!ir.SymbolId {
+        const analyzer = self.analyzer;
+        const type_id = analyzer.node(value).type_id;
+
+        if (type_id == Types.scalarId(.void)) return analyzer.reporter.fail(.type_mismatch, name.span, "void results cannot be bound to a value");
+
+        const symbol = try analyzer.bind(name, type_id, scope_start);
+
+        const borrow = switch (analyzer.node(value).value) {
+            .reference, .field, .tuple_field, .index, .optional_value => true,
+            else => false,
+        };
+
+        if (type_id == Types.scalarId(.bool)) try analyzer.refinement.alias(analyzer.allocator, analyzer.nodes.view(), symbol, value);
+        try self.bindings.append(analyzer.allocator, .{ .symbol = symbol, .value = value, .borrow = borrow });
+
+        return symbol;
+    }
+    fn reference(self: *IterationBlock, symbol: ir.SymbolId, span: zx.Span) zx.Error!ir.ExprId {
+        return self.analyzer.append(.{ .span = span, .type_id = self.analyzer.symbols.at(@backingInt(symbol)).type_id, .value = .{ .reference = symbol } });
+    }
+    pub fn temporary(self: *IterationBlock, value: ir.ExprId) zx.Error!ir.ExprId {
+        const span = self.analyzer.node(value).span;
+        const symbol = try self.bind(.{ .text = "iteration_value", .span = span }, value, self.analyzer.active.items.len);
+
+        _ = self.analyzer.active.pop();
+
+        return self.reference(symbol, span);
+    }
+    fn advance(self: *IterationBlock, value: ir.ExprId, span: zx.Span) zx.Error!void {
+        const name = self.analyzer.symbols.at(@backingInt(self.state)).name;
+
+        self.state = try self.bind(.{ .text = name, .span = span }, value, self.analyzer.active.items.len);
+    }
+
+    const Place = struct {
+        value: ir.ExprId,
+        parent: ?*const Place,
+        projection: union(enum) { root, field: u32, tuple_field: u32, index: ir.ExprId },
+    };
+    fn prepareUpdate(loop_block: *IterationBlock, target: ir.ExprId, read_value: bool) zx.Error!*const Place {
+        const analyzer = loop_block.analyzer;
+        const source = analyzer.node(target);
+        var place: Place = undefined;
+
+        switch (source.value) {
+            .reference => |symbol| {
+                if (symbol != loop_block.state) return analyzer.reporter.fail(.ownership, source.span, "only the loop state parameter can be updated");
+
+                place = .{ .value = target, .parent = null, .projection = .root };
+            },
+            .field, .tuple_field => |field| {
+                const parent = try prepareUpdate(loop_block, field.target, analyzer.node(field.target).value == .index);
+                const projected = ir.Projection{ .target = parent.value, .index = field.index };
+                const value = try analyzer.append(.{ .span = source.span, .type_id = source.type_id, .value = if (source.value == .field) .{ .field = projected } else .{ .tuple_field = projected } });
+
+                place = .{ .value = value, .parent = parent, .projection = if (source.value == .field) .{ .field = field.index } else .{ .tuple_field = field.index } };
+            },
+            .index => |item| {
+                if (analyzer.types.get(analyzer.node(item.target).type_id) != .list) return analyzer.reporter.fail(.ownership, source.span, "string bytes are immutable");
+
+                const parent = try prepareUpdate(loop_block, item.target, true);
+                const index = try loop_block.temporary(item.index);
+                const value = try analyzer.append(.{ .span = source.span, .type_id = source.type_id, .value = .{ .index = .{ .target = parent.value, .index = index } } });
+
+                place = .{ .value = value, .parent = parent, .projection = .{ .index = index } };
+            },
+            else => return analyzer.reporter.fail(.ownership, source.span, "state updates require a field, index or the state parameter"),
+        }
+
+        if (read_value) place.value = try loop_block.temporary(place.value);
+
+        const result = try analyzer.allocator.create(Place);
+
+        result.* = place;
+
+        return result;
+    }
+    fn replaceUpdate(self: *AnalyzerOwner, place: *const Place, value: ir.ExprId) zx.Error!ir.ExprId {
+        const parent = place.parent orelse return value;
+        const container = self.node(parent.value);
+
+        const replacement = switch (place.projection) {
+            .root => unreachable,
+            .index => |index| try self.append(.{ .span = container.span, .type_id = container.type_id, .value = .{ .list_update = .{ .target = parent.value, .index = index, .value = value } } }),
+            .field => |selected| result: {
+                const fields = self.types.get(container.type_id).object;
+                const updated = try self.allocator.alloc(ir.ObjectField, fields.len);
+
+                for (updated, 0..) |*entry, index| entry.* = .{
+                    .index = @intCast(index),
+                    .value = if (index == selected) value else try self.append(.{
+                        .span = container.span,
+                        .type_id = fields.at(index).type_id,
+                        .value = .{ .field = .{ .target = parent.value, .index = @intCast(index) } },
+                    }),
+                };
+
+                break :result try self.append(.{ .span = container.span, .type_id = container.type_id, .value = .{ .object = .{ .fields = updated, .evaluation = &.{} } } });
+            },
+            .tuple_field => |selected| result: {
+                const elements = self.types.get(container.type_id).tuple;
+                const updated = try self.allocator.alloc(ir.ExprId, elements.len);
+
+                for (updated, 0..) |*entry, index| entry.* = if (index == selected) value else try self.append(.{
+                    .span = container.span,
+                    .type_id = elements.at(index),
+                    .value = .{ .tuple_field = .{ .target = parent.value, .index = @intCast(index) } },
+                });
+
+                break :result try self.append(.{ .span = container.span, .type_id = container.type_id, .value = .{ .tuple = updated } });
+            },
+        };
+
+        return replaceUpdate(self, parent, replacement);
+    }
+};
+
+const Iteration = struct {
+    const Captures = CollectionCaptures;
+    const Builder = CollectionBuilder;
+
+    pub fn analyze(self: *AnalyzerOwner, syntax_expression: anytype, expected: ?ir.TypeId) zx.Error!ir.ExprId {
+        const arguments = syntax.value(syntax_expression).call.arguments;
+
+        if (arguments.len != 2) return self.reporter.fail(.type_mismatch, syntax_expression.span, "loop requires an initial state and a rule literal");
+
+        const rules = syntax.item(arguments, 1);
+        const rule_value = syntax.value(rules);
+
+        if (rule_value != .object) return self.reporter.fail(.type_mismatch, rules.span, "loop rules must be an inline literal");
+
+        const fields = rule_value.object;
+        var condition: ?@TypeOf(syntax_expression) = null;
+        var step: ?@TypeOf(syntax_expression) = null;
+        var output: ?@TypeOf(syntax_expression) = null;
+        var postcondition = false;
+
+        for (0..fields.len) |index| {
+            const field = syntax.item(fields, index);
+
+            if (field.spread) return self.reporter.fail(.type_mismatch, field.value.span, "loop rules cannot use spread");
+
+            if (std.mem.eql(u8, field.name.text, "while")) {
+                if (condition != null) return self.reporter.fail(.name, field.name.span, "duplicate loop condition");
+
+                condition = field.value;
+            } else if (std.mem.eql(u8, field.name.text, "next") or std.mem.eql(u8, field.name.text, "do")) {
+                if (step != null) return self.reporter.fail(.name, field.name.span, "loop requires exactly one next or do step");
+
+                step = field.value;
+                postcondition = std.mem.eql(u8, field.name.text, "do");
+            } else if (std.mem.eql(u8, field.name.text, "return")) {
+                if (output != null) return self.reporter.fail(.name, field.name.span, "duplicate loop return");
+                if (step == null) return self.reporter.fail(.name, field.name.span, "loop return must follow next or do");
+
+                output = field.value;
+            } else return self.reporter.fail(.name, field.name.span, "unknown loop rule; expected while, next or do, and optional return");
+        }
+
+        if (condition == null or step == null) return self.reporter.fail(.type_mismatch, rules.span, "loop requires while and exactly one next or do step");
+
+        const initial_value = try self.expression(syntax.item(arguments, 0), if (output != null) null else AnalyzerOwner.Aggregates.payload(self, expected));
+        const type_id = self.node(initial_value).type_id;
+
+        if (type_id == Types.scalarId(.void)) return self.reporter.fail(.type_mismatch, syntax.item(arguments, 0).span, "loop state cannot be void");
+
+        var predicate = try callback(self, condition.?, type_id, false, Types.scalarId(.bool));
+        var next = try callback(self, step.?, type_id, true, null);
+        var selected = if (output) |source| try callback(self, source, type_id, false, expected) else null;
+        const builder = Builder{ .analyzer = self, .span = syntax_expression.span };
+        var shared: std.ArrayList(Captures.Binding) = .empty;
+
+        for ([_][]const Captures.Binding{ predicate.captures, next.captures, if (selected) |item| item.captures else &.{} }) |bindings| {
+            for (bindings) |binding| {
+                for (shared.items) |present| {
+                    if (present.source == binding.source and self.node(present.value).type_id == self.node(binding.value).type_id) break;
+                } else try shared.append(self.allocator, binding);
+            }
+        }
+
+        const lexical = if (shared.items.len != 0) lexical: {
+            const values = try self.allocator.alloc(ir.ExprId, shared.items.len);
+
+            for (values, shared.items) |*value, binding| value.* = binding.value;
+
+            const environment = if (values.len == 1) values[0] else try builder.tuple(values);
+
+            break :lexical .{ .value = environment, .saved = try save(self, environment, "loop_scope") };
+        } else null;
+
+        const saved_initial = if (lexical != null) try save(self, initial_value, "loop_initial") else null;
+
+        if (lexical) |scope| {
+            predicate.body = try bindScope(self, builder, predicate, shared.items, scope.saved.reference);
+            next.body = try bindScope(self, builder, next, shared.items, scope.saved.reference);
+
+            if (selected) |*item| item.body = try bindScope(self, builder, item.*, shared.items, scope.saved.reference);
+        }
+
+        const result = try self.append(.{ .span = syntax_expression.span, .type_id = type_id, .value = .{ .iteration = .{
+            .initial = if (saved_initial) |saved| saved.reference else initial_value,
+            .condition_parameter = predicate.parameter,
+            .parameter = next.parameter,
+            .environment_symbol = if (lexical) |scope| scope.saved.symbol else null,
+            .condition = predicate.body,
+            .body = next.body,
+            .postcondition = postcondition,
+        } } });
+
+        const projected = if (selected) |projection| try self.append(.{
+            .span = syntax_expression.span,
+            .type_id = self.node(projection.body).type_id,
+            .value = .{ .scope = .{
+                .bindings = try self.allocator.dupe(ir.ScopeBinding, &.{.{ .symbol = projection.parameter, .value = result }}),
+                .result = projection.body,
+            } },
+        }) else result;
+
+        if (lexical) |scope| return builder.expression(self.node(projected).type_id, .{ .scope = .{
+            .bindings = try self.allocator.dupe(ir.ScopeBinding, &.{ .{ .symbol = saved_initial.?.symbol, .value = initial_value }, .{ .symbol = scope.saved.symbol, .value = scope.value, .borrow = true } }),
+            .result = projected,
+        } });
+
+        return projected;
+    }
+
+    const Callback = struct { parameter: ir.SymbolId, body: ir.ExprId, captures: []const Captures.Binding };
+    const Saved = struct { symbol: ir.SymbolId, reference: ir.ExprId };
+
+    fn save(self: *AnalyzerOwner, value: ir.ExprId, name: []const u8) zx.Error!Saved {
+        const row = self.node(value);
+        const symbol: ir.SymbolId = @fromBackingInt(@intCast(self.symbols.count()));
+
+        try self.symbols.append(self.allocator, .{ .name = name, .type_id = row.type_id, .span = row.span });
+
+        return .{ .symbol = symbol, .reference = try self.append(.{ .span = row.span, .type_id = row.type_id, .value = .{ .reference = symbol } }) };
+    }
+    fn callback(self: *AnalyzerOwner, source: anytype, type_id: ir.TypeId, updating: bool, expected: ?ir.TypeId) zx.Error!Callback {
+        const message = "loop callbacks require one inline state parameter";
+
+        if (syntax.value(source) != .lambda) return self.reporter.fail(.type_mismatch, source.span, message);
+
+        const lambda = syntax.value(source).lambda;
+
+        if (lambda.parameters.len != 1) return self.reporter.fail(.type_mismatch, source.span, message);
+        if (updating and syntax.value(lambda.body) != .state_block) return self.reporter.fail(.type_mismatch, lambda.body.span, "loop next and do require a state update block");
+
+        const start = self.active.items.len;
+        const floor = self.scope_floor;
+        const captures = self.collection_captures;
+        var lexical = Captures{ .start = start, .floor = floor, .parent = captures };
+
+        self.collection_captures = &lexical;
+        self.scope_floor = start;
+        self.lambda_depth += 1;
+
+        defer {
+            self.active.shrinkRetainingCapacity(start);
+
+            self.scope_floor = floor;
+            self.collection_captures = captures;
+            self.lambda_depth -= 1;
+        }
+
+        const parameter = try self.bind(syntax.item(lambda.parameters, 0), type_id, start);
+
+        self.symbols.ownership.items[@backingInt(parameter)] = .Borrowed;
+
+        const body = if (updating)
+            try IterationBlock.analyze(self, syntax.value(lambda.body).state_block, parameter)
+        else
+            try self.expression(lambda.body, expected);
+
+        return .{ .parameter = parameter, .captures = lexical.bindings.items, .body = body };
+    }
+
+    fn bindScope(self: *AnalyzerOwner, builder: Builder, callback_value: Callback, shared: []const Captures.Binding, context: ir.ExprId) zx.Error!ir.ExprId {
+        if (callback_value.captures.len == 0) return callback_value.body;
+
+        const bindings = try self.allocator.alloc(ir.ScopeBinding, callback_value.captures.len);
+
+        for (bindings, callback_value.captures) |*binding, capture| {
+            for (shared, 0..) |source, index| {
+                if (source.source != capture.source or self.node(source.value).type_id != self.node(capture.value).type_id) continue;
+
+                binding.* = .{
+                    .symbol = capture.target,
+                    .value = if (shared.len == 1) context else try builder.expression(self.node(capture.value).type_id, .{ .tuple_field = .{ .target = context, .index = @intCast(index) } }),
+                    .borrow = true,
+                };
+
+                break;
+            } else unreachable;
+        }
+
+        return builder.expression(self.node(callback_value.body).type_id, .{ .scope = .{ .bindings = bindings, .result = callback_value.body } });
     }
 };

@@ -97,7 +97,7 @@ fn fail(graph: *const Graph, route: anytype, span: zx.Span) zx.Error {
 fn append(graph: *Graph, index: usize, fields: Graph.Fields.View, name: []const u8, span: zx.Span) zx.Error!Graph.Id {
     const result = try graph.add(.unknown, span);
     const retained = try graph.types.allocator.dupe(u8, name);
-    const extended = try Graph.Fields.init(&graph.field_buffers, graph.allocator, fields.len + 1);
+    const extended = try Graph.Fields.initRows(&graph.field_buffers, graph.allocator, fields.len + 1);
 
     fields.copyTo(extended);
     extended.set(fields.len, retained, result);

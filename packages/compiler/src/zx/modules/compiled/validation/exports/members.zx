@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import memory from "memory"
 
+import selectColumn from "../../../../../core/list_column/select"
 import text from "../../../../ir/canonical/native/text"
 import unique from "../unique"
 
@@ -65,7 +66,10 @@ export default function (in: Input): Output {
         return true
     }
 
-    const intrinsics = memory.selectListColumn(null, members.intrinsics, row)
+    const intrinsics = selectColumn({
+        source: members.intrinsics,
+        row
+    })
 
     return loop({
         index: 0,

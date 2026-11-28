@@ -25,7 +25,7 @@ pub fn publish(lowering: *Lower, state: anytype) Lower.Error!void {
     if (append.expressions) |rows| {
         const source = zx.columns.pointer(*const Ast.ExpressionRows, rows);
 
-        try publication.appendExpressionRows(lowering, source, null, .Owned);
+        try publication.appendExpressionRows(lowering, source, null, .Owned, null);
     }
 
     if (append.statements) |rows| {

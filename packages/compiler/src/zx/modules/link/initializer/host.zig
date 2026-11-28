@@ -25,9 +25,13 @@ const Validation = @import("../../../ir/canonical/validation/input.zig").Storage
 const TypeRegistration = std.meta.Child(@FieldType(Input, "types"));
 const Lookup = std.meta.Child(@FieldType(Input, "registry"));
 const Registration = publication.InitializerRegistration;
-const Error = Types.Error || @import("../../artifact/model.zig").Error || error{ InvalidInitializer, ConflictingInitializer };
+const Error = Types.Error || @import("../../artifact.zig").Error || error{ InvalidInitializer, ConflictingInitializer };
 
 pub fn publish(types: *Types, scratch: std.mem.Allocator, functions: *ir.FunctionStorage, registry: *Registry, initial: Initializer.Borrowed, origins: Origins.Table) Error!void {
+    if (comptime !@import("parser_options").generated_parser) {
+        return publishSeed(types, scratch, functions, registry, initial, origins);
+    }
+
     var arena = std.heap.ArenaAllocator.init(scratch);
 
     defer arena.deinit();
@@ -72,6 +76,44 @@ pub fn publish(types: *Types, scratch: std.mem.Allocator, functions: *ir.Functio
     }, registry);
 
     pending.?.publish();
+}
+
+fn publishSeed(types: *Types, scratch: std.mem.Allocator, functions: *ir.FunctionStorage, registry: *Registry, initial: Initializer.Borrowed, origins: Origins.Table) Error!void {
+    const program = initial.program;
+
+    if (program.type_only or program.functions.count() != 0 or program.native_modules.count() != 0 or
+        program.stores.count() != 0 or program.contracts.count() != 0) return error.InvalidInitializer;
+
+    if (try @import("../../../ir/validate.zig").validate(scratch, program.*) != null) return error.InvalidInitializer;
+
+    if (program.typeOf(program.input_type) != .scalar or program.typeOf(program.input_type).scalar != .void or
+        program.typeOf(program.output_type) != .object) return error.InvalidInitializer;
+
+    const mapping = try types.appendFrom(scratch, program.types, origins, 0);
+
+    const candidate: ir.Function = .{
+        .file_name = initial.identity,
+        .input_type = program.input_type,
+        .output_type = program.output_type,
+        .output_ownership = program.output_ownership,
+        .symbols = program.symbols,
+        .expressions = program.expressions,
+        .body = program.body,
+    };
+
+    if (registry.find(initial.identity)) |previous| {
+        const linked = functions.at(@backingInt(previous.function));
+
+        if (!comparison.matches(&linked, &candidate, previous.schema_version, initial.schema_version, mapping)) return error.ConflictingInitializer;
+
+        return;
+    }
+
+    var nodes: Nodes = .{ .allocator = types.allocator, .types = .{ .mapped = mapping }, .functions = .{ .indexed = &.{} }, .native_modules = .{ .indexed = &.{} } };
+    const id: ir.FunctionId = @fromBackingInt(@intCast(functions.count()));
+
+    try functions.append(types.allocator, try nodes.function(candidate));
+    try registry.merge(types.allocator, &.{.{ .identity = initial.identity, .schema_version = initial.schema_version, .function = id }}, .{ .count = functions.count() }, &.{ .local = functions }, true);
 }
 
 fn prepare(types: *Types, temporary: std.mem.Allocator, functions: usize, registry: *Registry, initial: Initializer.Borrowed, origins: Origins.Table, view: *merge.Registration) Error!std.meta.Child(plan.Output) {

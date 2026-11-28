@@ -194,7 +194,7 @@ pub fn recordObservedFile(io: std.Io, handle: *const anyopaque, path: []const u8
 pub fn readBundle(allocator: std.mem.Allocator, io: std.Io, handle: ?*const anyopaque, path: []const u8) ![]const []const u8 {
     const inputs = if (handle) |registration| Context.get(registration).inputs else null;
 
-    return @import("publication_host").resources.files(io, allocator, path, inputs);
+    return @import("publication_host").directory.files(io, allocator, path, inputs);
 }
 
 pub fn validatePackageSource(io: std.Io, allocator: std.mem.Allocator, registration: ?*const anyopaque, path: []const u8, root: ?[]const u8) !void {

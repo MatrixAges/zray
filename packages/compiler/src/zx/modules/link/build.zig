@@ -1,6 +1,6 @@
 const std = @import("std");
 const ir = @import("zx").ir;
-const model = @import("../artifact/model.zig");
+const model = @import("../artifact.zig");
 const Nodes = @import("../artifact/nodes.zig");
 const native = @import("native.zig");
 const Self = @This();
@@ -269,9 +269,9 @@ fn sourceDependencySeed(self: *Self, value: *const model.Module, path: []const u
 }
 
 const Members = struct {
-    const Module = @import("../artifact/model.zig").Module;
+    const Module = @import("../artifact.zig").Module;
     const Binding = @import("../function_import.zig");
-    const MemberError = @import("../artifact/model.zig").Error || error{ConflictingInterface};
+    const MemberError = @import("../artifact.zig").Error || error{ConflictingInterface};
 
     pub fn find(module: *const Module, name: []const u8) ?Binding {
         const original = if (std.mem.eql(u8, name, "default")) "" else name;

@@ -50,8 +50,9 @@ pub fn Map(comptime Value: type) type {
                     .key = path,
                 };
 
-                var empty_buffer = std.heap.FixedBufferAllocator.init(&.{});
-                const found = zx.columns.invoke(rule.executeValue, empty_buffer.allocator(), &input) catch unreachable;
+                var buffer: [512]u8 = undefined;
+                var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+                const found = rule.executeIn(scratch.allocator(), &input) catch unreachable;
 
                 return .{ .slot = @intCast(found.slot), .entry = found.entry };
             }
@@ -159,7 +160,7 @@ pub fn Map(comptime Value: type) type {
                         .key = null,
                     };
 
-                    const update = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
+                    const update = rule.executeIn(scratch.allocator(), &input) catch unreachable;
 
                     self.buckets[@intCast(update.slot)] = update.entry;
                 }

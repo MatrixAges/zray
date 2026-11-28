@@ -26,12 +26,12 @@ export default function (in: Input): Output {
 
     if (action == Action.Task) {
         return {
-            span: host.startInlineTask(
+            span: host.launchTask(
                 frame,
                 value,
                 names[integers.widen(symbol ?? 0)],
                 false
-            )
+            ).span
         }
     }
 
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
             id: value,
             kind: selection.kinds[integers.widen(value)]
         }),
-        Action.Value => host.lowerValueExpression(frame, value),
+        Action.Value => host.lowerExplicitExpression(frame, value, false, null, true),
         _ => host.lowerExpression(frame, value, false, null)
     }
 

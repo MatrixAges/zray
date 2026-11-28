@@ -1,0 +1,34 @@
+import declarations from "../genz/ast/snapshot/empty_declarations"
+import expressions from "../genz/ast/snapshot/empty_expressions"
+import statements from "../genz/ast/snapshot/empty_statements"
+
+import type { Output as Input } from "../genz/analysis/abi/view/model"
+import type { Input as Output } from "../genz/printer/range/model"
+
+export default function (in: Input): Output {
+    return {
+        first: in.first,
+        ast: [{
+            expressions: {
+                ...expressions({}),
+                ...in.expressions
+            },
+            declarations: {
+                ...declarations({}),
+                ...in.declarations
+            },
+            statements: statements({}),
+            fields: {
+                name: [],
+                value: [],
+                default_value: [],
+                comptime_parameter: []
+            },
+            arms: {
+                value: [],
+                capture: [],
+                result: []
+            }
+        }]
+    }
+}

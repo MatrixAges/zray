@@ -54,10 +54,11 @@ export default function (in: Input): Output {
                 writer,
                 identifierRows(name),
                 null,
-                AstPayloadOwnership.Borrowed
+                AstPayloadOwnership.Borrowed,
+                null
             )
 
-            const count = host.publishObjectOperand(frame, item, reference)
+            const count = host.observeOperand(frame, item, reference, false)
 
             state.names = state.names.push(name)[0]
             state.values = state.values.push(value)[0]

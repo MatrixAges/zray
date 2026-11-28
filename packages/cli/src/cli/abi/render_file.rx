@@ -1,0 +1,32 @@
+<Module>
+    <Type from="files" as="Files" />
+
+    <Args in={Files.Step} out={Files.Step} />
+
+    <Call
+        module="print"
+        in={{
+            names: $in.names,
+            aliases: $in.views[$in.index].aliases,
+            imported: true
+        }}
+    />
+
+    <Call
+        fn="append_file"
+        in={{
+            files: $in.files,
+            view: $in.views[$in.index],
+            source: $ctx.print
+        }}
+    />
+
+    <Return
+        value={{
+            ...$in,
+            files: $ctx.append_file,
+            index: $in.index + 1,
+            running: $in.index + 1 < $in.views.length
+        }}
+    />
+</Module>

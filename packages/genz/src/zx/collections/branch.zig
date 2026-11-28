@@ -40,7 +40,7 @@ fn resolve(self: *Self, request: Request) Lower.Error!u32 {
         return 0;
     }
 
-    if (request.write) |write| return @backingInt(try @import("../state_value/elements.zig").write(lowering, sequence, @fromBackingInt(write.source_type), @fromBackingInt(write.value)));
+    if (request.write) |write| return @backingInt(try @import("../state_value/element_emission.zig").Elements.write(lowering, sequence, @fromBackingInt(write.source_type), @fromBackingInt(write.value)));
     if (request.target) |target| return @backingInt(try lowering.expr(@fromBackingInt(target)));
 
     if (request.clip) |clip| return @backingInt(try @import("../state_value/ownership.zig").clip(
@@ -109,7 +109,7 @@ const Pop = struct {
         var boundary: conversion.Capture = undefined;
         const capture = conversion.captureBoundary(self, &boundary);
         const preparation = if (!decision.passthrough) try elements.prepare(self, memory.allocator(), decision, 0, element_layout, capture) else null;
-        const bases = @import("../construction/context.zig").snapshot(Bases, self);
+        const bases = @import("../construction/publication.zig").snapshot(Bases, self);
         const ast = @import("../state_value/list.zig").Emission.borrow(self);
         const origin_ast = @import("../construction/ast.zig").borrow(std.meta.Child(@FieldType(Input, "origin_ast")), self);
         const selected_result = self.state_active and self.state_plan.selected[@backingInt(args.result_type)];

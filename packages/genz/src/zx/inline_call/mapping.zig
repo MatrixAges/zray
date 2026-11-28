@@ -37,7 +37,7 @@ pub fn expression(self: *Self, id: ir.ExprId) Error!ir.ExprId {
         const returned = try @import("block.zig").lower(&child, function.body.block(), null, function.output_type, item.span);
         const input: ir.SymbolId = @fromBackingInt(@intCast(child.symbol_offset));
 
-        if (self.unit.costs.items[@backingInt(returned)] > @import("plan.zig").limit) return error.ExpansionLimit;
+        if (self.unit.costs.items[@backingInt(returned)] > @import("root.zig").InlinePlan.limit) return error.ExpansionLimit;
 
         break :blk try @import("block.zig").bind(&child, .{ .symbol = input, .value = argument }, returned, item.type_id, item.span);
     } else blk: {

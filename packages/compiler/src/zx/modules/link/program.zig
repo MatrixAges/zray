@@ -4,7 +4,7 @@ const Types = @import("types.zig");
 const Origins = @import("../nominal_origins.zig");
 const Nodes = @import("../artifact/nodes.zig");
 const native = @import("native.zig");
-pub const Error = Types.Error || @import("../artifact/model.zig").Error || error{ConflictingInterface};
+pub const Error = Types.Error || @import("../artifact.zig").Error || error{ConflictingInterface};
 
 pub const Input = struct {
     program: ir.Program,

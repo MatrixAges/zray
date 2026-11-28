@@ -1,7 +1,3 @@
-export type StagingDirectory = {
-    path: string
-}
-
 export type ExtractedFile = {
     path: string,
     sha256: string,
@@ -10,7 +6,7 @@ export type ExtractedFile = {
 
 export declare function readBlob(allocator, io, path: string): u8[]? throws
 export declare function download(allocator, io, source: string, base: string): u8[] throws
-export declare function createStaging(allocator, io, root: string): StagingDirectory throws
+export declare function stagingNonce(allocator, io): string throws { OutOfMemory }
 export declare function unpack(
     allocator,
     io,

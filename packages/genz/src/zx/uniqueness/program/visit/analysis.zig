@@ -1,5 +1,6 @@
+const Analysis = @This();
 const std = @import("std");
-const updates = @import("../../function/updates.zig");
+const updates = @import("../../summaries.zig").Updates;
 const zx = @import("zx");
 const Bodies = @import("../bodies.zig");
 const Function = @import("../../function.zig");
@@ -7,11 +8,10 @@ const Growth = @import("../../growth.zig");
 const Memo = @import("../../memo.zig");
 const Slots = @import("../../slots.zig");
 const Summaries = @import("../../summaries.zig");
-const compute = @import("compute.zig");
 const rows = @import("../../row_output.zig");
-const record = @import("../../memo/record.zig");
-const publication = @import("../../memo/table/publication.zig");
-const adopt_plan = @import("adopt_plan.zig");
+const record = @import("../../memo/table.zig").Record;
+const publication = @import("../../memo/table.zig").Publication;
+const adopt_plan = @import("../visits.zig").AdoptPlan;
 const generated = @import("generated_uniqueness_function_visit");
 const body_view = @import("generated_uniqueness_body_view");
 const Input = std.meta.Child(generated.Input);
@@ -31,7 +31,7 @@ const Frame = struct {
     memo: ?*Memo = null,
 };
 
-pub fn run(comptime kind: Memo.Kind, comptime deferred: bool, in: compute.Input) Error!compute.Output(kind, deferred) {
+pub fn run(comptime kind: Memo.Kind, comptime deferred: bool, in: Compute.Request) Error!Compute.Output(kind, deferred) {
     const unit = &in.bodies.units[in.body];
 
     return visit(kind, deferred, false, .{
@@ -63,7 +63,7 @@ pub fn entry(owner: std.mem.Allocator, scratch: std.mem.Allocator, body: Bodies.
     return result.record.plan();
 }
 
-fn visit(comptime kind: Memo.Kind, comptime deferred: bool, comptime independent: bool, frame: Frame) Error!compute.Output(kind, deferred) {
+fn visit(comptime kind: Memo.Kind, comptime deferred: bool, comptime independent: bool, frame: Frame) Error!Compute.Output(kind, deferred) {
     const facts = try frame.unit.facts(frame.lasting, frame.scratch, frame.body, frame.slots, frame.summaries);
     const metadata = frame.summaries;
     const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), frame.slots.types);
@@ -217,5 +217,66 @@ const GrowthView = struct {
         };
 
         self.rows.stored = &self.stored;
+    }
+};
+
+pub const Compute = struct {
+    const available = @import("genz_options").generated_analysis;
+
+    pub const Request = struct {
+        bodies: *const Bodies,
+        slots: Slots,
+        summaries: *Summaries,
+        body: usize,
+        growth: ?*Growth.Store,
+        scratch: std.mem.Allocator,
+        lasting: std.mem.Allocator,
+        owner: std.mem.Allocator,
+        restored_growth: bool = false,
+        memo: ?*Memo = null,
+    };
+    pub fn Output(comptime kind: Memo.Kind, comptime deferred: bool) type {
+        return struct {
+            record: Memo.Result(kind),
+            changed: if (deferred) void else []const u64 = if (deferred) {} else &.{},
+            reads: if (deferred) []const Function.Read else void = if (deferred) &.{} else {},
+            row: ?u32 = null,
+        };
+    }
+
+    pub fn run(comptime kind: Memo.Kind, comptime deferred: bool, in: Request) std.mem.Allocator.Error!Output(kind, deferred) {
+        if (available) return Analysis.run(kind, deferred, in);
+
+        var function = try in.bodies.analyze(in.scratch, in.lasting, in.slots, in.summaries, in.body, in.growth, deferred);
+        function.deferred = deferred;
+
+        return switch (kind) {
+            .settled => settled: {
+                const count = if (in.body < in.summaries.output.len) in.summaries.output[in.body].len else 0;
+                const result = try function.settle(in.owner, count);
+
+                break :settled .{
+                    .record = .{ .passed = result.passed, .output = result.output },
+                    .changed = if (deferred) {} else result.changed,
+                    .reads = if (deferred) result.reads else {},
+                };
+            },
+            .demanded => demanded: {
+                const result = try function.demand(in.owner);
+                const growth = try in.growth.?.capture(in.owner);
+
+                break :demanded .{
+                    .record = .{
+                        .marks = result.marks,
+                        .normalized = growth.normalized,
+                        .renewed = growth.renewed,
+                        .grew = function.grew,
+                    },
+                    .changed = if (deferred) {} else result.changed,
+                    .reads = if (deferred) result.reads else {},
+                };
+            },
+            .planned => .{ .record = Memo.Planned.fromPlan(try function.plan(in.owner)) },
+        };
     }
 };

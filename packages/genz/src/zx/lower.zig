@@ -9,6 +9,8 @@ const generated = @import("genz_options").generated_analysis;
 const blocks = @import("../node/blocks.zig");
 pub const Error = std.mem.Allocator.Error;
 
+const File = @This();
+
 allocator: std.mem.Allocator,
 workspace: std.mem.Allocator,
 program: ir.Program,
@@ -22,7 +24,7 @@ abi_layouts: []node.ExpressionId = &.{},
 state_types: []node.ExpressionId = &.{},
 state_layouts: []node.ExpressionId = &.{},
 view_types: []node.ExpressionId = &.{},
-type_scratch: ?*@import("types/scratch.zig") = null,
+type_scratch: ?*@import("types.zig").TypeScratch = null,
 state_plan: @import("state_value/analysis.zig"),
 state_active: bool = false,
 deferred_lists: bool = false,
@@ -63,7 +65,7 @@ loop: ?*@import("iteration/execution/frame.zig") = null,
 iteration_resources: ?*const @import("iteration_value/root.zig").Resources = null,
 iteration_value: ?*@import("iteration_value/root.zig") = null,
 loop_fields: ?*const @import("iteration/fields/root.zig") = null,
-layout_types: []const @import("iteration_layout/generated.zig").Type = &.{},
+layout_types: []const @import("iteration_layout.zig").Generated.Type = &.{},
 slot_counts: []const u32 = &.{},
 growth_functions: []const bool = &.{},
 may_grow: bool = true,
@@ -160,7 +162,7 @@ pub fn function(self: *Self, name: []const u8, exported: bool) Error!node.Declar
 }
 
 pub fn hoistReferences(self: *Self, source: anytype) Error!void {
-    return @import("functions/references.zig").append(self, source);
+    return References.append(self, source);
 }
 
 pub fn referenceBatches(self: *const Self) usize {
@@ -250,7 +252,7 @@ fn lowerUncached(self: *Self, id: ir.ExprId) Error!node.ExpressionId {
         .unary => |unary| self.builder.expression(.{ .unary = .{ .operator = if (unary.operator == .not) .not else .negate, .operand = try self.expr(unary.operand) } }),
         .binary => |operation| self.binary(operation),
         .match_expr => |selection| @import("match.zig").lower(self, selection),
-        .conditional => |conditional| @import("selection/conditional.zig").lower(self, conditional),
+        .conditional => |conditional| Conditional.lower(self, conditional),
         .object => |object| @import("aggregate.zig").object(self, id, object),
         .list, .tuple, .template => |items| @import("aggregate/sequence.zig").lower(self, id, value, items, false),
         .list_operation => @import("collections.zig").lower(self, id),
@@ -400,3 +402,56 @@ pub fn statements(self: *Self, values: ir.Block) Error!node.Block {
 pub fn transaction(self: *const Self) bool {
     return @import("store/transaction.zig").active(self);
 }
+
+pub const References = struct {
+    const Lower = File;
+    const payloads = @import("../node/import_payloads.zig");
+
+    pub fn append(self: *Lower, source: anytype) Lower.Error!void {
+        if (source.tags.len == 0) return;
+        try self.reference_storage.ensureUnusedCapacity(self.allocator, 1);
+
+        const entry = @import("generated_append_references");
+        const Input = std.meta.Child(entry.Input);
+        const Payload = std.meta.Child(@FieldType(Input, "payload"));
+        const target = &self.builder.nodes.statements;
+        var binding: payloads.Binding(@TypeOf(target), std.meta.Child(@TypeOf(source)), .selected) = .{};
+        const payload = binding.bind(Payload, &self.allocator, target, source, true, false);
+        const input: Input = .{ .payload = &payload };
+        var scratch_buf: [2048]u8 = undefined;
+        var arena = std.heap.ArenaAllocator.init(self.allocator);
+
+        defer arena.deinit();
+
+        var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
+
+        const result = zx.columns.invoke(entry.executeValue, fallback.allocator(), &input) catch |err| {
+            binding.rollback(&self.allocator);
+
+            return switch (err) {
+                error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+                else => unreachable,
+            };
+        };
+
+        payloads.appendHeaders(target, source.tags, result.payload);
+
+        switch (result.payload.check) {
+            .Valid => self.reference_storage.appendAssumeCapacity(result.span),
+            .Invalid => unreachable,
+            .Exhausted => return error.OutOfMemory,
+        }
+    }
+};
+
+pub const Conditional = struct {
+    const Lower = File;
+    const Operation = @FieldType(@FieldType(ir.ExpressionRow, "value"), "conditional");
+
+    pub fn lower(self: *Lower, value: Operation) Lower.Error!node.ExpressionId {
+        return Conditional.construct(self, try self.expr(value.condition), try self.expr(value.yes), try self.expr(value.no));
+    }
+    pub fn construct(self: *Lower, condition: node.ExpressionId, yes: node.ExpressionId, no: node.ExpressionId) Lower.Error!node.ExpressionId {
+        return self.builder.expression(.{ .conditional = .{ .condition = condition, .yes = yes, .no = no } });
+    }
+};

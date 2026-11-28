@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../../types.zig");
 const merge = @import("../../unify/seed.zig").merge;
-const missing_message = @import("../fields.zig").missing_message;
 
 pub fn combine(graph: *Graph, left: Graph.Fields.View, right: Graph.Fields.View, span: zx.Span, depth: usize) zx.Error!Graph.Fields.View {
     if (left.len == 0) return right;
@@ -29,7 +28,7 @@ pub fn combine(graph: *Graph, left: Graph.Fields.View, right: Graph.Fields.View,
 
     if (additions.items.len == 0) return left;
 
-    const result = try Graph.Fields.init(&graph.field_buffers, graph.allocator, left.len + additions.items.len);
+    const result = try Graph.Fields.initRows(&graph.field_buffers, graph.allocator, left.len + additions.items.len);
 
     left.copyTo(result);
 
@@ -42,7 +41,7 @@ pub fn applyKnown(graph: *Graph, inferred: Graph.Fields.View, known: zx.ir.TypeF
     const names = known.names[0..known.len];
 
     for (inferred.names(), inferred.values()) |name, field| {
-        const index = memberPosition(names, name) orelse return graph.reporter.fail(.type_mismatch, span, missing_message);
+        const index = memberPosition(names, name) orelse return graph.reporter.fail(.type_mismatch, span, "the complete input type does not contain a required field");
         const value = try graph.known(known.at(index).type_id, span);
 
         try merge(graph, field, value, span, depth);

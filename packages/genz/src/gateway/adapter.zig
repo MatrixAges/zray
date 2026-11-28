@@ -12,9 +12,7 @@ pub fn lower(builder: Builder, service: Service, index: usize) std.mem.Allocator
 
 pub fn lowerStored(builder: Builder, service: Service, index: usize) std.mem.Allocator.Error!?u32 {
     const entry = @import("generated_gateway_adapter");
-    const Parameter = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
-    const indirect = @typeInfo(Parameter) == .pointer;
-    const Input = if (indirect) std.meta.Child(Parameter) else Parameter;
+    const Input = std.meta.Child(entry.Input);
     const Bases = std.meta.Child(@FieldType(Input, "bases"));
     const Range = std.meta.Child(@FieldType(Input, "slots"));
     const columns = @import("slots.zig").rows(service.slots);
@@ -35,7 +33,7 @@ pub fn lowerStored(builder: Builder, service: Service, index: usize) std.mem.All
         .declaration_base = @intCast(builder.nodes.declaration_rows.tags.items.len),
     };
 
-    const result = entry.executeValue(builder.allocator, if (indirect) &input else input) catch |err| return failure(err);
+    const result = entry.executeIn(builder.allocator, &input) catch |err| return failure(err);
     const output = result orelse return null;
 
     if (!output.valid) return error.OutOfMemory;

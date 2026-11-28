@@ -1,8 +1,8 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const Module = @import("../../../artifact/model.zig").Module;
-const Error = @import("../../../artifact/model.zig").Error;
+const Module = @import("../../../artifact.zig").Module;
+const Error = @import("../../../artifact.zig").Error;
 const names = @import("../../../../ir/canonical/validation/names/view.zig");
 const Binding = @import("../binding/host.zig").Binding;
 const Input = std.meta.Child(@FieldType(Binding, "admission"));

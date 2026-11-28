@@ -11,8 +11,8 @@ const maximum_scalar_expressions = 32;
 
 pub fn analyze(program: ir.Program, functions: anytype) Flags {
     const io = @import("../io.zig").uses(program.expressions, program.contracts, functions.io);
-    const process = @import("../capabilities.zig").uses(program.expressions, program.contracts, functions.process);
-    const tasks = @import("../tasks/allocator.zig").required(program, functions.tasks);
+    const process = @import("../io.zig").Capabilities.uses(program.expressions, program.contracts, functions.process);
+    const tasks = @import("../allocator.zig").Tasks.required(program, functions.tasks);
 
     return .{
         .inlined = !io and !process and !tasks and inlined(program, functions.self_function, functions.pure),
@@ -20,7 +20,7 @@ pub fn analyze(program: ir.Program, functions: anytype) Flags {
         .scalar = scalarLocals(program, functions.local),
         .io = io,
         .process = process,
-        .body_process = @import("../capabilities.zig").uses(program.expressions, .{}, functions.process),
+        .body_process = @import("../io.zig").Capabilities.uses(program.expressions, .{}, functions.process),
         .tasks = tasks,
     };
 }

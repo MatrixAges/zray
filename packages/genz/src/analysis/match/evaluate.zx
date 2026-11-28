@@ -43,7 +43,8 @@ export default function (in: Input): Output {
 
             const value = match operations[index] {
                 Operation.Expression => host.lowerExpression(frame, item, false, null),
-                Operation.Value => host.lowerValueExpression(frame, item),
+                Operation.Value =>
+                    host.lowerExplicitExpression(frame, item, false, null, true),
                 Operation.Equality => binary({
                     frame,
                     writer,
@@ -53,7 +54,7 @@ export default function (in: Input): Output {
                     left_ir: item,
                     right_ir: second[index]
                 }),
-                _ => host.lowerRegular(frame, item, true, null)
+                _ => host.lowerExplicitExpression(frame, item, true, null, false)
             }
 
             state.values = state.values.push(value)[0]

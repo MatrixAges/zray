@@ -35,15 +35,11 @@
     </Task>
 
     <Call fn="../../statements/rows.readAstOrigin" in={$in.ast.writer} />
-    <Call fn="../../statements/rows.astFieldCount" in={$in.ast.writer} />
 
     <Call
         fn="check_bounds"
         in={{
-            bases: {
-                ...$ctx.readAstOrigin,
-                field_base: $ctx.astFieldCount
-            },
+            bases: $ctx.readAstOrigin,
             items: $ctx.bind_target.items,
             index: $ctx.task.index
         }}

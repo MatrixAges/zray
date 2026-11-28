@@ -22,13 +22,13 @@ fn boundary(program: ir.Program, function: ir.Function, borrowed: bool) bool {
         for (0..input.tuple.len) |view_index| {
             const child = input.tuple.at(view_index);
 
-            if (!inputLeaf(program, child, borrowed)) return false;
+            if (!inputValue(program, child, borrowed)) return false;
         }
 
         return true;
     }
 
-    return inputLeaf(program, function.input_type, borrowed);
+    return inputValue(program, function.input_type, borrowed);
 }
 
 fn outputLeaf(program: ir.Program, id: ir.TypeId) bool {
@@ -38,6 +38,18 @@ fn outputLeaf(program: ir.Program, id: ir.TypeId) bool {
         .list => |child| outputLeaf(program, child),
         else => false,
     };
+}
+
+fn inputValue(program: ir.Program, id: ir.TypeId, borrowed: bool) bool {
+    const input = program.typeOf(id);
+
+    if (!borrowed or input != .object) return inputLeaf(program, id, borrowed);
+
+    for (0..input.object.len) |index| {
+        if (!inputLeaf(program, input.object.at(index).type_id, true)) return false;
+    }
+
+    return true;
 }
 
 fn inputLeaf(program: ir.Program, id: ir.TypeId, borrowed: bool) bool {

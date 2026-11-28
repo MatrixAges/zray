@@ -1,6 +1,7 @@
 import { ExprKind } from "../../../../frontend/parser/expressions/state/model"
 import constant from "../../../constants/lookup"
 import lookup from "../../bindings/lookup"
+import readBinding from "../../imports/read"
 import { NameKind } from "../../source/model"
 import readName from "../../source/name"
 
@@ -69,13 +70,18 @@ export default function (in: Input): Output {
         result: missing
     }, {
         while: current =>
-            current.index < current.imports.names.length && current.result == null,
+            current.index < current.imports.count && current.result == null,
         next: current => {
+            const imported = readBinding({
+                imports: current.imports,
+                index: current.index
+            })
+
             if (
-                current.imports.namespaces[current.index] == current.namespace &&
-                    current.imports.names[current.index] == current.name
+                imported.namespace == current.namespace &&
+                    imported.name == current.name
             ) {
-                current.result = current.imports.output_types[current.index]
+                current.result = imported.output_type
             }
 
             current.index += 1

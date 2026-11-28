@@ -25,13 +25,17 @@
             }}
         />
 
-        <Call fn="index.renderLibraryNativeAdapter" />
+        <Call fn="../../genz/analysis/host/bindings/c_adapter" in={{}} />
+
+        <Call fn="adapter_declarations" />
+
+        <Call module="../../abi/print_declarations" />
 
         <Call
             module="../../workspace_files/write_artifact"
             in={{
                 path: $ctx.native_path,
-                source: $ctx.renderLibraryNativeAdapter
+                source: $ctx.print_declarations
             }}
         />
     </If>

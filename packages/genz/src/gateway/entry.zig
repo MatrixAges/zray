@@ -30,9 +30,7 @@ fn renderGenerated(allocator: std.mem.Allocator, options: Options, bound: ?Servi
 
     const workspace = arena.allocator();
     const entry = @import("generated_gateway_entry");
-    const Parameter = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
-    const indirect = @typeInfo(Parameter) == .pointer;
-    const Input = if (indirect) std.meta.Child(Parameter) else Parameter;
+    const Input = std.meta.Child(entry.Input);
     const Bound = std.meta.Child(@typeInfo(@FieldType(Input, "bound")).optional.child);
     const Types = std.meta.Child(@FieldType(Bound, "types"));
     const Range = std.meta.Child(@FieldType(Bound, "slots"));
@@ -64,14 +62,14 @@ fn renderGenerated(allocator: std.mem.Allocator, options: Options, bound: ?Servi
     const input: Input = .{
         .services = if (bound == null) try services(@FieldType(Input, "services"), workspace, options.services) else &.{},
         .bound = if (bound != null) &source else null,
-        .routes = zx.columns.storage.view(@FieldType(Input, "routes"), options.routes),
+        .routes = try zx.columns.pointers(@FieldType(Input, "routes"), workspace, options.routes),
         .service_modules = options.service_modules,
         .listen = options.listen,
         .max_header_bytes = options.max_header_bytes,
         .max_body_bytes = options.max_body_bytes,
     };
 
-    const output = entry.executeValue(workspace, if (indirect) &input else input) catch |err| return failure(err);
+    const output = entry.executeIn(workspace, &input) catch |err| return failure(err);
 
     if (output.invalid_route) @panic("invalid Gateway method group");
     if (!output.valid) return error.OutOfMemory;

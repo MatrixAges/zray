@@ -177,7 +177,7 @@ pub fn merge(comptime form: source.Form, program: *const ir.Program, origins: Or
     };
 }
 
-pub fn append(nodes: *const Nodes, storage: *ir.FunctionStorage, value: anytype, initializer: ?*const InitializerRegistration, registry: ?*Registry) @import("../../../artifact/model.zig").Error!void {
+pub fn append(nodes: *const Nodes, storage: *ir.FunctionStorage, value: anytype, initializer: ?*const InitializerRegistration, registry: ?*Registry) @import("../../../artifact.zig").Error!void {
     const types = remap.typeMapping(Mapping, nodes.types);
     const ids = remap.idMapping(Mapping, nodes.functions);
     const natives = remap.idMapping(Mapping, nodes.native_modules);
@@ -274,7 +274,7 @@ fn borrowRoot(comptime Shape: type, body: anytype, external: anytype, attributes
     const view = ir.FunctionView.borrow(body);
     const native = view.signature.external;
 
-    if (native) |value| external.* = @import("../../../artifact/materializing/descriptor.zig").borrowExternal(@TypeOf(external.*), value);
+    if (native) |value| external.* = @import("../../../artifact/materializing/publication/host.zig").Descriptors.borrowExternal(@TypeOf(external.*), value);
 
     attributes.* = remap.attributes(@TypeOf(attributes.*), &view, if (identity != null) .transaction else view.store_mode);
 

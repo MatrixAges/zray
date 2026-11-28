@@ -6,12 +6,22 @@ const ir = zx.ir;
 const NominalOrigins = @import("../../../modules/nominal_origins.zig");
 const AliasRows = @import("../../semantic/resolving/host/aliases.zig");
 const ConstantRows = @import("../../constants/columns.zig").Rows;
-const bindings = @import("bindings.zig");
+const FunctionImport = @import("../../../modules/function_import.zig");
+
+const store_columns = .{
+    .handles = "handle",
+    .paths = "path",
+    .type_names = "type_name",
+    .type_ids = "type_id",
+    .readable = "readable",
+    .writable = "writable",
+};
+
 const interface = @import("../../publication/interface.zig");
 const entry = @import("generated_analysis_publish_module");
 const generated = @import("generated_analyzer");
 const borrow = @import("../../../ir/canonical/borrow.zig");
-const diagnostic = @import("../../../frontend/diagnostic.zig");
+const diagnostic = @import("../../../frontend/parse.zig").Diagnostics;
 
 pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_name: []const u8) zx.Error!zx.ir.Program {
     const view = borrow.pointer(@FieldType(model.Input, "syntax"), syntax);
@@ -36,10 +46,13 @@ pub fn analyzeNative(analyzer: *Context, source: []const u8, program: zx.ast.Pro
 }
 
 fn run(analyzer: *Context, arena: *zx.Arena, source: []const u8, syntax: @FieldType(model.Input, "syntax"), native: @FieldType(model.Input, "native"), file_name: []const u8) zx.Error!zx.ir.Program {
-    const prepared = try PreparedInput.init(arena.allocator(), analyzer);
+    const prepared = PreparedInput.init(analyzer);
     const aliases = prepared.aliases.view(model.Aliases);
     const constants = prepared.constants.view(model.Constants);
-    const context = prepared.context(analyzer, &aliases, &constants);
+    const columns = prepared.imports.bind(model.ImportColumns);
+    const imports: model.FunctionImports = .{ .columns = &columns, .locals = &.{}, .count = columns.count };
+    const stores = prepared.stores.bind(model.StoreBindings);
+    const context = prepared.context(analyzer, &aliases, &constants, &imports, &stores);
 
     const input = model.Input{
         .bytes = source,
@@ -70,9 +83,9 @@ const PreparedInput = struct {
     functions: model.Functions,
     complete_functions: model.CompleteFunctions,
     native_modules: model.NativeModules,
-    imports: model.FunctionImports,
-    stores: model.StoreBindings,
-    fn init(allocator: std.mem.Allocator, analyzer: *const Context) std.mem.Allocator.Error!Self {
+    imports: FunctionImport.Columns,
+    stores: zx.memory.ReadFields(store_columns),
+    fn init(analyzer: *const Context) Self {
         const origin = analyzer.origin;
 
         return .{
@@ -95,11 +108,11 @@ const PreparedInput = struct {
             .functions = @import("../../../ir/canonical/functions/input.zig").view(model.Functions, analyzer.functions),
             .complete_functions = @import("../../../ir/canonical/functions/input.zig").view(model.CompleteFunctions, analyzer.functions),
             .native_modules = @import("../../../ir/canonical/borrow.zig").columns(model.NativeModules, analyzer.native_modules),
-            .imports = try bindings.imports(allocator, analyzer.function_imports),
-            .stores = try bindings.stores(allocator, analyzer.store_bindings),
+            .imports = FunctionImport.borrowColumns(analyzer.function_imports),
+            .stores = zx.memory.borrowReadFields(store_columns, analyzer.store_bindings),
         };
     }
-    fn context(self: *const Self, analyzer: *const Context, alias_view: *const model.Aliases, constants: *const model.Constants) model.AnalysisContext {
+    fn context(self: *const Self, analyzer: *const Context, alias_view: *const model.Aliases, constants: *const model.Constants, imports: *const model.FunctionImports, stores: *const model.StoreBindings) model.AnalysisContext {
         return .{
             .mode = switch (analyzer.mode) {
                 .standalone => .Standalone,
@@ -113,13 +126,13 @@ const PreparedInput = struct {
             .nominal_names = analyzer.base_origins.names,
             .nominal_origin = &self.origin,
             .shared = true,
-            .function_imports = &self.imports,
+            .function_imports = imports,
             .functions = &self.functions,
             .complete_functions = &self.complete_functions,
             .native_modules = &self.native_modules,
             .scalar_count = std.enums.values(ir.Scalar).len,
             .maximum_count = std.math.maxInt(u32),
-            .store_bindings = &self.stores,
+            .store_bindings = stores,
             .store_type_count = analyzer.store_type_count,
         };
     }
@@ -138,6 +151,7 @@ pub const Abi = struct {
     pub const CompleteFunctions = std.meta.Child(@FieldType(AnalysisContext, "complete_functions"));
     pub const NativeModules = std.meta.Child(@FieldType(AnalysisContext, "native_modules"));
     pub const FunctionImports = std.meta.Child(@FieldType(AnalysisContext, "function_imports"));
+    pub const ImportColumns = std.meta.Child(@typeInfo(@FieldType(FunctionImports, "columns")).optional.child);
     pub const StoreBindings = std.meta.Child(@FieldType(AnalysisContext, "store_bindings"));
 };
 

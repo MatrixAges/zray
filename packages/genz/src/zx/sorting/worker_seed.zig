@@ -39,7 +39,7 @@ pub fn build(self: *Lower, value: ir.Transform, child: node.ExpressionId, errors
         const raw = try self.builder.identifier(raw_name);
 
         if (worker.used[@backingInt(symbol)]) {
-            const element = try @import("../state_value/elements.zig").read(&worker, &locals, self.program.expression(value.target).type_id, raw);
+            const element = try @import("../state_value/element_emission.zig").Elements.read(&worker, &locals, self.program.expression(value.target).type_id, raw);
 
             try locals.append(self.allocator, .{ .constant = .{ .name = name, .value = element } });
         } else try locals.append(self.allocator, .{ .discard = raw });

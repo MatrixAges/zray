@@ -1,6 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
-const Module = @import("../artifact/model.zig").Module;
+const Module = @import("../artifact.zig").Module;
 const Target = @import("../module_record.zig").Target;
 pub const Error = @import("graph/seed.zig").Error;
 
@@ -41,7 +41,7 @@ pub fn plan(allocator: std.mem.Allocator, modules: []const Module, entry: []cons
         .entry = entry,
     };
 
-    const ordered = zx.columns.invoke(generated.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+    const ordered = generated.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return error.InvalidModule,
     };

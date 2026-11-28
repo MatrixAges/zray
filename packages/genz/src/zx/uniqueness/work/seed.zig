@@ -1,5 +1,5 @@
 const std = @import("std");
-const Round = @import("round.zig");
+const Round = @import("../work.zig").Round;
 const Summaries = @import("../summaries.zig");
 const Level = @import("../level.zig").Level;
 const Self = @This();

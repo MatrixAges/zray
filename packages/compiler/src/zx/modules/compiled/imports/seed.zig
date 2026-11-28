@@ -2,7 +2,7 @@ const std = @import("std");
 const imports = @import("../imports.zig");
 const compiled = @import("../../compiled.zig");
 const Index = @import("../imports.zig").ExportIndex;
-const Destination = @import("../load.zig").Destination;
+const Destination = @import("../../compiled.zig").Loading.Destination;
 const Project = @import("../../project.zig").Options;
 const Initializers = imports.Initializers;
 

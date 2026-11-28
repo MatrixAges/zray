@@ -5,9 +5,9 @@ const node = @import("../../node.zig");
 const view = @import("../../node/view.zig");
 const Lower = @import("../lower.zig");
 const Iteration = @import("../iteration_value/root.zig");
-const regular_entry = @import("generated_lower_regular");
+const regular_entry = @import("generated_lower_parallel");
 const value_entry = @import("generated_lower_value");
-const iteration_entry = @import("generated_lower_iteration");
+const iteration_entry = @import("generated_execute_iteration_mutation");
 const binary_entry = @import("generated_lower_binary");
 
 pub const Api = @import("execution_abi").layouts.@"zig:lowering_host";
@@ -34,6 +34,7 @@ pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     const Storage = std.meta.Child(@FieldType(Projection, "storage"));
     const Expressions = std.meta.Child(@FieldType(Input, "expressions"));
     const Types = std.meta.Child(@FieldType(Input, "types"));
+    const Parallel = std.meta.Child(@FieldType(Input, "parallel"));
     const row = @backingInt(id);
     const table: *const ir.ExpressionTable = &self.program.expressions;
     const expressions = zx.columns.borrow(Expressions, table);
@@ -98,6 +99,17 @@ pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         } else null,
     };
 
+    const parallel: Parallel = if (table.kinds[row] == .Parallel) prepare: {
+        const payload = self.program.expression(id).value.parallel;
+        const output_type = self.program.typeOf(@fromBackingInt(table.types[row]));
+
+        break :prepare .{
+            .tasks = payload.tasks,
+            .fields = payload.fields,
+            .object_names = if (output_type == .object) output_type.object.names else null,
+        };
+    } else .{ .tasks = &.{}, .fields = &.{}, .object_names = null };
+
     const input: Input = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
@@ -112,6 +124,7 @@ pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         .id = row,
         .kind = @fromBackingInt(@backingInt(table.kinds[row])),
         .type_id = table.types[row],
+        .parallel = &parallel,
     };
 
     var scratch = std.heap.ArenaAllocator.init(self.workspace);
@@ -156,7 +169,9 @@ pub fn iteration(self: *Iteration, id: ir.ExprId, plan: anytype) Lower.Error!nod
     const Splice = std.meta.Child(@FieldType(Input, "splice"));
     const RegularCache = std.meta.Child(@FieldType(Splice, "regular"));
     const ActiveCache = std.meta.Child(@typeInfo(@FieldType(Splice, "iteration")).optional.child);
-    const expressions = zx.columns.borrow(Expressions, @as(*const ir.ExpressionTable, &self.lowering.program.expressions));
+    const table: *const ir.ExpressionTable = &self.lowering.program.expressions;
+    const expressions = zx.columns.borrow(Expressions, table);
+    const mutation = zx.columns.borrow(std.meta.Child(@FieldType(Input, "mutation")), table);
 
     comptime view.compatible(@TypeOf(plan.route), @FieldType(Input, "route"));
 
@@ -166,6 +181,7 @@ pub fn iteration(self: *Iteration, id: ir.ExprId, plan: anytype) Lower.Error!nod
         .frame = @ptrCast(self.lowering),
         .writer = @ptrCast(self.lowering),
         .expressions = &expressions,
+        .mutation = &mutation,
         .members = &.{
             .field_names = self.lowering.program.types.field_names,
             .type_first = self.lowering.program.types.first,

@@ -4,7 +4,7 @@ const ir = zx.ir;
 const Binding = @import("../function_import.zig");
 const Nodes = @import("nodes.zig");
 const remap = @import("nodes/remap.zig");
-const Error = @import("model.zig").Error;
+const Error = @import("../artifact.zig").Error;
 const names = @import("../../ir/canonical/validation/names/view.zig");
 const constants = @import("generated_artifact_surface_constants");
 const memory = zx.memory;
@@ -36,7 +36,7 @@ pub fn copyConstants(allocator: std.mem.Allocator, source: []const ir.Constant, 
         .types = types,
     };
 
-    const plan = zx.columns.invoke(constants.executeValue, arena.allocator(), &input) catch |err| return failure(err);
+    const plan = constants.executeIn(arena.allocator(), &input) catch |err| return failure(err);
 
     return ownConstants(allocator, plan);
 }

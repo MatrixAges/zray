@@ -5,7 +5,6 @@ const Flow = @import("../flow.zig");
 const Slots = @import("../slots.zig");
 const Memo = @import("../memo.zig");
 const entry = @import("generated_uniqueness_flow_solve");
-const Fixpoint = @import("fixpoint.zig");
 const Error = std.mem.Allocator.Error;
 const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
 const Exchange = std.meta.Child(Store);
@@ -49,7 +48,7 @@ const Host = struct {
 
         switch (effect.step) {
             .Initialize => {
-                frame.result = try @import("initial.zig").create(input.allocator, input.program.*, input.slots, input.texts);
+                frame.result = try Flow.InitialFacts.build(input.allocator, input.program.*, input.slots, input.texts);
                 next.held = frame.result.held;
             },
             .ReserveMemo => frame.remembered = try Flow.Remembered.init(input.temporary, input.memo.?, input.types, input.contents, input.program.functions.count()),
@@ -133,3 +132,39 @@ fn publishMemo(frame: *const Frame, row: u64) Error!void {
 
     try kept.memo.putFlowed(kept.keys[index], flow.held[index], flow.text_held[index], flow.written[index]);
 }
+
+const Fixpoint = struct {
+    const Body = @import("../flow.zig").GeneratedBody;
+    const Walk = @import("../flow.zig").GeneratedWalk;
+    const Self = @This();
+    owner: std.mem.Allocator,
+    functions: *const zx.ir.FunctionTable,
+    walk: Walk,
+    bodies: []?*const Body.Facts,
+    pub fn open(flow: Flow, owner: std.mem.Allocator, workspace: std.mem.Allocator, functions: *const zx.ir.FunctionTable, slots: Slots) Error!Self {
+        const bodies = try owner.alloc(?*const Body.Facts, functions.count());
+
+        @memset(bodies, null);
+
+        return .{
+            .owner = owner,
+            .functions = functions,
+            .bodies = bodies,
+            .walk = .{ .allocator = workspace, .flow = flow, .slots = slots },
+        };
+    }
+
+    pub fn deinit(self: *Self) void {
+        self.walk.deinit();
+    }
+
+    pub fn retain(self: *Self, index: u32) Error!void {
+        if (self.bodies[index] == null) {
+            self.bodies[index] = try self.walk.keep(self.owner, Body.View.at(self.functions, index));
+        }
+    }
+
+    pub fn visit(self: *Self, index: u32, retained: bool) Error!bool {
+        return self.walk.visit(index, Body.View.at(self.functions, index), if (retained) self.bodies[index] else null);
+    }
+};

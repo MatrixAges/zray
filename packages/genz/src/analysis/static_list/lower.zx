@@ -1,0 +1,73 @@
+import integers from "std:integer"
+import { appendExpressionRows, AstPayloadOwnership } from "ast_rows"
+import host from "lowering_host"
+import { StoredType } from "lowering_host"
+import { requireAllocation } from "memory"
+
+import emptyExpressions from "../../ast/expressions/empty"
+import emptyForms from "../../ast/expressions/forms/empty"
+import { astExpressionCount } from "../../ast/rows/counts"
+import candidate from "./candidate"
+import emit from "./emit"
+
+import type { AstWriter } from "ast_rows"
+import type { Lowering } from "lowering_host"
+import type { Candidate } from "./model"
+
+export type Input = Candidate & {
+    frame: Lowering,
+    writer: AstWriter
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    if (!candidate(in.omit([
+        "frame",
+        "writer"
+    ]))) {
+        return null
+    }
+
+    const { frame, writer, type_id } = in
+
+    const values =
+        in.items.map(item => host.lowerExpression(frame, item, false, null))[0]
+
+    const child = in.types.first[integers.widen(type_id)]
+    const element = host.materializeType(frame, child, StoredType.Type)
+    const target = host.materializeType(frame, type_id, StoredType.AbiType)
+
+    const output = emit({
+        values,
+        element,
+        target,
+        base: astExpressionCount(writer)
+    })
+
+    requireAllocation(output.valid)
+
+    appendExpressionRows(
+        writer,
+        {
+            ...emptyExpressions({}),
+            ...output.nodes.omit([
+                "array_element_type",
+                "array_values",
+                "address_of"
+            ])
+        },
+        {
+            ...emptyForms({}),
+            ...output.nodes.pick([
+                "array_element_type",
+                "array_values",
+                "address_of"
+            ])
+        },
+        AstPayloadOwnership.BorrowingText,
+        null
+    )
+
+    return output.root
+}

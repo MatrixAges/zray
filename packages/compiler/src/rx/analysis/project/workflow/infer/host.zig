@@ -7,7 +7,7 @@ const Inputs = @import("../../prepare.zig").CallInputs;
 const target = @import("../../../call/target.zig");
 const Frame = @import("../../history.zig").Frame;
 const registry = @import("../../../store/registry.zig");
-const workflow = @import("../execute.zig");
+const workflow = @import("../../../project.zig").execution;
 const Error = zx.Error;
 const generated = @import("rx_options").generated_graph;
 

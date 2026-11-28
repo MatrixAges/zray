@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../../inference/types.zig");
 const Nodes = @import("../../inference/nodes.zig");
-const SourceMap = @import("../../source_map.zig");
+const SourceMap = @import("../../module.zig").SourceMap;
 const Prepared = @import("../prepare.zig");
 const Contracts = @import("../contracts.zig");
 

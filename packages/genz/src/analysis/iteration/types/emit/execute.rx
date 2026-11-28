@@ -8,13 +8,15 @@
     <Call fn="../../../statements/rows.requireAllocation" in={$ctx.build.valid} />
 
     <Call
-        fn="../../../statements/rows.appendExtendedExpressions"
+        fn="../../../statements/rows.appendExpressionRows"
         in={[
             $in.writer,
             $ctx.build.expressions,
             null,
-            null,
-            $ctx.build.layouts
+            Types.AstPayloadOwnership.Owned,
+            {
+                layouts: $ctx.build.layouts
+            }
         ]}
     />
 

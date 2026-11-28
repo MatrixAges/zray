@@ -1,5 +1,7 @@
 import memory from "memory"
 
+import selectColumn from "../../../../../core/list_column/select"
+
 import type { ReadColumn } from "memory"
 import type { MemberList } from "./publication"
 
@@ -17,7 +19,10 @@ export default function (in: Input): Output {
 
     const intrinsics: ReadColumn? = match {
         count == 0 => null,
-        _ => memory.selectListColumn(null, source.intrinsics, row)
+        _ => selectColumn({
+            source: source.intrinsics,
+            row
+        })
     }
 
     return {

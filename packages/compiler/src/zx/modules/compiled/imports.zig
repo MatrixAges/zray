@@ -2,7 +2,7 @@ const std = @import("std");
 const memory = @import("zx").memory;
 const compiled = @import("../compiled.zig");
 const Index = ExportIndex;
-const Destination = @import("load.zig").Destination;
+const Destination = @import("../compiled.zig").Loading.Destination;
 const Project = @import("../project.zig").Options;
 const generated = @import("parser_options").generated_parser;
 const Rule = if (generated) @import("generated_compiled_import_execute") else void;
@@ -163,8 +163,9 @@ pub const ExportIndex = struct {
             const rule = @import("generated_compiled_import_find");
             const names = zx.memory.borrowTextColumn("name", exports);
             const input = self.borrow(std.meta.Child(rule.Input), &names, name);
-            var scratch = std.heap.FixedBufferAllocator.init(&.{});
-            const row = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
+            var buffer: [512]u8 = undefined;
+            var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+            const row = rule.executeIn(scratch.allocator(), &input) catch unreachable;
 
             return if (row) |index| @intCast(index) else null;
         }

@@ -1,6 +1,6 @@
 const std = @import("std");
 const Source = @import("../modules.zig").Source;
-const module_reference = @import("../module_reference.zig");
+const module_reference = @import("../paths.zig").module_reference;
 const paths = @import("../paths.zig");
 const dependency = @import("reference.zig");
 

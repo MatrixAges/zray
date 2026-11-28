@@ -2,6 +2,7 @@ const std = @import("std");
 const host = @import("publication_host");
 const rule = @import("cli_source").library_stage_write;
 const constants = @import("cli_source").library_publication_constants.@"zx.constants";
+const bundle_abi = @import("../abi.zig");
 const storage = @import("stage/storage.zig");
 const Error = storage.Error;
 const stage_abi = @import("cli_abi").layouts.@"zig:library_stage_host";
@@ -38,7 +39,7 @@ pub fn write(request: Request) ![]const []const u8 {
         .dependencies = try request.allocator.alloc(resources.Dependency, modules.len),
     };
 
-    var state: storage.State = .{ .request = request, .resources = native, .failure = &failure, .disk = .{ .io = request.io, .directory = directory } };
+    var state: storage.State = .{ .request = request, .resources = native, .failure = &failure, .directory = directory };
     const stage_ref = &state;
     const columns = @import("../project/native_paths.zig");
     var paths: columns.Paths = undefined;
@@ -60,7 +61,19 @@ pub fn write(request: Request) ![]const []const u8 {
         .public = &layout.public.input(),
     };
 
+    var abi_columns: bundle_abi.Borrowed = undefined;
+    const bundle = request.bundle;
+    const abi_plan = abi_columns.init(bundle.native_modules, bundle.modules, request.loaded);
+
+    const abi: bundle_abi.Input = .{
+        .names = bundle.type_names,
+        .source = bundle.types,
+        .identities = bundle.native_modules.identities,
+        .plan = &abi_plan,
+    };
+
     const outcome = rule.executeIn(request.allocator, &.{
+        .abi = &abi,
         .stage = @ptrCast(&stage_ref),
         .layout = &layout_input,
         .files = &state.files,
@@ -73,23 +86,19 @@ pub fn write(request: Request) ![]const []const u8 {
         },
     }, &inventory_host, request.io) catch |err| return failure.unwrap(err);
 
-    return outcome orelse error.InvalidLibraryInventory;
+    try bundle_abi.requireValid(outcome.abi_status);
+
+    return outcome.paths orelse error.InvalidLibraryInventory;
 }
 
-pub fn prepareStageAbi(handle: *const anyopaque) Error!void {
-    const self = storage.State.get(handle);
-    const request = self.request;
-
-    self.abi = @import("../abi.zig").create(request.allocator, request.bundle, request.loaded) catch |err| return self.failure.save(err);
-}
-
-pub fn prepareStageLayout(handle: *const anyopaque, plan: *const Layout, library_paths: []const []const u8, unbundled: []const *const stage_abi.UnbundledModule) Error!void {
+pub fn prepareStageLayout(handle: *const anyopaque, abi: *const stage_abi.StageAbi, plan: *const Layout, library_paths: []const []const u8, unbundled: []const *const stage_abi.UnbundledModule) Error!void {
     const self = storage.State.get(handle);
     const request = self.request;
     const config = request.loaded.config;
 
     if (!plan.valid) return self.failure.save(error.ConflictingModuleName);
 
+    self.abi = bundle_abi.files(request.allocator, abi) catch |err| return self.failure.save(err);
     self.generated_modules = moduleRows(request.allocator, plan.generated) catch |err| return self.failure.save(err);
     self.public_modules = moduleRows(request.allocator, plan.public) catch |err| return self.failure.save(err);
     const exports = request.allocator.alloc(Export, plan.exports.len) catch |err| return self.failure.save(err);

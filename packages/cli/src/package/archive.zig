@@ -93,3 +93,20 @@ pub fn unpackInto(io: std.Io, allocator: std.mem.Allocator, owned: std.mem.Alloc
 }
 
 pub const extraction = @import("archive/extract/storage.zig");
+const ExtractedFile = @import("cli_abi").native.@"zig:package_cache_host".ExtractedFile;
+
+pub fn unpackStaging(allocator: std.mem.Allocator, io: std.Io, staging: []const u8, bytes: []const u8) ![]const ExtractedFile {
+    const directory = try std.Io.Dir.cwd().openDir(io, staging, .{ .follow_symlinks = false });
+
+    defer directory.close(io);
+
+    try directory.createDir(io, constants.package_directory, .default_dir);
+
+    const package = try directory.openDir(io, constants.package_directory, .{});
+
+    defer package.close(io);
+
+    const files = try unpackInto(io, std.heap.smp_allocator, allocator, .{ .source = bytes }, package);
+
+    return @import("zx").columns.pointers([]const ExtractedFile, allocator, files);
+}

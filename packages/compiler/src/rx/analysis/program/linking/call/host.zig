@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const Builder = @import("../../builder.zig");
+const Builder = @import("../../../program.zig").Builder;
 const generated = @import("generated_rx_link_call");
 const operands: []const []const u8 = &.{ "call_functions", "call_arguments", "call_store_first", "call_store_count" };
 

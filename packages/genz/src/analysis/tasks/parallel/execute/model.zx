@@ -1,13 +1,23 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
+import type { Input as RegularInput } from "../../../expressions/evaluate/regular"
 
-export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
-    type_id: u32,
+export { ExpressionKind } from "core/expression_table/kinds"
+
+export type Source = {
     tasks: u32[],
     fields: u32?[],
     object_names?: u8[][]
+}
+
+export type Evaluation = RegularInput.Omit("result_type") & {
+    parallel: Source
+}
+
+export type Input = Source & {
+    frame: Lowering,
+    writer: AstWriter,
+    type_id: u32
 }
 
 export type Branches = Input.Pick("frame", "writer", "tasks")

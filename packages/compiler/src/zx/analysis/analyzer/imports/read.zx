@@ -1,0 +1,20 @@
+import read from "../../../modules/binding/read"
+
+import type { FunctionBinding } from "../../../modules/binding/model"
+import type { Input } from "./model"
+
+export type Output = FunctionBinding
+
+export default function (in: Input): Output {
+    const { columns, locals } = in.imports
+
+    if (columns == null || in.index < locals.length) {
+        return locals[in.index]
+    }
+
+    return read({
+        columns,
+        row: in.index - locals.length
+    })
+}
+

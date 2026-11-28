@@ -1,6 +1,6 @@
 const std = @import("std");
 const ir = @import("zx").ir;
-const Plan = @import("plan.zig");
+const Plan = InlinePlan;
 const Mapping = @import("mapping.zig");
 const Self = @This();
 
@@ -87,7 +87,7 @@ fn rebuild(allocator: std.mem.Allocator, plan: Plan, symbols: ir.SymbolTable, ex
 pub fn append(self: *Self, expression: ir.Expression) std.mem.Allocator.Error!ir.ExprId {
     const id: ir.ExprId = @fromBackingInt(@intCast(self.expressions.count()));
     _ = try self.expressions.append(self.allocator, expression);
-    const cost = 1 + @import("cost.zig").count(self.costs.items, self.expressions.at(@backingInt(id)).value);
+    const cost = 1 + Cost.count(self.costs.items, self.expressions.at(@backingInt(id)).value);
 
     try self.costs.append(self.allocator, cost);
 
@@ -101,3 +101,91 @@ pub fn symbol(self: *Self, item: ir.Symbol) std.mem.Allocator.Error!ir.SymbolId 
 
     return id;
 }
+
+pub const Cost = struct {
+    const Children = @import("children.zig");
+    const limit = InlinePlan.limit;
+
+    pub fn count(costs: []const usize, value: @FieldType(ir.ExpressionRow, "value")) usize {
+        const children = Children.init(value);
+        var result: usize = 0;
+
+        for (0..children.len) |index| result +|= costs[@backingInt(children.at(index))];
+
+        return @min(limit + 1, result);
+    }
+};
+
+pub const InlinePlan = struct {
+    pub const limit = 4096;
+    program: ir.Program,
+    costs: []usize,
+    pub fn init(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!InlinePlan {
+        const pure = try @import("../value_call/analysis.zig").pureFunctions(allocator, program);
+        const costs = try allocator.alloc(usize, program.functions.count());
+        var self = InlinePlan{ .program = program, .costs = costs };
+
+        @memset(costs, 0);
+
+        for (0..program.functions.count()) |index| {
+            const function = program.functions.at(index);
+
+            if (!pure[index] or function.external != null or function.stores.count() != 0 or function.contracts.count() != 0) continue;
+            if (primitive(program, function.input_type) and primitive(program, function.output_type)) continue;
+
+            const input = program.typeOf(function.input_type);
+
+            if (input == .scalar and input.scalar == .void) continue;
+            if (!statements(function.body.block())) continue;
+
+            var cost = function.expressions.count() + function.symbols.count() + 1;
+
+            for (0..function.expressions.count()) |expression_index| {
+                const child = @backingInt(function.expressions.callee(expression_index) orelse continue);
+
+                if (child >= index) {
+                    cost = limit + 1;
+
+                    break;
+                }
+
+                cost +|= costs[child];
+            }
+
+            if (cost <= limit) self.costs[index] = cost;
+        }
+
+        return self;
+    }
+
+    pub fn accepts(self: InlinePlan, id: ir.FunctionId) bool {
+        return self.costs[@backingInt(id)] != 0;
+    }
+
+    fn primitive(program: ir.Program, id: ir.TypeId) bool {
+        return switch (program.typeOf(id)) {
+            .scalar, .enumeration, .error_set, .native_reference => true,
+            .optional => |child| primitive(program, child),
+            else => false,
+        };
+    }
+
+    fn statements(items: ir.Block) bool {
+        for (0..items.len) |item_index| {
+            const item = items.at(item_index);
+
+            switch (item) {
+                .constant, .evaluate, .destructure, .result => {},
+                .branch => |branch| if (!statements(branch.yes) or !statements(branch.no)) return false,
+                .switch_stmt => |selection| for (0..selection.cases.len) |case_index| {
+                    const case = selection.cases.at(case_index);
+
+                    if (!statements(case.body)) return false;
+                },
+                .parallel, .store_set => return false,
+            }
+        }
+
+        return true;
+    }
+};

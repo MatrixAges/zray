@@ -423,8 +423,9 @@ fn store(self: *Self, name: []const u8, value: Entry, enqueue: bool) std.mem.All
             .needs_write = enqueue,
         };
 
-        var fixed = std.heap.FixedBufferAllocator.init(&.{});
-        const outcome = zx.columns.invoke(rule.executeValue, fixed.allocator(), &input) catch unreachable;
+        var buffer: [512]u8 = undefined;
+        var fixed = std.heap.FixedBufferAllocator.init(&buffer);
+        const outcome = rule.executeIn(fixed.allocator(), &input) catch unreachable;
 
         self.completeWrites(outcome.finish);
 

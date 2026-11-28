@@ -4,7 +4,7 @@ const Lower = @import("../../lower.zig");
 const Output = @import("../../../node/declarations.zig").Output;
 const Module = @import("../../modules.zig");
 const signature = @import("../signature.zig");
-const workflow = @import("../../module/workflow.zig");
+const workflow = @import("../../modules.zig").Workflow;
 
 const Units = union(enum) {
     mixed: []const Module.Unit,

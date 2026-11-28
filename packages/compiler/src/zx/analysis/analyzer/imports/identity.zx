@@ -1,0 +1,24 @@
+import memory from "memory"
+
+import type { FunctionBinding } from "../../../modules/binding/model"
+import type { Input } from "./model"
+
+export type Output = FunctionBinding.Pick("namespace", "name")
+
+export default function (in: Input): Output {
+    const { columns, locals } = in.imports
+
+    if (columns == null || in.index < locals.length) {
+        return locals[in.index].pick([
+            "namespace",
+            "name"
+        ])
+    }
+
+    const row = in.index - locals.length
+
+    return {
+        namespace: memory.readOptionalTextColumn(columns.namespace, row),
+        name: memory.readTextColumn(columns.name, row)
+    }
+}

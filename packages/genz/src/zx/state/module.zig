@@ -12,9 +12,7 @@ pub fn render(allocator: std.mem.Allocator, objects: state.ObjectColumns, requir
     defer writer.deinit();
 
     const entry = @import("generated_store_state");
-    const Parameter = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
-    const indirect = @typeInfo(Parameter) == .pointer;
-    const Input = if (indirect) std.meta.Child(Parameter) else Parameter;
+    const Input = std.meta.Child(entry.Input);
     const view = objects.bind(std.meta.Child(@FieldType(Input, "objects")));
 
     const input: Input = .{
@@ -24,7 +22,7 @@ pub fn render(allocator: std.mem.Allocator, objects: state.ObjectColumns, requir
         .process = requirements.process,
     };
 
-    const result = entry.executeValue(arena.allocator(), if (indirect) &input else input) catch |err| return failure(err);
+    const result = entry.executeIn(arena.allocator(), &input) catch |err| return failure(err);
 
     try @import("../../printer/module.zig").writeGroups(&writer, result orelse return error.OutOfMemory);
 

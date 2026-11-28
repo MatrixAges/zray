@@ -312,7 +312,7 @@ pub const store_initializers = struct {
         };
     }
 
-    const SelectionResult = @typeInfo(@typeInfo(@TypeOf(@import("generated_store_initializer_selection").executeValue)).@"fn".return_type.?).error_union.payload;
+    const SelectionResult = @import("generated_store_initializer_selection").Output;
 
     fn selectInitializers(scratch: std.mem.Allocator, application: *const zx.ir.Program, initializers: []const frontend.project.compiled.StoreInitializer, owned: usize, borrowed: usize, files: usize) (std.mem.Allocator.Error || error{InvalidInitializer})!SelectionResult {
         const memory = zx.memory;
@@ -336,7 +336,7 @@ pub const store_initializers = struct {
             },
         };
 
-        const result = zx.columns.invoke(selection.executeValue, scratch, &input) catch |err| switch (@as(anyerror, err)) {
+        const result = selection.executeIn(scratch, &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => return error.InvalidInitializer,
         };

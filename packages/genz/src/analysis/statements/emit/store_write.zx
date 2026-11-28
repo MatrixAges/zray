@@ -30,7 +30,14 @@ export default function (in: Input): Output {
     })
 
     requireAllocation(target.valid)
-    appendExpressionRows(in.writer, target.nodes, null, AstPayloadOwnership.Borrowed)
+
+    appendExpressionRows(
+        in.writer,
+        target.nodes,
+        null,
+        AstPayloadOwnership.Borrowed,
+        null
+    )
 
     const value = host.lowerExpression(in.frame, in.value, false, null)
 

@@ -58,7 +58,7 @@ fn parseDocument(allocator: std.mem.Allocator, source: []const u8, comptime inde
 fn boundary(source: []const u8, start: usize) dsl.ExpressionBoundary {
     var reporter: zx.Reporter = .{};
 
-    const end = @import("template.zig").interpolationEnd(source, start, &reporter, 0) catch {
+    const end = @import("parser.zig").Template.interpolationEnd(source, start, &reporter, 0) catch {
         const issue = reporter.diagnostic.?;
 
         return .{ .failure = .{ .offset = issue.span.start, .message = issue.message } };

@@ -39,12 +39,12 @@ export default function (in: Input): Output {
 
             host.finishGeneratedAst(frame, generated.serial, false)
 
-            const span = host.startInlineTask(
+            const span = host.launchTask(
                 frame,
                 tasks[state.index],
                 retained,
                 true
-            )
+            ).span
 
             const updated = append({
                 last: state.last,

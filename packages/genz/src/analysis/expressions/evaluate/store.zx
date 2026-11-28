@@ -40,7 +40,14 @@ export default function (in: Input): Output {
     })
 
     requireAllocation(emitted.valid)
-    appendExpressionRows(writer, emitted.nodes, null, AstPayloadOwnership.Borrowed)
+
+    appendExpressionRows(
+        writer,
+        emitted.nodes,
+        null,
+        AstPayloadOwnership.Borrowed,
+        null
+    )
 
     return match emitted.result {
         Result.Direct => emitted.root,

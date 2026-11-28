@@ -9,7 +9,7 @@ const availability = @import("../../../call.zig").SeedAdmission;
 const Libraries = @import("../../../call/library_bindings.zig");
 const wrapper = @import("../../../call/library_bindings.zig");
 const Graph = @import("../../source_graph/model.zig");
-const result_names = @import("../../../result_name.zig");
+const result_names = @import("../../../call.zig").result_name;
 const void_type = @import("zx").ir.Scalar.void;
 const flow = @import("../../flow.zig");
 const Error = prepare.Loader.Error;
@@ -249,7 +249,7 @@ pub fn bind(loader: *prepare.Loader, source: rx.ast.Node, previous_end: u32) Err
 
         if (route == .Compiled) try prepareLibrarySeed(&state, row);
 
-        const name = if (route == .NamedSource) @import("../../../result_name.zig").resolveCall(state.attributes.function.?.*).name else "";
+        const name = if (route == .NamedSource) @import("../../../call.zig").result_name.resolveCall(state.attributes.function.?.*).name else "";
         const callee = availability.seedCallee(loader.signatures, route, facts, name);
         const accepts_previous = try publishCall(&state, row, route, callee.callee, callee.module, callee.signature, callee.member, route == .Source or route == .NamedSource);
 

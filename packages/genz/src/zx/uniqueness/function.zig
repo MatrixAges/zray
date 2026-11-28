@@ -9,7 +9,7 @@ const Summaries = @import("summaries.zig");
 const Self = @This();
 const generated_analysis = @import("genz_options").generated_analysis;
 
-pub const Passes = if (generated_analysis) @import("function/prepared.zig").Facts else struct {
+pub const Passes = if (generated_analysis) @import("program/bodies.zig").Prepared.Facts else struct {
     order: Order,
     sites: Sites,
     operations: []const ir.ExprId,
@@ -245,7 +245,7 @@ fn read(self: *Self, table: Table, function: usize, values: []const Level, slot:
 pub const Contribution = struct { callee: u32, levels: []const Level };
 
 pub fn replay(allocator: std.mem.Allocator, summaries: *Summaries, contributions: []const Contribution) std.mem.Allocator.Error![]const u64 {
-    if (generated_analysis) return @import("function/updates.zig").contributions(allocator, summaries, contributions);
+    if (generated_analysis) return @import("summaries.zig").Updates.contributions(allocator, summaries, contributions);
 
     var changed: std.ArrayList(u64) = .empty;
 
@@ -285,8 +285,8 @@ fn renewal(owner: ir.ExprId, slot: u32) u64 {
 /// Marks a key whose growth copy renews the value of its expression rather than the state a loop enters with.
 const value_renewal: u64 = 1 << 63;
 /// A list slot of a loop state, or of an expression's own value when `value` is set, that starts from a growth copy.
-pub const Renewal = @import("renewals.zig").Record;
-pub const Renewals = @import("renewals.zig").Records;
+pub const Renewal = RenewalRows.Record;
+pub const Renewals = RenewalRows.Records;
 
 /// The slots that start from a growth copy, by member path from the loop state or the renewed value.
 fn renewals(self: *Self, allocator: std.mem.Allocator) std.mem.Allocator.Error![]const Renewal {
@@ -325,9 +325,9 @@ fn renewals(self: *Self, allocator: std.mem.Allocator) std.mem.Allocator.Error![
 pub const Flags = packed struct(u8) { frontier: bool = false, retract: bool = false, in_place: bool = false, normalize: bool = false, renew: bool = false, grow: bool = false, lazy: bool = false, buffered: bool = false };
 
 pub const Plan = struct {
-    const storage = @import("renewals.zig");
+    const storage = RenewalRows;
     flags: []const Flags,
-    renewals: Renewals = storage.empty,
+    renewals: Renewals = storage.none,
     transfers: []const u64 = &.{},
     slot_first: []const u32 = &.{},
     pub fn get(self: Plan, id: ir.ExprId) Flags {
@@ -351,7 +351,7 @@ pub const Plan = struct {
         };
     }
     pub fn copy(self: Plan, allocator: std.mem.Allocator) std.mem.Allocator.Error!Plan {
-        if (generated_analysis) return @import("retain.zig").plan(allocator, &self);
+        if (generated_analysis) return @import("row_output.zig").Retain.plan(allocator, &self);
 
         const owned_flags = try allocator.dupe(Flags, self.flags);
 
@@ -991,3 +991,47 @@ fn normalize(self: *Self, leaf: ?ir.ExprId, wanted: Level) std.mem.Allocator.Err
     entry.value_ptr.* = next;
     self.grew = true;
 }
+
+const RenewalRows = struct {
+    const generated = @import("genz_options").generated_analysis;
+    pub const Record = struct { owner: u32, path: []const u32, value: bool = false, writable: bool = false };
+
+    pub const Records = if (generated) struct {
+        keys: []const u64 = &.{},
+        paths: []const []const u32 = &.{},
+    } else []const Record;
+
+    pub const none: Records = if (generated) .{} else &.{};
+
+    pub fn count(records: Records) usize {
+        return if (generated) records.keys.len else records.len;
+    }
+
+    pub fn at(records: Records, index: usize) Record {
+        if (!generated) return records[index];
+
+        const slot_bits = @bitSizeOf(u32);
+        const group = records.keys[index] >> slot_bits;
+
+        return .{ .owner = @intCast(group >> @bitSizeOf(u1)), .path = records.paths[index], .value = @as(u1, @truncate(group)) != 0, .writable = (records.keys[index] & 1) != 0 };
+    }
+    pub fn copySeed(allocator: std.mem.Allocator, source: []const Record) std.mem.Allocator.Error![]const Record {
+        if (source.len == 0) return &.{};
+
+        const rows = try allocator.alloc(Record, source.len);
+        var copied: usize = 0;
+
+        errdefer {
+            for (rows[0..copied]) |renewal_row| allocator.free(renewal_row.path);
+
+            allocator.free(rows);
+        }
+
+        for (source, rows) |renewal_row, *target| {
+            target.* = .{ .owner = renewal_row.owner, .path = try allocator.dupe(u32, renewal_row.path), .value = renewal_row.value, .writable = renewal_row.writable };
+            copied += 1;
+        }
+
+        return rows;
+    }
+};

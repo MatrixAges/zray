@@ -59,8 +59,9 @@ pub fn find(self: *const Self, name: []const u8) ?Entry {
         .text = name,
     };
 
-    var scratch = std.heap.FixedBufferAllocator.init(&.{});
-    const result = zx.columns.invoke(probe.executeValue, scratch.allocator(), &input) catch unreachable;
+    var buffer: [512]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+    const result = probe.executeIn(scratch.allocator(), &input) catch unreachable;
 
     return if (result.entry == 0) null else self.rows.items[@intCast(result.entry - 1)];
 }

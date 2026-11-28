@@ -1,6 +1,6 @@
 const std = @import("std");
 const Table = @import("root.zig");
-const model = @import("model.zig");
+const model = @import("root.zig").Rows;
 const schema = @import("../ir/schema.zig");
 const Self = @This();
 
@@ -38,7 +38,7 @@ pub fn finish(self: *Self, allocator: std.mem.Allocator) std.mem.Allocator.Error
     return result;
 }
 
-pub fn append(self: *Self, allocator: std.mem.Allocator, value: @import("model.zig").Value) Error!void {
+pub fn append(self: *Self, allocator: std.mem.Allocator, value: @import("root.zig").Rows.Value) Error!void {
     const fields: model.Fields = if (value == .object) value.object else .{ .names = &.{}, .types = &.{}, .len = 0 };
     const children: []const model.TypeId = if (value == .tuple) value.tuple else &.{};
 

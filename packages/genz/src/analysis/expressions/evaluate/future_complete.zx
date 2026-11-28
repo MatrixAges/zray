@@ -6,7 +6,6 @@ import {
 } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { astFieldCount } from "../../../ast/rows/counts"
 import publishBasic from "../../../ast/statements/publish_basic"
 import finishStored from "../../aggregate/execute/finish_stored"
 import emptyStatements from "../../statements/basic/empty"
@@ -30,17 +29,13 @@ export type Output = u32
 export default function (in: Input): Output {
     const { frame, writer, started, value, name, cancel: canceling } = in
 
-    const field_base = astFieldCount(writer)
     const current = readAstOrigin(writer)
 
     const called = futureCall({
         value,
         name,
         cancel: canceling,
-        bases: {
-            ...current,
-            field_base
-        }
+        bases: current
     })
 
     const built = match {
@@ -64,7 +59,8 @@ export default function (in: Input): Output {
         writer,
         built.expressions,
         null,
-        AstPayloadOwnership.BorrowingText
+        AstPayloadOwnership.BorrowingText,
+        null
     )
 
     if (!built.wrap) {

@@ -2,6 +2,8 @@ import integers from "std:integer"
 
 import position from "../../../../modules/binding/position"
 import findAlias from "../../../semantic/resolving/alias"
+import identity from "../../imports/identity"
+import readBinding from "../../imports/read"
 import declared from "./declared"
 import { DeclarationKind } from "./model"
 
@@ -22,15 +24,15 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid && current.index < current.input.bindings.names.length,
+            current.valid && current.index < current.input.bindings.count,
         next: current => {
             const bindings = current.input.bindings
             const index = current.index
-            const name = bindings.names[index]
-            const namespace = bindings.namespaces[index]
-            const id = bindings.ids[index]
-            const input_type = bindings.input_types[index]
-            const output_type = bindings.output_types[index]
+            const binding = readBinding({
+                imports: bindings,
+                index
+            })
+            const { name, namespace, id, input_type, output_type, intrinsic } = binding
 
             current.valid = declared({
                 source_text: current.input.source_text,
@@ -70,12 +72,14 @@ export default function (in: Input): Output {
                     while: previous =>
                         previous.valid && previous.index < previous.limit,
                     next: previous => {
+                        const earlier = identity({
+                            imports: previous.bindings,
+                            index: previous.index
+                        })
+
                         previous.valid =
-                            previous.bindings.names[previous.index] !=
-                            previous.name ||
-                            (
-                                previous.bindings.namespaces[previous.index] ?? ""
-                            ) != previous.namespace
+                            earlier.name != previous.name ||
+                            (earlier.namespace ?? "") != previous.namespace
                         previous.index += 1
                     },
                     return: state => state.valid
@@ -83,7 +87,7 @@ export default function (in: Input): Output {
             }
 
             if (current.valid) {
-                if (bindings.intrinsics[index] != null) {
+                if (intrinsic != null) {
                     current.valid =
                         id == null && input_type == null && output_type == null
                 } else {

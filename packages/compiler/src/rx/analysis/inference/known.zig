@@ -73,7 +73,7 @@ const Registry = std.meta.Child(@FieldType(RegistrationInput, "view"));
 const RegistryTable = std.meta.Child(@FieldType(Registry, "table"));
 const Store = std.meta.Child(@FieldType(registration_rule.zx_pending, "store_0"));
 const Effect = std.meta.Child(Store);
-const Execution = @import("../project/workflow/execute.zig");
+const Execution = @import("../project.zig").execution;
 
 const Frame = struct {
     graph: *Graph,

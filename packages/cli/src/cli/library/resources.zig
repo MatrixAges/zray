@@ -1,5 +1,4 @@
 const std = @import("std");
-const compiler = @import("compiler");
 const project = @import("../project.zig");
 const native_sources = @import("native_resource_host");
 const Inputs = @import("watch_inputs").Inputs;
@@ -64,5 +63,3 @@ pub fn bundleNativeModule(handle: *const anyopaque, index: u64, root: []const u8
 
     return bundled.include_paths;
 }
-
-pub const renderLibraryNativeAdapter = compiler.zig.host.cAdapter;

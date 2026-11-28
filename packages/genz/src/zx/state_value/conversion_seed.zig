@@ -13,7 +13,7 @@ pub fn convert(self: *Lower, body: *std.ArrayList(node.Statement), id: ir.TypeId
 
     const input = mode == .value or mode == .value_layout or mode == .row_value;
 
-    if (self.program.typeOf(id) == .list) return @import("elements.zig").convert(self, body, id, value, input);
+    if (self.program.typeOf(id) == .list) return @import("element_emission.zig").Elements.convert(self, body, id, value, input);
 
     const layout = try types.get(self, if (input) self.state_layouts else self.abi_layouts, id);
     const child_mode: Mode = if (input) .value else .pointer;

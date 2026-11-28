@@ -121,7 +121,7 @@ fn execute(comptime entry: type, frame: *Frame, allocator: std.mem.Allocator, in
         }
     };
 
-    const initial = @import("../../../project/workflow/execute.zig").snapshot(std.meta.Child(Store), .{ .registration_step = .Append });
+    const initial = @import("../../../project.zig").execution.snapshot(std.meta.Child(Store), .{ .registration_step = .Append });
     var store: Store = &initial;
     var host: Host = .{ .frame = frame, .store_0 = &store };
 

@@ -1,3 +1,6 @@
+import interpret from "../../../imports/operation"
+import readBinding from "../../../imports/read"
+
 import type { Span } from "../../../../../frontend/lexer/token_model"
 import type { Operation } from "../../../../../modules/intrinsic/model"
 import type { Work as Input } from "../model"
@@ -12,9 +15,14 @@ export type Output = {
 export default function (in: Input): Output {
     const frame = in.frames.imported[in.frames.imported.length - 1]
 
+    const binding = readBinding({
+        imports: in.imports,
+        index: frame.import_index
+    })
+
     return {
         node: frame.node,
-        operation: in.imports.intrinsics[frame.import_index],
+        operation: interpret(binding.intrinsic),
         span: in.source.tree.nodes[frame.node].span,
         values: frame.values
     }

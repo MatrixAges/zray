@@ -4,22 +4,24 @@ import type { Complete } from "core/function_table/complete"
 import type { Modules } from "core/native_module_table/model"
 import type { Table } from "core/type_table/model"
 import type { Bindings, Origin } from "core/type_table/nominal"
+import type { ReadColumn, TextColumn } from "memory"
 import type { Program } from "../../frontend/parser/syntax/model"
-import type { Imports } from "../../modules/function_import"
 import type { Aliases } from "../semantic/resolving/model"
 import type { Mode } from "./admission/model"
 import type { Functions } from "./functions"
+import type { FunctionImports as Imports } from "./imports/model"
 import type { NativeModule } from "./source/model"
 
 export type FunctionImports = Imports
 
 export type StoreBindings = {
-    handles: string[],
-    paths: string[],
-    type_names: string?[],
-    type_ids: u32?[],
-    readable: bool[],
-    writable: bool[]
+    handles: TextColumn,
+    paths: TextColumn,
+    type_names: ReadColumn,
+    type_ids: ReadColumn,
+    readable: ReadColumn,
+    writable: ReadColumn,
+    count: u64
 }
 
 export type Context = {

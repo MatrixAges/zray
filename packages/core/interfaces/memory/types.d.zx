@@ -8,10 +8,21 @@ export type NamedRows = opaque
 
 export type Allocator = opaque
 
-export type ReadColumn = opaque
+export type ReadColumn = {
+    bytes: u8[],
+    count: u64,
+    offset: u64,
+    stride: u64
+}
 export type TextColumn = ReadColumn
-export type ListColumn = opaque
-export type ListProjection = opaque
+export type ListColumn = {
+    bytes: u8[],
+    count: u64,
+    list_offset: u64,
+    list_stride: u64,
+    offset: u64,
+    stride: u64
+}
 export type OptionalListColumn = opaque
 export type ColumnLengths = opaque
 export type TransferTarget = opaque

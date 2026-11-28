@@ -3,12 +3,15 @@ const Memo = @import("../memo.zig");
 const Function = @import("../function.zig");
 const Growth = @import("../growth.zig");
 const Level = @import("../level.zig").Level;
-const disk = @import("disk.zig");
 const Error = std.mem.Allocator.Error;
+const columns = @import("zx").columns;
+const disk_layout = @import("generated_uniqueness_memo_disk_inspect");
+const DiskInput = std.meta.Child(disk_layout.Input);
+const DiskLayout = std.meta.Child(std.meta.Child(disk_layout.Output));
 
 pub fn load(memo: *Memo, source: []const u8) Error!void {
     const owner = memo.arena.child_allocator;
-    const layout = (try disk.inspect(owner, source)) orelse return;
+    const layout = (try inspectDiskLayout(owner, source)) orelse return;
     const loader: Loader = .{ .owner = owner, .payload = memo.arena.allocator(), .source = source };
 
     try loader.settled(&memo.settled, .{ .start = layout.settled_start, .count = layout.settled_count });
@@ -152,3 +155,21 @@ const Loader = struct {
         }
     }
 };
+
+fn inspectDiskLayout(backing: std.mem.Allocator, bytes: []const u8) std.mem.Allocator.Error!?DiskLayout {
+    var scratch = std.heap.ArenaAllocator.init(backing);
+    var buffer: [std.heap.page_size_min]u8 = undefined;
+    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+    defer scratch.deinit();
+
+    const input: DiskInput = .{ .source = bytes };
+
+    const layout = (columns.invoke(disk_layout.executeValue, memory.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IndexOutOfBounds, error.IntegerOverflow, error.Overflow => return null,
+        else => std.debug.panic("memo disk inspection failed: {s}", .{@errorName(err)}),
+    }) orelse return null;
+
+    return columns.view(DiskLayout, layout);
+}

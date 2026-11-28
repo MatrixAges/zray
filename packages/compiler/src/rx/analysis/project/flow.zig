@@ -312,7 +312,7 @@ pub const Shorthand = struct {
         if (comptime generated) {
             return rule.executeValue(allocator, &.{
                 .ports = &.{ .input_type = @backingInt(input_type), .output_type = @backingInt(output_type) },
-                .function_name = @import("../result_name.zig").resolve(node).name,
+                .function_name = @import("../call.zig").result_name.resolve(node).name,
             }) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
                 else => unreachable,
@@ -321,7 +321,7 @@ pub const Shorthand = struct {
 
         const void_type = @import("frontend").types.scalarId(.void);
         const returns_value = output_type != void_type;
-        const value = if (returns_value) try std.fmt.allocPrint(allocator, "$ctx.{s}", .{@import("../result_name.zig").resolve(node).name}) else null;
+        const value = if (returns_value) try std.fmt.allocPrint(allocator, "$ctx.{s}", .{@import("../call.zig").result_name.resolve(node).name}) else null;
 
         return .{ .takes_input = input_type != void_type, .steps = if (returns_value) 2 else 1, .result = value };
     }

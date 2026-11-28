@@ -95,9 +95,14 @@ pub const Index = struct {
         const versions = memory.borrowListColumn([]const u8, "versions", "version", self.packages);
         const archives = memory.borrowListColumn([]const u8, "versions", "archive", self.packages);
         const digests = memory.borrowListColumn([]const u8, "versions", "sha256", self.packages);
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
-        const chosen = rules.index_select.executeValue(empty.allocator(), .{
+        defer arena.deinit();
+
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+
+        const chosen = try rules.index_select.executeIn(scratch.allocator(), &.{
             .name = package_name,
             .range = requirement,
             .count = self.packages.len,
@@ -106,7 +111,7 @@ pub const Index = struct {
             .versions = @ptrCast(&versions),
             .archives = @ptrCast(&archives),
             .digests = @ptrCast(&digests),
-        }) catch unreachable;
+        });
 
         switch (chosen.status) {
             .Valid => return if (chosen.value) |value| .{ .version = value.version, .archive = value.archive, .sha256 = value.sha256 } else null,
@@ -294,7 +299,7 @@ pub const install = struct {
             const members = &resolver.members;
             const limit = std.math.maxInt(usize);
 
-            const next = rules.install_advance.executeValue(allocator, &.{
+            const next = rules.install_advance.executeIn(allocator, &.{
                 .members = &.{ .names = @ptrCast(&members.names), .versions = @ptrCast(&members.versions), .paths = @ptrCast(&members.paths), .count = members.count, .local = &.{} },
                 .catalog = &.{
                     .names = @ptrCast(&resolver.names),

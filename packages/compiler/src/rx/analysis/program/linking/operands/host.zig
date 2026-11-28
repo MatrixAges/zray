@@ -1,6 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
-const Builder = @import("../../builder.zig");
+const Builder = @import("../../../program.zig").Builder;
 const Request = @import("../host.zig").Request;
 const Source = std.meta.Child(@typeInfo(@FieldType(Request, "operands")).optional.child);
 const Symbols = std.meta.Child(@FieldType(Source, "symbols"));

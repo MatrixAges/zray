@@ -1,6 +1,6 @@
 const std = @import("std");
 const rx = @import("rx");
-const Columns = @import("../layout.zig").Columns;
+const Columns = @import("../initializer.zig").Layout.Columns;
 const target = @import("../../call/target.zig");
 
 pub fn plan(allocator: std.mem.Allocator, fragments: []const rx.ast.Node, offsets: []const u64, fields: []*const rx.ast.Node) std.mem.Allocator.Error!Columns {

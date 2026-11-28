@@ -1,5 +1,4 @@
-import memory from "memory"
-
+import readByte from "../../../../core/column_view/byte"
 import inspect from "./edge"
 import { Visibility } from "./model"
 
@@ -26,10 +25,16 @@ export default function (in: Input): Output {
         while: state => state.status == Visibility.Missing && state.row < edges.count,
         next: state => {
             if (
-                memory.readColumnU8(edges.target_kinds, state.row) == codes.source
+                readByte({
+                    column: edges.target_kinds,
+                    row: state.row
+                }) == codes.source
             ) {
                 const target = edges.targets[state.source]
-                const kind = memory.readColumnU8(edges.kinds, state.row)
+                const kind = readByte({
+                    column: edges.kinds,
+                    row: state.row
+                })
 
                 if (kind != codes.type_only) {
                     state.status = inspect({

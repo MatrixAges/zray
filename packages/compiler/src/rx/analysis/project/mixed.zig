@@ -324,7 +324,7 @@ fn collectExports(state: *State, requested: []const Export, roots: []const usize
             },
         };
 
-        const plan = @import("zx").columns.invoke(rule.executeValue, state.scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        const plan = rule.executeIn(state.scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };

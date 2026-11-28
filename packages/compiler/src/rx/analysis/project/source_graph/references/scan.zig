@@ -11,7 +11,7 @@ const NativeImports = std.meta.Child(std.meta.Child(@FieldType(Input, "native_im
 const Scan = std.meta.Child(@FieldType(Input, "scan"));
 const Registry = std.meta.Child(@typeInfo(@FieldType(Scan, "internal")).optional.child);
 const internal_fields = .{ .names = "module", .specifiers = "specifier", .identities = "identity" };
-const Deliveries = @typeInfo(@TypeOf(rule.executeValue(undefined, undefined))).error_union.payload;
+const Deliveries = rule.Output;
 const Delivery = std.meta.Elem(Deliveries);
 const Cursor = rx.dependency_reference.Tree.Cursor;
 const Entry = rx.dependency_reference.Entry;
@@ -125,7 +125,7 @@ fn execute(collector: anytype, input: *const Input) @TypeOf(collector.*).Error!v
     var buffer: [512]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, collector.temporary.allocator());
 
-    const deliveries = zx.columns.invoke(rule.executeValue, scratch.allocator(), input) catch |err| switch (@as(anyerror, err)) {
+    const deliveries = rule.executeIn(scratch.allocator(), input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };

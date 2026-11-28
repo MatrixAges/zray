@@ -23,12 +23,12 @@ export default function (in: Input): Output {
 
     if (task) {
         return {
-            task_span: host.startInlineTask(
+            task_span: host.launchTask(
                 context.frame,
                 value,
                 context.names[integers.widen(symbol)],
                 false
-            )
+            ).span
         }
     }
 
@@ -43,7 +43,8 @@ export default function (in: Input): Output {
 
     const lowered: u32 = match {
         prepared != null => prepared.value,
-        by_value => host.lowerValueExpression(context.frame, value),
+        by_value =>
+            host.lowerExplicitExpression(context.frame, value, false, null, true),
         _ => host.lowerExpression(context.frame, value, false, null)
     }
 

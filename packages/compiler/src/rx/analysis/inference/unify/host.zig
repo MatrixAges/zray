@@ -1,15 +1,11 @@
 const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../types.zig");
-const Fields = @import("../unification/fields.zig");
 const Restriction = @import("../scalar.zig");
-const execution = @import("../../project/workflow/execute.zig");
+const execution = @import("../../project.zig").execution;
 const merge_rule = @import("generated_rx_merge_unification");
-const prepare_rule = @import("generated_rx_prepare_unification_frame");
-const plan_rule = @import("generated_rx_plan_unification_frame");
 const Merge = std.meta.Child(merge_rule.Input);
-const Plan = std.meta.Child(prepare_rule.Input);
-const View = std.meta.Child(@FieldType(Plan, "view"));
+const View = std.meta.Child(@FieldType(Merge, "view"));
 const Candidate = std.meta.Child(@FieldType(Merge, "candidate"));
 const Stack = std.meta.Child(@FieldType(Merge, "stack"));
 const Scalar = std.meta.Child(@FieldType(Merge, "scalar"));
@@ -65,7 +61,13 @@ const Target = struct {
     }
 };
 
-const Stored = struct { snapshot: Frame, fields: Fields.Alignment = .{} };
+const Alignment = struct {
+    positions: []u64 = &.{},
+    scanned: usize = 0,
+    length: u64 = 0,
+};
+
+const Stored = struct { snapshot: Frame, fields: Alignment = .{} };
 
 const Walk = struct {
     frames: std.mem.Allocator,
@@ -107,6 +109,7 @@ pub fn merge(graph: *Graph, left: Graph.Id, right: Graph.Id, span: zx.Span, dept
         .candidate = &target.candidate,
         .stack = &walk.view,
         .scalar = &target.scalar,
+        .view = &target.view,
         .depth = depth,
     };
 
@@ -122,11 +125,15 @@ pub fn merge(graph: *Graph, left: Graph.Id, right: Graph.Id, span: zx.Span, dept
 
             switch (effect.step) {
                 .BeginWalk => beginWalk(work),
-                .Prepare => prepareFrame(work, effect.left.?, effect.right.?, effect.depth.?, effect.rooted.?),
+                .CaptureFrame => work.pending = zx.columns.view(Frame, effect.frame.?),
                 .Push => try appendFrame(work),
                 .Align => try alignFields(work.walk, effect.existing_names, effect.existing_values.?, effect.incoming_values.?, effect.closed.?),
                 .Pop => popFrame(work.walk),
-                .MergeFields => host.reply.merged = try publishFields(work),
+                .DescribeFields => describeFields(work, host.reply),
+                .PublishFields => {
+                    host.reply.merged = try publishFields(work, effect.length.?, effect.capacity, effect.additions.?);
+                    host.reply.positions = &.{};
+                },
                 .PublishShape => publishShape(work, effect),
                 .PublishConstraints => try publishConstraints(work, effect),
                 .Intern => host.reply.id = try internType(work, effect.type_id.?),
@@ -135,9 +142,16 @@ pub fn merge(graph: *Graph, left: Graph.Id, right: Graph.Id, span: zx.Span, dept
     };
 
     var reply = execution.snapshot(std.meta.Child(Store), .{
-        .step = .Prepare,
-        .id = 0,
+        .step = .CaptureFrame,
+        .id = @as(u32, 0),
         .merged = @as([]const u32, &.{}),
+        .field_names = @as([]const []const u8, &.{}),
+        .field_values = @as([]const u32, &.{}),
+        .positions = @as([]const u64, &.{}),
+        .prefix = @as(u64, 0),
+        .field_length = @as(u64, 0),
+        .field_capacity = @as(u64, 0),
+        .published = @as(u64, 0),
     });
 
     var store: Store = &reply;
@@ -155,27 +169,6 @@ pub fn merge(graph: *Graph, left: Graph.Id, right: Graph.Id, span: zx.Span, dept
     };
 
     if (result) |issue| return graph.reporter.fail(if (issue.depth) .unsupported else .type_mismatch, span, issue.message);
-}
-
-fn prepareFrame(target: *Target, left: u32, right: u32, depth: u64, rooted: bool) void {
-    const input: std.meta.Child(plan_rule.Input) = .{
-        .graph = &target.nodes,
-        .types = &target.types,
-        .parents = target.parents,
-        .left = left,
-        .right = right,
-        .depth = depth,
-        .rooted = rooted,
-    };
-
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
-    const allocator = empty.allocator();
-    const work = zx.columns.invoke(plan_rule.executeValue, allocator, &input) catch unreachable;
-    const projected = zx.columns.view(std.meta.Child(@FieldType(Plan, "plan")), work);
-    const request: Plan = .{ .view = &target.view, .plan = &projected };
-    const captured = zx.columns.invoke(prepare_rule.executeValue, allocator, &request) catch unreachable;
-
-    target.pending = zx.columns.view(Frame, captured);
 }
 
 fn beginWalk(target: *Target) void {
@@ -199,10 +192,28 @@ fn appendFrame(target: *Target) std.mem.Allocator.Error!void {
 }
 
 fn alignFields(state: *Walk, existing_names: ?[]const []const u8, existing_values: []const u32, incoming_values: []const u32, closed: bool) std.mem.Allocator.Error!void {
+    const rule = @import("generated_rx_prepare_field_alignment");
     const existing = existing_names orelse Graph.Fields.viewFromValues(@ptrCast(existing_values)).names();
     const incoming = Graph.Fields.viewFromValues(@ptrCast(incoming_values)).names();
+    var arena = std.heap.ArenaAllocator.init(state.fields);
 
-    state.current().fields = try Fields.alignFields(state.fields, existing, incoming, closed);
+    defer arena.deinit();
+
+    var buffer: [2048]u8 = undefined;
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+    const input: std.meta.Child(rule.Input) = .{ .existing = existing, .incoming = incoming, .closed = closed };
+
+    const aligned = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    state.current().fields = .{
+        .positions = try state.fields.dupe(u64, aligned.positions),
+        .scanned = @intCast(aligned.scanned),
+        .length = aligned.length,
+    };
+
     state.bind();
 }
 
@@ -214,11 +225,33 @@ fn popFrame(state: *Walk) void {
     if (state.stack.items.len != 0) state.bind();
 }
 
-fn publishFields(target: *Target) std.mem.Allocator.Error![]const u32 {
+fn describeFields(target: *Target, reply: anytype) void {
     const frame = target.walk.current();
     const left = target.graph.mutableFields(frame.snapshot.left_members);
     const right = Graph.Fields.viewFromValues(@ptrCast(frame.snapshot.right_members));
-    const published = try Fields.publish(&target.graph.field_buffers, target.graph.allocator, left, right, frame.fields);
+    const layout = Graph.Fields.layout(left);
+
+    reply.field_names = right.names();
+    reply.field_values = @ptrCast(right.values());
+    reply.positions = frame.fields.positions;
+    reply.prefix = layout.prefix;
+    reply.field_length = frame.fields.length;
+    reply.field_capacity = layout.capacity;
+    reply.published = layout.published;
+}
+
+fn publishFields(target: *Target, length: u64, reserved: ?u64, additions: anytype) std.mem.Allocator.Error![]const u32 {
+    const graph = target.graph;
+    const left = graph.mutableFields(target.walk.current().snapshot.left_members);
+
+    if (length == left.len) return @ptrCast(left.values());
+
+    const capacity = if (reserved) |size| std.math.cast(usize, size) orelse return error.OutOfMemory else null;
+    const published = try Graph.Fields.grow(&graph.field_buffers, graph.allocator, left, @intCast(length), capacity);
+
+    for (additions) |item| {
+        published.set(@intCast(item.position), item.name, @fromBackingInt(item.value));
+    }
 
     return @ptrCast(published.values());
 }

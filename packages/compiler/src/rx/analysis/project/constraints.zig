@@ -6,12 +6,11 @@ const Graph = @import("../inference/types.zig");
 const Expression = @import("../inference/expression.zig");
 const Scope = @import("../inference/scope.zig");
 const Flow = @import("flow.zig");
-const SourceMap = @import("../source_map.zig");
+const SourceMap = @import("../module.zig").SourceMap;
 const Prepared = @import("prepare.zig");
 const Inputs = @import("prepare.zig").CallInputs;
-const names = @import("../result_name.zig");
+const names = @import("../call.zig").result_name;
 const Requests = @import("signatures.zig").Requests;
-const Call = @import("constraints/call.zig");
 const PortStorage = @import("constraints/ports.zig");
 const Collection = @import("constraints/collection.zig");
 pub const Ports = PortStorage.Slice;
@@ -60,7 +59,7 @@ pub const Walker = struct {
         expression.input_used = true;
     }
     pub fn inferBody(self: *Walker) zx.Error!void {
-        try @import("constraints/traversal.zig").run(self, self.module.plan.root);
+        try Traversal.run(self, self.module.plan.root);
     }
 
     pub fn inferReturn(self: *Walker, attribute: rx.ast.Attribute) zx.Error!void {
@@ -132,7 +131,7 @@ pub const Walker = struct {
 
         try work.publish(self, outputs);
     }
-    pub fn bindResult(self: *Walker, result: names.Result, output: Graph.Id, kind: enum { call, task }, outputs: *Scope.Storage) zx.Error!void {
+    pub fn bindResult(self: *Walker, result: names.Resolved, output: Graph.Id, kind: enum { call, task }, outputs: *Scope.Storage) zx.Error!void {
         const expression = self.expression;
         const graph = expression.graph;
         expression.attribute = result.attribute;
@@ -184,3 +183,262 @@ fn inferParsedAttribute(expression: *Expression, parsed: *const frontend.Express
         } else unreachable,
     };
 }
+
+pub const Call = struct {
+    const Self = @This();
+
+    invocation: Prepared.Call,
+    row: usize,
+    span: zx.Span,
+    input: Graph.Id,
+    pub fn prepare(walker: *Walker, row: usize, work: *Self) zx.Error!void {
+        const expression = walker.expression;
+        const graph = expression.graph;
+        const invocation = walker.module.calls.get(row);
+        const offset = if (invocation.input) |value| value.value_location.offset else invocation.node.location.offset;
+        const span = zx.Span{ .start = expression.span_offset + offset, .end = expression.span_offset + offset };
+
+        const input = switch (invocation.callee) {
+            .module => |module| walker.states.items(.input)[module],
+            .signature => |signature| try graph.known(signature.input_type, span),
+        };
+
+        work.* = .{ .invocation = invocation, .row = row, .span = span, .input = input };
+    }
+    pub fn bindGetters(self: *const Self, walker: *Walker) zx.Error!void {
+        const attribute = self.invocation.input orelse return;
+        const expression = walker.expression;
+        expression.attribute = attribute.*;
+
+        try @import("../store/references.zig").Bindings.infer(expression.graph, &expression.bindings, expression.scope, self.invocation.getters, self.span);
+    }
+    pub fn argument(self: *const Self, walker: *Walker) zx.Error!void {
+        const attribute = self.invocation.input.?.*;
+
+        if (Inputs.input(walker.arguments, self.row)) |parsed| {
+            _ = try walker.inferParsed(parsed, attribute, self.input);
+        } else {
+            _ = try inferAttribute(walker.expression, walker.module.source.path, attribute, self.input);
+        }
+    }
+    pub fn unit(self: *const Self, walker: *Walker) zx.Error!void {
+        const graph = walker.expression.graph;
+
+        try graph.unify(self.input, try graph.scalar(.void, self.span), self.span);
+    }
+    pub fn publish(self: *const Self, walker: *Walker, outputs: *Scope.Storage) zx.Error!void {
+        const graph = walker.expression.graph;
+
+        const output = switch (self.invocation.callee) {
+            .module => |module| walker.states.items(.output)[module],
+            .signature => |signature| try graph.known(signature.output_type, self.span),
+        };
+
+        try walker.bindResult(names.resolveCall(self.invocation.name_source.*), output, .call, outputs);
+    }
+};
+
+pub const Traversal = struct {
+    const condition = @import("../condition.zig");
+    const traversal = @import("flow.zig");
+    const Cursor = traversal.Cursor;
+    const Region = traversal.Region;
+    const inline_frames = 4;
+
+    const Task = struct {
+        item: u32,
+        bindings: usize,
+        output: Graph.Id,
+        returned: bool,
+    };
+    const Selection = struct {
+        cases: []Flow.Case,
+        subject: Graph.Id,
+        parsed: frontend.ExpressionInput.Result,
+        labels: condition.Cases,
+    };
+
+    const Payload = union(Region) {
+        Root: void,
+        Task: Task,
+        ParallelTask: Task,
+        Parallel: Scope.Storage,
+        Selection: Selection,
+        Case: struct { bindings: usize, facts: usize },
+    };
+
+    const Frame = struct {
+        cursor: Cursor,
+        payload: Payload,
+        fn release(self: *Frame, allocator: std.mem.Allocator) void {
+            switch (self.payload) {
+                .Selection => |*selection| {
+                    selection.labels.deinit();
+                    selection.parsed.deinit();
+                },
+                .Parallel => |*outputs| outputs.deinit(allocator),
+                else => {},
+            }
+        }
+    };
+    pub const Host = struct {
+        walker: *Walker,
+        root: Frame,
+        stack: std.ArrayList(Frame) = .empty,
+        memory: std.mem.Allocator,
+        pub fn frame(self: *Host) *Frame {
+            if (self.stack.items.len == 0) return &self.root;
+
+            return &self.stack.items[self.stack.items.len - 1];
+        }
+        pub fn pop(self: *Host) void {
+            const last = self.stack.items.len - 1;
+
+            self.stack.items[last].release(self.walker.expression.scope);
+
+            self.stack.items.len = last;
+        }
+        pub fn calls(self: *Host, current: *Frame, _: usize, items: []const u32) zx.Error!void {
+            const outputs = self.callOutputs(current);
+
+            for (items) |item| try self.walker.call(item, outputs);
+        }
+        pub fn callOutputs(self: *Host, current: *Frame) *Scope.Storage {
+            return if (current.payload == .Parallel) &current.payload.Parallel else &self.walker.expression.bindings;
+        }
+        pub fn result(self: *Host, _: *Frame, _: usize, item: u32) zx.Error!void {
+            const walker = self.walker;
+            const plan = &walker.module.plan;
+
+            try walker.inferReturn(plan.results[item]);
+
+            walker.returned = true;
+        }
+        pub fn task(self: *Host, _: *Frame, _: usize, item: u32, parallel_task: bool) zx.Error!void {
+            const walker = self.walker;
+            const plan = &walker.module.plan;
+            const target = &plan.tasks[item];
+            const saved: Task = .{ .item = item, .bindings = walker.expression.bindings.len, .output = walker.output, .returned = walker.returned };
+            const child = try self.stack.addOne(self.memory);
+
+            child.* = .{
+                .cursor = Cursor.body(target.body),
+                .payload = if (parallel_task) .{ .ParallelTask = saved } else .{ .Task = saved },
+            };
+
+            if (parallel_task) try walker.enterParallelTask(target);
+        }
+        pub fn parallel(self: *Host, _: *Frame, _: usize, item: u32) zx.Error!void {
+            const plan = &self.walker.module.plan;
+            const child = try self.stack.addOne(self.memory);
+            child.* = .{ .cursor = Cursor.body(plan.groups[item]), .payload = .{ .Parallel = .empty } };
+        }
+        pub fn selection(self: *Host, _: *Frame, _: usize, item: u32) zx.Error!void {
+            const walker = self.walker;
+            const plan = &walker.module.plan;
+            const selected = &plan.selections[item];
+            const owner = walker.module.source.path;
+            const scope = walker.expression.scope;
+            var parsed = try @import("../attribute.zig").parseBorrowed(scope, selected.subject.*, owner);
+
+            errdefer parsed.deinit();
+
+            const subject = try walker.inferParsed(&parsed, selected.subject.*, null);
+            const child = try self.stack.addOne(self.memory);
+
+            child.* = .{ .cursor = Cursor.cases(selected.cases.len), .payload = .{ .Selection = .{
+                .cases = selected.cases,
+                .subject = subject,
+                .parsed = parsed,
+                .labels = .{ .allocator = scope, .owner = owner },
+            } } };
+        }
+        pub fn openCase(self: *Host, current: *Frame, first: usize) zx.Error!void {
+            const walker = self.walker;
+            const bindings = walker.expression.bindings.len;
+            const selected = &current.payload.Selection;
+
+            if (selected.cases[first].label.kind == .Default) {
+                selected.cases[first].truth = try selected.labels.remaining(selected.cases[first + 1 ..]);
+            } else {
+                const truth = try self.labelCase(current, first);
+
+                selected.cases[first].truth = truth;
+
+                selected.labels.observe(truth);
+            }
+
+            const facts = walker.expression.nonnull.items.len;
+
+            try self.refineCase(current, first);
+            try self.pushCase(current, first, bindings, facts);
+        }
+        pub fn labelCase(self: *Host, current: *Frame, first: usize) zx.Error!?bool {
+            const selected = &current.payload.Selection;
+            const case = &selected.cases[first];
+            const attribute = case.label.attribute() orelse return null;
+            var label = try selected.labels.label(attribute);
+
+            defer label.deinit();
+
+            _ = try self.walker.inferParsed(&label, attribute, selected.subject);
+
+            return condition.boolean(&label);
+        }
+        pub fn refineCase(self: *Host, current: *Frame, first: usize) zx.Error!void {
+            const selected = &current.payload.Selection;
+            const expression = self.walker.expression;
+
+            if (selected.cases[first].truth) |present| {
+                try condition.assumeParsed(expression.graph.scratch, &selected.parsed, present, expression.conditionScope());
+            }
+        }
+        pub fn pushCase(self: *Host, current: *Frame, first: usize, bindings: usize, facts: usize) zx.Error!void {
+            const unit = current.payload.Selection.cases[first].body;
+            const child = try self.stack.addOne(self.memory);
+            child.* = .{ .cursor = Cursor.body(unit), .payload = .{ .Case = .{ .bindings = bindings, .facts = facts } } };
+        }
+
+        pub fn closeTask(self: *Host, parallel_task: bool) zx.Error!void {
+            const walker = self.walker;
+            const current = self.frame();
+            const saved = if (parallel_task) current.payload.ParallelTask else current.payload.Task;
+            const outputs = if (parallel_task) &self.stack.items[self.stack.items.len - 2].payload.Parallel else &walker.expression.bindings;
+
+            try walker.finishTask(&walker.module.plan.tasks[saved.item], parallel_task, saved.bindings, saved.output, saved.returned, outputs);
+        }
+        pub fn closeParallel(self: *Host) zx.Error!void {
+            const expression = self.walker.expression;
+
+            try Scope.publishParallel(expression.graph, &expression.bindings, expression.scope, self.frame().payload.Parallel.slice());
+        }
+
+        pub fn closeSelection(_: *Host) zx.Error!void {}
+
+        pub fn closeCase(self: *Host) zx.Error!void {
+            const expression = self.walker.expression;
+            const saved = self.frame().payload.Case;
+
+            expression.nonnull.shrinkRetainingCapacity(saved.facts);
+            expression.bindings.shrinkRetainingCapacity(saved.bindings);
+        }
+    };
+    pub fn run(walker: *Walker, body: Flow.Unit) zx.Error!void {
+        var buffer: [inline_frames]Frame = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(std.mem.asBytes(&buffer), walker.expression.scope);
+
+        var state: Host = .{
+            .walker = walker,
+            .root = .{ .cursor = Cursor.body(body), .payload = .Root },
+            .memory = scratch.allocator(),
+        };
+
+        defer {
+            while (state.stack.items.len != 0) state.pop();
+
+            state.stack.deinit(state.memory);
+        }
+
+        try traversal.traverse(&state, &walker.module.plan);
+    }
+};

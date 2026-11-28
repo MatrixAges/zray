@@ -1,7 +1,7 @@
 const std = @import("std");
 const ir = @import("zx").ir;
 const Record = @import("../../module_record.zig");
-const Error = @import("../model.zig").Error;
+const Error = @import("../../artifact.zig").Error;
 const Self = @This();
 
 needed: []bool,

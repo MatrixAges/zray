@@ -134,7 +134,7 @@ pub fn verifiedFunctions(self: *const Self) ir.FunctionTable {
 }
 
 pub fn signature(self: *const Self, index: usize) ?frontend.project.signature_project.Module {
-    const row = @import("../references/signatures.zig").indexAt(self.signature_indices, index) orelse return null;
+    const row = @import("../signatures.zig").SignatureIndex.indexAt(self.signature_indices, index) orelse return null;
 
     return self.signatures.modules[row];
 }
@@ -311,7 +311,7 @@ pub const Finished = struct {
     pub fn namedFunction(self: Rows, index: usize, name: []const u8) ?ir.FunctionId {
         if (!self.present[index]) return null;
 
-        return @import("../../call/named.zig").memberId(self.surfaces[index].members, name);
+        return @import("../../call.zig").named.memberId(self.surfaces[index].members, name);
     }
 
     pub fn destination(self: Rows, index: usize) Destination {

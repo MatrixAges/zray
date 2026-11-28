@@ -1,7 +1,7 @@
 const std = @import("std");
 const ir = @import("zx").ir;
 const NominalOrigins = @import("../nominal_origins.zig");
-const Error = @import("model.zig").Error;
+const Error = @import("../artifact.zig").Error;
 
 pub fn include(self: anytype, id: ir.TypeId) Error!ir.TypeId {
     const index = @backingInt(id);

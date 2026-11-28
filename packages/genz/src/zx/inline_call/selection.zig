@@ -1,6 +1,6 @@
 const std = @import("std");
 const ir = @import("zx").ir;
-const Plan = @import("plan.zig");
+const Plan = @import("root.zig").InlinePlan;
 const Self = @This();
 const Error = std.mem.Allocator.Error;
 

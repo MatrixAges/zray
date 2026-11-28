@@ -3,7 +3,7 @@ const ir = @import("zx").ir;
 const node = @import("../node.zig");
 const Lower = @import("lower.zig");
 /// A type expression not built yet: a file that imports the shared type bundle builds each one when first used.
-const Scratch = @import("types/scratch.zig");
+const Scratch = TypeScratch;
 const unset = Scratch.unset;
 
 pub fn lower(self: *Lower, output: ?*@import("../node/declarations.zig").Output, exported: bool) Lower.Error!void {
@@ -224,7 +224,7 @@ fn view(self: *Lower, index: usize) Lower.Error!void {
         const child = try get(self, self.view_types, value.optional);
 
         self.view_types[index] = if (child == try get(self, self.state_types, value.optional)) try get(self, self.state_types, id) else try self.builder.expression(.{ .optional_type = child });
-    } else if (value == .list and @import("state_value/elements.zig").inlineStored(self, id)) {
+    } else if (value == .list and @import("state_value/element_emission.zig").Elements.inlineStored(self, id)) {
         self.view_types[index] = try self.builder.expression(.{ .const_slice = try get(self, self.abi_layouts, value.list) });
     } else if ((value == .object or value == .tuple) and self.state_plan.selected[index]) {
         const changed = self.state_plan.referenced(id) or switch (value) {
@@ -300,5 +300,192 @@ const TypeDefinitions = struct {
         try @import("types/import.zig").append(self, declarations, Output, output, result.fields, if (self.type_names != null) .text else .owned);
 
         return output.has_lists;
+    }
+};
+
+pub const ExportNames = struct {
+    const Analysis = @import("state_value/analysis.zig");
+
+    pub fn build(owned: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, base_names: []const []const u8, state_plan: Analysis) std.mem.Allocator.Error![]const []const u8 {
+        if (!@import("genz_options").generated_analysis) return seed(owned, program, base_names, state_plan);
+
+        const generated = @import("generated_abi_type_names");
+        const Input = std.meta.Child(generated.Input);
+        var scratch = std.heap.ArenaAllocator.init(workspace);
+        var buffer: [std.heap.page_size_min]u8 = undefined;
+        var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+        defer scratch.deinit();
+
+        const temporary = buffered.allocator();
+
+        const input: Input = .{
+            .kinds = program.types.kinds,
+            .names = base_names,
+            .selected = state_plan.selected,
+            .keys = std.mem.sliceAsBytes(state_plan.keys),
+        };
+
+        const output = generated.executeIn(temporary, &input) catch |err| switch (err) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        const names = try owned.alloc([]const u8, output.names.len);
+
+        errdefer owned.free(names);
+
+        var copied: usize = 0;
+
+        errdefer for (names[0..copied], output.origins[0..copied]) |name, origin| if (origin == null) owned.free(name);
+
+        for (output.names, output.origins, names) |name, origin, *target| {
+            target.* = if (origin) |id| base_names[id] else try owned.dupe(u8, name);
+            copied += 1;
+        }
+
+        return names;
+    }
+    fn seed(owned: std.mem.Allocator, program: ir.Program, base_names: []const []const u8, state_plan: Analysis) std.mem.Allocator.Error![]const []const u8 {
+        var type_names: std.ArrayList([]const u8) = .empty;
+        var type_set: @import("zx").bytes.Map(void) = .empty;
+
+        for (0..program.types.count(), base_names, 0..) |view_index, name, index| {
+            const value = program.types.at(view_index);
+
+            if (value != .list and value != .object and value != .tuple and value != .enumeration and value != .native_reference) continue;
+            if (value != .list and !(try type_set.getOrPut(owned, name)).found_existing) try type_names.append(owned, name);
+
+            if (state_plan.selected[index]) {
+                const internal_name = try state_plan.name(owned, @fromBackingInt(@intCast(index)), name);
+
+                if (!(try type_set.getOrPut(owned, internal_name)).found_existing) try type_names.append(owned, internal_name);
+
+                if (value == .object or value == .tuple) {
+                    const view_name = try std.fmt.allocPrint(owned, "view_{s}", .{internal_name});
+
+                    if (!(try type_set.getOrPut(owned, view_name)).found_existing) try type_names.append(owned, view_name);
+                }
+            }
+        }
+
+        return type_names.toOwnedSlice(owned);
+    }
+};
+
+pub const Scalar = struct {
+    pub fn check(types: ir.TypeTable, type_id: ir.TypeId) bool {
+        if (@import("genz_options").generated_analysis) {
+            const generated = @import("generated_scalar_type");
+            var memory = std.heap.FixedBufferAllocator.init(&.{});
+
+            return generated.executeIn(memory.allocator(), &.{ .kinds = types.kinds, .first = types.first, .type_id = @backingInt(type_id) }) catch |err| std.debug.panic("scalar type query failed: {s}", .{@errorName(err)});
+        }
+
+        var value = types.get(type_id);
+
+        while (value == .optional) value = types.get(value.optional);
+
+        return switch (value) {
+            .scalar, .enumeration, .error_set => true,
+            else => false,
+        };
+    }
+};
+
+pub const TypeScratch = struct {
+    const zx = @import("zx");
+    const Id = @import("../node.zig").ExpressionId;
+    const Self = @This();
+    pub const unset: Id = @fromBackingInt(std.math.maxInt(u32));
+    const generated = @import("genz_options").generated_analysis;
+
+    pub const Columns = struct {
+        abi_types: []Id = &.{},
+        abi_layouts: []Id = &.{},
+        state_types: []Id = &.{},
+        state_layouts: []Id = &.{},
+        views: []Id = &.{},
+        touched: []u32 = &.{},
+    };
+    allocator: std.mem.Allocator,
+    items: []u32 = &.{},
+    columns: Columns = .{},
+    dirty: u32 = 0,
+    pub fn init(allocator: std.mem.Allocator) Self {
+        return .{ .allocator = allocator };
+    }
+    pub fn prepare(self: *Self, count: usize) std.mem.Allocator.Error!Columns {
+        std.debug.assert(self.dirty == 0);
+
+        if (!generated) return @import("types/scratch_seed.zig").prepare(self, count);
+
+        const plan_entry = @import("generated_type_scratch_plan");
+        const bind_entry = @import("generated_type_scratch_bind");
+        const PlanInput = std.meta.Child(plan_entry.Input);
+        var fixed = std.heap.FixedBufferAllocator.init(&.{});
+
+        const plan_input: PlanInput = .{
+            .length = self.items.len,
+            .count = count,
+        };
+
+        const plan = (zx.columns.invoke(plan_entry.executeValue, fixed.allocator(), &plan_input) catch unreachable) orelse return error.OutOfMemory;
+
+        if (plan.cells != 0) {
+            const cells = std.math.cast(usize, plan.cells) orelse return error.OutOfMemory;
+            const next = try self.allocator.alloc(u32, cells);
+
+            @memset(next[0..@intCast(plan.fill)], @backingInt(TypeScratch.unset));
+            self.allocator.free(self.items);
+
+            self.items = next;
+        }
+
+        const starts = bind_entry.executeValue(fixed.allocator(), plan.stride) catch unreachable;
+        const words = self.items;
+        const ids: []Id = @ptrCast(words);
+
+        self.columns = .{
+            .abi_types = ids[@intCast(starts.abi_types)..][0..count],
+            .abi_layouts = ids[@intCast(starts.abi_layouts)..][0..count],
+            .state_types = ids[@intCast(starts.state_types)..][0..count],
+            .state_layouts = ids[@intCast(starts.state_layouts)..][0..count],
+            .views = ids[@intCast(starts.views)..][0..count],
+            .touched = words[@intCast(starts.touched)..][0..count],
+        };
+
+        return self.columns;
+    }
+    pub fn reset(self: *Self) void {
+        if (!generated) return @import("types/scratch_seed.zig").reset(self);
+        if (self.dirty == 0) return;
+
+        const entry = @import("generated_type_scratch_reset");
+        const Parameter = entry.Input;
+        const Input = if (comptime @typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
+        var fixed = std.heap.FixedBufferAllocator.init(&.{});
+
+        const input: Input = .{
+            .touched = self.columns.touched,
+            .dirty = self.dirty,
+        };
+
+        const result = entry.executeValue(fixed.allocator(), if (comptime @typeInfo(Parameter) == .pointer) &input else input) catch unreachable;
+        const fill: Id = @fromBackingInt(result.sentinel);
+
+        for (self.columns.touched[0..@intCast(result.count)]) |row| {
+            self.columns.abi_types[row] = fill;
+            self.columns.abi_layouts[row] = fill;
+            self.columns.state_types[row] = fill;
+            self.columns.state_layouts[row] = fill;
+            self.columns.views[row] = fill;
+        }
+
+        self.dirty = 0;
+    }
+
+    pub fn deinit(self: *Self) void {
+        self.allocator.free(self.items);
     }
 };

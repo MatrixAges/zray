@@ -2,8 +2,9 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../node.zig");
 const Lower = @import("lower.zig");
-const object_fields = @import("aggregate/object.zig");
+const object_fields = ObjectFields;
 const operands = Operands;
+const File = @This();
 
 pub fn object(self: *Lower, id: ir.ExprId, value: @FieldType(@FieldType(ir.ExpressionRow, "value"), "object")) Lower.Error!node.ExpressionId {
     return objectMode(self, id, value, false);
@@ -54,7 +55,7 @@ fn objectMode(self: *Lower, id: ir.ExprId, value: @FieldType(@FieldType(ir.Expre
     const updated = if (update.matchEvaluated(self, id)) |change| try update.lower(self, change, &body) else null;
     const type_id = self.program.expression(id).type_id;
 
-    const plan = try @import("aggregate/layout.zig").plan(self, temporary, .{
+    const plan = try ObjectLayout.plan(self, temporary, .{
         .id = id,
         .type_id = type_id,
         .layout_only = layout,
@@ -77,7 +78,7 @@ fn objectMode(self: *Lower, id: ir.ExprId, value: @FieldType(@FieldType(ir.Expre
 
         const represented = switch (plan.field(index, field.index)) {
             .Direct => expression,
-            .Borrowed => try @import("aggregate/borrowed.zig").field(self, expression, plan.projection.?.seed, field_names[field.index]),
+            .Borrowed => try BorrowedField.field(self, expression, plan.projection.?.seed, field_names[field.index]),
             .Pointer => try @import("state_value/conversion.zig").convert(self, &body, self.program.expression(field.value).type_id, try bind(self, &body, expression), .pointer),
         };
 
@@ -101,7 +102,7 @@ fn objectMode(self: *Lower, id: ir.ExprId, value: @FieldType(@FieldType(ir.Expre
 pub fn bind(self: *Lower, body: anytype, expression: node.ExpressionId) Lower.Error!node.ExpressionId {
     if (!@import("genz_options").generated_analysis) return @import("aggregate/binding_seed.zig").bind(self, body, expression);
 
-    return @import("aggregate/binding.zig").bind(self, body, expression);
+    return Binding.bind(self, body, expression);
 }
 
 pub fn finish(self: *Lower, body: anytype, result: node.ExpressionId) Lower.Error!node.ExpressionId {
@@ -116,7 +117,7 @@ pub fn finishGuarded(self: *Lower, body: anytype, condition: node.ExpressionId, 
     return finishStored(self, span, value, .{ .condition = condition, .fallback = fallback });
 }
 
-pub const Guard = @import("aggregate/binding.zig").Guard;
+pub const Guard = Binding.Guard;
 
 /// The block ends at the current statement tail.
 pub fn finishStored(self: *Lower, body: node.Block, value: node.ExpressionId, guard: ?Guard) Lower.Error!node.ExpressionId {
@@ -132,7 +133,7 @@ pub fn finishStored(self: *Lower, body: node.Block, value: node.ExpressionId, gu
         return @import("aggregate/binding_seed.zig").finish(self, body, result);
     }
 
-    return @import("aggregate/binding.zig").finish(self, body, value, guard);
+    return Binding.finish(self, body, value, guard);
 }
 
 pub const Operands = struct {
@@ -149,5 +150,139 @@ pub const Operands = struct {
         for (observation.evaluation, observation.prior, observation.references) |item, prior, reference| {
             if (self.cache_reads[@backingInt(item)] == prior) try body.append(self.allocator, .{ .discard = reference });
         }
+    }
+};
+
+pub const ObjectFields = struct {
+    pub const Field = node.Field;
+
+    pub fn allocate(self: *Lower, scratch: std.mem.Allocator, count: usize) Lower.Error![]Field {
+        _ = scratch;
+
+        return self.allocator.alloc(Field, count);
+    }
+    pub fn operand(names: []const []const u8, index: u32, value: node.ExpressionId) Field {
+        return .{ .name = names[index], .value = value };
+    }
+
+    pub const Request = struct {
+        type_expr: node.ExpressionId,
+        names: []const []const u8,
+        indices: []const u32,
+        fields: []const Field,
+    };
+
+    pub fn lower(self: *Lower, scratch: std.mem.Allocator, request: Request) Lower.Error!node.ExpressionId {
+        _ = scratch;
+
+        return self.builder.expression(.{ .object = .{ .type_expr = request.type_expr, .fields = request.fields } });
+    }
+};
+
+pub const BorrowedField = struct {
+    pub fn field(self: *Lower, value: node.ExpressionId, seed: node.ExpressionId, name: []const u8) Lower.Error!node.ExpressionId {
+        var body: std.ArrayList(node.Statement) = .empty;
+
+        try body.append(self.allocator, .{ .discard = value });
+
+        const pointer = try self.builder.expression(.{ .address_of = try self.field(seed, name) });
+
+        return File.finish(self, &body, pointer);
+    }
+};
+
+pub const ObjectLayout = struct {
+    const Projection = @import("iteration/fields/root.zig");
+    const Route = enum { Direct, Pointer, Borrowed };
+
+    pub const Plan = struct {
+        projection: ?*const Projection = null,
+        plain: Route = .Direct,
+        construct: bool,
+        pub fn field(self: Plan, ordinal: usize, index: u32) Route {
+            _ = ordinal;
+
+            if (self.projection) |projection| {
+                if (projection.borrowed[index]) return .Borrowed;
+            }
+
+            return self.plain;
+        }
+    };
+    pub const Request = struct {
+        id: ir.ExprId,
+        type_id: ir.TypeId,
+        layout_only: bool,
+        updated: bool,
+        indices: []const u32,
+    };
+
+    pub fn plan(self: *const Lower, scratch: std.mem.Allocator, request: Request) Lower.Error!Plan {
+        _ = scratch;
+
+        const selected = self.state_plan.selected[@backingInt(request.type_id)];
+
+        if (request.updated) return .{ .construct = !request.layout_only and !selected };
+
+        const context = if (self.loop_fields) |value| (if (value.expression(request.id)) value else null) else null;
+
+        return .{
+            .projection = context,
+            .plain = if (self.state_active and !selected) .Pointer else .Direct,
+            .construct = !request.layout_only and context == null,
+        };
+    }
+};
+
+pub const Binding = struct {
+    const failure = @import("construction/publication.zig").failure;
+    const Sequence = @import("../node/blocks.zig").Sequence;
+    pub const Guard = struct { condition: node.ExpressionId, fallback: node.ExpressionId };
+
+    pub fn bind(self: *Lower, body: *Sequence, value: node.ExpressionId) Lower.Error!node.ExpressionId {
+        const entry = @import("generated_operand_binding");
+
+        const input: std.meta.Child(entry.Input) = .{
+            .writer = @ptrCast(self),
+            .frame = @ptrCast(self),
+            .value = @backingInt(value),
+        };
+
+        return execute(self, entry, &input, body);
+    }
+    pub fn finish(self: *Lower, body: node.Block, value: node.ExpressionId, guard: ?Binding.Guard) Lower.Error!node.ExpressionId {
+        const entry = @import("generated_result_block");
+
+        const input: std.meta.Child(entry.Input) = .{
+            .writer = @ptrCast(self),
+            .frame = @ptrCast(self),
+            .block = &.{
+                .value = @backingInt(value),
+                .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
+                .statement_base = body.start,
+                .body_count = body.len,
+                .serial = self.serial,
+            },
+            .guard = if (guard) |check| &.{
+                .condition = @backingInt(check.condition),
+                .yes = @backingInt(value),
+                .no = @backingInt(check.fallback),
+            } else null,
+        };
+
+        return execute(self, entry, &input, null);
+    }
+    fn execute(self: *Lower, comptime entry: type, input: entry.Input, body: anytype) Lower.Error!node.ExpressionId {
+        var scratch = std.heap.ArenaAllocator.init(self.workspace);
+        var buffer: [std.heap.page_size_min]u8 = undefined;
+        var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+        defer scratch.deinit();
+
+        const result = entry.executeIn(buffered.allocator(), input) catch |err| return failure(err);
+
+        if (@TypeOf(body) != @TypeOf(null)) try body.append(@import("construction/publication.zig").unpackSpan(result.span));
+
+        return @fromBackingInt(if (entry.Output == u32) result else result.root);
     }
 };

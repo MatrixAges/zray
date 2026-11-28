@@ -3,7 +3,7 @@ const frontend = @import("frontend");
 const rx = @import("rx");
 const zx = @import("zx");
 const Store = @import("../../store.zig");
-const Layout = @import("../layout.zig");
+const Layout = @import("../initializer.zig").Layout;
 const Error = std.mem.Allocator.Error || error{InvalidSource};
 const generated = @import("rx_options").generated_graph;
 

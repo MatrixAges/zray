@@ -124,7 +124,7 @@ fn diagnostic(allocator: std.mem.Allocator, owner: []const u8, issue: expression
 }
 
 fn invalid(allocator: std.mem.Allocator, options: Options, issue: zx.Diagnostic) std.mem.Allocator.Error!Value {
-    const location = @import("source_map.zig").locateSource(options.module, issue.span.start);
+    const location = @import("module.zig").SourceMap.locateSource(options.module, issue.span.start);
     const failed = try target.failure(allocator, .{ .path = options.module.path, .location = location, .code = @tagName(issue.code), .message = issue.message });
 
     return .{ .diagnostic = failed.diagnostic };

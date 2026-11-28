@@ -1,4 +1,14 @@
 import integers from "std:integer"
+import {
+    kind_enumeration,
+    kind_error_set,
+    kind_list,
+    kind_native_reference,
+    kind_object,
+    kind_optional,
+    kind_scalar,
+    scalar_string
+} from "core/type_table/const"
 
 import type { Table } from "core/type_table/model"
 
@@ -11,45 +21,51 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    const base = loop({
-        types: in.types,
-        id: in.id,
-        borrowed: in.borrowed,
+    const root = integers.widen(in.id)
+    const object = in.borrowed && in.types.kinds[root] == kind_object
+    const first = object ? integers.widen(in.types.first[root]) : 0
+    const count = object ? integers.widen(in.types.second[root]) : 1
+    const end = first + count
+
+    return loop({
+        position: first,
         valid: true
     }, {
-        while: current =>
-            current.valid &&
-            (
-                current.types.kinds[integers.widen(
-                    current.id
-                )] == 2 || current.types.kinds[integers.widen(
-                    current.id
-                )] == 3
-            ),
-        next: current => {
-            if (
-                current.types.kinds[integers.widen(current.id)] == 3 &&
-                    !current.borrowed
-            ) {
-                current.valid = false
-            } else {
-                current.id = current.types.first[integers.widen(
-                    current.id
-                )]
+        while: state => state.valid && state.position < end,
+        next: state => {
+            const id = object ? in.types.field_types[state.position] : in.id
+
+            const base = loop({
+                id,
+                valid: true
+            }, {
+                while: current => current.valid && (
+                    in.types.kinds[integers.widen(current.id)] == kind_optional ||
+                        in.types.kinds[integers.widen(current.id)] == kind_list
+                ),
+                next: current => {
+                    const index = integers.widen(current.id)
+
+                    if (!in.borrowed && in.types.kinds[index] == kind_list) {
+                        current.valid = false
+                    } else {
+                        current.id = in.types.first[index]
+                    }
+                }
+            })
+
+            const index = integers.widen(base.id)
+            const kind = in.types.kinds[index]
+
+            state.valid = base.valid && match kind {
+                kind_scalar => in.borrowed || in.types.first[index] != scalar_string,
+                kind_error_set => true,
+                kind_enumeration => true,
+                kind_native_reference => true,
+                _ => false
             }
-        }
+            state.position += 1
+        },
+        return: state => state.valid
     })
-
-    if (!base.valid) {
-        return false
-    }
-
-    const index = integers.widen(base.id)
-    const kind = in.types.kinds[index]
-
-    if (kind == 0) {
-        return base.borrowed || in.types.first[index] != 10
-    }
-
-    return kind == 5 || kind == 7 || kind == 8
 }

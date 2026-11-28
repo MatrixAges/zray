@@ -6,8 +6,8 @@ const ir = @import("zx").ir;
 const model = @import("root.zig");
 const artifact = frontend.project.artifact;
 const Types = artifact.type_link.Table;
-const Initializers = @import("initializers.zig");
-pub const Error = Types.Error || artifact.Error || Initializers.Error || error{ ConflictingInterface, InvalidAnalysis, InvalidIr, DuplicateExport, ConflictingStore, InvalidLibrary };
+
+pub const Error = Types.Error || artifact.Error || error{ ConflictingInterface, InvalidAnalysis, InvalidIr, DuplicateExport, ConflictingStore, InvalidLibrary, InvalidInitializer, ConflictingInitializer };
 
 pub fn link(allocator: std.mem.Allocator, inputs: []const model.Input) Error!model.Result {
     if (inputs.len == 0) return error.InvalidModule;
@@ -25,9 +25,9 @@ pub fn link(allocator: std.mem.Allocator, inputs: []const model.Input) Error!mod
     var types = try Types.init(owned);
     var functions: ir.FunctionStorage = .{};
     var native_modules: ir.NativeModuleStorage = .{};
-    var initializers = Initializers{ .allocator = owned, .scratch = scratch, .types = &types, .functions = &functions, .registry = .{ .allocator = allocator } };
+    var initializers: frontend.project.compiled.InitializerRegistry = .{ .allocator = allocator };
 
-    defer initializers.registry.deinit();
+    defer initializers.deinit();
 
     const exports = try owned.alloc(model.Export, inputs.len);
     var name_buffer: [1024]u8 = undefined;
@@ -52,29 +52,28 @@ pub fn link(allocator: std.mem.Allocator, inputs: []const model.Input) Error!mod
 
         const range = nodes.functions.range;
 
-        try initializers.registry.merge(owned, input.analysis.store_initializers, .{ .first = range.first, .count = range.count, .prefix = range.prefix }, &.{ .local = &functions }, true);
-        for (input.initializers) |*initial| try initializers.source(initial.borrow(), input.analysis.nominal_types);
-        for (input.borrowed_initializers) |initial| try initializers.source(initial, input.analysis.nominal_types);
+        try initializers.merge(owned, input.analysis.store_initializers, .{ .first = range.first, .count = range.count, .prefix = range.prefix }, &.{ .local = &functions }, true);
+
+        for (input.initializers) |*initial| {
+            try artifact.source_initializer.publish(&types, scratch, &functions, &initializers, initial.borrow(), input.analysis.nominal_types);
+        }
+
+        for (input.borrowed_initializers) |initial| {
+            try artifact.source_initializer.publish(&types, scratch, &functions, &initializers, initial, input.analysis.nominal_types);
+        }
 
         const function_id = try bindEntry(&functions, &nodes, program, input.analysis.entry_function, scratch);
 
         try @import("publication/host.zig").publish(owned, exports, row, input, function_id, &nodes);
     }
 
-    const program = ir.Program{
-        .file_name = "library",
-        .types = types.items.view(),
-        .input_type = @fromBackingInt(@intCast(@backingInt(ir.Scalar.void))),
-        .output_type = @fromBackingInt(@intCast(@backingInt(ir.Scalar.void))),
-        .symbols = .{},
-        .expressions = .{},
-        .body = .{},
-        .functions = functions.view(),
-        .native_modules = native_modules.view(),
-        .type_only = true,
+    const result = model.Result{
+        .arena = arena,
+        .program = model.program(types.items.view(), functions.view(), native_modules.view()),
+        .exports = exports,
+        .nominal_types = types.origins.items.view(),
+        .store_initializers = initializers.rows.items,
     };
-
-    const result = model.Result{ .arena = arena, .program = program, .exports = exports, .nominal_types = types.origins.items.view(), .store_initializers = initializers.registry.rows.items };
 
     try frontend.project.compiled.validateLinked(allocator, result.graph());
 

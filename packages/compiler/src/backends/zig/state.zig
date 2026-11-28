@@ -39,7 +39,7 @@ pub fn append(bundle: *modules.Bundle, options: Options) Error!void {
         .has_requirements = bundle.requirements != null,
     };
 
-    const plan = zx.columns.invoke(entry.executeValue, allocator, &input) catch |err| return failure(err);
+    const plan = entry.executeIn(allocator, &input) catch |err| return failure(err);
 
     switch (plan.status) {
         .Ready => {},

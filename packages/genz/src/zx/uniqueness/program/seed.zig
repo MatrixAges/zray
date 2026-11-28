@@ -2,8 +2,8 @@ const std = @import("std");
 const analysis = @import("../root.zig");
 const Context = @import("host.zig").Context;
 const visits = @import("visit/seed.zig");
-const Round = @import("../work/round.zig");
-const PlanWriter = @import("visit/plan_writer.zig");
+const Round = @import("../work.zig").Round;
+const PlanWriter = @import("../root.zig").PlanWriter;
 const Error = std.mem.Allocator.Error;
 
 pub fn run(ctx: *Context) Error!analysis.Result {

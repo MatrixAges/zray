@@ -131,7 +131,7 @@ fn selectInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, 
         .count = definitions.len,
     };
 
-    const result = rule.executeValue(scratch, &input) catch |err| switch (@as(anyerror, err)) {
+    const result = rule.executeIn(scratch, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };

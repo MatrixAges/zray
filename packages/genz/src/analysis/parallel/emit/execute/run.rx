@@ -24,7 +24,6 @@
         ])}
     />
 
-    <Call fn="../../../tasks/rows.astFieldCount" in={$in.writer} />
     <Call fn="../../../tasks/rows.readAstOrigin" in={$in.writer} />
 
     <Call
@@ -36,10 +35,7 @@
             ]),
             shared: $ctx.name,
             records: $ctx.branches,
-            bases: {
-                ...$ctx.readAstOrigin,
-                field_base: $ctx.astFieldCount
-            }
+            bases: $ctx.readAstOrigin
         }}
     />
 
@@ -51,7 +47,8 @@
             $in.writer,
             $ctx.build.expressions,
             $ctx.build.forms,
-            AST.AstPayloadOwnership.BorrowingText
+            AST.AstPayloadOwnership.BorrowingText,
+            null
         ]}
     />
 

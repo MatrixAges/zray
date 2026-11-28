@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const generated = @import("parser_options").generated_parser;
-const model = @import("artifact/model.zig");
+const model = @import("artifact.zig");
 const Origins = @import("nominal_origins.zig");
 const Types = @import("link/types.zig");
 const Builder = @import("link/build.zig");
@@ -100,7 +100,7 @@ fn publish(frame: *Frame) model.Error!ir.Program {
 
     const native_modules = builder.native_modules.view();
 
-    return @import("link/result/publication/host.zig").finish(
+    return @import("link/result/host.zig").Publication.finish(
         frame.owned.allocator(),
         frame.temporary.allocator(),
         &frame.modules[frame.plan.entry],

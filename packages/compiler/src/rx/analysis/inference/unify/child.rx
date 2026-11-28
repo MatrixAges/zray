@@ -20,29 +20,27 @@
         <Call fn="read_id" in={$store.unification.effect} />
 
         <Call
-            fn="stage"
+            module="prepare"
             in={{
-                step: Unification.Step.Prepare,
+                view: $in.view,
                 left: $in.left,
                 right: $ctx.read_id,
                 depth: $in.depth + $in.count,
                 rooted: false
             }}
-            setter={[$store.unification.effect]}
         />
     </If>
 
     <If on={$in.step == Application.Step.Merge}>
         <Call
-            fn="stage"
+            module="prepare"
             in={{
-                step: Unification.Step.Prepare,
+                view: $in.view,
                 left: $in.left,
                 right: $in.right,
                 depth: $in.depth + $in.count,
                 rooted: true
             }}
-            setter={[$store.unification.effect]}
         />
     </If>
 </Module>

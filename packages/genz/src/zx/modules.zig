@@ -19,10 +19,10 @@ pub const FunctionUnit = struct {
 };
 
 pub const abi_view = AbiView;
-pub const typeNames = @import("types/export_names.zig").build;
+pub const typeNames = @import("types.zig").ExportNames.build;
 pub const Error = std.mem.Allocator.Error || error{ InvalidNames, InvalidFunction };
 pub const PublicMember = struct { name: []const u8, function: ir.FunctionId };
-pub const TypeScratch = @import("types/scratch.zig");
+pub const TypeScratch = @import("types.zig").TypeScratch;
 
 /// Function types for separately compiled files. Bodies are deliberately absent: importing a type
 /// must not pull the owning function and its dependency graph into another compilation unit.
@@ -224,7 +224,7 @@ fn functionPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, pr
         if (!native) try context.reserve(&lower);
     }
 
-    const workflow = @import("module/workflow.zig");
+    const workflow = Workflow;
     const form = workflow.functionForm(native, lower.value_functions[@backingInt(id)], regular);
     const declarations = try @import("module/execution/function.zig").lower(&lower, id, form);
 
@@ -299,5 +299,51 @@ const AbiView = struct {
         defer allocator.free(root);
 
         return std.mem.concat(allocator, u8, &.{ canonical, "\n", root });
+    }
+};
+
+pub const Workflow = struct {
+    const signature_selection = if (generated) @import("generated_signature_module_select") else void;
+
+    pub const FunctionForm = if (generated)
+        @import("expressions/evaluate.zig").Api.ModuleFunctionForm
+    else
+        enum { Native, Regular, RegularAndValue, Value };
+
+    pub fn functionForm(external: bool, value: bool, regular: bool) FunctionForm {
+        if (!generated) {
+            if (external) return .Native;
+            if (!value) return .Regular;
+
+            return if (regular) .RegularAndValue else .Value;
+        }
+
+        const table = comptime variants();
+        const index = variantIndex(external, value, regular);
+
+        return table[index];
+    }
+    fn variantIndex(external: bool, value: bool, regular: bool) usize {
+        return @as(usize, @intFromBool(external)) << 2 | @as(usize, @intFromBool(value)) << 1 | @intFromBool(regular);
+    }
+
+    fn variants() [8]FunctionForm {
+        var forms: [8]FunctionForm = undefined;
+
+        for (&forms, 0..) |*form, index| {
+            var fixed = std.heap.FixedBufferAllocator.init(&.{});
+
+            const input: std.meta.Child(signature_selection.Input) = .{
+                .external = index & 4 != 0,
+                .value_function = index & 2 != 0,
+                .pointer_variant = index & 1 != 0,
+            };
+
+            const selection = signature_selection.executeValue(fixed.allocator(), &input) catch unreachable;
+
+            form.* = @fromBackingInt(@backingInt(selection));
+        }
+
+        return forms;
     }
 };

@@ -13,26 +13,59 @@ pub fn readAstOrigin(allocator: std.mem.Allocator, writer: *anyopaque) Lower.Err
     const self = borrow(writer);
     const origin = try allocator.create(Ast.AstOrigin);
 
-    const snapshot = if (self.capture) |capture| captured: {
+    const snapshot_capture = if (self.capture) |capture| captured: {
         const result = try allocator.create(Ast.AstCapture);
         result.* = .{ .name = capture.name, .label = capture.label, .failure = @backingInt(capture.failure) };
 
         break :captured result;
     } else null;
 
-    origin.* = .{
-        .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
-        .statement_base = @intCast(self.builder.nodes.statements.tags.items.len),
-        .serial = self.serial,
-        .capture = snapshot,
-    };
+    origin.* = snapshotWithCapture(Ast.AstOrigin, self, snapshot_capture);
 
     return origin;
 }
 
-pub fn appendExpressionRows(writer: *anyopaque, source: *const Ast.ExpressionRows, forms: ?*const Ast.ExpressionForms, mode: Ast.AstPayloadOwnership) Lower.Error!void {
+pub inline fn snapshot(comptime Origin: type, self: *const Lower) Origin {
+    const capture: @FieldType(Origin, "capture") = if (self.capture) |value| &.{
+        .name = value.name,
+        .label = value.label,
+        .failure = @backingInt(value.failure),
+    } else null;
+
+    return snapshotWithCapture(Origin, self, capture);
+}
+
+inline fn snapshotWithCapture(comptime Origin: type, self: *const Lower, capture: @FieldType(Origin, "capture")) Origin {
+    return .{
+        .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
+        .statement_base = @intCast(self.builder.nodes.statements.tags.items.len),
+        .field_base = @intCast(self.builder.nodes.field_columns.count()),
+        .serial = self.serial,
+        .capture = capture,
+    };
+}
+
+pub fn appendExpressionRows(writer: *anyopaque, source: *const Ast.ExpressionRows, forms: ?*const Ast.ExpressionForms, mode: Ast.AstPayloadOwnership, details: ?*const Ast.ExpressionDetails) Lower.Error!void {
     const self = borrow(writer);
     const target = &self.builder.nodes.expressions;
+
+    if (details) |extra| {
+        if (extra.layouts) |columns| {
+            const joined = view.join(source.*, columns.*);
+
+            return appendRows(self, target, &joined, mode);
+        }
+
+        const joined = view.join(source.*, extra.extensions.?.*);
+
+        if (forms) |values| {
+            const composed = view.join(joined, values.*);
+
+            return appendRows(self, target, &composed, mode);
+        }
+
+        return appendRows(self, target, &joined, mode);
+    }
 
     if (forms) |extra| {
         const joined = view.join(source.*, extra.*);
@@ -43,17 +76,16 @@ pub fn appendExpressionRows(writer: *anyopaque, source: *const Ast.ExpressionRow
     return appendRows(self, target, source, mode);
 }
 
-pub fn appendAuxiliaryRow(writer: *anyopaque, source: *const Ast.ConstantRows) Lower.Error![]const u8 {
+pub fn publishAuxiliaryConstant(writer: *anyopaque, source: *const Ast.ConstantRows, slot: ?u64) Lower.Error![]const u8 {
     const self = borrow(writer);
+
+    if (slot) |index| {
+        return self.task_declarations.replaceConstant(self.allocator, @intCast(index), source);
+    }
+
     const values = try self.task_declarations.appendConstants(self.allocator, source, false);
 
     return values[0];
-}
-
-pub fn replaceAuxiliaryRow(writer: *anyopaque, slot: u64, source: *const Ast.ConstantRows) Lower.Error!void {
-    const self = borrow(writer);
-
-    return self.task_declarations.replaceConstant(self.allocator, @intCast(slot), source);
 }
 
 pub fn joinAstDeclarationRows(writer: *anyopaque, starts: []const u32, counts: []const u32) Lower.Error!u64 {
@@ -78,27 +110,6 @@ pub fn astColumnCount(writer: *anyopaque, column: Ast.AstColumn) u64 {
     };
 }
 
-pub fn appendExtendedExpressions(writer: *anyopaque, source: *const Ast.ExpressionRows, forms: ?*const Ast.ExpressionForms, extensions: ?*const Ast.ExpressionExtensions, layouts: ?*const Ast.ExpressionLayouts) Lower.Error!void {
-    const self = borrow(writer);
-    const target = &self.builder.nodes.expressions;
-
-    if (layouts) |columns| {
-        const rows = view.join(source.*, columns.*);
-
-        return appendRows(self, target, &rows, .Owned);
-    }
-
-    const rows = view.join(source.*, extensions.?.*);
-
-    if (forms) |values| {
-        const joined = view.join(rows, values.*);
-
-        return appendRows(self, target, &joined, .BorrowingText);
-    }
-
-    return appendRows(self, target, &rows, .BorrowingText);
-}
-
 pub fn appendAstFields(writer: *anyopaque, source: *const Ast.FieldRows, borrow_text: bool) Lower.Error!void {
     const self = borrow(writer);
     const target = &self.builder.nodes.field_columns;
@@ -116,8 +127,11 @@ pub fn collectAstStatements(writer: *anyopaque, starts: []const u32, counts: []c
     return packSpan(try blocks.collectStatements(self.allocator, self.builder.nodes, starts, counts, parts, last, at_tail));
 }
 
-pub fn appendAstFunctions(writer: *anyopaque, source: *const Ast.FunctionRows) Lower.Error!void {
+pub fn appendAstFunctions(writer: *anyopaque, source: *const Ast.FunctionRows, parameters: ?*const Ast.FieldRows) Lower.Error!void {
     const self = borrow(writer);
+
+    if (parameters) |fields_source| return publishAuxiliaryFunction(self, source, fields_source);
+
     const target = &self.builder.nodes.declaration_rows;
     const Tag = std.meta.Child(@TypeOf(target.tags.items));
     var buffer: [8]Tag = undefined;
@@ -135,6 +149,13 @@ pub fn appendAstFunctions(writer: *anyopaque, source: *const Ast.FunctionRows) L
 
 pub fn appendStatementRows(writer: *anyopaque, source: *const Ast.StatementRows, variables: ?*const Ast.StatementVariables, mode: Ast.AstPayloadOwnership) Lower.Error!void {
     const self = borrow(writer);
+
+    if (mode == .Hoisted) {
+        const joined = view.join(source.*, variables.?.*);
+
+        return self.hoistReferences(&joined);
+    }
+
     const target = &self.builder.nodes.statements;
 
     if (mode == .Selected or mode == .SelectedBorrowingText) {
@@ -171,7 +192,7 @@ fn appendRows(self: *Lower, target: anytype, source: anytype, mode: Ast.AstPaylo
         .Owned => dense.append(self.allocator, target, source),
         .BorrowingText => dense.appendBorrowingText(self.allocator, target, source),
         .Borrowed => dense.appendBorrowed(self.allocator, target, source),
-        .Selected, .SelectedBorrowingText => unreachable,
+        .Selected, .SelectedBorrowingText, .Hoisted => unreachable,
     };
 
     return result catch |err| failure(err);
@@ -189,14 +210,7 @@ pub fn unpackSpan(span: u64) node.Block {
     return .{ .start = decoded.start, .len = decoded.count };
 }
 
-pub fn hoistStatementRows(writer: *anyopaque, source: *const Ast.StatementRows, variables: *const Ast.StatementVariables) Lower.Error!void {
-    const joined = view.join(source.*, variables.*);
-
-    return borrow(writer).hoistReferences(&joined);
-}
-
-pub fn appendAuxiliaryFunction(writer: *anyopaque, functions: *const Ast.FunctionRows, parameters: *const Ast.FieldRows) Lower.Error!void {
-    const self = borrow(writer);
+fn publishAuxiliaryFunction(self: *Lower, functions: *const Ast.FunctionRows, parameters: *const Ast.FieldRows) Lower.Error!void {
     const Tag = std.meta.Child(@TypeOf(self.builder.nodes.declaration_rows.tags.items));
     const imported = fields.appendBorrowingText(self.allocator, &self.builder.nodes.field_columns, parameters) catch |err| return failure(err);
     const rows = view.join(functions.*, .{ .tags = @as([]const Tag, &.{.Function}) });

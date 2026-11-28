@@ -7,7 +7,6 @@ import {
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
-import { astFieldCount } from "../../../ast/rows/counts"
 import publishSpan from "../../../ast/statements/publish_span"
 import commit from "../result/commit"
 import finish from "../result/finish"
@@ -31,13 +30,7 @@ export type Output = StatementSpan
 export default function (in: Input): Output {
     const { frame, writer, parts, transaction, value } = in
 
-    const current = readAstOrigin(writer)
-    const field_base = astFieldCount(writer)
-
-    const bases = {
-        ...current,
-        field_base
-    }
+    const bases = readAstOrigin(writer)
 
     const built = match {
         !transaction => ordinary({
@@ -63,7 +56,8 @@ export default function (in: Input): Output {
             writer,
             expressions,
             null,
-            AstPayloadOwnership.BorrowingText
+            AstPayloadOwnership.BorrowingText,
+            null
         )
     }
 

@@ -1,5 +1,7 @@
 import memory from "memory"
 
+import readByte from "../../../../../core/column_view/byte"
+
 import type { Columns, Dependency as Output } from "./model"
 
 export type Input = {
@@ -15,7 +17,12 @@ export default function (in: Input): Output {
     const identity = memory.readOptionalTextColumn(header.identity, row)
     const names = memory.readTextListColumn(columns.names, row)
     const source_names = memory.readTextListColumn(columns.source_names, row)
-    const target = memory.readColumnU8(header.target_kind, row)
+
+    const target = readByte({
+        column: header.target_kind,
+        row
+    })
+
     const compiled = target == header.compiled_kind
 
     return {
@@ -23,9 +30,18 @@ export default function (in: Input): Output {
         identity: identity ?? specifier,
         names,
         source_names: source_names.length == 0 ? names : source_names,
-        kind: memory.readColumnU8(columns.kind, row),
-        exported: memory.readColumnBool(columns.exported, row),
-        wildcard: memory.readColumnBool(columns.wildcard, row),
+        kind: readByte({
+            column: columns.kind,
+            row
+        }),
+        exported: readByte({
+            column: columns.exported,
+            row
+        }) != 0,
+        wildcard: readByte({
+            column: columns.wildcard,
+            row
+        }) != 0,
         target,
         path: match {
             compiled || target == header.source_kind =>

@@ -1,8 +1,8 @@
 const std = @import("std");
 const Shape = @import("../../program.zig").Flow;
-const Plan = @import("plan.zig");
+const Plan = @import("writer.zig").Plan;
 const Counts = Plan.Counts;
-const Error = @import("../builder.zig").Error;
+const Error = @import("../../program.zig").Builder.Error;
 const Exit = enum(u32) { Continue, Return, Unreachable };
 
 pub fn plan(shape: *const Shape, rows: []Plan.Row, blocks: Plan.Blocks, capture_count: usize, void_output: bool) Error!Plan {
@@ -119,7 +119,7 @@ fn summarize(shape: *const Shape, rows: []const Plan.Row, first: u32, count: u32
 }
 
 const Writer = @import("writer.zig");
-const Builder = @import("../builder.zig");
+const Builder = @import("../../program.zig").Builder;
 const ir = zx.ir;
 const zx = @import("zx");
 const Binding = @import("frontend").expressions.Binding;

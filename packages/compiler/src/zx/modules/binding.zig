@@ -2,14 +2,14 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const memory = zx.memory;
-const Context = @import("binding/members.zig").Context;
+const BindingContext = @import("binding.zig").ImportedMembers.Context;
 const FunctionImport = @import("function_import.zig");
 pub const Request = @import("binding/input.zig");
 const Publisher = @import("binding/input.zig").Destinations;
 const Reexports = @import("binding/input.zig").Reexports;
-pub const Members = @import("binding/members.zig");
-pub const Symbols = @import("binding/members.zig").Symbols;
-const Selection = @import("binding/members.zig").Selection;
+pub const Members = ImportedMembers;
+pub const Symbols = ImportedMembers.Symbols;
+const Selection = @import("binding.zig").ImportedMembers.Selection;
 pub const selectSeed = @import("binding/seed.zig").select;
 
 pub const Lists = struct {
@@ -103,7 +103,7 @@ fn bindingFailure(allocator: std.mem.Allocator, span: zx.Span, reporter: *zx.Rep
     return reporter.fail(.contract, span, message);
 }
 
-pub fn applySeed(allocator: std.mem.Allocator, temporary: std.mem.Allocator, item: anytype, context: Context, reporter: *zx.Reporter, aliases: *std.ArrayList(zx.ir.Export), imports: *std.ArrayList(FunctionImport), constants: *std.ArrayList(zx.ir.Constant)) zx.Error!void {
+pub fn applySeed(allocator: std.mem.Allocator, temporary: std.mem.Allocator, item: anytype, context: BindingContext, reporter: *zx.Reporter, aliases: *std.ArrayList(zx.ir.Export), imports: *std.ArrayList(FunctionImport), constants: *std.ArrayList(zx.ir.Constant)) zx.Error!void {
     const members: Members = .{ .default = if (context.default_member) |*member| member else null, .named = context.members };
     const functions = if (item.kind == .type_only) Members.Names{} else members.names();
     const symbols = Symbols{ .target = context.target, .types = context.types, .exports = context.exports, .constants = context.constant_exports, .functions = functions };
@@ -151,3 +151,77 @@ pub fn publishSeedFunctions(allocator: std.mem.Allocator, selected: Selection, m
         imports.appendAssumeCapacity(imported);
     }
 }
+
+pub const ImportedMembers = struct {
+    const Self = @This();
+    const Function = @import("function_import.zig");
+    const Signature = @import("source_signature.zig").Member;
+
+    default: ?*const Function = null,
+    named: []const Function,
+    pub fn names(self: Self) Names {
+        return .{
+            .default = if (self.default) |member| member.name else null,
+            .named = .{ .functions = self.named },
+        };
+    }
+    pub const Names = struct {
+        default: ?[]const u8 = null,
+        named: union(enum) {
+            functions: []const Function,
+            signatures: []const Signature,
+        } = .{ .functions = &.{} },
+        pub fn count(self: Names) usize {
+            return @as(usize, @intFromBool(self.default != null)) + switch (self.named) {
+                inline else => |items| items.len,
+            };
+        }
+
+        pub fn at(self: Names, row: usize) []const u8 {
+            if (row == 0) if (self.default) |name| return name;
+
+            const index = row - @intFromBool(self.default != null);
+
+            return switch (self.named) {
+                inline else => |items| items[index].name,
+            };
+        }
+
+        pub fn column(self: Names) @import("zx").memory.TextColumn {
+            return switch (self.named) {
+                inline else => |items| memory.borrowTextColumn("name", items),
+            };
+        }
+    };
+    pub fn at(self: Self, row: usize) *const Function {
+        if (self.default) |member| return if (row == 0) member else &self.named[row - 1];
+
+        return &self.named[row];
+    }
+    pub const Context = struct {
+        target: enum { source, compiled, native },
+        types: ir.TypeTable,
+        exports: []const ir.Export,
+        constant_exports: []const ir.Constant = &.{},
+        members: []const Function,
+        default_member: ?Function = null,
+    };
+    pub const Symbols = struct {
+        target: @FieldType(Context, "target"),
+        types: ir.TypeTable,
+        exports: []const ir.Export,
+        constants: []const ir.Constant,
+        functions: Names = .{},
+        signatures: []const @import("source_signature.zig").Member = &.{},
+    };
+    pub const Bindings = struct {
+        names: []const []const u8,
+        indices: []const u64,
+    };
+    pub const Selection = struct {
+        aliases: Bindings,
+        constants: Bindings,
+        functions: Bindings,
+        namespace: ?[]const u8,
+    };
+};

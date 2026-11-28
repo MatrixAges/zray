@@ -319,7 +319,7 @@ const registered = struct {
                 .release = @ptrCast(&temporary),
             };
 
-            const result = zx.columns.invoke(rule.executeValue, temporary, &input) catch |err| switch (@as(anyerror, err)) {
+            const result = rule.executeIn(temporary, &input) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory, error.Overflow, error.WriteFailed => return error.OutOfMemory,
                 else => unreachable,
             };

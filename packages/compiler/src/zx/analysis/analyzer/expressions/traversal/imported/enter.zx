@@ -2,6 +2,7 @@ import integers from "std:integer"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
+import readBinding from "../../../imports/read"
 import items from "../../items"
 import intrinsic from "../utilities/enter"
 import { native_arity_message, tuple_arity_message, input_arity_message } from "./const"
@@ -21,12 +22,17 @@ export default function (in: Input): Output {
     const work = in.work
     const node = work.source.tree.nodes[work.node]
 
-    if (work.imports.intrinsics[in.index] != null) {
+    const imported = readBinding({
+        imports: work.imports,
+        index: in.index
+    })
+
+    if (imported.intrinsic != null) {
         return intrinsic(in)
     }
 
-    const id = work.imports.ids[in.index]
-    const input = work.imports.input_types[in.index]
+    const id = imported.id
+    const input = imported.input_type
 
     if (id == null || input == null) {
         return invalid({

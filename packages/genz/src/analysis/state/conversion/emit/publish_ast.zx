@@ -18,7 +18,8 @@ export default function (in: Input): Output {
         writer,
         output.expressions,
         output.forms,
-        AstPayloadOwnership.Owned
+        AstPayloadOwnership.Owned,
+        null
     )
 
     ast.appendStatementRows(
@@ -28,7 +29,12 @@ export default function (in: Input): Output {
         AstPayloadOwnership.Selected
     )
 
-    ast.hoistStatementRows(writer, output.storage, output.variables)
+    ast.appendStatementRows(
+        writer,
+        output.storage,
+        output.variables,
+        AstPayloadOwnership.Hoisted
+    )
 
     const binding = publishSpan({
         writer,

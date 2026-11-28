@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import memory from "memory"
 
+import selectColumn from "../../../../core/list_column/select"
 import shape from "../../binding/shape"
 import { Visibility } from "./model"
 
@@ -29,7 +30,11 @@ export default function (in: Input): Output {
     }
 
     const files = memory.readTextListColumn(providers.files, target)
-    const intrinsics = memory.selectListColumn(null, providers.intrinsics, target)
+
+    const intrinsics = selectColumn({
+        source: providers.intrinsics,
+        row: target
+    })
 
     return loop({
         row: 0,

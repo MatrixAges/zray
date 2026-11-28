@@ -16,11 +16,9 @@ pub fn reclaimable(objects: []const Object) bool {
     return writable(objects);
 }
 
-fn policy(objects: []const Object) @typeInfo(@typeInfo(@TypeOf(@import("generated_store_lifecycle_policy").executeValue)).@"fn".return_type.?).error_union.payload {
+fn policy(objects: []const Object) std.meta.Child(@import("generated_store_lifecycle_policy").Output) {
     const entry = @import("generated_store_lifecycle_policy");
-    const Parameter = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
-    const indirect = @typeInfo(Parameter) == .pointer;
-    const Input = if (indirect) std.meta.Child(Parameter) else Parameter;
+    const Input = std.meta.Child(entry.Input);
     const columns = ObjectColumns.fromRows(objects);
     const view = columns.bind(std.meta.Child(@FieldType(Input, "objects")));
 
@@ -28,7 +26,8 @@ fn policy(objects: []const Object) @typeInfo(@typeInfo(@TypeOf(@import("generate
         .objects = &view,
     };
 
-    var memory = std.heap.FixedBufferAllocator.init(&.{});
+    var buffer: [512]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    return entry.executeValue(memory.allocator(), if (indirect) &input else input) catch unreachable;
+    return (entry.executeIn(scratch.allocator(), &input) catch unreachable).*;
 }

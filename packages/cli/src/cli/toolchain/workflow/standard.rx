@@ -15,7 +15,14 @@
         <Return value={Toolchain.Status.CorruptBundledToolchain} />
     </If>
 
-    <Call fn="index.extractStandard" in={$in.paths.staging} />
+    <Call
+        fn="index.extractTar"
+        in={[
+            $in.paths.staging,
+            $in.standard_archive,
+            Toolchain.TarCompression.Gzip
+        ]}
+    />
 
     <Return value={Toolchain.Status.Ready} />
 </Module>

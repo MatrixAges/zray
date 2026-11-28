@@ -1,3 +1,4 @@
+import os from "std:os"
 import path from "std:path"
 
 import {
@@ -7,7 +8,7 @@ import {
     mac_library,
     user_cache
 } from "../const"
-import { Platform, Status } from "./model"
+import { Status } from "./model"
 
 import type { Input, Output } from "./model"
 
@@ -25,12 +26,13 @@ export default function (in: Input): Output {
         }
     }
 
-    const xdg = match in.platform {
-        Platform.Other => in.xdg,
-        _ => null
-    }
-
-    const base: string? = xdg == null ? in.home : xdg
+    const platform = os.platform()
+    const windows = platform == "win32"
+    const mac = platform == "darwin"
+    const system_cache = windows || mac
+    const xdg: string? = system_cache ? null : in.xdg
+    const home: string? = windows ? in.local_app_data : in.home
+    const base: string? = xdg == null ? home : xdg
 
     if (base == null) {
         return {
@@ -45,12 +47,12 @@ export default function (in: Input): Output {
     }
 
     const resolved = match {
-        in.platform == Platform.Windows => path.join([
+        windows => path.join([
             base,
             app_name,
             cache_name
         ]),
-        in.platform == Platform.Mac => path.join([
+        mac => path.join([
             base,
             mac_library,
             mac_caches,

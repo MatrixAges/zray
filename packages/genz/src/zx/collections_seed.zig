@@ -44,7 +44,7 @@ pub fn lower(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_on
     const source = try provenance.items(self, source_type, source_value);
 
     if (plan.slice) {
-        const element = try @import("state_value/elements.zig").typeExpr(self, source_type);
+        const element = try @import("state_value/element_emission.zig").Elements.typeExpr(self, source_type);
         const length = try self.field(source, "len");
 
         const owned = owned: {
@@ -66,7 +66,7 @@ pub fn lower(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_on
 
         value.* = switch (plan.argument) {
             .Direct => evaluated,
-            .Element => try @import("state_value/elements.zig").write(self, body, source_type, evaluated),
+            .Element => try @import("state_value/element_emission.zig").Elements.write(self, body, source_type, evaluated),
             .Items, .Splice => items: {
                 if (plan.argument == .Splice and argument != operation.arguments[2]) break :items evaluated;
 
@@ -76,7 +76,7 @@ pub fn lower(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_on
     }
 
     const child = self.program.typeOf(source_type).list;
-    const child_type = try @import("state_value/elements.zig").typeExpr(self, source_type);
+    const child_type = try @import("state_value/element_emission.zig").Elements.typeExpr(self, source_type);
     const length = try self.field(source, "len");
     const unit = try self.builder.expression(.unit);
     var result: node.ExpressionId = undefined;
@@ -92,7 +92,7 @@ pub fn lower(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_on
             const remaining = if (dynamic) try provenance.proven(self, source_type, shortened, source_headered, writable) else shortened;
             const selected = try self.builder.expression(.{ .index = .{ .target = source, .index = last } });
             var nonempty_body: std.ArrayList(node.Statement) = .empty;
-            const element = try @import("state_value/elements.zig").read(self, &nonempty_body, source_type, selected);
+            const element = try @import("state_value/element_emission.zig").Elements.read(self, &nonempty_body, source_type, selected);
             const values = try @import("state_value/origin.zig").tuple(self, type_id, try pair(self, remaining, element));
             const nonempty = if (nonempty_body.items.len == 0) values else try aggregate.finish(self, &nonempty_body, values);
 

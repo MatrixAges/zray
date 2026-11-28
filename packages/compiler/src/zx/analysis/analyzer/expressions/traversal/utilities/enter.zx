@@ -1,5 +1,7 @@
 import { ExprKind } from "../../../../../frontend/parser/expressions/state/model"
 import { Operation } from "../../../../../modules/intrinsic/model"
+import interpret from "../../../imports/operation"
+import readBinding from "../../../imports/read"
 import items from "../../items"
 import arity from "../../utilities/arity"
 import boolean from "../../utilities/building/boolean"
@@ -23,7 +25,13 @@ export type Output = Work
 export default function (in: Input): Output {
     const work = in.work
     const node = work.source.tree.nodes[work.node]
-    const operation = work.imports.intrinsics[in.index]
+
+    const binding = readBinding({
+        imports: work.imports,
+        index: in.index
+    })
+
+    const operation = interpret(binding.intrinsic)
 
     if (operation == null) {
         return invalid({

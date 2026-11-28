@@ -10,7 +10,7 @@ pub fn selected(self: *const Lower, id: ir.TypeId) bool {
 }
 
 pub fn definition(self: *Lower, id: ir.TypeId, child: ir.TypeId) Lower.Error!node.ExpressionId {
-    const element = if (self.program.typeOf(child) == .list and @import("elements.zig").inlineStored(self, id)) self.state_types else if (self.program.typeOf(child) == .object and self.state_plan.selected[@backingInt(child)]) self.abi_layouts else self.abi_types;
+    const element = if (self.program.typeOf(child) == .list and @import("element_emission.zig").Elements.inlineStored(self, id)) self.state_types else if (self.program.typeOf(child) == .object and self.state_plan.selected[@backingInt(child)]) self.abi_layouts else self.abi_types;
     const slice_type = try self.builder.expression(.{ .const_slice = try @import("../types.zig").get(self, element, child) });
 
     const storage_type = try self.builder.expression(.{ .enum_type = .{
@@ -119,7 +119,7 @@ pub fn reserve(self: *Lower, body: *std.ArrayList(node.Statement), id: ir.TypeId
     const view = try self.field(source, "items");
     var yes: std.ArrayList(node.Statement) = .empty;
     var no: std.ArrayList(node.Statement) = .empty;
-    const element = try @import("elements.zig").typeExpr(self, id);
+    const element = try @import("element_emission.zig").Elements.typeExpr(self, id);
     const copied = try @import("../growth.zig").reserve(self, &no, element, view, count, false);
 
     const result = if (frontier) chosen: {

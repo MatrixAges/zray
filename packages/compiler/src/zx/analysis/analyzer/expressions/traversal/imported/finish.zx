@@ -3,6 +3,7 @@ import empty from "core/expression_table/append/empty"
 import { SequenceKind } from "core/expression_table/append/model"
 import sequence from "core/expression_table/append/sequence"
 
+import readBinding from "../../../imports/read"
 import { Phase } from "../model"
 import invalid from "./invalid"
 
@@ -16,9 +17,14 @@ export default function (in: Input): Output {
     const frame = in.frames.imported[in.frames.imported.length - 1]
     const span = in.source.tree.nodes[frame.node].span
 
-    const input = in.imports.input_types[frame.import_index]
-    const output = in.imports.output_types[frame.import_index]
-    const function_id = in.imports.ids[frame.import_index]
+    const imported = readBinding({
+        imports: in.imports,
+        index: frame.import_index
+    })
+
+    const input = imported.input_type
+    const output = imported.output_type
+    const function_id = imported.id
 
     const condition = (
         - input == null

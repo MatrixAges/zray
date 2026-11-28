@@ -1,15 +1,14 @@
 const std = @import("std");
-const compiler = @import("compiler");
 const input = @import("abi/input.zig");
-const view = compiler.zig.abi_view;
 const Loaded = @import("project.zig").Loaded;
 const rule = @import("cli_source").render_bundle_abi;
-const host = @import("cli_abi").native.@"zig:bundle_abi_host";
+pub const Input = std.meta.Child(rule.Input);
+pub const Borrowed = input.Borrowed;
 pub const File = struct { module: []const u8, name: []const u8, path: []const u8, source: []const u8 };
 pub const Result = struct { source: []const u8, views: []const File = &.{} };
 
 pub fn create(allocator: std.mem.Allocator, bundle: anytype, loaded: *const Loaded) !Result {
-    var borrowed: input.Borrowed = undefined;
+    var borrowed: Borrowed = undefined;
     const plan = borrowed.init(bundle.native_modules, bundle.modules, loaded);
 
     const rendered = rule.executeIn(allocator, &.{
@@ -22,12 +21,20 @@ pub fn create(allocator: std.mem.Allocator, bundle: anytype, loaded: *const Load
         else => unreachable,
     };
 
-    switch (rendered.status) {
+    try requireValid(rendered.status);
+
+    return files(allocator, rendered);
+}
+
+pub fn requireValid(status: anytype) error{ ConflictingNativeAbiAlias, NativeModuleNameConflict }!void {
+    switch (status) {
         .Valid => {},
         .ConflictingAlias => return error.ConflictingNativeAbiAlias,
         .NameConflict => return error.NativeModuleNameConflict,
     }
+}
 
+pub fn files(allocator: std.mem.Allocator, rendered: anytype) std.mem.Allocator.Error!Result {
     const views = try allocator.alloc(File, rendered.views.len);
 
     for (rendered.views, views) |item, *slot| {
@@ -40,8 +47,4 @@ pub fn create(allocator: std.mem.Allocator, bundle: anytype, loaded: *const Load
     }
 
     return .{ .source = rendered.source, .views = views };
-}
-
-pub fn renderAbiDeclarations(allocator: std.mem.Allocator, names: []const []const u8, aliases: []const host.AbiAlias, imported: bool) std.mem.Allocator.Error![]const u8 {
-    return view.renderBorrowed(allocator, names, aliases, imported);
 }

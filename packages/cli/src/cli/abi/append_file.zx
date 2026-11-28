@@ -1,0 +1,17 @@
+import type { Output as Files } from "./files"
+import type { View } from "./plan/model"
+
+export type Input = {
+    files: Files,
+    view: View,
+    source: string
+}
+
+export type Output = Files
+
+export default function (in: Input): Output {
+    return in.files.push({
+        ...in.view.omit(["aliases"]),
+        source: in.source
+    })[0]
+}

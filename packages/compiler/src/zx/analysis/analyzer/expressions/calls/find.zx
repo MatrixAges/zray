@@ -1,3 +1,5 @@
+import identity from "../../imports/identity"
+
 import type { FunctionImports } from "../../context"
 
 export type Input = {
@@ -22,11 +24,16 @@ export default function (in: Input): Output {
         known_namespace: false
     }, {
         while: current =>
-            current.index < current.imports.names.length && !current.found,
+            current.index < current.imports.count && !current.found,
         next: current => {
-            if (current.imports.namespaces[current.index] == current.namespace) {
+            const imported = identity({
+                imports: current.imports,
+                index: current.index
+            })
+
+            if (imported.namespace == current.namespace) {
                 current.known_namespace = current.namespace != null
-                current.found = current.imports.names[current.index] == current.name
+                current.found = imported.name == current.name
             }
 
             if (!current.found) {

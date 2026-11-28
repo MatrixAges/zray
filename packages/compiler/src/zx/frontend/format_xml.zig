@@ -131,7 +131,7 @@ fn attributes(allocator: std.mem.Allocator, source: []const u8, node: anytype, l
 
             defer parsed.deinit();
 
-            if (parsed.value == .parsed) @import("layout.zig").expression(&projection, parsed.value.parsed.expression);
+            if (parsed.value == .parsed) @import("module_result.zig").Layout.expression(&projection, parsed.value.parsed.expression);
         }
 
         const structured = try lint.layout.formatAttribute(allocator, raw, &projection, level + 1, attribute.name.len + 2, newline);

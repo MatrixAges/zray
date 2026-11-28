@@ -3,7 +3,7 @@ const builtin = @import("builtin");
 const compiler = @import("compiler");
 const Loaded = @import("../project.zig").Loaded;
 const Options = @import("../options.zig").Options;
-const Paths = @import("../toolchain.zig").Paths;
+const Paths = @import("toolchain_cache").Paths;
 const entry = @import("cli_source").build_native_application;
 const Settings = std.meta.Child(@FieldType(std.meta.Child(entry.Input), "command"));
 

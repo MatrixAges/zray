@@ -218,7 +218,7 @@ pub fn resolveCompilationToolchain(handle: *const anyopaque) Error!bool {
     const context = &self.context;
     const writer = context.stderr;
 
-    self.paths = @import("../toolchain.zig").resolve(context.io, context.allocator, context.environment) catch |err| {
+    self.paths = @import("toolchain_cache").resolve(context.io, context.allocator, context.environment) catch |err| {
         if (err == error.OutOfMemory or err == error.Canceled) return self.failure.save(err);
 
         writer.print("zxc toolchain cache: {s}\n", .{@errorName(err)}) catch |issue| return self.failure.save(issue);

@@ -1,14 +1,13 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import host from "lowering_host"
+import { CollectionAccess } from "lowering_host"
 import { IterationResult, Representation } from "lowering_host"
 
-import lowerType from "../../types/type_expression"
 import read from "../read/evaluate"
 import { ReadAction } from "../read/model"
 import conditional from "./conditional"
 import future from "./future"
-import literal from "./literal"
 import operator from "./operator"
 import store from "./store"
 
@@ -28,7 +27,8 @@ export type Input = {
     types: Table,
     id: u32,
     kind: ExpressionKind,
-    type_id: u32
+    type_id: u32,
+    result_type: u32
 }
 
 export type Output = {
@@ -38,15 +38,9 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { frame, writer, expressions, types, id, kind, type_id } = in
+    const { frame, writer, expressions, types, id, kind, type_id, result_type } = in
 
     const payload = integers.widen(expressions.payloads[integers.widen(id)])
-
-    const result_type = lowerType([
-        frame,
-        type_id,
-        false
-    ])
 
     if (kind == ExpressionKind.StoreGet) {
         return {
@@ -106,19 +100,6 @@ export default function (in: Input): Output {
         "conditional_no"
     ])
 
-    const literal_expressions = expressions.pick([
-        "kinds",
-        "types",
-        "payloads",
-        "integers",
-        "negative_integers",
-        "floats",
-        "strings",
-        "booleans",
-        "enumerations",
-        "errors"
-    ])
-
     const read_base = {
         frame,
         writer,
@@ -132,14 +113,6 @@ export default function (in: Input): Output {
         row: id,
         iteration: false,
         result_type
-    }
-
-    const literal_input = {
-        writer,
-        expressions: literal_expressions,
-        types,
-        id,
-        type_expr: result_type
     }
 
     const expression = match kind {
@@ -171,8 +144,7 @@ export default function (in: Input): Output {
             ...read_base,
             action: ReadAction.Length
         }),
-        ExpressionKind.Task => host.lowerTask(frame, id),
-        ExpressionKind.Parallel => host.lowerParallel(frame, id),
+        ExpressionKind.Task => host.launchTask(frame, id, null, false).expression,
         ExpressionKind.Capture => host.lowerCapture(frame, id, false),
         ExpressionKind.Unary => operator({
             frame,
@@ -204,22 +176,14 @@ export default function (in: Input): Output {
         ExpressionKind.Template =>
             host.lowerAggregate(frame, id, Representation.Regular),
         ExpressionKind.ListOperation =>
-            host.lowerCollection(frame, id, Representation.Regular, false),
+            host.lowerCollection(frame, id, CollectionAccess.Regular),
         ExpressionKind.Transform => host.lowerTransform(frame, id),
         ExpressionKind.Scope => host.lowerScope(frame, id, Representation.Regular),
         ExpressionKind.Iteration =>
             host.lowerIteration(frame, id, IterationResult.Regular),
-        ExpressionKind.ListUpdate => host.lowerUpdate(frame, id),
+        ExpressionKind.ListUpdate =>
+            host.lowerCollection(frame, id, CollectionAccess.Update),
         ExpressionKind.Call => host.lowerCall(frame, id, Representation.Regular, false),
-        ExpressionKind.Integer => literal(literal_input),
-        ExpressionKind.NegativeInteger => literal(literal_input),
-        ExpressionKind.Float => literal(literal_input),
-        ExpressionKind.String => literal(literal_input),
-        ExpressionKind.Boolean => literal(literal_input),
-        ExpressionKind.None => literal(literal_input),
-        ExpressionKind.Unit => literal(literal_input),
-        ExpressionKind.EnumValue => literal(literal_input),
-        ExpressionKind.ErrorValue => literal(literal_input),
         _ => host.invalidLowering()
     }
 

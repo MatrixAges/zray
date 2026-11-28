@@ -5,7 +5,7 @@ const Compilation = @import("../compilation/state.zig").State;
 const Loaded = @import("../project.zig").Loaded;
 const Export = @import("../../package/manifest/model.zig").Export;
 const analysis = @import("analyze.zig");
-const installation = @import("../toolchain.zig");
+const installation = @import("toolchain_cache");
 const Error = @import("../sources/effects.zig").Error;
 const rule = @import("cli_source").library_build;
 

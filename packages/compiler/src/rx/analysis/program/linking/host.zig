@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const Builder = @import("../builder.zig");
+const Builder = @import("../../program.zig").Builder;
 const operands = @import("operands/host.zig");
 const entry = @import("generated_rx_inline_expression");
 pub const Request = std.meta.Child(entry.Input);

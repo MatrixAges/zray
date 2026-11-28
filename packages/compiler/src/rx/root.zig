@@ -7,17 +7,17 @@ pub const document = @import("frontend").xml_document;
 pub const parseIndexedXml = @import("frontend").parseIndexedXml;
 pub const parseBorrowedIndexedXml = @import("frontend").parseBorrowedIndexedXml;
 pub const XmlResult = dsl.XmlResult;
-pub const attributeLocation = @import("attribute_position.zig").locate;
-pub const sourceLocation = @import("attribute_position.zig").sourceLocation;
-pub const attributeEndLocation = @import("attribute_position.zig").locateEnd;
-pub const attributeByteOffset = @import("attribute_position.zig").byteOffset;
-pub const rawAttributeLocation = @import("attribute_position.zig").rawLocation;
-pub const isTypeAttribute = @import("attribute_kind.zig").typeValue;
+pub const attributeLocation = AttributePosition.locate;
+pub const sourceLocation = AttributePosition.locateSource;
+pub const attributeEndLocation = AttributePosition.locateEnd;
+pub const attributeByteOffset = AttributePosition.byteOffset;
+pub const rawAttributeLocation = AttributePosition.rawLocation;
+pub const isTypeAttribute = @import("schema.zig").attribute_roles.typeValue;
 pub const TextSource = @import("text.zig").Source;
 pub const TextResult = @import("text.zig").Result;
 pub const parseModules = @import("text.zig").parseModules;
 pub const parseReachableModules = @import("text.zig").parseReachableModules;
-pub const module_reference = @import("module_reference.zig");
+pub const module_reference = @import("paths.zig").module_reference;
 pub const dependency_reference = @import("dependency_graph/reference.zig");
 pub const resolveModulePath = @import("paths.zig").resolve;
 pub const validateSourcePath = @import("paths.zig").validateSource;
@@ -144,3 +144,89 @@ pub fn astLayout(comptime Layout: type) Layout {
         .location_width = @sizeOf(ast.Location),
     };
 }
+
+const AttributePosition = struct {
+    const generated = @import("rx_options").generated_graph;
+
+    pub fn byteOffset(attribute: ast.Attribute, offset: usize, end_bias: bool) ?usize {
+        if (!generated) return dsl.attributeByteOffset(attribute, offset, end_bias);
+
+        const source = attribute.raw_value orelse return null;
+        const relative = relativeOffset(attribute, source, offset, end_bias) orelse return null;
+
+        return attribute.value_location.offset + relative;
+    }
+    pub fn locate(attribute: ast.Attribute, offset: usize) ?ast.Location {
+        if (!generated) return dsl.attributeLocation(attribute, offset);
+
+        return locateWithBias(attribute, offset, false);
+    }
+    pub fn locateEnd(attribute: ast.Attribute, offset: usize) ?ast.Location {
+        if (!generated) return dsl.attributeEndLocation(attribute, offset);
+
+        return locateWithBias(attribute, offset, true);
+    }
+    pub fn locateSource(source: []const u8, offset: usize) ast.Location {
+        var result = rawLocation(source, .{ .offset = 0, .line = 1, .column = 1 }, @min(offset, source.len), false);
+        result.offset = offset;
+
+        return result;
+    }
+    fn locateWithBias(attribute: ast.Attribute, offset: usize, end_bias: bool) ?ast.Location {
+        const source = attribute.raw_value orelse return null;
+        const relative = relativeOffset(attribute, source, offset, end_bias) orelse return null;
+        const start = attribute.value_location;
+
+        return rawLocation(source, start, start.offset + relative, true);
+    }
+    fn relativeOffset(attribute: ast.Attribute, raw: []const u8, offset: usize, end_bias: bool) ?usize {
+        if (offset > attribute.value.len) return null;
+        if (offset == 0 or attribute.kind == .expression) return offset;
+
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+        const result = @import("generated_rx_attribute_offset").executeValue(empty.allocator(), &.{
+            .raw = raw,
+            .decoded = attribute.value,
+            .offset = offset,
+            .end_bias = end_bias,
+        }) catch unreachable;
+
+        return if (result) |relative| @intCast(relative) else null;
+    }
+    pub fn rawLocation(raw: []const u8, start: ast.Location, offset: usize, xml_newlines: bool) ast.Location {
+        if (offset == start.offset) return start;
+        if (!generated) return rawSeed(raw, start, offset, xml_newlines);
+
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+        const coords = @import("generated_rx_attribute_coordinates").executeValue(empty.allocator(), &.{
+            .raw = raw,
+            .count = offset - start.offset,
+            .line = start.line,
+            .column = start.column,
+            .xml_newlines = xml_newlines,
+        }) catch unreachable;
+
+        return .{ .offset = offset, .line = @intCast(coords.line), .column = @intCast(coords.column) };
+    }
+    fn rawSeed(raw: []const u8, start: ast.Location, offset: usize, xml_newlines: bool) ast.Location {
+        var location = start;
+        var previous_cr = false;
+
+        for (raw[0 .. offset - start.offset]) |byte| {
+            const cr = xml_newlines and byte == '\r';
+
+            if (cr or (byte == '\n' and !previous_cr)) {
+                location.line += 1;
+                location.column = 1;
+            } else if (byte != '\n') location.column += 1;
+
+            previous_cr = cr;
+        }
+
+        location.offset = offset;
+
+        return location;
+    }
+};

@@ -19,9 +19,3 @@ pub fn lower(context: *Context, allocator: std.mem.Allocator, operands: []const 
 
     return entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
 }
-
-pub fn observeIterationOperand(handle: *anyopaque, item: u32, reference: u32) Lower.Error!u64 {
-    const context = @import("../expressions/evaluate.zig").borrow(handle).iteration_value.?;
-
-    return context.cache.observe(context.lowering.allocator, @fromBackingInt(item), @fromBackingInt(reference), null, &context.reads);
-}

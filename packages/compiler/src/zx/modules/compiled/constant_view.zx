@@ -1,4 +1,4 @@
-import memory from "memory"
+import selectColumn from "../../../core/list_column/select"
 
 import type { Rows as Output } from "core/constant/rows"
 import type { Constants } from "./model"
@@ -13,9 +13,18 @@ export default function (in: Input): Output {
     const { source, row, count } = in
 
     return {
-        names: memory.selectListColumn(source.scratch, source.names, row),
-        types: memory.selectListColumn(source.scratch, source.types, row),
-        values: memory.selectListColumn(source.scratch, source.values, row),
+        names: selectColumn({
+            source: source.names,
+            row
+        }),
+        types: selectColumn({
+            source: source.types,
+            row
+        }),
+        values: selectColumn({
+            source: source.values,
+            row
+        }),
         count
     }
 }

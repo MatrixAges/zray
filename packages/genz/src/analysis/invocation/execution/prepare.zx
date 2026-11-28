@@ -1,4 +1,9 @@
-import { clipStateOwnership, convertStateValue, lowerBorrowedOperand } from "ast_rows"
+import {
+    BorrowedOperandMode,
+    clipStateOwnership,
+    convertStateValue,
+    lowerBorrowedOperand
+} from "ast_rows"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 import { CallArgument, Representation } from "lowering_host"
@@ -32,7 +37,8 @@ export default function (in: Input): Output {
                     )
                 })
             }),
-        CallArgument.Borrow => lowerBorrowedOperand(writer, operand),
+        CallArgument.Borrow =>
+            lowerBorrowedOperand(writer, operand, BorrowedOperandMode.Auto, null),
         CallArgument.Stack =>
             bindAddress({
                 frame,

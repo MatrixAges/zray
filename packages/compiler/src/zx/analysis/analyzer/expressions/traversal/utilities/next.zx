@@ -2,6 +2,8 @@ import integers from "std:integer"
 import { type_id_u64 } from "core/const"
 
 import { Operation } from "../../../../../modules/intrinsic/model"
+import interpret from "../../../imports/operation"
+import readBinding from "../../../imports/read"
 import { Phase, Action } from "../model"
 
 import type { Work } from "../model"
@@ -12,7 +14,13 @@ export type Output = Work
 
 export default function (in: Input): Output {
     const frame = in.frames.imported[in.frames.imported.length - 1]
-    const operation = in.imports.intrinsics[frame.import_index]
+
+    const binding = readBinding({
+        imports: in.imports,
+        index: frame.import_index
+    })
+
+    const operation = interpret(binding.intrinsic)
 
     const expected: u32? = match {
         frame.index == 0 => null,

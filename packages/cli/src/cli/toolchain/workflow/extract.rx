@@ -13,7 +13,15 @@
         setter={[$store.staging.lease]}
     />
 
-    <Call fn="index.createStaging" in={$in.paths.staging} />
+    <Call fn="index.clearStaging" in={$in.paths.staging} />
+
+    <Call
+        fn="index.mkdir"
+        in={{
+            path: $in.paths.staging,
+            recursive: true
+        }}
+    />
 
     <If on={$in.override == null}>
         <Call

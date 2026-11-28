@@ -21,7 +21,7 @@ pub fn render(allocator: std.mem.Allocator, config: Config, public_modules: []co
 
         defer scratch.deinit();
 
-        const resolved = zx.columns.invoke(bind_views.executeValue, scratch.allocator(), &Input{
+        const resolved = bind_views.executeIn(scratch.allocator(), &Input{
             .modules = &modules.bind(std.meta.Child(@FieldType(Input, "modules"))),
             .views = &.{ .count = views.len, .names = @ptrCast(&names), .paths = @ptrCast(&paths) },
             .includes = config.include_paths,

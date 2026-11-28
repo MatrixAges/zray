@@ -64,15 +64,6 @@ pub const borrowListColumn = rows.borrowList;
 pub const borrowOptionalListColumn = rows.borrowOptionalList;
 pub const borrowNestedListColumn = rows.borrowNestedList;
 pub const borrowSliceColumn = rows.borrowSliceColumn;
-pub const ListProjection = rows.ListProjection;
-pub const selectProjectedList = rows.selectProjectedList;
-
-pub inline fn selectListColumn(allocator: std.mem.Allocator, scratch: ?*const anyopaque, source: *const anyopaque, index: u64) error{ IndexOutOfBounds, OutOfMemory }!*const anyopaque {
-    const views = if (scratch) |resource| column_transfer.borrowAllocator(resource) else allocator;
-
-    return rows.selectList(views, source, index);
-}
-
 pub const requireColumnBounds = rows.requireColumnBounds;
 pub const columnLength = rows.columnLength;
 pub const readTextColumn = rows.readText;

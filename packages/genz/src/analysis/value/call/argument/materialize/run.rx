@@ -1,6 +1,7 @@
 <Module>
     <Type from="model" as="Argument" />
     <Type from="../route" as="Route" />
+    <Type from="index" as="AST" />
 
     <Args in={Argument.Input} out={Argument.Output} />
 
@@ -9,14 +10,16 @@
     <Switch on={$ctx.route}>
         <Case value={Route.Output.Object}>
             <Call
-                fn="index.materializeBorrowedObject"
+                fn="index.lowerBorrowedOperand"
                 in={[
                     $in.writer,
-                    $in.id
+                    $in.id,
+                    AST.BorrowedOperandMode.Object,
+                    null
                 ]}
             />
 
-            <Return value={$ctx.materializeBorrowedObject} />
+            <Return value={$ctx.lowerBorrowedOperand} />
         </Case>
 
         <Case value={Route.Output.Tuple}>

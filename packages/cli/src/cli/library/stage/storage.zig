@@ -31,7 +31,7 @@ pub const State = struct {
     request: Request,
     resources: resources.State,
     failure: *host.Failure,
-    disk: @import("artifact_io").DirectoryWriter,
+    directory: std.Io.Dir,
     abi: abi.Result = undefined,
     generated_modules: []const NativeModule = &.{},
     public_modules: []const NativeModule = &.{},

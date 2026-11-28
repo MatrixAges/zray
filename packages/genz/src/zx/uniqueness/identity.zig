@@ -1,5 +1,6 @@
 const std = @import("std");
-const ir = @import("zx").ir;
+const zx = @import("zx");
+const ir = zx.ir;
 const Basis = @import("basis.zig");
 const Body = @import("program/bodies.zig").View;
 const Hash = @import("zx").Sha256;
@@ -10,7 +11,7 @@ const Self = @This();
 /// changing it keeps its digest.
 hash: Hash = .init(.{}),
 pub fn program(value: ir.Program, basis: *const Basis, return_allocations: []const bool) [32]u8 {
-    if (@import("genz_options").generated_analysis) return @import("identity/program.zig").build(value, basis, return_allocations);
+    if (@import("genz_options").generated_analysis) return generatedProgramDigest(value, basis, return_allocations);
 
     var self = Self{};
 
@@ -34,7 +35,7 @@ pub fn program(value: ir.Program, basis: *const Basis, return_allocations: []con
 
 /// The types every list slot derives from.
 pub fn types(value: ir.TypeTable) [32]u8 {
-    if (@import("genz_options").generated_analysis) return @import("identity/types.zig").build(value);
+    if (@import("genz_options").generated_analysis) return generatedTypesDigest(value);
 
     var self = Self{};
 
@@ -46,7 +47,7 @@ pub fn types(value: ir.TypeTable) [32]u8 {
 
 /// A body by itself, apart from the program it sits in.
 fn content(symbols: *const ir.SymbolTable, expressions: *const ir.ExpressionTable, block: ir.Block, input_type: ir.TypeId, output_type: ir.TypeId) [32]u8 {
-    if (@import("genz_options").generated_analysis) return @import("identity/content.zig").build(symbols, expressions, block, input_type, output_type);
+    if (@import("genz_options").generated_analysis) return generatedContentDigest(symbols, expressions, block, input_type, output_type);
 
     var self = Self{};
 
@@ -151,7 +152,6 @@ fn hashBody(program_view: *const ir.Program, index: usize) [32]u8 {
 /// Combines the program digest with a body digest or the raw exported function IDs.
 pub fn combine(shared: *const [32]u8, suffix: []const u8) [32]u8 {
     if (@import("genz_options").generated_analysis) {
-        const zx = @import("zx");
         const entry = @import("generated_uniqueness_identity_combine");
         const Input = std.meta.Child(entry.Input);
         const input: Input = .{ .shared = shared, .suffix = suffix };
@@ -240,4 +240,84 @@ fn write(self: *Self, value: anytype) void {
 fn bytes(self: *Self, value: []const u8) void {
     self.write(value.len);
     self.hash.update(value);
+}
+
+fn generatedContentDigest(symbols: *const ir.SymbolTable, expressions: *const ir.ExpressionTable, block: ir.Block, input_type: ir.TypeId, output_type: ir.TypeId) [32]u8 {
+    const generated = @import("generated_uniqueness_content_identity");
+    const Input = std.meta.Child(generated.Input);
+    const borrowed_symbols = zx.columns.borrow(std.meta.Child(@FieldType(Input, "symbols")), symbols);
+    const borrowed_expressions = zx.columns.borrow(std.meta.Child(@FieldType(Input, "expressions")), expressions);
+    const control = zx.columns.borrow(std.meta.Child(@FieldType(Input, "control")), block.control);
+
+    const input: Input = .{
+        .symbols = &borrowed_symbols,
+        .expressions = &borrowed_expressions,
+        .control = &control,
+        .first = block.first,
+        .count = block.len,
+        .input_type = @backingInt(input_type),
+        .output_type = @backingInt(output_type),
+    };
+
+    var pending: [4096]u8 = undefined;
+    var backing = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+
+    defer backing.deinit();
+
+    var scratch = std.heap.BufferFirstAllocator.init(&pending, backing.allocator());
+    const digest = generated.executeIn(scratch.allocator(), &input) catch |err| std.debug.panic("content identity failed: {s}", .{@errorName(err)});
+
+    std.debug.assert(digest.len == 32);
+
+    return digest[0..32].*;
+}
+
+fn generatedProgramDigest(value: ir.Program, basis: *const Basis, return_allocations: []const bool) [32]u8 {
+    const generated = @import("generated_uniqueness_program_identity");
+    const Input = std.meta.Child(generated.Input);
+
+    const input: Input = .{
+        .types = &basis.types,
+        .input_types = @ptrCast(value.functions.input_types),
+        .output_types = @ptrCast(value.functions.output_types),
+        .native_modules = value.functions.native_modules,
+        .held = @ptrCast(basis.flow.held),
+        .written = @ptrCast(basis.flow.written),
+        .return_only = std.mem.sliceAsBytes(basis.return_only),
+        .return_allocations = std.mem.sliceAsBytes(return_allocations),
+    };
+
+    var pending: [4096]u8 = undefined;
+    var backing = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+
+    defer backing.deinit();
+
+    var scratch = std.heap.BufferFirstAllocator.init(&pending, backing.allocator());
+    const digest = generated.executeIn(scratch.allocator(), &input) catch |err| std.debug.panic("program identity failed: {s}", .{@errorName(err)});
+
+    std.debug.assert(digest.len == 32);
+
+    return digest[0..32].*;
+}
+
+fn generatedTypesDigest(value: ir.TypeTable) [32]u8 {
+    const generated = @import("generated_uniqueness_types_identity");
+    const Input = std.meta.Child(generated.Input);
+    const borrowed_types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), value);
+
+    const input: Input = .{
+        .types = &borrowed_types,
+    };
+
+    var pending: [4096]u8 = undefined;
+    var backing = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+
+    defer backing.deinit();
+
+    var scratch = std.heap.BufferFirstAllocator.init(&pending, backing.allocator());
+    const digest = generated.executeIn(scratch.allocator(), &input) catch |err| std.debug.panic("types identity failed: {s}", .{@errorName(err)});
+
+    std.debug.assert(digest.len == 32);
+
+    return digest[0..32].*;
 }

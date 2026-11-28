@@ -135,3 +135,133 @@ pub const Requests = struct {
         self.tasks.items[row] = position;
     }
 };
+
+pub const SignatureIndex = struct {
+    const frontend = @import("frontend");
+    const SourceGraph = @import("source_graph/model.zig").Graph;
+    const Sources = @import("source_graph/model.zig").Sources;
+    const SignatureModule = frontend.project.signature_project.Module;
+    const Index = frontend.project.source_index.Map;
+    const Self = @This();
+    const generated = @import("rx_options").generated_graph;
+    const bulk_index = generated and @bitSizeOf(usize) == 64 and @alignOf(usize) >= @alignOf(u64) and @hasField(Index, "keys");
+
+    graph: SourceGraph,
+    modules: []const SignatureModule,
+    indices: []const i64,
+    forwards: []const u64,
+    pub fn init(allocator: std.mem.Allocator, graph: SourceGraph, modules: []const SignatureModule, paths: *const Index) std.mem.Allocator.Error!Self {
+        if (comptime bulk_index) {
+            if (modules.len != 0) {
+                const indexed = try publishIndex(allocator, modules, paths, graph.sources);
+
+                return .{ .graph = graph, .modules = modules, .indices = @ptrCast(indexed.indices), .forwards = indexed.forwards };
+            }
+        }
+
+        const indices = try allocator.alloc(i64, graph.sources.zx_count);
+
+        @memset(indices, 0);
+
+        const forwards = try publishSeed(allocator, graph.sources, modules, indices, paths);
+
+        return .{ .graph = graph, .modules = modules, .indices = indices, .forwards = forwards };
+    }
+
+    const publish_rule = @import("generated_rx_publish_signature_index");
+
+    fn publishIndex(allocator: std.mem.Allocator, modules: []const SignatureModule, paths: *const Index, sources: Sources) std.mem.Allocator.Error!@typeInfo(@TypeOf(publish_rule.executeIn(undefined, undefined))).error_union.payload {
+        const memory = @import("zx").memory;
+        const Request = std.meta.Child(publish_rule.Input);
+        const SignatureRow = @FieldType(SignatureModule, "signature");
+        const base = @offsetOf(SignatureModule, "signature");
+        const word = @sizeOf(u64);
+        const bytes = std.mem.sliceAsBytes(modules);
+        const words = std.mem.bytesAsSlice(u64, bytes);
+        const store = base + @offsetOf(SignatureRow, "has_store");
+        const deferred = base + @offsetOf(SignatureRow, "has_deferred_source");
+        const source = @divExact(@offsetOf(SignatureModule, "source_row"), word);
+        const path_offset = base + @offsetOf(SignatureRow, "deferred_source");
+
+        comptime {
+            if (@sizeOf(@FieldType(SignatureModule, "source_row")) != word or @alignOf(SignatureModule) < @alignOf(u64) or
+                @sizeOf(@FieldType(SignatureRow, "has_store")) != @sizeOf(u8) or
+                @sizeOf(@FieldType(SignatureRow, "has_deferred_source")) != @sizeOf(u8) or
+                @FieldType(SignatureRow, "deferred_source") != []const u8)
+            {
+                @compileError("Incompatible layout for borrowing source signature rows");
+            }
+        }
+
+        const deferred_paths: memory.TextColumn = .{
+            .bytes = bytes,
+            .count = modules.len,
+            .stride = @sizeOf(SignatureModule),
+            .offset = path_offset,
+        };
+
+        const input_rows: std.meta.Child(@FieldType(Request, "modules")) = .{
+            .count = modules.len,
+            .sources = words[source..],
+            .word_stride = @divExact(@sizeOf(SignatureModule), word),
+            .byte_stride = @sizeOf(SignatureModule),
+            .store = bytes[store..],
+            .deferred = bytes[deferred..],
+            .paths = @ptrCast(&deferred_paths),
+        };
+
+        const input: Request = .{
+            .modules = &input_rows,
+            .source_count = sources.zx_count,
+            .forwarding = &.{
+                .keys = paths.keys,
+                .buckets = @ptrCast(&paths.buckets),
+                .capacity = paths.buckets.len,
+                .sources = &.{ .zx_count = sources.zx_count, .rx_end = sources.rx_end },
+            },
+        };
+
+        return publish_rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+            else => unreachable,
+        };
+    }
+    fn publishSeed(allocator: std.mem.Allocator, sources: Sources, modules: []const SignatureModule, indices: []i64, paths: *const Index) std.mem.Allocator.Error![]const u64 {
+        var forwards: []u64 = &.{};
+
+        for (modules, 0..) |module, index| {
+            const source = module.source_row;
+
+            if (indices[source] != 0) continue;
+
+            const number: i64 = @intCast(index + 1);
+
+            indices[source] = if (module.signature.has_store) -number else number;
+
+            if (module.signature.has_deferred_source) {
+                if (forwards.len == 0) {
+                    forwards = try allocator.alloc(u64, modules.len);
+
+                    @memset(forwards, 0);
+                }
+
+                forwards[index] = forwardSeed(paths, module.signature.deferred_source, sources);
+            }
+        }
+
+        return forwards;
+    }
+    fn forwardSeed(paths: *const Index, path: []const u8, sources: Sources) u64 {
+        const target = sources.at(paths.get(path) orelse return std.math.maxInt(u64));
+
+        return if (target == .rx) @as(u64, target.rx) + 1 else std.math.maxInt(u64);
+    }
+    /// Source signatures use one-based indices; a negative index identifies a Store setter.
+    pub fn indexAt(indices: []const i64, target: usize) ?usize {
+        if (target >= indices.len) return null;
+
+        const index = @abs(indices[target]);
+
+        return if (index != 0) @intCast(index - 1) else null;
+    }
+};

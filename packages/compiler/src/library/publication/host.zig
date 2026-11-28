@@ -4,7 +4,7 @@ const frontend = @import("frontend");
 const ir = zx.ir;
 const memory = zx.memory;
 const model = @import("../root.zig");
-const members = @import("../members.zig");
+const Member = frontend.project.FunctionImport;
 const Nodes = frontend.ArtifactNodes;
 const Error = frontend.project.artifact.Error || error{ConflictingInterface};
 const generated = @import("parser_options").generated_parser;
@@ -15,7 +15,7 @@ pub fn publish(allocator: std.mem.Allocator, exports: []model.Export, index: usi
     if (comptime !generated) {
         const types = try completeSeedInterface(allocator, program.*, nodes.types);
         const constants = try nodes.constants(program.constant_exports);
-        const bindings = try members.completeSeed(allocator, source.analysis, program.file_name, nodes);
+        const bindings = try completeSeedMembers(allocator, source.analysis, program.file_name, nodes);
 
         exports[index] = .{
             .name = try allocator.dupe(u8, source.name),
@@ -55,7 +55,7 @@ pub fn publish(allocator: std.mem.Allocator, exports: []model.Export, index: usi
         .types = &mapping,
     };
 
-    var member_input: members.View(MemberInput) = undefined;
+    var member_input: MemberView(MemberInput) = undefined;
 
     member_input.init(source.analysis, program.file_name, nodes);
 
@@ -69,7 +69,7 @@ pub fn publish(allocator: std.mem.Allocator, exports: []model.Export, index: usi
         },
     };
 
-    const result = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+    const result = rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return error.InvalidModule,
     };
@@ -88,7 +88,7 @@ pub fn publish(allocator: std.mem.Allocator, exports: []model.Export, index: usi
                 .function = entry,
                 .types = public_types,
                 .constants = try ownConstants(allocator, result.constants),
-                .members = try members.publish(allocator, result.members),
+                .members = try Member.takePublished(allocator, result.members),
             };
         },
         .ConflictingInterface => return error.ConflictingInterface,
@@ -140,4 +140,85 @@ fn completeSeedInterface(allocator: std.mem.Allocator, program: ir.Program, type
     }
 
     return exports.items;
+}
+
+const member_fields = .{
+    .names = "name",
+    .intrinsics = "intrinsic",
+    .ids = "id",
+    .inputs = "input_type",
+    .outputs = "output_type",
+};
+
+fn MemberView(comptime Input: type) type {
+    const Publication = std.meta.Child(@FieldType(Input, "public_members"));
+    const Source = std.meta.Child(@FieldType(Publication, "source"));
+    const Records = std.meta.Child(@FieldType(Input, "records"));
+    const Members = std.meta.Child(@FieldType(Input, "members"));
+    const Mapping = std.meta.Child(@FieldType(Publication, "functions"));
+
+    return struct {
+        const Self = @This();
+
+        paths: memory.TextColumn,
+        direct: memory.ReadFields(member_fields),
+        lists: memory.ListFields(member_fields),
+        source: Source,
+        members: Members,
+        records: Records,
+        mapping: Mapping,
+        publication: Publication,
+        input: Input,
+        pub fn init(self: *Self, analysis: *const frontend.AnalysisResult, entry_path: []const u8, nodes: *const Nodes) void {
+            self.direct = memory.borrowReadFields(member_fields, analysis.public_functions);
+            self.lists = memory.borrowListFields(&.{ "reexports", "functions" }, member_fields, analysis.modules);
+            self.source = self.direct.bind(Source);
+            self.members = self.lists.bind(Members);
+            self.paths = memory.borrowTextColumn("path", analysis.modules);
+            const range = nodes.functions.range;
+            self.mapping = .{ .kind = .Range, .dense = &.{}, .sparse = &.{}, .planned = &.{}, .first = range.first, .prefix = range.prefix, .count = range.count };
+            self.records = .{ .paths = @ptrCast(&self.paths), .count = analysis.modules.len, .entry_path = entry_path };
+
+            self.publication = .{
+                .source = &self.source,
+                .selection = null,
+                .type_ids = @ptrCast(nodes.types.mapped),
+                .functions = &self.mapping,
+                .anonymous = .Keep,
+            };
+
+            self.input = .{
+                .public_members = &self.publication,
+                .records = &self.records,
+                .members = &self.members,
+            };
+        }
+    };
+}
+
+fn completeSeedMembers(owned: std.mem.Allocator, analysis: *const frontend.AnalysisResult, entry_path: []const u8, nodes: *Nodes) Error![]const Member {
+    var result: std.ArrayList(Member) = .empty;
+
+    try appendSeedMembers(owned, &result, analysis.public_functions, false, nodes);
+
+    for (analysis.modules) |record| {
+        if (std.mem.eql(u8, record.path, entry_path)) try appendSeedMembers(owned, &result, record.reexports.functions, true, nodes);
+    }
+
+    return result.items;
+}
+
+fn appendSeedMembers(owned: std.mem.Allocator, result: *std.ArrayList(Member), source: []const Member, barrel: bool, nodes: *Nodes) Error!void {
+    for (source) |item| {
+        if (barrel and item.name.len == 0 and item.intrinsic == null) continue;
+
+        var member = item;
+        member.namespace = null;
+        member.name = try owned.dupe(u8, item.name);
+        member.id = if (item.id) |id| try nodes.functionId(id) else null;
+        member.input_type = if (item.input_type) |id| try nodes.types.include(id) else null;
+        member.output_type = if (item.output_type) |id| try nodes.types.include(id) else null;
+
+        try result.append(owned, member);
+    }
 }

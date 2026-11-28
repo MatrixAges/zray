@@ -1,6 +1,7 @@
 import key from "core/native_module_table/key"
 import memory from "memory"
 
+import readByte from "../../../../core/column_view/byte"
 import { Status } from "../../../analysis/semantic/extracting/planning/model"
 import includeNative from "./native_include"
 
@@ -37,7 +38,10 @@ export default function (in: Input): Output {
             current.index < dependencies.count,
         next: current => {
             const row = current.index
-            const target = memory.readColumnU8(dependencies.target_kind, row)
+            const target = readByte({
+                column: dependencies.target_kind,
+                row
+            })
 
             if (target == dependencies.native_kind) {
                 const identity =

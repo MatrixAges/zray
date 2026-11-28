@@ -7,7 +7,6 @@ const Trace = @import("../trace.zig");
 const Bodies = @import("bodies.zig");
 const Context = @import("host.zig").Context;
 const Result = Analysis.Result;
-const Round = @import("driver/round.zig");
 const Replay = @import("../replay/shortcut/frame.zig");
 const program = @import("generated_uniqueness_program");
 const Store = std.meta.Child(@FieldType(program.zx_pending, "store_0"));
@@ -141,7 +140,7 @@ fn close(self: *Self) void {
 fn prepareStorage(self: *Self) Error!void {
     const input = &self.preparation;
     const ctx = self.ctx;
-    const prepared = try @import("../summaries/storage.zig").prepare(ctx.temporary, input.summary_allocator, input.program, input.basis);
+    const prepared = try @import("../summaries.zig").Storage.prepare(ctx.temporary, input.summary_allocator, input.program, input.basis);
 
     ctx.calls = prepared.calls;
     ctx.summaries.* = prepared.summaries;
@@ -177,3 +176,86 @@ fn beginRound(self: *Self, kind: RoundKind, exhausted: bool) Error!void {
 
     try self.active.round.open(self.ctx, kind, exhausted);
 }
+
+const Round = struct {
+    const Memo = @import("../memo.zig");
+    const Function = @import("../function.zig");
+    const WorkRound = @import("../work.zig").Round;
+    const PlanWriter = @import("../root.zig").PlanWriter;
+    const visits = @import("visits.zig");
+    const Claim = struct { body: ?u64, grew: bool, exhausted: bool };
+
+    arena: std.heap.ArenaAllocator,
+    started: bool = false,
+    plans: PlanWriter = undefined,
+    columns: WorkRound.Frame = undefined,
+    feedback: ?WorkRound.Feedback = null,
+    plan: Function.Plan = undefined,
+    pub fn open(self: *Round, ctx: *Context, kind: RoundKind, exhausted: bool) Error!void {
+        const rounds = &ctx.rounds.?;
+
+        switch (kind) {
+            inline else => |phase| {
+                try rounds.work.prepare(ctx.summaries, ctx.calls.active, rounds.reverse.known, @field(WorkRound.Phase, @tagName(phase)), exhausted);
+
+                rounds.ahead.begin(memoKind(phase));
+            },
+        }
+
+        self.started = true;
+
+        if (kind == .Plan) self.plans = try .init(ctx.allocator, ctx.calls.active);
+
+        self.columns = .{
+            .active = ctx.calls.active,
+            .outputs = ctx.summaries.output,
+            .dirty = rounds.ahead.dirty,
+            .callers = rounds.reverse.callers,
+            .plans = if (kind == .Plan) self.plans.target() else null,
+        };
+    }
+
+    pub fn close(self: *Round, ctx: *Context) void {
+        if (self.started) ctx.rounds.?.ahead.finish();
+
+        self.arena.deinit();
+    }
+
+    pub fn claim(self: *Round, ctx: *Context, kind: RoundKind) Error!Claim {
+        const rounds = &ctx.rounds.?;
+        const following = ctx.replay.trace != null;
+
+        const next = switch (kind) {
+            inline else => |phase| try rounds.work.advance(memoKind(phase), @field(WorkRound.Phase, @tagName(phase)), &self.columns, self.feedback, following, &rounds.ahead, ctx.memo),
+        };
+
+        return .{
+            .body = switch (next.visit) {
+                .body => |index| index,
+                .done, .exhausted => null,
+            },
+            .grew = next.grew,
+            .exhausted = next.visit == .exhausted,
+        };
+    }
+
+    pub fn visit(self: *Round, ctx: *Context, kind: RoundKind, body: usize) Error!void {
+        self.feedback = switch (kind) {
+            .Settle => try visits.settle(ctx, &self.arena, body),
+            .Demand => try visits.demand(ctx, &self.arena, body),
+            .Plan => planned: {
+                self.plan = try visits.plan(ctx, &self.arena, body);
+
+                break :planned .{ .body = body, .changed = &.{}, .plan = std.mem.asBytes(&self.plan) };
+            },
+        };
+    }
+
+    fn memoKind(comptime kind: RoundKind) Memo.Kind {
+        return switch (kind) {
+            .Settle => .settled,
+            .Demand => .demanded,
+            .Plan => .planned,
+        };
+    }
+};

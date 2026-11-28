@@ -33,12 +33,12 @@ export default function (in: Input): Output {
     const condition = host.lowerExpression(frame, test, false, null)
 
     const accepted = match {
-        in.value => host.lowerValueExpression(frame, yes),
+        in.value => host.lowerExplicitExpression(frame, yes, false, null, true),
         _ => host.lowerExpression(frame, yes, false, null)
     }
 
     const declined = match {
-        in.value => host.lowerValueExpression(frame, no),
+        in.value => host.lowerExplicitExpression(frame, no, false, null, true),
         _ => host.lowerExpression(frame, no, false, null)
     }
 
@@ -64,7 +64,8 @@ export default function (in: Input): Output {
                 "offsets"
             ])
         },
-        AstPayloadOwnership.Borrowed
+        AstPayloadOwnership.Borrowed,
+        null
     )
 
     return root

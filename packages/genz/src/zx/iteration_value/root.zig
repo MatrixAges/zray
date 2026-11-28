@@ -33,7 +33,7 @@ inline_lists: bool = false,
 types: @import("../expression_map.zig").Map(ir.TypeId) = .empty,
 symbols: @import("../members.zig") = .empty,
 cache: @import("../expression_map.zig").Map(ir.ExprId) = .empty,
-reads: @import("../counter.zig") = .empty,
+reads: @import("../expression_map.zig").ReadCounter = .empty,
 transfers: TransferHistory = .empty,
 argument: ?struct { id: ir.ExprId, value: node.ExpressionId } = null,
 

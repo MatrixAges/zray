@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const Error = @import("../../artifact/model.zig").Error || error{ConflictingInterface};
+const Error = @import("../../artifact.zig").Error || error{ConflictingInterface};
 const rule = @import("generated_native_link");
 pub const Input = std.meta.Child(rule.Input);
 const Plan = std.meta.Child(@typeInfo(@FieldType(Input, "plan")).optional.child);

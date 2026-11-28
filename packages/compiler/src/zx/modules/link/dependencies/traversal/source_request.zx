@@ -1,5 +1,7 @@
 import memory from "memory"
 
+import readByte from "../../../../../core/column_view/byte"
+import selectColumn from "../../../../../core/list_column/select"
 import { Kind } from "../model"
 
 import type { Request as Output } from "../model"
@@ -22,7 +24,11 @@ export default function (in: Input): Output {
         _ => Kind.Enumeration
     }
 
-    const exported = memory.readColumnBool(imports.exported, row)
+    const exported = readByte({
+        column: imports.exported,
+        row
+    }) != 0
+
     const members = exported ? checks.members : checks.imports
     const source = providers.members
     const signatures = providers.signatures
@@ -34,7 +40,10 @@ export default function (in: Input): Output {
             kind,
             names: memory.readTextListColumn(imports.names, row),
             source_names: memory.readTextListColumn(imports.source_names, row),
-            wildcard: memory.readColumnBool(imports.wildcard, row)
+            wildcard: readByte({
+                column: imports.wildcard,
+                row
+            }) != 0
         },
         consumer: {
             members,
@@ -46,36 +55,80 @@ export default function (in: Input): Output {
         provider: {
             executable: providers.functions[target] != null,
             members: {
-                names: memory.selectListColumn(null, source.names, target),
-                namespaces: memory.selectListColumn(null, source.namespaces, target),
-                ids: memory.selectListColumn(null, source.ids, target),
-                inputs: memory.selectListColumn(null, source.inputs, target),
-                outputs: memory.selectListColumn(null, source.outputs, target),
-                intrinsics: memory.selectListColumn(null, source.intrinsics, target),
+                names: selectColumn({
+                    source: source.names,
+                    row: target
+                }),
+                namespaces: selectColumn({
+                    source: source.namespaces,
+                    row: target
+                }),
+                ids: selectColumn({
+                    source: source.ids,
+                    row: target
+                }),
+                inputs: selectColumn({
+                    source: source.inputs,
+                    row: target
+                }),
+                outputs: selectColumn({
+                    source: source.outputs,
+                    row: target
+                }),
+                intrinsics: selectColumn({
+                    source: source.intrinsics,
+                    row: target
+                }),
                 count: memory.listLength(source.ids, target)
             },
             signatures: {
-                files: memory.selectListColumn(null, signatures.files, target),
+                files: selectColumn({
+                    source: signatures.files,
+                    row: target
+                }),
                 input_types:
-                    memory.selectListColumn(null, signatures.input_types, target),
+                    selectColumn({
+                        source: signatures.input_types,
+                        row: target
+                    }),
                 output_types:
-                    memory.selectListColumn(null, signatures.output_types, target),
-                ownership: memory.selectListColumn(
-                    null,
-                    signatures.ownership,
-                    target
-                )
+                    selectColumn({
+                        source: signatures.output_types,
+                        row: target
+                    }),
+                ownership: selectColumn({
+                    source: signatures.ownership,
+                    row: target
+                })
             },
             aliases: {
-                names: memory.selectListColumn(null, aliases.names, target),
-                ids: memory.selectListColumn(null, aliases.ids, target),
+                names: selectColumn({
+                    source: aliases.names,
+                    row: target
+                }),
+                ids: selectColumn({
+                    source: aliases.ids,
+                    row: target
+                }),
                 count: memory.listLength(aliases.ids, target)
             },
-            kinds: memory.selectListColumn(null, providers.kinds, target),
+            kinds: selectColumn({
+                source: providers.kinds,
+                row: target
+            }),
             constants: {
-                names: memory.selectListColumn(null, constants.names, target),
-                types: memory.selectListColumn(null, constants.types, target),
-                values: memory.selectListColumn(null, constants.values, target),
+                names: selectColumn({
+                    source: constants.names,
+                    row: target
+                }),
+                types: selectColumn({
+                    source: constants.types,
+                    row: target
+                }),
+                values: selectColumn({
+                    source: constants.values,
+                    row: target
+                }),
                 count: memory.listLength(constants.names, target)
             },
             types: providers.types[target]

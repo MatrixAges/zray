@@ -8,13 +8,15 @@
     <Call fn="extensions" in={$in.fragment.extra} />
 
     <Call
-        fn="../../rows.appendExtendedExpressions"
+        fn="../../rows.appendExpressionRows"
         in={[
             $in.writer,
             $in.fragment.expressions,
             null,
-            $ctx.extensions,
-            null
+            AST.AstPayloadOwnership.BorrowingText,
+            {
+                extensions: $ctx.extensions
+            }
         ]}
     />
 
@@ -32,16 +34,17 @@
         fn="../../rows.appendAstFunctions"
         in={[
             $in.writer,
-            $in.fragment.declarations.omit(["tags"])
+            $in.fragment.declarations.omit(["tags"]),
+            null
         ]}
     />
 
     <Call
-        fn="../../rows.replaceAuxiliaryRow"
+        fn="../../rows.publishAuxiliaryConstant"
         in={[
             $in.writer,
-            $in.slot,
-            $in.fragment.alias.omit(["tags"])
+            $in.fragment.alias.omit(["tags"]),
+            $in.slot
         ]}
     />
 
