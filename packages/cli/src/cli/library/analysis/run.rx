@@ -11,8 +11,16 @@
         />
     </If>
 
-    <If on={$in.compiled}>
-        <Call fn="index.loadCompiledLibrary" in={$in.analysis} />
+    <If on={$in.compiled != null}>
+        <Call module="../consumption/manifest" in={$in.compiled} />
+
+        <Call
+            fn="index.loadCompiledLibrary"
+            in={[
+                $in.analysis,
+                $ctx.manifest
+            ]}
+        />
 
         <Return
             value={{

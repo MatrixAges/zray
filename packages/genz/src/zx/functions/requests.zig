@@ -128,3 +128,37 @@ fn failure(err: anyerror) std.mem.Allocator.Error {
 
     std.debug.panic("function request state failed: {s}", .{@errorName(err)});
 }
+
+const Lower = @import("../lower.zig");
+const node = @import("../../node.zig");
+const reference = @import("generated_function_reference");
+const ReferenceInput = std.meta.Child(reference.Input);
+const ReferenceSource = std.meta.Child(@FieldType(ReferenceInput, "target"));
+
+pub fn referenceSource(self: *const Lower, id: ir.FunctionId, variant: Variant) ReferenceSource {
+    return .{
+        .id = @backingInt(id),
+        .variant = switch (variant) {
+            .regular => .Regular,
+            .value => .Value,
+        },
+        .modules = self.function_modules,
+        .self_function = if (self.self_function) |current| @backingInt(current) else null,
+        .local_regular = self.local_regular_function,
+    };
+}
+
+pub fn lowerReference(self: *Lower, id: ir.FunctionId, variant: Variant) Lower.Error!node.ExpressionId {
+    const target = referenceSource(self, id, variant);
+    const input: ReferenceInput = .{ .frame = @ptrCast(self), .writer = @ptrCast(self), .target = &target };
+    var scratch = std.heap.ArenaAllocator.init(self.workspace);
+    var buffer: [std.heap.page_size_min]u8 = undefined;
+    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+    defer scratch.deinit();
+
+    const root = reference.executeIn(memory.allocator(), &input, Publisher{ .lowering = self }) catch |err|
+        return @import("../construction/publication.zig").failure(err);
+
+    return @fromBackingInt(root);
+}

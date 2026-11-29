@@ -1,0 +1,22 @@
+import { Request } from "./operation"
+
+import type { Step } from "./operation"
+
+export type Input = {
+    step: Step,
+    comparison: u64
+}
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.emission.operation = {
+        step: in.step,
+        comparison: in.comparison,
+        request: Request.Done,
+        uses_parallel: false,
+        comparisons: 0
+    }
+}

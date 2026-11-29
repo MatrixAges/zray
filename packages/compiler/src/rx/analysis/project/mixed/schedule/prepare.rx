@@ -19,10 +19,10 @@
     <If on={$ctx.start != null}>
         <Call
             fn="../ahead/stage"
-            in={{
-                action: Operation.Action.Reserve,
-                row: 0
-            }}
+            in={[
+                Operation.Action.Reserve,
+                0
+            ]}
             setter={[$store.workspace.effect]}
         />
 
@@ -39,23 +39,20 @@
 
         <Call
             fn="prepared"
-            in={{
-                accepted: $ctx.collect,
-                first: $in.selection.start,
-                end: $in.selection.end,
-                workers: $ctx.read_count,
-                limit: $ctx.read_count >= $in.minimum ? $ctx.read_count : $in.minimum,
-                minimum: $in.minimum
-            }}
+            in={[
+                $in,
+                $ctx.collect,
+                $ctx.read_count
+            ]}
         />
 
         <If on={$ctx.prepared.participants != 0}>
             <Call
                 fn="../ahead/stage"
-                in={{
-                    action: Operation.Action.Execute,
-                    row: $ctx.prepared.participants
-                }}
+                in={[
+                    Operation.Action.Execute,
+                    $ctx.prepared.participants
+                ]}
                 setter={[$store.workspace.effect]}
             />
 
@@ -63,10 +60,10 @@
                 <If on={$ctx.collect.count != 0}>
                     <Call
                         fn="../ahead/stage"
-                        in={{
-                            action: Operation.Action.ClearResults,
-                            row: 0
-                        }}
+                        in={[
+                            Operation.Action.ClearResults,
+                            0
+                        ]}
                         setter={[$store.workspace.effect]}
                     />
                 </If>

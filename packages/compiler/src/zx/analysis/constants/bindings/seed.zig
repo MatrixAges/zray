@@ -1,8 +1,16 @@
 const std = @import("std");
-const Bindings = @import("../bindings.zig");
 const ir = @import("zx").ir;
+pub const Comparison = enum { Missing, Different, Equal };
 
-pub fn compare(request: Bindings.Request) Bindings.Comparison {
+pub const Request = struct {
+    previous: []const ir.Constant,
+    current: []const ir.Constant,
+    mapping: []const ir.TypeId,
+    current_mapping: ?[]const ir.TypeId = null,
+    name: ?[]const u8 = null,
+};
+
+pub fn compare(request: Request) Comparison {
     if (request.name) |name| {
         for (request.previous) |left| {
             if (!std.mem.eql(u8, left.name, name)) continue;
@@ -26,7 +34,7 @@ pub fn compare(request: Bindings.Request) Bindings.Comparison {
     return .Equal;
 }
 
-fn same(left: ir.Constant, right: ir.Constant, request: Bindings.Request) bool {
+fn same(left: ir.Constant, right: ir.Constant, request: Request) bool {
     if (@backingInt(left.type_id) >= request.mapping.len) return false;
 
     const right_type = if (request.current_mapping) |mapping| blk: {

@@ -1,5 +1,9 @@
 import integers from "std:integer"
-import { projectLoopField } from "ast_rows"
+import {
+    collectAstSpans
+} from "ast_rows"
+
+import projectStateOwnership from "../../../../ast/rows/project_ownership"
 
 import type { Input as Execution } from "./execute_model"
 
@@ -24,16 +28,27 @@ export default function (in: Input): Output {
         while: state => state.row < requests.fields.length,
         next: state => {
             const field = integers.widen(requests.fields[state.row])
-            const value = projectLoopField(
+            const value = projectStateOwnership([
                 writer,
                 origin,
-                requests.types[state.row],
                 values[field],
+                requests.types[state.row],
                 requests.slots[state.row]
-            )
+            ])
+
+            const span =
+                collectAstSpans(
+                    writer,
+                    [],
+                    [],
+                    [value.binding],
+                    value.body,
+                    false,
+                    false
+                )
 
             state.replacements = state.replacements.push(value.root)[0]
-            state.spans = state.spans.push(value.span)[0]
+            state.spans = state.spans.push(span)[0]
             state.row += 1
         },
         return: state => ({

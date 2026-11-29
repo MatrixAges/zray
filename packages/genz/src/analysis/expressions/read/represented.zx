@@ -1,4 +1,4 @@
-import { collectAstStatements, convertStateValue, StateValueMode } from "ast_rows"
+import { collectAstSpans, convertStateValue, StateValueMode } from "ast_rows"
 
 import finishStored from "../../aggregate/execute/finish_stored"
 
@@ -17,14 +17,16 @@ export type Output = u32
 export default function (in: Input): Output {
     const { frame, writer, type_id, value } = in
 
-    const read = convertStateValue(writer, type_id, value, StateValueMode.Value, true)
-    const span = collectAstStatements(writer, [], [], read.parts, read.last, true)
+    const read =
+        convertStateValue(writer, type_id, value, StateValueMode.Value, true, null)
 
-    return finishStored({
+    const span = collectAstSpans(writer, [], [], read.parts, read.last, true, false)
+
+    return finishStored([
         frame,
         writer,
         span,
-        value: read.root,
-        guard: null
-    })
+        read.root,
+        null
+    ])
 }

@@ -1,0 +1,17 @@
+import { Step } from "../unification/application/model"
+
+import type { Child, Prepare as Output } from "./model"
+
+export type Input = [Child, u32]
+
+export default function (in: Input): Output {
+    const [child, right] = in
+
+    return {
+        view: child.view,
+        left: child.left,
+        right,
+        depth: child.depth + child.count,
+        rooted: child.step == Step.Merge
+    }
+}

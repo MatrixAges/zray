@@ -5,20 +5,18 @@ import { Action as FieldAction } from "../fields/existing"
 import field from "../fields/existing"
 import find from "../known/find"
 
-import type { State as Known } from "core/integer/map/model"
-import type { Object, Output as Field } from "../fields/existing"
+import type { Output as Field } from "../fields/existing"
+import type { View } from "../fields/workflow"
 
-export type Input = {
+export type Rows = {
     names: string[],
     values: u32[],
     declared: bool,
     indices: u32[],
-    all: bool,
-    target: Object,
-    parents: u32[],
-    known: Known,
-    first: u64
+    all: bool
 }
+
+export type Input = [Rows, View, u64]
 
 export type Output = {
     position: u64,
@@ -28,7 +26,8 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const parents = in.parents
+    const [rows, view, first] = in
+    const { object, parents, known } = view
 
     const missing: u32? = null
 
@@ -37,10 +36,10 @@ export default function (in: Input): Output {
         value: 0
     }
 
-    const count = in.all ? in.names.length : in.indices.length
+    const count = rows.all ? rows.names.length : rows.indices.length
 
     return loop({
-        position: in.first,
+        position: first,
         index: 0,
         target: fallback,
         source: missing,
@@ -49,21 +48,21 @@ export default function (in: Input): Output {
         while: state => !state.found && state.position < count,
         next: state => {
             const index = match {
-                in.all => state.position,
-                _ => integers.widen(in.indices[state.position])
+                rows.all => state.position,
+                _ => integers.widen(rows.indices[state.position])
             }
-            const value = in.values[index]
+            const value = rows.values[index]
             const source: u32? = match {
-                in.declared => find({
-                    known: in.known,
+                rows.declared => find({
+                    known,
                     type_id: value
                 }),
                 _ => value
             }
             const target = field({
-                object: in.target,
-                known: in.known,
-                name: in.names[index]
+                object,
+                known,
+                name: rows.names[index]
             })
             const same = equivalent({
                 target,

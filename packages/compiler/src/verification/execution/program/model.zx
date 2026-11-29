@@ -11,7 +11,6 @@ export enum Step {
     RunBody,
     CheckUnit,
     AppendUnit,
-    Resolve,
     Merge
 }
 
@@ -26,13 +25,7 @@ export type Entry = {
     input: u32,
     type_only: bool,
     stores: u64,
-    output: u32,
-    graph_ready: bool
-}
-
-export type Called = {
-    output: ResultType,
-    returned?: u64
+    output: u32
 }
 
 export type Diagnostic = {
@@ -40,11 +33,14 @@ export type Diagnostic = {
     unsupported: bool
 }
 
-export type Plan = {
-    steps: Step[],
+export type Outcome = {
     diagnostic?: Diagnostic
 }
 
-export type Admission = Plan & {
-    parameters?: Parameters
+export type Operation = {
+    step: Step,
+    parameters?: Parameters,
+    returned: u64
 }
+
+export type Request = Operation.Omit("returned")

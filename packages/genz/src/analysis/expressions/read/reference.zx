@@ -1,0 +1,92 @@
+import integers from "std:integer"
+import {
+    AstPayloadOwnership,
+    collectAstSpans,
+    convertStateValue,
+    StateValueMode
+} from "ast_rows"
+import { publishAstRows } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import emptyExpressions from "../../../ast/expressions/empty"
+import emptyForms from "../../../ast/expressions/forms/empty"
+import { astExpressionCount } from "../../../ast/rows/counts"
+import { Result } from "../../access/model"
+import reference from "../../access/reference"
+import finishStored from "../../aggregate/execute/finish_stored"
+
+import type { AstWriter } from "ast_rows"
+import type { Index } from "core/integer/index/model"
+import type { Lowering } from "lowering_host"
+
+export type Environment = {
+    names: u8[][],
+    stack: Index,
+    state: Index,
+    active: bool,
+    public_value_output: bool
+}
+
+export type Input = {
+    frame: Lowering,
+    writer: AstWriter,
+    environment: Environment,
+    symbol: u32,
+    type_id: u32,
+    iteration: bool
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { frame, writer, environment, symbol, type_id, iteration } = in
+
+    const formed = reference({
+        ...environment.omit(["names"]),
+        name: environment.names[integers.widen(symbol)],
+        symbol,
+        iteration,
+        expression_base: astExpressionCount(writer)
+    })
+
+    requireAllocation(formed.valid)
+
+    const published = publishAstRows(
+        writer,
+        {
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    ...formed.nodes.omit(["address_of"])
+                },
+                forms: {
+                    ...emptyForms({}),
+                    address_of: formed.nodes.address_of
+                },
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    )
+
+    if (formed.result == Result.Direct) {
+        return formed.root
+    }
+
+    const mode = match formed.result {
+        Result.ViewValue => StateValueMode.ViewValue,
+        _ => StateValueMode.Value
+    }
+
+    const converted = convertStateValue(writer, type_id, formed.root, mode, false, null)
+
+    const span =
+        collectAstSpans(writer, [], [], converted.parts, converted.last, true, false)
+
+    return finishStored([
+        frame,
+        writer,
+        span,
+        converted.root,
+        null
+    ])
+}

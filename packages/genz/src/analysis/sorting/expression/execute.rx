@@ -40,11 +40,15 @@
         fn="../rows.appendExpressionRows"
         in={[
             $in.writer,
-            $ctx.retain_name,
-            $ctx.build.forms,
-            AST.AstPayloadOwnership.BorrowingText,
             {
-                extensions: $ctx.build.extra
+                expression: {
+                    source: $ctx.retain_name,
+                    forms: $ctx.build.forms,
+                    ownership: AST.AstPayloadOwnership.BorrowingText,
+                    details: {
+                        extensions: $ctx.build.extra
+                    }
+                }
             }
         ]}
     />
@@ -53,8 +57,12 @@
         fn="../rows.appendAstFields"
         in={[
             $in.writer,
-            $ctx.build.fields,
-            true
+            {
+                field: {
+                    source: $ctx.build.fields,
+                    borrow_text: true
+                }
+            }
         ]}
     />
 

@@ -35,14 +35,6 @@ pub fn matches(expression: anytype, name: []const u8) bool {
     return std.mem.eql(u8, value.field.name.text, name[separator + 1 ..]) and matches(value.field.target, name[0..separator]);
 }
 
-pub fn rooted(expression: anytype, name: []const u8) bool {
-    if (matches(expression, name)) return true;
-
-    const value = syntax.value(expression);
-
-    return value == .field and rooted(value.field.target, name);
-}
-
 pub fn pathLength(expression: anytype) ?usize {
     const value = syntax.value(expression);
 

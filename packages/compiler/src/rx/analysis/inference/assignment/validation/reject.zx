@@ -1,15 +1,19 @@
 import { incompatible_assignment } from "./const"
 
-import type { Diagnostic, Site } from "../../projections/site"
+import type { Iteration as Output } from "./model"
 
-export type Input = Site
-
-export type Output = Diagnostic
+export type Input = [Output, u64]
 
 export default function (in: Input): Output {
+    const [cursor, row] = in
+
     return {
-        ...in,
-        message: incompatible_assignment,
-        unsupported: false
+        ...cursor,
+        diagnostic: {
+            spans: cursor.request.spans,
+            row,
+            message: incompatible_assignment,
+            unsupported: false
+        }
     }
 }

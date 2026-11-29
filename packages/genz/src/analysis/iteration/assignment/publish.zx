@@ -82,34 +82,39 @@ export default function (in: Input): Output {
         return: current => current.items
     })
 
-    ast.appendExpressionRows(
+    const published_expression = ast.publishAstRows(
         writer,
         {
-            ...emptyExpressions({}),
-            ...state.expressions,
-            identifier: names,
-            field_name: fields
-        },
-        null,
-        AstPayloadOwnership.Borrowed,
-        null
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    ...state.expressions,
+                    identifier: names,
+                    field_name: fields
+                },
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
     )
 
-    ast.appendStatementRows(
+    const published_statement = ast.publishAstRows(
         writer,
         {
-            ...emptyStatements({}),
-            tags,
-            offsets,
-            constant_name: names,
-            constant_type_expr: snapshots.constant_type_expr,
-            constant_value: snapshots.constant_value,
-            constant_exported: snapshots.constant_exported,
-            assignment_target: writes.assignment_target,
-            assignment_value: writes.assignment_value
-        },
-        null,
-        AstPayloadOwnership.Borrowed
+            statement: {
+                source: {
+                    ...emptyStatements({}),
+                    tags,
+                    offsets,
+                    constant_name: names,
+                    constant_type_expr: snapshots.constant_type_expr,
+                    constant_value: snapshots.constant_value,
+                    constant_exported: snapshots.constant_exported,
+                    assignment_target: writes.assignment_target,
+                    assignment_value: writes.assignment_value
+                },
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
     )
 
     host.finishGeneratedAst(frame, state.serial, false)

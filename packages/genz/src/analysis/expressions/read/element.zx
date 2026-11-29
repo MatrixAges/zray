@@ -1,4 +1,4 @@
-import { collectAstStatements, ElementAction, publishCollectionElement } from "ast_rows"
+import { collectAstSpans, ElementAction, publishCollectionElement } from "ast_rows"
 
 import finishStored from "../../aggregate/execute/finish_stored"
 
@@ -21,13 +21,21 @@ export default function (in: Input): Output {
         publishCollectionElement(writer, list_type, ElementAction.Read, value, null)
 
     const span =
-        collectAstStatements(writer, [], [], [element.binding], element.body, true)
+        collectAstSpans(
+            writer,
+            [],
+            [],
+            [element.binding],
+            element.body,
+            true,
+            false
+        )
 
-    return finishStored({
+    return finishStored([
         frame,
         writer,
         span,
-        value: element.root,
-        guard: null
-    })
+        element.root,
+        null
+    ])
 }

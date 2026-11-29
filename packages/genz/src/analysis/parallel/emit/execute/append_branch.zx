@@ -1,0 +1,22 @@
+import type { Record } from "../model"
+import type { Branch } from "./model"
+
+export type Input = {
+    cursor: Branch,
+    record: Record
+}
+
+export type Output = Branch
+
+export default function (in: Input): Output {
+    const { cursor } = in
+
+    const index = cursor.index + 1
+
+    return {
+        ...cursor,
+        records: cursor.records.push(in.record)[0],
+        index,
+        running: index < cursor.source.arguments.length
+    }
+}

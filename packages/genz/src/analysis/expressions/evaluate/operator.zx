@@ -1,5 +1,8 @@
 import integers from "std:integer"
-import { appendExpressionRows, AstPayloadOwnership } from "ast_rows"
+import {
+    AstPayloadOwnership
+} from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 
 import emptyExpressions from "../../../ast/expressions/empty"
@@ -47,6 +50,8 @@ export default function (in: Input): Output {
         frame,
         expressions.unary_operands[payload],
         false,
+        null,
+        null,
         null
     )
 
@@ -57,15 +62,17 @@ export default function (in: Input): Output {
         operand: value
     })
 
-    appendExpressionRows(
+    const published = publishAstRows(
         writer,
         {
-            ...emptyExpressions({}),
-            ...emitted
-        },
-        null,
-        AstPayloadOwnership.Borrowed,
-        null
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    ...emitted
+                },
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
     )
 
     return root

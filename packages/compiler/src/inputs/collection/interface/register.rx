@@ -2,7 +2,7 @@
     <Type from="publish" as="Plan" />
     <Type from="binding" as="Binding" />
 
-    <Args in={Plan.Registration} out={Binding.Output} />
+    <Args in={Plan.Input} out={Binding.Output} />
 
     <Call
         fn="publish"
@@ -14,14 +14,10 @@
 
     <Call
         module="../../generation/request/read"
-        in={[
-            $in.host,
-            {
-                root: null,
-                files: $ctx.publish.files,
-                optional: true
-            }
-        ]}
+        in={{
+            files: $ctx.publish.files,
+            optional: true
+        }}
     />
 
     <Call

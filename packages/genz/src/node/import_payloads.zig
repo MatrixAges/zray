@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const transfer = zx.memory.column_transfer;
-const headers = @import("headers.zig");
+pub const Error = std.mem.Allocator.Error || error{InvalidAst};
 const Layout = enum { dense, selected };
 const GroupsView = @FieldType(std.meta.Child(@import("generated_node_payload_import").Input), "groups");
 const field_count = @typeInfo(@import("../node.zig").Field).@"struct".field_names.len;
@@ -20,7 +20,7 @@ pub const Plain = struct {
     pub fn rollback(self: *const Plain, allocator: *const std.mem.Allocator) void {
         rollbackGroups(allocator.*, &.{self.columns}, &.{self.initial});
     }
-    pub fn append(allocator: std.mem.Allocator, columns: anytype, count: usize, existing: usize, borrowed: bool) headers.Error!void {
+    pub fn append(allocator: std.mem.Allocator, columns: anytype, count: usize, existing: usize, borrowed: bool) Error!void {
         const entry = @import("generated_node_plain_append");
         const Input = std.meta.Child(entry.Input);
         var lengths: [columns.len]?u64 = undefined;
@@ -136,7 +136,7 @@ pub fn Binding(comptime Target: type, comptime View: type, comptime layout: Layo
 
             input.tags = std.mem.sliceAsBytes(source.tags);
             input.offsets = source.offsets;
-            input.mask = headers.mask(Tag);
+            input.mask = headerMask(Tag);
             input.lengths = &self.source_groups;
             input.complete = &complete;
             input.existing = target.tags.items.len;
@@ -194,7 +194,7 @@ fn sourceShape(comptime Column: type, comptime View: type, comptime prefix: []co
     return .{ .present = @intFromBool(present), .complete = present or Value == void };
 }
 
-pub fn append(allocator: std.mem.Allocator, target: anytype, source: anytype, comptime layout: Layout, comptime copy_payloads: bool, comptime borrow_text: bool) headers.Error!void {
+pub fn append(allocator: std.mem.Allocator, target: anytype, source: anytype, comptime layout: Layout, comptime copy_payloads: bool, comptime borrow_text: bool) Error!void {
     const entry = @import("generated_node_payload_import");
     var binding: Binding(@TypeOf(target), std.meta.Child(@TypeOf(source)), layout) = .{};
     const input = binding.bind(std.meta.Child(entry.Input), &allocator, target, source, copy_payloads, borrow_text);
@@ -239,7 +239,7 @@ fn reserveHeaders(allocator: std.mem.Allocator, target: anytype, count: usize) b
     return true;
 }
 
-pub fn check(target: anytype, source: anytype, comptime layout: Layout) headers.Error!headers.Counts(@TypeOf(target)) {
+pub fn check(target: anytype, source: anytype, comptime layout: Layout) Error!Counts(@TypeOf(target)) {
     const entry = @import("generated_node_payload_validate");
     var binding: Binding(@TypeOf(target), std.meta.Child(@TypeOf(source)), layout) = .{};
     const input = binding.bind(std.meta.Child(entry.Input), undefined, target, source, false, true);
@@ -257,14 +257,14 @@ pub fn check(target: anytype, source: anytype, comptime layout: Layout) headers.
         .Exhausted => return error.OutOfMemory,
     }
 
-    var counts: headers.Counts(@TypeOf(target)) = undefined;
+    var counts: Counts(@TypeOf(target)) = undefined;
 
     @memcpy(&counts, result.counts);
 
     return counts;
 }
 
-pub fn appendSeed(allocator: std.mem.Allocator, target: anytype, source: anytype, counts: *const headers.Counts(@TypeOf(target)), comptime layout: Layout, comptime copy_payloads: bool, comptime borrow_text: bool) headers.Error!void {
+pub fn appendSeed(allocator: std.mem.Allocator, target: anytype, source: anytype, counts: *const Counts(@TypeOf(target)), comptime layout: Layout, comptime copy_payloads: bool, comptime borrow_text: bool) Error!void {
     @setEvalBranchQuota(100_000);
 
     if (source.tags.len == 0) return;
@@ -302,7 +302,7 @@ pub fn appendSeed(allocator: std.mem.Allocator, target: anytype, source: anytype
     return @import("import_payloads/seed.zig").append(allocator, target, tags, source.offsets, counts, rows, layout == .selected);
 }
 
-pub fn invoke(comptime execute: anytype, input: anytype) headers.Error!void {
+pub fn invoke(comptime execute: anytype, input: anytype) Error!void {
     var scratch_buf: [2048]u8 = undefined;
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
@@ -318,7 +318,7 @@ pub fn invoke(comptime execute: anytype, input: anytype) headers.Error!void {
     };
 }
 
-pub fn failure(err: anyerror) headers.Error {
+pub fn failure(err: anyerror) Error {
     return switch (err) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
         error.IndexOutOfBounds => error.InvalidAst,
@@ -374,4 +374,32 @@ fn attach(column: anytype, source: anytype, comptime prefix: []const u8, buffers
     } else if (@hasField(View, prefix)) {
         buffers[0] = transfer.bind(&column.values, @field(source, prefix), copy_payloads, borrow_text);
     }
+}
+
+pub fn Counts(comptime Target: type) type {
+    const Payloads = @FieldType(std.meta.Child(Target), "payloads");
+
+    return [@typeInfo(Payloads).@"struct".field_names.len]u32;
+}
+
+pub fn checkHeaders(existing: usize, tags: anytype, offsets: []const u32, counts: []u32, limits: ?[]const u64) Error!void {
+    if (tags.len != offsets.len) return error.InvalidAst;
+    if (tags.len > std.math.maxInt(u32) - existing) return error.OutOfMemory;
+
+    for (tags, offsets) |tag, offset| {
+        const index = @backingInt(tag);
+
+        if (limits) |bounds| if (offset >= bounds[index]) return error.InvalidAst;
+
+        counts[index] += 1;
+    }
+
+    if (limits == null) for (tags, offsets) |tag, offset| {
+        if (offset >= counts[@backingInt(tag)]) return error.InvalidAst;
+    };
+}
+
+fn headerMask(comptime Tag: type) u64 {
+    // A small enum's byte can contain padding above its backing integer.
+    return std.math.maxInt(@Int(.unsigned, @bitSizeOf(Tag)));
 }

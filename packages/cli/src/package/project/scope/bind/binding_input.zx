@@ -1,0 +1,25 @@
+import memory from "memory"
+
+import type { ScopeGraph } from "package_workspace_host"
+import type { Input as Plan } from "../model"
+import type { Surfaces } from "./model"
+
+export type Input = {
+    resolved: Surfaces,
+    graph: ScopeGraph,
+    owner: u64
+}
+
+export type Output = Plan
+
+export default function (in: Input): Output {
+    const { resolved, graph, owner } = in
+
+    return {
+        owner,
+        surfaces: resolved.items,
+        name: memory.readTextColumn(graph.names, owner),
+        targets: graph.targets,
+        aliases: graph.aliases
+    }
+}

@@ -29,11 +29,12 @@
 
     <If on={$in.assignment == Step.Assignment.State}>
         <Call
-            fn="index.clipStateOwnership"
+            fn="index.projectStateOwnership"
             in={[
                 $in.writer,
                 $in.body,
                 $in.value,
+                null,
                 null
             ]}
         />
@@ -43,13 +44,13 @@
             in={{
                 state: $store.loop_state.state,
                 target: Statements.Target.Update,
-                spans: [$ctx.clipStateOwnership.binding],
-                last: $ctx.clipStateOwnership.body
+                spans: [$ctx.projectStateOwnership.binding],
+                last: $ctx.projectStateOwnership.body
             }}
             setter={[$store.loop_state.state]}
         />
 
-        <Return value={$ctx.clipStateOwnership.root} />
+        <Return value={$ctx.projectStateOwnership.root} />
     </If>
 
     <Return value={$in.value} />

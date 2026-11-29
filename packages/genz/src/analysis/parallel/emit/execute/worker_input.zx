@@ -1,0 +1,24 @@
+import integers from "std:integer"
+
+import type { Input as Worker } from "../../worker/execute/model"
+import type { Branch } from "./model"
+
+export type Input = Branch & {
+    callee: u32
+}
+
+export type Output = Worker
+
+export default function (in: Input): Output {
+    const { source } = in
+
+    const row = integers.widen(source.functions[in.index])
+
+    return {
+        frame: source.frame,
+        writer: source.writer,
+        callee: in.callee,
+        input_type: source.function_inputs[row],
+        output_type: source.function_outputs[row]
+    }
+}

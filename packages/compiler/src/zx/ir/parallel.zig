@@ -1,8 +1,7 @@
 const std = @import("std");
 const ir = @import("zx").ir;
 const options = @import("parser_options");
-const borrow = @import("canonical/borrow.zig");
-const input = @import("canonical/functions/input.zig");
+const borrow = @import("zx").columns;
 
 pub fn programPure(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!bool {
     return programPureWithSuffix(allocator, program, null);
@@ -26,8 +25,8 @@ pub fn programPureWithSuffix(allocator: std.mem.Allocator, program: ir.Program, 
     const generated = @import("generated_ir_program_pure");
     const Input = std.meta.Child(generated.Input);
     const Functions = std.meta.Child(@FieldType(Input, "functions"));
-    const functions_view = input.view(Functions, program.functions);
-    const suffix_view = if (suffix) |tail| input.view(Functions, tail.*) else null;
+    const functions_view = borrow.view(Functions, program.functions);
+    const suffix_view = if (suffix) |tail| borrow.view(Functions, tail.*) else null;
 
     const view: Input = .{
         .functions = &functions_view,

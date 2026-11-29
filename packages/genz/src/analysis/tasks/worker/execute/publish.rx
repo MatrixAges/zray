@@ -11,11 +11,14 @@
         fn="../../rows.appendExpressionRows"
         in={[
             $in.writer,
-            $in.fragment.expressions,
-            null,
-            AST.AstPayloadOwnership.BorrowingText,
             {
-                extensions: $ctx.extensions
+                expression: {
+                    source: $in.fragment.expressions,
+                    ownership: AST.AstPayloadOwnership.BorrowingText,
+                    details: {
+                        extensions: $ctx.extensions
+                    }
+                }
             }
         ]}
     />
@@ -24,27 +27,37 @@
         fn="../../rows.appendStatementRows"
         in={[
             $in.writer,
-            $in.fragment.statements,
-            null,
-            AST.AstPayloadOwnership.BorrowingText
+            {
+                statement: {
+                    source: $in.fragment.statements,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 
     <Call
-        fn="../../rows.appendAstFunctions"
+        fn="../../rows.publishAstDeclarations"
         in={[
             $in.writer,
-            $in.fragment.declarations.omit(["tags"]),
-            null
+            {
+                declaration: {
+                    functions: $in.fragment.declarations
+                }
+            }
         ]}
     />
 
     <Call
-        fn="../../rows.publishAuxiliaryConstant"
+        fn="../../rows.publishAstAlias"
         in={[
             $in.writer,
-            $in.fragment.alias.omit(["tags"]),
-            $in.slot
+            {
+                declaration: {
+                    constants: $in.fragment.alias.omit(["tags"]),
+                    replace_slot: $in.slot
+                }
+            }
         ]}
     />
 

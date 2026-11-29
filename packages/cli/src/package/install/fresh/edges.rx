@@ -4,6 +4,8 @@
 
     <Args in={Fresh.Edges} out={Fresh.EdgeResult} />
 
+    <Store from="lock" as="lock" />
+
     <Loop on={$in.running}>
         <Call
             module="dependency"
@@ -29,19 +31,18 @@
     </If>
 
     <Call
-        fn="../effects.finishDependencies"
-        in={[
-            $in.catalog.build,
-            $in.owner,
-            $ctx.dependency.batches,
-            $ctx.dependency.cursor
-        ]}
+        fn="record_edges"
+        in={{
+            build: $store.lock.build,
+            batches: $ctx.dependency.batches
+        }}
+        setter={[$store.lock.build]}
     />
 
     <Return
         value={{
             status: Installation.Status.Installed,
-            consumed: $ctx.finishDependencies,
+            consumed: $ctx.dependency.cursor,
             count: $ctx.dependency.count,
             paths: $ctx.dependency.paths
         }}

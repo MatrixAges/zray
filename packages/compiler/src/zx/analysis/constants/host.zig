@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const generated = @import("generated_constant_fold");
-const borrow = @import("../../ir/canonical/borrow.zig");
+const borrow = @import("zx").columns;
 const Input = std.meta.Child(generated.Input);
 
 pub const TypedValue = struct {

@@ -6,12 +6,13 @@
 
     <Store from="../pending" as="pending" />
 
+    <Call fn="resolve" in={$in.target} />
     <Call fn="execute_model.astExpressionCount" in={$in.writer} />
 
     <Call
         module="build"
         in={{
-            target: $in.target,
+            target: $ctx.resolve,
             base: $ctx.astExpressionCount,
             identifiers: 0
         }}

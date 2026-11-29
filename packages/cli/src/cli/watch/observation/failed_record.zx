@@ -1,0 +1,21 @@
+import { FactKind } from "snapshot_host"
+
+import type { Publication as Output } from "snapshot_host"
+import type { RecordInput } from "./model"
+
+export type Input = RecordInput.Pick("failure", "backend_preloaded")
+
+export default function (in: Input): Output {
+    return {
+        directory_entries: false,
+        consumed: false,
+        consistent: false,
+        backend_preloaded: in.backend_preloaded,
+        fact: {
+            kind: FactKind.Failed,
+            tag: in.failure,
+            digest: [],
+            physical_path: ""
+        }
+    }
+}

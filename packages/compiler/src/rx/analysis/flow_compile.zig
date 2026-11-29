@@ -81,7 +81,7 @@ pub fn keep(self: *Self, program: zx.ir.Program) std.mem.Allocator.Error!*const 
 }
 
 pub fn value(self: *Self, attribute: rx.ast.Attribute, expected: ?zx.ir.TypeId, retain: bool) Error!zx.ir.Program {
-    var parsed = try @import("attribute.zig").parseBorrowed(self.scratch, attribute, self.owner);
+    var parsed = try @import("expression.zig").Attribute.parseBorrowed(self.scratch, attribute, self.owner);
 
     defer parsed.deinit();
 
@@ -93,7 +93,7 @@ pub fn valueParsed(self: *Self, parsed: *const frontend.ExpressionInput.Result, 
 }
 
 pub fn loopPredicate(self: *Self, attribute: rx.ast.Attribute, state: zx.ir.TypeId) Error!zx.ir.Program {
-    var parsed = try @import("attribute.zig").parseBorrowed(self.scratch, attribute, self.owner);
+    var parsed = try @import("expression.zig").Attribute.parseBorrowed(self.scratch, attribute, self.owner);
 
     defer parsed.deinit();
 

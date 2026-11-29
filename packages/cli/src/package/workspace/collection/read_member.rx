@@ -1,0 +1,86 @@
+<Module>
+    <Type from="model" as="Workspace" />
+    <Type from="../../manifest/input/model" as="Manifest" />
+    <Type from="member_route" as="Route" />
+
+    <Args in={Workspace.Member} out={Manifest.Member} />
+
+    <Call
+        fn="member_manifest"
+        in={[
+            $in.root,
+            $in.path
+        ]}
+    />
+
+    <If on={$in.registration != null}>
+        <Call
+            module="../../../observation/add"
+            in={{
+                registration: $in.registration,
+                path: $ctx.member_manifest,
+                directory_entries: false,
+                backend_input: false
+            }}
+        />
+    </If>
+
+    <Call
+        fn="index.locateMember"
+        in={[
+            $in.root,
+            $ctx.member_manifest
+        ]}
+    />
+
+    <Call
+        fn="member_route"
+        in={[
+            $ctx.locateMember,
+            $in.known,
+            $ctx.member_manifest
+        ]}
+    />
+
+    <If on={$ctx.member_route.action == Route.Action.Missing}>
+        <Return value={{}} />
+    </If>
+
+    <If on={$ctx.member_route.action == Route.Action.Escaped}>
+        <Call fn="../../manifest/input/escaped" in={$ctx.member_manifest} />
+
+        <Return
+            value={{
+                diagnostic: $ctx.escaped
+            }}
+        />
+    </If>
+
+    <If on={$ctx.member_route.action == Route.Action.Known}>
+        <Return
+            value={{
+                data: $in.known
+            }}
+        />
+    </If>
+
+    <Call
+        module="../../manifest/input/read"
+        in={{
+            registration: $in.registration,
+            logical: $ctx.member_manifest,
+            physical: $ctx.member_route.physical
+        }}
+    />
+
+    <Call
+        fn="member_result"
+        in={[
+            $ctx.read,
+            $ctx.member_manifest,
+            $ctx.member_route.physical
+        ]}
+    />
+
+    <Return value={$ctx.member_result} />
+</Module>

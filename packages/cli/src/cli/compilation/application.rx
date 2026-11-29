@@ -36,7 +36,8 @@
                 in={[
                     $in.compilation,
                     $ctx.readInput.bytes,
-                    $in.settings.cache
+                    $in.settings.cache,
+                    $in.settings.cache && $in.settings.native
                 ]}
             />
 
@@ -67,7 +68,8 @@
                 in={{
                     ...$in,
                     has_compiled_libraries:
-                        $ctx.readCompilationDependencies.has_compiled_libraries
+                        $ctx.readCompilationDependencies.has_compiled_libraries,
+                    source_count: $ctx.readCompilationDependencies.source_count
                 }}
             />
 
@@ -88,15 +90,12 @@
                     module="native"
                     in={{
                         ...$in,
-                        source: $ctx.readInput.bytes
+                        source: $ctx.readInput.bytes,
+                        generation: $ctx.readCompilationDependencies.generation
                     }}
                 />
 
-                <Return
-                    value={{
-                        status: $ctx.native
-                    }}
-                />
+                <Return value={$ctx.native} />
             </If>
 
             <Call
@@ -107,12 +106,10 @@
                 ]}
             />
 
-            <If on={$ctx.emitCompilationText == null}>
-                <Return
-                    value={{
-                        status: IO.Status.Failed
-                    }}
-                />
+            <If on={$ctx.emitCompilationText.issue != null}>
+                <Call fn="output_issue" in={$ctx.emitCompilationText.issue} />
+
+                <Return value={$ctx.output_issue} />
 
                 <Else>
                     <Call module="cache/finish" in={$in} />
@@ -121,7 +118,7 @@
                         module="output"
                         in={{
                             ...$in,
-                            text: $ctx.emitCompilationText
+                            text: $ctx.emitCompilationText.text
                         }}
                     />
 

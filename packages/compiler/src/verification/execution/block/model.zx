@@ -1,4 +1,5 @@
 import type { Control, StatementKind } from "core/control_table/model"
+import type { Input as Contracts } from "../../contracts/apply"
 import type { Layout } from "../../terms/layout"
 import type { Path as SymbolicPath } from "./effect/model"
 
@@ -22,6 +23,11 @@ export type Input = Path & {
     count: u64
 }
 
+export type Request = {
+    block?: Input,
+    contracts?: Contracts
+}
+
 export type Statement = Path & {
     row: u64
 }
@@ -32,7 +38,7 @@ export type Payload = Path & {
 
 export type Prepared = {
     kind: StatementKind,
-    payload: u64,
+    request: Payload,
     expression?: u32,
     symbol?: u32
 }

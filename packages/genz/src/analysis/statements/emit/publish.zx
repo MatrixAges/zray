@@ -1,28 +1,33 @@
-import { collectAstStatements } from "ast_rows"
+import { collectAstSpans } from "ast_rows"
 
 import unpackSpan from "../../tasks/worker/execute/reference"
 import commit from "../traversal/commit"
 
+import type { AstWriter } from "ast_rows"
 import type { Output } from "../traversal/commit"
-import type { Publication as Input } from "./model"
+
+export type Input = [AstWriter, u64, u64, u64, bool]
 
 export default function (in: Input): Output {
-    const prefix = unpackSpan(in.prefix)
+    const [writer, index, prefix_span, emitted, consumed_previous] = in
+
+    const prefix = unpackSpan(prefix_span)
 
     const combined = match {
-        prefix.count != 0 => collectAstStatements(in.context.writer, [], [], [
-            in.prefix,
-            in.span
-        ], 0, true),
-        _ => in.span
+        prefix.count != 0 => collectAstSpans(writer, [], [], [
+            prefix_span,
+            emitted
+        ], 0, true,
+            false),
+        _ => emitted
     }
 
     const span = unpackSpan(combined)
 
     return commit({
-        row: in.index,
+        row: index,
         start: span.start,
         count: span.count,
-        consumed_previous: in.consumed_previous
+        consumed_previous
     })
 }

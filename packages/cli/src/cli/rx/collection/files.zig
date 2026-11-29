@@ -4,9 +4,10 @@ const state = @import("state.zig");
 const State = state.State;
 const Error = state.effects.Error;
 const FileRead = state.FileRead;
+const CollectionPath = state.CollectionPath;
 const PhysicalResolution = @import("cli_abi").layouts.@"zig:rx_collection_host".PhysicalResolution;
 
-pub fn selectCollectionPath(handle: *const anyopaque, row: u64, first: []const u8) Error!?[]const u8 {
+pub fn selectCollectionPath(handle: *const anyopaque, row: u64, requested: []const u8) Error!*const CollectionPath {
     const self = State.get(handle);
     const allocator = self.allocator;
     const root = self.project.root_dir;
@@ -14,33 +15,25 @@ pub fn selectCollectionPath(handle: *const anyopaque, row: u64, first: []const u
 
     self.releaseDocument();
 
-    if (row == 0) {
-        const absolute = std.fs.path.resolve(allocator, &.{ root, first }) catch |err| return self.failure.save(err);
-
-        self.queue.append(allocator, first) catch |err| return self.failure.save(err);
-        self.queued.put(allocator, absolute, {}) catch |err| return self.failure.save(err);
-    }
-
-    if (row >= self.queue.items.len) return null;
-
     _ = self.reference_memory.reset(.retain_capacity);
 
-    const requested = self.queue.items[@intCast(row)];
     const candidate = std.fs.path.resolve(allocator, &.{ root, requested }) catch |err| return self.failure.save(err);
     const absolute = if (std.mem.endsWith(u8, candidate, ".zx")) @import("../../sources/module_path.zig").select(options.io, allocator, candidate, options.inputs) catch |err| return self.failure.save(err) else candidate;
     const path = std.fs.path.relative(allocator, root, null, root, absolute) catch |err| return self.failure.save(err);
 
+    std.debug.assert(row == self.documents.items.len);
+
+    self.references.clearRetainingCapacity();
     self.documents.append(self.backing, .pending) catch |err| return self.failure.save(err);
 
-    self.file = .{ .row = @intCast(row), .absolute = absolute, .path = path };
+    self.path_view = .{ .absolute = absolute, .relative = path };
 
-    return path;
+    return &self.path_view;
 }
 
-pub fn resolveCollectionPhysicalPath(handle: *const anyopaque) Error!*const PhysicalResolution {
+pub fn resolveCollectionPhysicalPath(handle: *const anyopaque, absolute: []const u8) Error!*const PhysicalResolution {
     const self = State.get(handle);
     const options = self.options;
-    const absolute = self.file.absolute;
 
     if (options.inputs) |inputs| inputs.add(options.io, absolute) catch |err| return self.failure.save(err);
 
@@ -69,12 +62,11 @@ pub fn resolveCollectionPhysicalPath(handle: *const anyopaque) Error!*const Phys
     return &self.physical_view;
 }
 
-pub fn readCollectionFile(handle: *const anyopaque, retained: bool) Error!*const FileRead {
+pub fn readCollectionFile(handle: *const anyopaque, absolute: []const u8, retained: bool) Error!*const FileRead {
     const self = State.get(handle);
     const options = self.options;
     const allocator = if (retained) options.retained_source_allocator orelse self.allocator else self.allocator;
     const documents = if (retained) options.texts else null;
-    const absolute = self.file.absolute;
 
     const text = Text.read(options.io, allocator, absolute, documents) catch |err| {
         self.file_read = try self.fileUnavailable(err);
@@ -84,9 +76,12 @@ pub fn readCollectionFile(handle: *const anyopaque, retained: bool) Error!*const
 
     if (text.fresh) if (options.inputs) |inputs| inputs.record(options.io, absolute, text.bytes) catch |err| return self.failure.save(err);
 
-    self.file.text = text;
-    self.file.documents = documents;
-    self.file_read = .{ .availability = .Ready, .problem = "" };
+    self.file_read = .{
+        .availability = .Ready,
+        .problem = "",
+        .source = text.bytes,
+        .fresh = text.fresh,
+    };
 
     return &self.file_read;
 }

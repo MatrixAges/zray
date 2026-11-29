@@ -1,0 +1,21 @@
+import type { Entry } from "../model"
+import type { Result, Surfaces } from "./model"
+
+export type Input = {
+    resolved: Surfaces,
+    plans: Entry[][],
+    diagnostic?: string
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const { resolved, plans, diagnostic } = in
+
+    return {
+        surfaces: resolved.items,
+        roots: resolved.roots,
+        plans,
+        diagnostic
+    }
+}

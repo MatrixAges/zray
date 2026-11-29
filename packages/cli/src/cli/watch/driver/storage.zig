@@ -2,7 +2,6 @@ const std = @import("std");
 const Options = @import("../../options.zig").Options;
 const Inputs = @import("watch_inputs").Inputs;
 const Snapshot = @import("watch_inputs").Snapshot;
-const Attempt = @import("../attempt.zig");
 pub const process = @import("../process.zig");
 const ParseCache = @import("compiler").project.ParseCache;
 const abi = @import("cli_abi");
@@ -12,13 +11,20 @@ pub const Error = error{WatchFailure};
 pub const build = @import("build.zig");
 pub const wait = @import("wait.zig");
 
+pub const Attempt = struct {
+    inputs: *Inputs,
+    previous_backend: []const []const u8,
+    backend_owner: *std.heap.ArenaAllocator,
+    parse_cache: ?*ParseCache,
+    backend_paths: ?[]const []const u8 = null,
+};
+
 pub const Turn = struct {
     arena: std.heap.ArenaAllocator,
     inputs: Inputs,
     next_backend: std.heap.ArenaAllocator,
     attempt: Attempt = undefined,
     diagnostics: std.Io.Writer.Allocating = undefined,
-    compilation: abi.layouts.@"zig:watch_host".CompilationTurn = undefined,
     pub fn deinit(self: *Turn) void {
         self.inputs.deinit();
         self.next_backend.deinit();
@@ -39,8 +45,6 @@ pub const State = struct {
     parse_cache: ParseCache,
     last_success: ?Snapshot = null,
     last_failure: ?Snapshot = null,
-    backend_paths: []const []const u8 = &.{},
-    scan: ScanResult = undefined,
     turn: ?Turn = null,
     failure: ?anyerror = null,
     pub fn init(io: std.Io, allocator: std.mem.Allocator, options: Options, environment: *const std.process.Environ.Map, stdout: *std.Io.Writer, stderr: *std.Io.Writer) State {
@@ -94,14 +98,6 @@ pub const State = struct {
     }
 };
 
-pub fn writeWatchNotice(handle: *const anyopaque, prefix: []const u8, detail: []const u8, flush_now: bool) Error!void {
-    const self = State.get(handle);
-
-    self.stderr.print("{s}{s}\n", .{ prefix, detail }) catch |err| return self.fail(err);
-
-    if (flush_now) self.stderr.flush() catch |err| return self.fail(err);
-}
-
 pub fn flush(handle: *const anyopaque) Error!void {
     const self = State.get(handle);
 
@@ -109,14 +105,18 @@ pub fn flush(handle: *const anyopaque) Error!void {
     self.stdout.flush() catch |err| return self.fail(err);
 }
 
-pub fn writeWatchDiagnostic(handle: *const anyopaque, message: []const u8, key: []const u8) Error![]const u8 {
+pub fn writeWatchMessage(handle: *const anyopaque, message: []const u8, flush_now: bool, key: ?[]const u8) Error!?[]const u8 {
     const self = State.get(handle);
 
-    _ = self.diagnostic_arena.reset(.retain_capacity);
+    const owned = if (key) |value| retained: {
+        _ = self.diagnostic_arena.reset(.retain_capacity);
 
-    const owned = self.diagnostic_arena.allocator().dupe(u8, key) catch |err| return self.fail(err);
+        break :retained self.diagnostic_arena.allocator().dupe(u8, value) catch |err| return self.fail(err);
+    } else null;
 
     self.stderr.writeAll(message) catch |err| return self.fail(err);
+
+    if (flush_now) self.stderr.flush() catch |err| return self.fail(err);
 
     return owned;
 }

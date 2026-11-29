@@ -6,23 +6,21 @@ import { arm_slot, expression_slot } from "./const"
 import type { ColumnLengths } from "memory"
 import type { Emit, Plan } from "./model"
 
-export type Input = Plan.Pick("selected", "count") & {
-    positions: ColumnLengths,
-    values: u32[],
-    fallback: u32
-}
+export type Input = [Plan, ColumnLengths, u32[], u32]
 
 export type Output = Emit
 
 export default function (in: Input): Output {
+    const [plan, positions, values, fallback] = in
+
     return {
-        ...in.pick([
+        ...plan.pick([
             "selected",
-            "count",
-            "fallback"
+            "count"
         ]),
-        values: in.values,
-        base: integers.narrow(memory.readLengthSlot(in.positions, expression_slot)),
-        arm_base: integers.narrow(memory.readLengthSlot(in.positions, arm_slot))
+        values,
+        fallback,
+        base: integers.narrow(memory.readLengthSlot(positions, expression_slot)),
+        arm_base: integers.narrow(memory.readLengthSlot(positions, arm_slot))
     }
 }

@@ -46,10 +46,31 @@ fn writeManifest(self: *State) !void {
     try file.replace(request.io);
 }
 
-pub fn renderStageBuild(allocator: std.mem.Allocator, handle: *const anyopaque) Error![]const u8 {
+pub fn renderStageBuild(allocator: std.mem.Allocator, handle: *const anyopaque, views: []const ?[]const u8) Error![]const u8 {
     const self = State.get(handle);
+    const library = compiler.zig.host.library;
+    const native = allocator.alloc(library.Native, views.len) catch |err| return self.failure.save(err);
 
-    return @import("../../library_config.zig").render(allocator, self.config, self.public_modules, self.generated_modules, self.abi.views) catch |err| self.failure.save(err);
+    defer allocator.free(native);
+
+    for (self.config.native_modules, views, native) |module, view, *row| {
+        row.* = .{
+            .name = module.name,
+            .path = module.path,
+            .header = module.header,
+            .dependencies = module.dependencies,
+            .include_paths = module.include_paths orelse self.config.include_paths,
+            .abi_view = view,
+        };
+    }
+
+    return library.render(allocator, .{
+        .native = native,
+        .generated = self.generated_modules,
+        .public = self.public_modules,
+        .libraries = self.config.libraries,
+        .library_paths = self.config.library_paths,
+    }) catch |err| self.failure.save(err);
 }
 
 pub fn writeStageInventory(

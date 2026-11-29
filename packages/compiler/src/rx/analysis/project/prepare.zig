@@ -342,7 +342,7 @@ pub const CallInputs = struct {
     pub fn parse(self: *Self, attribute: rx.ast.Attribute, owner: []const u8) std.mem.Allocator.Error!*const Parsed {
         const allocator = self.arena.allocator();
         const result = try allocator.create(Parsed);
-        result.* = try @import("../attribute.zig").parseBorrowed(allocator, attribute, owner);
+        result.* = try @import("../expression.zig").Attribute.parseBorrowed(allocator, attribute, owner);
 
         return result;
     }

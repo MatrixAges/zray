@@ -76,13 +76,14 @@
     <Call module="snapshot" in={Statements.Target.Body} />
 
     <Call
-        fn="index.collectAstStatements"
+        fn="index.collectAstSpans"
         in={[
             $in.writer,
             [],
             [],
             $ctx.snapshot.parts,
             $ctx.snapshot.last,
+            false,
             false
         ]}
     />
@@ -99,6 +100,8 @@
             $in.frame,
             $in.condition,
             false,
+            null,
+            null,
             null
         ]}
     />
@@ -126,7 +129,7 @@
                 name: $in.loop_state.name,
                 value: $ctx.operand.root,
                 guard_info: {
-                    body: $ctx.collectAstStatements,
+                    body: $ctx.collectAstSpans,
                     condition: $ctx.lowerExpression,
                     fallback: $ctx.projectIterationResult
                 }
@@ -147,7 +150,7 @@
             name: $in.loop_state.name,
             value: $ctx.operand.root,
             guard_info: {
-                body: $ctx.collectAstStatements,
+                body: $ctx.collectAstSpans,
                 condition: $ctx.lowerExpression,
                 fallback: $ctx.emit_unit
             }

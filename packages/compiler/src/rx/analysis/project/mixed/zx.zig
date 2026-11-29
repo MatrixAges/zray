@@ -5,7 +5,7 @@ const State = @import("state.zig");
 const Finished = @import("state.zig").Finished;
 const target = @import("../../call/target.zig");
 const Source = frontend.project.artifact.source_link;
-const Body = @import("body.zig");
+const Body = @import("../mixed.zig").Body;
 const generated = @import("rx_options").generated_graph;
 const Signature = frontend.project.signature_project.Module;
 const Parse = frontend.project.ParseCache.ModuleResult;
@@ -247,7 +247,7 @@ pub fn analyze(state: *const State, temporary: std.mem.Allocator, scratch: *zx.A
 /// Whether a body analyzed earlier can still be linked as it is: the tables it read may only have gained types and
 /// functions, which the type merge and the function prefix account for.
 pub fn current(state: *const State, analyzed: Analyzed) bool {
-    return @import("body.zig").accept(state, analyzed.native_modules, analyzed.initializers, analyzed.functions, null);
+    return @import("../mixed.zig").Body.accept(state, analyzed.native_modules, analyzed.initializers, analyzed.functions, null);
 }
 
 /// Links an analyzed body. The tables may have grown, and moved, since the analysis read them, but the rows it read are

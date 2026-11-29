@@ -6,31 +6,18 @@
 
     <Store from="../../solve/replay" as="replay" />
 
-    <Call
-        fn="scan"
-        in={{
-            ...$in.request.columns,
-            index: $in.index,
-            source_type: $in.source_type,
-            resolved: $in.resolved
-        }}
-    />
+    <Call fn="scan" in={$in} />
 
     <If on={$ctx.scan.action == Validation.Action.Mismatch}>
         <Call
             fn="reject"
-            in={{
-                spans: $in.request.spans,
-                row: $ctx.scan.index
-            }}
+            in={[
+                $in,
+                $ctx.scan.index
+            ]}
         />
 
-        <Return
-            value={{
-                ...$in,
-                diagnostic: $ctx.reject
-            }}
-        />
+        <Return value={$ctx.reject} />
     </If>
 
     <If on={$ctx.scan.action == Validation.Action.Resolve}>
@@ -50,24 +37,26 @@
             setter={[$store.replay.effect]}
         />
 
-        <Return
-            value={{
-                request: $in.request,
-                index: $ctx.scan.index,
-                source_type: $ctx.scan.source_type,
-                resolved: $ctx.run,
-                diagnostic: null
-            }}
+        <Call
+            fn="advance_cursor"
+            in={[
+                $in.request,
+                $ctx.scan,
+                $ctx.run
+            ]}
         />
+
+        <Return value={$ctx.advance_cursor} />
     </If>
 
-    <Return
-        value={{
-            request: $in.request,
-            index: $ctx.scan.index,
-            source_type: null,
-            resolved: null,
-            diagnostic: null
-        }}
+    <Call
+        fn="advance_cursor"
+        in={[
+            $in.request,
+            $ctx.scan,
+            null
+        ]}
     />
+
+    <Return value={$ctx.advance_cursor} />
 </Module>

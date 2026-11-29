@@ -32,11 +32,11 @@ export default function (in: Input): Output {
 
     const span = (integers.widen(in.start) * word_radix) + integers.widen(in.count)
 
-    return finishStored({
-        frame: ast.lower,
-        writer: ast.writer,
+    return finishStored([
+        ast.lower,
+        ast.writer,
         span,
-        value: owned,
-        guard: null
-    })
+        owned,
+        null
+    ])
 }

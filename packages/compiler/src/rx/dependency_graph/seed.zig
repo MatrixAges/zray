@@ -20,7 +20,7 @@ const Graph = struct {
     states: []State,
     reporter: *dsl.Reporter,
     source_index: *usize,
-    order: *std.ArrayList(usize),
+    order: ?*std.ArrayList(usize),
     fn visit(self: *Graph, index: usize) dsl.Error!void {
         if (self.states[index] == .done) return;
 
@@ -54,7 +54,7 @@ const Graph = struct {
             }
 
             if (frame.root) {
-                try self.order.append(self.allocator, frame.owner);
+                if (self.order) |order| try order.append(self.allocator, frame.owner);
 
                 self.states[frame.owner] = .done;
             }
@@ -106,7 +106,7 @@ const Graph = struct {
     }
 };
 
-pub fn validate(allocator: std.mem.Allocator, sources: []const modules.Source, entries: []const []const u8, source_index: *usize, reporter: *dsl.Reporter) dsl.Error![]const usize {
+pub fn validate(allocator: std.mem.Allocator, sources: []const modules.Source, entries: []const []const u8, selection: ?*modules.Selection, source_index: *usize, reporter: *dsl.Reporter) dsl.Error![]const usize {
     const states = try allocator.alloc(State, sources.len);
 
     defer allocator.free(states);
@@ -120,6 +120,29 @@ pub fn validate(allocator: std.mem.Allocator, sources: []const modules.Source, e
     var graph = Graph{ .allocator = allocator, .sources = sources, .entries = entries, .states = states, .source_index = source_index, .reporter = reporter, .order = &order };
 
     for (sources, 0..) |_, index| try graph.visit(index);
+
+    if (selection) |request| {
+        if (graph.findModule(request.path)) |entry| {
+            if (std.mem.eql(u8, sources[entry].path, request.path)) {
+                @memset(states, .unseen);
+
+                graph.order = null;
+
+                try graph.visit(entry);
+
+                const marks = try allocator.alloc(u32, sources.len);
+                var count: usize = 0;
+
+                for (states, marks) |state, *mark| {
+                    mark.* = @intFromBool(state == .done);
+                    count += mark.*;
+                }
+
+                request.marks = marks;
+                request.count = count;
+            }
+        }
+    }
 
     return order.toOwnedSlice(allocator);
 }

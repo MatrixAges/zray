@@ -165,6 +165,12 @@ fn borrow(comptime Target: type, source: anytype) Target {
         return result;
     }
 
+    const info = @typeInfo(Target);
+
+    if (info == .pointer and info.pointer.size == .slice and @typeInfo(info.pointer.child) == .@"enum") {
+        return zx.columns.slice(Target, source);
+    }
+
     return zx.columns.storage.view(Target, source);
 }
 

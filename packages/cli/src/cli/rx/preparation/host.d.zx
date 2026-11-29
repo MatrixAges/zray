@@ -26,11 +26,6 @@ export type ResolvedTarget = {
     compiled?: CompiledTarget
 }
 
-export type LoadedRange = {
-    first: u64,
-    count: u64
-}
-
 export type ModuleReference = {
     role: Role,
     is_package: bool,
@@ -40,6 +35,27 @@ export type ModuleReference = {
     offset: u64,
     line: u64,
     column: u64
+}
+
+export type KnownIndex = {
+    keys: u8[][],
+    values: u32[],
+    buckets: u32?[]
+}
+
+export type KnownSources = {
+    index: KnownIndex,
+    rows: u8[][]
+}
+
+export type FunctionSources = {
+    paths: string[],
+    rows: u8[][]
+}
+
+export type LoadedRoot = {
+    paths: string[],
+    seen: string[]
 }
 
 export declare function selectPreparationModule(references: References, index: u64): ModuleReference[] throws {
@@ -54,19 +70,22 @@ export declare function resolvePreparationTarget(
 export declare function prepareCompiledReference(references: References, target: CompiledTarget): bool throws { SourceLoadFailure }
 
 export declare function validateTypeSourceFile(references: References, path: string): void throws { SourceLoadFailure }
-export declare function validateTypeSourceRoot(references: References, path: string): void throws { SourceLoadFailure }
 export declare function readPreparedTypeSource(references: References, reference: ModuleReference, path: string): bool throws {
     SourceLoadFailure
 }
 
 export declare function loadPreparationDocuments(preparation: Preparation): bool throws { SourceLoadFailure }
-export declare function preparePhysicalRoot(preparation: Preparation): u64 throws { SourceLoadFailure }
-export declare function validatePreparedModule(preparation: Preparation, index: u64): void throws { SourceLoadFailure }
-export declare function collectPreparationTypes(preparation: Preparation): u64? throws { SourceLoadFailure }
-export declare function registerPreparationRoot(preparation: Preparation, index: u64): void throws { SourceLoadFailure }
-export declare function loadPreparationRoot(preparation: Preparation, index: u64): LoadedRange? throws {
+export declare function preparePhysicalRoot(preparation: Preparation): string[] throws { SourceLoadFailure }
+export declare function validatePreparedPath(preparation: Preparation, path: string): void throws { SourceLoadFailure }
+export declare function collectPreparationTypes(preparation: Preparation): FunctionSources? throws { SourceLoadFailure }
+export declare function loadPreparationRoot(
+    preparation: Preparation,
+    path: string,
+    source: u8[],
+    known: KnownSources,
+    scoped: bool
+): LoadedRoot throws {
     SourceLoadFailure
 }
-export declare function validatePreparedSource(preparation: Preparation, index: u64): void throws { SourceLoadFailure }
 export declare function collectPreparationLibraries(preparation: Preparation): bool throws { SourceLoadFailure }
 export declare function inferPreparedProject(preparation: Preparation): u64? throws { SourceLoadFailure }

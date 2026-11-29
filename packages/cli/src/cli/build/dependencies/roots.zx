@@ -1,0 +1,38 @@
+import resolve from "../standard/path/resolve"
+
+export type Input = {
+    cwd: string,
+    configured_global?: string,
+    toolchain_root?: string
+}
+
+export type Output = {
+    local: string,
+    global: string
+}
+
+export default function (in: Input): Output {
+    const local = resolve([
+        in.cwd,
+        ".zxc",
+        "cache",
+        "backend"
+    ])
+
+    const global = match {
+        in.configured_global != null => resolve([
+            in.cwd,
+            in.configured_global
+        ]),
+        _ => resolve([
+            in.cwd,
+            in.toolchain_root ?? "",
+            "backend"
+        ])
+    }
+
+    return {
+        local,
+        global
+    }
+}

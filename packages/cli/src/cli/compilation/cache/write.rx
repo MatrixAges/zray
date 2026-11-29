@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Cache" />
 
-    <Args in={Cache.Input} out={void} />
+    <Args in={Cache.Input} out={string?} />
 
     <If on={$in.read_count != null}>
         <Call
@@ -12,28 +12,36 @@
             }}
         />
 
-        <Loop on={$in.index < $in.count}>
+        <Loop on={$in.error_name == null && $in.index < $in.count}>
             <Call module="read_entry" />
         </Loop>
 
-        <Else>
-            <Call
-                module="write_batch"
-                in={{
-                    compilation: $in.compilation,
-                    is_native: false,
-                    dirty: $in.source_dirty
-                }}
-            />
-
-            <Call
-                module="write_batch"
-                in={{
-                    compilation: $in.compilation,
-                    is_native: true,
-                    dirty: $in.native_dirty
-                }}
-            />
-        </Else>
+        <Return value={$ctx.read_entry.error_name} />
     </If>
+
+    <Task name="source" out={$ctx.write_batch}>
+        <Call
+            module="write_batch"
+            in={{
+                compilation: $in.compilation,
+                is_native: false,
+                dirty: $in.source_dirty
+            }}
+        />
+    </Task>
+
+    <If on={$ctx.task.source != null}>
+        <Return value={$ctx.task.source} />
+    </If>
+
+    <Call
+        module="write_batch"
+        in={{
+            compilation: $in.compilation,
+            is_native: true,
+            dirty: $in.native_dirty
+        }}
+    />
+
+    <Return value={$ctx.write_batch} />
 </Module>

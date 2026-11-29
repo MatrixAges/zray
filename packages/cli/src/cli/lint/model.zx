@@ -7,8 +7,7 @@ import type {
     Layout,
     SemanticLint,
     SemanticProject,
-    SourceIssue,
-    WorkspaceLint
+    SourceIssue
 } from "./index"
 
 export enum Entry {
@@ -20,7 +19,8 @@ export enum Entry {
 export enum SemanticOutcome {
     Valid,
     Invalid,
-    InvalidInput
+    InvalidInput,
+    MissingPublicModules
 }
 
 export enum WorkspaceOutcome {
@@ -101,6 +101,11 @@ export type SemanticLoaded = SourceOptions & {
 }
 
 export type WorkspaceInput = {
-    host: WorkspaceLint,
-    input_path: u8[]
+    host: SemanticLint,
+    configuration: ConfigurationInput
+}
+
+export type WorkspaceResult = {
+    status: WorkspaceOutcome,
+    diagnostic?: string
 }

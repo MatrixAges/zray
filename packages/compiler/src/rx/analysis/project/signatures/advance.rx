@@ -3,21 +3,7 @@
 
     <Args in={Signatures.Iteration} out={Signatures.Iteration} />
 
-    <Call
-        fn="publish"
-        in={{
-            ...$in.request.columns,
-            cursor: {
-                module: $in.module,
-                binding: $in.binding,
-                output: $in.output,
-                bindings: $in.bindings,
-                tasks: $in.tasks,
-                inputs: $in.inputs,
-                outputs: $in.outputs
-            }
-        }}
-    />
+    <Call fn="publish" in={$in} />
 
     <If on={$ctx.publish.unresolved != null}>
         <Call
@@ -29,10 +15,5 @@
         />
     </If>
 
-    <Return
-        value={{
-            request: $in.request,
-            ...$ctx.publish.omit(["unresolved"])
-        }}
-    />
+    <Return value={$ctx.publish.omit(["unresolved"])} />
 </Module>

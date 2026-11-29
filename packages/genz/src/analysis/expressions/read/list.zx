@@ -10,6 +10,7 @@ import readElement from "./element"
 import emitField from "./emit_field"
 import emitIndex from "./emit_index"
 import emitLength from "./emit_length"
+import readList from "./items"
 import { ReadAction } from "./model"
 import rawProjection from "./raw_projection"
 import readRepresented from "./represented"
@@ -47,7 +48,7 @@ export default function (in: Input): Output {
         }
 
         if (iteration) {
-            const value = host.lowerExpression(frame, operand, false, null)
+            const value = host.lowerExpression(frame, operand, false, null, null, null)
 
             return emitLength({
                 writer,
@@ -72,7 +73,13 @@ export default function (in: Input): Output {
             nested: true
         })
 
-        const value = raw ?? host.readList(frame, operand, null)
+        const value = raw ?? readList([
+            frame,
+            writer,
+            operand,
+            in.target_type,
+            null
+        ])
 
         return emitLength({
             writer,
@@ -85,7 +92,7 @@ export default function (in: Input): Output {
     const key = in.detail ?? host.invalidLowering()
 
     if (iteration) {
-        const target = host.lowerExpression(frame, operand, false, null)
+        const target = host.lowerExpression(frame, operand, false, null, null, null)
 
         const items = emitField({
             writer,
@@ -93,7 +100,7 @@ export default function (in: Input): Output {
             name: bytes.fromText(items_field)
         })
 
-        const position = host.lowerExpression(frame, key, false, null)
+        const position = host.lowerExpression(frame, key, false, null, null, null)
 
         return emitIndex({
             frame,
@@ -118,9 +125,15 @@ export default function (in: Input): Output {
         nested: true
     })
 
-    const target = raw ?? host.readList(frame, operand, null)
+    const target = raw ?? readList([
+        frame,
+        writer,
+        operand,
+        in.target_type,
+        null
+    ])
 
-    const position = host.lowerExpression(frame, key, false, null)
+    const position = host.lowerExpression(frame, key, false, null, null, null)
 
     const value = emitIndex({
         frame,

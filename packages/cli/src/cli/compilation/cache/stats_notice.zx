@@ -1,0 +1,18 @@
+import type { SemanticCacheStats } from "compilation_host"
+
+export type Input = SemanticCacheStats
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const source = `analyzed=${in.analyzed} reused=${in.reused} loaded=${in.loaded}`
+    const writes = `written=${in.written} discarded=${in.discarded}`
+
+    const native =
+        `native_analyzed=${in.native_analyzed} native_reused=${in.native_reused}`
+
+    const native_writes =
+        `native_loaded=${in.native_loaded} native_written=${in.native_written}`
+
+    return `zxc cache: ${source} ${writes} uncacheable=${in.uncacheable} ${native} ${native_writes}\n`
+}

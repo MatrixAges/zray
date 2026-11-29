@@ -56,17 +56,26 @@
 
         <Else>
             <Call
-                fn="index.formatCompilationSource"
+                fn="../lint/index.formatSource"
                 in={[
-                    $in.compilation,
-                    $ctx.readInput.bytes
+                    $ctx.readInput.bytes,
+                    $ctx.resolveCompilationEntry
                 ]}
             />
 
-            <If on={$ctx.formatCompilationSource == null}>
+            <If on={$ctx.formatSource.issue != null}>
+                <Call
+                    fn="../lint/source/issue_text"
+                    in={{
+                        path: $ctx.resolveCompilationEntry,
+                        issue: $ctx.formatSource.issue
+                    }}
+                />
+
                 <Return
                     value={{
-                        status: IO.Status.Failed
+                        status: IO.Status.Failed,
+                        diagnostic: $ctx.issue_text
                     }}
                 />
 
@@ -75,7 +84,12 @@
                         module="output"
                         in={{
                             ...$in,
-                            text: $ctx.formatCompilationSource
+                            text: {
+                                source: $ctx.formatSource.source,
+                                abi: "",
+                                input_path: $ctx.resolveCompilationEntry,
+                                original: $ctx.readInput.bytes
+                            }
                         }}
                     />
 

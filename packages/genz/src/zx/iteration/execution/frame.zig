@@ -14,7 +14,6 @@ const Initial = @import("../initial.zig");
 const Selection = @import("../../iteration_layout.zig").SelectionPlan.Selection;
 const Step = @import("../step.zig");
 const generated = @import("genz_options").generated_analysis;
-const LoopProjection = if (generated) @import("../../expressions/evaluate.zig").Api.LoopProjection else void;
 const Input = if (generated) std.meta.Child(@import("generated_lower_loop").Input) else void;
 pub const UpdateScope = enum { None, Projected, Ordinary };
 
@@ -55,7 +54,6 @@ guard: ?InitialGuard = null,
 representation: @typeInfo(Represented).error_union.payload = null,
 seed: node.ExpressionId = undefined,
 fields: ?Fields = null,
-projection: LoopProjection = undefined,
 changed_name: []const u8 = &.{},
 parameters: if (generated) Parameters else ?SeedParameters = if (generated) .{} else null,
 initial_state: node.ExpressionId = undefined,

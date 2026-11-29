@@ -165,14 +165,13 @@
 
             <Call
                 fn="binary_prepare"
-                in={{
-                    left_operand: $ctx.task.left,
-                    right_operand: $ctx.task.right,
-                    columns: $in.columns,
-                    payload: $ctx.prepare.payload,
-                    types: $in.types,
-                    type_id: $ctx.prepare.type_id
-                }}
+                in={[
+                    $ctx.task.left,
+                    $ctx.task.right,
+                    $in.columns,
+                    $in.types,
+                    $ctx.prepare.payload
+                ]}
             />
 
             <If on={$ctx.binary_prepare.operands != null}>

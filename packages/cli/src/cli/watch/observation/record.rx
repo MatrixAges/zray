@@ -31,18 +31,13 @@
         />
     </If>
 
-    <Return
-        value={{
-            directory_entries: false,
-            consumed: false,
-            consistent: false,
-            backend_preloaded: $in.backend_preloaded,
-            fact: {
-                kind: Snapshot.FactKind.Failed,
-                tag: $in.failure,
-                digest: [],
-                physical_path: ""
-            }
-        }}
+    <Call
+        fn="failed_record"
+        in={$in.pick([
+            "failure",
+            "backend_preloaded"
+        ])}
     />
+
+    <Return value={$ctx.failed_record} />
 </Module>

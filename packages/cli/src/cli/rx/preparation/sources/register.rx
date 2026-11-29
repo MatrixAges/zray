@@ -1,14 +1,19 @@
 <Module>
     <Type from="../model" as="Model" />
 
-    <Args in={Model.RangeWalk} out={Model.RangeWalk} />
+    <Args in={Model.RegistrationWalk} out={Model.RegistrationWalk} />
+
+    <Store from="known" as="known" />
 
     <Call
-        fn="../index.registerPreparationRoot"
-        in={[
-            $in.preparation,
-            $in.index
-        ]}
+        fn="register_path"
+        in={{
+            root: $in.root,
+            path: $in.paths[$in.index],
+            row: $in.index,
+            registered: $store.known.registered
+        }}
+        setter={[$store.known.registered]}
     />
 
     <Return

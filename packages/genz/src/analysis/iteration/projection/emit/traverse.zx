@@ -1,12 +1,16 @@
 import step from "./step"
 
-import type { Step as Input, State as Output } from "../model"
+import type { Emit, State as Output } from "../model"
+
+export type Input = [Emit, Output]
 
 export default function (in: Input): Output {
-    return loop(in.state, {
-        while: state => state.valid && state.index < in.source.plan.operations.length,
+    const [source, initial] = in
+
+    return loop(initial, {
+        while: state => state.valid && state.index < source.plan.operations.length,
         next: state => { state = step({
-            source: in.source,
+            source,
             state
         }) }
     })

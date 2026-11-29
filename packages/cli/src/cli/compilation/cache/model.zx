@@ -1,4 +1,5 @@
-import type { Compilation } from "compilation_host"
+import type { Compilation, GenerationLocation } from "compilation_host"
+import type { Index } from "core/bytes/index/model"
 
 export type ReadInput = {
     compilation: Compilation,
@@ -6,7 +7,8 @@ export type ReadInput = {
 }
 
 export type ReadWalk = ReadInput & {
-    index: u64
+    index: u64,
+    error_name?: string
 }
 
 export type Input = {
@@ -23,5 +25,25 @@ export type WriteEntries = {
 }
 
 export type WriteWalk = WriteEntries & {
-    index: u64
+    index: u64,
+    error_name?: string
 }
+
+export type NativeWalk = {
+    compilation: Compilation,
+    keys: string[],
+    index: u64,
+    error_name?: string
+}
+
+export type Admission = {
+    seen: Index,
+    key: string
+}
+
+export type GenerationReport = {
+    compilation: Compilation,
+    show_stats: bool
+}
+
+export type OptionalGenerationLocation = GenerationLocation?

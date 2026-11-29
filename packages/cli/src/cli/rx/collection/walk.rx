@@ -1,28 +1,42 @@
 <Module>
     <Type from="model" as="State" />
+    <Type from="index" as="IO" />
 
     <Args in={State.Walk} out={State.Walk} />
 
     <Store from="records" as="records" />
+    <Store from="work" as="work" />
 
     <Call
-        fn="index.selectCollectionPath"
-        in={[
-            $in.collection,
-            $in.index,
-            $in.entry
-        ]}
+        fn="pending_path"
+        in={{
+            work: $store.work.pending,
+            index: $in.index
+        }}
     />
 
-    <If on={$ctx.selectCollectionPath != null}>
-        <Call fn="kind" in={$ctx.selectCollectionPath} />
+    <If on={$ctx.pending_path != null}>
+        <Call
+            fn="index.selectCollectionPath"
+            in={[
+                $in.collection,
+                $in.index,
+                $in.index == 0 ? $in.entry : $ctx.pending_path
+            ]}
+        />
+
+        <Call fn="kind" in={$ctx.selectCollectionPath.relative} />
 
         <Call
             module="visit"
             in={{
                 collection: $in.collection,
-                path: $ctx.selectCollectionPath,
+                absolute: $ctx.selectCollectionPath.absolute,
+                relative: $ctx.selectCollectionPath.relative,
                 kind: $ctx.kind,
+                row: $in.index,
+                root: $in.root,
+                retained: $ctx.kind == IO.Kind.Module || $ctx.kind == IO.Kind.Zx,
                 first: $in.index == 0
             }}
         />
@@ -46,7 +60,7 @@
                     valid: false,
                     running: false,
                     issue: {
-                        path: $ctx.selectCollectionPath,
+                        path: $ctx.selectCollectionPath.relative,
                         message: $ctx.visit.problem
                     }
                 }}

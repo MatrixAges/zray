@@ -1,7 +1,11 @@
-import { AstPayloadOwnership, appendExpressionRows, readAstOrigin } from "ast_rows"
+import {
+    AstPayloadOwnership
+} from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
+import readAstOrigin from "../../../../ast/rows/origin"
 import identifierRows from "../../../aggregate/binding/identifier_rows"
 import reference from "../../../aggregate/binding/reference"
 
@@ -41,7 +45,7 @@ export default function (in: Input): Output {
         next: state => {
             const index = state.index
             const item = operands[index]
-            const value = host.lowerExpression(frame, item, false, null)
+            const value = host.lowerExpression(frame, item, false, null, null, null)
             const current = readAstOrigin(writer)
 
             const ref = reference({
@@ -53,12 +57,14 @@ export default function (in: Input): Output {
 
             const name = host.retainLoweringText(frame, ref.name)
 
-            appendExpressionRows(
+            const published = publishAstRows(
                 writer,
-                identifierRows(name),
-                null,
-                AstPayloadOwnership.Borrowed,
-                null
+                {
+                    expression: {
+                        source: identifierRows(name),
+                        ownership: AstPayloadOwnership.Borrowed
+                    }
+                }
             )
             host.finishGeneratedAst(frame, ref.serial, false)
 
@@ -90,7 +96,14 @@ export default function (in: Input): Output {
             while: state => state.index < fields.length,
             next: state => {
                 const value =
-                    host.lowerExpression(frame, fields[state.index], false, null)
+                    host.lowerExpression(
+                        frame,
+                        fields[state.index],
+                        false,
+                        null,
+                        null,
+                        null
+                    )
 
                 state.values = state.values.push(value)[0]
                 state.index += 1

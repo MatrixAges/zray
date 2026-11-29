@@ -1,11 +1,10 @@
 const std = @import("std");
 const view = @import("view.zig");
 const payloads = @import("import_payloads.zig");
-const headers = @import("headers.zig");
 const generated = @import("genz_options").generated_analysis;
-const Counts = headers.Counts;
+const Counts = payloads.Counts;
 
-pub const Error = headers.Error;
+pub const Error = payloads.Error;
 
 pub fn append(allocator: std.mem.Allocator, target: anytype, source: anytype) Error!void {
     return appendRows(allocator, target, source, true, false);
@@ -36,7 +35,7 @@ pub fn check(target: anytype, source: anytype) Error!Counts(@TypeOf(target)) {
 
     var counts: Counts(@TypeOf(target)) = @splat(0);
 
-    try headers.check(target.tags.items.len, source.tags, source.offsets, &counts, null);
+    try payloads.checkHeaders(target.tags.items.len, source.tags, source.offsets, &counts, null);
 
     comptime var column_count: usize = 2;
     var valid = true;

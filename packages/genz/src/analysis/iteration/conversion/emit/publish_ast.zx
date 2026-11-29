@@ -14,22 +14,37 @@ export default function (in: Input): Output {
 
     requireAllocation(output.valid)
 
-    ast.appendExpressionRows(
+    const published_expressions = ast.publishAstRows(
         writer,
-        output.expressions,
-        output.forms,
-        AstPayloadOwnership.Owned,
-        null
+        {
+            expression: {
+                source: output.expressions,
+                forms: output.forms,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
     )
 
-    ast.appendStatementRows(
+    const published_statements = ast.publishAstRows(
         writer,
-        output.statements,
-        null,
-        AstPayloadOwnership.Owned
+        {
+            statement: {
+                source: output.statements,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
     )
 
-    ast.appendAstFields(writer, output.fields, true)
+    const published_fields = ast.publishAstRows(
+        writer,
+        {
+            field: {
+                source: output.fields,
+                borrow_text: true
+            }
+        }
+    )
+
     host.finishGeneratedAst(frame, output.serial, output.uses_allocator)
 
     const span = publishSpan({

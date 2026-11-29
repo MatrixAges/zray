@@ -1,5 +1,5 @@
 pub const ir = @import("zx").ir;
-pub const grammar = @import("frontend/combinators.zig");
+pub const grammar = @import("dsl").grammar(Parser, @import("zx").syntax.Token, @import("zx").Error);
 
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{
     @This(),
@@ -67,7 +67,6 @@ pub const applyFunctionBody = @import("modules/entry_body/host.zig").applyBody;
 pub const applyForwardedBody = @import("modules/entry_body/host.zig").applyForward;
 pub const writeForwardEntry = @import("modules/forward_entry/host.zig").write;
 pub const writeExternalEntry = @import("modules/function_body.zig").externalEntry;
-pub const functionImportColumns = @import("analysis/analyzer/host/bindings.zig").imports;
 
 pub const artifact_json = struct {
     pub const parse = @import("artifact_codec/json_scanner.zig").parse;
@@ -80,4 +79,5 @@ pub const storesOwnValues = @import("ownership/stores.zig").check;
 pub const constants = @import("analysis/constants/host.zig");
 pub const copyConstant = @import("analysis/constants/copy.zig").copy;
 pub const borrowConstant = @import("analysis/constants/input.zig").borrow;
+pub const viewConstant = @import("analysis/constants/input.zig").view;
 pub const ConstantRows = @import("analysis/constants/columns.zig").Rows;

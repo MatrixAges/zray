@@ -47,7 +47,7 @@ export default function (in: Input): Output {
 
             const operand = expressions.some[payload]
 
-            const value = host.lowerExpression(frame, operand, false, null)
+            const value = host.lowerExpression(frame, operand, false, null, null, null)
 
             return emitOptional({
                 writer,
@@ -57,19 +57,13 @@ export default function (in: Input): Output {
         case ReadAction.Unwrap:
             const operand = expressions.optional_values[payload]
 
-            const value = host.lowerExpression(frame, operand, false, null)
+            const value = host.lowerExpression(frame, operand, false, null, null, null)
 
             return emitOptional({
                 writer,
                 type_expr: null,
                 value
             })
-        case ReadAction.Reference: return host.readReference(
-            frame,
-            expressions.references[payload],
-            type_id,
-            iteration
-        )
         case ReadAction.Field:
             const operand = expressions.projection_targets[payload]
 

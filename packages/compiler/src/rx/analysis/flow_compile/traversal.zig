@@ -147,7 +147,7 @@ pub const Host = struct {
         const plan = compiler.plan;
         const selected = &plan.selections[item];
         const destination = current.row(first);
-        var parsed = try @import("../attribute.zig").parseBorrowed(compiler.scratch, selected.subject.*, compiler.owner);
+        var parsed = try @import("../expression.zig").Attribute.parseBorrowed(compiler.scratch, selected.subject.*, compiler.owner);
 
         errdefer parsed.deinit();
 

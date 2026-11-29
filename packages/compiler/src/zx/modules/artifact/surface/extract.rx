@@ -24,28 +24,30 @@
     />
 
     <Task name="imports">
+        <Call
+            fn="binding_cursor"
+            in={[
+                $in.function_imports,
+                false
+            ]}
+        />
+
         <Loop on={$in.row < $in.source.count}>
-            <Call
-                module="next_binding"
-                in={{
-                    ...$in.function_imports,
-                    row: 0,
-                    member: false
-                }}
-            />
+            <Call module="next_binding" />
         </Loop>
     </Task>
 
     <Task name="members">
+        <Call
+            fn="binding_cursor"
+            in={[
+                $in.members,
+                true
+            ]}
+        />
+
         <Loop on={$in.row < $in.source.count}>
-            <Call
-                module="next_binding"
-                in={{
-                    ...$in.members,
-                    row: 0,
-                    member: true
-                }}
-            />
+            <Call module="next_binding" />
         </Loop>
     </Task>
 </Module>

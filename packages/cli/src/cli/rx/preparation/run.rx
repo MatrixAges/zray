@@ -11,12 +11,13 @@
 
     <Call fn="index.preparePhysicalRoot" in={$in.preparation} />
 
-    <Loop on={$in.index < $in.count}>
+    <Loop on={$in.index < $in.paths.length}>
         <Call
             module="validate_modules"
             in={{
                 preparation: $in.preparation,
-                count: $ctx.preparePhysicalRoot,
+                paths: $ctx.preparePhysicalRoot,
+                root: $in.root,
                 index: 0
             }}
         />
@@ -30,7 +31,8 @@
             in={{
                 preparation: $in.preparation,
                 scoped: $in.scoped,
-                count: $ctx.collectPreparationTypes
+                root: $in.root,
+                functions: $ctx.collectPreparationTypes
             }}
         />
 

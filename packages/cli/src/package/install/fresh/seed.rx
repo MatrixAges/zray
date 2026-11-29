@@ -3,19 +3,26 @@
 
     <Args in={Model.MemberWalk} out={Model.MemberWalk} />
 
+    <Store from="lock" as="lock" />
+
     <Call
-        fn="../effects.seedMember"
-        in={[
-            $in.catalog.build,
-            $in.index
-        ]}
+        fn="seed_package"
+        in={{
+            build: $store.lock.build,
+            members: $in.member_views,
+            root: $in.root,
+            row: $in.index
+        }}
+        setter={[$store.lock.build]}
     />
+
+    <Call fn="../effects.realpath" />
 
     <Call
         fn="seed_next"
         in={{
             walk: $in,
-            path: $ctx.seedMember
+            path: $ctx.realpath
         }}
     />
 

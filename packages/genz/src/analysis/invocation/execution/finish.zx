@@ -1,10 +1,10 @@
-import { collectAstStatements, convertStateValue } from "ast_rows"
+import { collectAstSpans, convertStateValue } from "ast_rows"
 
 import finishStored from "../../aggregate/execute/finish_stored"
 import unpackSpan from "../../tasks/worker/execute/reference"
 
 import type { StateConversion } from "ast_rows"
-import type { Finish as Input, Output } from "./model"
+import type { Finish as Input, Invocation as Output } from "./model"
 
 export default function (in: Input): Output {
     const { frame, writer, target, argument, call, unwrap_empty } = in
@@ -15,7 +15,8 @@ export default function (in: Input): Output {
             in.output_type,
             call.root,
             in.convert,
-            target.value == null
+            target.value == null,
+            null
         ),
         _ => {
             root: call.root,
@@ -29,27 +30,29 @@ export default function (in: Input): Output {
 
     if (!in.finish) {
         return {
-            root: converted.root,
+            expression: converted.root,
+            uses_context: in.uses_context,
             parts,
             last: converted.last
         }
     }
 
-    const span = collectAstStatements(writer, [], [], parts, converted.last, true)
+    const span = collectAstSpans(writer, [], [], parts, converted.last, true, false)
 
     const root = match {
         unwrap_empty && unpackSpan(span).count == 0 => converted.root,
-        _ => finishStored({
+        _ => finishStored([
             frame,
             writer,
             span,
-            value: converted.root,
-            guard: null
-        })
+            converted.root,
+            null
+        ])
     }
 
     return {
-        root,
+        expression: root,
+        uses_context: in.uses_context,
         parts: [],
         last: 0
     }

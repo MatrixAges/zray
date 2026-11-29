@@ -1,5 +1,6 @@
 import integers from "std:integer"
-import { prepareScopeBinding } from "ast_rows"
+import { BorrowedOperandMode, lowerBorrowedOperand } from "ast_rows"
+import { ExpressionAccess } from "lowering_host"
 import host from "lowering_host"
 
 import { task_route, value_route } from "../block/const"
@@ -32,20 +33,28 @@ export default function (in: Input): Output {
         }
     }
 
-    const prepared = prepareScopeBinding(
+    const prepared = lowerBorrowedOperand(
         context.writer,
-        symbol,
         value,
+        BorrowedOperandMode.Local,
+        symbol,
         context.output_type
     )
 
     const by_value = integers.andBits(bits, integers.widenByte(value_route)) != 0
 
     const lowered: u32 = match {
-        prepared != null => prepared.value,
+        prepared.prepared => prepared.root,
         by_value =>
-            host.lowerExplicitExpression(context.frame, value, false, null, true),
-        _ => host.lowerExpression(context.frame, value, false, null)
+            host.lowerExpression(
+                context.frame,
+                value,
+                false,
+                null,
+                ExpressionAccess.Value,
+                null
+            ),
+        _ => host.lowerExpression(context.frame, value, false, null, null, null)
     }
 
     const row = integers.widen(symbol)
@@ -56,10 +65,10 @@ export default function (in: Input): Output {
             frame: context.frame,
             writer: context.writer,
             parts: match {
-                prepared != null => prepared.parts,
+                prepared.prepared => prepared.parts,
                 _ => []
             },
-            last: prepared == null ? 0 : prepared.last,
+            last: prepared.last,
             policy: {
                 has_symbol: true,
                 used,

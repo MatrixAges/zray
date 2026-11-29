@@ -1,29 +1,50 @@
 <Module>
     <Type from="../index" as="IO" />
+    <Type from="../model" as="Collection" />
 
-    <Args in={IO.Collection} out={bool} />
+    <Args in={Collection.XmlDocument} out={bool} />
 
-    <Call fn="../index.parseCollectionXml" in={$in} />
+    <Store from="../work" as="work" />
+
+    <Call
+        fn="../index.parseCollectionXml"
+        in={[
+            $in.collection,
+            $in.document
+        ]}
+    />
 
     <If on={!$ctx.parseCollectionXml}>
         <Return value={false} />
     </If>
 
-    <Call fn="../index.validateCollectionXml" in={$in} />
+    <Call
+        fn="../index.validateCollectionXml"
+        in={[
+            $in.collection,
+            $in.document.row
+        ]}
+    />
 
     <If on={$ctx.validateCollectionXml == IO.XmlValidation.Invalid}>
         <Return value={false} />
     </If>
 
     <If on={$ctx.validateCollectionXml == IO.XmlValidation.HttpGateway}>
-        <Call fn="../index.prepareCollectionGateway" in={$in} />
+        <Call
+            fn="../index.prepareCollectionGateway"
+            in={[
+                $in.collection,
+                $in.document.row
+            ]}
+        />
 
         <If on={$ctx.prepareCollectionGateway != null}>
             <Loop on={$in.index < $in.routes.service_routes.length}>
                 <Call
                     module="services"
                     in={{
-                        collection: $in,
+                        root: $in.root,
                         routes: $ctx.prepareCollectionGateway,
                         index: 0
                     }}
@@ -36,7 +57,27 @@
         <Return value={false} />
     </If>
 
-    <Call fn="../index.collectXmlReferences" in={$in} />
+    <Call
+        fn="../index.collectXmlReferences"
+        in={[
+            $in.collection,
+            $in.document.row,
+            $in.document.absolute
+        ]}
+    />
 
-    <Return value={$ctx.collectXmlReferences} />
+    <If on={$ctx.collectXmlReferences != null}>
+        <Call
+            fn="../enqueue"
+            in={{
+                work: $store.work.pending,
+                paths: $ctx.collectXmlReferences
+            }}
+            setter={[$store.work.pending]}
+        />
+
+        <Return value={true} />
+    </If>
+
+    <Return value={false} />
 </Module>

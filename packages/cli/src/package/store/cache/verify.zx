@@ -1,12 +1,13 @@
+import bytes from "std:bytes"
 import crypto from "std:crypto"
-import encoding from "std:encoding"
 
 import { maximum_archive } from "../const"
 import { Status } from "./model"
 
-import type { Stage } from "./model"
-
-export type Input = Stage.Pick("bytes", "hex")
+export type Input = {
+    bytes: u8[],
+    digest: u8[]
+}
 
 export type Output = Status
 
@@ -15,7 +16,9 @@ export default function (in: Input): Output {
         return Status.PackageArchiveTooLarge
     }
 
-    const actual = encoding.encodeHex(crypto.sha256(in.bytes))
+    if (!bytes.equals(crypto.sha256(in.bytes), in.digest)) {
+        return Status.PackageArchiveChecksumMismatch
+    }
 
-    return actual == in.hex ? Status.Ready : Status.PackageArchiveChecksumMismatch
+    return Status.Ready
 }

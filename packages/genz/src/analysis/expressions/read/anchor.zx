@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
+import { ExpressionAccess } from "lowering_host"
 import host from "lowering_host"
 
 import needsValue from "../../access/projection/anchor"
@@ -37,8 +38,15 @@ export default function (in: Input): Output {
         kind,
         value_function
     })) {
-        return host.lowerExplicitExpression(frame, operand, false, null, true)
+        return host.lowerExpression(
+            frame,
+            operand,
+            false,
+            null,
+            ExpressionAccess.Value,
+            null
+        )
     }
 
-    return host.lowerExpression(frame, operand, false, null)
+    return host.lowerExpression(frame, operand, false, null, null, null)
 }

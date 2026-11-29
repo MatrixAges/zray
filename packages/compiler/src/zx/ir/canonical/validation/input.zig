@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const borrow = @import("../borrow.zig");
+const borrow = zx.columns;
 const Verified = @import("../../validate.zig").Verified;
 const Rows = @import("../../../analysis/constants/columns.zig").Rows;
 const names = @import("names/view.zig");
@@ -29,7 +29,7 @@ pub fn Storage(comptime Input: type) type {
         pub fn init(self: *Self, temporary: std.mem.Allocator, program: *const ir.Program, verified: Verified) void {
             _ = temporary;
             self.table = ir.TypeTable.borrow(@TypeOf(self.table), program.types);
-            self.functions = @import("../functions/input.zig").view(@TypeOf(self.functions), program.functions);
+            self.functions = borrow.columns(@TypeOf(self.functions), program.functions);
 
             if (verified.types) |value| self.prefix = zx.columns.view(Prefix, value);
 

@@ -4,6 +4,7 @@
     <Args in={Sort.Input} out={Sort.Output} />
 
     <Store from="../../functions/effects" as="effects" />
+    <Store from="comparator" as="comparator" />
 
     <Call fn="../rows.auxiliaryDeclarationCount" in={$in.writer} />
 
@@ -25,14 +26,16 @@
     />
 
     <Call
-        fn="index.buildSortComparator"
-        in={[
-            $in.lower,
-            $in.id,
-            $ctx.materialize_type,
-            $in.errors
-        ]}
+        fn="request_comparator"
+        in={{
+            subject: $in.id,
+            child: $ctx.materialize_type,
+            errors: $in.errors
+        }}
+        setter={[$store.comparator.comparison]}
     />
+
+    <Call fn="read_comparator" in={$store.comparator.comparison} />
 
     <Call
         module="../functions/publish"
@@ -49,7 +52,7 @@
             writer: $in.writer,
             slot: $ctx.auxiliaryDeclarationCount,
             name: $ctx.reserve_slot,
-            comparator: $ctx.buildSortComparator.declaration,
+            comparator: $ctx.read_comparator.declaration,
             ordering: $ctx.publish.ordering,
             sort: $ctx.publish.sort
         }}
@@ -59,8 +62,8 @@
         fn="../../functions/publish_effects"
         in={{
             allocation: true,
-            io: $ctx.buildSortComparator.io,
-            process: $ctx.buildSortComparator.process
+            io: $ctx.read_comparator.io,
+            process: $ctx.read_comparator.process
         }}
         setter={[$store.effects.flags]}
     />
@@ -125,8 +128,8 @@
             reuse: $ctx.bind_reuse.root,
             environment: $ctx.bind_environment.root,
             errors: $in.errors,
-            io: $ctx.buildSortComparator.io,
-            process: $ctx.buildSortComparator.process,
+            io: $ctx.read_comparator.io,
+            process: $ctx.read_comparator.process,
             selected: $in.selected,
             headered: $ctx.read_header
         }}
@@ -146,7 +149,7 @@
     />
 
     <Call
-        fn="../../statements/rows.collectAstStatements"
+        fn="../../statements/rows.collectAstSpans"
         in={[
             $in.writer,
             [],
@@ -159,19 +162,20 @@
                 $ctx.bind_environment.span
             ],
             $ctx.execute.span,
-            true
+            true,
+            false
         ]}
     />
 
     <Call
         fn="../../aggregate/execute/finish_stored"
-        in={{
-            frame: $in.lower,
-            writer: $in.writer,
-            span: $ctx.collectAstStatements,
-            value: $ctx.emit_owned,
-            guard: null
-        }}
+        in={[
+            $in.lower,
+            $in.writer,
+            $ctx.collectAstSpans,
+            $ctx.emit_owned,
+            null
+        ]}
     />
 
     <Return value={$ctx.finish_stored} />

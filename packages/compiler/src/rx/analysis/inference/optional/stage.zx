@@ -1,9 +1,15 @@
-import type { Command as Input } from "./effect"
+export type Input = [u32, u32, u64]
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
-    $store.publication.effect = in
+    const [root, value, remaining] = in
+
+    $store.publication.effect = {
+        root,
+        value,
+        remaining
+    }
 }

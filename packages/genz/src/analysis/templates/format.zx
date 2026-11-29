@@ -22,9 +22,10 @@ export default function (in: Input): Output {
         strings: in.strings,
         index: 0
     }, {
-        while: current => current.context.valid && current.index < in.source.items.length,
+        while: current => current.context.valid && current.index < in.source.item_count,
         next: current => {
-            const item = integers.widen(in.source.items[current.index])
+            const item =
+                integers.widen(in.source.items[in.source.first_item + current.index])
             const type_id = integers.widen(in.source.expression_types[item])
             const scalar = in.source.types.first[type_id]
             const input = {

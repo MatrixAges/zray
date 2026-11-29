@@ -37,22 +37,31 @@
     </If>
 
     <Call
-        fn="../index.formatLintZx"
+        fn="../index.formatSource"
         in={[
             $in.source,
             $in.input_path
         ]}
     />
 
+    <If on={$ctx.formatSource.issue != null}>
+        <Return
+            value={{
+                status: Lint.SourceOutcome.Invalid,
+                issue: $ctx.formatSource.issue
+            }}
+        />
+    </If>
+
     <Call
-        fn="same_format"
+        fn="same_text"
         in={[
             $in.source,
-            $ctx.formatLintZx
+            $ctx.formatSource.source
         ]}
     />
 
-    <If on={!$ctx.same_format}>
+    <If on={!$ctx.same_text}>
         <Return
             value={{
                 status: Lint.SourceOutcome.Unformatted

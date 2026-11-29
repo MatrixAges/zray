@@ -1,13 +1,21 @@
 <Module>
     <Type from="model" as="Model" />
 
-    <Args in={Model.RangeWalk} out={Model.RangeWalk} />
+    <Args in={Model.ModulePathWalk} out={Model.ModulePathWalk} />
 
     <Call
-        fn="index.validatePreparedModule"
+        fn="index.resolvePathParts"
+        in={[
+            $in.root,
+            $in.paths[$in.index]
+        ]}
+    />
+
+    <Call
+        fn="index.validatePreparedPath"
         in={[
             $in.preparation,
-            $in.index
+            $ctx.resolvePathParts
         ]}
     />
 

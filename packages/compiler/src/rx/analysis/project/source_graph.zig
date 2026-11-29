@@ -5,7 +5,7 @@ pub const Result = model.Result;
 pub const Graph = model.Graph;
 pub const Reference = model.Reference;
 pub const Signatures = @import("signatures.zig").SignatureIndex;
-pub const references = @import("source_graph/references/scan.zig");
+pub const references = @import("source_graph/collect.zig").references;
 pub const Options = model.Options;
 
 pub fn build(allocator: std.mem.Allocator, options: Options) std.mem.Allocator.Error!Result {

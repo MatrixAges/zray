@@ -45,13 +45,18 @@
 
         <Case value={Sequences.Route.Select}>
             <Call
+                fn="../../projections/site"
+                in={[
+                    $in.sequences.spans,
+                    $ctx.choose.position
+                ]}
+            />
+
+            <Call
                 fn="../../projections/stage"
                 in={{
                     projection_step: ProjectionEffect.Step.RequireList,
-                    site: {
-                        spans: $in.sequences.spans,
-                        row: $ctx.choose.position
-                    },
+                    site: $ctx.site,
                     left: $in.sequences.sequence.values[$ctx.choose.position]
                 }}
                 setter={[$store.projection.effect]}

@@ -5,6 +5,7 @@ const node = @import("../../node.zig");
 const publication = @import("../construction/publication.zig");
 const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
 const StateConversion = Ast.StateConversion;
+const BorrowedOperand = Ast.BorrowedOperand;
 const Lower = @import("../lower.zig");
 const evaluation = @import("../expressions/evaluate.zig");
 const generated = @import("genz_options").generated_analysis;
@@ -19,7 +20,7 @@ pub fn borrow(self: *Lower, body: anytype, id: ir.ExprId) Error!node.ExpressionI
 
     defer scratch.deinit();
 
-    const output = try lowerBorrowedOperand(memory.allocator(), @ptrCast(self), @backingInt(id), .Auto, null);
+    const output = try lowerBorrowedOperand(memory.allocator(), @ptrCast(self), @backingInt(id), .Auto, null, null);
 
     for (output.parts) |span| try body.append(publication.unpackSpan(span));
     try body.append(publication.unpackSpan(output.last));
@@ -27,10 +28,36 @@ pub fn borrow(self: *Lower, body: anytype, id: ir.ExprId) Error!node.ExpressionI
     return @fromBackingInt(output.root);
 }
 
-pub fn lowerBorrowedOperand(allocator: std.mem.Allocator, writer: *anyopaque, id: u32, mode: Ast.BorrowedOperandMode, bound: ?u32) Error!*const StateConversion {
+pub fn lowerBorrowedOperand(allocator: std.mem.Allocator, writer: *anyopaque, id: u32, mode: Ast.BorrowedOperandMode, bound: ?u32, boundary: ?u32) Error!*const BorrowedOperand {
+    const result = try allocator.create(BorrowedOperand);
+
+    if (mode == .Local) {
+        const self = evaluation.borrow(writer);
+        var body = self.builder.statementSequence(allocator);
+        const local = try @import("locals.zig").optionalCall(self, &body, @fromBackingInt(bound.?), @fromBackingInt(id), @fromBackingInt(boundary.?));
+
+        result.* = .{
+            .root = if (local) |value| @backingInt(value) else 0,
+            .parts = body.parts.items,
+            .last = body.last,
+            .prepared = local != null,
+        };
+
+        return result;
+    }
+
+    const lowered = try lowerArgument(allocator, writer, id, mode, bound);
+
+    result.* = .{ .root = lowered.root, .parts = lowered.parts, .last = lowered.last, .prepared = true };
+
+    return result;
+}
+
+fn lowerArgument(allocator: std.mem.Allocator, writer: *anyopaque, id: u32, mode: Ast.BorrowedOperandMode, bound: ?u32) Error!*const StateConversion {
     switch (mode) {
         .Auto => {},
-        .Object => return @import("argument_object.zig").materializeBorrowedObject(allocator, writer, id),
+        .Local => unreachable,
+        .Object => return materializeBorrowedObject(allocator, writer, id),
         .BindCall => return emitBorrowedCall(allocator, writer, id, bound.?),
     }
 
@@ -101,4 +128,45 @@ fn emitBorrowedCall(allocator: std.mem.Allocator, writer: *anyopaque, id: u32, v
     defer cached.restore();
 
     return @import("../invocation/execute.zig").borrowed(allocator, self, invocation);
+}
+
+fn materializeBorrowedObject(allocator: std.mem.Allocator, writer: *anyopaque, id: u32) Error!*const StateConversion {
+    const self = evaluation.borrow(writer);
+    const expression = self.program.expression(@fromBackingInt(id));
+    const source = expression.value.object;
+    var scratch = std.heap.ArenaAllocator.init(self.workspace);
+    var buffer: @TypeOf(self.cache).SnapshotBuffer = undefined;
+    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+    defer scratch.deinit();
+
+    const temporary = memory.allocator();
+    const saved = try self.cache.snapshot(temporary, source.evaluation);
+
+    defer self.cache.restore(self.allocator, source.evaluation, saved);
+
+    const entry = @import("generated_materialize_borrowed_object");
+    const Input = std.meta.Child(entry.Input);
+
+    const input: Input = .{
+        .lowering = @ptrCast(self),
+        .writer = @ptrCast(self),
+        .type_id = @backingInt(expression.type_id),
+        .evaluation = @ptrCast(source.evaluation),
+        .fields = source.fields.values[0..source.fields.len],
+        .field_indices = source.fields.indices[0..source.fields.len],
+        .field_names = self.program.typeOf(expression.type_id).object.names,
+        .state_active = self.state_active,
+        .queries = zx.columns.slice(@FieldType(Input, "queries"), self.state_plan.queries),
+        .expression_types = self.program.expressions.types,
+        .cache_reads = self.cache_reads,
+    };
+
+    const publisher: evaluation.CachePublisher = .{ .lowering = self };
+    const output = entry.executeIn(allocator, &input, publisher) catch |err| return publication.failure(err);
+    const result = try allocator.create(StateConversion);
+
+    result.* = .{ .root = output.root, .parts = output.parts, .last = output.last };
+
+    return result;
 }

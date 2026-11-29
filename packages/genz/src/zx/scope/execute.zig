@@ -10,6 +10,7 @@ const entry = @import("generated_lower_scope_bindings");
 const Error = Lower.Error;
 const inline_span_count = 32;
 const inline_preparation_words = 4;
+const recursive_scratch_bytes = 1024;
 
 const Host = struct {
     lowering: *Lower,
@@ -68,8 +69,50 @@ pub fn regular(lowering: *Lower, temporary: std.mem.Allocator, scope: ir.ScopeRo
     return run(lowering, memory.allocator(), scope, layout, aliases, false);
 }
 
-pub fn iteration(context: *Iteration, allocator: std.mem.Allocator, scope: ir.ScopeRow) Error!node.ExpressionId {
-    return run(context.lowering, allocator, scope, false, null, true);
+pub fn iteration(self: *Iteration, scope: ir.ScopeRow) Error!node.ExpressionId {
+    if (!@import("genz_options").generated_analysis) return @import("../iteration_value/scope_seed.zig").lower(self, scope);
+
+    const lowering = self.lowering;
+    var scratch = std.heap.ArenaAllocator.init(lowering.workspace);
+    var buffer: [recursive_scratch_bytes]u8 = undefined;
+    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+    defer scratch.deinit();
+
+    const temporary = memory.allocator();
+    const before = self.symbols.checkpoint();
+
+    try locals(self, temporary, scope.bindings.symbols);
+
+    defer self.symbols.restore(before);
+
+    return run(self.lowering, temporary, scope, false, null, true);
+}
+
+fn locals(self: *Iteration, temporary: std.mem.Allocator, symbols: []const ?u32) Error!void {
+    if (symbols.len == 0) return;
+
+    const locals_entry = @import("generated_iteration_scope_locals");
+    const Input = std.meta.Child(locals_entry.Input);
+    const lowering = self.lowering;
+    const index = self.symbols.view(std.meta.Child(@FieldType(Input, "index")));
+
+    const input: Input = .{
+        .symbols = symbols,
+        .symbol_types = lowering.program.symbols.types,
+        .type_kinds = lowering.program.types.kinds,
+        .layouts = zx.columns.slice(@FieldType(Input, "layouts"), lowering.layout_types),
+        .inline_lists = self.inline_lists,
+        .index = &index,
+    };
+
+    const keys = locals_entry.executeIn(temporary, &input) catch |err| return @import("../construction/publication.zig").failure(err);
+
+    comptime std.debug.assert(@typeInfo(ir.SymbolId).@"enum".tag_type == u32);
+
+    const entered = @as([*]const ir.SymbolId, @ptrCast(keys.ptr))[0..keys.len];
+
+    return self.symbols.addMany(lowering.allocator, entered);
 }
 
 pub fn consumeScopeResult(handle: *anyopaque, symbol: u32, value: u32, result: u32, layout: bool) Error!?u32 {
@@ -77,17 +120,4 @@ pub fn consumeScopeResult(handle: *anyopaque, symbol: u32, value: u32, result: u
     const consumed = try @import("../iteration_consumer.zig").lower(lowering, @fromBackingInt(symbol), @fromBackingInt(value), @fromBackingInt(result), layout);
 
     return if (consumed) |id| @backingInt(id) else null;
-}
-
-const Prepared = @import("execution_abi").layouts.@"zig:ast_rows".PreparedBinding;
-
-pub fn prepareScopeBinding(allocator: std.mem.Allocator, writer: *anyopaque, symbol: ?u32, value: u32, type_id: u32) Error!?*const Prepared {
-    const lowering = evaluation.borrow(writer);
-    const key = symbol orelse return null;
-    var body = lowering.builder.statementSequence(allocator);
-    const borrowed = (try @import("../value_call/locals.zig").optionalCall(lowering, &body, @fromBackingInt(key), @fromBackingInt(value), @fromBackingInt(type_id))) orelse return null;
-    const prepared = try allocator.create(Prepared);
-    prepared.* = .{ .value = @backingInt(borrowed), .parts = body.parts.items, .last = body.last };
-
-    return prepared;
 }

@@ -3,7 +3,7 @@ const compiler = @import("compiler");
 const lint = @import("lint");
 const rx = @import("rx");
 const zx = @import("zx");
-const Compile = @import("../compile.zig");
+const Compile = @import("../compilation/state.zig");
 const layouts = @import("cli_abi").layouts.@"zig:lint_workflow_host";
 const Issue = layouts.SourceIssue;
 const columns = zx.columns;
@@ -171,8 +171,19 @@ pub fn checkLintZx(allocator: std.mem.Allocator, source: []const u8, path: []con
     return try issueRow(allocator, location.line, location.column, @tagName(diagnostic.code), diagnostic.message);
 }
 
-pub fn formatLintZx(allocator: std.mem.Allocator, source: []const u8, path: []const u8) Error![]const u8 {
-    const formatted = try compiler.format(allocator, source, path);
+pub fn formatSource(allocator: std.mem.Allocator, source: []const u8, path: []const u8) Error!*const layouts.FormattedSource {
+    const view = try allocator.create(layouts.FormattedSource);
 
-    return formatted.source;
+    switch (try compiler.format(allocator, source, path)) {
+        .diagnostic => |issue| {
+            defer issue.deinit();
+
+            const location = zx.source.locate(source, issue.span.start);
+
+            view.* = .{ .source = "", .issue = try issueRow(allocator, location.line, location.column, @tagName(issue.code), issue.message) };
+        },
+        .source => |formatted| view.* = .{ .source = formatted, .issue = null },
+    }
+
+    return view;
 }

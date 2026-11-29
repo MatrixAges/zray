@@ -186,7 +186,7 @@ pub const Lifecycle = struct {
 pub const Storage = struct {
     const zx = @import("zx");
     const creating = @import("generated_uniqueness_prepare_program");
-    const Calls = @import("topology.zig").Calls;
+    const Calls = @import("root.zig").Calls;
     const Prepared = std.meta.Child(creating.Output);
     const Cells = @FieldType(Prepared, "cells");
 

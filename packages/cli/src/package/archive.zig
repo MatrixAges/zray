@@ -1,5 +1,4 @@
 const std = @import("std");
-const Sha256 = std.crypto.hash.sha2.Sha256;
 pub const File = @import("cli_abi").layouts.@"zig:package_receipt_host".ReceiptFile;
 
 pub const Result = struct {
@@ -19,15 +18,20 @@ pub const maximum_entries: usize = constants.maximum_entries;
 pub const Verified = struct { source: []const u8 };
 
 pub fn verify(source: []const u8, expected: [32]u8) !Verified {
-    if (source.len > maximum_archive) return error.PackageArchiveTooLarge;
+    var scratch: [expected.len]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&scratch);
 
-    var digest: [32]u8 = undefined;
+    const status = try @import("cli_source").archive_integrity.executeIn(fixed.allocator(), &.{
+        .bytes = source,
+        .digest = &expected,
+    });
 
-    Sha256.hash(source, &digest, .{});
-
-    if (!std.mem.eql(u8, &digest, &expected)) return error.PackageArchiveChecksumMismatch;
-
-    return .{ .source = source };
+    return switch (status) {
+        .Ready => .{ .source = source },
+        .PackageArchiveTooLarge => error.PackageArchiveTooLarge,
+        .PackageArchiveChecksumMismatch => error.PackageArchiveChecksumMismatch,
+        else => unreachable,
+    };
 }
 
 pub fn extract(io: std.Io, allocator: std.mem.Allocator, source: []const u8, expected: [32]u8, directory: std.Io.Dir) !Result {
@@ -45,10 +49,19 @@ pub fn unpack(io: std.Io, allocator: std.mem.Allocator, verified: Verified, dire
 }
 
 pub fn unpackInto(io: std.Io, allocator: std.mem.Allocator, owned: std.mem.Allocator, verified: Verified, directory: std.Io.Dir) ![]const File {
-    const unpacked = try @import("archive/decode.zig").decode(allocator, verified.source, maximum_unpacked, maximum_entries);
+    var input: std.Io.Reader = .fixed(verified.source);
+    const window = try allocator.alloc(u8, std.compress.flate.max_window_len);
+    var decoder = std.compress.flate.Decompress.init(&input, .gzip, window);
+
+    const unpacked = unpacked: {
+        defer allocator.free(window);
+
+        break :unpacked try decoder.reader.allocRemaining(allocator, .limited(maximum_unpacked));
+    };
 
     defer allocator.free(unpacked);
 
+    const metadata = decoder.container_metadata.gzip;
     var store_arena = std.heap.ArenaAllocator.init(allocator);
 
     defer store_arena.deinit();
@@ -72,7 +85,23 @@ pub fn unpackInto(io: std.Io, allocator: std.mem.Allocator, owned: std.mem.Alloc
         .source = unpacked,
         .names = unpacked,
         .maximum_name = std.fs.max_path_bytes,
+        .maximum_entries = maximum_entries,
+        .gzip = &.{
+            .expected_crc = metadata.crc,
+            .actual_crc = std.hash.Crc32.hash(unpacked),
+            .expected_size = metadata.count,
+            .actual_size = @truncate(unpacked.len),
+            .consumed = input.seek,
+            .compressed_size = verified.source.len,
+        },
     }, &host, io);
+
+    if (result.validation) |validation| {
+        switch (validation) {
+            .Valid, .Next => unreachable,
+            inline else => |reason| return @field(anyerror, @tagName(reason)),
+        }
+    }
 
     switch (result.status) {
         .Valid => {},
@@ -92,7 +121,22 @@ pub fn unpackInto(io: std.Io, allocator: std.mem.Allocator, owned: std.mem.Alloc
     return files;
 }
 
-pub const extraction = @import("archive/extract/storage.zig");
+const WriteError = std.Io.Dir.CreateDirPathError || std.Io.File.OpenError || std.Io.File.Writer.Error;
+
+pub fn writeTarEntry(io: std.Io, handle: *const anyopaque, path: []const u8, content: ?[]const u8, executable: bool) WriteError!void {
+    const directory: *const std.Io.Dir = @ptrCast(@alignCast(handle));
+    const bytes = content orelse return directory.createDirPath(io, path);
+
+    const file = try directory.createFile(io, path, .{
+        .exclusive = true,
+        .permissions = if (executable) .executable_file else .default_file,
+    });
+
+    defer file.close(io);
+
+    try file.writeStreamingAll(io, bytes);
+}
+
 const ExtractedFile = @import("cli_abi").native.@"zig:package_cache_host".ExtractedFile;
 
 pub fn unpackStaging(allocator: std.mem.Allocator, io: std.Io, staging: []const u8, bytes: []const u8) ![]const ExtractedFile {

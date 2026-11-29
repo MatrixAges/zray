@@ -1,0 +1,17 @@
+import { AstPositionView, readAstPosition } from "ast_rows"
+
+import type { AstOrigin, AstWriter } from "ast_rows"
+
+export type Input = AstWriter
+
+export type Output = AstOrigin
+
+export default function (in: Input): Output {
+    return readAstPosition(in, AstPositionView.Origin).pick([
+        "expression_base",
+        "statement_base",
+        "field_base",
+        "serial",
+        "capture"
+    ])
+}

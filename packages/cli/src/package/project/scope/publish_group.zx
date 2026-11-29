@@ -1,5 +1,3 @@
-import memory from "memory"
-
 import specifier from "./specifier"
 
 import type { Entry, Group as Input } from "./model"
@@ -13,9 +11,9 @@ export default function (in: Input): Output {
         row: 0,
         entries: empty
     }, {
-        while: state => state.row < in.count,
+        while: state => state.row < in.rows.length,
         next: state => {
-            const path = memory.readListText(in.paths, in.target, state.row)
+            const path = in.rows[state.row].specifier
             const name = specifier({
                 path,
                 name: in.name

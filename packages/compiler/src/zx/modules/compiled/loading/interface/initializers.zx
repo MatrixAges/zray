@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import memory from "memory"
 
+import readU32 from "../../../../../core/column_view/u32"
 import store from "../../identity/store"
 import { Kind } from "./publication"
 
@@ -9,9 +10,17 @@ import type { InitializerStep as Input, Pending as Output } from "./publication"
 export default function (in: Input): Output {
     const { source, row, first, instance } = in
 
-    const id = memory.readColumnU32(source.functions, row)
+    const id = readU32({
+        ...source.functions,
+        row
+    })
+
     const function_id = integers.narrow(first + integers.widen(id))
-    const version = memory.readColumnU32(source.versions, row)
+
+    const version = readU32({
+        ...source.versions,
+        row
+    })
 
     return {
         kind: Kind.Initializer,

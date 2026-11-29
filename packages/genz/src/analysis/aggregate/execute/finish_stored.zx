@@ -1,13 +1,12 @@
 import integers from "std:integer"
 import {
-    appendExpressionRows,
-    appendStatementRows,
-    AstPayloadOwnership,
-    readAstOrigin
+    AstPayloadOwnership
 } from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
+import readAstOrigin from "../../../ast/rows/origin"
 import unpackSpan from "../../tasks/worker/execute/reference"
 import blockRows from "../binding/block_rows"
 import breakRows from "../binding/break_rows"
@@ -18,18 +17,12 @@ import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { Guard } from "../binding/model"
 
-export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
-    span: u64,
-    value: u32,
-    guard?: Guard
-}
+export type Input = [Lowering, AstWriter, u64, u32, Guard?]
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { frame, writer, span, value, guard } = in
+    const [frame, writer, span, value, guard] = in
 
     const unpacked = unpackSpan(span)
     const current = readAstOrigin(writer)
@@ -64,14 +57,25 @@ export default function (in: Input): Output {
         guard
     })
 
-    appendStatementRows(writer, break_statements, null, AstPayloadOwnership.Borrowed)
-
-    appendExpressionRows(
+    const published_break_statements = publishAstRows(
         writer,
-        block_expressions.block,
-        block_expressions.conditionals,
-        AstPayloadOwnership.Borrowed,
-        null
+        {
+            statement: {
+                source: break_statements,
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    )
+
+    const published_block = publishAstRows(
+        writer,
+        {
+            expression: {
+                source: block_expressions.block,
+                forms: block_expressions.conditionals,
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
     )
 
     host.finishGeneratedAst(frame, planned.serial, false)

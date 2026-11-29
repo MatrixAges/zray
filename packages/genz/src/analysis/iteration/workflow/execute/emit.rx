@@ -1,6 +1,5 @@
 <Module>
     <Type from="emission_model" as="Loop" />
-    <Type from="../../initial/model" as="Initial" />
     <Type from="../../fields/projection/model" as="Projection" />
     <Type from="spans" as="Statements" />
 
@@ -95,13 +94,14 @@
     />
 
     <Call
-        fn="index.collectAstStatements"
+        fn="index.collectAstSpans"
         in={[
             $in.writer,
             [],
             [],
             $ctx.snapshot.parts,
             $ctx.snapshot.last,
+            false,
             false
         ]}
     />
@@ -123,22 +123,13 @@
         ])}
     />
 
-    <Call fn="index.astExpressionCount" in={$in.writer} />
-    <Call fn="index.astStatementCount" in={$in.writer} />
-
     <Call
         fn="frame_input"
-        in={{
-            writer: $in.writer,
-            condition: $in.update.condition,
-            expression_base: $ctx.astExpressionCount,
-            statement_base: $ctx.astStatementCount,
-            prefix: $in.projected ? 0 : $ctx.growth,
-            body: $ctx.assignment,
-            after_step: $in.schedule.after_step,
-            guarded_initial:
-                !$in.projected && $in.initial_plan.guard != Initial.Guard.None
-        }}
+        in={[
+            $in,
+            $ctx.growth,
+            $ctx.assignment
+        ]}
     />
 
     <Call module="../../frame/build" />
@@ -176,11 +167,9 @@
             state: $ctx.recover,
             changed_name: $store.loop_state.state.changed_name,
             seed: $store.loop_state.state.seed,
-            spans: {
-                renewals: $in.projected ? $ctx.growth : 0,
-                declarations: $ctx.collectAstStatements,
-                frame: $ctx.build
-            }
+            renewal_span: $in.projected ? $ctx.growth : 0,
+            declaration_span: $ctx.collectAstSpans,
+            frame_span: $ctx.build
         }}
     />
 

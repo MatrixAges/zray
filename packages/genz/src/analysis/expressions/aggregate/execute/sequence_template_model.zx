@@ -1,0 +1,15 @@
+import type { AstWriter } from "ast_rows"
+import type { Lowering } from "lowering_host"
+import type { Input as Template } from "../../../templates/model"
+
+export type Input =
+    Template.Omit(
+        "capture",
+        "expression_base",
+        "statement_base",
+        "field_base",
+        "serial"
+    ) & {
+        frame: Lowering,
+        writer: AstWriter
+    }

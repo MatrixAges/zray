@@ -19,10 +19,10 @@ pub fn expression(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     if (self.cache.contains(id)) return dereference(self, id);
 
     return switch (self.program.expression(id).value) {
-        .capture => |child| @import("../capture.zig").lowerValue(self, self.program.expression(id).type_id, child),
+        .capture => |child| @import("../capture/seed.zig").lowerValue(self, self.program.expression(id).type_id, child),
         .object => aggregate.objectValue(self, id),
         .tuple => |items| @import("../aggregate/sequence.zig").lower(self, id, self.program.expression(id), items, true),
-        .list_operation => @import("../collections.zig").lowerValue(self, id, try self.layoutExpr(self.program.expression(id).type_id)),
+        .list_operation => @import("../collections_seed.zig").lower(self, id, try self.layoutExpr(self.program.expression(id).type_id), false),
         .scope => |scope| @import("../scope.zig").lowerValue(self, scope),
         .iteration => |iteration| @import("../iteration.zig").lowerValue(self, id, iteration),
         .match_expr => |selection| @import("../match.zig").lowerValue(self, selection),

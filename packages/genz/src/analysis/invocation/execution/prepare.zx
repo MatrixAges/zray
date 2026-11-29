@@ -1,13 +1,14 @@
 import {
     BorrowedOperandMode,
-    clipStateOwnership,
     convertStateValue,
     lowerBorrowedOperand
 } from "ast_rows"
+import { LowerTerm } from "lowering_host"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
-import { CallArgument, Representation } from "lowering_host"
+import { CallArgument } from "lowering_host"
 
+import projectStateOwnership from "../../../ast/rows/project_ownership"
 import emitCast from "../../collections/workflow/emit_cast"
 import bindAddress from "./bind_address"
 
@@ -30,23 +31,34 @@ export default function (in: Input): Output {
                             in.operand_type,
                             StoredType.Layout
                         ),
-                    value: host.lowerAggregate(
+                    value: host.lowerTerm(
                         frame,
                         operand,
-                        Representation.Value
+                        LowerTerm.ValueSequence
                     )
                 })
             }),
         CallArgument.Borrow =>
-            lowerBorrowedOperand(writer, operand, BorrowedOperandMode.Auto, null),
+            lowerBorrowedOperand(
+                writer,
+                operand,
+                BorrowedOperandMode.Auto,
+                null,
+                null
+            )
+            .pick([
+                "root",
+                "parts",
+                "last"
+            ]),
         CallArgument.Stack =>
             bindAddress({
                 frame,
                 writer: in.writer,
-                value: host.lowerAggregate(frame, operand, Representation.Value)
+                value: host.lowerTerm(frame, operand, LowerTerm.ValueObject)
             }),
         _ => {
-            root: host.lowerExpression(frame, operand, false, null),
+            root: host.lowerExpression(frame, operand, false, null, null, null),
             parts: [],
             last: 0
         }
@@ -58,7 +70,8 @@ export default function (in: Input): Output {
             in.input_type,
             value.root,
             in.adapt,
-            true
+            true,
+            null
         ),
         _ => value
     }
@@ -70,7 +83,13 @@ export default function (in: Input): Output {
     }
 
     if (in.clip) {
-        const clipped = clipStateOwnership(writer, operand, adapted.root, null)
+        const clipped = projectStateOwnership([
+            writer,
+            operand,
+            adapted.root,
+            null,
+            null
+        ])
 
         return {
             root: clipped.root,

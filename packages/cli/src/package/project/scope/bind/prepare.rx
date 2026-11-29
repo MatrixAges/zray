@@ -3,28 +3,12 @@
 
     <Args in={Step.Prepare} out={Step.Prepare} />
 
-    <Call
-        module="surface"
-        in={$in.pick([
-            "binding",
-            "index"
-        ])}
-    />
-
-    <Call
-        fn="append_root"
-        in={[
-            $in.roots,
-            $ctx.surface
-        ]}
-    />
+    <Call module="surface" in={$in.graph.surfaces[$in.index]} />
 
     <Return
         value={{
             ...$in,
-            roots: $ctx.append_root,
-            index: $in.index + 1,
-            running: $in.index + 1 < $in.count
+            index: $in.index + 1
         }}
     />
 </Module>

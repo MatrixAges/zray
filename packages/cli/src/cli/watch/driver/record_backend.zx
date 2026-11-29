@@ -1,0 +1,17 @@
+import type { SnapshotStore } from "./model"
+
+export type Input = {
+    snapshots: SnapshotStore,
+    paths: string[]
+}
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.watch_state.snapshots = {
+        ...in.snapshots,
+        backend_paths: in.paths
+    }
+}

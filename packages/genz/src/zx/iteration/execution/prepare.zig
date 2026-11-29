@@ -81,7 +81,7 @@ pub fn prepareLoopState(frame: *Frame) Error!void {
 
     _ = try createLoopSeed(frame);
 
-    if (frame.initial.project_fields) try prepareLoopFieldsFrame(frame);
+    if (frame.initial.project_fields) try prepareLoopFields(frame);
     if (frame.initial.track) frame.changed_name = try frame.lowering.fresh("state_changed");
 }
 
@@ -97,21 +97,7 @@ fn createLoopSeed(frame: *Frame) Error![]const u8 {
     return name;
 }
 
-const LoopProjection = @import("../../expressions/evaluate.zig").Api.LoopProjection;
-
-pub fn prepareLoopFields(handle: *anyopaque) Error!?*const LoopProjection {
-    const frame = @import("../../expressions/evaluate.zig").borrow(handle).loop.?;
-
-    try prepareLoopFieldsFrame(frame);
-
-    const fields = if (frame.fields) |*value| value else return null;
-
-    frame.projection = .{ .borrowed = fields.borrowed, .layout = @backingInt(fields.layout) };
-
-    return &frame.projection;
-}
-
-fn prepareLoopFieldsFrame(frame: *Frame) Error!void {
+pub fn prepareLoopFields(frame: *Frame) Error!void {
     frame.fields = try @import("../fields/prepare.zig").prepare(frame.lowering, frame.iteration, frame.type_id, &frame.body, frame.seed);
 }
 

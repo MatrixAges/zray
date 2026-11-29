@@ -1,5 +1,5 @@
 const std = @import("std");
-const Compile = @import("compile.zig");
+const Compile = @import("compilation/state.zig");
 
 pub fn run(context: Compile.Context) !Compile.Status {
     const action = try @import("cli_source").lint_command.executeIn(context.allocator, &.{

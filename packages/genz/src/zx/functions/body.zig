@@ -3,27 +3,77 @@ const zx = @import("zx");
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const prelude = @import("prelude/build.zig");
-const borrow = @import("../expressions/evaluate.zig").borrow;
 const publication = @import("../construction/publication.zig");
 const Error = Lower.Error;
 const entry = @import("generated_lower_function_body");
-const Transition = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
 
-const Predicates = struct {
+fn Store(comptime name: []const u8) type {
+    return std.meta.Child(@FieldType(entry.zx_pending, name));
+}
+
+fn initial(comptime name: []const u8) Store(name) {
+    if (comptime @hasField(std.meta.Child(Store(name)), "row")) return &.{ .row = null };
+
+    return &.{ .command = null, .errors = null, .span = 0, .references = &.{} };
+}
+
+const Host = struct {
     parent: *Lower,
     predicate: *Lower,
-    store_0: *Transition,
+    flags: @import("prelude/build.zig").Flags,
+    arena: std.mem.Allocator,
+    store_0: *Store("store_0"),
+    store_1: *Store("store_1"),
     pub fn commit(self: *@This(), pending: anytype) Error!void {
-        const scope = @import("../contracts.zig");
-        const transition = pending.store_0 orelse return;
+        inline for (.{ "store_0", "store_1" }) |name| {
+            if (@field(pending, name)) |next| {
+                if (comptime @hasField(std.meta.Child(@TypeOf(next)), "row")) {
+                    try self.predicateScope(next.row);
 
-        if (transition.row) |row| {
-            try scope.open(self.parent, self.predicate, row);
-        } else {
-            scope.publish(self.parent, self.predicate);
+                    @field(self, name).* = next;
+                } else {
+                    const receipt = try self.arena.create(std.meta.Child(@TypeOf(next)));
+                    receipt.* = next.*;
+
+                    const body = self.parent;
+
+                    switch (next.command.?) {
+                        .Prepare => {
+                            const errors = try @import("../error_effects.zig").program(body);
+
+                            try @import("context.zig").prepare(body, errors);
+
+                            receipt.errors = errors;
+                        },
+                        .Statements => receipt.span = publication.packSpan(try body.statements(body.program.body.block())),
+                        .Prelude => {
+                            const span = try prelude.lower(body, self.flags);
+                            receipt.span = publication.packSpan(span);
+                            receipt.references = body.reference_storage.items;
+                        },
+                    }
+
+                    @field(self, name).* = receipt;
+                }
+            }
         }
+    }
+    fn predicateScope(self: *@This(), index: ?u64) Error!void {
+        const scope = @import("scope.zig");
 
-        self.store_0.* = transition;
+        if (index) |row| {
+            const predicate = self.predicate;
+            const parent = self.parent;
+
+            predicate.* = scope.inherit(parent, .Predicate);
+
+            scope.installPredicate(&predicate.program, &parent.program.contracts, @intCast(row));
+
+            try predicate.refreshEntry();
+            try scope.reserve(predicate, parent.allocator, .Predicate);
+        } else {
+            scope.publish(self.parent, self.predicate, .Predicate);
+        }
     }
 };
 
@@ -74,9 +124,11 @@ pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declarat
 
     defer scratch.deinit();
 
-    var transition: Transition = &.{ .row = null };
-    var predicates: Predicates = .{ .parent = self, .predicate = &predicate, .store_0 = &transition };
-    const output = entry.executeIn(memory.allocator(), &input, &predicates) catch |err| return publication.failure(err);
+    const temporary = memory.allocator();
+    var first = initial("store_0");
+    var second = initial("store_1");
+    var host: Host = .{ .parent = self, .predicate = &predicate, .flags = .{ .exported = exported, .io = self.entry_flags.io, .process = self.entry_flags.process }, .arena = temporary, .store_0 = &first, .store_1 = &second };
+    const output = entry.executeIn(temporary, &input, &host) catch |err| return publication.failure(err);
 
     return .{ .function = .{
         .name = output.name,
@@ -86,31 +138,4 @@ pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declarat
         .exported = output.exported,
         .inlined = output.inlined,
     } };
-}
-
-pub fn prepareFunctionBody(frame: *anyopaque) Error!?[]const []const u8 {
-    const self = borrow(frame);
-    const errors = try @import("../error_effects.zig").program(self);
-
-    try @import("context.zig").prepare(self, errors);
-
-    return errors;
-}
-
-pub fn lowerFunctionStatements(frame: *anyopaque) Error!u64 {
-    const self = borrow(frame);
-
-    return publication.packSpan(try self.statements(self.program.body.block()));
-}
-
-const PreludeSection = @import("../expressions/evaluate.zig").Api.PreludeSection;
-
-pub fn lowerFunctionPrelude(allocator: std.mem.Allocator, frame: *anyopaque, exported: bool, io: bool, process: bool) Error!*const PreludeSection {
-    const self = borrow(frame);
-    const span = try prelude.lower(self, .{ .exported = exported, .io = io, .process = process });
-    const section = try allocator.create(PreludeSection);
-
-    section.* = .{ .span = publication.packSpan(span), .references = self.reference_storage.items };
-
-    return section;
 }

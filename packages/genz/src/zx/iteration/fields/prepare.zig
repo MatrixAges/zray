@@ -52,32 +52,29 @@ pub fn prepare(self: *Lower, iteration: ir.Iteration, type_id: ir.TypeId, body: 
 
     if (!plan.valid) return null;
 
-    const resolver = @import("generated_resolve_loop_field_types");
-    const Resolve = std.meta.Child(resolver.Input);
-    const first = types.first[@backingInt(type_id)];
+    const layout_entry = @import("generated_loop_fields_layout");
+    const Layout = std.meta.Child(layout_entry.Input);
+    const layout_types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Layout, "types")), self.program.types);
 
-    const resolution: Resolve = .{
+    const layout_input: Layout = .{
         .frame = @ptrCast(self),
-        .types = types.field_types[first..][0..fields.len],
+        .writer = @ptrCast(self),
+        .types = &layout_types,
+        .type_id = @backingInt(type_id),
+        .borrowed = plan.borrowed,
     };
 
-    const field_types = resolver.executeIn(memory.allocator(), &resolution) catch |err| return failure(err);
-    const abi_type = try @import("../../types.zig").get(self, self.abi_types, type_id);
+    const layout = layout_entry.executeIn(memory.allocator(), &layout_input) catch |err| return failure(err);
 
-    const layout = try @import("layout.zig").build(self, body, .{
-        .types = self.program.types,
-        .type_id = type_id,
-        .borrowed = plan.borrowed,
-        .field_types = field_types,
-        .abi_type = abi_type,
-    });
+    try body.append(@import("../../construction/publication.zig").unpackSpan(layout.span));
+    @import("../../../node/import_rows.zig").appendBorrowed(self.allocator, &self.builder.nodes.expressions, layout.expressions) catch |err| return failure(err);
 
     return .{
         .states = try self.allocator.dupe(bool, plan.states),
         .symbols = try self.allocator.dupe(bool, plan.symbols),
         .borrowed = try self.allocator.dupe(bool, plan.borrowed),
         .type_id = type_id,
-        .layout = layout,
+        .layout = @fromBackingInt(layout.root),
         .seed = seed,
         .capacity = if (!iteration.postcondition) if (plan.capacity) |capacity| .{ .operation = @fromBackingInt(capacity.operation), .source = capacity.source } else null else null,
     };

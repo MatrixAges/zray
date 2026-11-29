@@ -1,12 +1,15 @@
 import prepareIndex from "../../exports/publication/prepare_index"
 
 import type { Input as Plan } from "../../exports/model"
-import type { Validate as Input } from "./model"
+import type { Merged } from "../../exports/publication/model"
+import type { Publication } from "./model"
+
+export type Input = [Publication, Merged, u64]
 
 export type Output = Plan?
 
 export default function (in: Input): Output {
-    const { publication, merged, member_count } = in
+    const [publication, merged, member_count] = in
     const { types, constants } = publication.exports
     const { members, no_ids } = publication
 

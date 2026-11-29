@@ -1,8 +1,8 @@
 import integers from "std:integer"
 import probe from "core/bytes/index/borrowed/probe_slice"
 import { max_u32 } from "core/const"
-import memory from "memory"
 
+import readU32 from "../../../../core/column_view/u32"
 import { Status } from "./model"
 
 import type { Selection as Output, Registry as Input } from "./model"
@@ -16,11 +16,18 @@ export default function (in: Input): Output {
 
     if (found.entry != 0) {
         const previous = found.entry - 1
-        const version = memory.readColumnU32(in.source.schema_version, previous)
+
+        const version = readU32({
+            ...in.source.schema_version,
+            row: previous
+        })
 
         return {
             status: version == in.version ? Status.Compare : Status.Conflict,
-            function: memory.readColumnU32(in.source.function, previous),
+            function: readU32({
+                ...in.source.function,
+                row: previous
+            }),
             slot: found.slot
         }
     }

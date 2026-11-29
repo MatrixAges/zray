@@ -26,12 +26,17 @@
     </If>
 
     <Call
+        fn="site"
+        in={[
+            $in.request.spans,
+            $ctx.length.row
+        ]}
+    />
+
+    <Call
         module="apply"
         in={{
-            site: {
-                spans: $in.request.spans,
-                row: $ctx.length.row
-            },
+            site: $ctx.site,
             plan: $ctx.length.plan,
             node: $ctx.length.node,
             target: $in.request.targets[$ctx.length.row],

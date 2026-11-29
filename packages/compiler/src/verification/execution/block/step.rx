@@ -47,10 +47,7 @@
         <Case value={Block.StatementKind.Destructure}>
             <Call
                 module="destructure"
-                in={{
-                    ...$in.omit(["row"]),
-                    payload: $ctx.prepare.payload
-                }}
+                in={$ctx.prepare.request}
             />
 
             <Return
@@ -81,10 +78,7 @@
         <Case value={Block.StatementKind.Branch}>
             <Call
                 module="branch"
-                in={{
-                    ...$in.omit(["row"]),
-                    payload: $ctx.prepare.payload
-                }}
+                in={$ctx.prepare.request}
             />
 
             <Return
@@ -98,10 +92,7 @@
         <Case value={Block.StatementKind.Switch}>
             <Call
                 module="select"
-                in={{
-                    ...$in.omit(["row"]),
-                    payload: $ctx.prepare.payload
-                }}
+                in={$ctx.prepare.request}
             />
 
             <Return
@@ -115,10 +106,7 @@
         <Case value={Block.StatementKind.Parallel}>
             <Call
                 module="../parallel/run"
-                in={{
-                    ...$in.omit(["row"]),
-                    payload: $ctx.prepare.payload
-                }}
+                in={$ctx.prepare.request}
             />
 
             <Return

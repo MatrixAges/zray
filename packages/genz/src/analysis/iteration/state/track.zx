@@ -31,31 +31,34 @@ export default function (in: Input): Output {
         rows: declaration
     })
 
-    ast.appendExpressionRows(
+    const published = ast.publishAstRows(
         in.writer,
         {
-            ...emptyExpressions({}),
-            tags: [
-                ExpressionsKind.Boolean,
-                ExpressionsKind.Identifier,
-                ExpressionsKind.Boolean
-            ],
-            offsets: [
-                0,
-                0,
-                1
-            ],
-            identifier: [in.name]
-        },
-        {
-            ...emptyForms({}),
-            boolean: [
-                false,
-                true
-            ]
-        },
-        AstPayloadOwnership.Borrowed,
-        null
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    tags: [
+                        ExpressionsKind.Boolean,
+                        ExpressionsKind.Identifier,
+                        ExpressionsKind.Boolean
+                    ],
+                    offsets: [
+                        0,
+                        0,
+                        1
+                    ],
+                    identifier: [in.name]
+                },
+                forms: {
+                    ...emptyForms({}),
+                    boolean: [
+                        false,
+                        true
+                    ]
+                },
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
     )
 
     return {

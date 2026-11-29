@@ -35,11 +35,13 @@ pub fn publish(allocator: std.mem.Allocator, exports: []model.Export, index: usi
     const Constants = std.meta.Child(@FieldType(Input, "constants"));
     const Mapping = std.meta.Child(@FieldType(Constants, "types"));
     const MemberInput = std.meta.Child(@FieldType(Input, "members"));
-    const type_rows = memory.borrowNamedRows("type_id", program.exports);
+    const type_names = memory.borrowTextColumn("name", program.exports);
+    const type_ids = memory.borrowReadColumn(ir.TypeId, "type_id", program.exports);
 
     const types: Types = .{
-        .source = @ptrCast(&type_rows),
-        .count = type_rows.len,
+        .names = @ptrCast(&type_names),
+        .ids = @ptrCast(&type_ids),
+        .count = program.exports.len,
         .mapping = @ptrCast(nodes.types.mapped),
         .input_type = @backingInt(program.input_type),
         .output_type = @backingInt(program.output_type),
@@ -53,6 +55,7 @@ pub fn publish(allocator: std.mem.Allocator, exports: []model.Export, index: usi
     const constants: Constants = .{
         .source = &constant_source,
         .types = &mapping,
+        .own_text = true,
     };
 
     var member_input: MemberView(MemberInput) = undefined;
@@ -87,7 +90,7 @@ pub fn publish(allocator: std.mem.Allocator, exports: []model.Export, index: usi
                 .path = result.path,
                 .function = entry,
                 .types = public_types,
-                .constants = try ownConstants(allocator, result.constants),
+                .constants = try constantRows(allocator, result.constants),
                 .members = try Member.takePublished(allocator, result.members),
             };
         },
@@ -96,23 +99,14 @@ pub fn publish(allocator: std.mem.Allocator, exports: []model.Export, index: usi
     }
 }
 
-fn ownConstants(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]const ir.Constant {
+fn constantRows(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]const ir.Constant {
     const result = try allocator.alloc(ir.Constant, rows.len);
 
     for (rows, result) |row, *slot| {
-        const value = row.value;
-
         slot.* = .{
-            .name = try allocator.dupe(u8, row.name),
-            .type_id = @fromBackingInt(value.type_id),
-            .value = switch (value.kind) {
-                .Integer => if (value.negative) .{ .negative_integer = value.integer } else .{ .integer = value.integer },
-                .Float => .{ .float = value.floating },
-                .String => .{ .string = try allocator.dupe(u8, value.text) },
-                .Boolean => .{ .boolean = value.boolean },
-                .EnumValue => .{ .enumeration = value.enumeration },
-                else => unreachable,
-            },
+            .name = row.name,
+            .type_id = @fromBackingInt(row.value.type_id),
+            .value = frontend.viewConstant(row.value),
         };
     }
 

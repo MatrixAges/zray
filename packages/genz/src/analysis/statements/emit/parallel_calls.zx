@@ -5,7 +5,7 @@ import type { Input as Statement } from "./model"
 
 export type Input = Statement.Pick("context", "statement")
 
-export type Output = Invocations.Omit("frame", "writer")
+export type Output = Invocations.Pick("arguments", "functions", "symbols")
 
 export default function (in: Input): Output {
     const { control, store_values, call_arguments } = in.context

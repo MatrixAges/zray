@@ -113,3 +113,30 @@ pub fn bindColumns(target: anytype, source: anytype, comptime borrow_text: bool)
             transfer.bind(parameters, source.comptime_parameter, false, true),
     };
 }
+
+pub fn appendArms(allocator: std.mem.Allocator, target: anytype, source: anytype) Error!void {
+    const count = source.value.len;
+
+    if (generated) {
+        const columns = [_]transfer.Column{
+            transfer.bind(&target.fields.value.values, source.value, false, true),
+            transfer.bind(&target.fields.capture.values, source.capture, true, false),
+            transfer.bind(&target.fields.result.values, source.result, false, true),
+        };
+
+        return payloads.Plain.append(allocator, &columns, count, target.count(), false);
+    }
+
+    inline for (@typeInfo(std.meta.Child(@TypeOf(source))).@"struct".field_names) |name| {
+        if (@field(source, name).len != count) return error.InvalidAst;
+    }
+
+    if (count > std.math.maxInt(u32) - target.count()) return error.OutOfMemory;
+    try target.reserve(allocator, count);
+
+    for (0..count) |index| target.append(node.SelectionArm{
+        .value = if (source.value[index]) |id| @fromBackingInt(id) else null,
+        .capture = if (source.capture[index]) |text| try allocator.dupe(u8, text) else null,
+        .result = @fromBackingInt(source.result[index]),
+    });
+}

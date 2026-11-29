@@ -1,4 +1,4 @@
-import { collectAstStatements, convertStateValue, StateValueMode } from "ast_rows"
+import { collectAstSpans, convertStateValue, StateValueMode } from "ast_rows"
 
 import finishStored from "../../aggregate/execute/finish_stored"
 import publishOperand from "../../aggregate/execute/publish_operand"
@@ -29,16 +29,17 @@ export default function (in: Input): Output {
         type_id,
         bound.root,
         StateValueMode.IterationCall,
-        false
+        false,
+        null
     ).root
 
-    const span = collectAstStatements(writer, [], [], [bound.span], 0, true)
+    const span = collectAstSpans(writer, [], [], [bound.span], 0, true, false)
 
-    return finishStored({
+    return finishStored([
         frame,
         writer,
         span,
-        value: converted,
-        guard: null
-    })
+        converted,
+        null
+    ])
 }

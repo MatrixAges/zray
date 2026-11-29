@@ -9,11 +9,11 @@ import type {
     CallArgument,
     Lowering
 } from "lowering_host"
-import type { Target as Reference } from "../../functions/requests/reference/model"
+import type { Source as Reference } from "../../functions/requests/reference/model"
 import type { Input as StoreAdapter } from "../../store/adapter/execute"
 import type { Output as ValuePolicy } from "../../value/call/model"
 
-export { Representation } from "lowering_host"
+export { LowerTerm } from "lowering_host"
 
 export type Target = {
     reference: Reference,
@@ -58,6 +58,7 @@ export type Emission =
         "finish",
         "unwrap_empty"
     ) & {
+        uses_context: bool,
         argument: StateConversion,
         store?: u32
     }
@@ -81,3 +82,5 @@ export type Iteration = {
     result_type: u32,
     value_call: bool
 }
+
+export { ExpressionAccess } from "lowering_host"

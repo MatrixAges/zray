@@ -24,7 +24,7 @@ pub fn independent(program: ir.Program, id: ir.ExprId, symbol: ir.SymbolId) bool
 }
 
 pub fn read(self: *Lower, consumer: Consumer, id: ir.ExprId, state: node.ExpressionId) Lower.Error!node.ExpressionId {
-    if (@import("genz_options").generated_analysis) return @import("iteration_consumer/read.zig").lower(self, consumer.symbol, id, state);
+    if (@import("genz_options").generated_analysis) return Execution.read(self, consumer.symbol, id, state);
 
     return readSeed(self, consumer, id, state);
 }
@@ -68,6 +68,9 @@ pub const Execution = struct {
     const zx = @import("zx");
     const publication = @import("construction/publication.zig");
     const entry = @import("generated_lower_loop_consumer");
+    const reader = @import("generated_consumer_read");
+    const ReadInput = std.meta.Child(reader.Input);
+    const ReadSource = std.meta.Child(@FieldType(ReadInput, "source"));
     const Input = std.meta.Child(entry.Input);
     const Source = std.meta.Child(@FieldType(Input, "source"));
     const Facts = std.meta.Child(@FieldType(Input, "facts"));
@@ -114,7 +117,38 @@ pub const Execution = struct {
             }
         }
     }
+    fn read(self: *Lower, symbol: ir.SymbolId, root: ir.ExprId, state: node.ExpressionId) Lower.Error!node.ExpressionId {
+        var arena = std.heap.ArenaAllocator.init(self.workspace);
+        var storage: [1024]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&storage, arena.allocator());
 
+        defer arena.deinit();
+
+        const program: *const ir.Program = &self.program;
+        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(ReadSource, "types")), program.types);
+
+        const source: ReadSource = .{
+            .table = zx.columns.pointer(@FieldType(ReadSource, "table"), &program.expressions),
+            .types = &types,
+            .selected = self.state_plan.selected,
+            .queries = zx.columns.slice(@FieldType(ReadSource, "queries"), self.state_plan.queries),
+            .element_storage = self.state_plan.element_storage,
+            .active = self.state_active,
+            .root = @backingInt(root),
+            .symbol = @backingInt(symbol),
+        };
+
+        const input: ReadInput = .{
+            .frame = @ptrCast(self),
+            .writer = @ptrCast(self),
+            .source = &source,
+            .state = @backingInt(state),
+        };
+
+        const output = reader.executeIn(scratch.allocator(), &input) catch |err| return publication.failure(err);
+
+        return @fromBackingInt(output);
+    }
     fn decide(self: *const Lower, source: *const Source, phase: Phase) Lower.Error!Output {
         const cache = self.cache.view(Cache);
         const facts: Facts = .{ .cache = &cache, .transaction = self.transaction(), .capture = self.capture != null };

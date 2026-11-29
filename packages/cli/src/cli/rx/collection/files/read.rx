@@ -2,11 +2,17 @@
     <Type from="../index" as="IO" />
     <Type from="../model" as="Collection" />
 
-    <Args in={Collection.File} out={Collection.VisitResult} />
+    <Args in={Collection.File} out={Collection.ReadResult} />
 
     <Store from="../physical" as="physical" />
 
-    <Call fn="../index.resolveCollectionPhysicalPath" in={$in.collection} />
+    <Call
+        fn="../index.resolveCollectionPhysicalPath"
+        in={[
+            $in.collection,
+            $in.absolute
+        ]}
+    />
 
     <If on={$ctx.resolveCollectionPhysicalPath.availability != IO.Availability.Ready}>
         <Call
@@ -19,18 +25,23 @@
             }}
         />
 
-        <Return value={$ctx.unavailable} />
+        <Call fn="absence" />
+
+        <Return value={$ctx.absence} />
     </If>
 
     <Call fn="escape_diagnostic" in={$ctx.resolveCollectionPhysicalPath.relative} />
 
     <If on={$ctx.escape_diagnostic != null}>
-        <Return
-            value={{
+        <Call
+            fn="absence"
+            in={{
                 readiness: Collection.Readiness.Invalid,
                 problem: $ctx.escape_diagnostic
             }}
         />
+
+        <Return value={$ctx.absence} />
     </If>
 
     <Call
@@ -38,17 +49,20 @@
         in={{
             seen: $store.physical.seen,
             real: $ctx.resolveCollectionPhysicalPath.real,
-            path: $in.path
+            path: $in.relative
         }}
         setter={[$store.physical.seen]}
     />
 
     <If on={$ctx.register_physical.status == Collection.PhysicalRegistration.SamePath}>
-        <Return
-            value={{
+        <Call
+            fn="absence"
+            in={{
                 readiness: Collection.Readiness.Skipped
             }}
         />
+
+        <Return value={$ctx.absence} />
     </If>
 
     <If
@@ -57,19 +71,23 @@
     >
         <Call fn="alias_message" in={$ctx.register_physical.previous} />
 
-        <Return
-            value={{
+        <Call
+            fn="absence"
+            in={{
                 readiness: Collection.Readiness.Invalid,
                 problem: $ctx.alias_message
             }}
         />
+
+        <Return value={$ctx.absence} />
     </If>
 
     <Call
         fn="../index.readCollectionFile"
         in={[
             $in.collection,
-            $in.kind == IO.Kind.Module || $in.kind == IO.Kind.Zx
+            $in.absolute,
+            $in.retained
         ]}
     />
 
@@ -84,12 +102,16 @@
             }}
         />
 
-        <Return value={$ctx.unavailable} />
+        <Call fn="absence" />
+
+        <Return value={$ctx.absence} />
     </If>
 
     <Return
         value={{
-            readiness: Collection.Readiness.Ready
+            readiness: Collection.Readiness.Ready,
+            source: $ctx.readCollectionFile.source,
+            fresh: $ctx.readCollectionFile.fresh
         }}
     />
 </Module>

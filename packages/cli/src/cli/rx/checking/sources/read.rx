@@ -1,0 +1,23 @@
+<Module>
+    <Type from="model" as="Sources" />
+
+    <Args in={string[]} out={Sources.Output} />
+
+    <Loop on={$in.index < $in.paths.length && $in.diagnostic == null}>
+        <Call
+            module="step"
+            in={{
+                paths: $in,
+                index: 0,
+                entries: []
+            }}
+        />
+    </Loop>
+
+    <Return
+        value={$ctx.step.pick([
+            "entries",
+            "diagnostic"
+        ])}
+    />
+</Module>

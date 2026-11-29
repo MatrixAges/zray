@@ -23,12 +23,15 @@
             setter={[$store.resolution.effect]}
         />
 
-        <Return
-            value={{
-                ...$ctx.walk,
-                route: Resolve.Route.Search
-            }}
+        <Call
+            fn="resume"
+            in={[
+                $ctx.walk,
+                null
+            ]}
         />
+
+        <Return value={$ctx.resume} />
     </If>
 
     <Call module="construct" in={$ctx.walk} />
@@ -43,12 +46,13 @@
         setter={[$store.resolution.effect]}
     />
 
-    <Return
-        value={{
-            ...$ctx.walk,
-            completed: $ctx.construct,
-            count: 0,
-            route: Resolve.Route.Search
-        }}
+    <Call
+        fn="resume"
+        in={[
+            $ctx.walk,
+            $ctx.construct
+        ]}
     />
+
+    <Return value={$ctx.resume} />
 </Module>

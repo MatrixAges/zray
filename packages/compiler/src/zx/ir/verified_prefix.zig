@@ -1,13 +1,12 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const structure = @import("function_structure.zig");
 
 pub fn count(table: ir.FunctionTable, verified: ir.FunctionTable) usize {
     const limit = @min(table.count(), verified.count());
 
     if (limit == 0) return 0;
-    if (!structure.valid(&table) or !structure.valid(&verified)) return 0;
+    if (!table.validStructure() or !verified.validStructure()) return 0;
     if (sameColumns(&table, &verified)) return limit;
 
     // Bound work by the first changed row even when a later column contains the mismatch.

@@ -1,0 +1,19 @@
+import type { State as Growth } from "../../model"
+import type { Traversal as Output } from "./model"
+
+export type Input = [Output, u64, Growth?]
+
+export default function (in: Input): Output {
+    const [cursor, skip_index, growth] = in
+
+    const index = cursor.index + 1
+
+    return {
+        ...cursor,
+        growth: growth ?? cursor.growth,
+        applied: cursor.applied || growth != null,
+        index,
+        skip_index,
+        running: index < cursor.source.range.end
+    }
+}

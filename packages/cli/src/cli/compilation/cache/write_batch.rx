@@ -1,9 +1,9 @@
 <Module>
     <Type from="model" as="Model" />
 
-    <Args in={Model.WriteEntries} out={void} />
+    <Args in={Model.WriteEntries} out={string?} />
 
-    <Loop on={$in.index < $in.dirty.length}>
+    <Loop on={$in.error_name == null && $in.index < $in.dirty.length}>
         <Call
             module="write_entries"
             in={{
@@ -12,4 +12,6 @@
             }}
         />
     </Loop>
+
+    <Return value={$ctx.write_entries.error_name} />
 </Module>

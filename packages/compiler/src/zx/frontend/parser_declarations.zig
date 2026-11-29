@@ -1,7 +1,7 @@
 const zx = @import("zx");
 const Parser = @import("parser.zig");
 const ast = zx.ast;
-const grammar = @import("combinators.zig");
+const grammar = @import("../frontend.zig").grammar;
 const Name = grammar.reference(ast.Name, Parser.name);
 const Type = grammar.reference(*const ast.Type, Parser.typeNode);
 const TypeDecl = grammar.sequence(.{ grammar.token("export"), grammar.token("type"), Name, grammar.required(grammar.token("="), "expected ="), Type, grammar.reference(void, Parser.endStatement) });

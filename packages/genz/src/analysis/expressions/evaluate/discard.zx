@@ -1,6 +1,6 @@
 import { ExpressionKind } from "core/expression_table/kinds"
+import { LowerTerm } from "lowering_host"
 import host from "lowering_host"
-import { IterationResult } from "lowering_host"
 
 import type { Lowering } from "lowering_host"
 
@@ -14,8 +14,8 @@ export type Output = u32
 
 export default function (in: Input): Output {
     if (in.kind == ExpressionKind.Iteration) {
-        return host.lowerIteration(in.frame, in.id, IterationResult.Discard)
+        return host.lowerTerm(in.frame, in.id, LowerTerm.DiscardIteration)
     }
 
-    return host.lowerExpression(in.frame, in.id, false, null)
+    return host.lowerExpression(in.frame, in.id, false, null, null, null)
 }

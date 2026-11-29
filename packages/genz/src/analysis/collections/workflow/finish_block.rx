@@ -6,24 +6,27 @@
     <Store from="work" as="work" />
 
     <Call
-        fn="../../statements/rows.collectAstStatements"
+        fn="../../statements/rows.collectAstSpans"
         in={[
             $in.writer,
             [],
             [],
             $store.work.pending.parts,
             $store.work.pending.last,
-            true
+            true,
+            false
         ]}
     />
 
     <Call
         fn="../../aggregate/execute/finish_stored"
-        in={{
-            ...$in,
-            span: $ctx.collectAstStatements,
-            guard: null
-        }}
+        in={[
+            $in.frame,
+            $in.writer,
+            $ctx.collectAstSpans,
+            $in.value,
+            null
+        ]}
     />
 
     <Return value={$ctx.finish_stored} />

@@ -7,7 +7,6 @@ pub const resolveNative = native_lookup.Resolver(&.{
     @import("package/install/fresh/archive_io.zig"),
     @import("package/install/fresh/storage.zig"),
     @import("package/install/host.zig"),
-    @import("package/install/locked/storage.zig"),
     @import("cli/library/publish.zig"),
     @import("cli/library/stage/output.zig"),
     @import("cli/library/resources.zig"),
@@ -20,7 +19,6 @@ pub const resolveNative = native_lookup.Resolver(&.{
     @import("package/discover.zig"),
     @import("package/source.zig"),
     @import("package/project.zig"),
-    @import("package/project/scope.zig"),
     @import("cli/project/scopes/host.zig"),
     @import("cli/rx/collection/state.zig"),
     @import("cli/rx/collection/files.zig"),
@@ -33,7 +31,6 @@ pub const resolveNative = native_lookup.Resolver(&.{
     @import("cli/rx/function.zig"),
     @import("cli/lint/source.zig"),
     @import("cli/lint/semantic.zig"),
-    @import("cli/lint/rx.zig"),
     @import("cli/lint/workspace.zig"),
     @import("cli/configuration/root.zig"),
     @import("cli/rx/compile.zig"),
@@ -42,7 +39,6 @@ pub const resolveNative = native_lookup.Resolver(&.{
     @import("cli/build/native.zig"),
     @import("cli/build/dependencies/history.zig"),
     @import("cli/build/prepare.zig"),
-    @import("cli/build/arguments.zig"),
     @import("cli/build/modules.zig"),
     @import("cli/compilation/state.zig"),
     @import("cli/compilation/emit.zig"),
@@ -106,7 +102,7 @@ fn compile(init: std.process.Init, args: []const []const u8, stdout: *std.Io.Wri
     } else if (options.watch) {
         try @import("cli/watch.zig").run(init.io, std.heap.page_allocator, options, init.environ_map, stdout, stderr);
     } else {
-        const result = try @import("cli/compile.zig").run(.{ .io = init.io, .allocator = init.arena.allocator(), .backing = init.gpa, .concurrent_analysis = true, .options = options, .environment = init.environ_map, .stdout = stdout, .stderr = stderr });
+        const result = try @import("cli/compilation/state.zig").run(.{ .io = init.io, .allocator = init.arena.allocator(), .backing = init.gpa, .concurrent_analysis = true, .options = options, .environment = init.environ_map, .stdout = stdout, .stderr = stderr });
 
         return result == .success;
     }

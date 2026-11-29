@@ -1,6 +1,8 @@
 import bytes from "std:bytes"
-import memory from "memory/columns"
+import { borrowU8Range } from "memory"
+import { readBorrowedRowList } from "memory/columns"
 
+import borrow from "./borrow"
 import contracts from "./contracts"
 import table from "./table"
 
@@ -10,11 +12,15 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const { earlier, current, first, end, layout } = in
-    const { earlier_offsets, current_offsets, columns } = layout.bodies
+    const { earlier_offsets, current_offsets, row_sizes, columns } = layout.bodies
 
     if (first == end) {
         return true
     }
+
+    const pointer_size = layout.contract.pointer_size
+    const start = first * pointer_size
+    const count = (end - first) * pointer_size
 
     const shared = loop({
         index: 0,
@@ -24,11 +30,11 @@ export default function (in: Input): Output {
         next: state => {
             const index = state.index
             const left =
-                memory.readReferenceColumn(earlier, earlier_offsets[index], null)
+                readBorrowedRowList(earlier, earlier_offsets[index], pointer_size)
             const right =
-                memory.readReferenceColumn(current, current_offsets[index], null)
-            const lhs = memory.readReferenceRange(left, first, end)
-            const rhs = memory.readReferenceRange(right, first, end)
+                readBorrowedRowList(current, current_offsets[index], pointer_size)
+            const lhs = borrowU8Range(left, start, count)
+            const rhs = borrowU8Range(right, start, count)
 
             state.equal = bytes.equals(lhs, rhs)
             state.index += 1
@@ -40,17 +46,19 @@ export default function (in: Input): Output {
         return true
     }
 
-    const left_contracts = memory.readReferenceColumn(
-        earlier,
-        layout.contract_offsets.earlier,
-        null
-    )
+    const left_contracts = borrow({
+        row: earlier,
+        offset: layout.contract_offsets.earlier,
+        row_size: layout.contract_size,
+        pointer_size
+    })
 
-    const right_contracts = memory.readReferenceColumn(
-        current,
-        layout.contract_offsets.current,
-        null
-    )
+    const right_contracts = borrow({
+        row: current,
+        offset: layout.contract_offsets.current,
+        row_size: layout.contract_size,
+        pointer_size
+    })
 
     return loop({
         row: first,
@@ -67,16 +75,19 @@ export default function (in: Input): Output {
                 while: item => item.equal && item.index < earlier_offsets.length,
                 next: item => {
                     const index = item.index
-                    const left = memory.readReferenceColumn(
-                        earlier,
-                        earlier_offsets[index],
-                        null
-                    )
-                    const right = memory.readReferenceColumn(
-                        current,
-                        current_offsets[index],
-                        null
-                    )
+                    const left = borrow({
+                        row: earlier,
+                        offset: earlier_offsets[index],
+                        row_size: row_sizes[index],
+                        pointer_size
+                    })
+
+                    const right = borrow({
+                        row: current,
+                        offset: current_offsets[index],
+                        row_size: row_sizes[index],
+                        pointer_size
+                    })
 
                     item.equal = table({
                         left,

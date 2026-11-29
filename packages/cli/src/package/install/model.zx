@@ -1,4 +1,11 @@
-import type { Catalog, InstallIO, Release } from "installation_host"
+import type {
+    Catalog,
+    LockedDeclarations,
+    Members,
+    MemberDeclarations,
+    Previous,
+    Release
+} from "installation_host"
 import type { TextColumn } from "memory"
 
 export enum Status {
@@ -10,6 +17,9 @@ export enum Status {
     PackageInstallationTooLarge,
     PackageArchiveIdentityMismatch,
     ArchiveContainsWorkspace,
+    InstalledManifestMissing,
+    InvalidInstalledManifest,
+    InstalledManifestDoesNotMatchLock,
     InvalidLockPackageCount
 }
 
@@ -26,7 +36,11 @@ export type Fetch = {
 }
 
 export type Input = {
-    session: InstallIO,
+    configuration: string,
+    index?: string,
+    member_views: Members,
+    workspace_declarations: MemberDeclarations,
+    previous?: Previous,
     fetch: Fetch,
     members: u64,
     maximum_edges: u64,
@@ -36,12 +50,13 @@ export type Input = {
     has_lock: bool,
     locked_workspace: string?[],
     locked_archives: LockedArchives,
-    reuse: bool,
     frozen: bool
 }
 
 export type Fresh = {
-    session: InstallIO,
+    index?: string,
+    member_views: Members,
+    workspace_declarations: MemberDeclarations,
     fetch: Fetch,
     members: u64,
     maximum_edges: u64,
@@ -50,7 +65,6 @@ export type Fresh = {
 }
 
 export type Archive = {
-    session: InstallIO,
     fetch: Fetch,
     catalog: Catalog,
     members: u64,
@@ -61,10 +75,8 @@ export type Archive = {
 }
 
 export type ArchiveSource = {
-    session: InstallIO,
     fetch: Fetch,
     root: string,
-    catalog: Catalog,
     release: Release,
     source: string
 }
@@ -81,7 +93,7 @@ export type FreshOutcome = {
 }
 
 export type Replay = {
-    session: InstallIO,
+    locked_declarations: LockedDeclarations,
     fetch: Fetch,
     locked_workspace: string?[],
     locked_archives: LockedArchives,
@@ -89,9 +101,9 @@ export type Replay = {
 }
 
 export type Publication = {
-    session: InstallIO,
+    configuration: string,
+    previous?: Previous,
     root: string,
-    reuse: bool,
     maximum_bytes: u64,
     paths: string[]
 }
@@ -102,13 +114,18 @@ export type Result = {
 }
 
 export type MemberWalk = {
+    member_views: Members,
+    root: string,
     members: u64,
-    catalog: Catalog,
     paths: string[],
     index: u64
 }
 
-export type ReplayWalk = Replay & {
-    index: u64,
-    paths: string[]
+export type ReplayOutcome = {
+    paths: string[],
+    status: Status
+}
+
+export type ReplayWalk = Replay & ReplayOutcome & {
+    index: u64
 }

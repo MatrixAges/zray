@@ -42,20 +42,16 @@
 
         <Call fn="read" in={$store.flow.exchange} />
 
-        <Return
-            value={{
-                queue: {
-                    first: $in.queue.first,
-                    items: $in.queue.items,
-                    indices: $ctx.run.indices,
-                    queued: $ctx.run.queued,
-                    count: $ctx.run.count,
-                    changed: $ctx.read.changed ? $ctx.run.index : null
-                },
-                started: true,
-                running: true
+        <Call
+            fn="next_visit"
+            in={{
+                queue: $in.queue,
+                visit: $ctx.run,
+                changed: $ctx.read.changed
             }}
         />
+
+        <Return value={$ctx.next_visit} />
     </If>
 
     <Return

@@ -10,12 +10,13 @@
     </If>
 
     <Call
-        fn="index.readList"
-        in={[
-            $in.frame,
-            $ctx.analyze.candidate.source,
-            null
-        ]}
+        fn="source"
+        in={{
+            frame: $in.frame,
+            writer: $in.writer,
+            id: $ctx.analyze.candidate.source,
+            types: $in.analysis.expressions.types
+        }}
     />
 
     <Call
@@ -31,23 +32,15 @@
         fn="literal_operands"
         in={{
             frame: $in.frame,
-            nodes: $ctx.analyze.expression.nodes
-        }}
-    />
-
-    <Call fn="index.readAstOrigin" in={$in.writer} />
-
-    <Call
-        module="../emit/build"
-        in={{
-            ...$ctx.readAstOrigin,
-            ...$ctx.literal_operands,
+            writer: $in.writer,
             nodes: $ctx.analyze.expression.nodes,
             uses_element: $ctx.analyze.expression.uses_element,
-            source: $ctx.readList,
+            source: $ctx.source,
             element_type: $ctx.lowerType
         }}
     />
+
+    <Call module="../emit/build" />
 
     <Call
         module="../../node_headers/publication/dense"

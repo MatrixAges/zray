@@ -24,13 +24,12 @@ pub fn publish(io: std.Io, backing: std.mem.Allocator, staging: []const u8, outp
     const publish_entry = @import("cli_source").publish_library;
     const Request = std.meta.Child(publish_entry.Input);
     const paths = try host.output.collectPaths(allocator, inputs);
-    const rows = try observation.scan.projectRows(allocator, snapshot, false);
 
     var request: Request = .{
         .retired = null,
         .destination = destination,
         .directory = @ptrCast(&cursor),
-        .snapshot = &.{ .rows = rows, .consistent = snapshot.consistent },
+        .snapshot = &.{ .rows = snapshot.entries, .consistent = snapshot.consistent },
         .inputs = &.{ .cwd = inputs.cwd, .logical_inputs = paths.logical, .physical_inputs = paths.physical },
         .versioned = inputs.retain_versions,
         .separator = std.fs.path.sep,
@@ -41,7 +40,7 @@ pub fn publish(io: std.Io, backing: std.mem.Allocator, staging: []const u8, outp
     if (result.scan) |scan| {
         if (scan.failure) |err| return observation.read.failure(err);
 
-        observation.scan.applyUpdates(snapshot, scan.updates);
+        snapshot.applyUpdates(scan.updates);
     }
 
     if (result.status == .Retirement) {

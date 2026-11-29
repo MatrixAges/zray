@@ -9,23 +9,24 @@
 
     <Call
         fn="../object_closure/selection"
-        in={{
-            ...$in.request.view.selections.omit([
-                "spans"
-            ]),
-            final: $in.request.final,
-            cache: $in.request.view.readiness.cache,
-            start: $in.start
-        }}
+        in={[
+            $in.request.view.selections.omit(["spans"]),
+            $in.request.view.readiness.cache,
+            $in.start,
+            $in.request.final
+        ]}
     />
 
     <If on={$ctx.selection.row == $in.request.view.selections.sources.length}>
-        <Return
-            value={{
-                ...$in,
-                start: $ctx.selection.row
-            }}
+        <Call
+            fn="advance_cursor"
+            in={[
+                $in,
+                $ctx.selection.row
+            ]}
         />
+
+        <Return value={$ctx.advance_cursor} />
     </If>
 
     <If on={$ctx.selection.plan.action == Query.Action.Rebuild}>
@@ -41,29 +42,27 @@
             setter={[$store.object.effect]}
         />
 
-        <Return
-            value={{
-                ...$in,
-                start: $ctx.selection.row
-            }}
+        <Call
+            fn="advance_cursor"
+            in={[
+                $in,
+                $ctx.selection.row
+            ]}
         />
+
+        <Return value={$ctx.advance_cursor} />
     </If>
 
     <If on={$ctx.selection.plan.action == Query.Action.Reject}>
         <Call
             fn="reject_incomplete"
-            in={{
-                spans: $in.request.view.selections.spans,
-                row: $ctx.selection.row
-            }}
+            in={[
+                $in,
+                $ctx.selection.row
+            ]}
         />
 
-        <Return
-            value={{
-                ...$in,
-                diagnostic: $ctx.reject_incomplete
-            }}
-        />
+        <Return value={$ctx.reject_incomplete} />
     </If>
 
     <If on={$ctx.selection.plan.action == Query.Action.Propagate}>
@@ -85,26 +84,24 @@
             <If on={$in.request.final}>
                 <Call
                     fn="reject_incomplete"
-                    in={{
-                        spans: $in.request.view.selections.spans,
-                        row: $ctx.selection.row
-                    }}
+                    in={[
+                        $in,
+                        $ctx.selection.row
+                    ]}
                 />
 
-                <Return
-                    value={{
-                        ...$in,
-                        diagnostic: $ctx.reject_incomplete
-                    }}
-                />
+                <Return value={$ctx.reject_incomplete} />
             </If>
 
-            <Return
-                value={{
-                    ...$in,
-                    start: $ctx.selection.row + 1
-                }}
+            <Call
+                fn="advance_cursor"
+                in={[
+                    $in,
+                    $ctx.selection.row + 1
+                ]}
             />
+
+            <Return value={$ctx.advance_cursor} />
         </If>
     </If>
 
@@ -134,10 +131,13 @@
         setter={[$store.object.effect]}
     />
 
-    <Return
-        value={{
-            ...$in,
-            start: $ctx.selection.row + 1
-        }}
+    <Call
+        fn="advance_cursor"
+        in={[
+            $in,
+            $ctx.selection.row + 1
+        ]}
     />
+
+    <Return value={$ctx.advance_cursor} />
 </Module>

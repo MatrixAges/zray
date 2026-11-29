@@ -8,7 +8,7 @@ import type { Entry, Input } from "./model"
 export type Output = Entry[]
 
 export default function (in: Input): Output {
-    const { owner, targets, aliases, paths } = in
+    const { owner, targets, aliases, surfaces } = in
 
     const edges = memory.listLength(targets, owner)
     const empty: Entry[] = []
@@ -30,8 +30,7 @@ export default function (in: Input): Output {
             }
 
             const items = publishGroup({
-                count: memory.listLength(paths, target),
-                paths,
+                rows: surfaces[target].rows,
                 target,
                 name
             })

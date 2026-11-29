@@ -6,9 +6,7 @@
     <If on={!$in.registered}>
         <Call
             fn="../prepare"
-            in={{
-                expression_base: $in.expression_base
-            }}
+            in={$in.pick(["expression_base"])}
         />
 
         <If on={!$ctx.prepare.valid}>
@@ -27,11 +25,11 @@
 
         <Call
             fn="clear_input"
-            in={{
-                source: $in,
-                prepared: $ctx.prepare,
-                plan: $ctx.plan
-            }}
+            in={[
+                $in,
+                $ctx.prepare,
+                $ctx.plan
+            ]}
         />
 
         <Call module="../../clear/build" />
@@ -44,11 +42,11 @@
 
         <Call
             fn="body"
-            in={{
-                source: $in,
-                prepared: $ctx.prepare,
-                clear: $ctx.build
-            }}
+            in={[
+                $in,
+                $ctx.prepare,
+                $ctx.build
+            ]}
         />
 
         <Call fn="../declare" in={$ctx.body.declaration} />
@@ -61,25 +59,25 @@
 
         <Call
             fn="invoke_input"
-            in={{
-                source: $in,
-                count: $ctx.prepare.expressions.tags.length +
+            in={[
+                $in,
+                $ctx.prepare.expressions.tags.length +
                     $ctx.build.expressions.tags.length +
                     $ctx.declare.expressions.tags.length
-            }}
+            ]}
         />
 
         <Call fn="../invoke" />
 
         <Call
             fn="created"
-            in={{
-                prepared: $ctx.prepare,
-                clear: $ctx.build,
-                body: $ctx.body,
-                declared: $ctx.declare,
-                invocation: $ctx.invoke
-            }}
+            in={[
+                $ctx.prepare,
+                $ctx.build,
+                $ctx.body,
+                $ctx.declare,
+                $ctx.invoke
+            ]}
         />
 
         <Return value={$ctx.created} />
@@ -96,10 +94,10 @@
 
             <Call
                 fn="reused"
-                in={{
-                    invocation: $ctx.invoke,
-                    serial: $in.serial
-                }}
+                in={[
+                    $ctx.invoke,
+                    $in.serial
+                ]}
             />
 
             <Return value={$ctx.reused} />

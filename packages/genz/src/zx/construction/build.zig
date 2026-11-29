@@ -39,7 +39,7 @@ pub fn lower(self: *Lower, id: ir.TypeId, value: node.ExpressionId, layout: ?nod
     const Request = std.meta.Child(@FieldType(CallRequest, "request"));
     const Input = std.meta.Child(@FieldType(Request, "construction"));
     const kind = self.program.typeOf(id);
-    const ast = @import("ast.zig").borrow(std.meta.Child(@FieldType(Input, "ast")), self);
+    const ast = @import("publication.zig").borrowExpressionColumns(std.meta.Child(@FieldType(Input, "ast")), self);
 
     std.debug.assert(serial == self.serial and declarations == self.task_declarations.count());
     std.debug.assert(statements == self.builder.nodes.statements.tags.items.len and references == self.referenceBatches());

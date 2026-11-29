@@ -65,6 +65,17 @@ export type ResolvedImport = {
     compiled?: CompiledImport
 }
 
+export type KnownIndex = {
+    keys: u8[][],
+    values: u32[],
+    buckets: u32?[]
+}
+
+export type KnownSources = {
+    index: KnownIndex,
+    rows: u8[][]
+}
+
 export declare function registerRoot(
     discovery: Discovery,
     path: string,
@@ -89,7 +100,11 @@ export declare function selectImportFile(
     reference: HeaderImport
 ): string?
     throws { SourceLoadFailure }
-export declare function loadImportText(discovery: Discovery, path: string): bool throws { SourceLoadFailure }
+export declare function loadImportText(
+    discovery: Discovery,
+    path: string,
+    known: u8[]?
+): bool throws { SourceLoadFailure }
 
 export declare function expandSourceTemplate(
     allocator,

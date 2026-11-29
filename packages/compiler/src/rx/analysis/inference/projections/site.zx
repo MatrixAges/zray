@@ -18,3 +18,16 @@ export type Diagnostic = Site & {
     message: string,
     unsupported: bool
 }
+
+export type Input = [SpanSource, u64]
+
+export type Output = Site
+
+export default function (in: Input): Output {
+    const [spans, row] = in
+
+    return {
+        spans,
+        row
+    }
+}

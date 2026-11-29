@@ -7,20 +7,14 @@ pub const zx = @import("zx/render.zig");
 pub const gateway = @import("gateway/root.zig");
 pub const host = @import("host/root.zig");
 const flow = @import("zx/uniqueness/flow.zig");
-const read = @import("zx/expressions/read.zig");
-const object_execution = @import("zx/aggregate/object_execution.zig");
-const contracts = @import("zx/contracts.zig");
 
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{
     @This(),
-    @import("node/direct.zig"),
     @import("zx/aggregate/object_execution.zig"),
     @import("zx/aggregate/sequence.zig"),
-    @import("zx/contracts.zig"),
     @import("zx/collections/workflow.zig"),
     @import("zx/collections/branch.zig"),
     @import("zx/expressions/evaluate/native.zig"),
-    @import("zx/expressions/read.zig"),
     @import("zx/function_analysis/workflow.zig"),
     @import("zx/functions/body.zig"),
     @import("zx/functions/value.zig"),
@@ -31,27 +25,22 @@ pub const resolveNative = @import("zx").native_lookup.Resolver(&.{
     @import("zx/iteration/execution/prepare.zig"),
     @import("zx/iteration/fields/ownership.zig"),
     @import("zx/iteration/result.zig"),
-    @import("zx/iteration_consumer/read.zig"),
     @import("zx/iteration_value/invocation.zig"),
-    @import("zx/iteration_value/operands.zig"),
     @import("zx/iteration_value/projection_emission.zig"),
     @import("zx/iteration_value/result.zig"),
-    @import("zx/iteration_value/resources.zig"),
+    @import("zx/types.zig"),
     @import("zx/match.zig"),
     @import("zx/module/execution/emission.zig"),
     @import("zx/module/execution/frame.zig"),
     @import("zx/module/execution/function.zig"),
     @import("zx/module/execution/requests.zig"),
     @import("zx/scope/execute.zig"),
-    @import("zx/sorting/worker.zig"),
     @import("zx/state_value/conversion.zig"),
     @import("zx/state_value/entry.zig"),
     @import("zx/state_value/element_emission.zig"),
-    @import("zx/statements/emit.zig"),
     @import("zx/statements/traversal/host.zig"),
     @import("zx/tasks/root.zig"),
     @import("zx/tasks/worker.zig"),
-    @import("zx/parallel/root.zig"),
     @import("zx/transform/execution.zig"),
     @import("zx/transform/reduce.zig"),
     @import("zx/uniqueness/basis.zig"),
@@ -60,5 +49,4 @@ pub const resolveNative = @import("zx").native_lookup.Resolver(&.{
     @import("zx/uniqueness/identity.zig"),
     @import("zx/uniqueness/program/driver.zig"),
     @import("zx/value_call/argument.zig"),
-    @import("zx/value_call/argument_object.zig"),
 }).resolve;

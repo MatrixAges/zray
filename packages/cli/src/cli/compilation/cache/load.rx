@@ -19,7 +19,33 @@
             </If>
 
             <Else>
-                <Call fn="../index.loadCompilationCache" in={$in.compilation} />
+                <Call
+                    module="write"
+                    in={{
+                        compilation: $in.compilation,
+                        read_count: $in.source_count,
+                        source_dirty: [],
+                        native_dirty: []
+                    }}
+                />
+
+                <If on={$ctx.write != null}>
+                    <Call
+                        fn="io_notice"
+                        in={{
+                            reading: true,
+                            error_name: $ctx.write
+                        }}
+                    />
+
+                    <Call
+                        fn="../index.writeCompilationDiagnostic"
+                        in={[
+                            $in.compilation,
+                            $ctx.io_notice
+                        ]}
+                    />
+                </If>
             </Else>
         </If>
     </If>

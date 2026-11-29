@@ -3,15 +3,15 @@ const zx = @import("zx");
 const ir = zx.ir;
 const Types = @import("../types.zig");
 const Fields = Types.Fields;
-const lookup = @import("../semantic/lookup.zig");
+const lookup = @import("../semantic/seed_lookup.zig");
 
 pub fn wrap(self: *Types, kind: anytype, child: ir.TypeId) zx.Error!ir.TypeId {
     if (self.get(child) == .task) return self.reporter.fail(.ownership, .{ .start = 0, .end = 0 }, "tasks cannot be placed in containers");
     if (kind == .list and child == Types.scalarId(.void)) return self.reporter.fail(.type_mismatch, .{ .start = 0, .end = 0 }, "lists cannot contain void");
 
-    const candidate: lookup.Value = if (kind == .optional) .{ .optional = child } else .{ .list = child };
+    const candidate: ir.TypeValue = if (kind == .optional) .{ .optional = child } else .{ .list = child };
 
-    if (try lookup.find(self.items.view(), candidate)) |id| return id;
+    if (lookup.find(self.items.view(), candidate)) |id| return id;
 
     const id: ir.TypeId = @fromBackingInt(@intCast(self.items.view().count()));
 
@@ -22,7 +22,7 @@ pub fn wrap(self: *Types, kind: anytype, child: ir.TypeId) zx.Error!ir.TypeId {
 
 pub fn tuple(self: *Types, children: []const ir.TypeId) zx.Error!ir.TypeId {
     for (children) |child| if (self.get(child) == .task) return self.reporter.fail(.ownership, .{ .start = 0, .end = 0 }, "tasks cannot be placed in tuples");
-    if (try lookup.find(self.items.view(), .{ .tuple = children })) |id| return id;
+    if (lookup.find(self.items.view(), .{ .tuple = children })) |id| return id;
 
     const id: ir.TypeId = @fromBackingInt(@intCast(self.items.view().count()));
 
@@ -36,7 +36,7 @@ pub fn errorSet(self: *Types, members: []const []const u8) zx.Error!ir.TypeId {
 
     Fields.sortNames(names);
 
-    if (try lookup.find(self.items.view(), .{ .error_set = names })) |id| {
+    if (lookup.find(self.items.view(), .{ .error_set = names })) |id| {
         self.allocator.free(names);
 
         return id;
@@ -54,7 +54,7 @@ pub fn errorSet(self: *Types, members: []const []const u8) zx.Error!ir.TypeId {
 pub fn task(self: *Types, result: ir.TypeId, errors: ir.TypeId) zx.Error!ir.TypeId {
     if (try ir.containsNativeReference(self.allocator, self.items.view(), result)) return self.reporter.fail(.capability, .{ .start = 0, .end = 0 }, "tasks cannot return host references");
     if (self.get(result) == .task) return self.reporter.fail(.ownership, .{ .start = 0, .end = 0 }, "a task cannot return another task");
-    if (try lookup.find(self.items.view(), .{ .task = .{ .result = result, .errors = errors } })) |id| return id;
+    if (lookup.find(self.items.view(), .{ .task = .{ .result = result, .errors = errors } })) |id| return id;
 
     const id: ir.TypeId = @fromBackingInt(@intCast(self.items.count()));
 
@@ -92,7 +92,7 @@ pub fn containsList(self: *const Types, id: ir.TypeId) bool {
 pub fn object(self: *Types, fields: Fields) zx.Error!ir.TypeId {
     for (fields.types) |type_id| if (self.get(@fromBackingInt(type_id)) == .task) return self.reporter.fail(.ownership, .{ .start = 0, .end = 0 }, "tasks cannot be placed in objects");
     try fields.sort();
-    if (try lookup.find(self.items.view(), .{ .object = fields.view() })) |id| return id;
+    if (lookup.find(self.items.view(), .{ .object = fields.view() })) |id| return id;
 
     const id: ir.TypeId = @fromBackingInt(@intCast(self.items.count()));
 

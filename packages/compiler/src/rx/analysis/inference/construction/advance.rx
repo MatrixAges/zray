@@ -8,19 +8,22 @@
 
     <Call
         fn="queue"
-        in={{
-            ...$in.request.view.constructions,
-            first: $in.first
-        }}
+        in={[
+            $in.request.view.constructions,
+            $in.first
+        ]}
     />
 
     <If on={$ctx.queue.position == $in.request.view.constructions.results.length}>
-        <Return
-            value={{
-                request: $in.request,
-                first: $ctx.queue.position
-            }}
+        <Call
+            fn="advance_cursor"
+            in={[
+                $in,
+                $ctx.queue.position
+            ]}
         />
+
+        <Return value={$ctx.advance_cursor} />
     </If>
 
     <Call
@@ -44,10 +47,13 @@
         setter={[$store.object.effect]}
     />
 
-    <Return
-        value={{
-            request: $in.request,
-            first: $ctx.queue.position + 1
-        }}
+    <Call
+        fn="advance_cursor"
+        in={[
+            $in,
+            $ctx.queue.position + 1
+        ]}
     />
+
+    <Return value={$ctx.advance_cursor} />
 </Module>

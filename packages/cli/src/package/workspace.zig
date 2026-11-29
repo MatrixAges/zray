@@ -1,10 +1,9 @@
 const std = @import("std");
 const Inputs = @import("watch_inputs").Inputs;
-const source = @import("manifest/input.zig");
+const source = @import("manifest.zig");
 const Manifest = @import("manifest/model.zig").Manifest;
 const rules = @import("cli_source");
-const effects = @import("../cli/sources/effects.zig");
-const Error = effects.Error;
+const Registration = @import("watch_inputs").observation.registration.Context;
 const layouts = @import("cli_abi").layouts.@"zig:package_workspace_host";
 const Entry = rules.workspace_collect;
 const constants = rules.workspace_constants.@"zx.constants";
@@ -28,8 +27,8 @@ const StoreHost = struct {
 fn initEmptyStore(comptime Pointer: type) std.meta.Child(Pointer) {
     const T = std.meta.Child(Pointer);
 
-    if (comptime @hasField(T, "rows")) {
-        return .{ .paths = &.{}, .rows = &.{} };
+    if (comptime @hasField(T, "manifests")) {
+        return .{ .paths = &.{}, .manifests = &.{} };
     }
 
     if (comptime @hasField(T, "paths")) {
@@ -80,31 +79,11 @@ pub fn loadPrepared(io: std.Io, allocator: std.mem.Allocator, request: Request) 
     return result;
 }
 
-const State = struct {
-    io: std.Io,
-    result: *Result,
-    request: Request,
-    allocator: std.mem.Allocator,
-    manifests: std.mem.Allocator,
-    failure: effects.Failure = .{},
-    packages: std.ArrayList(Package) = .empty,
-    fn get(handle: *const anyopaque) *State {
-        return effects.state(State, handle);
-    }
-};
-
 fn collect(io: std.Io, result: *Result, request: Request) ![]const Package {
     const allocator = result.arena.allocator();
-
-    var state: State = .{
-        .io = io,
-        .result = result,
-        .request = request,
-        .allocator = allocator,
-        .manifests = request.manifests orelse allocator,
-    };
-
-    const reference = &state;
+    const manifests = request.manifests orelse allocator;
+    var registration: Registration = if (request.inputs) |inputs| .{ .inputs = inputs } else undefined;
+    const observed = &registration;
     var store_arena = std.heap.ArenaAllocator.init(result.arena.child_allocator);
 
     defer store_arena.deinit();
@@ -113,10 +92,7 @@ fn collect(io: std.Io, result: *Result, request: Request) ![]const Package {
     const parent = std.fs.path.dirname(path) orelse constants.root_path;
     result.root = try std.Io.Dir.cwd().realPathFileAlloc(io, parent, allocator);
 
-    const root = try read(io, result, path, request.inputs, state.manifests, request.root);
-
-    try state.packages.append(allocator, .{ .path = constants.root_path, .manifest = root });
-
+    const root = try read(io, result, path, request.inputs, manifests, request.root);
     const store_0_value = initEmptyStore(Store0);
     const store_1_value = initEmptyStore(Store1);
     const store_2_value = initEmptyStore(Store2);
@@ -124,13 +100,20 @@ fn collect(io: std.Io, result: *Result, request: Request) ![]const Package {
     var store_1: Store1 = &store_1_value;
     var store_2: Store2 = &store_2_value;
     var host: StoreHost = .{ .store_0 = &store_0, .store_1 = &store_1, .store_2 = &store_2 };
+    const temporary = store_arena.allocator();
 
     const outcome = Entry.execute(&store_arena, &.{
-        .collection = @ptrCast(&reference),
+        .root = result.root,
+        .registration = if (request.inputs != null) @ptrCast(&observed) else null,
+        .known = if (request.member) |member| &.{
+            .path = member.file.path,
+            .physical = member.file.physical,
+            .manifest = try source.view(temporary, member.data),
+        } else null,
         .patterns = if (root.workspace) |workspace| workspace.packages else &.{},
         .root_name = root.name,
         .path = path,
-    }, &host) catch |err| return state.failure.unwrap(err);
+    }, &host, io) catch |err| return if (err == error.ObservationFailure) registration.failure.? else err;
 
     if (outcome.diagnostic) |message| {
         result.diagnostic = try allocator.dupe(u8, message);
@@ -138,64 +121,60 @@ fn collect(io: std.Io, result: *Result, request: Request) ![]const Package {
         return error.InvalidWorkspace;
     }
 
-    for (outcome.paths, outcome.rows) |member, row| {
-        state.packages.items[@intCast(row)].path = try allocator.dupe(u8, member);
+    const packages = try allocator.alloc(Package, outcome.paths.len + 1);
+
+    packages[0] = .{ .path = constants.root_path, .manifest = root };
+
+    for (outcome.paths, outcome.manifests, packages[1..]) |member, data, *package| {
+        const reused = if (request.member) |known| known.matches(.{ .path = data.path, .physical = data.physical }) else false;
+
+        package.* = .{
+            .path = try allocator.dupe(u8, member),
+            .manifest = if (reused) request.member.?.data else try source.materialize(manifests, data.manifest, true),
+        };
     }
 
-    return state.packages.toOwnedSlice(allocator);
+    return packages;
 }
 
-pub fn listWorkspaceDirectories(allocator: std.mem.Allocator, handle: *const anyopaque, relative: []const u8) Error![]const []const u8 {
-    const self = State.get(handle);
-    const root = self.result.root;
+pub fn listWorkspaceDirectories(allocator: std.mem.Allocator, io: std.Io, path: []const u8) ![]const []const u8 {
+    const dir = try std.Io.Dir.openDirAbsolute(io, path, .{ .iterate = true });
 
-    const path = if (relative.len == 0) root else
-        std.fs.path.join(allocator, &.{ root, relative }) catch |err| return self.failure.save(err);
-
-    if (self.request.inputs) |observed| observed.add(self.io, path) catch |err| return self.failure.save(err);
-
-    const dir = std.Io.Dir.openDirAbsolute(self.io, path, .{ .iterate = true }) catch |err| return self.failure.save(err);
-
-    defer dir.close(self.io);
+    defer dir.close(io);
 
     var iterator = dir.iterate();
     var children: std.ArrayList([]const u8) = .empty;
 
-    while (iterator.next(self.io) catch |err| return self.failure.save(err)) |entry| {
-        if (entry.kind != .directory) continue;
-
-        const child = std.fs.path.join(allocator, &.{ relative, entry.name }) catch |err| return self.failure.save(err);
-
-        children.append(allocator, child) catch |err| return self.failure.save(err);
+    while (try iterator.next(io)) |entry| {
+        if (entry.kind == .directory) try children.append(allocator, try allocator.dupe(u8, entry.name));
     }
 
-    return children.toOwnedSlice(allocator) catch |err| self.failure.save(err);
+    return children.toOwnedSlice(allocator);
 }
 
-pub fn readMember(handle: *const anyopaque, member: []const u8) Error!?*const layouts.ManifestMember {
-    const self = State.get(handle);
-    const path = std.fs.path.join(self.allocator, &.{ self.result.root, member, constants.manifest_name }) catch |err| return self.failure.save(err);
-
-    const data = read(self.io, self.result, path, self.request.inputs, self.manifests, self.request.member) catch |err| {
-        if (err == error.FileNotFound) return null;
-        if (err == error.OutOfMemory) return self.failure.save(err);
-
-        if (self.result.diagnostic == null) {
-            self.result.diagnostic = std.fmt.allocPrint(self.allocator, "{s}: {s}", .{ path, @errorName(err) }) catch |failure| return self.failure.save(failure);
-        }
-
-        return self.failure.save(err);
+pub fn locateMember(allocator: std.mem.Allocator, io: std.Io, root: []const u8, path: []const u8) !?*const layouts.ManifestLocation {
+    const physical = std.Io.Dir.cwd().realPathFileAlloc(io, path, allocator) catch |err| switch (err) {
+        error.FileNotFound => return null,
+        else => return err,
     };
 
-    const view = self.allocator.create(layouts.ManifestMember) catch |err| return self.failure.save(err);
-    const row = self.packages.items.len;
+    const relative = try std.fs.path.relative(allocator, root, null, root, physical);
+    var scratch = std.heap.FixedBufferAllocator.init(&.{});
 
-    self.packages.append(self.allocator, .{ .path = "", .manifest = data }) catch |err| return self.failure.save(err);
+    const within = rules.workspace_manifest_within.executeValue(scratch.allocator(), .{
+        .path = relative,
+        .absolute = std.fs.path.isAbsolute(relative),
+    }) catch unreachable;
 
-    view.* = .{ .name = data.name, .path = path, .row = row };
+    const location = try allocator.create(layouts.ManifestLocation);
 
-    return view;
+    location.* = .{ .physical = physical, .within = within };
+
+    return location;
 }
+
+pub const readPackageFile = source.readPackageFile;
+pub const parsePackageManifest = source.parsePackageManifest;
 
 fn read(io: std.Io, result: *Result, path: []const u8, inputs: ?*Inputs, manifests: std.mem.Allocator, known: ?source.Known) !Manifest {
     const allocator = result.arena.allocator();

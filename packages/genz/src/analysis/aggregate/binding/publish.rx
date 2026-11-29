@@ -31,22 +31,28 @@
             in={[
                 $in.writer,
                 {
-                    ...$ctx.empty,
-                    ...$in.body
-                },
-                null,
-                AST.AstPayloadOwnership.Borrowed
+                    statement: {
+                        source: {
+                            ...$ctx.empty,
+                            ...$in.body
+                        },
+                        ownership: AST.AstPayloadOwnership.Borrowed
+                    }
+                }
             ]}
         />
     </If>
 
     <Call
-        fn="rows.appendStatementRows"
+        fn="rows.appendBreakRows"
         in={[
             $in.writer,
-            $ctx.break_rows,
-            null,
-            AST.AstPayloadOwnership.Borrowed
+            {
+                statement: {
+                    source: $ctx.break_rows,
+                    ownership: AST.AstPayloadOwnership.Borrowed
+                }
+            }
         ]}
     />
 
@@ -54,10 +60,13 @@
         fn="rows.appendExpressionRows"
         in={[
             $in.writer,
-            $ctx.block_rows.block,
-            $ctx.block_rows.conditionals,
-            AST.AstPayloadOwnership.Borrowed,
-            null
+            {
+                expression: {
+                    source: $ctx.block_rows.block,
+                    forms: $ctx.block_rows.conditionals,
+                    ownership: AST.AstPayloadOwnership.Borrowed
+                }
+            }
         ]}
     />
 

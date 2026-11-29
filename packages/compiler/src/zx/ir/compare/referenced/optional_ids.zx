@@ -1,0 +1,37 @@
+import { readColumnOptionalU32 } from "memory"
+
+import type { ReadColumn } from "memory"
+import type { ColumnPair as Input } from "./model"
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { left, right, width } = in
+
+    const count = left.length / width
+
+    const a: ReadColumn = {
+        bytes: left,
+        count,
+        offset: 0,
+        stride: width
+    }
+
+    const b: ReadColumn = {
+        ...a,
+        bytes: right
+    }
+
+    return loop({
+        row: 0,
+        equal: left.length == right.length
+    }, {
+        while: state => state.equal && state.row < count,
+        next: state => {
+            state.equal = readColumnOptionalU32(a, state.row) ==
+                readColumnOptionalU32(b, state.row)
+            state.row += 1
+        },
+        return: state => state.equal
+    })
+}

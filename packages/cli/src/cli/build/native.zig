@@ -2,7 +2,7 @@ const std = @import("std");
 const backend = @import("backend_protocol");
 const compiler = @import("compiler");
 const builtin = @import("builtin");
-const Compile = @import("../compile.zig");
+const Compile = @import("../compilation/state.zig");
 const Loaded = @import("../project.zig").Loaded;
 const Paths = @import("toolchain_cache").Paths;
 const Build = @import("../build.zig");
@@ -16,7 +16,6 @@ const CommandDestination = layouts.CommandDestination;
 const ObservedResult = layouts.ObservedResult;
 const BackendCache = layouts.BackendCache;
 pub const preparation = @import("prepare.zig");
-pub const command = @import("arguments.zig");
 pub const modules = @import("modules.zig");
 pub const Status = @import("cli_abi").native.@"zig:native_build_host".Status;
 pub const CompilationStatus = @import("cli_abi").native.@"zig:compilation_host".Status;
@@ -81,7 +80,29 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
         .node_library = options.node_library,
     } else |_| undefined;
 
-    const settings = try command.settings(scratch, bundle, project, options, toolchain);
+    const host = @tagName(builtin.cpu.arch) ++ "-" ++ @tagName(builtin.os.tag);
+
+    const configured_target: ?[]const u8 = if (options.target) |explicit| explicit else target: {
+        const use_host_target = try @import("cli_source").native_build_host_target.executeValue(scratch, &.{
+            .host = host,
+            .bundled = @import("bundle").zig_host,
+        });
+
+        break :target if (use_host_target) try builtin.target.zigTriple(scratch) else null;
+    };
+
+    const Settings = std.meta.Child(@FieldType(std.meta.Child(entry.Input), "command"));
+
+    const settings: Settings = .{
+        .tool = toolchain.executable,
+        .library = toolchain.library,
+        .optimize = @tagName(options.optimize),
+        .target = configured_target,
+        .cpu = options.cpu,
+        .libraries = project.config.libraries,
+        .state = bundle.state_module,
+        .imports = bundle.entry.imports,
+    };
 
     const invocation: std.meta.Child(entry.Input) = .{
         .build = @ptrCast(&reference),

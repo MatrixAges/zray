@@ -5,6 +5,7 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 import memory from "memory"
 
+import readU32 from "../../../../../core/column_view/u32"
 import text from "../../../../ir/canonical/native/text"
 import { store_identity_prefix } from "../../const"
 import slots from "./slots"
@@ -23,7 +24,10 @@ export default function (in: Input): Output {
     const identity = memory.readTextColumn(initializers.identities, in.index)
 
     const index =
-        integers.widen(memory.readColumnU32(initializers.functions, in.index))
+        integers.widen(readU32({
+            ...initializers.functions,
+            row: in.index
+        }))
 
     const functions = in.graph.program.context.functions
     const table = in.graph.program.context.table

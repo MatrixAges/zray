@@ -1,5 +1,9 @@
 import integers from "std:integer"
-import { appendExpressionRows, AstPayloadOwnership } from "ast_rows"
+import {
+    AstPayloadOwnership
+} from "ast_rows"
+import { publishAstRows } from "ast_rows"
+import { ExpressionAccess } from "lowering_host"
 import host from "lowering_host"
 
 import emptyExpressions from "../../../ast/expressions/empty"
@@ -30,16 +34,18 @@ export default function (in: Input): Output {
     const yes = expressions.conditional_yes[payload]
     const no = expressions.conditional_no[payload]
 
-    const condition = host.lowerExpression(frame, test, false, null)
+    const condition = host.lowerExpression(frame, test, false, null, null, null)
 
     const accepted = match {
-        in.value => host.lowerExplicitExpression(frame, yes, false, null, true),
-        _ => host.lowerExpression(frame, yes, false, null)
+        in.value =>
+            host.lowerExpression(frame, yes, false, null, ExpressionAccess.Value, null),
+        _ => host.lowerExpression(frame, yes, false, null, null, null)
     }
 
     const declined = match {
-        in.value => host.lowerExplicitExpression(frame, no, false, null, true),
-        _ => host.lowerExpression(frame, no, false, null)
+        in.value =>
+            host.lowerExpression(frame, no, false, null, ExpressionAccess.Value, null),
+        _ => host.lowerExpression(frame, no, false, null, null, null)
     }
 
     const root = astExpressionCount(writer)
@@ -50,22 +56,25 @@ export default function (in: Input): Output {
         no: declined
     })
 
-    appendExpressionRows(
+    const published = publishAstRows(
         writer,
         {
-            ...emptyExpressions({}),
-            tags: emitted.tags,
-            offsets: emitted.offsets
-        },
-        {
-            ...emptyForms({}),
-            ...emitted.omit([
-                "tags",
-                "offsets"
-            ])
-        },
-        AstPayloadOwnership.Borrowed,
-        null
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    tags: emitted.tags,
+                    offsets: emitted.offsets
+                },
+                forms: {
+                    ...emptyForms({}),
+                    ...emitted.omit([
+                        "tags",
+                        "offsets"
+                    ])
+                },
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
     )
 
     return root

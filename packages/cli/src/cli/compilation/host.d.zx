@@ -31,10 +31,40 @@ export type StageFailure = {
     message: string
 }
 
+export type GenerationLocation = {
+    root: string,
+    digest: u8[]
+}
+
 export type CompilationDependencies = {
     has_rx: bool,
     has_compiled_libraries: bool,
+    source_count: u64,
+    generation?: GenerationLocation,
     failure?: StageFailure
+}
+
+export type SemanticCacheStats = {
+    analyzed: u64,
+    reused: u64,
+    loaded: u64,
+    written: u64,
+    discarded: u64,
+    uncacheable: u64,
+    native_analyzed: u64,
+    native_reused: u64,
+    native_loaded: u64,
+    native_written: u64
+}
+
+export type SemanticCacheRead = {
+    native_keys: string[],
+    error_name?: string
+}
+
+export type SemanticCacheDirty = {
+    source: bool[],
+    native: bool[]
 }
 
 export type CompilationText = {
@@ -42,6 +72,35 @@ export type CompilationText = {
     abi: string,
     input_path: string,
     original: u8[]
+}
+
+export type OutputIssue = {
+    path: string,
+    line: u64,
+    column: u64,
+    code: string,
+    message: string
+}
+
+export type TextEmission = {
+    text: CompilationText,
+    issue?: OutputIssue
+}
+
+export type ModuleEmission = {
+    issue?: OutputIssue
+}
+
+export type GenerationStats = {
+    enabled: bool,
+    show_stats: bool,
+    error_name?: string,
+    generated: u64,
+    reused: u64,
+    loaded: u64,
+    written: u64,
+    discarded: u64,
+    io_errors: u64
 }
 
 export enum BuildStatus {
@@ -54,29 +113,55 @@ export enum BuildStatus {
 
 export declare function resolveCompilationEntry(check: Compilation, track_library: bool): string throws { SourceLoadFailure }
 export declare function loadCompilationProject(allocator, check: Compilation): StageFailure? throws { SourceLoadFailure, OutOfMemory }
-export declare function readCompilationDependencies(allocator, check: Compilation, source: u8[], cache: bool): CompilationDependencies throws { SourceLoadFailure, OutOfMemory }
+export declare function readCompilationDependencies(
+    allocator,
+    check: Compilation,
+    source: u8[],
+    cache: bool,
+    generate: bool
+): CompilationDependencies throws { SourceLoadFailure, OutOfMemory }
 
 export declare function writeCompilationDiagnostic(check: Compilation, message: string): void throws { SourceLoadFailure }
-export declare function loadCompilationCache(check: Compilation): void throws { SourceLoadFailure }
-export declare function saveCompilationCache(check: Compilation): void throws { SourceLoadFailure }
-export declare function reportCompilationCache(check: Compilation): void throws { SourceLoadFailure }
+export declare function dirtyDiskSemanticEntries(allocator, check: Compilation): SemanticCacheDirty
+    throws { OutOfMemory }
+export declare function semanticDiskCacheStats(allocator, check: Compilation): SemanticCacheStats
+    throws { OutOfMemory }
 export declare function analyzeCompilation(check: Compilation, cache: bool): string? throws { SourceLoadFailure }
 export declare function verifyCompilationProgram(check: Compilation): bool throws { SourceLoadFailure }
 export declare function generateCompilationFpga(check: Compilation): bool throws { SourceLoadFailure }
 export declare function openCompilationGeneration(check: Compilation): void throws { SourceLoadFailure }
-export declare function formatCompilationSource(check: Compilation, source: u8[]): CompilationText? throws { SourceLoadFailure }
-export declare function emitCompilationText(check: Compilation, source: u8[]): CompilationText? throws { SourceLoadFailure }
-export declare function emitCompilationModules(check: Compilation, source: u8[]): bool throws { SourceLoadFailure }
+export declare function emitCompilationText(
+    allocator,
+    check: Compilation,
+    source: u8[]
+): TextEmission throws { SourceLoadFailure, OutOfMemory }
+export declare function emitCompilationModules(
+    allocator,
+    check: Compilation,
+    source: u8[],
+    cache_directory: string?
+): ModuleEmission throws { SourceLoadFailure, OutOfMemory }
+export declare function finishCompilationGeneration(
+    allocator,
+    check: Compilation,
+    show_stats: bool
+): GenerationStats? throws { OutOfMemory }
 export declare function reportCompilationGeneration(check: Compilation): void throws { SourceLoadFailure }
 export declare function resolveCompilationToolchain(check: Compilation): bool throws { SourceLoadFailure }
 export declare function buildCompilationModules(check: Compilation): Status throws { SourceLoadFailure }
 
-export declare function loadDiskSemanticSource(check: Compilation, index: u64): void throws { SourceLoadFailure }
+export declare function loadDiskSemanticSource(
+    allocator,
+    check: Compilation,
+    index: u64
+): SemanticCacheRead throws { OutOfMemory }
+export declare function loadDiskSemanticNative(check: Compilation, key: string): string?
+    throws { OutOfMemory }
 export declare function saveDiskSemanticEntry(
     check: Compilation,
     is_native: bool,
     index: u64
-): void throws { SourceLoadFailure }
+): string? throws { OutOfMemory }
 
 export declare function verifyFpgaProgram(check: FpgaProgram): bool throws { SourceLoadFailure }
 export declare function lowerFpgaProgram(check: FpgaProgram): bool throws { SourceLoadFailure }

@@ -1,21 +1,16 @@
 import type { Document } from "../../fingerprint/model"
+import type { LoadStep as Output } from "./model"
 
 export type Documents = {
     batches: Document[][]
 }
 
-export type Input = {
-    loaded: Documents,
-    batch: Document[],
-    row: u64
-}
-
-export type Output = u64
+export type Input = [Documents, Document[], Output]
 
 export default function (in: Input, {
     $store
 }): Output {
-    const { loaded, batch, row } = in
+    const [loaded, batch, step] = in
 
     if (batch.length != 0) {
         $store.documents.loaded = {
@@ -23,5 +18,8 @@ export default function (in: Input, {
         }
     }
 
-    return row + 1
+    return {
+        ...step,
+        row: step.row + 1
+    }
 }

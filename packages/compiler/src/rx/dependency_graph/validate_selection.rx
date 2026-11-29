@@ -8,9 +8,7 @@
             selection: Reachability.Selection
         }}
         out={
-        Graph.Validation & {
-            marks: u32[]
-        }
+        Graph.Validation & Reachability.Output
         }
     />
 
@@ -33,7 +31,7 @@
         <Return
             value={{
                 ...$ctx.validate,
-                marks: $ctx.reachable
+                ...$ctx.reachable
             }}
         />
     </If>
@@ -41,7 +39,8 @@
     <Return
         value={{
             ...$ctx.validate,
-            marks: []
+            marks: [],
+            reachable_count: 0
         }}
     />
 </Module>

@@ -1,0 +1,20 @@
+import { StateValueMode, convertStateValue } from "ast_rows"
+import { invalidLowering } from "lowering_host"
+
+import type { AstWriter } from "ast_rows"
+
+export type Input = {
+    writer: AstWriter,
+    type_id: u32,
+    value?: u32,
+    list: bool
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const mode = in.list ? StateValueMode.ListWrap : StateValueMode.Construct
+    const value = in.value ?? invalidLowering()
+
+    return convertStateValue(in.writer, in.type_id, value, mode, false, null).root
+}

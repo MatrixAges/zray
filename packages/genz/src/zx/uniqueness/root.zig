@@ -18,6 +18,17 @@ pub const Renewals = Function.Renewals;
 pub const Plan = Function.Plan;
 pub const Result = struct { functions: []const Plan, entry: Plan };
 
+pub const Calls = struct {
+    active: []const bool,
+    callees: []const []const u32,
+    recursive: []const bool,
+};
+
+pub const TopologyPlan = struct {
+    callers: []const []const u64,
+    known: []const bool,
+};
+
 /// `exported` functions are also called from outside the program, so nothing is known about their input. A persistent
 /// `memo` carries body analyses over from earlier programs; without one, repeated states only replay within this call.
 pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Basis, return_allocations: []const bool, persistent: ?*Memo) std.mem.Allocator.Error!Result {

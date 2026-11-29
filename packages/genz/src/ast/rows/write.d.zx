@@ -1,47 +1,14 @@
-export declare function appendStatementRows(
+export declare function publishAstRows(
     writer: AstWriter,
-    rows: StatementRows,
-    variables: StatementVariables?,
-    ownership: AstPayloadOwnership
-): void throws { OutOfMemory }
+    publication: AstPublication
+): u8[] throws { OutOfMemory }
 
-export declare function appendAstFields(writer: AstWriter, rows: FieldRows, borrow_text: bool): void
-    throws { OutOfMemory }
-
-export declare function appendAstFunctions(
-    writer: AstWriter,
-    rows: FunctionRows,
-    parameters: FieldRows?
-): void
-    throws { OutOfMemory }
-
-export declare function astColumnCount(writer: AstWriter, column: AstColumn): u64
-
-export declare function publishAuxiliaryConstant(
-    writer: AstWriter,
-    rows: ConstantRows,
-    slot: u64?
-): u8[]
-    throws { OutOfMemory }
-
-export declare function joinAstDeclarationRows(
-    writer: AstWriter,
-    starts: u32[],
-    counts: u32[]
-): u64 throws { OutOfMemory }
-
-export declare function collectAstStatements(
+export declare function collectAstSpans(
     writer: AstWriter,
     starts: u32[],
     counts: u32[],
     parts: u64[],
     last: u64,
-    at_tail: bool
-): u64 throws { OutOfMemory }
-
-export declare function publishAstStatementBatch(
-    writer: AstWriter,
-    rows: StatementRows,
-    scopes: StatementScopes?,
-    selection: StatementSelection?
+    at_tail: bool,
+    declarations: bool
 ): u64 throws { OutOfMemory }

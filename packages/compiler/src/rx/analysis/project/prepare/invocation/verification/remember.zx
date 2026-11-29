@@ -2,30 +2,31 @@ import integers from "std:integer"
 
 import { first_member_bit, prefix_bit, word_bits } from "./const"
 
-import type { CompiledCheck as Input } from "../model"
+import type { Verification as Output } from "../effect"
+import type { CompiledCheck } from "../model"
 
-export type Output = {
-    index: u64,
-    word: u64,
-    first?: u64
-}
+export type Input = [CompiledCheck, bool]
 
 export default function (in: Input): Output {
-    const bit = in.function + first_member_bit
+    const [check, verified_prefix] = in
+
+    const bit = check.function + first_member_bit
     const index = bit / word_bits
     const mask = integers.bitMask(bit % word_bits)
-    const updated = integers.orBits(in.words[index], mask)
+    const updated = integers.orBits(check.words[index], mask)
 
     if (index == 0) {
         return {
+            verified_prefix,
             index,
             word: integers.orBits(updated, prefix_bit)
         }
     }
 
     return {
+        verified_prefix,
         index,
         word: updated,
-        first: integers.orBits(in.words[0], prefix_bit)
+        first: integers.orBits(check.words[0], prefix_bit)
     }
 }

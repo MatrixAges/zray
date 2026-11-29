@@ -1,4 +1,4 @@
-import { clipStateOwnership } from "ast_rows"
+import projectStateOwnership from "../../../ast/rows/project_ownership"
 
 import type { AstWriter, ConvertedValue } from "ast_rows"
 
@@ -20,5 +20,11 @@ export default function (in: Input): Output {
         }
     }
 
-    return clipStateOwnership(in.writer, null, in.value, in.result_type)
+    return projectStateOwnership([
+        in.writer,
+        null,
+        in.value,
+        in.result_type,
+        null
+    ])
 }

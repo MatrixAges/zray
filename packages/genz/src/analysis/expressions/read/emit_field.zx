@@ -1,4 +1,7 @@
-import { appendExpressionRows, AstPayloadOwnership } from "ast_rows"
+import {
+    AstPayloadOwnership
+} from "ast_rows"
+import { publishAstRows } from "ast_rows"
 
 import accessColumns from "../../../ast/rows/access_columns"
 import { astExpressionCount } from "../../../ast/rows/counts"
@@ -38,7 +41,16 @@ export default function (in: Input): Output {
         _ => AstPayloadOwnership.Borrowed
     }
 
-    appendExpressionRows(in.writer, columns.rows, columns.forms, ownership, null)
+    const published = publishAstRows(
+        in.writer,
+        {
+            expression: {
+                source: columns.rows,
+                forms: columns.forms,
+                ownership: ownership
+            }
+        }
+    )
 
     return root
 }

@@ -7,27 +7,6 @@ const rows = @import("../construction/publication.zig");
 const reuse = @import("../scope/reuse.zig");
 const scope = @import("../functions/scope.zig");
 const entry = @import("generated_execute_task_worker");
-const Captures = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
-const Snapshot = std.meta.Child(@FieldType(entry.zx_pending, "store_1"));
-
-const CaptureNames = struct {
-    lowering: *Lower,
-    worker: *const Lower,
-    store_0: *Captures,
-    store_1: *Snapshot,
-    state: *std.meta.Child(Snapshot),
-    pub fn commit(self: *@This(), pending: anytype) Lower.Error!void {
-        if (pending.store_0) |captures| {
-            const names = self.lowering.builder.nodes.field_columns.fields.name.values.items;
-
-            reuse.setNames(self.lowering, captures.symbols, names[captures.first..][0..captures.symbols.len]);
-
-            self.store_0.* = captures;
-        }
-
-        if (pending.store_1 != null) snapshot(std.meta.Child(Snapshot), self.worker, self.state);
-    }
-};
 
 pub fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!node.ExpressionId {
     if (!@import("genz_options").generated_analysis) return @import("worker_seed.zig").lower(self, id, process);
@@ -62,19 +41,67 @@ pub fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!node.Expres
         .process = process,
     };
 
-    var captures: Captures = &.{ .symbols = &.{}, .first = 0 };
-    var state: std.meta.Child(Snapshot) = undefined;
-
-    snapshot(@TypeOf(state), &worker, &state);
-
-    var observed: Snapshot = &state;
-    var bindings: CaptureNames = .{ .lowering = self, .worker = &worker, .store_0 = &captures, .store_1 = &observed, .state = &state };
-    const result = entry.executeIn(memory.allocator(), &input, &bindings) catch |err| return rows.failure(err);
-
-    return @fromBackingInt(result);
+    return @fromBackingInt(try execute(entry, self, &worker, memory.allocator(), &input));
 }
 
-pub fn snapshot(comptime SnapshotType: type, worker: *const Lower, body: *SnapshotType) void {
+fn Store(comptime fragment: type, comptime name: []const u8) type {
+    return std.meta.Child(@FieldType(fragment.zx_pending, name));
+}
+
+fn execute(comptime fragment: type, parent: *Lower, worker: *Lower, allocator: std.mem.Allocator, input: fragment.Input) Lower.Error!u32 {
+    const Binding = Store(fragment, "store_0");
+    const Snapshot = Store(fragment, "store_1");
+
+    var bindings: Binding = if (comptime @hasField(std.meta.Child(Binding), "names"))
+        &.{ .symbols = &.{}, .names = &.{}, .count = 0, .keys = &.{}, .buckets = &.{} }
+
+    else
+        &.{ .symbols = &.{}, .first = 0 };
+
+    var state: std.meta.Child(Snapshot) = undefined;
+
+    snapshot(@TypeOf(state), worker, &state);
+
+    var observed: Snapshot = &state;
+    var host: Publisher(Binding, Snapshot) = .{ .parent = parent, .worker = worker, .store_0 = &bindings, .store_1 = &observed, .state = &state };
+
+    return fragment.executeIn(allocator, input, &host) catch |err| return rows.failure(err);
+}
+
+fn Publisher(comptime Binding: type, comptime Snapshot: type) type {
+    return struct {
+        parent: *Lower,
+        worker: *Lower,
+        store_0: *Binding,
+        store_1: *Snapshot,
+        state: *std.meta.Child(Snapshot),
+        pub fn commit(self: *@This(), pending: anytype) Lower.Error!void {
+            if (pending.store_0) |next| {
+                const names = if (comptime @hasField(std.meta.Child(Binding), "names")) sorted: {
+                    self.worker.state_symbols.state = .{
+                        .count = next.count,
+                        .keys = .{ .items = next.keys, .storage = .plain },
+                        .buckets = .{ .items = next.buckets, .storage = .plain },
+                    };
+
+                    break :sorted next.names;
+                } else captured: {
+                    const columns = self.parent.builder.nodes.field_columns.fields.name.values.items;
+
+                    break :captured columns[next.first..][0..next.symbols.len];
+                };
+
+                reuse.setNames(self.parent, next.symbols, names);
+
+                self.store_0.* = next;
+            }
+
+            if (pending.store_1 != null) snapshot(std.meta.Child(Snapshot), self.worker, self.state);
+        }
+    };
+}
+
+fn snapshot(comptime SnapshotType: type, worker: *const Lower, body: *SnapshotType) void {
     body.* = .{
         .uses_allocator = worker.uses_allocator,
         .uses_io = worker.uses_io,
@@ -83,4 +110,52 @@ pub fn snapshot(comptime SnapshotType: type, worker: *const Lower, body: *Snapsh
         .names = worker.names,
         .references = worker.reference_storage.items,
     };
+}
+
+pub const Comparator = struct { declaration: u32, io: bool, process: bool };
+
+pub fn lowerComparator(self: *Lower, id: u32, child: u32, errors: ?[]const []const u8) Lower.Error!Comparator {
+    const zx = @import("zx");
+    const fragment = @import("generated_execute_sort_worker");
+    const value = self.program.expression(@fromBackingInt(id)).value.transform;
+    var worker = scope.inherit(self, .Sort);
+
+    try scope.reserve(&worker, self.allocator, .Sort);
+
+    var scratch: std.heap.ArenaAllocator = .init(self.workspace);
+    var buffer: [std.heap.page_size_min]u8 = undefined;
+    var memory: std.heap.BufferFirstAllocator = .init(&buffer, scratch.allocator());
+
+    defer scratch.deinit();
+
+    const names = try reuse.saveNames(self, value.parameters, memory.allocator());
+
+    defer names.restore(self);
+
+    const Input = std.meta.Child(fragment.Input);
+    const Facts = std.meta.Child(@FieldType(Input, "facts"));
+
+    const facts: Facts = .{
+        .symbol_types = self.program.symbols.types,
+        .queries = zx.columns.slice(@FieldType(Facts, "queries"), self.state_plan.queries),
+    };
+
+    const input: Input = .{
+        .writer = @ptrCast(self),
+        .lower = @ptrCast(self),
+        .worker = @ptrCast(&worker),
+        .worker_writer = @ptrCast(&worker),
+        .parameters = @import("../../node/view.zig").slice([]const u32, value.parameters),
+        .facts = &facts,
+        .state_active = worker.state_active,
+        .list_type = @backingInt(self.program.expression(value.target).type_id),
+        .child = child,
+        .body_expr = @backingInt(value.body),
+        .output_type = @backingInt(self.program.expression(value.body).type_id),
+        .errors = errors,
+    };
+
+    const declaration = try execute(fragment, self, &worker, memory.allocator(), &input);
+
+    return .{ .declaration = declaration, .io = worker.uses_io, .process = worker.uses_process };
 }

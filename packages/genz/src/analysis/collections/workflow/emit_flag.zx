@@ -1,4 +1,7 @@
-import { appendExpressionRows, AstPayloadOwnership } from "ast_rows"
+import {
+    AstPayloadOwnership
+} from "ast_rows"
+import { publishAstRows } from "ast_rows"
 
 import emptyExpressions from "../../../ast/expressions/empty"
 import emptyForms from "../../../ast/expressions/forms/empty"
@@ -17,19 +20,22 @@ export type Output = u32
 export default function (in: Input): Output {
     const base = astExpressionCount(in.writer)
 
-    appendExpressionRows(
+    const published = publishAstRows(
         in.writer,
         {
-            ...emptyExpressions({}),
-            tags: [ExpressionsKind.Boolean],
-            offsets: [0]
-        },
-        {
-            ...emptyForms({}),
-            boolean: [in.value]
-        },
-        AstPayloadOwnership.Borrowed,
-        null
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    tags: [ExpressionsKind.Boolean],
+                    offsets: [0]
+                },
+                forms: {
+                    ...emptyForms({}),
+                    boolean: [in.value]
+                },
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
     )
 
     return base

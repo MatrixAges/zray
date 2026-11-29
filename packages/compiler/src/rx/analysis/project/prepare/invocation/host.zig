@@ -308,7 +308,7 @@ fn readGetters(state: *Invocation) Error!void {
 fn authorizeSetter(state: *Invocation) Error!void {
     const loader = state.loader;
     const attribute = state.attributes.setter.?;
-    var parsed = try @import("../../../attribute.zig").parseBorrowed(loader.backing, attribute.*, loader.owner);
+    var parsed = try @import("../../../expression.zig").Attribute.parseBorrowed(loader.backing, attribute.*, loader.owner);
 
     defer parsed.deinit();
 

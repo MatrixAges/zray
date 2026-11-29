@@ -1,92 +1,40 @@
 <Module>
     <Type from="model" as="Cache" />
 
-    <Args in={Cache.Input} out={Cache.Output} />
+    <Args in={Cache.Request} out={Cache.Result} />
 
     <Call
-        module="../receipt/verify"
-        in={{
-            root: $in.destination,
-            expected: $in.hex,
-            allow_missing: true
-        }}
-    />
-
-    <Call fn="receipt_status" />
-
-    <If on={$ctx.receipt_status != Cache.Status.PackageNotCached}>
-        <Return value={$ctx.receipt_status} />
-    </If>
-
-    <Call
-        fn="blob_path"
+        fn="location"
         in={$in.pick([
-            "root",
-            "hex"
+            "cache",
+            "expected"
         ])}
     />
 
+    <If on={$ctx.location.status != Cache.Status.Ready}>
+        <Return
+            value={{
+                status: $ctx.location.status
+            }}
+        />
+    </If>
+
     <Call
-        module="acquire"
+        module="ensure"
         in={{
+            ...$ctx.location.paths,
             ...$in.pick([
                 "offline",
                 "source",
                 "base"
-            ]),
-            path: $ctx.blob_path
+            ])
         }}
     />
 
-    <If on={$ctx.acquire.bytes != null}>
-        <Call
-            module="stage"
-            in={{
-                ...$in.pick([
-                    "root",
-                    "hex"
-                ]),
-                bytes: $ctx.acquire.bytes
-            }}
-        />
-
-        <If on={$ctx.stage.status != Cache.Status.Ready}>
-            <Return value={$ctx.stage.status} />
-        </If>
-
-        <If on={$ctx.acquire.downloaded}>
-            <Call
-                module="../../workspace_files/write_bytes"
-                in={{
-                    path: $ctx.blob_path,
-                    data: $ctx.acquire.bytes
-                }}
-            />
-        </If>
-
-        <Call
-            fn="index.publishStaging"
-            in={[
-                $ctx.stage.staging,
-                $in.destination
-            ]}
-        />
-
-        <If on={!$ctx.publishStaging}>
-            <Call
-                module="verify_published"
-                in={{
-                    root: $in.destination,
-                    expected: $in.hex,
-                    allow_missing: true
-                }}
-            />
-
-            <Return value={$ctx.verify_published} />
-        </If>
-
-        <Return value={Cache.Status.Ready} />
-    </If>
-
-    <Return value={Cache.Status.PackageNotCached} />
+    <Return
+        value={{
+            status: $ctx.ensure,
+            package: $ctx.location.package
+        }}
+    />
 </Module>

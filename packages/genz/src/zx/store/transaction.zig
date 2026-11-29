@@ -14,7 +14,7 @@ pub fn active(self: *const Lower) bool {
 
     const input: Input = .{
         .mode = @fromBackingInt(@backingInt(self.program.store_mode)),
-        .count = self.program.stores.count(),
+        .store_count = self.program.stores.count(),
     };
 
     var memory = std.heap.FixedBufferAllocator.init(&.{});

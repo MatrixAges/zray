@@ -1,5 +1,6 @@
 import memory from "memory/columns"
 
+import borrow from "./borrow"
 import compare from "./table"
 
 import type { Contracts, RowIndices } from "./model"
@@ -11,26 +12,49 @@ export type Output = bool
 export default function (in: Input): Output {
     const { left, right, layout, left_row, right_row } = in
 
-    if (memory.sameReferenceRow(left, right, left_row, right_row)) {
+    const a = memory.selectReferenceRow(left, left_row)
+    const b = memory.selectReferenceRow(right, right_row)
+
+    if (memory.sameBorrowedBytes(a, b)) {
         return true
     }
 
     const symbols = {
-        left: memory.readNestedReferenceRows(left, left_row, layout.symbols),
-        right: memory.readNestedReferenceRows(right, right_row, layout.symbols),
+        left: borrow({
+            row: a,
+            offset: layout.symbols,
+            row_size: layout.symbol_size,
+            pointer_size: layout.pointer_size
+        }),
+        right: borrow({
+            row: b,
+            offset: layout.symbols,
+            row_size: layout.symbol_size,
+            pointer_size: layout.pointer_size
+        }),
         columns: layout.symbol_columns
     }
 
     const expressions = {
-        left: memory.readNestedReferenceRows(left, left_row, layout.expressions),
-        right: memory.readNestedReferenceRows(right, right_row, layout.expressions),
+        left: borrow({
+            row: a,
+            offset: layout.expressions,
+            row_size: layout.expression_size,
+            pointer_size: layout.pointer_size
+        }),
+        right: borrow({
+            row: b,
+            offset: layout.expressions,
+            row_size: layout.expression_size,
+            pointer_size: layout.pointer_size
+        }),
         columns: layout.expression_columns
     }
 
-    const count = memory.referenceRowCount(symbols.left)
-    const same_symbols = count == memory.referenceRowCount(symbols.right)
-    const same_expressions = count == memory.referenceRowCount(expressions.left)
-    const complete = count == memory.referenceRowCount(expressions.right)
+    const count = symbols.left.count
+    const same_symbols = count == symbols.right.count
+    const same_expressions = count == expressions.left.count
+    const complete = count == expressions.right.count
 
     const different_counts = (
         - !same_symbols

@@ -1,11 +1,14 @@
 import type { TextColumn } from "memory"
 import type {
+    FunctionSources,
+    KnownIndex,
     ModuleReference,
     Preparation,
     References
 } from "rx_preparation_host"
 
 export type TypePass = {
+    project_root: string,
     references: References,
     module_count: u64,
     scoped: bool,
@@ -16,6 +19,7 @@ export type TypeWalkStart =
     TypePass.Omit("initial_paths")
 
 export type TypeModuleState = {
+    project_root: string,
     references: References,
     scoped: bool,
     diagnostic: string
@@ -26,6 +30,7 @@ export type TypeReference = TypeModuleState & {
 }
 
 export type TypeRead = {
+    project_root: string,
     references: References,
     reference: ModuleReference,
     scoped: bool,
@@ -71,9 +76,25 @@ export type Evidence = {
     count: u64
 }
 
-export type SourcePass = Request & Range
+export type SourcePass = Request & {
+    root: string,
+    functions: FunctionSources
+}
+
+export type Registered = {
+    paths: string[],
+    index: KnownIndex
+}
+
+export type RegistrationWalk = {
+    root: string,
+    paths: string[],
+    index: u64
+}
 
 export type Root = Request & {
+    functions: FunctionSources,
+    seen: string[],
     index: u64
 }
 
@@ -91,6 +112,7 @@ export type RootWalk = Root & Range & {
 }
 
 export type Cursor = {
+    outside_project?: bool,
     count: u64,
     index: u64,
     valid: bool,
@@ -104,6 +126,7 @@ export type ReferenceIssue = {
 }
 
 export type PassResult = {
+    outside_project?: bool,
     valid: bool,
     issue?: ReferenceIssue
 }
@@ -121,6 +144,7 @@ export type CompiledRefWalk = CompiledModuleState & {
 }
 
 export type TypeRefWalk = TypeModuleState & {
+    outside_project?: bool,
     items: ModuleReference[],
     index: u64,
     valid: bool,
@@ -128,6 +152,12 @@ export type TypeRefWalk = TypeModuleState & {
     issue?: ReferenceIssue
 }
 
-export type RangeWalk = Range & {
+export type SourcePathWalk = {
+    preparation: Preparation,
+    paths: string[],
     index: u64
+}
+
+export type ModulePathWalk = SourcePathWalk & {
+    root: string
 }

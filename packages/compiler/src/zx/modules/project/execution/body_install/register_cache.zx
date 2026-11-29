@@ -1,7 +1,9 @@
-import type { Register as Input } from "./model"
+export type Input = [u64, bool]
 
 export type Output = u64?
 
 export default function (in: Input): Output {
-    return in.publish ? in.index : null
+    const [index, publish] = in
+
+    return publish ? index : null
 }

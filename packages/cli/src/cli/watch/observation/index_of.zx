@@ -1,0 +1,38 @@
+import bytes from "std:bytes"
+
+import type { Observation } from "./model"
+
+export type Input = {
+    rows: Observation[],
+    path: string
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const target = bytes.fromText(in.path)
+
+    const pos = loop({
+        start: 0,
+        end: in.rows.length
+    }, {
+        while: span => span.start < span.end,
+        next: span => {
+            const row = span.start + (span.end - span.start) / 2
+            const path = bytes.fromText(in.rows[row].path)
+
+            if (bytes.lessThan(path, target)) {
+                span.start = row + 1
+            } else {
+                span.end = row
+            }
+        },
+        return: span => span.start
+    })
+
+    if (pos == in.rows.length || in.rows[pos].path != in.path) {
+        return null
+    }
+
+    return pos
+}

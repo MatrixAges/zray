@@ -3,13 +3,13 @@ const builtin = @import("builtin");
 const bundle = @import("bundle");
 const source = @import("cli_source");
 const extract = @import("toolchain/extract.zig");
+const archive = @import("zig_archive");
 const abi = @import("cli_abi").native.@"zig:toolchain_host";
 const locked = source.toolchain_locked_cache;
 const Lease = std.meta.Child(@FieldType(locked.zx_pending, "store_0"));
 const columns = @import("zx").columns;
 pub const extractTar = extract.extractTar;
 pub const extractZip = extract.extractZip;
-pub const withZigArchive = extract.withZigArchive;
 pub const constants = source.toolchain_constants.@"zx.constants";
 pub const Paths = struct { root: []const u8, executable: []const u8, library: []const u8, standard: []const u8 };
 
@@ -34,6 +34,9 @@ pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std
         .standard_archive = bundle.archive,
         .standard_digest = bundle.resources_digest,
         .zig_digest = bundle.zig_digest,
+        .zig_archive = if (archive.embedded) bundle.zig_archive else null,
+        .zig_archive_base = archive.base,
+        .zig_archive_path = archive.path,
         .library_suffixes = &.{
             .official = constants.official_lib,
             .system = constants.system_lib,
@@ -51,21 +54,17 @@ pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std
         .MissingUserCacheDirectory => return error.MissingUserCacheDirectory,
         .InvalidUserCacheDirectory => return error.InvalidUserCacheDirectory,
         .OutOfMemory => return error.OutOfMemory,
+        .ZxcZigRequired => return error.ZxcZigRequired,
     }
 
-    const root_path = try allocator.dupe(u8, outcome.root.?);
-
     return .{
-        .root = root_path,
-        .executable = if (outcome.executable) |path|
-            try allocator.dupeSentinel(u8, path, 0)
+        .root = try allocator.dupe(u8, outcome.root.?),
+        .executable = if (zig != null)
+            try allocator.dupeSentinel(u8, outcome.executable.?, 0)
         else
-            try std.fs.path.join(allocator, &.{ root_path, constants.zig_directory, if (windows) constants.windows_zig_executable else constants.zig_directory }),
-        .library = if (outcome.library) |path|
-            try allocator.dupe(u8, path)
-        else
-            try std.fs.path.join(allocator, &.{ root_path, constants.zig_directory, constants.official_lib }),
-        .standard = try std.fs.path.join(allocator, &.{ root_path, constants.standard_directory }),
+            try allocator.dupe(u8, outcome.executable.?),
+        .library = try allocator.dupe(u8, outcome.library.?),
+        .standard = try allocator.dupe(u8, outcome.standard.?),
     };
 }
 

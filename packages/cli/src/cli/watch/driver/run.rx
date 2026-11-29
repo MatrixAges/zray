@@ -5,15 +5,21 @@
 
     <Store from="state" as="watch_state" />
 
-    <Call fn="notice_prefix" in={Driver.Notice.Watching} />
+    <Call
+        fn="notice"
+        in={{
+            kind: Driver.Notice.Watching,
+            detail: $in.input_path
+        }}
+    />
 
     <Call
-        fn="index.writeWatchNotice"
+        fn="index.writeWatchMessage"
         in={[
             $in.watch,
-            $ctx.notice_prefix,
-            $in.input_path,
-            true
+            $ctx.notice,
+            true,
+            null
         ]}
     />
 

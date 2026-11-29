@@ -1,6 +1,6 @@
 const std = @import("std");
 const ir = @import("zx").ir;
-const lookup = @import("../../analysis/semantic/lookup.zig");
+const lookup = @import("../../analysis/semantic/seed_lookup.zig");
 const Origins = @import("../nominal_origins.zig");
 pub const Error = std.mem.Allocator.Error || error{ InvalidModule, MissingNominalOrigin, ConflictingNominalType };
 
@@ -22,13 +22,13 @@ pub fn appendPrepared(self: anytype, temporary: std.mem.Allocator, values: ir.Ty
 }
 
 fn structural(self: anytype, value: ir.TypeValue) Error!ir.TypeId {
-    if (try lookup.find(self.items.view(), value)) |id| return id;
+    if (lookup.find(self.items.view(), value)) |id| return id;
 
     return insert(self, value);
 }
 
 fn nominal(self: anytype, value: ir.TypeValue, first_value: u32, origin: Origins.Origin) Error!ir.TypeId {
-    if (try @import("../../analysis/semantic/nominal.zig").find(self.items.view(), self.origins.items.view(), origin, value)) |id| {
+    if (try @import("../../analysis/semantic/seed_nominal.zig").find(self.items.view(), self.origins.items.view(), origin, value)) |id| {
         if (value == .native_reference and self.items.first.items[@backingInt(id)] != first_value) return error.ConflictingNominalType;
 
         return id;

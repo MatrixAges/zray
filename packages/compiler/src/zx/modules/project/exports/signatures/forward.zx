@@ -1,10 +1,12 @@
 import { ChangeKind } from "./model"
 
-import type { Change as Output, Forwarded as Input } from "./model"
+import type { Change as Output } from "./model"
+
+export type Input = u64
 
 export default function (in: Input): Output {
     return {
-        ...in,
+        row: in,
         action: ChangeKind.Forwarded,
         name: "",
         kind: 0,

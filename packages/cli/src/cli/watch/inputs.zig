@@ -1,9 +1,11 @@
 const std = @import("std");
 const Snapshot = @import("snapshot.zig");
+const storage = @import("observation/storage.zig");
+const order = @import("cli_source").observation_capture;
 const Self = @This();
 
 pub const Observation = struct {
-    state: Snapshot.State,
+    fact: storage.Fact,
     consumed: bool = false,
     directory_entries: bool = false,
     backend_preloaded: bool = false,
@@ -50,7 +52,47 @@ pub fn record(self: *Self, io: std.Io, path: []const u8, source: []const u8) !vo
     return registration.record(self, io, path, source);
 }
 
-pub const observed = @import("observation/capture.zig").capture;
+pub fn observed(self: *const Self, allocator: std.mem.Allocator) !Snapshot {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    errdefer arena.deinit();
+
+    var scratch = std.heap.ArenaAllocator.init(allocator);
+
+    defer scratch.deinit();
+
+    const temporary = scratch.allocator();
+    const owned = arena.allocator();
+    const count = self.entries.count();
+    const paths = try temporary.alloc([]const u8, count);
+    const rows = try temporary.alloc(*const Observation, count);
+    var iterator = self.entries.iterator();
+    var index: usize = 0;
+
+    while (iterator.next()) |entry| : (index += 1) {
+        paths[index] = entry.key_ptr.*;
+        rows[index] = entry.value_ptr;
+    }
+
+    const sorted = try order.executeValue(temporary, paths);
+    const values = try owned.alloc(Snapshot.Row, count);
+    const views = try owned.alloc(*const Snapshot.Row, count);
+    const facts = try owned.alloc(storage.Fact, count);
+
+    for (sorted, values, views, facts) |row, *value, *view, *fact| {
+        const logical = paths[@intCast(row)];
+        const observation = rows[@intCast(row)];
+        const path = try owned.dupe(u8, logical);
+
+        fact.* = try storage.retainFact(owned, path, observation.fact);
+        value.* = .{ .path = path, .directory_entries = observation.directory_entries, .fact = fact, .verified = null };
+        view.* = value;
+    }
+
+    const versions = if (self.retain_versions) try owned.alloc(storage.read.VersionFields, count) else null;
+
+    return .{ .arena = arena, .entries = views, .values = values, .versions = versions, .consistent = self.consistent };
+}
 
 pub fn takePublished(self: *Self) ?Snapshot {
     defer self.published = null;

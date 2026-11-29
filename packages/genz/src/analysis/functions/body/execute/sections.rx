@@ -1,21 +1,20 @@
 <Module>
     <Type from="model" as="Function" />
+    <Type from="phase" as="Phase" />
 
     <Args in={Function.Input} out={Function.Block} />
 
-    <Call fn="index.lowerFunctionStatements" in={$in.frame} />
+    <Store from="body" as="body" />
+
+    <Call fn="submit" in={Phase.Command.Statements} setter={[$store.body.phase]} />
+
+    <Call fn="index.statements" in={$store.body.phase} />
 
     <Call module="../../precondition/execute/walk" in={$in.contracts} />
 
-    <Call
-        fn="index.lowerFunctionPrelude"
-        in={[
-            $in.frame,
-            $in.exported,
-            $in.io,
-            $in.process
-        ]}
-    />
+    <Call fn="submit" in={Phase.Command.Prelude} setter={[$store.body.phase]} />
+
+    <Call fn="index.prelude" in={$store.body.phase} />
 
     <Call
         fn="index.collectReferenceSpans"
@@ -23,8 +22,9 @@
             $in.writer,
             [],
             [],
-            $ctx.lowerFunctionPrelude.references,
+            $ctx.prelude.references,
             0,
+            false,
             false
         ]}
     />
@@ -44,7 +44,7 @@
             in={{
                 transaction: {
                     mode: $in.transaction.mode,
-                    count: $in.store_count
+                    store_count: $in.store_count
                 },
                 body: $in.transaction.pick([
                     "control",
@@ -59,11 +59,11 @@
             in={{
                 writer: $in.writer,
                 spans: [
-                    $ctx.lowerFunctionPrelude.span,
+                    $ctx.prelude.span,
                     $ctx.initialize,
                     $ctx.collectReferenceSpans,
                     $ctx.walk,
-                    $ctx.lowerFunctionStatements,
+                    $ctx.statements.span,
                     $ctx.fallthrough
                 ]
             }}
@@ -77,10 +77,10 @@
                 in={{
                     writer: $in.writer,
                     spans: [
-                        $ctx.lowerFunctionPrelude.span,
+                        $ctx.prelude.span,
                         $ctx.collectReferenceSpans,
                         $ctx.walk,
-                        $ctx.lowerFunctionStatements
+                        $ctx.statements.span
                     ]
                 }}
             />

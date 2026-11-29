@@ -21,18 +21,12 @@
                     "clip"
                 ]),
                 argument: $ctx.prepare,
-                store: $ctx.build.expression
-            }}
-        />
-
-        <Return
-            value={{
-                expression: $ctx.emit.root,
-                parts: $ctx.emit.parts,
-                last: $ctx.emit.last,
+                store: $ctx.build.expression,
                 uses_context: $ctx.build.uses_context
             }}
         />
+
+        <Return value={$ctx.emit} />
     </If>
 
     <Call
@@ -48,16 +42,10 @@
                 "unwrap_empty"
             ]),
             argument: $ctx.prepare,
-            store: null
-        }}
-    />
-
-    <Return
-        value={{
-            expression: $ctx.emit.root,
-            parts: $ctx.emit.parts,
-            last: $ctx.emit.last,
+            store: null,
             uses_context: false
         }}
     />
+
+    <Return value={$ctx.emit} />
 </Module>

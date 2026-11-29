@@ -1,16 +1,18 @@
 import { ChangeKind } from "./model"
 
-import type { Change as Output, Value } from "./model"
+import type { Change as Output, Declaration } from "./model"
 
-export type Input = Value & {
-    name: string,
-    row: u64,
-    own_name: bool
-}
+export type Input = [Declaration, u8, string, u64, bool]
 
 export default function (in: Input): Output {
+    const [ports, kind, name, row, own_name] = in
+
     return {
-        ...in,
+        ...ports,
+        kind,
+        name,
+        row,
+        own_name,
         action: ChangeKind.Value,
         source_row: 0
     }

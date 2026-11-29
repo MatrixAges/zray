@@ -10,10 +10,13 @@
         fn="../../statements/rows.appendExpressionRows"
         in={[
             $in.writer,
-            $in.fragment.expressions,
-            $in.fragment.forms,
-            AST.AstPayloadOwnership.BorrowingText,
-            null
+            {
+                expression: {
+                    source: $in.fragment.expressions,
+                    forms: $in.fragment.forms,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 
@@ -21,9 +24,12 @@
         fn="../../statements/rows.appendStatementRows"
         in={[
             $in.writer,
-            $in.fragment.statements,
-            null,
-            AST.AstPayloadOwnership.BorrowingText
+            {
+                statement: {
+                    source: $in.fragment.statements,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 </Module>

@@ -1,41 +1,17 @@
-export declare function projectLoopField(
-    allocator,
-    writer: AstWriter,
-    origin: u32,
-    type_id: u32,
-    value: u32,
-    slot: u32
-): StatementValue throws { OutOfMemory }
-
 export declare function lowerBorrowedOperand(
     allocator,
     writer: AstWriter,
     id: u32,
     mode: BorrowedOperandMode,
-    bound: u32?
-): StateConversion throws { OutOfMemory }
-
-export declare function prepareScopeBinding(
-    allocator,
-    writer: AstWriter,
-    symbol: u32?,
-    value: u32,
-    type_id: u32
-): PreparedBinding? throws { OutOfMemory }
+    bound: u32?,
+    boundary: u32?
+): BorrowedOperand throws { OutOfMemory }
 
 export declare function prepareObjectFields(
     allocator,
     writer: AstWriter,
     id: u32
 ): StateConversion? throws { OutOfMemory }
-
-export declare function clipStateOwnership(
-    allocator,
-    writer: AstWriter,
-    origin: u32?,
-    value: u32,
-    type_id: u32?
-): ConvertedValue throws { OutOfMemory }
 
 export declare function publishCollectionElement(
     allocator,
@@ -49,8 +25,9 @@ export declare function publishCollectionElement(
 export declare function convertStateValue(
     allocator,
     writer: AstWriter,
-    type_id: u32,
+    type_id: u32?,
     value: u32,
     mode: StateValueMode,
-    bind: bool
+    bind: bool,
+    ownership: OwnershipRequest?
 ): StateConversion throws { OutOfMemory }

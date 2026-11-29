@@ -10,7 +10,7 @@ const Self = @This();
 const name_workspace_slots = 32;
 const Entry = @import("cli_source").native_scope_load;
 const Request = std.meta.Child(Entry.Input);
-pub const Publication = std.meta.Child(@FieldType(Entry.zx_pending, "store_0"));
+pub const Publication = std.meta.Child(@FieldType(Entry.zx_pending, "store_1"));
 const Workspace = std.meta.Child(@FieldType(Request, "workspace"));
 const Modules = std.meta.Child(@FieldType(Workspace, "modules"));
 pub const NativeSettings = struct { name: []const u8, root: []const u8, include_paths: []const []const u8 };
@@ -22,7 +22,6 @@ inputs: ?*Inputs,
 scopes: []compiler.project.PackageScope,
 manifests: []const model.Manifest,
 entry_root: []const u8,
-registry_owner: std.mem.Allocator,
 failure: effects.Failure = .{},
 modules: std.ArrayList(model.NativeModule) = .empty,
 declarations: std.ArrayList(model.NativeInterface) = .empty,
@@ -31,7 +30,6 @@ externals: std.ArrayList(compiler.project.External) = .empty,
 libraries: std.ArrayList([]const u8) = .empty,
 library_paths: std.ArrayList([]const u8) = .empty,
 settings: std.ArrayList(NativeSettings) = .empty,
-registry: compiler.project.source_index.Owned = .{},
 current: usize = undefined,
 compiled: ?compiler.library.Result = null,
 compiled_modules: aliases.Modules = undefined,

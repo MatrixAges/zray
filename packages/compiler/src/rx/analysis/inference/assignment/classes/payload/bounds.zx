@@ -1,0 +1,19 @@
+import type { Range as Output, Request } from "./model"
+
+export type Input = {
+    request: Request,
+    registered: bool
+}
+
+export default function (in: Input): Output {
+    const { request, registered } = in
+
+    return {
+        view: request.view,
+        start: registered ? request.initial_count : 0,
+        limit: match {
+            registered => request.view.parents.length,
+            _ => request.initial_count
+        }
+    }
+}

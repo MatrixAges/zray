@@ -5,11 +5,12 @@ const Graph = @import("../../../inference/types.zig");
 const SourceMap = @import("../../../module.zig").SourceMap;
 const Constraints = @import("../../constraints.zig");
 const Contracts = @import("../../contracts.zig");
-const Ports = @import("../../constraints/ports.zig");
+const Ports = @import("../../contracts.zig").ConstraintPorts;
 const Collection = @import("../../constraints/collection.zig");
-const CollectionHost = @import("../../constraints/collection/host.zig");
+const CollectionHost = @import("../../constraints/collection.zig").Execution;
 const Projection = @import("../../../inference/solve/host.zig").Projection;
-const Inference = @import("../../../inference/solve/host.zig").Frame;
+const solver = @import("../../../inference/solve/host.zig");
+const Inference = solver.Frame;
 const Signatures = @import("../../signatures.zig");
 const Requests = Signatures.Requests;
 const execution = @import("../../../project.zig").execution;
@@ -150,7 +151,7 @@ pub fn run(derivation: *Derivation) Error!void {
 
                 if (@field(pending, ObjectSlot)) |effect| try frame.objects.commit(effect, host.object_snapshot);
                 if (@field(pending, CollectionSlot)) |effect| try current.collection.commit(effect, host.collection_snapshot);
-                if (@field(pending, ResolveSlot)) |effect| try @import("../../../inference/resolve/host.zig").commit(&frame.resolution, effect);
+                if (@field(pending, ResolveSlot)) |effect| try solver.Resolution.commit(&frame.resolution, effect);
                 if (@field(pending, ProjectionSlot)) |effect| try Projection.commit(frame.graph, null, effect, host.projection_snapshot);
                 if (@field(pending, ReplaySlot)) |effect| try frame.replay(effect, host.replay_snapshot);
             }

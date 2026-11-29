@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import { collectAstStatements } from "ast_rows"
+import { collectAstSpans } from "ast_rows"
 
 import unpackSpan from "../../../tasks/worker/execute/reference"
 import saveScopeWrites from "./save_scope_writes"
@@ -20,13 +20,14 @@ export default function (in: Input): Output {
     const outer = unpackSpan(in.outer)
     const tail = in.tail
 
-    const start = unpackSpan(collectAstStatements(context.writer, [
+    const start = unpackSpan(collectAstSpans(context.writer, [
         outer.start,
         tail.start
     ], [
         outer.count,
         tail.count
-    ], [], 0, false)).start
+    ], [], 0, false,
+        false)).start
 
     const write: Write = {
         row: integers.widen(first),
@@ -40,10 +41,10 @@ export default function (in: Input): Output {
         binding: {
             subject: state.selection_subjects[placement]
         },
-        state: saveScopeWrites({
+        state: saveScopeWrites([
             state,
             scope,
-            writes: state.scope_writes[scope].push(write)[0]
-        })
+            state.scope_writes[scope].push(write)[0]
+        ])
     }
 }

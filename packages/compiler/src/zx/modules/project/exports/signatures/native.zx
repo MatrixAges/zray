@@ -27,10 +27,11 @@ export default function (in: Input): Output {
         return null
     }
 
-    return write({
-        ...signature,
-        name: memory.readTextColumn(bindings.names, index),
-        row: start + index,
-        own_name: false
-    })
+    return write([
+        signature.omit(["kind"]),
+        signature.kind,
+        memory.readTextColumn(bindings.names, index),
+        start + index,
+        false
+    ])
 }

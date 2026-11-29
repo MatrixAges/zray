@@ -1,10 +1,12 @@
 import integers from "std:integer"
-import { prepareScopeBinding } from "ast_rows"
+import { BorrowedOperandMode, lowerBorrowedOperand } from "ast_rows"
+import { ExpressionAccess } from "lowering_host"
 import host from "lowering_host"
 
 import lowerDiscarded from "../../expressions/evaluate/discard"
 import { Action } from "./model"
 
+import type { BorrowedOperand } from "ast_rows"
 import type { Input as Publication } from "../../binding/execute/model"
 import type { Binding, Input as Scope } from "./model"
 
@@ -35,10 +37,19 @@ export default function (in: Input): Output {
         }
     }
 
-    const prepared = prepareScopeBinding(writer, symbol, value, type_id)
+    const prepared: BorrowedOperand? = match {
+        symbol != null => lowerBorrowedOperand(
+            writer,
+            value,
+            BorrowedOperandMode.Local,
+            symbol,
+            type_id
+        ),
+        _ => null
+    }
 
     const borrowed: u32? = match {
-        prepared != null => prepared.value,
+        prepared != null && prepared.prepared => prepared.root,
         _ => null
     }
 
@@ -48,8 +59,16 @@ export default function (in: Input): Output {
             id: value,
             kind: selection.kinds[integers.widen(value)]
         }),
-        Action.Value => host.lowerExplicitExpression(frame, value, false, null, true),
-        _ => host.lowerExpression(frame, value, false, null)
+        Action.Value =>
+            host.lowerExpression(
+                frame,
+                value,
+                false,
+                null,
+                ExpressionAccess.Value,
+                null
+            ),
+        _ => host.lowerExpression(frame, value, false, null, null, null)
     }
 
     const row = integers.widen(symbol ?? 0)
@@ -67,7 +86,7 @@ export default function (in: Input): Output {
             writer,
             frame,
             parts: match {
-                prepared != null => prepared.parts,
+                prepared != null && prepared.prepared => prepared.parts,
                 _ => []
             },
             last: prepared == null ? 0 : prepared.last,

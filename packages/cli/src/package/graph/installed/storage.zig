@@ -1,83 +1,65 @@
 const std = @import("std");
 const abi = @import("cli_abi").layouts.@"zig:package_graph_host";
-const install = @import("../../install/host.zig");
-const manifest = @import("../../manifest/input.zig");
-const Workspace = @import("../../workspace.zig");
-const Inputs = @import("watch_inputs").Inputs;
 const pkgs = @import("pkgs");
-const package_store = @import("package_store");
-const native = @import("../../../cli/sources/effects.zig");
+const memory = @import("zx").memory;
 
-pub const Context = struct {
-    members: []const Workspace.Package,
-    inputs: ?*Inputs,
-    manifests: std.mem.Allocator,
-    lock: ?pkgs.Lock = null,
-    installed: []@import("../../graph.zig").Package = &.{},
-};
+pub fn parseGraphLock(allocator: std.mem.Allocator, source: []const u8) !*const abi.Origins {
+    const parsed = try pkgs.Lock.parse(allocator, source);
+    const packages = parsed.value.packages;
+    const flags = try allocator.alloc(u8, packages.len);
+    const values = try allocator.alloc([]const u8, packages.len);
 
-pub fn openLock(allocator: std.mem.Allocator, io: std.Io, handle: *const anyopaque, root: []const u8) anyerror!?*const abi.LockHeader {
-    const self = native.state(Context, handle);
-    const loaded = (try install.loadLock(io, allocator, root, self.inputs)) orelse return null;
-    const header = try allocator.create(abi.LockHeader);
-    self.lock = loaded.lock;
-    header.* = .{ .current = pkgs.workspace.manifest.matchesWorkspace(loaded.lock, self.members), .source = loaded.source };
+    for (packages, flags, values) |package, *flag, *value| {
+        const local = package.source == .workspace;
 
-    return header;
-}
-
-pub fn openMapping(allocator: std.mem.Allocator, io: std.Io, handle: *const anyopaque, root: []const u8, path: []const u8) anyerror!?*const abi.Mapping {
-    const self = native.state(Context, handle);
-    const source = (try install.readLockFile(io, allocator, path, self.inputs)) orelse return null;
-
-    const value = try std.json.parseFromSliceLeaky(struct {
-        format_version: u32,
-        lock_sha256: []const u8,
-        paths: []const []const u8,
-    }, allocator, source, .{});
-
-    const packages = self.lock.?.packages;
-
-    self.installed = try allocator.alloc(@import("../../graph.zig").Package, packages.len);
-    const is_archive = try allocator.alloc(bool, packages.len);
-    const sources = try allocator.alloc([]const u8, packages.len);
-
-    for (packages, is_archive, sources) |package, *archive, *path_or_digest| {
-        archive.* = package.source == .archive;
-        path_or_digest.* = if (archive.*) package.source.archive.sha256 else package.source.workspace;
+        flag.* = @intFromBool(local);
+        value.* = if (local) package.source.workspace else package.source.archive.sha256;
     }
 
-    const view = try allocator.create(abi.Mapping);
+    const projection = try allocator.create(struct {
+        names: memory.TextColumn,
+        versions: memory.TextColumn,
+        paths: memory.TextColumn,
+        edge_names: memory.ListColumn,
+        requirements: memory.ListColumn,
+        kinds: memory.ListColumn,
+        targets: memory.ListColumn,
+        locked: abi.Locked,
+        view: abi.Origins,
+    });
 
-    view.* = .{
-        .version = value.format_version,
-        .digest = value.lock_sha256,
-        .paths = value.paths,
-        .is_archive = is_archive,
-        .sources = sources,
-        .root = root,
+    var sample: pkgs.Lock.Package = undefined;
+    sample.source = .{ .workspace = undefined };
+    projection.names = memory.borrowTextColumn("name", packages);
+    projection.versions = memory.borrowTextColumn("version", packages);
+    projection.paths = memory.borrowProjectedText(packages, &sample, &sample.source.workspace);
+    projection.edge_names = memory.borrowListColumn([]const u8, "dependencies", "name", packages);
+    projection.requirements = memory.borrowListColumn([]const u8, "dependencies", "requirement", packages);
+    projection.kinds = memory.borrowListColumn(bool, "dependencies", "development", packages);
+    projection.targets = memory.borrowListColumn(usize, "dependencies", "target", packages);
+
+    projection.locked = .{
+        .names = @ptrCast(&projection.names),
+        .versions = @ptrCast(&projection.versions),
+        .edge_names = @ptrCast(&projection.edge_names),
+        .requirements = @ptrCast(&projection.requirements),
+        .kinds = @ptrCast(&projection.kinds),
     };
 
-    return view;
+    projection.view = .{
+        .local = flags,
+        .values = values,
+        .workspace_paths = @ptrCast(&projection.paths),
+        .locked = &projection.locked,
+        .targets = @ptrCast(&projection.targets),
+    };
+
+    return &projection.view;
 }
 
-pub fn verifyReceipt(allocator: std.mem.Allocator, io: std.Io, handle: *const anyopaque, parent: []const u8, digest: []const u8) anyerror!void {
-    const self = native.state(Context, handle);
-    const receipt = try std.fs.path.join(allocator, &.{ parent, package_store.constants.receipt_file });
+pub fn parseGraphMapping(allocator: std.mem.Allocator, source: []const u8) !*const abi.Mapping {
+    const result = try allocator.create(abi.Mapping);
+    result.* = try std.json.parseFromSliceLeaky(abi.Mapping, allocator, source, .{});
 
-    if (self.inputs) |observed| try observed.add(io, receipt);
-
-    try package_store.receipt.verify(io, allocator, parent, digest);
-}
-
-pub fn readInstalledArchive(io: std.Io, handle: *const anyopaque, index: u64, path: []const u8) anyerror!bool {
-    const self = native.state(Context, handle);
-    const row: usize = @intCast(index);
-    const data = try manifest.readInstalled(io, self.manifests, path, self.inputs);
-
-    if (!pkgs.workspace.manifest.matches(data, self.lock.?.packages[row])) return false;
-
-    self.installed[row] = .{ .path = "", .manifest = data };
-
-    return true;
+    return result;
 }

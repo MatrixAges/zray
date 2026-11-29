@@ -10,13 +10,18 @@
 
     <If on={$ctx.effect.message != null}>
         <Call
+            fn="../projections/site"
+            in={[
+                $ctx.effect.error_spans,
+                $in.site.row
+            ]}
+        />
+
+        <Call
             fn="../projections/stage"
             in={{
                 projection_step: ProjectionEffect.Step.Reject,
-                site: {
-                    spans: $ctx.effect.error_spans,
-                    row: $in.site.row
-                },
+                site: $ctx.site,
                 message: $ctx.effect.message,
                 unsupported: false
             }}
@@ -31,10 +36,7 @@
             fn="../projections/stage"
             in={{
                 projection_step: ProjectionEffect.Step.RegisterType,
-                site: {
-                    spans: $in.site.spans,
-                    row: $in.site.row
-                },
+                site: $in.site,
                 left: $ctx.effect.value
             }}
             setter={[$store.projection.effect]}
@@ -46,10 +48,7 @@
             fn="../projections/stage"
             in={{
                 projection_step: ProjectionEffect.Step.Merge,
-                site: {
-                    spans: $in.site.spans,
-                    row: $in.site.row
-                },
+                site: $in.site,
                 left: $ctx.read_id,
                 right: $in.value
             }}
@@ -63,10 +62,7 @@
         fn="../projections/stage"
         in={{
             projection_step: ProjectionEffect.Step.Merge,
-            site: {
-                spans: $in.site.spans,
-                row: $in.site.row
-            },
+            site: $in.site,
             left: $ctx.effect.value,
             right: $in.value
         }}

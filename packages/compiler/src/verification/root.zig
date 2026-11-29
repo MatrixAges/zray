@@ -228,16 +228,16 @@ pub const Conditions = struct {
         const hardware = @import("generated_model_symbolic_program");
         const called = @import("generated_call_symbolic_program");
         const query = @import("generated_verification_query");
-        const Admission = std.meta.Child(verify.Output);
-        const Parameters = @typeInfo(@FieldType(Admission, "parameters")).optional.child;
+        const Store = std.meta.Child(@FieldType(verify.zx_pending, "store_0"));
+        const Operation = std.meta.Child(Store);
+        const Parameters = @typeInfo(@FieldType(Operation, "parameters")).optional.child;
         const Parameter = std.meta.Elem(@FieldType(std.meta.Child(Parameters), "rows"));
         const unit: terms.Value = .{ .fields = &.{} };
 
         pub fn generate(conditions: *Conditions, result: std.mem.Allocator, temporary: std.mem.Allocator) zx.Error!Conditions.Query {
             var runner: Runner = .{ .conditions = conditions, .result_allocator = result };
 
-            try runner.admit(verify, false);
-            try runner.admit(verify, true);
+            try runner.admit(verify);
 
             var scratch = std.heap.ArenaAllocator.init(temporary);
 
@@ -275,7 +275,7 @@ pub const Conditions = struct {
 
             defer runner.release();
 
-            try runner.admit(hardware, false);
+            try runner.admit(hardware);
 
             return .{
                 .inputs = runner.inputs,
@@ -288,7 +288,7 @@ pub const Conditions = struct {
 
             defer runner.release();
 
-            try runner.callPlan(null);
+            try runner.callProgram();
 
             return runner.result;
         }
@@ -302,10 +302,12 @@ pub const Conditions = struct {
             result: terms.Evaluation = undefined,
             declarations: []const []const u8 = &.{},
             inputs: []const Conditions.Input = &.{},
+            store_0: *Store = undefined,
+            operation: Operation = undefined,
             fn release(self: *const Runner) void {
                 if (self.checkpoint) |checkpoint| self.conditions.scratch.rewindRetainingCapacity(checkpoint);
             }
-            fn admit(self: *Runner, comptime rule: type, graph_ready: bool) zx.Error!void {
+            fn admit(self: *Runner, comptime rule: type) zx.Error!void {
                 const conditions = self.conditions;
                 const Entry = std.meta.Child(rule.Input);
                 const Ports = std.meta.Child(@FieldType(Entry, "types"));
@@ -318,43 +320,41 @@ pub const Conditions = struct {
                     .type_only = conditions.program.type_only,
                     .stores = conditions.program.stores.count(),
                     .output = @backingInt(conditions.program.output_type),
-                    .graph_ready = graph_ready,
                 };
 
-                const plan = rule.executeIn(self.result_allocator, &request) catch |err| return ContractExecution.failure(err);
-
-                if (plan.diagnostic) |diagnostic| return reject(conditions, diagnostic);
-                try self.run(plan.steps, plan.parameters);
+                try self.execute(rule, self.result_allocator, &request);
             }
-            fn callPlan(self: *Runner, returned: ?u64) zx.Error!void {
-                const conditions = self.conditions;
-                const CallInput = std.meta.Child(called.Input);
+            fn callProgram(self: *Runner) zx.Error!void {
+                const program = &self.conditions.program;
 
-                const input: CallInput = .{
-                    .output = &.{
-                        .kinds = conditions.program.types.kinds,
-                        .first = conditions.program.types.first,
-                        .type_id = @backingInt(conditions.program.output_type),
-                    },
-                    .returned = returned,
+                const input: std.meta.Child(called.Input) = .{
+                    .kinds = program.types.kinds,
+                    .first = program.types.first,
+                    .type_id = @backingInt(program.output_type),
                 };
 
                 var buffer: [512]u8 = undefined;
-                var allocator = std.heap.BufferFirstAllocator.init(&buffer, conditions.allocator);
-                const plan = called.executeIn(allocator.allocator(), &input) catch |err| return ContractExecution.failure(err);
+                var allocator = std.heap.BufferFirstAllocator.init(&buffer, self.conditions.allocator);
 
-                if (plan.diagnostic) |diagnostic| return reject(conditions, diagnostic);
-                try self.run(plan.steps, null);
+                try self.execute(called, allocator.allocator(), &input);
             }
-            fn run(self: *Runner, steps: anytype, parameters: ?Parameters) zx.Error!void {
+            fn execute(self: *Runner, comptime rule: type, allocator: std.mem.Allocator, input: rule.Input) zx.Error!void {
+                var store: Store = &.{ .step = .EnsureGraph, .parameters = null, .returned = 0 };
+                self.store_0 = &store;
+                const outcome = rule.executeIn(allocator, input, self) catch |err| return ContractExecution.failure(err);
+
+                if (outcome.diagnostic) |diagnostic| return reject(self.conditions, diagnostic);
+            }
+            pub fn commit(self: *Runner, pending: anytype) zx.Error!void {
+                const operation = pending.store_0 orelse return;
                 const conditions = self.conditions;
 
-                for (steps) |step| switch (step) {
+                switch (operation.step) {
                     .EnsureGraph => try conditions.ensureGraph(),
                     .BeginCall => self.checkpoint = conditions.scratch.checkpoint(),
-                    .PublishParameter => try self.publishParameter(parameters.?),
+                    .PublishParameter => try self.publishParameter(operation.parameters.?),
                     .EntryPreconditions, .CallPreconditions => {
-                        const prepared = try ContractExecution.apply(conditions, if (step == .CallPreconditions) .Called else .Entry, &.{
+                        const prepared = try ContractExecution.apply(conditions, if (operation.step == .CallPreconditions) .Called else .Entry, &.{
                             .path = "true",
                             .violations = conditions.violations,
                         }, null);
@@ -363,7 +363,7 @@ pub const Conditions = struct {
                         conditions.violations = prepared.violations;
                         self.prefix = conditions.graph.?.definitions.len;
                     },
-                    .RunBody => self.continuation = try runBody(conditions, self.precondition),
+                    .RunBody => self.continuation = try @import("execution/block.zig").execute(conditions, conditions.program.body.block(), self.precondition),
                     .CheckUnit => {
                         const checked = try ContractExecution.apply(conditions, .Returned, &.{
                             .path = self.continuation,
@@ -373,9 +373,11 @@ pub const Conditions = struct {
                         conditions.violations = checked.violations;
                     },
                     .AppendUnit => try conditions.returns.append(conditions.allocator, .{ .path = self.continuation, .value = unit }),
-                    .Resolve => try self.callPlan(conditions.returns.items.len),
                     .Merge => self.result = try ContractExecution.merge(conditions),
-                };
+                }
+
+                self.operation = .{ .step = operation.step, .parameters = null, .returned = conditions.returns.items.len };
+                self.store_0.* = &self.operation;
             }
             fn publishParameter(self: *Runner, plan: Parameters) std.mem.Allocator.Error!void {
                 const values = try self.conditions.allocator.alloc(terms.Value, @intCast(plan.size));
@@ -403,57 +405,15 @@ pub const Conditions = struct {
         fn reject(conditions: *Conditions, diagnostic: anytype) zx.Error {
             return conditions.reporter.fail(if (diagnostic.unsupported) .unsupported else .contract, .{ .start = 0, .end = 0 }, diagnostic.message);
         }
-        fn runBody(conditions: *Conditions, path: []const u8) zx.Error![]const u8 {
-            return @import("execution/block.zig").execute(conditions, conditions.program.body.block(), path);
-        }
     };
 };
 
 pub const ContractExecution = struct {
     const terms = @import("execution/expression.zig");
-    const clauses = @import("generated_apply_symbolic_contracts");
-    const Mode = @FieldType(std.meta.Child(clauses.Input), "mode");
-    const native = @import("output_execution_abi").layouts.@"zig:verification_host";
-    pub const Path = native.SymbolicPath;
+    const block = @import("execution/block.zig");
+    pub const Path = struct { path: []const u8, violations: []const []const u8 };
+    pub const apply = block.applyContracts;
 
-    pub fn apply(conditions: *Conditions, mode: Mode, path: *const Path, value: ?terms.Value) zx.Error!Path {
-        const kinds = conditions.program.contracts.kinds;
-
-        if (kinds.len == 0) return path.*;
-
-        const Input = std.meta.Child(clauses.Input);
-        var output: std.meta.Child(@typeInfo(@FieldType(Input, "output")).optional.child) = undefined;
-
-        if (value) |symbolic| output = .{ .text = symbolic.scalar, .fields = std.mem.sliceAsBytes(symbolic.fields) };
-
-        const input: Input = .{
-            .source = @ptrCast(@as(*const Conditions, conditions)),
-            .output = if (value != null) &output else null,
-            .kinds = zx.columns.slice(@FieldType(Input, "kinds"), kinds),
-            .path = path.path,
-            .violations = path.violations,
-            .mode = mode,
-        };
-
-        const result = clauses.executeIn(conditions.allocator, &input) catch |err| return failure(err);
-
-        return .{ .path = result.path, .violations = result.violations };
-    }
-    pub fn evaluateClause(allocator: std.mem.Allocator, source: *const anyopaque, row: u64, output: ?*const native.ContractValue) zx.Error!*const native.ClauseTerm {
-        const conditions: *const Conditions = @ptrCast(@alignCast(source));
-        const clause = conditions.program.contracts.at(@intCast(row));
-        const value = if (output) |symbolic| terms.Value.borrow(symbolic.text, symbolic.fields) else null;
-        const outcome = try conditions.evaluateContract(clause, value);
-        const result = try allocator.create(native.ClauseTerm);
-        result.* = .{ .safe = outcome.safe, .predicate = outcome.value.scalar.? };
-
-        return result;
-    }
-    pub fn bindSymbolicBoolean(source: *const anyopaque, term: []const u8) zx.Error![]const u8 {
-        const conditions: *const Conditions = @ptrCast(@alignCast(source));
-
-        return conditions.boolean(term);
-    }
     pub fn failure(err: anyerror) zx.Error {
         return switch (err) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,

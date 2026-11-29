@@ -3,35 +3,46 @@ import integers from "std:integer"
 import remap from "../../../artifact/remapping/id"
 
 import type { Mapping } from "../../../artifact/remapping/model"
+import type { Result } from "../members/model"
 
 export type Ports = {
     input_type: u32,
     output_type: u32
 }
 
-export type Input = {
-    linked_entry?: u32,
+export type Source = {
     declared: Ports,
     inputs: u32[],
     outputs: u32[],
     types: Mapping
 }
 
-export type Output = Ports
+export type Input = [Source, Result, bool, u64]
+
+export type Output = Result & Ports & {
+    initializer_prefix: u64
+}
 
 export default function (in: Input): Output {
-    const { linked_entry, declared, types } = in
+    const [source, members, appended, initializer_prefix] = in
+    const { declared, types } = source
 
-    if (linked_entry != null) {
-        const row = integers.widen(linked_entry)
+    const linked = appended ? null : members.entry
+
+    if (linked != null) {
+        const row = integers.widen(linked)
 
         return {
-            input_type: in.inputs[row],
-            output_type: in.outputs[row]
+            ...members,
+            initializer_prefix,
+            input_type: source.inputs[row],
+            output_type: source.outputs[row]
         }
     }
 
     return {
+        ...members,
+        initializer_prefix,
         input_type: remap({
             id: declared.input_type,
             mapping: types

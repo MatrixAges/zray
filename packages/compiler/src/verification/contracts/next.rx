@@ -1,0 +1,74 @@
+<Module>
+    <Type from="apply" as="Contracts" />
+
+    <Args in={Contracts.Output} out={Contracts.Output} />
+
+    <Call fn="clause" in={$in} />
+
+    <If on={!$ctx.clause.selected}>
+        <Return
+            value={{
+                ...$in,
+                row: $in.row + 1
+            }}
+        />
+    </If>
+
+    <Call module="../execution/block/effect/run" in={$ctx.clause.request} />
+
+    <Call
+        module="entry_safety"
+        in={{
+            mode: $in.mode,
+            path: $in.path,
+            violations: $in.violations,
+            safe: $ctx.run.safe
+        }}
+    />
+
+    <Call
+        fn="../scalar/conjunction"
+        in={{
+            left: $ctx.run.safe,
+            right: $ctx.run.term
+        }}
+    />
+
+    <Call module="../execution/block/boolean" />
+
+    <If on={$in.mode == Contracts.Mode.Entry}>
+        <Call
+            module="../execution/block/conjoin"
+            in={{
+                left: $in.path,
+                right: $ctx.boolean
+            }}
+        />
+
+        <Return
+            value={{
+                ...$in,
+                path: $ctx.conjoin,
+                violations: $ctx.entry_safety,
+                row: $in.row + 1
+            }}
+        />
+    </If>
+
+    <Call
+        module="../execution/block/guard"
+        in={{
+            path: $in.path,
+            violations: $ctx.entry_safety,
+            safe: $ctx.boolean
+        }}
+    />
+
+    <Return
+        value={{
+            ...$in,
+            ...$ctx.guard,
+            row: $in.row + 1
+        }}
+    />
+</Module>

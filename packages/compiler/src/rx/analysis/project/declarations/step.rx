@@ -34,15 +34,16 @@
         />
 
         <If on={$ctx.select.failure != null}>
-            <Return
-                value={{
-                    ...$in,
-                    plan: {
-                        ...$in.plan,
-                        failure: $ctx.select.failure
-                    }
+            <Call
+                fn="advance"
+                in={{
+                    cursor: $in,
+                    next: $in.next,
+                    failure: $ctx.select.failure
                 }}
             />
+
+            <Return value={$ctx.advance} />
         </If>
 
         <If on={$ctx.select.entry != null}>
@@ -54,30 +55,39 @@
                 }}
             />
 
-            <Return
-                value={{
-                    ...$in,
+            <Call
+                fn="advance"
+                in={{
+                    cursor: $in,
                     plan: $ctx.record,
                     namespaces: $ctx.select.namespaces,
                     next: $ctx.find.next,
-                    edge: $ctx.edges == null ? $in.edge : $ctx.edges + 1
+                    edge: $ctx.edges
                 }}
             />
+
+            <Return value={$ctx.advance} />
         </If>
 
-        <Return
-            value={{
-                ...$in,
+        <Call
+            fn="advance"
+            in={{
+                cursor: $in,
                 next: $ctx.find.next,
-                edge: $ctx.edges == null ? $in.edge : $ctx.edges + 1
+                edge: $ctx.edges
             }}
         />
+
+        <Return value={$ctx.advance} />
     </If>
 
-    <Return
-        value={{
-            ...$in,
+    <Call
+        fn="advance"
+        in={{
+            cursor: $in,
             next: $ctx.find.next
         }}
     />
+
+    <Return value={$ctx.advance} />
 </Module>

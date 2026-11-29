@@ -4,13 +4,9 @@ import { module_extension } from "../../../../../../zx/modules/path/const"
 import selectSource from "../../../../../../zx/modules/path/select_source"
 import resolve from "../../resolve_path"
 
-import type { Allocator } from "memory"
 import type { Source } from "./model"
 
-export type Input = {
-    source: Source,
-    release: Allocator
-}
+export type Input = Source
 
 export type Output = {
     path: string,
@@ -19,7 +15,8 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { source, release } = in
+    const source = in
+
     const { root, member_width, selection_index } = source
 
     if (root == null) {
@@ -53,7 +50,6 @@ export default function (in: Input): Output {
     const selected = selectSource({
         path: absolute,
         index: selection_index ?? source.index,
-        release,
         member_width
     })
 

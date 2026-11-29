@@ -111,7 +111,7 @@ const Pop = struct {
         const preparation = if (!decision.passthrough) try elements.prepare(self, memory.allocator(), decision, 0, element_layout, capture) else null;
         const bases = @import("../construction/publication.zig").snapshot(Bases, self);
         const ast = @import("../state_value/list.zig").Emission.borrow(self);
-        const origin_ast = @import("../construction/ast.zig").borrow(std.meta.Child(@FieldType(Input, "origin_ast")), self);
+        const origin_ast = @import("../construction/publication.zig").borrowExpressionColumns(std.meta.Child(@FieldType(Input, "origin_ast")), self);
         const selected_result = self.state_active and self.state_plan.selected[@backingInt(args.result_type)];
 
         std.debug.assert(serial == self.serial and declarations == self.task_declarations.count());

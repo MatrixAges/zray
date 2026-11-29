@@ -63,8 +63,10 @@ pub fn collect(allocator: std.mem.Allocator, options: Options) !?[]const rx.Text
         .module_count = options.modules.len + options.stores.len,
         .scoped = options.project.package_scopes.len != 0,
         .initial_paths = initial_paths,
-    }, &host) catch |err| return cursor.failure.unwrap(err);
+        .project_root = options.project.root_dir,
+    }, &host, options.io) catch |err| return cursor.failure.unwrap(err);
 
+    if (outcome.outside_project orelse false) return error.RxSourceOutsideProject;
     if (outcome.issue) |issue| cursor.report(issue.reference, issue.message) catch |err| return cursor.failure.unwrap(err);
 
     return if (outcome.valid) cursor.type_sources.items else null;
@@ -75,17 +77,6 @@ pub fn validateTypeSourceFile(handle: *const anyopaque, path: []const u8) Error!
 
     if (cursor.inputs) |inputs| inputs.add(cursor.io, path) catch |err| return cursor.failure.save(err);
     @import("../../package/source.zig").validateWithInputs(cursor.io, cursor.allocator, path, cursor.project.package_scopes, cursor.inputs) catch |err| return cursor.failure.save(err);
-}
-
-pub fn validateTypeSourceRoot(handle: *const anyopaque, path: []const u8) Error!void {
-    const cursor = refs.Cursor.get(handle);
-    const io = cursor.io;
-    const allocator = cursor.allocator;
-    const root = std.Io.Dir.cwd().realPathFileAlloc(io, cursor.project.root_dir, allocator) catch |err| return cursor.failure.save(err);
-    const real = std.Io.Dir.cwd().realPathFileAlloc(io, path, allocator) catch |err| return cursor.failure.save(err);
-    const relative = std.fs.path.relative(allocator, root, null, root, real) catch |err| return cursor.failure.save(err);
-
-    if (@import("collection.zig").outside(relative)) return cursor.failure.save(error.RxSourceOutsideProject);
 }
 
 pub fn readPreparedTypeSource(handle: *const anyopaque, reference: ModuleReference, path: []const u8) Error!bool {

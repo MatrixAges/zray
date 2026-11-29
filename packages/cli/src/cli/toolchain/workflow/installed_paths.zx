@@ -1,0 +1,47 @@
+import join from "../../standard/path/join"
+import {
+    official_lib,
+    standard_directory,
+    windows_zig_executable,
+    zig_directory
+} from "../const"
+import { Status } from "./model"
+
+import type { Output } from "./model"
+
+export type Input = {
+    root: string,
+    windows: bool,
+    executable?: string,
+    library?: string
+}
+
+export default function (in: Input): Output {
+    const standard = join([
+        in.root,
+        standard_directory
+    ])
+
+    const zig = join([
+        in.root,
+        zig_directory
+    ])
+
+    const executable = in.executable ?? join([
+        zig,
+        in.windows ? windows_zig_executable : zig_directory
+    ])
+
+    const library = in.library ?? join([
+        zig,
+        official_lib
+    ])
+
+    return {
+        status: Status.Ready,
+        root: in.root,
+        executable,
+        library,
+        standard
+    }
+}

@@ -4,7 +4,7 @@
 
     <Args in={Worker.Discard} out={u32} />
 
-    <Call fn="../../rows.readAstOrigin" in={$in.writer} />
+    <Call fn="../../../../ast/rows/uncaptured_origin" in={$in.writer} />
 
     <Call
         fn="../discard"
@@ -18,10 +18,7 @@
             ]),
             process: $in.process,
             captures: $in.captures,
-            bases: {
-                ...$ctx.readAstOrigin,
-                capture: null,
-            }
+            bases: $ctx.uncaptured_origin
         }}
     />
 
@@ -31,10 +28,12 @@
         fn="../../rows.appendExpressionRows"
         in={[
             $in.writer,
-            $ctx.discard.expressions,
-            null,
-            AST.AstPayloadOwnership.BorrowingText,
-            null
+            {
+                expression: {
+                    source: $ctx.discard.expressions,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 
@@ -44,9 +43,12 @@
         fn="../../rows.appendStatementRows"
         in={[
             $in.writer,
-            $ctx.discard_rows,
-            null,
-            AST.AstPayloadOwnership.BorrowingText
+            {
+                statement: {
+                    source: $ctx.discard_rows,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 

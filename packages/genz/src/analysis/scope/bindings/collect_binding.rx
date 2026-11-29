@@ -14,11 +14,11 @@
     <If on={$ctx.next.action == Collect.Action.Skip}>
         <Call
             fn="advance"
-            in={{
-                cursor: $in,
-                position: $ctx.next.position,
-                span: 0
-            }}
+            in={[
+                $in,
+                $ctx.next.position,
+                0
+            ]}
         />
 
         <Return value={$ctx.advance} />
@@ -48,11 +48,11 @@
 
             <Call
                 fn="advance"
-                in={{
-                    cursor: $in,
-                    position: $ctx.next.position,
-                    span: $ctx.reuse
-                }}
+                in={[
+                    $in,
+                    $ctx.next.position,
+                    $ctx.reuse
+                ]}
             />
 
             <Return value={$ctx.advance} />
@@ -73,11 +73,11 @@
 
         <Call
             fn="advance"
-            in={{
-                cursor: $in,
-                position: $ctx.next.position,
-                span: $ctx.run
-            }}
+            in={[
+                $in,
+                $ctx.next.position,
+                $ctx.run
+            ]}
         />
 
         <Return value={$ctx.advance} />
@@ -85,11 +85,11 @@
 
     <Call
         fn="advance"
-        in={{
-            cursor: $in,
-            position: $ctx.next.position,
-            span: $ctx.execute.span ?? 0
-        }}
+        in={[
+            $in,
+            $ctx.next.position,
+            $ctx.execute.span ?? 0
+        ]}
     />
 
     <Return value={$ctx.advance} />

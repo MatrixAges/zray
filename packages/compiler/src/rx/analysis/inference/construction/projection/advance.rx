@@ -52,13 +52,17 @@
     />
 
     <If on={$in.row + 1 == $in.request.scan.names.length}>
-        <Return
-            value={{
-                ...$in,
-                row: $in.row + 1,
-                keys: $ctx.collect_keys
-            }}
+        <Call
+            fn="cursor"
+            in={[
+                $in.request,
+                $in.omit(["request"]),
+                $in.row + 1,
+                $ctx.collect_keys
+            ]}
         />
+
+        <Return value={$ctx.cursor} />
     </If>
 
     <Call
@@ -70,10 +74,15 @@
         }}
     />
 
-    <Return
-        value={{
-            request: $in.request,
-            ...$ctx.sources
-        }}
+    <Call
+        fn="cursor"
+        in={[
+            $in.request,
+            $ctx.sources,
+            $ctx.sources.row,
+            $ctx.sources.keys
+        ]}
     />
+
+    <Return value={$ctx.cursor} />
 </Module>

@@ -3,7 +3,7 @@ const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Context = @import("root.zig");
 const Lower = @import("../lower.zig");
-const operands = @import("operands.zig");
+const Operands = @import("generated_lower_iteration_elements");
 const emitting = Literals;
 const recursive_scratch_bytes = 1024;
 
@@ -19,7 +19,7 @@ pub fn lower(self: *Context, id: ir.TypeId, items: []const ir.ExprId) Lower.Erro
     defer scratch.deinit();
 
     const allocator = memory.allocator();
-    const values = try operands.lower(self, allocator, items, null, false);
+    const values = try lowerOperands(self, allocator, items, null, false);
     const layout = try @import("types.zig").get(self, id);
 
     return emitting.lower(self, .{ .mode = .List, .type_id = id, .layout = layout, .element = element, .bindings = values.bindings });
@@ -41,7 +41,7 @@ pub const Aggregate = struct {
         const allocator = memory.allocator();
 
         if (expression.value == .tuple) {
-            const values = try operands.lower(self, allocator, expression.value.tuple, null, false);
+            const values = try lowerOperands(self, allocator, expression.value.tuple, null, false);
 
             return emitting.lower(self, .{ .mode = .Tuple, .type_id = expression.type_id, .layout = type_expr, .bindings = values.bindings });
         }
@@ -51,7 +51,7 @@ pub const Aggregate = struct {
 
         defer self.cache.restore(lowering.allocator, object.evaluation, saved);
 
-        const values = try operands.lower(self, allocator, object.evaluation, object.fields.values[0..object.fields.len], true);
+        const values = try lowerOperands(self, allocator, object.evaluation, object.fields.values[0..object.fields.len], true);
 
         return emitting.lower(self, .{
             .mode = .Object,
@@ -72,7 +72,7 @@ const Literals = struct {
     const enabled = @import("genz_options").generated_analysis;
     const entry = if (enabled) @import("generated_iteration_literals") else struct {};
     const Input = if (enabled) std.meta.Child(entry.Input) else void;
-    const Bindings = if (enabled) @FieldType(std.meta.Child(@import("operands.zig").Output), "bindings") else void;
+    const Bindings = if (enabled) @FieldType(std.meta.Child(Operands.Output), "bindings") else void;
     pub const Mode = if (enabled) @FieldType(Input, "mode") else enum { Object, Tuple, List };
 
     const Request = struct {
@@ -133,3 +133,17 @@ const Literals = struct {
         return @fromBackingInt(result);
     }
 };
+
+fn lowerOperands(context: *Context, allocator: std.mem.Allocator, operands: []const ir.ExprId, fields: ?[]const u32, observe: bool) Lower.Error!Operands.Output {
+    const lowering = context.lowering;
+
+    const input: std.meta.Child(Operands.Input) = .{
+        .frame = @ptrCast(lowering),
+        .writer = @ptrCast(lowering),
+        .operands = @ptrCast(operands),
+        .fields = fields,
+        .observe = observe,
+    };
+
+    return Operands.executeIn(allocator, &input) catch |err| return @import("../construction/publication.zig").failure(err);
+}

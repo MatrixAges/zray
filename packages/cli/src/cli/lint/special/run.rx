@@ -25,10 +25,20 @@
 
     <If on={$in.store}>
         <Call
+            fn="../../standard/path/relative_from"
+            in={[
+                $in.root,
+                $in.path
+            ]}
+        />
+
+        <Call
             fn="../index.collectLintStore"
             in={[
                 $in.check,
-                $in.path
+                $in.root,
+                $in.path,
+                $ctx.relative_from
             ]}
         />
 

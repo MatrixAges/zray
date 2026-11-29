@@ -1,66 +1,30 @@
 const std = @import("std");
-pub const Rows = []const [*]const u8;
 const IndexError = error{IndexOutOfBounds};
+const Pointers = []const [*]const u8;
+
+pub const Rows = struct {
+    bytes: []const u8,
+    count: u64,
+    row_size: u64,
+};
 
 pub fn borrow(items: anytype) Rows {
-    const pointer = @typeInfo(std.meta.Elem(@TypeOf(items))).pointer;
+    const Pointer = @typeInfo(std.meta.Elem(@TypeOf(items))).pointer;
 
-    comptime if (pointer.size != .one or pointer.attrs.@"allowzero") @compileError("Expected non-null row pointers");
+    comptime if (Pointer.size != .one or Pointer.attrs.@"allowzero") @compileError("Expected non-null row pointers");
 
-    return @ptrCast(items);
+    return .{
+        .bytes = pointerBytes(items),
+        .count = items.len,
+        .row_size = @sizeOf(Pointer.child),
+    };
 }
 
-pub inline fn count(source: *const anyopaque) u64 {
-    return rows(source).len;
-}
+pub inline fn select(source: *const anyopaque, row: u64) IndexError![]const u8 {
+    const view: *const Rows = @ptrCast(@alignCast(source));
+    const item = try rowPointer(view.bytes, row);
 
-pub inline fn same(left: *const anyopaque, right: *const anyopaque, left_row: u64, right_row: u64) IndexError!bool {
-    return try at(left, left_row) == try at(right, right_row);
-}
-
-pub inline fn range(source: *const anyopaque, first: u64, end: u64) IndexError![]const u8 {
-    return byteRange(source, first, end, @sizeOf([*]const u8));
-}
-
-pub inline fn column(source: *const anyopaque, offset: u64, shape: anytype) IndexError!std.meta.Child(@TypeOf(shape)) {
-    const Pointer = std.meta.Child(@TypeOf(shape));
-
-    return field(std.meta.Child(Pointer), @ptrCast(source), offset);
-}
-
-pub inline fn byteRange(source: *const anyopaque, first: u64, end: u64, width: u64) IndexError![]const u8 {
-    const list: *const []const u8 = @ptrCast(@alignCast(source));
-
-    if (first > end or end > list.len) return error.IndexOutOfBounds;
-
-    const size = std.math.cast(usize, width) orelse return error.IndexOutOfBounds;
-    const start = std.math.mul(usize, @intCast(first), size) catch return error.IndexOutOfBounds;
-    const length = std.math.mul(usize, @intCast(end - first), size) catch return error.IndexOutOfBounds;
-
-    return list.ptr[start..][0..length];
-}
-
-pub inline fn nested(source: anytype, row: u64, offset: u64) IndexError!@TypeOf(source) {
-    return @ptrCast(try field(Rows, try at(source, row), offset));
-}
-
-pub inline fn select(source: *const anyopaque, row: u64, shape: anytype) IndexError!std.meta.Child(@TypeOf(shape)) {
-    return @ptrCast(try at(source, row));
-}
-
-pub inline fn bytes(source: *const anyopaque, offset: u64, width: u64) IndexError![]const u8 {
-    const slice = (try field([]const u8, @ptrCast(source), offset)).*;
-    const length = std.math.mul(usize, slice.len, std.math.cast(usize, width) orelse return error.IndexOutOfBounds) catch return error.IndexOutOfBounds;
-
-    return slice.ptr[0..length];
-}
-
-pub inline fn optionalU32(source: *const anyopaque, offset: u64) IndexError![]const ?u32 {
-    return (try field([]const ?u32, @ptrCast(source), offset)).*;
-}
-
-pub inline fn text(source: *const anyopaque, offset: u64) IndexError![]const []const u8 {
-    return (try field([]const []const u8, @ptrCast(source), offset)).*;
+    return item[0 .. std.math.cast(usize, view.row_size) orelse return error.IndexOutOfBounds];
 }
 
 pub inline fn borrowedText(row: []const u8, offset: u64) IndexError![]const u8 {
@@ -102,16 +66,18 @@ pub inline fn borrowedList(row: []const u8, offset: u64, width: u64) IndexError!
     return slice.ptr[0..length];
 }
 
-inline fn rows(source: *const anyopaque) Rows {
-    return @as(*const Rows, @ptrCast(@alignCast(source))).*;
+fn pointerBytes(items: anytype) []const u8 {
+    return std.mem.sliceAsBytes(@as(Pointers, @ptrCast(items)));
 }
 
-inline fn at(source: *const anyopaque, row: u64) IndexError![*]const u8 {
-    const references = rows(source);
+inline fn rowPointer(storage: []const u8, row: u64) IndexError![*]const u8 {
+    const width = @sizeOf([*]const u8);
 
-    if (row >= references.len) return error.IndexOutOfBounds;
+    if (row >= storage.len / width) return error.IndexOutOfBounds;
 
-    return references[@intCast(row)];
+    const offset: usize = @intCast(row * width);
+
+    return std.mem.bytesToValue([*]const u8, storage[offset..][0..width]);
 }
 
 inline fn field(comptime T: type, item: [*]const u8, offset: u64) IndexError!*const T {
@@ -121,7 +87,7 @@ inline fn field(comptime T: type, item: [*]const u8, offset: u64) IndexError!*co
 }
 
 pub const Column = struct {
-    items: []const [*]const u8,
+    items: []const u8,
     offset: u64,
     size: u64,
     pub inline fn borrow(comptime name: []const u8, items: anytype) Column {
@@ -147,7 +113,7 @@ pub const Column = struct {
         }
 
         return .{
-            .items = @ptrCast(items),
+            .items = pointerBytes(items),
             .offset = @offsetOf(Pointer.child, name),
             .size = @sizeOf(Field),
         };
@@ -155,14 +121,9 @@ pub const Column = struct {
 
     pub inline fn readBytes(source: *const anyopaque, index: u64) IndexError![]const u8 {
         const descriptor: *const Column = @ptrCast(@alignCast(source));
-        const item = try descriptor.at(index);
+        const row = try rowPointer(descriptor.items, index);
+        const item = row + @as(usize, @intCast(descriptor.offset));
 
         return item[0..@intCast(descriptor.size)];
-    }
-
-    inline fn at(self: *const Column, index: u64) IndexError![*]const u8 {
-        if (index >= self.items.len) return error.IndexOutOfBounds;
-
-        return self.items[@intCast(index)] + @as(usize, @intCast(self.offset));
     }
 };

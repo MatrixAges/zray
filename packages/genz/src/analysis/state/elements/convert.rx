@@ -5,35 +5,34 @@
 
     <If on={$in.source.conversion != null}>
         <Call
-            module="../conversion/emit/append"
+            fn="conversion_input"
             in={{
-                source: {
-                    ...$in.source.conversion,
-                    value: $in.root
-                },
-                state: $in.state
+                conversion: $in.source.conversion,
+                state: $in.state,
+                value: $in.root
             }}
         />
 
-        <Return
-            value={{
-                ...$in,
-                state: $ctx.append,
-                root: $ctx.append.nodes[0].result
-            }}
+        <Call module="../conversion/emit/append" />
+
+        <Call
+            fn="converted"
+            in={[
+                $in,
+                $ctx.append
+            ]}
         />
+
+        <Return value={$ctx.converted} />
     </If>
 
-    <Return
-        value={{
-            ...$in,
-            state: {
-                ...$in.state,
-                context: {
-                    ...$in.state.context,
-                    valid: false
-                }
-            }
-        }}
+    <Call
+        fn="converted"
+        in={[
+            $in,
+            null
+        ]}
     />
+
+    <Return value={$ctx.converted} />
 </Module>

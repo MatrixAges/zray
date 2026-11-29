@@ -3,19 +3,44 @@
 
     <Args in={Model.PublishWalk} out={Model.PublishWalk} />
 
-    <Call
-        fn="index.bindScope"
-        in={[
-            $in.binding,
-            $in.index
-        ]}
-    />
+    <Store from="surfaces" as="surfaces" />
 
-    <Return
-        value={{
-            ...$in,
-            index: $in.index + 1,
-            valid: $ctx.bindScope
+    <Call
+        fn="binding_input"
+        in={{
+            resolved: $store.surfaces.resolved,
+            graph: $in.graph,
+            owner: $in.index
         }}
     />
+
+    <Call module="../build" />
+
+    <If on={$ctx.build.missing != null}>
+        <Call
+            fn="missing_dependency"
+            in={{
+                input: $ctx.binding_input,
+                names: $in.graph.names,
+                edge: $ctx.build.missing
+            }}
+        />
+
+        <Return
+            value={{
+                ...$in,
+                diagnostic: $ctx.missing_dependency
+            }}
+        />
+    </If>
+
+    <Call
+        fn="append_plan"
+        in={{
+            walk: $in,
+            entries: $ctx.build.entries
+        }}
+    />
+
+    <Return value={$ctx.append_plan} />
 </Module>

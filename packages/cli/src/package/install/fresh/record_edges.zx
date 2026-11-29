@@ -1,0 +1,19 @@
+import type { Build, Edge } from "./lock"
+
+export type Input = {
+    build: Build,
+    batches: Edge[][]
+}
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const { build, batches } = in
+
+    $store.lock.build = {
+        ...build,
+        dependencies: build.dependencies.push(batches)[0]
+    }
+}

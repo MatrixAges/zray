@@ -70,9 +70,10 @@ pub fn pointers(comptime Target: type, allocator: std.mem.Allocator, source: any
 
     if (element != .pointer or element.pointer.size != .one or !element.pointer.attrs.@"const") @compileError("Borrowed rows require read-only pointers");
 
+    const rows: []const std.meta.Elem(@TypeOf(source)) = source;
     const result = try allocator.alloc(Element, source.len);
 
-    for (source, result) |*row, *value| value.* = pointer(Element, row);
+    for (rows, result) |*row, *value| value.* = pointer(Element, row);
 
     return result;
 }

@@ -1,35 +1,86 @@
 <Module>
     <Type from="model" as="Program" />
 
-    <Args in={Program.Called} out={Program.Plan} />
+    <Args in={Program.ResultType} out={Program.Outcome} />
 
-    <If on={$in.returned != null}>
-        <If on={$in.returned == 0}>
-            <Return
-                value={{
-                    steps: [],
-                    diagnostic: {
-                        message: "verified call has no return value",
-                        unsupported: false
-                    }
-                }}
-            />
-        </If>
+    <Store from="execution" as="program" />
 
+    <Call
+        fn="operation"
+        in={{
+            step: Program.Step.EnsureGraph
+        }}
+        setter={[$store.program.operation]}
+    />
+
+    <Call
+        fn="operation"
+        in={{
+            step: Program.Step.BeginCall
+        }}
+        setter={[$store.program.operation]}
+    />
+
+    <Call
+        fn="operation"
+        in={{
+            step: Program.Step.CallPreconditions
+        }}
+        setter={[$store.program.operation]}
+    />
+
+    <Call
+        fn="operation"
+        in={{
+            step: Program.Step.RunBody
+        }}
+        setter={[$store.program.operation]}
+    />
+
+    <Call fn="returns_unit" in={$in} />
+
+    <If on={$ctx.returns_unit}>
+        <Call
+            fn="operation"
+            in={{
+                step: Program.Step.CheckUnit
+            }}
+            setter={[$store.program.operation]}
+        />
+
+        <Call
+            fn="operation"
+            in={{
+                step: Program.Step.AppendUnit
+            }}
+            setter={[$store.program.operation]}
+        />
+    </If>
+
+    <Call fn="returned" in={$store.program.operation} />
+
+    <If on={$ctx.returned == 0}>
         <Return
             value={{
-                steps: [Program.Step.Merge]
+                diagnostic: {
+                    message: "verified call has no return value",
+                    unsupported: false
+                }
             }}
         />
     </If>
 
-    <Call fn="returns_unit" in={$in.output} />
-
-    <Call fn="call_steps" />
+    <Call
+        fn="operation"
+        in={{
+            step: Program.Step.Merge
+        }}
+        setter={[$store.program.operation]}
+    />
 
     <Return
         value={{
-            steps: $ctx.call_steps
+            diagnostic: null
         }}
     />
 </Module>

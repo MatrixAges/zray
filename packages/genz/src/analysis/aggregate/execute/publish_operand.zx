@@ -1,7 +1,11 @@
-import { AstPayloadOwnership, appendExpressionRows, readAstOrigin } from "ast_rows"
+import {
+    AstPayloadOwnership
+} from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
+import readAstOrigin from "../../../ast/rows/origin"
 import publishBinding from "../../../ast/statements/publish_binding"
 import operandRows from "../binding/operand_rows"
 import reference from "../binding/reference"
@@ -45,12 +49,14 @@ export default function (in: Input): Output {
         rows: rows.statements
     })
 
-    appendExpressionRows(
+    const published = publishAstRows(
         writer,
-        rows.expressions,
-        null,
-        AstPayloadOwnership.Borrowed,
-        null
+        {
+            expression: {
+                source: rows.expressions,
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
     )
 
     host.finishGeneratedAst(frame, bound.serial, false)

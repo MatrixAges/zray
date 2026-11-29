@@ -1,14 +1,13 @@
 import bytes from "std:bytes"
 import {
-    appendExpressionRows,
-    appendStatementRows,
-    AstPayloadOwnership,
-    readAstOrigin
+    AstPayloadOwnership
 } from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import addressColumns from "../../../ast/rows/address_columns"
+import readAstOrigin from "../../../ast/rows/origin"
 import emptyStatements from "../../../ast/statements/empty"
 import discard from "../../statements/basic/discard"
 import blockRows from "../binding/block_rows"
@@ -58,12 +57,15 @@ export default function (in: Input): Output {
 
     const columns = addressColumns(address.nodes)
 
-    appendExpressionRows(
+    const published_rows = publishAstRows(
         writer,
-        columns.rows,
-        columns.forms,
-        AstPayloadOwnership.Borrowed,
-        null
+        {
+            expression: {
+                source: columns.rows,
+                forms: columns.forms,
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
     )
 
     const break_statements = breakRows({
@@ -77,28 +79,42 @@ export default function (in: Input): Output {
         guard: null
     })
 
-    appendStatementRows(
+    const published_statement = publishAstRows(
         writer,
         {
-            ...emptyStatements({}),
-            ...discarded.pick([
-                "tags",
-                "offsets",
-                "discard"
-            ])
-        },
-        null,
-        AstPayloadOwnership.Borrowed
+            statement: {
+                source: {
+                    ...emptyStatements({}),
+                    ...discarded.pick([
+                        "tags",
+                        "offsets",
+                        "discard"
+                    ])
+                },
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
     )
 
-    appendStatementRows(writer, break_statements, null, AstPayloadOwnership.Borrowed)
-
-    appendExpressionRows(
+    const published_break_statements = publishAstRows(
         writer,
-        block_expressions.block,
-        block_expressions.conditionals,
-        AstPayloadOwnership.Borrowed,
-        null
+        {
+            statement: {
+                source: break_statements,
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    )
+
+    const published_block = publishAstRows(
+        writer,
+        {
+            expression: {
+                source: block_expressions.block,
+                forms: block_expressions.conditionals,
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
     )
 
     host.finishGeneratedAst(frame, planned.serial, false)

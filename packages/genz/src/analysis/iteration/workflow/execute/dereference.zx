@@ -1,5 +1,5 @@
+import { LowerTerm } from "lowering_host"
 import host from "lowering_host"
-import { IterationResult } from "lowering_host"
 
 import emitDereference from "../../../expressions/read/emit_dereference"
 
@@ -8,7 +8,7 @@ import type { Input } from "./model"
 export type Output = u32
 
 export default function (in: Input): Output {
-    const value = host.lowerIteration(in.frame, in.id, IterationResult.Regular)
+    const value = host.lowerTerm(in.frame, in.id, LowerTerm.Iteration)
 
     return emitDereference({
         writer: in.writer,

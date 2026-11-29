@@ -1,0 +1,21 @@
+import { Route } from "./model"
+
+import type { Request as Output } from "./model"
+
+export type Input = [Output, u32?]
+
+export default function (in: Input): Output {
+    const [request, completed] = in
+
+    const value: u32? = match {
+        completed != null => completed,
+        _ => request.completed
+    }
+
+    return {
+        ...request,
+        completed: value,
+        count: completed == null ? request.count : 0,
+        route: Route.Search
+    }
+}

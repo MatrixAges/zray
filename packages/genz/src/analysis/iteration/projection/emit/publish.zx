@@ -1,19 +1,18 @@
 import type { State, Output } from "../model"
 
-export type Input = {
-    state: State,
-    serial: u64
-}
+export type Input = [State, u64]
 
 export default function (in: Input): Output {
+    const [state, serial] = in
+
     return {
-        expressions: in.state.context.expressions,
-        forms: in.state.context.forms,
-        statements: in.state.context.statements,
-        fields: in.state.fields,
-        root: in.state.value,
-        serial: in.serial,
-        valid: in.state.valid && in.state.context.valid &&
-            in.state.context.serial == in.serial
+        expressions: state.context.expressions,
+        forms: state.context.forms,
+        statements: state.context.statements,
+        fields: state.fields,
+        root: state.value,
+        serial,
+        valid: state.valid && state.context.valid &&
+            state.context.serial == serial
     }
 }

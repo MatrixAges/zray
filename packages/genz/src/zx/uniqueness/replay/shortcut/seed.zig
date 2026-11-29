@@ -2,12 +2,47 @@ const std = @import("std");
 const Ownership = @import("../../root.zig");
 const Growth = @import("../../growth.zig");
 const Trace = @import("../../trace.zig");
-const Shortcut = @import("../shortcut.zig");
 const Memo = Ownership.Memo;
 const Bodies = @import("../../program/bodies.zig");
 const Slots = Ownership.Slots;
 const Summaries = Ownership.Summaries;
 const Result = Ownership.Result;
+const Replacement = struct { visit: u32, value: Memo.Planned };
+
+const Cursor = struct {
+    body: usize = 0,
+    visit: usize = 0,
+    phase: enum { start, settled, demanded, planned, done, reject } = .start,
+    fn next(self: Cursor, active: []const bool, trace: *const Trace, changed: []const bool, agreed: bool) Cursor {
+        if (!agreed) return .{ .body = self.body, .visit = self.visit, .phase = .reject };
+
+        var body = self.body;
+
+        if (self.phase == .start or self.phase == .planned) {
+            if (self.phase == .planned) body += 1;
+
+            while (body < active.len) : (body += 1) {
+                if (!active[body]) continue;
+                if (trace.planned.starts[body + 1] - trace.planned.starts[body] != 1) return .{ .body = body, .phase = .reject };
+                if (changed[body]) break;
+            }
+
+            if (body == active.len) return .{ .body = body, .phase = .done };
+        }
+
+        if (self.phase != .demanded) {
+            const visit = if (self.phase == .settled) self.visit + 1 else trace.settled.starts[body];
+
+            if (visit < trace.settled.starts[body + 1]) return .{ .body = body, .visit = visit, .phase = .settled };
+        }
+
+        const visit = if (self.phase == .demanded) self.visit + 1 else trace.demanded.starts[body];
+
+        if (visit < trace.demanded.starts[body + 1]) return .{ .body = body, .visit = visit, .phase = .demanded };
+
+        return .{ .body = body, .visit = trace.planned.starts[body], .phase = .planned };
+    }
+};
 
 /// The plans of an analysis that takes the path of the trace it follows, known without walking it: every changed body,
 /// analyzed again in each state the trace met it in, settles and demands as recorded, so every other body meets what
@@ -19,12 +54,12 @@ pub fn run(allocator: std.mem.Allocator, workspace: std.mem.Allocator, temporary
 
     defer scratch.deinit();
 
-    var replacements: std.ArrayList(Shortcut.Replacement) = .empty;
-    var cursor: Shortcut = .{};
+    var replacements: std.ArrayList(Replacement) = .empty;
+    var cursor: Cursor = .{};
     var agreed = true;
 
     while (true) {
-        cursor = cursor.nextSeed(active, trace, replay.changed, agreed);
+        cursor = cursor.next(active, trace, replay.changed, agreed);
 
         switch (cursor.phase) {
             .start => unreachable,
@@ -51,7 +86,30 @@ pub fn run(allocator: std.mem.Allocator, workspace: std.mem.Allocator, temporary
         }
     }
 
-    return try Shortcut.publish(allocator, trace, replay, replacements.items, active);
+    return try publish(allocator, trace, replay, replacements.items, active);
+}
+
+fn publish(allocator: std.mem.Allocator, trace: *Trace, replay: *const Trace.Replay, replacements: []const Replacement, active: []const bool) std.mem.Allocator.Error!Result {
+    var output = try Ownership.PlanWriter.init(allocator, active);
+    var position: usize = 0;
+
+    for (replay.changed, 0..) |changed, index| {
+        const first = trace.planned.starts[index];
+
+        if (first == trace.planned.starts[index + 1]) continue;
+
+        const record = if (changed) replacements[position].value else trace.planned.entries[first].value;
+
+        output.putSeed(index, try record.plan().copy(allocator));
+
+        position += @intFromBool(changed);
+    }
+
+    for (replacements) |change| trace.planned.entries[change.visit].value = change.value;
+
+    @memcpy(trace.identities, replay.identities);
+
+    return output.result();
 }
 
 /// The result body `index` reaches in a recorded state: the memo's when it has one, or a new analysis in that state.

@@ -2,6 +2,7 @@ import integers from "std:integer"
 import memory from "memory"
 
 import readByte from "../../../../core/column_view/byte"
+import readU32 from "../../../../core/column_view/u32"
 import valid from "./binding_valid"
 import find from "./find"
 import { Status } from "./model"
@@ -73,10 +74,16 @@ export default function (in: Input): Output {
     const actual = integers.widen(mapped)
 
     const input_id =
-        integers.widen(memory.readColumnU32(declarations.input_types, expected))
+        integers.widen(readU32({
+            ...declarations.input_types,
+            row: expected
+        }))
 
     const output_id =
-        integers.widen(memory.readColumnU32(declarations.output_types, expected))
+        integers.widen(readU32({
+            ...declarations.output_types,
+            row: expected
+        }))
 
     const types = provider.types
 

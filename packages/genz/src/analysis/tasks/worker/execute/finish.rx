@@ -4,7 +4,7 @@
     <Args in={Worker.Finish} out={u32} />
 
     <Call fn="../../rows.astDeclarationCount" in={$in.writer} />
-    <Call fn="../../rows.readAstOrigin" in={$in.writer} />
+    <Call fn="../../../../ast/rows/uncaptured_origin" in={$in.writer} />
 
     <Call
         module="../build"
@@ -14,10 +14,7 @@
                 "slot"
             ]),
             declaration_base: $ctx.astDeclarationCount,
-            bases: {
-                ...$ctx.readAstOrigin,
-                capture: null,
-            }
+            bases: $ctx.uncaptured_origin
         }}
     />
 

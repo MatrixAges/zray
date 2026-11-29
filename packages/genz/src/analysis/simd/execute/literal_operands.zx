@@ -1,17 +1,34 @@
+import readAstOrigin from "../../../ast/rows/origin"
 import collect from "./fill_literals"
 
-import type { Input as Emission } from "../emit/model"
+import type { AstWriter } from "ast_rows"
+import type { Input as Output } from "../emit/model"
 import type { Literals } from "./model"
 
-export type Input = Literals
-
-export type Output = Emission.Pick("vector_literals", "tail_literals")
+export type Input = Literals & {
+    writer: AstWriter,
+    uses_element: bool,
+    source: u32,
+    element_type: u32
+}
 
 export default function (in: Input): Output {
-    const vector_literals = collect(in)
-    const tail_literals = collect(in)
+    const operands = in.pick([
+        "frame",
+        "nodes"
+    ])
+
+    const vector_literals = collect(operands)
+    const tail_literals = collect(operands)
 
     return {
+        ...readAstOrigin(in.writer),
+        ...in.pick([
+            "nodes",
+            "uses_element",
+            "source",
+            "element_type"
+        ]),
         vector_literals,
         tail_literals
     }

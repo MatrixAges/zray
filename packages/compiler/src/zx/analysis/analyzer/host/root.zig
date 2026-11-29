@@ -20,7 +20,7 @@ const store_columns = .{
 const interface = @import("../../publication/interface.zig");
 const entry = @import("generated_analysis_publish_module");
 const generated = @import("generated_analyzer");
-const borrow = @import("../../../ir/canonical/borrow.zig");
+const borrow = @import("zx").columns;
 const diagnostic = @import("../../../frontend/parse.zig").Diagnostics;
 
 pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_name: []const u8) zx.Error!zx.ir.Program {
@@ -105,9 +105,9 @@ const PreparedInput = struct {
                 },
                 .member = if (origin == .external) origin.external.member else "",
             },
-            .functions = @import("../../../ir/canonical/functions/input.zig").view(model.Functions, analyzer.functions),
-            .complete_functions = @import("../../../ir/canonical/functions/input.zig").view(model.CompleteFunctions, analyzer.functions),
-            .native_modules = @import("../../../ir/canonical/borrow.zig").columns(model.NativeModules, analyzer.native_modules),
+            .functions = @import("zx").columns.view(model.Functions, analyzer.functions),
+            .complete_functions = @import("zx").columns.view(model.CompleteFunctions, analyzer.functions),
+            .native_modules = @import("zx").columns.columns(model.NativeModules, analyzer.native_modules),
             .imports = FunctionImport.borrowColumns(analyzer.function_imports),
             .stores = zx.memory.borrowReadFields(store_columns, analyzer.store_bindings),
         };

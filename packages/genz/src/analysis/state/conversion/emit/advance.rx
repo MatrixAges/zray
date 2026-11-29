@@ -8,30 +8,24 @@
     <If on={$ctx.event.enter_rows}>
         <Call module="rows/enter" in={$ctx.event.step} />
 
-        <Return
-            value={{
-                ...$in,
-                state: {
-                    ...$ctx.enter,
-                    index: $ctx.enter.index + 1
-                },
-                running:
-                    $ctx.enter.index + 1 < $in.source.plan.events.length &&
-                    $ctx.enter.context.valid
-            }}
+        <Call
+            fn="advance_state"
+            in={[
+                $in.source,
+                $ctx.enter
+            ]}
         />
+
+        <Return value={$ctx.advance_state} />
     </If>
 
-    <Return
-        value={{
-            ...$in,
-            state: {
-                ...$ctx.event.step.state,
-                index: $ctx.event.step.state.index + 1
-            },
-            running:
-                $ctx.event.step.state.index + 1 < $in.source.plan.events.length &&
-                $ctx.event.step.state.context.valid
-        }}
+    <Call
+        fn="advance_state"
+        in={[
+            $in.source,
+            $ctx.event.step.state
+        ]}
     />
+
+    <Return value={$ctx.advance_state} />
 </Module>

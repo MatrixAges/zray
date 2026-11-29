@@ -1,0 +1,36 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import { resolvePathParts as resolve } from "lexical_path"
+
+import insert from "../../../core/bytes/index/insert"
+
+import type { Registered } from "../model"
+
+export type Input = {
+    root: string,
+    path: string,
+    row: u64,
+    registered: Registered
+}
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const path = resolve([
+        in.root,
+        in.path
+    ])
+
+    const index = insert({
+        index: in.registered.index,
+        key: bytes.fromText(path),
+        value: integers.narrow(in.row)
+    })
+
+    $store.known.registered = {
+        paths: in.registered.paths.push(path)[0],
+        index
+    }
+}

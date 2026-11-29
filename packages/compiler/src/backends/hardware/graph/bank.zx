@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import memory from "memory"
 
+import readU16 from "../../../core/column_view/u16"
 import matches from "../../../verification/ports/matches"
 import sameSort from "./same_sort"
 
@@ -33,7 +34,10 @@ export default function (in: Input): Output {
                 state.valid = id < graph.count && sameSort({
                     sorts: graph.sorts,
                     index: id,
-                    width: memory.readColumnU16(ports.widths, index),
+                    width: readU16({
+                        ...ports.widths,
+                        row: index
+                    }),
                     boolean
                 })
             }

@@ -7,51 +7,53 @@ const state = @import("state.zig");
 const State = state.State;
 const Error = state.effects.Error;
 const abi = @import("cli_abi");
+const CollectionDocument = abi.layouts.@"zig:rx_collection_host".CollectionDocument;
 const XmlValidation = abi.native.@"zig:rx_collection_host".XmlValidation;
 const GatewayRoutes = abi.layouts.@"zig:rx_collection_host".GatewayRoutes;
 
-pub fn collectZxReferences(handle: *const anyopaque) Error!void {
+pub fn collectZxReferences(handle: *const anyopaque, file: *const CollectionDocument) Error![]const []const u8 {
     const self = State.get(handle);
-    const file = &self.file;
 
-    self.documents.items[file.row] = .{ .zx = .{ .path = file.path, .source = file.text.bytes } };
+    self.documents.items[@intCast(file.row)] = .{ .zx = .{ .path = file.relative, .source = file.source } };
 
-    const parsed = self.cache.getModule(file.text.bytes, file.absolute) catch |err| return self.failure.save(err);
+    const parsed = self.cache.getModule(file.source, file.absolute) catch |err| return self.failure.save(err);
 
-    if (parsed.diagnostic() != null) return;
+    if (parsed.diagnostic() == null) {
+        var collector = self.collector(file.absolute);
 
-    self.startCollector(null);
-    analysis.project.source_graph.references.collectZx(&self.collector, parsed) catch |err| return self.failure.save(err);
+        analysis.project.source_graph.references.collectZx(&collector, parsed) catch |err| return self.failure.save(err);
+    }
+
+    return self.references.items;
 }
 
-pub fn parseCollectionXml(handle: *const anyopaque) Error!bool {
+pub fn parseCollectionXml(handle: *const anyopaque, file: *const CollectionDocument) Error!bool {
     const self = State.get(handle);
-    const file = &self.file;
-    const document = Text.parseRx(self.allocator, file.documents, file.absolute, file.text) catch |err| return self.failure.save(err);
+    const cache = if (file.retained) self.options.texts else null;
+    const text: Text.Read = .{ .bytes = file.source, .fresh = file.fresh };
+    const document = Text.parseRx(self.allocator, cache, file.absolute, text) catch |err| return self.failure.save(err);
     const parsed = document.xml;
 
-    if (parsed.value == .diagnostic) return diagnose(self, parsed.value.diagnostic);
+    if (parsed.value == .diagnostic) return diagnose(self, file.relative, parsed.value.diagnostic);
 
     const scope = compiler.project.ImportScope.init(self.project.package_scopes, file.absolute);
     const packages = scope.dependencies(self.project.packages);
+    const module: rx.ModuleSource = .{ .path = file.relative, .node = parsed.value.node, .packages = packages, .references = document.references };
 
-    file.module = .{ .path = file.path, .node = parsed.value.node, .packages = packages, .references = document.references };
-    self.documents.items[file.row] = .{ .xml = .{ .module = file.module, .bytes = file.text.bytes } };
-
-    self.startCollector(scope);
+    self.documents.items[@intCast(file.row)] = .{ .xml = .{ .module = module, .bytes = file.source } };
 
     return true;
 }
 
-pub fn validateCollectionXml(handle: *const anyopaque) Error!XmlValidation {
+pub fn validateCollectionXml(handle: *const anyopaque, row: u64) Error!XmlValidation {
     const self = State.get(handle);
-
-    self.checked = rx.validateSource(self.backing, &self.file.module) catch |err| return self.failure.save(err);
+    const module = &self.documents.items[@intCast(row)].xml.module;
+    self.checked = rx.validateSource(self.backing, module) catch |err| return self.failure.save(err);
 
     const checked = &self.checked.?;
 
     if (checked.value == .diagnostic) {
-        _ = try diagnose(self, checked.value.diagnostic);
+        _ = try diagnose(self, module.path, checked.value.diagnostic);
 
         return .Invalid;
     }
@@ -63,14 +65,14 @@ pub fn validateCollectionXml(handle: *const anyopaque) Error!XmlValidation {
     return .Valid;
 }
 
-pub fn prepareCollectionGateway(allocator: std.mem.Allocator, handle: *const anyopaque) (Error || std.mem.Allocator.Error)!?*const GatewayRoutes {
+pub fn prepareCollectionGateway(allocator: std.mem.Allocator, handle: *const anyopaque, row: u64) (Error || std.mem.Allocator.Error)!?*const GatewayRoutes {
     const self = State.get(handle);
-    const file = &self.file;
+    const module = &self.documents.items[@intCast(row)].xml.module;
     const attrs = self.checked.?.value.data.gateway.attributes;
 
     self.result.gateway_analysis = analysis.gateway.analyze(self.backing, .{
-        .owner = file.path,
-        .node = file.module.node,
+        .owner = module.path,
+        .node = module.node,
         .validated_attributes = attrs,
     }) catch |err| return self.failure.save(err);
 
@@ -96,26 +98,22 @@ pub fn prepareCollectionGateway(allocator: std.mem.Allocator, handle: *const any
     return null;
 }
 
-pub fn collectGatewayService(handle: *const anyopaque, path: []const u8) Error!void {
+pub fn collectXmlReferences(handle: *const anyopaque, row: u64, absolute: []const u8) Error!?[]const []const u8 {
     const self = State.get(handle);
+    var collector = self.collector(absolute);
+    const module = self.documents.items[@intCast(row)].xml.module;
 
-    self.collector.enqueue(path) catch |err| return self.failure.save(err);
-}
-
-pub fn collectXmlReferences(handle: *const anyopaque) Error!bool {
-    const self = State.get(handle);
-
-    analysis.project.source_graph.references.collect(&self.collector, self.file.module) catch |err| {
-        if (err == error.InvalidSourceGraph) return false;
+    analysis.project.source_graph.references.collect(&collector, module) catch |err| {
+        if (err == error.InvalidSourceGraph) return null;
 
         return self.failure.save(err);
     };
 
-    return true;
+    return self.references.items;
 }
 
-fn diagnose(self: *State, issue: rx.Diagnostic) Error!bool {
-    self.options.writer.print("{s}:{d}:{d}: {t}: {s}\n", .{ self.file.path, issue.location.line, issue.location.column, issue.code, issue.message }) catch |err| return self.failure.save(err);
+fn diagnose(self: *State, path: []const u8, issue: rx.Diagnostic) Error!bool {
+    self.options.writer.print("{s}:{d}:{d}: {t}: {s}\n", .{ path, issue.location.line, issue.location.column, issue.code, issue.message }) catch |err| return self.failure.save(err);
 
     return false;
 }

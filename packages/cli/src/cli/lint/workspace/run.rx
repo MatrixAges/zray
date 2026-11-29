@@ -1,40 +1,71 @@
 <Module>
     <Type from="../model" as="Lint" />
 
-    <Args in={Lint.WorkspaceInput} out={Lint.WorkspaceOutcome} />
+    <Args in={Lint.WorkspaceInput} out={Lint.WorkspaceResult} />
 
-    <Call fn="../is_manifest" in={$in.input_path} />
+    <Call fn="../is_manifest" in={$in.configuration.input_path} />
 
     <If on={!$ctx.is_manifest}>
-        <Return value={Lint.WorkspaceOutcome.ManifestRequired} />
+        <Return
+            value={{
+                status: Lint.WorkspaceOutcome.ManifestRequired
+            }}
+        />
     </If>
 
-    <Call fn="../index.discoverLintWorkspace" in={$in.host} />
+    <Call
+        fn="../index.discoverLintWorkspace"
+        in={[
+            $in.host,
+            $in.configuration.path
+        ]}
+    />
 
-    <If on={!$ctx.discoverLintWorkspace}>
-        <Return value={Lint.WorkspaceOutcome.Invalid} />
+    <If on={$ctx.discoverLintWorkspace != null}>
+        <Return
+            value={{
+                status: Lint.WorkspaceOutcome.Invalid,
+                diagnostic: $ctx.discoverLintWorkspace
+            }}
+        />
     </If>
 
-    <Call fn="../index.resolveLintWorkspace" in={$in.host} />
+    <Call
+        fn="../index.resolveLintWorkspace"
+        in={[
+            $in.host,
+            $in.configuration.path
+        ]}
+    />
 
-    <If on={$ctx.resolveLintWorkspace != null}>
+    <If on={$ctx.resolveLintWorkspace.plan != null}>
         <Loop on={$in.running}>
             <Call
                 module="members"
                 in={{
                     check: $in.host,
-                    plan: $ctx.resolveLintWorkspace,
+                    plan: $ctx.resolveLintWorkspace.plan,
+                    configuration: $in.configuration,
                     index: 0,
                     valid: true,
-                    running: $ctx.resolveLintWorkspace.members.length != 0
+                    running: $ctx.resolveLintWorkspace.plan.members.length != 0
                 }}
             />
         </Loop>
 
         <If on={$ctx.members.valid}>
-            <Return value={Lint.WorkspaceOutcome.Valid} />
+            <Return
+                value={{
+                    status: Lint.WorkspaceOutcome.Valid
+                }}
+            />
         </If>
     </If>
 
-    <Return value={Lint.WorkspaceOutcome.Invalid} />
+    <Return
+        value={{
+            status: Lint.WorkspaceOutcome.Invalid,
+            diagnostic: $ctx.resolveLintWorkspace.diagnostic
+        }}
+    />
 </Module>

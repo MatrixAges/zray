@@ -1,0 +1,20 @@
+import type { Plan } from "../publication/model"
+import type { BodyResult as Output } from "./model"
+
+export type Input = [Plan, u32?, u64?, bool]
+
+export default function (in: Input): Output {
+    const [plan, entry, cache_record, retain_entry] = in
+
+    return {
+        record: {
+            entry,
+            publication: plan.publication,
+            function_id: plan.id,
+            recursive: plan.own_function,
+            retain_entry
+        },
+        cache_root: retain_entry ? cache_record : null,
+        cache_record
+    }
+}

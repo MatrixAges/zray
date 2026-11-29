@@ -12,6 +12,13 @@ pub const Columns = struct {
     callees: [][]const u32,
     variants: [][]const []const u8,
     inline_names: ?[][]const []const u8 = null,
+    pub fn allocate(allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error!Columns {
+        return .{
+            .callees = try allocator.alloc([]const u32, count),
+            .variants = try allocator.alloc([]const []const u8, count),
+            .inline_names = try allocator.alloc([]const []const u8, count),
+        };
+    }
     pub fn range(self: Columns, first: usize, end: usize) Columns {
         return .{
             .callees = self.callees[first..end],
@@ -49,39 +56,19 @@ pub fn init(allocator: std.mem.Allocator, paths: []const []const u8) Error!Self 
     return .{ .index = zx.columns.view(Index, output) };
 }
 
-pub fn scan(self: *const Self, allocator: std.mem.Allocator, files: anytype, output: Columns) Error!void {
-    if (comptime !generated) {
-        const seed = @import("scanning_seed.zig");
+pub fn scanSeed(self: *const Self, allocator: std.mem.Allocator, files: anytype, output: Columns) Error!void {
+    if (comptime generated) @compileError("Partition scan seed cannot run in a generated compiler");
 
-        for (files, output.callees, output.variants, 0..) |file, *callees, *variants, row| {
-            const reference = try seed.references(allocator, file.source, &self.index);
+    const seed = @import("scanning_seed.zig");
 
-            callees.* = reference.callees;
-            variants.* = reference.variants;
+    for (files, output.callees, output.variants, 0..) |file, *callees, *variants, row| {
+        const reference = try seed.references(allocator, file.source, &self.index);
 
-            if (output.inline_names) |names| names[row] = try seed.inlineNames(allocator, file.source);
-        }
+        callees.* = reference.callees;
+        variants.* = reference.variants;
 
-        return;
+        if (output.inline_names) |names| names[row] = try seed.inlineNames(allocator, file.source);
     }
-
-    const entry = @import("generated_partition_scan_batch");
-    const Input = std.meta.Child(entry.Input);
-    const sources = zx.memory.borrowTextColumn("source", files);
-
-    const input: Input = .{
-        .sources = @ptrCast(&sources),
-        .index = &self.index,
-        .first = 0,
-        .end = files.len,
-        .need_inline_names = output.inline_names != null,
-    };
-
-    const result = zx.columns.invoke(entry.executeValue, allocator, &input) catch |err| return failure(err);
-
-    try valid(result.status);
-
-    output.publish(result.rows);
 }
 
 pub fn valid(status: anytype) Error!void {

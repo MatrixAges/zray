@@ -13,10 +13,10 @@ pub const attributeEndLocation = AttributePosition.locateEnd;
 pub const attributeByteOffset = AttributePosition.byteOffset;
 pub const rawAttributeLocation = AttributePosition.rawLocation;
 pub const isTypeAttribute = @import("schema.zig").attribute_roles.typeValue;
-pub const TextSource = @import("text.zig").Source;
-pub const TextResult = @import("text.zig").Result;
-pub const parseModules = @import("text.zig").parseModules;
-pub const parseReachableModules = @import("text.zig").parseReachableModules;
+pub const TextSource = @import("modules.zig").Text.TextSource;
+pub const TextResult = @import("modules.zig").Text.TextResult;
+pub const parseModules = @import("modules.zig").Text.parseModules;
+pub const parseReachableModules = @import("modules.zig").Text.parseReachableModules;
 pub const module_reference = @import("paths.zig").module_reference;
 pub const dependency_reference = @import("dependency_graph/reference.zig");
 pub const resolveModulePath = @import("paths.zig").resolve;
@@ -27,8 +27,8 @@ pub const normalizeStorePath = @import("paths.zig").normalizeStore;
 pub const resolveStorePath = @import("paths.zig").resolveStore;
 pub const resolveFunctionPath = @import("paths.zig").resolveFunction;
 pub const Diagnostic = dsl.Diagnostic;
-pub const flow = @import("flow.zig");
-pub const gateway = @import("features/gateway/root.zig");
+pub const flow = execution.flow;
+pub const gateway = GatewaySchema;
 pub const store = @import("features/store/root.zig");
 pub const execution = @import("steps.zig");
 pub const Step = @import("steps.zig").Step;
@@ -229,4 +229,13 @@ const AttributePosition = struct {
 
         return location;
     }
+};
+
+pub const GatewaySchema = struct {
+    pub const Gateway = @import("features/gateway/labels/Gateway.zig").Gateway;
+    pub const Group = @import("features/gateway/labels/Group.zig").Group;
+    pub const Route = @import("features/gateway/labels/Route.zig").Route;
+    pub const Protocol = @import("features/gateway/labels/Gateway.zig").Protocol;
+    pub const Method = @import("features/gateway/labels/Route.zig").Method;
+    pub const Entry = @import("features/gateway/entries.zig").Entry;
 };

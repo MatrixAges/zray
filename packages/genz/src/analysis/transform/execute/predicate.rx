@@ -1,7 +1,6 @@
 <Module>
     <Type from="index" as="Elements" />
     <Type from="model" as="Transform" />
-    <Type from="../publication/model" as="Publication" />
 
     <Args in={Transform.Predicate} out={u32} />
 
@@ -9,7 +8,8 @@
         fn="bind_source"
         in={{
             ast: $in.ast,
-            target: $in.target
+            target: $in.target,
+            source_type: $in.source_type
         }}
     />
 
@@ -27,6 +27,8 @@
             $in.ast.lower,
             $in.body_expr,
             false,
+            null,
+            null,
             null
         ]}
     />
@@ -64,6 +66,7 @@
                 $ctx.context
             ],
             0,
+            false,
             false
         ]}
     />
@@ -76,6 +79,7 @@
             [],
             [$ctx.captureElement.binding],
             $ctx.captureElement.body,
+            false,
             false
         ]}
     />
@@ -102,22 +106,16 @@
     />
 
     <Call
-        module="../publication/append"
-        in={{
-            writer: $in.ast.writer,
-            expressions: $ctx.build.expressions,
-            forms: $ctx.build.forms,
-            prelude: $ctx.build.stop,
-            element: $ctx.elementBlock,
-            step: $ctx.build.decision,
-            remainder: null,
-            outer: $ctx.outerBlock,
-            result: $ctx.build.main,
-            variables: null,
-            ownership: Publication.AstPayloadOwnership.BorrowingText,
-            valid: $ctx.build.valid
-        }}
+        fn="predicate_publication"
+        in={[
+            $in.ast.writer,
+            $ctx.build,
+            $ctx.elementBlock,
+            $ctx.outerBlock
+        ]}
     />
+
+    <Call module="../publication/append" />
 
     <Return value={$ctx.build.root} />
 </Module>

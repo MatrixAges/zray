@@ -7,7 +7,7 @@ const Inputs = @import("../prepare.zig").CallInputs;
 const Signature = @import("../signatures.zig").Signature;
 const Compilation = @import("../../module_compile.zig");
 const Source = frontend.project.artifact.source_link;
-const Body = @import("body.zig");
+const Body = @import("../mixed.zig").Body;
 const generated = @import("rx_options").generated_graph;
 
 /// A module ready for lowering: the functions its calls bind, which the shared tables already hold, and the extent of
@@ -160,7 +160,7 @@ pub fn lower(state: *const State, allocator: std.mem.Allocator, prepared: Prepar
 pub fn current(state: *const State, prepared: Prepared, body: Compilation.Body) bool {
     const count = body.lowered.program.functions.count() + body.lowered.function_suffix.count();
 
-    return @import("body.zig").accept(state, prepared.native_modules, prepared.initializers, prepared.functions, count);
+    return @import("../mixed.zig").Body.accept(state, prepared.native_modules, prepared.initializers, prepared.functions, count);
 }
 
 /// Links a lowered module. The tables may have grown, and moved, since it was lowered, but the rows it read are

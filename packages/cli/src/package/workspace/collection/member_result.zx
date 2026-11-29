@@ -1,0 +1,23 @@
+import type { Member as Output, Result } from "../../manifest/input/model"
+
+export type Input = [Result, string, string]
+
+export default function (in: Input): Output {
+    const [result, path, physical] = in
+
+    const manifest = result.data
+
+    if (manifest == null) {
+        return {
+            diagnostic: result.diagnostic
+        }
+    }
+
+    return {
+        data: {
+            path,
+            physical,
+            manifest
+        }
+    }
+}

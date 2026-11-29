@@ -46,29 +46,14 @@
     </If>
 
     <Call
-        module="plan"
-        in={{
-            dependencies: $in.source.record.dependencies,
-            function_imports: $in.source.record.function_imports,
-            function_exports: $in.source.record.function_exports,
-            modules: $in.source.modules,
-            own_function: $in.body.own_function,
-            request: {
-                table: $in.source.table,
-                origins: $in.origins,
-                names: $in.origin_names,
-                roots: $ctx.roots ?? [],
-                scalar_count: $in.scalar_count,
-                maximum_count: $in.maximum_count
-            },
-            signatures: {
-                inputs: $in.source.functions.input_types,
-                outputs: $in.source.functions.output_types,
-                native_modules: $in.source.functions.native_modules
-            },
-            type_imports: $in.source.record.type_imports
-        }}
+        fn="prepare_request"
+        in={[
+            $in,
+            $ctx.roots ?? []
+        ]}
     />
+
+    <Call module="plan" />
 
     <If on={$ctx.plan.state.status != Planning.Status.Ready}>
         <Return

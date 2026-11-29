@@ -1,18 +1,15 @@
 import integers from "std:integer"
-import memory from "memory"
+
+import readU32 from "../../../../../core/column_view/u32"
 
 import type { ReadColumn } from "memory"
 
-export type Input = {
-    types: ReadColumn,
-    count: u64,
-    prefix: u64
-}
+export type Input = [ReadColumn, u64, u64]
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const { types, count, prefix } = in
+    const [types, count, prefix] = in
 
     if (prefix == 0) {
         return count == 0
@@ -24,7 +21,10 @@ export default function (in: Input): Output {
     }, {
         while: state => state.shared && state.index < count,
         next: state => {
-            const type_id = memory.readColumnU32(types, state.index)
+            const type_id = readU32({
+                ...types,
+                row: state.index
+            })
 
             state.shared = integers.widen(type_id) < prefix
             state.index += 1

@@ -1,5 +1,6 @@
 <Module>
     <Type from="../model" as="Project" />
+    <Type from="../../../store/receipt/model" as="Receipt" />
 
     <Args in={Project.Archive} out={Project.RowResult} />
 
@@ -11,58 +12,105 @@
                 status: Project.Status.InvalidPackageInstallation
             }}
         />
-
-        <Else>
-            <Call fn="../effects.realpath" in={$in.path} />
-
-            <If on={$ctx.realpath != $in.path}>
-                <Return
-                    value={{
-                        status: Project.Status.InvalidPackageInstallation
-                    }}
-                />
-
-                <Else>
-                    <Call
-                        fn="../effects.verifyReceipt"
-                        in={[
-                            $in.graph,
-                            $ctx.archive_parent,
-                            $in.digest
-                        ]}
-                    />
-
-                    <Call fn="../../workspace/paths/manifest" in={$ctx.realpath} />
-
-                    <Call
-                        fn="../effects.readInstalledArchive"
-                        in={[
-                            $in.graph,
-                            $in.index,
-                            $ctx.manifest
-                        ]}
-                    />
-
-                    <If on={!$ctx.readInstalledArchive}>
-                        <Return
-                            value={{
-                                status: Project.Status.InstalledManifestDoesNotMatchLock
-                            }}
-                        />
-
-                        <Else>
-                            <Return
-                                value={{
-                                    status: Project.Status.Valid,
-                                    row: {
-                                        path: $ctx.realpath
-                                    }
-                                }}
-                            />
-                        </Else>
-                    </If>
-                </Else>
-            </If>
-        </Else>
     </If>
+
+    <Call fn="../effects.realpath" in={$in.path} />
+
+    <If on={$ctx.realpath != $in.path}>
+        <Return
+            value={{
+                status: Project.Status.InvalidPackageInstallation
+            }}
+        />
+    </If>
+
+    <If on={$in.registration != null}>
+        <Call fn="../../../store/cache/receipt_path" in={$ctx.archive_parent ?? ""} />
+
+        <Call
+            module="../../../observation/add"
+            in={{
+                registration: $in.registration,
+                path: $ctx.receipt_path,
+                directory_entries: false,
+                backend_input: false
+            }}
+        />
+    </If>
+
+    <Call
+        module="../../../store/receipt/verify"
+        in={{
+            root: $ctx.archive_parent ?? "",
+            expected: $in.digest,
+            allow_missing: false
+        }}
+    />
+
+    <If on={$ctx.verify != Receipt.Status.Valid}>
+        <Return
+            value={{
+                status: Project.Status.InvalidPackageInstallation,
+                receipt: $ctx.verify
+            }}
+        />
+    </If>
+
+    <Call fn="../../workspace/paths/manifest" in={$ctx.realpath} />
+
+    <Call
+        module="../../manifest/input/observed_file"
+        in={{
+            registration: $in.registration,
+            path: $ctx.manifest
+        }}
+    />
+
+    <If on={$ctx.observed_file == null}>
+        <Return
+            value={{
+                status: Project.Status.InstalledManifestMissing
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../../manifest/input/index.parsePackageManifest"
+        in={$ctx.observed_file ?? ""}
+    />
+
+    <If on={$ctx.parsePackageManifest.data == null}>
+        <Return
+            value={{
+                status: Project.Status.InvalidInstalledManifest
+            }}
+        />
+    </If>
+
+    <Call
+        fn="matches_archive"
+        in={{
+            manifest: $ctx.parsePackageManifest.data,
+            locked: $in.locked,
+            row: $in.index
+        }}
+    />
+
+    <If on={!$ctx.matches_archive}>
+        <Return
+            value={{
+                status: Project.Status.InstalledManifestDoesNotMatchLock
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            status: Project.Status.Valid,
+            row: {
+                path: $ctx.realpath,
+                manifest: $ctx.parsePackageManifest.data
+            }
+        }}
+    />
 </Module>

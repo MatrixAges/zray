@@ -4,7 +4,7 @@
 
     <Args in={Sort.ExecuteInput} out={Sort.ExecuteOutput} />
 
-    <Call fn="../rows.readAstOrigin" in={$in.writer} />
+    <Call fn="../../../ast/rows/uncaptured_origin" in={$in.writer} />
     <Call fn="../rows.astDeclarationCount" in={$in.writer} />
 
     <Call
@@ -12,10 +12,7 @@
         in={{
             child: $in.child,
             errors: $in.errors,
-            bases: {
-                ...$ctx.readAstOrigin,
-                capture: null,
-            },
+            bases: $ctx.uncaptured_origin,
             declaration_base: $ctx.astDeclarationCount
         }}
     />
@@ -26,11 +23,15 @@
         fn="../rows.appendExpressionRows"
         in={[
             $in.writer,
-            $ctx.build.expressions,
-            $ctx.build.forms,
-            AST.AstPayloadOwnership.BorrowingText,
             {
-                extensions: $ctx.build.extra
+                expression: {
+                    source: $ctx.build.expressions,
+                    forms: $ctx.build.forms,
+                    ownership: AST.AstPayloadOwnership.BorrowingText,
+                    details: {
+                        extensions: $ctx.build.extra
+                    }
+                }
             }
         ]}
     />
@@ -39,9 +40,12 @@
         fn="../rows.appendStatementRows"
         in={[
             $in.writer,
-            $ctx.build.statements,
-            null,
-            AST.AstPayloadOwnership.BorrowingText
+            {
+                statement: {
+                    source: $ctx.build.statements,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 
@@ -49,17 +53,24 @@
         fn="../rows.appendAstFields"
         in={[
             $in.writer,
-            $ctx.build.fields,
-            true
+            {
+                field: {
+                    source: $ctx.build.fields,
+                    borrow_text: true
+                }
+            }
         ]}
     />
 
     <Call
-        fn="../rows.appendAstFunctions"
+        fn="../rows.publishAstDeclarations"
         in={[
             $in.writer,
-            $ctx.build.declarations.omit(["tags"]),
-            null
+            {
+                declaration: {
+                    functions: $ctx.build.declarations
+                }
+            }
         ]}
     />
 

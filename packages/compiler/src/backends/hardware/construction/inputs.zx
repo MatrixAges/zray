@@ -4,20 +4,24 @@ import memory from "memory"
 
 import empty from "../terms/table"
 
+import type { TextColumn } from "memory"
 import type { Table } from "../terms/table"
-import type { Inputs as Input } from "./model"
+
+export type Input = [u64, TextColumn, u64]
 
 export type Output = Table
 
 export default function (in: Input): Output {
+    const [capacity, names, count] = in
+
     return loop({
         row: 0,
-        table: empty(in.capacity)
+        table: empty(capacity)
     }, {
-        while: state => state.row < in.count,
+        while: state => state.row < count,
         next: state => {
             const row = state.row
-            const key = memory.readTextColumn(in.names, row)
+            const key = memory.readTextColumn(names, row)
             const position = slot({
                 keys: state.table.keys,
                 key

@@ -1,7 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const generation = @import("../partition.zig");
-const Scanning = @import("workers.zig");
 const parallel = @import("../output/parallel.zig");
 pub const File = generation.File;
 const available = generation.groups.available and generation.layout.available;
@@ -15,7 +14,10 @@ pub fn plan(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocat
 
     defer arenas.deinit();
 
-    const scanned = Scanning.run(temporary, arenas, functions, &scanner) catch |err| return @as(generation.Scanning.Error, @errorCast(err));
+    const scanned = try generation.Scanning.Columns.allocate(temporary, functions.len);
+
+    parallel.eachScan(arenas, functions, &scanner, scanned) catch |err| return @as(generation.Scanning.Error, @errorCast(err));
+
     const entry = @import("generated_bootstrap_partition");
     const Input = std.meta.Child(entry.Input);
     const Support = std.meta.Child(@FieldType(Input, "support"));
@@ -26,7 +28,7 @@ pub fn plan(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocat
     const input: Input = .{
         .callees = scanned.callees,
         .variants = scanned.variants,
-        .inline_names = scanned.inline_names,
+        .inline_names = scanned.inline_names.?,
         .files = &.{ .paths = columns.paths, .names = columns.names, .bodies = @ptrCast(&bodies) },
         .support = &.{
             .sources = @ptrCast(&sources),

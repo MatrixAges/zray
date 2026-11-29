@@ -1,4 +1,5 @@
 import { BinaryOperator } from "core/expression_table/kinds"
+import { ExpressionAccess } from "lowering_host"
 import host from "lowering_host"
 
 import binary from "../expressions/evaluate/binary"
@@ -42,9 +43,17 @@ export default function (in: Input): Output {
             const item = first[index]
 
             const value = match operations[index] {
-                Operation.Expression => host.lowerExpression(frame, item, false, null),
+                Operation.Expression =>
+                    host.lowerExpression(frame, item, false, null, null, null),
                 Operation.Value =>
-                    host.lowerExplicitExpression(frame, item, false, null, true),
+                    host.lowerExpression(
+                        frame,
+                        item,
+                        false,
+                        null,
+                        ExpressionAccess.Value,
+                        null
+                    ),
                 Operation.Equality => binary({
                     frame,
                     writer,
@@ -54,7 +63,15 @@ export default function (in: Input): Output {
                     left_ir: item,
                     right_ir: second[index]
                 }),
-                _ => host.lowerExplicitExpression(frame, item, true, null, false)
+                _ =>
+                    host.lowerExpression(
+                        frame,
+                        item,
+                        true,
+                        null,
+                        ExpressionAccess.Regular,
+                        null
+                    )
             }
 
             state.values = state.values.push(value)[0]

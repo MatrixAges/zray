@@ -3,7 +3,7 @@ const node = @import("../node.zig");
 const Rows = @import("rows.zig").Rows;
 const Columns = @import("columns.zig").Columns;
 const Plain = @import("import_payloads.zig").Plain;
-const direct = @import("direct.zig");
+const Header = packed struct(u64) { offset: u32, tag: u32 };
 const schema = @import("schema.zig");
 const generated = @import("genz_options").generated_analysis;
 pub const stored = @import("stored.zig");
@@ -21,7 +21,7 @@ pub fn init(allocator: std.mem.Allocator) Self {
 }
 
 pub fn append(self: *Self, allocator: std.mem.Allocator, value: node.Expression) std.mem.Allocator.Error!node.ExpressionId {
-    if (comptime generated) return @fromBackingInt(try direct.append(self, allocator, "expressions", @as([]const node.Expression, &.{value})));
+    if (comptime generated) return @fromBackingInt(try self.appendDirect(allocator, "expressions", @as([]const node.Expression, &.{value})));
 
     return @fromBackingInt(try self.expressions.append(allocator, try stored.copy(self, allocator, value)));
 }
@@ -32,7 +32,7 @@ pub fn get(self: *const Self, id: node.ExpressionId) stored.Value(node.Expressio
 
 pub fn block(self: *Self, allocator: std.mem.Allocator, values: []const node.Statement) std.mem.Allocator.Error!node.Block {
     if (comptime generated) return .{
-        .start = try direct.append(self, allocator, "statements", values),
+        .start = try self.appendDirect(allocator, "statements", values),
         .len = @intCast(values.len),
     };
 
@@ -77,7 +77,7 @@ pub fn arms(self: *Self, allocator: std.mem.Allocator, values: []const node.Sele
 
 pub fn declarations(self: *Self, allocator: std.mem.Allocator, values: []const node.Declaration) std.mem.Allocator.Error!stored.Declarations {
     if (comptime generated) return .{
-        .start = try direct.append(self, allocator, "declaration_rows", values),
+        .start = try self.appendDirect(allocator, "declaration_rows", values),
         .len = @intCast(values.len),
     };
 
@@ -154,4 +154,48 @@ fn seedParameters(self: *const Self, allocator: std.mem.Allocator, range: stored
     for (parameters, 0..) |*parameter, offset| parameter.* = self.field_columns.get(range.start + offset);
 
     return parameters;
+}
+
+fn appendDirect(self: *Self, allocator: std.mem.Allocator, comptime field: []const u8, values: anytype) std.mem.Allocator.Error!u32 {
+    const entry = @import("generated_direct_ast_range");
+    const table = &@field(self, field);
+    const start = table.tags.items.len;
+
+    if (values.len == 0) return @intCast(start);
+    if (values.len > std.math.maxInt(u32) - start) return error.OutOfMemory;
+    try table.tags.ensureUnusedCapacity(allocator, values.len);
+    try table.offsets.ensureUnusedCapacity(allocator, values.len);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    var local: [256]u8 = undefined;
+    var scratch = std.heap.BufferFirstAllocator.init(&local, arena.allocator());
+    const headers = try scratch.allocator().alloc(u64, values.len);
+    var count: usize = 0;
+
+    for (values, headers) |source, *packed_header| {
+        const value = stored.copy(self, allocator, source) catch break;
+        const header = table.prepare(allocator, value) catch break;
+        packed_header.* = @bitCast(Header{ .offset = header.offset, .tag = @backingInt(header.tag) });
+        count += 1;
+    }
+
+    const input: std.meta.Child(entry.Input) = .{ .headers = headers[0..count] };
+
+    const result = @import("zx").columns.invoke(entry.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    const Tag = std.meta.Elem(@TypeOf(table.tags.items));
+
+    for (result.tags) |tag| table.tags.appendAssumeCapacity(@as(Tag, @fromBackingInt(@intCast(tag))));
+
+    table.offsets.appendSliceAssumeCapacity(result.offsets);
+
+    if (count != values.len) return error.OutOfMemory;
+
+    return @intCast(start);
 }

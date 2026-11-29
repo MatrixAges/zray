@@ -4,15 +4,15 @@ const Context = @import("../../program/host.zig").Context;
 const compute = @import("../../program/visit/analysis.zig").Compute;
 const Memo = @import("../../memo.zig");
 const Growth = @import("../../growth.zig");
-const Cursor = @import("../shortcut.zig");
-const Replacements = @import("../shortcut.zig").Replacements;
 const Error = std.mem.Allocator.Error;
 const Phase = @import("../../program/driver.zig").ReplayPhase;
 const Self = @This();
+const Cursor = struct { body: usize, visit: usize, phase: Phase };
+const Replacement = struct { visit: u32, value: Memo.Planned };
 
 scratch: std.heap.ArenaAllocator,
 staged: std.heap.ArenaAllocator,
-replacements: Replacements = .{},
+replacements: std.ArrayList(Replacement) = .empty,
 body: usize = 0,
 visit: usize = 0,
 growth: Growth.Rows = undefined,
@@ -31,14 +31,14 @@ pub fn advance(self: *Self, ctx: *Context, phase: Phase, recovered: ?u32) Error!
     const next = try Scan.advance(ctx, &ctx.memo.trace.?, self.scratch.allocator(), self.staged.allocator(), &self.replacements, .{
         .body = self.body,
         .visit = self.visit,
-        .phase = @fromBackingInt(@backingInt(phase)),
+        .phase = phase,
     }, recovered);
 
     self.body = next.cursor.body;
     self.visit = next.cursor.visit;
     self.growth = next.growth;
 
-    return @fromBackingInt(@backingInt(next.cursor.phase));
+    return next.cursor.phase;
 }
 
 pub fn recover(self: *Self, ctx: *Context, phase: Phase) Error!u32 {
@@ -51,7 +51,11 @@ pub fn recover(self: *Self, ctx: *Context, phase: Phase) Error!u32 {
 }
 
 pub fn publish(self: *Self, ctx: *Context) Error!Analysis.Result {
-    return Cursor.publish(ctx.allocator, &ctx.memo.trace.?, ctx.replay, self.replacements.rows(), ctx.calls.active);
+    var output = try Analysis.PlanWriter.init(ctx.allocator, ctx.calls.active);
+
+    try Publication.apply(ctx.allocator, &ctx.memo.trace.?, ctx.replay, self.replacements.items, &output);
+
+    return output.result();
 }
 
 fn prepare(comptime kind: Memo.Kind, ctx: *Context, body: usize, growth: *Growth.Store, scratch: std.mem.Allocator) Error!u32 {
@@ -71,6 +75,45 @@ fn prepare(comptime kind: Memo.Kind, ctx: *Context, body: usize, growth: *Growth
     return result.row.?;
 }
 
+const Publication = struct {
+    const Trace = @import("../../trace.zig");
+    const Function = @import("../../function.zig");
+    const PlanWriter = Analysis.PlanWriter;
+    const Reads = Trace.OrderedRows.Planned;
+    const publishing = @import("generated_uniqueness_shortcut_publish");
+    const Input = std.meta.Child(publishing.Input);
+
+    pub fn apply(allocator: std.mem.Allocator, trace: *Trace, replay: *const Trace.Replay, replacements: []const Replacement, output: *PlanWriter) std.mem.Allocator.Error!void {
+        const recorded = Reads.init(&.{"value"}, trace.planned.entries);
+        const replacement = Reads.init(&.{"value"}, replacements);
+        const View = std.meta.Child(@FieldType(Input, "recorded"));
+        var scratch = std.heap.ArenaAllocator.init(allocator);
+
+        defer scratch.deinit();
+
+        const input: Input = .{
+            .planned = trace.planned.starts,
+            .changed = replay.changed,
+            .recorded = &recorded.view(View),
+            .replacements = &replacement.view(View),
+        };
+
+        const result = publishing.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        for (result.functions) |update| output.rows[@intCast(update.body)] = try Function.Plan.fromColumns(update.value).copy(allocator);
+        if (result.entry) |entry| output.entry = try Function.Plan.fromColumns(entry).copy(allocator);
+
+        for (replacements) |replacement_row| {
+            trace.planned.entries[replacement_row.visit].value = replacement_row.value;
+        }
+
+        @memcpy(trace.identities, replay.identities);
+    }
+};
+
 const Scan = struct {
     const updates = @import("../../summaries.zig").Updates;
     const zx = @import("zx");
@@ -86,7 +129,7 @@ const Scan = struct {
     const Views = @import("../../trace.zig").OrderedRows;
     pub const Prepared = struct { cursor: Cursor, growth: Growth.Rows };
 
-    pub fn advance(ctx: *Context, trace: *const Trace, scratch: std.mem.Allocator, staged: std.mem.Allocator, replacements: *Replacements, cursor: Cursor, recovered: ?u32) Error!Prepared {
+    pub fn advance(ctx: *Context, trace: *const Trace, scratch: std.mem.Allocator, staged: std.mem.Allocator, replacements: *std.ArrayList(Replacement), cursor: Cursor, recovered: ?u32) Error!Prepared {
         var settled: BoundIndex = undefined;
         var demanded: BoundIndex = undefined;
         var planned: BoundIndex = undefined;
@@ -111,7 +154,7 @@ const Scan = struct {
                 .demanded = trace.demanded.starts,
                 .planned = trace.planned.starts,
                 .changed = ctx.replay.changed,
-                .agreed = cursor.phase == .start,
+                .agreed = cursor.phase == .Start,
                 .demand_count = storage.demands.len,
                 .cursor = &.{ .body = cursor.body, .visit = cursor.visit, .phase = @fromBackingInt(@intCast(@backingInt(cursor.phase))) },
             },
@@ -142,12 +185,12 @@ const Scan = struct {
             else => std.debug.panic("ownership replay scan failed: {s}", .{@errorName(err)}),
         };
 
-        try replacements.items.ensureUnusedCapacity(staged, result.replacements.len);
+        try replacements.ensureUnusedCapacity(staged, result.replacements.len);
 
         const growth = if (result.restored) |restored| try installGrowth(scratch, restored) else Growth.Rows{};
 
         for (result.replacements) |replacement| {
-            replacements.items.appendAssumeCapacity(.{
+            replacements.appendAssumeCapacity(.{
                 .visit = replacement.visit,
                 .value = ctx.memo.planned.values.items[replacement.row],
             });

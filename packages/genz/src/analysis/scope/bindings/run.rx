@@ -9,14 +9,11 @@
     <If on={!$in.selection.iteration}>
         <Call
             fn="collect"
-            in={{
-                source: $in,
-                selection: $ctx.stacked,
-                ...$ctx.prepare.pick([
-                    "count",
-                    "type_id"
-                ])
-            }}
+            in={[
+                $in,
+                $ctx.stacked,
+                $ctx.prepare
+            ]}
         />
 
         <Loop on={$in.running}>
@@ -24,26 +21,27 @@
         </Loop>
 
         <Call
-            fn="workflow.collectAstStatements"
+            fn="workflow.collectAstSpans"
             in={[
                 $in.writer,
                 [],
                 [],
                 $ctx.collect_binding.spans,
                 0,
-                true
+                true,
+                false
             ]}
         />
 
         <Call
             fn="../../aggregate/execute/finish_stored"
-            in={{
-                frame: $in.frame,
-                writer: $in.writer,
-                span: $ctx.collectAstStatements,
-                value: $ctx.prepare.value,
-                guard: null
-            }}
+            in={[
+                $in.frame,
+                $in.writer,
+                $ctx.collectAstSpans,
+                $ctx.prepare.value,
+                null
+            ]}
         />
 
         <Return value={$ctx.finish_stored} />
@@ -51,11 +49,11 @@
 
     <Call
         fn="iteration"
-        in={{
-            source: $in,
-            selection: $ctx.stacked,
-            count: $ctx.prepare.count
-        }}
+        in={[
+            $in,
+            $ctx.stacked,
+            $ctx.prepare.count
+        ]}
     />
 
     <Call fn="workflow.readAstOrigin" in={$in.writer} />

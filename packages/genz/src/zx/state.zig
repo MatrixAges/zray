@@ -1,9 +1,9 @@
 const std = @import("std");
+const zx = @import("zx");
 pub const generated = @import("genz_options").generated_analysis;
 pub const Requirements = struct { io: bool = false, process: bool = false };
 pub const Object = struct { independent: bool = false, module_name: []const u8, writable: bool };
 pub const ObjectColumns = @import("state/objects.zig");
-pub const renderColumns = @import("state/module.zig").render;
 
 pub fn render(allocator: std.mem.Allocator, objects: []const Object) std.mem.Allocator.Error![]u8 {
     return renderWithIo(allocator, objects, false);
@@ -37,4 +37,38 @@ fn renderConfigured(allocator: std.mem.Allocator, objects: []const Object, requi
     try @import("state/request_seed.zig").lower(builder, &declarations, objects, requirements, execute);
 
     return @import("../render.zig").render(allocator, builder.nodes, declarations.items);
+}
+
+pub fn renderColumns(allocator: std.mem.Allocator, objects: ObjectColumns, requirements: Requirements, execute: bool) std.mem.Allocator.Error![]u8 {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    var writer: zx.memory.ByteWriter = .{ .allocator = allocator };
+
+    defer writer.deinit();
+
+    const entry = @import("generated_store_state");
+    const Input = std.meta.Child(entry.Input);
+    const view = objects.bind(std.meta.Child(@FieldType(Input, "objects")));
+
+    const input: Input = .{
+        .objects = &view,
+        .execute = execute,
+        .io = requirements.io,
+        .process = requirements.process,
+    };
+
+    const result = entry.executeIn(arena.allocator(), &input) catch |err| return failure(err);
+
+    try @import("../printer/module.zig").writeGroups(&writer, result orelse return error.OutOfMemory);
+
+    return writer.finish();
+}
+
+fn failure(err: anyerror) std.mem.Allocator.Error {
+    return switch (err) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+        else => @panic("invalid State module AST"),
+    };
 }

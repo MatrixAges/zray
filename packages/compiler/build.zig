@@ -29,9 +29,21 @@ pub fn build(b: *std.Build) void {
     b.modules.put(b.allocator, "lint", lint) catch @panic("out of memory");
 
     const natives = parser.shared(b, target, optimize, parser_source, generated_strip, generated_partitions);
-    const core = b.dependency("core", .{ .target = target, .optimize = optimize }).module("core");
+    const base_core = b.dependency("core", .{ .target = target, .optimize = optimize }).module("core");
 
-    core.addImport("ir_abi", natives.generated.import_table.get("zxc_abi").?);
+    const core = b.createModule(.{
+        .root_source_file = base_core.root_source_file,
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "sha256_backend", .module = base_core.import_table.get("sha256_backend").? },
+            .{ .name = "bytes_backend", .module = base_core.import_table.get("bytes_backend").? },
+            .{ .name = "memory", .module = base_core.import_table.get("memory").? },
+            .{ .name = "ir_abi", .module = natives.generated.import_table.get("zxc_abi").? },
+        },
+    });
+
+    lint.addImport("zx", core);
 
     for (@import("build/entries.zig").main) |entry| {
         if (entry.owner == .lint) {
@@ -39,13 +51,13 @@ pub fn build(b: *std.Build) void {
         }
     }
 
-    const parser_modules = parser.modules(b, target, optimize, parser_source, natives, generated_strip);
+    const parser_modules = parser.modules(b, target, optimize, core, parser_source, natives, generated_strip);
 
     for (parser_modules.bindings) |binding| {
         if (binding.metadata.entry.owner == .core) core.addImport(binding.metadata.import_name, binding.module);
     }
 
-    const modules = @import("build/compiler.zig").create(b, target, optimize, core, lexer.module(b, target, optimize, parser_modules.get("lexer")), parser_modules, lint);
+    const modules = @import("build/compiler.zig").create(b, target, optimize, core, lexer.module(b, target, optimize, core, parser_modules.get("lexer")), parser_modules, lint);
 
     b.addNamedLazyPath("host_metadata_tool", parser_modules.host_metadata.getEmittedBin());
 

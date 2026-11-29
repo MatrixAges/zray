@@ -1,0 +1,20 @@
+import type { PublishedSurface } from "../model"
+import type { Surfaces } from "./model"
+
+export type Input = {
+    resolved: Surfaces,
+    surface: PublishedSurface
+}
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const { resolved, surface } = in
+
+    $store.surfaces.resolved = {
+        items: resolved.items.push(surface)[0],
+        roots: resolved.roots.push(surface.root)[0]
+    }
+}

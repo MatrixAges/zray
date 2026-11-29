@@ -1,0 +1,74 @@
+<Module>
+    <Type from="model" as="Parallel" />
+    <Type from="../label" as="Label" />
+
+    <Args in={Parallel.Branch} out={Parallel.Branch} />
+
+    <Call fn="../../../tasks/rows.readAstOrigin" in={$in.source.writer} />
+
+    <Call
+        fn="lead_names"
+        in={{
+            frame: $in.source.frame,
+            serial: $ctx.readAstOrigin.serial
+        }}
+    />
+
+    <Call
+        fn="model.lowerExpression"
+        in={[
+            $in.source.frame,
+            $in.source.arguments[$in.index],
+            false,
+            null,
+            null,
+            null
+        ]}
+    />
+
+    <Call
+        fn="model.lowerTerm"
+        in={[
+            $in.source.frame,
+            $in.source.functions[$in.index],
+            Parallel.LowerTerm.FunctionReference
+        ]}
+    />
+
+    <Call
+        fn="worker_input"
+        in={{
+            ...$in,
+            callee: $ctx.lowerTerm
+        }}
+    />
+
+    <Call module="../../worker/execute/run" />
+
+    <Call
+        module="name"
+        in={{
+            ...$in.source.pick([
+                "frame",
+                "writer"
+            ]),
+            kind: Label.Kind.Thread
+        }}
+    />
+
+    <Call
+        fn="append_branch"
+        in={{
+            cursor: $in,
+            record: {
+                argument: $ctx.lowerExpression,
+                worker_type: $ctx.run,
+                ...$ctx.lead_names,
+                thread_name: $ctx.name,
+                symbol: $in.source.symbols[$in.index]
+            }
+        }}
+    />
+
+    <Return value={$ctx.append_branch} />
+</Module>

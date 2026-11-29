@@ -3,16 +3,17 @@ import host from "lowering_host"
 import label from "../future/label"
 import { Kind } from "../future/label"
 
+import type { AstOrigin } from "ast_rows"
 import type { Lowering } from "lowering_host"
 
 export type Input = {
-    serial: u64,
+    bases: AstOrigin,
     frame: Lowering,
     fields: u32?[]
 }
 
 export type Output = {
-    serial: u64,
+    bases: AstOrigin,
     results: u8[][],
     values: u8[][]
 }
@@ -23,7 +24,7 @@ export default function (in: Input): Output {
     const empty_name: u8[] = []
 
     const first = loop({
-        serial: in.serial,
+        serial: in.bases.serial,
         items: empty_results,
         index: 0
     }, {
@@ -70,7 +71,10 @@ export default function (in: Input): Output {
     })
 
     return {
-        serial: second.serial,
+        bases: {
+            ...in.bases,
+            serial: second.serial
+        },
         results: first.items,
         values: second.items
     }

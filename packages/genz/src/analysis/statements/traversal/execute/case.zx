@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { BinaryOperator } from "core/expression_table/kinds"
+import { ExpressionAccess } from "lowering_host"
 import host from "lowering_host"
 
 import binary from "../../../expressions/evaluate/binary"
@@ -67,7 +68,14 @@ export default function (in: Input): Output {
 
     const literal: u32? = match {
         direct && !last =>
-            host.lowerExplicitExpression(context.frame, first, true, null, false),
+            host.lowerExpression(
+                context.frame,
+                first,
+                true,
+                null,
+                ExpressionAccess.Regular,
+                null
+            ),
         _ => null
     }
 

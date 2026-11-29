@@ -9,17 +9,41 @@ pub const Mode = enum { value, value_layout, row_value, pointer, layout, row_lay
 
 const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
 
-pub fn convertStateValue(allocator: std.mem.Allocator, frame: *anyopaque, type_id: u32, value_id: u32, mode: Ast.StateValueMode, bind: bool) Lower.Error!*const Ast.StateConversion {
+pub fn convertStateValue(allocator: std.mem.Allocator, frame: *anyopaque, type_id: ?u32, value_id: u32, mode: Ast.StateValueMode, bind: bool, ownership: ?*const Ast.OwnershipRequest) Lower.Error!*const Ast.StateConversion {
     const self = @import("../expressions/evaluate.zig").borrow(frame);
     const expression: node.ExpressionId = @fromBackingInt(value_id);
-    const target: ir.TypeId = @fromBackingInt(type_id);
+    const target: ir.TypeId = if (type_id) |id| @fromBackingInt(id) else self.program.expression(@fromBackingInt(ownership.?.origin.?)).type_id;
     const result = try allocator.create(Ast.StateConversion);
+
+    if (mode == .ProjectOwnership) {
+        const request = ownership.?;
+        const origin: ir.ExprId = @fromBackingInt(request.origin orelse std.math.maxInt(u32));
+
+        const output = try @import("ownership.zig").Projection.publish(
+            self,
+            origin,
+            target,
+            expression,
+            request.slot orelse 0,
+            request.slot != null,
+        );
+
+        const parts = try allocator.dupe(u64, &.{output.binding});
+
+        result.* = .{ .root = output.root, .parts = parts, .last = output.body };
+
+        return result;
+    }
+
     var scratch = self.builder.statementSequence(allocator);
 
     errdefer scratch.deinit();
 
     const value = switch (mode) {
         .Construct => try self.construct(target, expression),
+        .ListWrap => try @import("list.zig").wrap(self, target, expression, false),
+        .ListItems => try @import("list.zig").items(self, target, expression),
+        .TupleOrigin => try @import("origin.zig").tuple(self, target, expression),
         .IterationInput, .IterationOutput, .IterationCall => value: {
             const context = if (mode == .IterationCall) self.iteration_value.? else self.iteration_resources.?.context;
 
@@ -35,7 +59,8 @@ pub fn convertStateValue(allocator: std.mem.Allocator, frame: *anyopaque, type_i
                 .Layout => .layout,
                 .Pointer => .pointer,
                 .ViewLayout => .view_layout,
-                .Construct, .IterationInput, .IterationOutput, .IterationCall => unreachable,
+                .ViewValue => .view_value,
+                .Construct, .IterationInput, .IterationOutput, .IterationCall, .TupleOrigin, .ListItems, .ListWrap, .ProjectOwnership => unreachable,
             };
 
             break :value try convert(self, &scratch, target, source, conversion_mode);

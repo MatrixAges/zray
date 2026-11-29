@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import memory from "memory"
 
+import readU16 from "../../../core/column_view/u16"
 import fromCode from "../binary/from_code"
 import { Result } from "../binary/model"
 import derive from "../binary/result"
@@ -59,7 +60,11 @@ export default function (in: Input): Output {
         return false
     }
 
-    const left_width = memory.readColumnU16(sorts.widths, first)
+    const left_width = readU16({
+        ...sorts.widths,
+        row: first
+    })
+
     const left_bool = memory.readColumnBool(sorts.booleans, first)
 
     if (kind == Kind.Extend) {
@@ -84,7 +89,11 @@ export default function (in: Input): Output {
         return false
     }
 
-    const right_width = memory.readColumnU16(sorts.widths, second)
+    const right_width = readU16({
+        ...sorts.widths,
+        row: second
+    })
+
     const right_bool = memory.readColumnBool(sorts.booleans, second)
 
     if (kind == Kind.Select) {

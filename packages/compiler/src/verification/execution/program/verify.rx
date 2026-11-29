@@ -1,20 +1,21 @@
 <Module>
     <Type from="model" as="Program" />
 
-    <Args in={Program.Entry} out={Program.Admission} />
+    <Args in={Program.Entry} out={Program.Outcome} />
 
-    <If on={!$in.graph_ready}>
-        <Return
-            value={{
-                steps: [Program.Step.EnsureGraph]
-            }}
-        />
-    </If>
+    <Store from="execution" as="program" />
+
+    <Call
+        fn="operation"
+        in={{
+            step: Program.Step.EnsureGraph
+        }}
+        setter={[$store.program.operation]}
+    />
 
     <If on={$in.type_only || $in.stores != 0}>
         <Return
             value={{
-                steps: [],
                 diagnostic: {
                     message:
                         "verification requires an executable pure function without Store capabilities",
@@ -25,33 +26,49 @@
     </If>
 
     <Call
-        fn="../parameter/walk"
+        fn="../parameter/root"
         in={{
             types: $in.types,
             type_id: $in.input,
-            path: "in",
-            proof: true,
-            position: 0,
-            plan: {
-                size: 0,
-                rows: [],
-                inputs: [],
-                declarations: []
-            }
+            proof: true
         }}
     />
 
-    <If on={$ctx.walk.diagnostic != null}>
+    <If on={$ctx.root.diagnostic != null}>
         <Return
             value={{
-                steps: [],
                 diagnostic: {
-                    message: $ctx.walk.diagnostic,
+                    message: $ctx.root.diagnostic,
                     unsupported: true
                 }
             }}
         />
     </If>
+
+    <Call
+        fn="operation"
+        in={{
+            step: Program.Step.PublishParameter,
+            parameters: $ctx.root.plan
+        }}
+        setter={[$store.program.operation]}
+    />
+
+    <Call
+        fn="operation"
+        in={{
+            step: Program.Step.EntryPreconditions
+        }}
+        setter={[$store.program.operation]}
+    />
+
+    <Call
+        fn="operation"
+        in={{
+            step: Program.Step.RunBody
+        }}
+        setter={[$store.program.operation]}
+    />
 
     <Call
         fn="returns_unit"
@@ -62,12 +79,19 @@
         }}
     />
 
-    <Call fn="verify_steps" />
+    <If on={$ctx.returns_unit}>
+        <Call
+            fn="operation"
+            in={{
+                step: Program.Step.CheckUnit
+            }}
+            setter={[$store.program.operation]}
+        />
+    </If>
 
     <Return
         value={{
-            steps: $ctx.verify_steps,
-            parameters: $ctx.walk.plan
+            diagnostic: null
         }}
     />
 </Module>

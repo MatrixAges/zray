@@ -1,26 +1,18 @@
 <Module>
-    <Type from="model" as="Scopes" />
+    <Type from="resolve_surface" as="Surface" />
 
-    <Args in={Scopes.Row} out={string} />
+    <Args in={Surface.Input} out={void} />
 
-    <Call
-        fn="index.readScopeSurface"
-        in={[
-            $in.binding,
-            $in.index
-        ]}
-    />
+    <Store from="surfaces" as="surfaces" />
 
-    <Call fn="resolve_surface" />
+    <Call fn="resolve_surface" in={$in} />
 
     <Call
-        fn="index.publishScopeSurface"
-        in={[
-            $in.binding,
-            $in.index,
-            $ctx.resolve_surface
-        ]}
+        fn="record_surface"
+        in={{
+            resolved: $store.surfaces.resolved,
+            surface: $ctx.resolve_surface
+        }}
+        setter={[$store.surfaces.resolved]}
     />
-
-    <Return value={$ctx.resolve_surface.root} />
 </Module>

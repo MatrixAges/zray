@@ -1,5 +1,9 @@
-import { clipStateOwnership, convertStateValue, StateValueMode } from "ast_rows"
+import {
+    convertStateValue,
+    StateValueMode
+} from "ast_rows"
 
+import projectStateOwnership from "../../../../ast/rows/project_ownership"
 import withoutStatements from "../../../../ast/statements/without_statements"
 import emitDereference from "../../../expressions/read/emit_dereference"
 import { Storage } from "../../initial/model"
@@ -13,7 +17,14 @@ export default function (in: Input): Output {
     const { writer, initial_plan, initial_value, type_id } = in
 
     if (initial_plan.storage == Storage.Clip) {
-        const clipped = clipStateOwnership(writer, in.initial, initial_value, null)
+        const clipped =
+            projectStateOwnership([
+                writer,
+                in.initial,
+                initial_value,
+                null,
+                null
+            ])
 
         return {
             root: clipped.root,
@@ -33,7 +44,8 @@ export default function (in: Input): Output {
                 type_id,
                 initial_value,
                 StateValueMode.IterationInput,
-                false
+                false,
+                null
             ),
         Storage.State =>
             convertStateValue(
@@ -41,7 +53,8 @@ export default function (in: Input): Output {
                 type_id,
                 initial_value,
                 StateValueMode.Value,
-                false
+                false,
+                null
             ),
         Storage.StateValue =>
             convertStateValue(
@@ -49,7 +62,8 @@ export default function (in: Input): Output {
                 type_id,
                 initial_value,
                 StateValueMode.ValueLayout,
-                false
+                false,
+                null
             ),
         _ => withoutStatements(initial_value)
     }

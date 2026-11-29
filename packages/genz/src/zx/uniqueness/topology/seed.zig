@@ -1,7 +1,8 @@
 const std = @import("std");
 const ir = @import("zx").ir;
-const Plan = @import("../topology.zig").Plan;
-const Calls = @import("../topology.zig").Calls;
+const analysis = @import("../root.zig");
+const Plan = analysis.TopologyPlan;
+const Calls = analysis.Calls;
 
 pub fn collect(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!Calls {
     const count = program.functions.count();
@@ -47,7 +48,7 @@ pub fn build(allocator: std.mem.Allocator, called: []const []const u32, exported
     return .{ .callers = reverse, .known = known };
 }
 
-pub fn callees(allocator: std.mem.Allocator, expressions: ir.ExpressionTable) std.mem.Allocator.Error![]const u32 {
+fn callees(allocator: std.mem.Allocator, expressions: ir.ExpressionTable) std.mem.Allocator.Error![]const u32 {
     var result: std.ArrayList(u32) = .empty;
 
     for (expressions.call_functions) |function| {

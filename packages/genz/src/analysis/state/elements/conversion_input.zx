@@ -1,0 +1,17 @@
+import type { Input as Conversion, State, Walk as Output } from "../conversion/emit/model"
+
+export type Input = {
+    conversion: Conversion,
+    state: State,
+    value: u32
+}
+
+export default function (in: Input): Output {
+    return {
+        source: {
+            ...in.conversion,
+            value: in.value
+        },
+        state: in.state
+    }
+}

@@ -24,7 +24,10 @@ export default function (in: Input): Output {
 
     return {
         kind,
-        payload,
+        request: {
+            ...in.omit(["row"]),
+            payload
+        },
         expression,
         symbol
     }

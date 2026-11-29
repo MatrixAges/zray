@@ -5,7 +5,26 @@
 
     <Store from="history/publication" as="history" />
 
-    <Call module="build" in={$in.request} />
+    <Call fn="resolve" in={$in} />
+    <Call fn="../../../ast/rows/origin" in={$in.writer} />
+
+    <Call
+        module="build"
+        in={{
+            ...$in.pick([
+                "type_id",
+                "value",
+                "history"
+            ]),
+            ...$ctx.resolve,
+            ...$ctx.origin.pick([
+                "expression_base",
+                "statement_base",
+                "serial",
+                "capture"
+            ])
+        }}
+    />
 
     <Call
         fn="publish_ast"

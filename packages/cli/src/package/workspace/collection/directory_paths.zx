@@ -1,0 +1,15 @@
+import join from "../../../standard/path/join"
+
+export type Input = {
+    parent: string,
+    children: string[]
+}
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    return in.children.map(name => join([
+        in.parent,
+        name
+    ]))[0]
+}

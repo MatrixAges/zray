@@ -1,0 +1,40 @@
+<Module>
+    <Type from="model" as="Workflow" />
+
+    <Args
+        in={{
+            running: bool
+        }}
+        out={{
+            running: bool
+        }}
+    />
+
+    <Store from="emission" as="emission" />
+
+    <Call
+        fn="submit"
+        in={{
+            step: Workflow.Step.TakeRequest,
+            comparison: 0
+        }}
+        setter={[$store.emission.operation]}
+    />
+
+    <Call fn="receipt" in={$store.emission.operation} />
+
+    <If on={$ctx.receipt.running}>
+        <Call
+            module="../../../functions/requests/execute/request"
+            in={$ctx.receipt.request}
+        />
+
+        <Call module="publish_request" in={$ctx.request.steps} />
+    </If>
+
+    <Return
+        value={{
+            running: $ctx.receipt.running
+        }}
+    />
+</Module>

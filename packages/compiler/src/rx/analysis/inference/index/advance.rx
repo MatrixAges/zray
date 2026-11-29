@@ -41,12 +41,17 @@
 
         <Case value={Model.Action.Apply}>
             <Call
+                fn="../projections/site"
+                in={[
+                    $in.request.spans,
+                    $ctx.replay.row
+                ]}
+            />
+
+            <Call
                 module="apply"
                 in={{
-                    site: {
-                        spans: $in.request.spans,
-                        row: $ctx.replay.row
-                    },
+                    site: $ctx.site,
                     index_spans: $in.request.index_spans,
                     value: $in.request.values[$ctx.replay.row],
                     route: $ctx.replay.plan.route,

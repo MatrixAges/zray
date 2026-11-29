@@ -1,12 +1,11 @@
 import {
-    AstPayloadOwnership,
-    appendExpressionRows,
-    appendStatementRows,
-    readAstOrigin
+    AstPayloadOwnership
 } from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
+import readAstOrigin from "../../../ast/rows/origin"
 import failure from "../../intrinsics/guard/failure"
 import bind from "../../intrinsics/index/bind"
 import check from "../../intrinsics/index/check"
@@ -55,19 +54,25 @@ export default function (in: Input): Output {
 
     requireAllocation(output.valid)
 
-    appendExpressionRows(
+    const published_expressions = publishAstRows(
         writer,
-        output.expressions,
-        output.forms,
-        AstPayloadOwnership.Owned,
-        null
+        {
+            expression: {
+                source: output.expressions,
+                forms: output.forms,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
     )
 
-    appendStatementRows(
+    const published_statements = publishAstRows(
         writer,
-        output.statements,
-        null,
-        AstPayloadOwnership.Owned
+        {
+            statement: {
+                source: output.statements,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
     )
 
     host.finishGeneratedAst(frame, output.serial, false)

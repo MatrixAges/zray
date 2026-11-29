@@ -4,7 +4,13 @@ const zx = @import("zx");
 const native = @import("../build/native.zig");
 const Error = @import("../sources/effects.zig").Error;
 const State = @import("state.zig").State;
-const Text = @import("cli_abi").layouts.@"zig:compilation_host".CompilationText;
+const layouts = @import("cli_abi").layouts.@"zig:compilation_host";
+const Text = layouts.CompilationText;
+const TextEmission = layouts.TextEmission;
+const ModuleEmission = layouts.ModuleEmission;
+const OutputIssue = layouts.OutputIssue;
+const GenerationStats = layouts.GenerationStats;
+const StageError = Error || std.mem.Allocator.Error;
 const verification = @import("../verify.zig");
 const rules = @import("cli_source");
 const Cache = compiler.zig.GenerationCache;
@@ -13,32 +19,6 @@ pub fn writeCompilationDiagnostic(handle: *const anyopaque, message: []const u8)
     const self = State.get(handle);
 
     self.context.stderr.writeAll(message) catch |err| return self.failure.save(err);
-}
-
-pub fn loadCompilationCache(handle: *const anyopaque) Error!void {
-    const self = State.get(handle);
-
-    @import("../cache.zig").load(self) catch |err| {
-        if (err == error.OutOfMemory) return self.failure.save(err);
-
-        self.context.stderr.print("zxc cache read: {s}\n", .{@errorName(err)}) catch |issue| return self.failure.save(issue);
-    };
-}
-
-pub fn saveCompilationCache(handle: *const anyopaque) Error!void {
-    const self = State.get(handle);
-
-    @import("../cache.zig").save(self) catch |err| {
-        if (err == error.OutOfMemory) return self.failure.save(err);
-
-        self.context.stderr.print("zxc cache write: {s}\n", .{@errorName(err)}) catch |issue| return self.failure.save(issue);
-    };
-}
-
-pub fn reportCompilationCache(handle: *const anyopaque) Error!void {
-    const self = State.get(handle);
-
-    self.storage.?.report(&self.semantic.?, self.context.stderr) catch |err| return self.failure.save(err);
 }
 
 pub fn analyzeCompilation(handle: *const anyopaque, cache: bool) Error!?[]const u8 {
@@ -101,7 +81,7 @@ pub fn openGeneration(io: std.Io, allocator: std.mem.Allocator, root: []const u8
     return Cache.initPersistent(allocator, io, directory, digest);
 }
 
-fn configuration(self: *State) compiler.CompileOptions {
+fn configuration(self: *State, type_output: ?*std.Io.Writer) compiler.CompileOptions {
     const context = &self.context;
     const options = self.options();
 
@@ -116,66 +96,119 @@ fn configuration(self: *State) compiler.CompileOptions {
         .solver = options.solver,
         .verification_allocator = verification.workspace_allocator,
         .writer = context.stderr,
-        .type_output = if (options.output != null) &self.abi.writer else null,
+        .type_output = type_output,
     };
 }
 
-fn report(self: *State, original: []const u8, issue: compiler.Diagnostic) Error!bool {
+fn outputIssue(allocator: std.mem.Allocator, self: *const State, original: []const u8, issue: compiler.Diagnostic) std.mem.Allocator.Error!*const OutputIssue {
     defer issue.deinit();
 
     const source = if (issue.source_index) |index| self.sources[index].original orelse self.sources[index].source else original;
     const path = if (issue.source_index) |index| self.sources[index].path else self.options().input;
     const location = zx.source.locate(source, issue.span.start);
-    const writer = self.context.stderr;
+    const result = try allocator.create(OutputIssue);
 
-    writer.print("{s}:{d}:{d}: {t}: {s}\n", .{ path, location.line, location.column, issue.code, issue.message }) catch |err| return self.failure.save(err);
-    writer.flush() catch |err| return self.failure.save(err);
+    result.* = .{
+        .path = path,
+        .line = location.line,
+        .column = location.column,
+        .code = @tagName(issue.code),
+        .message = try allocator.dupe(u8, issue.message),
+    };
 
-    return false;
+    return result;
 }
 
-fn acceptText(self: *State, original: []const u8, result: compiler.Result) Error!?*const Text {
-    if (result == .diagnostic) {
-        _ = try report(self, original, result.diagnostic);
+pub fn emitCompilationText(allocator: std.mem.Allocator, handle: *const anyopaque, original: []const u8) StageError!*const TextEmission {
+    const self = State.get(handle);
+    var abi: std.Io.Writer.Allocating = .init(allocator);
 
-        return null;
+    defer abi.deinit();
+
+    const type_output = if (self.options().output != null) &abi.writer else null;
+    const emitted = try allocator.create(TextEmission);
+    const result = compiler.compileProjectVerified(self.context.allocator, configuration(self, type_output)) catch |err| return self.failure.save(err);
+
+    if (result == .diagnostic) {
+        emitted.* = .{
+            .text = &.{ .source = "", .abi = "", .input_path = "", .original = &.{} },
+            .issue = try outputIssue(allocator, self, original, result.diagnostic),
+        };
+
+        return emitted;
     }
 
     self.text = result.source;
 
-    self.text_view = .{
+    const view = try allocator.create(Text);
+
+    view.* = .{
         .source = result.source,
-        .abi = self.abi.written(),
+        .abi = try abi.toOwnedSlice(),
         .input_path = self.options().input,
         .original = original,
     };
 
-    return &self.text_view;
+    emitted.* = .{ .text = view, .issue = null };
+
+    return emitted;
 }
 
-pub fn formatCompilationSource(handle: *const anyopaque, original: []const u8) Error!?*const Text {
+pub fn emitCompilationModules(allocator: std.mem.Allocator, handle: *const anyopaque, original: []const u8, cache_directory: ?[]const u8) StageError!*const ModuleEmission {
     const self = State.get(handle);
-    const result = compiler.format(self.context.allocator, original, self.options().input) catch |err| return self.failure.save(err);
 
-    return acceptText(self, original, result);
-}
+    if (cache_directory) |directory| {
+        self.generation = try Cache.initPersistent(self.context.allocator, self.context.io, directory, @import("cache_identity").digest());
+    }
 
-pub fn emitCompilationText(handle: *const anyopaque, original: []const u8) Error!?*const Text {
-    const self = State.get(handle);
-    const result = compiler.compileProjectVerified(self.context.allocator, configuration(self)) catch |err| return self.failure.save(err);
+    var abi: std.Io.Writer.Allocating = .init(allocator);
 
-    return acceptText(self, original, result);
-}
+    defer abi.deinit();
 
-pub fn emitCompilationModules(handle: *const anyopaque, original: []const u8) Error!bool {
-    const self = State.get(handle);
-    const result = compiler.compileProjectModulesVerified(self.context.allocator, configuration(self)) catch |err| return self.failure.save(err);
+    const emitted = try allocator.create(ModuleEmission);
+    const type_output = if (self.options().output != null) &abi.writer else null;
+    const result = compiler.compileProjectModulesVerified(self.context.allocator, configuration(self, type_output)) catch |err| return self.failure.save(err);
 
-    if (result == .diagnostic) return report(self, original, result.diagnostic);
+    if (result == .diagnostic) {
+        emitted.* = .{ .issue = try outputIssue(allocator, self, original, result.diagnostic) };
+
+        return emitted;
+    }
 
     self.bundle = result.bundle;
+    emitted.* = .{ .issue = null };
 
-    return true;
+    return emitted;
+}
+
+pub fn finishCompilationGeneration(allocator: std.mem.Allocator, handle: *const anyopaque, show_stats: bool) std.mem.Allocator.Error!?*const GenerationStats {
+    const self = State.get(handle);
+    const cache = if (self.generation) |*active| active else null;
+    const stats = generationStats(cache, self.options().cache, show_stats) orelse return null;
+    const view = try allocator.create(GenerationStats);
+    view.* = stats;
+
+    return view;
+}
+
+fn generationStats(cache: ?*Cache, enabled: bool, show_stats: bool) ?GenerationStats {
+    if (cache) |active| active.flush();
+
+    const last_error = if (cache) |active| active.last_io_error else null;
+
+    if (!show_stats and last_error == null) return null;
+
+    return .{
+        .enabled = cache != null and enabled,
+        .show_stats = show_stats,
+        .error_name = if (last_error) |err| @errorName(err) else null,
+        .generated = if (cache) |active| active.generated else 0,
+        .reused = if (cache) |active| active.reused else 0,
+        .loaded = if (cache) |active| active.loaded else 0,
+        .written = if (cache) |active| active.written else 0,
+        .discarded = if (cache) |active| active.discarded else 0,
+        .io_errors = if (cache) |active| active.io_errors else 0,
+    };
 }
 
 pub fn reportCompilationGeneration(handle: *const anyopaque) Error!void {
@@ -185,28 +218,22 @@ pub fn reportCompilationGeneration(handle: *const anyopaque) Error!void {
     reportGeneration(cache, &self.context) catch |err| return self.failure.save(err);
 }
 
-pub fn reportGeneration(cache: ?*Cache, context: *const @import("../compile.zig").Context) !void {
-    if (cache) |active| active.flush();
-
-    const show_stats = context.options.cache_stats;
-    const last_error = if (cache) |active| active.last_io_error else null;
-
-    if (!show_stats and last_error == null) return;
-
+pub fn reportGeneration(cache: ?*Cache, context: *const @import("state.zig").Context) !void {
+    const stats = generationStats(cache, context.options.cache, context.options.cache_stats) orelse return;
     var arena = std.heap.ArenaAllocator.init(context.allocator);
 
     defer arena.deinit();
 
     const notices = try rules.generation_cache_report.executeIn(arena.allocator(), &.{
-        .enabled = cache != null and context.options.cache,
-        .show_stats = show_stats,
-        .error_name = if (last_error) |err| @errorName(err) else null,
-        .generated = if (cache) |active| active.generated else 0,
-        .reused = if (cache) |active| active.reused else 0,
-        .loaded = if (cache) |active| active.loaded else 0,
-        .written = if (cache) |active| active.written else 0,
-        .discarded = if (cache) |active| active.discarded else 0,
-        .io_errors = if (cache) |active| active.io_errors else 0,
+        .enabled = stats.enabled,
+        .show_stats = stats.show_stats,
+        .error_name = stats.error_name,
+        .generated = stats.generated,
+        .reused = stats.reused,
+        .loaded = stats.loaded,
+        .written = stats.written,
+        .discarded = stats.discarded,
+        .io_errors = stats.io_errors,
     });
 
     if (notices.io_notice) |message| try context.stderr.writeAll(message);

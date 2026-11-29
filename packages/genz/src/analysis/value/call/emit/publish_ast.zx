@@ -38,15 +38,18 @@ export default function (in: Input): Output {
         _ => references
     }
 
-    ast.appendExpressionRows(
+    const published = ast.publishAstRows(
         writer,
         {
-            ...generated,
-            identifier: identifiers
-        },
-        output.context.forms,
-        AstPayloadOwnership.BorrowingText,
-        null
+            expression: {
+                source: {
+                    ...generated,
+                    identifier: identifiers
+                },
+                forms: output.context.forms,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
     )
 
     const statements = match {

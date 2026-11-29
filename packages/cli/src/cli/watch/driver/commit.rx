@@ -6,44 +6,22 @@
     <Store from="state" as="watch_state" />
 
     <If on={$in.status == Driver.Status.Success}>
-        <Call fn="index.adoptPublishedSnapshot" in={$in.watch} />
-
-        <If on={$ctx.adoptPublishedSnapshot == null}>
-            <Call
-                fn="index.captureSnapshot"
-                in={[
-                    $in.watch,
-                    Driver.SnapshotSlot.Success
-                ]}
-            />
-
-            <Call
-                fn="record_snapshot"
-                in={{
-                    snapshots: $store.watch_state.snapshots,
-                    observed: $ctx.captureSnapshot
-                }}
-                setter={[$store.watch_state.snapshots]}
-            />
-
-            <Else>
-                <Call
-                    fn="record_snapshot"
-                    in={{
-                        snapshots: $store.watch_state.snapshots,
-                        observed: $ctx.adoptPublishedSnapshot
-                    }}
-                    setter={[$store.watch_state.snapshots]}
-                />
-            </Else>
-        </If>
-
         <Call
-            fn="index.releaseSnapshot"
+            fn="index.captureSnapshot"
             in={[
                 $in.watch,
-                Driver.SnapshotSlot.Failure
+                Driver.SnapshotSlot.Success,
+                $in.has_published_snapshot
             ]}
+        />
+
+        <Call
+            fn="record_snapshot"
+            in={{
+                snapshots: $store.watch_state.snapshots,
+                observed: $ctx.captureSnapshot
+            }}
+            setter={[$store.watch_state.snapshots]}
         />
 
         <Else>
@@ -59,7 +37,8 @@
                 fn="index.captureSnapshot"
                 in={[
                     $in.watch,
-                    Driver.SnapshotSlot.Failure
+                    Driver.SnapshotSlot.Failure,
+                    false
                 ]}
             />
 

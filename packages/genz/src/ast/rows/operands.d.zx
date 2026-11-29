@@ -38,7 +38,8 @@ export type AstAccessRows = {
 export enum BorrowedOperandMode {
     Auto,
     Object,
-    BindCall
+    BindCall,
+    Local
 }
 
 export enum StateValueMode {
@@ -49,13 +50,17 @@ export enum StateValueMode {
     Pointer,
     Construct,
     ViewLayout,
+    ViewValue,
     IterationInput,
     IterationOutput,
-    IterationCall
+    IterationCall,
+    TupleOrigin,
+    ListItems,
+    ListWrap,
+    ProjectOwnership
 }
 
-export type StatementScopes = {
-    variables: StatementVariables,
+export type StatementScopeColumns = {
     starts: u32[],
     counts: u32[]
 }
@@ -66,40 +71,31 @@ export type StatementSelectionArms = {
     result: u32[]
 }
 
-export type StatementSelectionHeaders = {
-    tags: StatementsKind[],
-    offsets: u32[]
-}
-
-export enum AstColumn {
-    SelectionArms,
-    Expressions,
-    Statements,
-    Fields,
-    Declarations,
-    AuxiliaryDeclarations
-}
-
 export type SelectionColumns = {
     selection_subject: u32[],
     selection_arms_start: u32[],
     selection_arms_len: u32[]
 }
 
-export type StatementSelection = {
-    expressions: ExpressionRows,
-    extra: SelectionColumns,
-    arms: StatementSelectionArms,
-    children: StatementSelectionHeaders
-}
-
-export type PreparedBinding = {
-    value: u32,
-    parts: u64[],
-    last: u64
+export type ExpressionSelection = {
+    columns: SelectionColumns,
+    arms: StatementSelectionArms
 }
 
 export type StatementValue = {
     root: u32,
     span: u64
+}
+
+
+export type OwnershipRequest = {
+    origin?: u32,
+    slot?: u32
+}
+
+export type BorrowedOperand = {
+    root: u32,
+    parts: u64[],
+    last: u64,
+    prepared: bool
 }

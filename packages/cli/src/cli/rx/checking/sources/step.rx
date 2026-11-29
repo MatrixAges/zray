@@ -1,0 +1,44 @@
+<Module>
+    <Type from="model" as="Sources" />
+
+    <Args in={Sources.Walk} out={Sources.Walk} />
+
+    <Call
+        fn="../../../lint/index.readInput"
+        in={[
+            $in.paths[$in.index],
+            16 * 1024 * 1024,
+            false
+        ]}
+    />
+
+    <If on={$ctx.readInput.bytes != null}>
+        <Call
+            fn="append"
+            in={{
+                walk: $in,
+                entry: {
+                    path: $in.paths[$in.index],
+                    source: $ctx.readInput.bytes
+                }
+            }}
+        />
+
+        <Return value={$ctx.append} />
+    </If>
+
+    <Call
+        fn="../../../compilation/stage_diagnostic"
+        in={{
+            path: $in.paths[$in.index],
+            message: $ctx.readInput.error_name
+        }}
+    />
+
+    <Return
+        value={{
+            ...$in,
+            diagnostic: $ctx.stage_diagnostic
+        }}
+    />
+</Module>

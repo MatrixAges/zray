@@ -17,7 +17,7 @@
     />
 
     <Call
-        fn="branches"
+        module="branches"
         in={$in.omit([
             "used",
             "names"
@@ -45,10 +45,13 @@
         fn="../../../tasks/rows.appendExpressionRows"
         in={[
             $in.writer,
-            $ctx.build.expressions,
-            $ctx.build.forms,
-            AST.AstPayloadOwnership.BorrowingText,
-            null
+            {
+                expression: {
+                    source: $ctx.build.expressions,
+                    forms: $ctx.build.forms,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 
@@ -56,31 +59,42 @@
         fn="../../../tasks/rows.appendAstFields"
         in={[
             $in.writer,
-            $ctx.build.fields,
-            true
+            {
+                field: {
+                    source: $ctx.build.fields,
+                    borrow_text: true
+                }
+            }
         ]}
     />
 
+    <Call fn="../../../tasks/rows.astStatementCount" in={$in.writer} />
+
     <Call
-        fn="index.publishAstStatementBatch"
+        fn="../../../tasks/rows.appendStatementRows"
         in={[
             $in.writer,
-            $ctx.build.statements,
             {
-                variables: $ctx.build.variables,
-                starts: $ctx.build.extra.scope_start,
-                counts: $ctx.build.extra.scope_len
-            },
-            null
+                statement: {
+                    source: $ctx.build.statements,
+                    variables: $ctx.build.variables,
+                    ownership: AST.AstPayloadOwnership.Borrowed,
+                    scopes: {
+                        starts: $ctx.build.extra.scope_start,
+                        counts: $ctx.build.extra.scope_len
+                    }
+                }
+            }
         ]}
     />
 
     <Call
         fn="outer_span"
-        in={{
-            span: $ctx.publishAstStatementBatch,
-            inner: $ctx.build.inner_count
-        }}
+        in={[
+            $ctx.astStatementCount,
+            $ctx.build.statements.tags.length,
+            $ctx.build.inner_count
+        ]}
     />
 
     <Return value={$ctx.outer_span} />

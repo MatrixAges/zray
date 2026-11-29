@@ -1,14 +1,64 @@
-export type InstallIO = opaque
-export type FreshBuild = opaque
-export type ArchiveIdentity = {
-    name: string,
-    version: string,
-    has_workspace: bool
+export type Column = {
+    bytes: u8[],
+    count: u64,
+    offset: u64,
+    stride: u64
+}
+
+export type List = {
+    bytes: u8[],
+    count: u64,
+    list_offset: u64,
+    list_stride: u64,
+    offset: u64,
+    stride: u64
+}
+
+export type Members = {
+    names: Column,
+    paths: Column,
+    versions: Column,
+    count: u64,
+    local: u8[]
+}
+
+export type MemberDeclarations = {
+    production_names: List,
+    production_requirements: List,
+    development_names: List,
+    development_requirements: List
+}
+
+export type Registry = {
+    names: Column,
+    versions: List,
+    archives: List,
+    digests: List,
+    count: u64,
+    limit: u64
 }
 
 export type Catalog = {
-    build: FreshBuild,
+    registry: Registry,
     index_base: string
+}
+
+export type Entries = {
+    names: Column,
+    requirements: Column,
+    count: u64
+}
+
+export type Declarations = {
+    production: Entries,
+    development: Entries
+}
+
+export type ArchiveIdentity = {
+    name: string,
+    version: string,
+    has_workspace: bool,
+    declarations: Declarations
 }
 
 export type Release = {
@@ -31,51 +81,64 @@ export type Advance = {
     release?: Release
 }
 
-export declare function prepareIndex(session: InstallIO): Catalog throws { InstallHostFailure }
-export declare function seedMember(build: FreshBuild, row: u64): string throws { InstallHostFailure }
+export type Archive = {
+    source: string,
+    sha256: string,
+    declarations: Declarations
+}
+
+export type Package = {
+    name: string,
+    version: string,
+    workspace?: string,
+    archive?: Archive
+}
+
+export type LockedDeclarations = {
+    names: Column,
+    versions: Column,
+    edge_names: List,
+    requirements: List,
+    kinds: List
+}
+
+export type Previous = {
+    declarations: LockedDeclarations,
+    paths: Column,
+    local: u8[],
+    source: string
+}
+
+export declare function prepareIndex(allocator, io, path: string?): Catalog throws
 
 export declare function advanceDependency(
-    build: FreshBuild,
+    allocator,
+    catalog: Catalog,
+    members: Members,
+    workspace: MemberDeclarations,
     row: u64,
+    declarations: Declarations?,
     cursor: u64,
     remaining: u64
-): Advance throws { InstallHostFailure }
-export declare function finishDependencies(
-    build: FreshBuild,
-    row: u64,
-    batches: Edge[][],
-    count: u64
-): u64 throws { InstallHostFailure }
+): Advance throws
 
 export declare function fetchArchive(
     allocator,
     io,
-    session: InstallIO,
     base: string,
     cache: string,
     offline: bool,
     source: string,
     release: Release
-): string throws { InstallHostFailure }
+): string throws
 
-export declare function readArchive(build: FreshBuild, path: string): ArchiveIdentity
-    throws { InstallHostFailure }
+export declare function readArchive(allocator, io, path: string): ArchiveIdentity throws
 
-export declare function recordArchive(
-    build: FreshBuild,
-    source: string,
-    digest: string
-): u64 throws { InstallHostFailure }
-
-export declare function finishFresh(build: FreshBuild): void throws { InstallHostFailure }
-
-export declare function verifyLockedManifest(
-    session: InstallIO,
-    row: u64,
-    path: string
-): void throws { InstallHostFailure }
-
-export declare function currentWorkspaceMatches(session: InstallIO): bool
-    throws { InstallHostFailure }
-
-export declare function renderLock(session: InstallIO): string throws { InstallHostFailure }
+export declare function publicationLock(
+    allocator,
+    io,
+    configuration: string,
+    previous: Previous?,
+    packages: Package[],
+    dependencies: Edge[][][]
+): string? throws

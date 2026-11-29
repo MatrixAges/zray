@@ -33,12 +33,12 @@
     <If on={$ctx.solve.issue != Depth.Issue.None}>
         <Call
             fn="reject"
-            in={{
-                node_spans: $in.node_spans,
-                spans: $in.rows.spans,
-                edges: $in.rows.edges.left.length,
-                issue: $ctx.solve
-            }}
+            in={[
+                $in.node_spans,
+                $in.rows.spans,
+                $in.rows.edges.left.length,
+                $ctx.solve
+            ]}
         />
 
         <Return
@@ -51,12 +51,12 @@
 
     <Call
         fn="../deferred"
-        in={{
-            parents: $in.view.parents,
-            values: $in.indexes.values,
-            resolved: $in.indexes.resolved,
-            nodes: $in.nodes.kinds.length
-        }}
+        in={[
+            $in.view.parents,
+            $in.indexes.values,
+            $in.indexes.resolved,
+            $in.nodes.kinds.length
+        ]}
     />
 
     <Call

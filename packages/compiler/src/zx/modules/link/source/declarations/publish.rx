@@ -6,11 +6,11 @@
     <Task name="exports" out={$ctx.prefix}>
         <Call
             fn="prefix"
-            in={{
-                types: $in.export_types,
-                count: $in.rows.exports.length,
-                prefix: $in.prefix
-            }}
+            in={[
+                $in.export_types,
+                $in.rows.exports.length,
+                $in.prefix
+            ]}
         />
     </Task>
 
@@ -27,11 +27,11 @@
 
     <Call
         fn="prefix"
-        in={{
-            types: $in.rows.constants.types,
-            count: $in.rows.constants.count,
-            prefix: $in.prefix
-        }}
+        in={[
+            $in.rows.constants.types,
+            $in.rows.constants.count,
+            $in.prefix
+        ]}
     />
 
     <If on={!$ctx.prefix}>

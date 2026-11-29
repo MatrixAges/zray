@@ -25,20 +25,23 @@
                 }}
             />
 
-            <If on={$ctx.library == null}>
-                <Return
-                    value={{
-                        status: Toolchain.Status.ZxcZigLibraryNotFound
+            <If on={$ctx.cache.root != null && $ctx.library != null}>
+                <Call
+                    fn="installed_paths"
+                    in={{
+                        root: $ctx.cache.root,
+                        windows: $in.windows,
+                        executable: $ctx.executable,
+                        library: $ctx.library
                     }}
                 />
+
+                <Return value={$ctx.installed_paths} />
             </If>
 
             <Return
                 value={{
-                    status: Toolchain.Status.Ready,
-                    root: $ctx.cache.root,
-                    executable: $ctx.executable,
-                    library: $ctx.library
+                    status: Toolchain.Status.ZxcZigLibraryNotFound
                 }}
             />
         </If>
@@ -52,10 +55,21 @@
 
     <Call module="cache" in={$in} />
 
+    <If on={$ctx.cache.root != null}>
+        <Call
+            fn="installed_paths"
+            in={{
+                root: $ctx.cache.root,
+                windows: $in.windows
+            }}
+        />
+
+        <Return value={$ctx.installed_paths} />
+    </If>
+
     <Return
         value={{
-            status: $ctx.cache.status,
-            root: $ctx.cache.root
+            status: $ctx.cache.status
         }}
     />
 </Module>

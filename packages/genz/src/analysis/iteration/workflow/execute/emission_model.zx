@@ -112,12 +112,6 @@ export type Recovery =
         restore: bool
     }
 
-export type Spans = {
-    renewals: u64,
-    declarations: u64,
-    frame: u64
-}
-
 export type Finish =
     Emit.Omit(
         "schedule",
@@ -134,5 +128,7 @@ export type Finish =
     ) & {
         changed_name?: u8[],
         seed: u32,
-        spans: Spans
+        renewal_span: u64,
+        declaration_span: u64,
+        frame_span: u64
     }

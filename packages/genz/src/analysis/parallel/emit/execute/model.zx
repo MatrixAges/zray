@@ -1,6 +1,9 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { Kind } from "../label"
+import type { Record } from "../model"
+
+export { LowerTerm, lowerTerm, lowerExpression } from "lowering_host"
 
 export type Writer = {
     frame: Lowering,
@@ -14,6 +17,8 @@ export type Label = Writer & {
 export type Invocations = Writer & {
     arguments: u32[],
     functions: u32[],
+    function_inputs: u32[],
+    function_outputs: u32[],
     symbols: u32?[]
 }
 
@@ -23,3 +28,12 @@ export type Input = Invocations & {
 }
 
 export type Output = u64
+
+export type Branch = {
+    source: Invocations,
+    records: Record[],
+    index: u64,
+    running: bool
+}
+
+export type Records = Record[]

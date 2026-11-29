@@ -1,0 +1,24 @@
+<Module>
+    <Type from="model" as="Workflow" />
+
+    <Args in={Workflow.Comparison} out={Workflow.Comparison} />
+
+    <Store from="emission" as="emission" />
+
+    <Call
+        fn="submit"
+        in={{
+            step: Workflow.Step.Comparisons,
+            comparison: $in.index
+        }}
+        setter={[$store.emission.operation]}
+    />
+
+    <Return
+        value={{
+            count: $in.count,
+            index: $in.index + 1,
+            running: $in.index + 1 < $in.count
+        }}
+    />
+</Module>

@@ -1,0 +1,33 @@
+import result from "../../control/write/result"
+
+import type { Output, Request, Step } from "./workflow"
+
+export type Input = [Request, Step?]
+
+export default function (in: Input): Output {
+    const [request, step] = in
+
+    if (step == null) {
+        return {
+            next: {
+                row: request.row,
+                offset: 0,
+                implicit_return: false,
+                effect: {
+                    statement: result({
+                        writer: request.control.writer
+                    })
+                }
+            }
+        }
+    }
+
+    return {
+        next: {
+            row: step.offset == null ? request.row + 1 : request.row,
+            offset: step.offset ?? 0,
+            implicit_return: request.implicit_return,
+            effect: step.effect
+        }
+    }
+}

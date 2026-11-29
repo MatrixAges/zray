@@ -1,0 +1,25 @@
+import { ExpressionKind } from "../expression_table/kinds"
+import {
+    scalar_boolean,
+    scalar_enumeration,
+    scalar_float,
+    scalar_integer,
+    scalar_negative_integer,
+    scalar_string
+} from "./const"
+
+export type Input = u8
+
+export type Output = ExpressionKind
+
+export default function (in: Input): Output {
+    return match in {
+        scalar_integer => ExpressionKind.Integer,
+        scalar_negative_integer => ExpressionKind.Integer,
+        scalar_float => ExpressionKind.Float,
+        scalar_string => ExpressionKind.String,
+        scalar_boolean => ExpressionKind.Boolean,
+        scalar_enumeration => ExpressionKind.EnumValue,
+        _ => ExpressionKind.None
+    }
+}

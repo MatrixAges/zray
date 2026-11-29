@@ -5,11 +5,9 @@ const node = @import("../../../node.zig");
 const Lower = @import("../../lower.zig");
 const Context = @import("root.zig");
 const aggregate = @import("../../aggregate.zig");
-const ownership = @import("../../state_value/ownership.zig").Projection;
 const projection = @import("root.zig").Projection;
 const entry = @import("generated_loop_fields_ownership");
 const publication = @import("../../construction/publication.zig");
-const StatementValue = @import("execution_abi").layouts.@"zig:ast_rows".StatementValue;
 
 pub fn maskBorrowed(self: *Context, lowering: *Lower, body: anytype) Lower.Error!void {
     const masked = try rebuild(self, lowering, body, .{ .value = self.seed }) orelse return;
@@ -85,30 +83,6 @@ fn rebuild(self: *const Context, lowering: *Lower, body: anytype, request: Reque
         .changed = planned.requests.fields,
         .replacements = result.replacements,
     });
-}
-
-pub fn projectLoopField(allocator: std.mem.Allocator, writer: *anyopaque, origin: u32, type_id: u32, value: u32, slot: u32) Lower.Error!*const StatementValue {
-    const lowering = @import("../../expressions/evaluate.zig").borrow(writer);
-    var body = lowering.builder.statementSequence(allocator);
-
-    defer body.deinit();
-
-    const root = try ownership.lower(
-        lowering,
-        &body,
-        @fromBackingInt(origin),
-        @fromBackingInt(type_id),
-        @fromBackingInt(value),
-        slot,
-        true,
-    );
-
-    const span = try body.block(lowering.allocator);
-    const output = try allocator.create(StatementValue);
-
-    output.* = .{ .root = @backingInt(root), .span = publication.packSpan(span) };
-
-    return output;
 }
 
 fn failure(err: anyerror) Lower.Error {

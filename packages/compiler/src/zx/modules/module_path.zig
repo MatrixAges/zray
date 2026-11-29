@@ -133,7 +133,6 @@ pub fn selectIndexed(allocator: std.mem.Allocator, candidate: []const u8, source
     const input: std.meta.Child(rule.Input) = .{
         .path = candidate,
         .member_width = member_width,
-        .release = @ptrCast(&workspace),
         .index = &.{
             .keys = sources.keys,
             .buckets = @ptrCast(&sources.buckets),

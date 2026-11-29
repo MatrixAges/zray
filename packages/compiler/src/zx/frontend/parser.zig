@@ -612,7 +612,7 @@ const GrammarIteration = struct {
 
 const GrammarStatements = struct {
     const Parser = Self;
-    const grammar = @import("combinators.zig");
+    const grammar = @import("../frontend.zig").grammar;
     const StatementValue = @FieldType(ast.Statement, "value");
     const Expression = grammar.reference(*const ast.Expression, GrammarStatements.expression);
     const Name = grammar.reference(ast.Name, Parser.name);
@@ -847,7 +847,7 @@ const GrammarStatements = struct {
 
 const GrammarProgram = struct {
     const Parser = Self;
-    const grammar = @import("combinators.zig");
+    const grammar = @import("../frontend.zig").grammar;
     const Header = struct { identifier: ?ast.Name, has_store: bool, contracts: []const ast.Contract };
     const Exports = struct { imports: []const ast.Import, declarations: []const ast.Declaration, constants: []const ast.Constant };
     const Function = grammar.sequence(.{ grammar.token("export"), grammar.token("default"), grammar.required(grammar.token("function"), "expected function"), grammar.reference(Header, header), grammar.reference(ast.Block, Parser.block) });
@@ -1031,7 +1031,7 @@ const GrammarProgram = struct {
 
 const GrammarTypes = struct {
     const Parser = Self;
-    const grammar = @import("combinators.zig");
+    const grammar = @import("../frontend.zig").grammar;
     const Type = grammar.reference(*const ast.Type, parse);
     const Field = grammar.sequence(.{ grammar.reference(ast.Name, Parser.property), grammar.optional(grammar.token("?")), grammar.required(grammar.token(":"), "expected :"), Type, grammar.optional(grammar.token(",")) });
     const Object = grammar.sequence(.{ grammar.token("{"), grammar.reference([]const ast.TypeField, fields), grammar.required(grammar.token("}"), "expected }") });

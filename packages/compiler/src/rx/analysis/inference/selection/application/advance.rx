@@ -8,28 +8,29 @@
 
     <Call
         fn="../replay"
-        in={{
-            ...$in.request.pick([
+        in={[
+            $in.request.pick([
                 "names",
                 "values",
                 "declared",
                 "indices",
                 "all"
             ]),
-            target: $in.request.field_view.object,
-            parents: $in.request.field_view.parents,
-            known: $in.request.field_view.known,
-            first: $in.position
-        }}
+            $in.request.field_view,
+            $in.position
+        ]}
     />
 
     <If on={$ctx.replay.position == $in.request.count}>
-        <Return
-            value={{
-                request: $in.request,
-                position: $ctx.replay.position
-            }}
+        <Call
+            fn="advance_cursor"
+            in={[
+                $in,
+                $ctx.replay.position
+            ]}
         />
+
+        <Return value={$ctx.advance_cursor} />
     </If>
 
     <Call
@@ -59,10 +60,13 @@
         setter={[$store.object.effect]}
     />
 
-    <Return
-        value={{
-            request: $in.request,
-            position: $ctx.replay.position + 1
-        }}
+    <Call
+        fn="advance_cursor"
+        in={[
+            $in,
+            $ctx.replay.position + 1
+        ]}
     />
+
+    <Return value={$ctx.advance_cursor} />
 </Module>

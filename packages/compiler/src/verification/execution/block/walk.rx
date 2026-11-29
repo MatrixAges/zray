@@ -1,22 +1,32 @@
 <Module>
     <Type from="model" as="Block" />
 
-    <Args in={Block.Input} out={Block.Outcome?} />
+    <Args in={Block.Request} out={Block.Outcome?} />
 
-    <Call fn="initialize" in={$in} />
+    <If on={$in.contracts != null}>
+        <Call module="../../contracts/run" in={$in.contracts} />
 
-    <Loop on={$in.running}>
-        <Call module="next" />
-    </Loop>
-
-    <If on={$ctx.next.unsupported == true}>
-        <Return value={null} />
+        <Return value={$ctx.run} />
     </If>
 
-    <Return
-        value={$ctx.next.pick([
-            "path",
-            "violations"
-        ])}
-    />
+    <If on={$in.block != null}>
+        <Call fn="initialize" in={$in.block} />
+
+        <Loop on={$in.running}>
+            <Call module="next" />
+        </Loop>
+
+        <If on={$ctx.next.unsupported == true}>
+            <Return value={null} />
+        </If>
+
+        <Return
+            value={$ctx.next.pick([
+                "path",
+                "violations"
+            ])}
+        />
+    </If>
+
+    <Return value={null} />
 </Module>

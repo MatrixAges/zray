@@ -1,9 +1,5 @@
 const std = @import("std");
-const bundle = @import("bundle");
-const reference = @import("zig_archive");
-const rules = @import("cli_source");
 const abi = @import("cli_abi").native.@"zig:toolchain_host";
-pub const embedded = reference.embedded;
 
 pub fn zip(io: std.Io, directory: std.Io.Dir, archive: []const u8) !void {
     {
@@ -52,37 +48,6 @@ fn gzip(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir, archive
     try std.tar.extract(io, directory, &decompressed.reader, .{});
 
     _ = try decompressed.reader.discardRemaining();
-}
-
-/// The official Zig archive: embedded by release builds, otherwise read from the build cache of the machine that
-/// built zxc. Elsewhere a build without it needs `ZXC_ZIG`.
-pub fn zigArchive(io: std.Io, allocator: std.mem.Allocator) ![]const u8 {
-    if (reference.embedded) return bundle.zig_archive;
-
-    const path = try std.fs.path.resolve(allocator, &.{ reference.base, reference.path });
-
-    defer allocator.free(path);
-
-    return std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .unlimited) catch |err| switch (err) {
-        error.FileNotFound => error.ZxcZigRequired,
-        else => err,
-    };
-}
-
-pub fn withZigArchive(allocator: std.mem.Allocator, io: std.Io, path: []const u8, expected: []const u8, is_zip: bool) anyerror!abi.Status {
-    var scratch = std.heap.ArenaAllocator.init(allocator);
-
-    defer scratch.deinit();
-
-    const temporary = scratch.allocator();
-    const archive = try zigArchive(io, temporary);
-
-    return rules.toolchain_unpack_zig.executeIn(temporary, &.{
-        .directory = path,
-        .archive = archive,
-        .expected = expected,
-        .zip = is_zip,
-    }, io);
 }
 
 pub fn extractZip(io: std.Io, path: []const u8, archive: []const u8) !void {

@@ -177,6 +177,7 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
     const reference = &analysis;
     const exports = options.loaded.config.exports;
     const names = memory.borrowTextColumn("path", exports);
+    const modules = memory.borrowReadColumn(?[]const u8, "module", exports);
     const sources = memory.borrowTextColumn("source", exports);
     var invocation = std.heap.ArenaAllocator.init(options.backing);
 
@@ -191,7 +192,10 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
             .names = @ptrCast(&names),
             .sources = @ptrCast(&sources),
         },
-        .compiled = options.loaded.config.library != null,
+        .compiled = if (options.loaded.config.library != null) &.{
+            .source = &.{ .count = exports.len, .names = @ptrCast(&names), .modules = @ptrCast(&modules) },
+            .preserve_legacy = options.preserve_zig_entry,
+        } else null,
     });
 
     if (result.issue) |issue| {

@@ -1,5 +1,5 @@
+import { LowerTerm } from "lowering_host"
 import host from "lowering_host"
-import { CollectionAccess } from "lowering_host"
 
 import anchor from "./anchor"
 import { ReadAction } from "./model"
@@ -22,16 +22,12 @@ export default function (in: Input): Output {
         ]))
 
         if (removed) {
-            return host.lowerCollection(
-                frame,
-                operand,
-                CollectionAccess.Removed
-            )
+            return host.lowerTerm(frame, operand, LowerTerm.RemovedCollection)
         }
     }
 
     if (iteration) {
-        const source = host.lowerExpression(frame, operand, false, null)
+        const source = host.lowerExpression(frame, operand, false, null, null, null)
 
         return publish({
             ...in,

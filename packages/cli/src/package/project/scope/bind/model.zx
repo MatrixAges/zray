@@ -1,27 +1,30 @@
-import type { Project } from "package_workspace_host"
+import type { ScopeGraph } from "package_workspace_host"
+import type { Entry, PublishedSurface } from "../model"
+
+export type { PublishedSurface } from "../model"
 
 export type Input = {
-    binding: Project,
-    count: u64
+    graph: ScopeGraph
 }
 
-export type Row = {
-    binding: Project,
-    index: u64
+export type Surfaces = {
+    items: PublishedSurface[],
+    roots: string[]
 }
 
 export type Prepare = Input & {
-    index: u64,
-    running: bool,
-    roots: string[]
+    index: u64
 }
 
 export type Result = {
-    valid: bool,
-    roots: string[]
+    surfaces: PublishedSurface[],
+    roots: string[],
+    plans: Entry[][],
+    diagnostic?: string
 }
 
 export type PublishWalk = Input & {
     index: u64,
-    valid: bool
+    plans: Entry[][],
+    diagnostic?: string
 }

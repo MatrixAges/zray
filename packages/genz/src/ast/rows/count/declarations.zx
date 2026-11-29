@@ -1,10 +1,11 @@
-import integers from "std:integer"
-import { AstColumn, astColumnCount } from "ast_rows"
+import { AstPositionView, readAstPosition } from "ast_rows"
 
-import type { AstWriter as Input } from "ast_rows"
+import type { AstWriter } from "ast_rows"
+
+export type Input = AstWriter
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    return integers.narrow(astColumnCount(in, AstColumn.Declarations))
+    return readAstPosition(in, AstPositionView.Rows).declaration_base
 }

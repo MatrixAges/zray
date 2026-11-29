@@ -4,25 +4,31 @@ import lookup from "core/integer/map/lookup"
 
 import { Gate } from "./model"
 
-import type { Input, Gate as Output } from "./model"
+import type { Gate as Output, LoopConsumerFacts, Source } from "./model"
+
+export type Input = [Source, LoopConsumerFacts]
 
 export default function (in: Input): Output {
-    const cache = in.cache.omit(["values"])
+    const [source, facts] = in
+
+    const cache = facts.cache.omit(["values"])
 
     if (lookup({
         ...cache,
-        key: in.value
+        key: source.value
     }) != null) {
         return Gate.None
     }
 
-    if (in.table.kinds[integers.widen(in.value)] != ExpressionKind.Iteration) {
+    if (
+        source.table.kinds[integers.widen(source.value)] != ExpressionKind.Iteration
+    ) {
         return Gate.None
     }
 
     if (lookup({
         ...cache,
-        key: integers.narrow(in.result)
+        key: integers.narrow(source.result)
     }) == null) {
         return Gate.Simd
     }

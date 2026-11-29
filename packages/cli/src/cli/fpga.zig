@@ -1,6 +1,6 @@
 const std = @import("std");
 const compiler = @import("compiler");
-const Context = @import("compile.zig").Context;
+const Context = @import("compilation/state.zig").Context;
 const Manifest = @import("cli_abi").native.@"zig:compilation_host".FpgaManifest;
 const Effects = @import("sources/effects.zig");
 const Error = Effects.Error;

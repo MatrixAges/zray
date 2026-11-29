@@ -7,7 +7,8 @@ export enum Status {
     InvalidZxcCacheDirectory,
     MissingUserCacheDirectory,
     InvalidUserCacheDirectory,
-    OutOfMemory
+    OutOfMemory,
+    ZxcZigRequired
 }
 
 export enum TarCompression {
@@ -33,21 +34,16 @@ export type CacheInput = {
     zip: bool,
     standard_archive: u8[],
     standard_digest: string,
-    zig_digest: string
+    zig_digest: string,
+    zig_archive?: u8[],
+    zig_archive_base: string,
+    zig_archive_path: string
 }
 
 export declare function withLockedCache(allocator, io, input: CacheInput): Status throws
 export declare function openCache(io, path: string): bool throws
 export declare function regularFile(io, directory: string, path: string): bool throws
 export declare function clearStaging(io, path: string): void throws
-
-export declare function withZigArchive(
-    allocator,
-    io,
-    directory: string,
-    expected: string,
-    zip: bool
-): Status throws
 
 export declare function extractZip(io, directory: string, archive: u8[]): void throws
 export declare function extractTar(

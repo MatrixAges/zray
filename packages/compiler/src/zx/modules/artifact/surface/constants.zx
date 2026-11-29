@@ -1,3 +1,5 @@
+import integers from "std:integer"
+import strings from "std:string"
 import {
     scalar_integer,
     scalar_negative_integer,
@@ -6,9 +8,10 @@ import {
     scalar_boolean,
     scalar_enumeration
 } from "core/constant/const"
-import { ExpressionKind } from "core/expression_table/kinds"
 import memory from "memory"
 
+import readU32 from "../../../../core/column_view/u32"
+import valueKind from "../../../../core/constant/value_kind"
 import remap from "../remapping/id"
 
 import type { Literal } from "core/constant/model"
@@ -22,13 +25,14 @@ export type Row = {
 
 export type Input = {
     source: Rows,
-    types: Mapping
+    types: Mapping,
+    own_text: bool
 }
 
 export type Output = Row[]
 
 export default function (in: Input): Output {
-    const { source, types } = in
+    const { source, types, own_text } = in
 
     const rows: Row[] = []
 
@@ -42,36 +46,39 @@ export default function (in: Input): Output {
             const values = source.values
             const kind = memory.readScalarKind(values, row)
             const integer = kind == scalar_integer || kind == scalar_negative_integer
+            const name = memory.readTextColumn(source.names, row)
+            const text = memory.readScalarText(values, row) ?? ""
 
             state.rows = state.rows.push({
-                name: memory.readTextColumn(source.names, row),
+                name: own_text ? strings.copy(name) : name,
                 value: {
                     type_id: remap({
-                        id: memory.readColumnU32(source.types, row),
+                        id: readU32({
+                            ...source.types,
+                            row
+                        }),
                         mapping: types
                     }),
-                    kind: match kind {
-                        scalar_integer => ExpressionKind.Integer,
-                        scalar_negative_integer => ExpressionKind.Integer,
-                        scalar_float => ExpressionKind.Float,
-                        scalar_string => ExpressionKind.String,
-                        scalar_boolean => ExpressionKind.Boolean,
-                        scalar_enumeration => ExpressionKind.EnumValue,
-                        _ => ExpressionKind.None
-                    },
-                    integer: integer ? memory.readScalarMagnitude(values, row) : 0,
+                    kind: valueKind(kind),
+                    integer: integer ? memory.readScalarWord(values, row) : 0,
                     negative: kind == scalar_negative_integer,
                     floating: match {
                         kind == scalar_float => memory.readScalarFloat(values, row),
                         _ => 0.0
                     },
-                    text: memory.readScalarText(values, row) ?? "",
+                    text: match {
+                        own_text && kind == scalar_string => strings.copy(text),
+                        _ => text
+                    },
                     boolean:
                         kind == scalar_boolean &&
-                        memory.readScalarBoolean(values, row),
+                        memory.readScalarWord(values, row) != 0,
                     enumeration: match {
                         kind == scalar_enumeration =>
-                            memory.readScalarEnumeration(values, row),
+                            integers.narrow(memory.readScalarWord(
+                                values,
+                                row
+                            )),
                         _ => 0
                     }
                 }

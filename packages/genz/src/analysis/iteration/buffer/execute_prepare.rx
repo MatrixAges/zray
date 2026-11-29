@@ -12,10 +12,13 @@
         fn="../../statements/rows.appendExpressionRows"
         in={[
             $in.writer,
-            $ctx.prepare.expressions,
-            $ctx.prepare.forms,
-            AST.AstPayloadOwnership.BorrowingText,
-            null
+            {
+                expression: {
+                    source: $ctx.prepare.expressions,
+                    forms: $ctx.prepare.forms,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 
@@ -23,9 +26,12 @@
         fn="../../statements/rows.appendStatementRows"
         in={[
             $in.writer,
-            $ctx.prepare.statements,
-            null,
-            AST.AstPayloadOwnership.BorrowingText
+            {
+                statement: {
+                    source: $ctx.prepare.statements,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 

@@ -1,13 +1,21 @@
 export type Input = {
+    public_count: u64,
     partitioned: bool
 }
 
 export enum Step {
-    Adapters,
+    Adapter,
     Originals,
     Root,
-    PartitionedRoot,
     Place
 }
 
-export type Output = Step[]
+export type Operation = {
+    step: Step,
+    row?: u64
+}
+
+export type Adapters = {
+    row: u64,
+    count: u64
+}

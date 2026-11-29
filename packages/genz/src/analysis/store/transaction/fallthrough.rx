@@ -31,10 +31,12 @@
         fn="../rows.appendExpressionRows"
         in={[
             $in.writer,
-            $ctx.commit.expressions,
-            null,
-            AST.AstPayloadOwnership.BorrowingText,
-            null
+            {
+                expression: {
+                    source: $ctx.commit.expressions,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 
@@ -42,9 +44,12 @@
         fn="../rows.appendStatementRows"
         in={[
             $in.writer,
-            $ctx.commit.statements,
-            null,
-            AST.AstPayloadOwnership.Borrowed
+            {
+                statement: {
+                    source: $ctx.commit.statements,
+                    ownership: AST.AstPayloadOwnership.Borrowed
+                }
+            }
         ]}
     />
 

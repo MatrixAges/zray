@@ -5,11 +5,11 @@
     <Args in={Installation.ArchiveSource} out={Installation.ArchiveOutcome} />
 
     <Store from="archive_cache" as="cache" />
+    <Store from="lock" as="lock" />
 
     <Call
         fn="../effects.fetchArchive"
         in={[
-            $in.session,
             $in.root,
             $in.fetch.cache,
             $in.fetch.offline,
@@ -19,19 +19,12 @@
     />
 
     <Call fn="../../workspace/paths/manifest" />
-
-    <Call
-        fn="../effects.readArchive"
-        in={[
-            $in.catalog.build,
-            $ctx.manifest
-        ]}
-    />
+    <Call fn="../effects.readArchive" />
 
     <Call
         fn="../../../package_rules/install/archive/verify"
         in={{
-            ...$ctx.readArchive,
+            ...$ctx.readArchive.omit(["declarations"]),
             expected_name: $in.release.name,
             expected_version: $in.release.version
         }}
@@ -54,12 +47,14 @@
     </If>
 
     <Call
-        fn="../effects.recordArchive"
-        in={[
-            $in.catalog.build,
-            $in.source,
-            $in.release.sha256
-        ]}
+        fn="record_archive"
+        in={{
+            build: $store.lock.build,
+            manifest: $ctx.readArchive,
+            source: $in.source,
+            digest: $in.release.sha256
+        }}
+        setter={[$store.lock.build]}
     />
 
     <Call fn="../effects.realpath" in={$ctx.fetchArchive} />
@@ -76,7 +71,7 @@
     <Return
         value={{
             status: Installation.Status.Installed,
-            target: $ctx.recordArchive,
+            target: $ctx.record_archive,
             path: $ctx.realpath
         }}
     />

@@ -1,12 +1,12 @@
 import integers from "std:integer"
 import {
     convertStateValue,
-    readAstOrigin,
     StateValueMode,
-    collectAstStatements
+    collectAstSpans
 } from "ast_rows"
 import host from "lowering_host"
 
+import readAstOrigin from "../../../../../ast/rows/origin"
 import withoutStatements from "../../../../../ast/statements/without_statements"
 import finishStored from "../../../../aggregate/execute/finish_stored"
 import publishOperand from "../../../../aggregate/execute/publish_operand"
@@ -33,13 +33,13 @@ export default function (in: Input): Output {
     if (in.preparation == Preparation.Block) {
         const current = readAstOrigin(writer)
 
-        return withoutStatements(finishStored({
+        return withoutStatements(finishStored([
             frame,
             writer,
-            span: integers.widen(current.statement_base) * word_radix,
-            value: state,
-            guard: null
-        }))
+            integers.widen(current.statement_base) * word_radix,
+            state,
+            null
+        ]))
     }
 
     if (consumer != null) {
@@ -62,7 +62,8 @@ export default function (in: Input): Output {
                 consumer.result_type,
                 bound.root,
                 StateValueMode.Pointer,
-                false
+                false,
+                null
             )
 
             return {
@@ -84,21 +85,21 @@ export default function (in: Input): Output {
         _ => StateValueMode.Pointer
     }
 
-    const converted = convertStateValue(writer, type_id, state, mode, false)
+    const converted = convertStateValue(writer, type_id, state, mode, false, null)
 
-    return withoutStatements(finishStored({
+    return withoutStatements(finishStored([
         frame,
         writer,
-        value: converted.root,
-        span:
-            collectAstStatements(
-                writer,
-                [],
-                [],
-                converted.parts,
-                converted.last,
-                true
-            ),
-        guard: null
-    }))
+        collectAstSpans(
+            writer,
+            [],
+            [],
+            converted.parts,
+            converted.last,
+            true,
+            false
+        ),
+        converted.root,
+        null
+    ]))
 }

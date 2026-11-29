@@ -1,0 +1,24 @@
+import bytes from "std:bytes"
+import claim from "core/bytes/index/claim"
+
+import type { Admission as Input } from "./model"
+
+export type Output = bool
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const admitted = claim({
+        index: in.seen,
+        key: bytes.fromText(in.key),
+        value: 0
+    })
+
+    if (admitted.previous != null) {
+        return false
+    }
+
+    $store.disk_imports.seen = admitted.index
+
+    return true
+}

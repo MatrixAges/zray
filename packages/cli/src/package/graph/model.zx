@@ -1,7 +1,10 @@
 import type { TextColumn } from "memory"
-import type { GraphIO, Mapping } from "package_graph_host"
+import type { Locked, Mapping, Origins } from "package_graph_host"
+import type { ManifestData } from "package_workspace_host"
+import type { Registration } from "snapshot_host"
 import type { Edge } from "../../package_rules/workspace/edges/model"
 import type { Manifests } from "../../package_rules/workspace/manifest/model"
+import type { Status as ReceiptStatus } from "../../store/receipt/model"
 
 export enum Status {
     Valid,
@@ -9,13 +12,15 @@ export enum Status {
     LockFileOutdated,
     InvalidPackageInstallation,
     InstalledManifestDoesNotMatchLock,
+    InvalidInstalledManifest,
+    InstalledManifestMissing,
     InvalidPackageGraph,
     InvalidVersion,
     Overflow
 }
 
 export type Read = {
-    graph: GraphIO,
+    registration?: Registration,
     root: string
 }
 
@@ -24,10 +29,12 @@ export type Members = {
     member_count: u64
 }
 
-export type Installed = Read & Members
+export type Installed = Read & Members & {
+    declarations: Manifests
+}
 
 export type Input = Workspace & {
-    graph: GraphIO,
+    registration?: Registration,
     external: bool,
     missing_path: string,
     missing_name: string
@@ -41,14 +48,17 @@ export type Workspace = Members & {
 
 export type InstalledRow = {
     path: string,
-    member?: u64
+    member?: u64,
+    manifest?: ManifestData
 }
 
 export type Result = {
     status: Status,
     diagnostic?: string,
     workspace?: WorkspaceEdges,
-    installed?: InstalledRow[]
+    installed?: InstalledRow[],
+    origins?: Origins,
+    receipt?: ReceiptStatus
 }
 
 export type WorkspaceEdges = {
@@ -57,8 +67,10 @@ export type WorkspaceEdges = {
 }
 
 export type InstalledLoaded = Members & {
-    graph: GraphIO,
+    registration?: Registration,
     mapping: Mapping,
+    origins: Origins,
+    root: string,
     expected: string
 }
 
@@ -66,11 +78,13 @@ export type InstalledWalk = InstalledLoaded & {
     index: u64,
     ordinal: u64,
     rows: InstalledRow[],
-    status: Status
+    status: Status,
+    receipt?: ReceiptStatus
 }
 
 export type Archive = {
-    graph: GraphIO,
+    locked: Locked,
+    registration?: Registration,
     index: u64,
     path: string,
     digest: string
@@ -78,5 +92,6 @@ export type Archive = {
 
 export type RowResult = {
     status: Status,
-    row?: InstalledRow
+    row?: InstalledRow,
+    receipt?: ReceiptStatus
 }

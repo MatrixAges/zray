@@ -1,40 +1,42 @@
 import type { Created as Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const generated = in.prepared.valid && in.clear.valid && in.declared.valid
+    const [prepared, clear, body, declared, invocation] = in
+
+    const generated = prepared.valid && clear.valid && declared.valid
 
     return {
         segments: [
             {
-                expressions: in.prepared.expressions,
-                forms: in.prepared.forms,
+                expressions: prepared.expressions,
+                forms: prepared.forms,
                 borrow_text: true
             },
             {
-                expressions: in.clear.expressions,
-                forms: in.clear.forms,
+                expressions: clear.expressions,
+                forms: clear.forms,
                 borrow_text: false
             },
             {
-                expressions: in.declared.expressions,
-                forms: in.declared.forms,
+                expressions: declared.expressions,
+                forms: declared.forms,
                 borrow_text: true
             },
             {
-                expressions: in.invocation.state.expressions,
-                forms: in.invocation.state.forms,
+                expressions: invocation.state.expressions,
+                forms: invocation.state.forms,
                 borrow_text: true
             }
         ],
-        statements: in.body.statements,
-        body: in.invocation.state.statements,
-        storage: in.clear.storage,
-        variables: in.clear.variables,
+        statements: body.statements,
+        body: invocation.state.statements,
+        storage: clear.storage,
+        variables: clear.variables,
         declaration: {
-            columns: in.declared.declarations,
-            parameters: in.declared.parameters
+            columns: declared.declarations,
+            parameters: declared.parameters
         },
-        serial: in.clear.serial,
-        valid: generated && in.invocation.state.valid
+        serial: clear.serial,
+        valid: generated && invocation.state.valid
     }
 }

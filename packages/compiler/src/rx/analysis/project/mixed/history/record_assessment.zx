@@ -1,17 +1,18 @@
 import { Assessment } from "./model"
 
-import type { RecordTarget, Recorded } from "./model"
+import type { RecordResult as Output, RecordTarget } from "./model"
 
-export type Input = RecordTarget & {
-    assessment?: Assessment
-}
-
-export type Output = Recorded
+export type Input = [RecordTarget, u64[], Assessment?]
 
 export default function (in: Input): Output {
+    const [target, checkpoint, assessment] = in
+
     return {
-        analyzed: in.analyzed + 1,
-        redone: in.assessment != Assessment.Unchanged,
-        aligned: in.aligned && in.assessment != Assessment.Misaligned
+        checkpoint,
+        recorded: {
+            analyzed: target.analyzed + 1,
+            redone: assessment != Assessment.Unchanged,
+            aligned: target.aligned && assessment != Assessment.Misaligned
+        }
     }
 }

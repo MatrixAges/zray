@@ -1,0 +1,81 @@
+import {
+    AstPayloadOwnership,
+    StateValueMode,
+    convertStateValue
+} from "ast_rows"
+import { publishAstRows } from "ast_rows"
+import { finishGeneratedAst } from "lowering_host"
+import { requireAllocation } from "memory"
+
+import emptyExpressions from "../../../../ast/expressions/empty"
+import emptyForms from "../../../../ast/expressions/forms/empty"
+
+import type { Publish as Input } from "./sequence_list_model"
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { frame, writer, rows } = in
+
+    const published_expression = publishAstRows(
+        writer,
+        {
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    ...rows.literal.pick([
+                        "tags",
+                        "offsets"
+                    ])
+                },
+                forms: {
+                    ...emptyForms({}),
+                    ...rows.literal.omit([
+                        "tags",
+                        "offsets"
+                    ])
+                },
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    )
+
+    const allocation = rows.allocation
+
+    if (allocation == null) {
+        return convertStateValue(
+            writer,
+            in.type_id,
+            in.base + 1,
+            StateValueMode.ListWrap,
+            false,
+            null
+        ).root
+    }
+
+    requireAllocation(allocation.valid)
+
+    const published_expression_2 = publishAstRows(
+        writer,
+        {
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    ...allocation.nodes
+                },
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    )
+
+    finishGeneratedAst(frame, null, true)
+
+    return convertStateValue(
+        writer,
+        in.type_id,
+        allocation.root,
+        StateValueMode.ListWrap,
+        false,
+        null
+    ).root
+}

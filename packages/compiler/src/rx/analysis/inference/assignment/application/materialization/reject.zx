@@ -10,17 +10,12 @@ import {
 import type { Diagnostic, SpanSource } from "../../../projections/site"
 import type { Output as IssueSite } from "../../depth/model"
 
-export type Input = {
-    node_spans: SpanSource,
-    spans: SpanSource,
-    edges: u64,
-    issue: IssueSite
-}
+export type Input = [SpanSource, SpanSource, u64, IssueSite]
 
 export type Output = Diagnostic
 
 export default function (in: Input): Output {
-    const { node_spans, spans, edges, issue } = in
+    const [node_spans, spans, edges, issue] = in
 
     const message = match issue.issue {
         Issue.Bounds => incompatible_optional,

@@ -3,13 +3,14 @@ import requiresReplay from "./requires_replay"
 
 import type { Columns } from "../fields/shape"
 
-export type Input = {
+export type Rows = {
     columns: Columns,
     parents: u32[],
     results: u32[],
-    parts: u64[],
-    first: u64
+    parts: u64[]
 }
+
+export type Input = [Rows, u64]
 
 export type Output = {
     position: u64,
@@ -19,10 +20,11 @@ export type Output = {
 export default function (in: Input): Output {
     const initial_root: u32 = 0
 
-    const { columns, parents, results, parts } = in
+    const [rows, first] = in
+    const { columns, parents, results, parts } = rows
 
     return loop({
-        position: in.first,
+        position: first,
         root: initial_root,
         found: false
     }, {

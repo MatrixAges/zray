@@ -3,24 +3,9 @@
 
     <Args in={Declaration.Run} out={Declaration.Plan} />
 
-    <Call fn="key" in={$in.kind} />
+    <Call fn="start" in={$in} />
 
-    <Call
-        module="visit"
-        in={{
-            ...$in,
-            tag: $ctx.key,
-            namespaces: {
-                keys: [],
-                values: [],
-                buckets: []
-            },
-            plan: {
-                entries: [],
-                failure: null
-            }
-        }}
-    />
+    <Call module="visit" />
 
     <Return value={$ctx.visit} />
 </Module>

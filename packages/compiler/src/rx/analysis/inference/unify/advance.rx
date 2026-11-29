@@ -17,24 +17,33 @@
             ])}
         />
 
-        <Return
-            value={{
-                ...$in,
-                count: $in.count - 1,
-                positions: $ctx.scan.positions
-            }}
+        <Call
+            fn="update_cursor"
+            in={[
+                $in,
+                $in.count - 1,
+                $ctx.scan.positions,
+                $in.diagnostic
+            ]}
         />
+
+        <Return value={$ctx.update_cursor} />
     </If>
 
     <Call fn="reject_child" in={$ctx.scan.step} />
 
     <If on={$ctx.reject_child != null}>
-        <Return
-            value={{
-                ...$in,
-                diagnostic: $ctx.reject_child
-            }}
+        <Call
+            fn="update_cursor"
+            in={[
+                $in,
+                $in.count,
+                $in.positions,
+                $ctx.reject_child
+            ]}
         />
+
+        <Return value={$ctx.update_cursor} />
     </If>
 
     <Call
@@ -46,23 +55,33 @@
     />
 
     <If on={$in.candidate.frame.route == Admission.Route.Same}>
-        <Return
-            value={{
-                ...$in,
-                positions: $ctx.scan.positions
-            }}
+        <Call
+            fn="update_cursor"
+            in={[
+                $in,
+                $in.count,
+                $ctx.scan.positions,
+                $in.diagnostic
+            ]}
         />
+
+        <Return value={$ctx.update_cursor} />
     </If>
 
     <Call fn="diagnose" in={$in.candidate.frame.route} />
 
     <If on={$ctx.diagnose != null}>
-        <Return
-            value={{
-                ...$in,
-                diagnostic: $ctx.diagnose
-            }}
+        <Call
+            fn="update_cursor"
+            in={[
+                $in,
+                $in.count,
+                $in.positions,
+                $ctx.diagnose
+            ]}
         />
+
+        <Return value={$ctx.update_cursor} />
     </If>
 
     <If on={$in.candidate.frame.action == Application.Action.Adopt}>
@@ -75,12 +94,17 @@
             }}
         />
 
-        <Return
-            value={{
-                ...$in,
-                positions: $ctx.scan.positions
-            }}
+        <Call
+            fn="update_cursor"
+            in={[
+                $in,
+                $in.count,
+                $ctx.scan.positions,
+                $in.diagnostic
+            ]}
         />
+
+        <Return value={$ctx.update_cursor} />
     </If>
 
     <Call
@@ -95,11 +119,15 @@
 
     <Call fn="push_position" in={$ctx.scan.positions} />
 
-    <Return
-        value={{
-            ...$in,
-            count: $in.count + 1,
-            positions: $ctx.push_position
-        }}
+    <Call
+        fn="update_cursor"
+        in={[
+            $in,
+            $in.count + 1,
+            $ctx.push_position,
+            $in.diagnostic
+        ]}
     />
+
+    <Return value={$ctx.update_cursor} />
 </Module>

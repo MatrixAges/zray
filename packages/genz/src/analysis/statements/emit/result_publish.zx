@@ -1,12 +1,12 @@
 import {
     AstPayloadOwnership,
-    appendExpressionRows,
-    collectAstStatements,
-    readAstOrigin
+    collectAstSpans
 } from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
+import readAstOrigin from "../../../ast/rows/origin"
 import publishSpan from "../../../ast/statements/publish_span"
 import commit from "../result/commit"
 import finish from "../result/finish"
@@ -52,12 +52,14 @@ export default function (in: Input): Output {
     const expressions = built.expressions
 
     if (expressions != null) {
-        appendExpressionRows(
+        const published = publishAstRows(
             writer,
-            expressions,
-            null,
-            AstPayloadOwnership.BorrowingText,
-            null
+            {
+                expression: {
+                    source: expressions,
+                    ownership: AstPayloadOwnership.BorrowingText
+                }
+            }
         )
     }
 
@@ -70,5 +72,5 @@ export default function (in: Input): Output {
 
     host.finishGeneratedAst(frame, built.serial, false)
 
-    return collectAstStatements(writer, [], [], parts, span, true)
+    return collectAstSpans(writer, [], [], parts, span, true, false)
 }

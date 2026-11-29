@@ -1,5 +1,8 @@
 import integers from "std:integer"
-import { appendExpressionRows, AstPayloadOwnership } from "ast_rows"
+import {
+    AstPayloadOwnership
+} from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 import { requireAllocation } from "memory"
@@ -29,10 +32,24 @@ export default function (in: Input): Output {
         return null
     }
 
-    const { frame, writer, type_id } = in
+    const { frame, writer, type_id, items, first_item, item_count } = in
 
-    const values =
-        in.items.map(item => host.lowerExpression(frame, item, false, null))[0]
+    const empty: u32[] = []
+
+    const values = loop({
+        index: 0,
+        values: empty
+    }, {
+        while: state => state.index < item_count,
+        next: state => {
+            const item = items[first_item + state.index]
+            const value = host.lowerExpression(frame, item, false, null, null, null)
+
+            state.values = state.values.push(value)[0]
+            state.index += 1
+        },
+        return: state => state.values
+    })
 
     const child = in.types.first[integers.widen(type_id)]
     const element = host.materializeType(frame, child, StoredType.Type)
@@ -47,26 +64,29 @@ export default function (in: Input): Output {
 
     requireAllocation(output.valid)
 
-    appendExpressionRows(
+    const published = publishAstRows(
         writer,
         {
-            ...emptyExpressions({}),
-            ...output.nodes.omit([
-                "array_element_type",
-                "array_values",
-                "address_of"
-            ])
-        },
-        {
-            ...emptyForms({}),
-            ...output.nodes.pick([
-                "array_element_type",
-                "array_values",
-                "address_of"
-            ])
-        },
-        AstPayloadOwnership.BorrowingText,
-        null
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    ...output.nodes.omit([
+                        "array_element_type",
+                        "array_values",
+                        "address_of"
+                    ])
+                },
+                forms: {
+                    ...emptyForms({}),
+                    ...output.nodes.pick([
+                        "array_element_type",
+                        "array_values",
+                        "address_of"
+                    ])
+                },
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
     )
 
     return output.root

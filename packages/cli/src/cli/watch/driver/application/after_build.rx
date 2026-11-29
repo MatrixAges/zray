@@ -1,0 +1,37 @@
+<Module>
+    <Type from="../model" as="Driver" />
+
+    <Args in={Driver.Watch} out={bool} />
+
+    <Call fn="../index.interrupted" in={$in} />
+
+    <If on={$ctx.interrupted}>
+        <Return value={false} />
+    </If>
+
+    <Call fn="../index.flush" in={$in} />
+
+    <Call module="restart" in={$in} />
+
+    <If on={$ctx.restart != null}>
+        <Call
+            fn="../notice"
+            in={{
+                kind: Driver.Notice.ApplicationStart,
+                detail: $ctx.restart
+            }}
+        />
+
+        <Call
+            fn="../index.writeWatchMessage"
+            in={[
+                $in,
+                $ctx.notice,
+                false,
+                null
+            ]}
+        />
+    </If>
+
+    <Return value={true} />
+</Module>

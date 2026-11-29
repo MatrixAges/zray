@@ -20,9 +20,25 @@ export type PhysicalResolution = {
     problem: string
 }
 
+export type CollectionPath = {
+    absolute: string,
+    relative: string
+}
+
 export type FileRead = {
     availability: Availability,
-    problem: string
+    problem: string,
+    source: u8[],
+    fresh: bool
+}
+
+export type CollectionDocument = {
+    row: u64,
+    absolute: string,
+    relative: string,
+    source: u8[],
+    fresh: bool,
+    retained: bool
 }
 
 export enum XmlValidation {
@@ -36,13 +52,12 @@ export type GatewayRoutes = {
     service_routes: u32[]
 }
 
-export declare function selectCollectionPath(collection: Collection, row: u64, first: string): string? throws { SourceLoadFailure }
-export declare function resolveCollectionPhysicalPath(collection: Collection): PhysicalResolution throws { SourceLoadFailure }
-export declare function readCollectionFile(collection: Collection, retained: bool): FileRead throws { SourceLoadFailure }
-export declare function collectZxReferences(collection: Collection): void throws { SourceLoadFailure }
+export declare function selectCollectionPath(collection: Collection, row: u64, requested: string): CollectionPath throws { SourceLoadFailure }
+export declare function resolveCollectionPhysicalPath(collection: Collection, absolute: string): PhysicalResolution throws { SourceLoadFailure }
+export declare function readCollectionFile(collection: Collection, absolute: string, retained: bool): FileRead throws { SourceLoadFailure }
+export declare function collectZxReferences(collection: Collection, document: CollectionDocument): string[] throws { SourceLoadFailure }
 
-export declare function parseCollectionXml(collection: Collection): bool throws { SourceLoadFailure }
-export declare function validateCollectionXml(collection: Collection): XmlValidation throws { SourceLoadFailure }
-export declare function prepareCollectionGateway(allocator, collection: Collection): GatewayRoutes? throws { SourceLoadFailure, OutOfMemory }
-export declare function collectGatewayService(collection: Collection, path: string): void throws { SourceLoadFailure }
-export declare function collectXmlReferences(collection: Collection): bool throws { SourceLoadFailure }
+export declare function parseCollectionXml(collection: Collection, document: CollectionDocument): bool throws { SourceLoadFailure }
+export declare function validateCollectionXml(collection: Collection, row: u64): XmlValidation throws { SourceLoadFailure }
+export declare function prepareCollectionGateway(allocator, collection: Collection, row: u64): GatewayRoutes? throws { SourceLoadFailure, OutOfMemory }
+export declare function collectXmlReferences(collection: Collection, row: u64, absolute: string): string[]? throws { SourceLoadFailure }

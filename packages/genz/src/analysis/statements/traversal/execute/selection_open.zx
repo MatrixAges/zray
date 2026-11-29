@@ -1,8 +1,12 @@
 import integers from "std:integer"
-import { AstPayloadOwnership, appendExpressionRows, readAstOrigin } from "ast_rows"
+import {
+    AstPayloadOwnership
+} from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
+import readAstOrigin from "../../../../ast/rows/origin"
 import switchName from "../../switch/name"
 import switchReference from "../../switch/reference"
 
@@ -34,7 +38,7 @@ export default function (in: Input): Output {
 
     host.finishGeneratedAst(frame, generated.serial, false)
 
-    const subject = host.lowerExpression(frame, subject_ir, false, null)
+    const subject = host.lowerExpression(frame, subject_ir, false, null, null, null)
     const ref_origin = readAstOrigin(writer)
 
     const ref = switchReference({
@@ -44,12 +48,14 @@ export default function (in: Input): Output {
 
     requireAllocation(ref.valid)
 
-    appendExpressionRows(
+    const published = publishAstRows(
         writer,
-        ref.expressions,
-        null,
-        AstPayloadOwnership.BorrowingText,
-        null
+        {
+            expression: {
+                source: ref.expressions,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
     )
 
     const no_fallback: u64? = null

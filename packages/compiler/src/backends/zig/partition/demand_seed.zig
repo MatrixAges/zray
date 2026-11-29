@@ -1,11 +1,46 @@
 const std = @import("std");
-const model = @import("demand.zig");
 const Variants = std.ArrayList([]const u8);
 const Demands = std.AutoArrayHashMapUnmanaged(u32, Variants);
 const Copies = std.AutoArrayHashMapUnmanaged(u32, void);
 const Reference = struct { callees: []const u32, variants: []const []const u8 };
+pub const Values = struct { callees: []const u32, variants: []const []const []const u8 };
+pub const Scope = struct { copies: []const u32, stubs: Values };
+pub const Plan = struct { scopes: []const Scope, exports: Values };
 
-pub fn create(allocator: std.mem.Allocator, input: model.Input) std.mem.Allocator.Error!model.Plan {
+pub const Input = struct {
+    owners: []const u32,
+    callees: []const []const u32,
+    variants: []const []const []const u8,
+    inline_names: []const []const []const u8,
+    top_callees: []const []const u32,
+    top_variants: []const []const []const u8,
+    count: u32,
+    seed: bool,
+};
+
+pub const Owned = struct {
+    arena: std.heap.ArenaAllocator,
+    value: Plan,
+    pub fn deinit(self: *@This()) void {
+        self.arena.deinit();
+
+        self.* = undefined;
+    }
+};
+
+pub fn createSeed(workspace: std.mem.Allocator, input: Input) std.mem.Allocator.Error!Owned {
+    if (comptime @import("parser_options").generated_parser) @compileError("Partition demand seed cannot run in a generated compiler");
+
+    var arena = std.heap.ArenaAllocator.init(workspace);
+
+    errdefer arena.deinit();
+
+    const value = try create(arena.allocator(), input);
+
+    return .{ .arena = arena, .value = value };
+}
+
+fn create(allocator: std.mem.Allocator, input: Input) std.mem.Allocator.Error!Plan {
     const references = try allocator.alloc(Reference, input.callees.len);
 
     for (references, input.callees, input.variants) |*reference, callees, variants| reference.* = .{ .callees = callees, .variants = variants };
@@ -26,14 +61,14 @@ pub fn create(allocator: std.mem.Allocator, input: model.Input) std.mem.Allocato
     if (input.seed) for (input.owners, references) |scope, calls| try state.demand(scope, calls);
     for (input.top_callees, input.top_variants) |callees, variants| try state.demand(input.count, .{ .callees = callees, .variants = variants });
 
-    const scopes = try allocator.alloc(model.Scope, state.stubs.len);
+    const scopes = try allocator.alloc(Scope, state.stubs.len);
 
     for (scopes, state.stubs, state.copies) |*scope, stub, copy| scope.* = .{ .copies = copy.keys(), .stubs = try publish(allocator, stub, copy) };
 
     return .{ .scopes = scopes, .exports = try publish(allocator, state.exports, .empty) };
 }
 
-fn publish(allocator: std.mem.Allocator, values: Demands, copies: Copies) std.mem.Allocator.Error!model.Values {
+fn publish(allocator: std.mem.Allocator, values: Demands, copies: Copies) std.mem.Allocator.Error!Values {
     var callees: std.ArrayList(u32) = .empty;
     var variants: std.ArrayList([]const []const u8) = .empty;
 

@@ -1,15 +1,15 @@
 import integers from "std:integer"
 import {
-    AstPayloadOwnership,
-    appendExpressionRows,
-    appendStatementRows,
-    readAstOrigin
+    AstPayloadOwnership
 } from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import { ExpressionKind } from "core/expression_table/kinds"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import { astExpressionCount, astStatementCount } from "../../../ast/rows/counts"
+import readAstOrigin from "../../../ast/rows/origin"
+import lowerCapture from "../../capture/lower"
 import packSpan from "../../node_headers/block/span"
 import discard from "../destructure/discard"
 import finish from "../destructure/finish"
@@ -48,8 +48,19 @@ export default function (in: Input): Output {
         ExpressionKind.Capture
 
     const operand = match {
-        capture => host.lowerCapture(frame, value, true),
-        _ => host.lowerExpression(frame, value, false, null)
+        capture => lowerCapture({
+            frame,
+            writer,
+            id: value,
+            types: context.types,
+            expressions: {
+                types: context.expressions.types,
+                payloads: context.expressions.payloads,
+                captures: context.captures
+            },
+            by_value: true
+        }),
+        _ => host.lowerExpression(frame, value, false, null, null, null)
     }
 
     const state = initialize({
@@ -75,21 +86,26 @@ export default function (in: Input): Output {
 
     requireAllocation(built.valid)
 
-    appendExpressionRows(
+    const published_expressions = publishAstRows(
         writer,
-        built.expressions,
-        null,
-        AstPayloadOwnership.Borrowed,
-        null
+        {
+            expression: {
+                source: built.expressions,
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
     )
 
     const start = astStatementCount(writer)
 
-    appendStatementRows(
+    const published_statements = publishAstRows(
         writer,
-        built.statements,
-        null,
-        AstPayloadOwnership.Borrowed
+        {
+            statement: {
+                source: built.statements,
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
     )
 
     return packSpan({

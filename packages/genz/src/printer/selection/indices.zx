@@ -1,6 +1,6 @@
 import integers from "std:integer"
 
-import one from "./one"
+import appendRange from "../chunks"
 
 import type { Destination } from "./model"
 
@@ -31,8 +31,22 @@ export default function (in: Input): Output {
         return null
     }
 
-    return indices.map(row => one({
-        ast,
-        row
-    }))[0]
+    const chunks: u8[][] = []
+
+    return loop({
+        position: 0,
+        chunks
+    }, {
+        while: state => state.position < indices.length,
+        next: state => {
+            state.chunks = appendRange({
+                ast,
+                first: indices[state.position],
+                count: 1,
+                prior: state.chunks
+            })
+            state.position += 1
+        },
+        return: state => state.chunks
+    })
 }

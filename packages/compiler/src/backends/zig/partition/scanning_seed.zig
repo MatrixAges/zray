@@ -1,6 +1,27 @@
 const std = @import("std");
-const References = @import("scanning.zig").References;
+const Scanner = @import("scanning.zig");
+const References = Scanner.References;
+const parallel = @import("../output/parallel.zig");
+const File = @import("../partition.zig").File;
 const import_prefix = "@import(\"zxc_module_";
+
+pub fn scanAll(arenas: parallel.Arenas, functions: []const File, scanner: *const Scanner, output: Scanner.Columns) !void {
+    const batches = std.math.divCeil(usize, functions.len, Scanner.batch_size) catch unreachable;
+
+    const Work = struct {
+        functions: []const File,
+        scanner: *const Scanner,
+        output: Scanner.Columns,
+        pub fn step(self: *const @This(), allocator: std.mem.Allocator, index: usize) !void {
+            const first = index * Scanner.batch_size;
+            const end = @min(first + Scanner.batch_size, self.functions.len);
+
+            try self.scanner.scanSeed(allocator, self.functions[first..end], self.output.range(first, end));
+        }
+    };
+
+    try parallel.eachSeed(arenas, batches, &Work{ .functions = functions, .scanner = scanner, .output = output });
+}
 
 pub fn references(allocator: std.mem.Allocator, source: []const u8, indices: *const @import("zx").bytes.Map(u32)) !References {
     var callees: std.ArrayList(u32) = .empty;

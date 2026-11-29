@@ -1,0 +1,23 @@
+<Module>
+    <Type from="model" as="Tree" />
+
+    <Args in={Tree.Adapters} out={Tree.Adapters} />
+
+    <Store from="operation" as="tree" />
+
+    <Call
+        fn="submit"
+        in={{
+            step: Tree.Step.Adapter,
+            row: $in.row
+        }}
+        setter={[$store.tree.operation]}
+    />
+
+    <Return
+        value={{
+            ...$in,
+            row: $in.row + 1
+        }}
+    />
+</Module>

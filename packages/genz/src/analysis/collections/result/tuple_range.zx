@@ -1,20 +1,22 @@
 import integers from "std:integer"
 
-import type { Table } from "core/type_table/model"
 import type { Preparation } from "./model"
 
 export type Input = {
-    types: Table,
+    conversion: Preparation.Omit("first", "count"),
     id: u32
 }
 
-export type Output = Preparation.Pick("first", "count")
+export type Output = Preparation
 
 export default function (in: Input): Output {
     const index = integers.widen(in.id)
 
+    const types = in.conversion.source.types
+
     return {
-        first: integers.widen(in.types.first[index]),
-        count: integers.widen(in.types.second[index])
+        ...in.conversion,
+        first: integers.widen(types.first[index]),
+        count: integers.widen(types.second[index])
     }
 }

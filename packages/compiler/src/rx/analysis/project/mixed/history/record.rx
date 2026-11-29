@@ -10,32 +10,24 @@
 
         <Call
             fn="record_assessment"
-            in={{
-                ...$in.target,
-                assessment: $ctx.assess
-            }}
+            in={[
+                $in.target,
+                $ctx.snapshot,
+                $ctx.assess
+            ]}
         />
 
-        <Return
-            value={{
-                checkpoint: $ctx.snapshot,
-                recorded: $ctx.record_assessment
-            }}
-        />
+        <Return value={$ctx.record_assessment} />
     </If>
 
     <Call
         fn="record_assessment"
-        in={{
-            ...$in.target,
-            assessment: null
-        }}
+        in={[
+            $in.target,
+            $ctx.snapshot,
+            null
+        ]}
     />
 
-    <Return
-        value={{
-            checkpoint: $ctx.snapshot,
-            recorded: $ctx.record_assessment
-        }}
-    />
+    <Return value={$ctx.record_assessment} />
 </Module>

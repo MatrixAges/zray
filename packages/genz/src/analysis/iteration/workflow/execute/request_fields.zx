@@ -1,0 +1,13 @@
+import type { FieldRequest as Input } from "./spans"
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.loop_state.state = {
+        ...in,
+        prepare_fields: true,
+        fields: null
+    }
+}

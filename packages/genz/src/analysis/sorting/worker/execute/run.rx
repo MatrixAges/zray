@@ -22,10 +22,12 @@
         fn="../../rows.appendExpressionRows"
         in={[
             $in.writer,
-            $ctx.prepare.expressions,
-            null,
-            AST.AstPayloadOwnership.BorrowingText,
-            null
+            {
+                expression: {
+                    source: $ctx.prepare.expressions,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 
@@ -40,15 +42,15 @@
 
     <Call
         fn="bind_parameters"
-        in={{
-            ...$ctx.ownedParameters,
-            symbols: $in.parameters,
-            names: [
+        in={[
+            $ctx.ownedParameters,
+            $in.parameters,
+            [
                 $ctx.prepare.left_name,
                 $ctx.prepare.right_name,
                 $ctx.prepare.environment_name
             ]
-        }}
+        ]}
         setter={[$store.parameters.bindings]}
     />
 
@@ -58,6 +60,8 @@
             $in.worker,
             $in.body_expr,
             false,
+            null,
+            null,
             null
         ]}
     />
@@ -108,13 +112,14 @@
     />
 
     <Call
-        fn="index.collectAstStatements"
+        fn="index.collectAstSpans"
         in={[
             $in.worker_writer,
             [],
             [],
             $store.worker_state.state.references,
             0,
+            false,
             false
         ]}
     />
@@ -123,7 +128,7 @@
 
     <Call fn="index.leftOperandSpan" in={$ctx.operand.spans[0]} />
     <Call fn="index.rightOperandSpan" in={$ctx.operand.spans[1]} />
-    <Call fn="../../rows.readAstOrigin" in={$in.writer} />
+    <Call fn="../../../../ast/rows/uncaptured_origin" in={$in.writer} />
     <Call fn="../../rows.astDeclarationCount" in={$in.writer} />
 
     <Call
@@ -143,10 +148,7 @@
             references: $ctx.reference,
             left: $ctx.leftOperandSpan,
             right: $ctx.rightOperandSpan,
-            bases: {
-                ...$ctx.readAstOrigin,
-                capture: null,
-            },
+            bases: $ctx.uncaptured_origin,
             declaration_base: $ctx.astDeclarationCount
         }}
     />

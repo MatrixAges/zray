@@ -1,7 +1,7 @@
 import {
-    appendExpressionRows,
     AstPayloadOwnership
 } from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
@@ -31,15 +31,17 @@ export default function (in: Input): Output {
 
     requireAllocation(target.valid)
 
-    appendExpressionRows(
+    const published = publishAstRows(
         in.writer,
-        target.nodes,
-        null,
-        AstPayloadOwnership.Borrowed,
-        null
+        {
+            expression: {
+                source: target.nodes,
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
     )
 
-    const value = host.lowerExpression(in.frame, in.value, false, null)
+    const value = host.lowerExpression(in.frame, in.value, false, null, null, null)
 
     const statement = assignment({
         target: target.root,

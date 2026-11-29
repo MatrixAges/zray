@@ -47,37 +47,15 @@ export type Output = {
     valid: bool
 }
 
-export type ClearRequest = {
-    source: Input,
-    prepared: Prepared,
-    plan: Plan,
-}
+export type ClearRequest = [Input, Prepared, Plan]
 
-export type BodyInput = {
-    source: Input,
-    prepared: Prepared,
-    clear: Cleared
-}
+export type BodyInput = [Input, Prepared, Cleared]
 
 export type Body = {
     statements: Statements,
     declaration: DeclarationInput
 }
 
-export type Invocation = {
-    source: Input,
-    count: u64
-}
+export type Invocation = [Input, u64]
 
-export type Created = {
-    prepared: Prepared,
-    clear: Cleared,
-    body: Body,
-    declared: Declared,
-    invocation: Node
-}
-
-export type Reused = {
-    invocation: Node,
-    serial: u64
-}
+export type Created = [Prepared, Cleared, Body, Declared, Node]

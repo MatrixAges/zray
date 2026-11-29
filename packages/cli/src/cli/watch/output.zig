@@ -16,12 +16,8 @@ pub fn collectPaths(allocator: std.mem.Allocator, inputs: *const Inputs) !Observ
 
     while (entries.next()) |entry| : (index += 1) {
         logical_inputs[index] = entry.key_ptr.*;
-
-        physical_inputs[index] = switch (entry.value_ptr.state) {
-            .file => |file| file.physical_path,
-            .directory => |directory| directory.physical_path,
-            else => entry.key_ptr.*,
-        };
+        const physical = entry.value_ptr.fact.physical_path;
+        physical_inputs[index] = if (physical.len == 0) entry.key_ptr.* else physical;
     }
 
     return .{ .logical = logical_inputs, .physical = physical_inputs };

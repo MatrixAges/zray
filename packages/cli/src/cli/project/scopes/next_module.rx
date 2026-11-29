@@ -5,6 +5,8 @@
 
     <Args in={Scopes.Traversal} out={Scopes.Traversal} />
 
+    <Store from="registry" as="registry" />
+
     <Call fn="prepare_module" in={$in} />
 
     <If on={$ctx.prepare_module != null}>
@@ -36,6 +38,24 @@
                 />
             </Case>
         </Switch>
+
+        <Call
+            fn="register_module"
+            in={{
+                modules: $store.registry.modules,
+                name: $in.binding.registry.names[$in.row]
+            }}
+            setter={[$store.registry.modules]}
+        />
+
+        <If on={!$ctx.register_module}>
+            <Return
+                value={{
+                    ...$in,
+                    status: Host.Admission.DuplicateNativeModule
+                }}
+            />
+        </If>
 
         <Call
             fn="index.publishNativeScopeModule"

@@ -1,6 +1,7 @@
 const std = @import("std");
 const dsl = @import("dsl");
-const flow = @import("flow.zig");
+const flow = @import("steps.zig").flow;
+const ModuleSyntax = @This();
 const paths = @import("paths.zig");
 const ModuleSet = @This();
 const references = @import("frontend").xml_references;
@@ -230,9 +231,13 @@ fn registerGenerated(allocator: std.mem.Allocator, schemas: std.mem.Allocator, d
 }
 
 const DependencyGraph = struct {
-        pub const SelectedModules = struct { path: []const u8, marks: ?[]const u32 = null };
+    pub const SelectedModules = struct {
+        path: []const u8,
+        marks: ?[]const u32 = null,
+        count: usize = 0,
+    };
     pub fn validateGraph(allocator: std.mem.Allocator, backing: std.mem.Allocator, registry: *const ModuleSet.Registry, sources: []const ModuleSet.Source, entries: []const []const u8, selection: ?*SelectedModules, source_index: *usize, reporter: *dsl.Reporter) dsl.Error![]const usize {
-        if (!@import("rx_options").generated_graph) return @import("dependency_graph/seed.zig").validate(allocator, sources, entries, source_index, reporter);
+        if (!@import("rx_options").generated_graph) return @import("dependency_graph/seed.zig").validate(allocator, sources, entries, selection, source_index, reporter);
 
         var arena = std.heap.ArenaAllocator.init(backing);
 
@@ -272,6 +277,7 @@ const DependencyGraph = struct {
             const order = try copyOrder(allocator, result.order, native_width);
 
             selection.?.marks = marks;
+            selection.?.count = @intCast(result.reachable_count);
 
             return order;
         }
@@ -449,4 +455,93 @@ const DependencyGraph = struct {
             }
         };
     };
+};
+
+pub const Text = struct {
+    const SourceRow = ModuleSyntax.Source;
+    const Validation = ModuleSyntax.Result;
+    pub const TextSource = struct { path: []const u8, source: []const u8, packages: []const @import("frontend").project.Package = &.{} };
+
+    pub const TextResult = struct {
+        arena: std.heap.ArenaAllocator,
+        dependency_order: []const usize = &.{},
+        parsed: []dsl.XmlResult,
+        inputs: []const SourceRow = &.{},
+        selected: []const SourceRow = &.{},
+        validated: ?Validation = null,
+        value: union(enum) { data: []const Module, diagnostic: Diagnostic },
+        pub fn deinit(self: *TextResult) void {
+            if (self.validated) |*validated| validated.deinit();
+            for (self.parsed) |*parsed| parsed.deinit();
+
+            self.arena.deinit();
+
+            self.* = undefined;
+        }
+    };
+    pub fn parseModules(allocator: std.mem.Allocator, sources: []const TextSource) std.mem.Allocator.Error!TextResult {
+        return parse(allocator, sources, null);
+    }
+    /// Validates all inputs, then selects the entry and its dependencies in input order.
+    pub fn parseReachableModules(allocator: std.mem.Allocator, sources: []const TextSource, entry: []const u8) !TextResult {
+        var selection: Selection = .{ .path = entry };
+        var result = try parse(allocator, sources, &selection);
+
+        errdefer result.deinit();
+
+        if (result.value == .data) {
+            const owned = result.arena.allocator();
+            const marks = selection.marks orelse return error.MissingParserEntry;
+            const selected = try owned.alloc(SourceRow, selection.count);
+            var count: usize = 0;
+
+            for (result.inputs, marks) |*source, mark| {
+                if (mark == 0) continue;
+
+                selected[count] = source.*;
+                count += 1;
+            }
+
+            result.selected = selected;
+        }
+
+        return result;
+    }
+    fn parse(allocator: std.mem.Allocator, sources: []const TextSource, selection: ?*Selection) std.mem.Allocator.Error!TextResult {
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        var parsed: std.ArrayList(dsl.XmlResult) = .empty;
+
+        errdefer {
+            for (parsed.items) |*item| item.deinit();
+
+            arena.deinit();
+        }
+
+        const temporary = arena.allocator();
+        const inputs = try temporary.alloc(SourceRow, sources.len);
+
+        try parsed.ensureTotalCapacity(temporary, sources.len);
+
+        for (sources, 0..) |source, index| {
+            const item = try @import("frontend").parseIndexedXml(allocator, source.source);
+
+            parsed.appendAssumeCapacity(item.xml);
+
+            switch (item.xml.value) {
+                .diagnostic => |issue| return .{ .arena = arena, .parsed = parsed.items, .value = .{ .diagnostic = .{ .source_index = index, .issue = issue } } },
+                .node => |node| inputs[index] = .{ .path = source.path, .node = node, .packages = source.packages, .references = item.references },
+            }
+        }
+
+        const validated = try validateSelection(allocator, inputs, selection);
+
+        if (validated.value == .data) {
+            for (inputs, parsed.items) |*input, *item| markSchema(input, &item.value.node);
+        }
+
+        return .{ .arena = arena, .parsed = parsed.items, .inputs = inputs, .validated = validated, .dependency_order = validated.dependency_order, .value = switch (validated.value) {
+            .data => |data| .{ .data = data },
+            .diagnostic => |issue| .{ .diagnostic = issue },
+        } };
+    }
 };

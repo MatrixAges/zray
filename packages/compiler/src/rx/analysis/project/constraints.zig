@@ -11,7 +11,7 @@ const Prepared = @import("prepare.zig");
 const Inputs = @import("prepare.zig").CallInputs;
 const names = @import("../call.zig").result_name;
 const Requests = @import("signatures.zig").Requests;
-const PortStorage = @import("constraints/ports.zig");
+const PortStorage = @import("contracts.zig").ConstraintPorts;
 const Collection = @import("constraints/collection.zig");
 pub const Ports = PortStorage.Slice;
 
@@ -153,7 +153,7 @@ pub const Walker = struct {
 };
 
 pub fn inferAttribute(expression: *Expression, owner: []const u8, attribute: rx.ast.Attribute, expected: ?Graph.Id) zx.Error!Graph.Id {
-    var parsed = try @import("../attribute.zig").parseBorrowed(expression.graph.scratch, attribute, owner);
+    var parsed = try @import("../expression.zig").Attribute.parseBorrowed(expression.graph.scratch, attribute, owner);
 
     defer parsed.deinit();
 
@@ -339,7 +339,7 @@ pub const Traversal = struct {
             const selected = &plan.selections[item];
             const owner = walker.module.source.path;
             const scope = walker.expression.scope;
-            var parsed = try @import("../attribute.zig").parseBorrowed(scope, selected.subject.*, owner);
+            var parsed = try @import("../expression.zig").Attribute.parseBorrowed(scope, selected.subject.*, owner);
 
             errdefer parsed.deinit();
 

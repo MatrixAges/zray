@@ -31,7 +31,7 @@ pub fn publish(lowering: *Lower, state: anytype) Lower.Error!void {
     if (append.statements) |rows| {
         const source = zx.columns.pointer(*const Ast.StatementRows, rows);
 
-        try publication.appendStatementRows(lowering, source, null, .Owned);
+        try publication.appendStatementRows(lowering, source, null, .Owned, null);
     }
 
     if (append.serial) |serial| {

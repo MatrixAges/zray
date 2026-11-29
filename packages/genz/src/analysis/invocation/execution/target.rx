@@ -3,6 +3,7 @@
 
     <Args in={Call.TargetInput} out={Call.TargetOutput} />
 
+    <Call fn="../../functions/requests/reference/resolve" in={$in.target.reference} />
     <Call fn="../../statements/rows.readAstOrigin" in={$in.writer} />
 
     <If on={$in.target.value != null}>
@@ -16,7 +17,7 @@
                 ]),
                 context: $ctx.readAstOrigin,
                 has_body: true,
-                target: $in.target.reference,
+                target: $ctx.resolve,
                 plan: $in.target.value
             }}
         />
@@ -35,7 +36,7 @@
             ]),
             base: $ctx.readAstOrigin.expression_base,
             capture: $ctx.readAstOrigin.capture,
-            target: $in.target.reference,
+            target: $ctx.resolve,
             io: $in.target.io,
             process: $in.target.process
         }}

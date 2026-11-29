@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const generation = @import("../partition.zig");
 const Scanning = @import("../partition/scanning.zig");
 const generated = @import("parser_options").generated_parser;
@@ -75,8 +76,21 @@ pub fn eachHash(arenas: Arenas, request: Request, hash_output: HashOutput) !void
     return spread(arenas, &work, Work.run);
 }
 
-pub fn eachScan(arenas: Arenas, request: Request, scan_output: Scanning.Columns) !void {
-    var work: Work = .{ .request = request, .scan_output = scan_output };
+pub fn eachScan(arenas: Arenas, functions: []const generation.File, scanner: *const Scanning, output: Scanning.Columns) !void {
+    const sources = zx.memory.borrowTextColumn("source", functions);
+    const Scan = std.meta.Child(@typeInfo(@FieldType(Request, "scan")).optional.child);
+    const index = zx.columns.borrow(std.meta.Child(@FieldType(Scan, "index")), &scanner.index);
+    const batches = std.math.divCeil(usize, functions.len, Scanning.batch_size) catch unreachable;
+
+    var work: Work = .{
+        .request = .{
+            .count = batches,
+            .hash = null,
+            .write = null,
+            .scan = &.{ .sources = @ptrCast(&sources), .index = &index, .length = functions.len },
+        },
+        .scan_output = output,
+    };
 
     return spread(arenas, &work, Work.run);
 }

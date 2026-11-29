@@ -29,10 +29,13 @@
         fn="publication.appendExpressionRows"
         in={[
             $in.writer,
-            $ctx.emit.expressions,
-            $ctx.emit.forms,
-            Publication.AstPayloadOwnership.BorrowingText,
-            null
+            {
+                expression: {
+                    source: $ctx.emit.expressions,
+                    forms: $ctx.emit.forms,
+                    ownership: Publication.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 
@@ -40,8 +43,12 @@
         fn="publication.appendAstFields"
         in={[
             $in.writer,
-            $ctx.emit.fields,
-            true
+            {
+                field: {
+                    source: $ctx.emit.fields,
+                    borrow_text: true
+                }
+            }
         ]}
     />
 
@@ -54,24 +61,19 @@
     />
 
     <Call
-        module="../../aggregate/binding/publish"
-        in={{
-            ...$in.pick([
+        fn="publish_request"
+        in={[
+            $in.pick([
                 "frame",
                 "writer"
             ]),
-            plan: {
-                ...$ctx.plan,
-                name: $ctx.retainLoweringText
-            },
-            body: {
-                ...$ctx.emit.statements,
-                expression: []
-            },
-            guard: null,
-            uses_allocator: $ctx.emit.uses_allocator
-        }}
+            $ctx.plan,
+            $ctx.emit,
+            $ctx.retainLoweringText
+        ]}
     />
+
+    <Call module="../../aggregate/binding/publish" />
 
     <Return value={$ctx.publish} />
 </Module>

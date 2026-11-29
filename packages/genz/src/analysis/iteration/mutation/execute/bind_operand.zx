@@ -1,7 +1,11 @@
-import { AstPayloadOwnership, appendExpressionRows, readAstOrigin } from "ast_rows"
+import {
+    AstPayloadOwnership
+} from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
+import readAstOrigin from "../../../../ast/rows/origin"
 import identifierRows from "../../../aggregate/binding/identifier_rows"
 import reference from "../../../aggregate/binding/reference"
 
@@ -20,7 +24,7 @@ export type Output = Binding
 export default function (in: Input): Output {
     const { lower, writer, id } = in
 
-    const value = host.lowerExpression(lower, id, false, null)
+    const value = host.lowerExpression(lower, id, false, null, null, null)
     const current = readAstOrigin(writer)
 
     const bound = reference({
@@ -32,12 +36,14 @@ export default function (in: Input): Output {
 
     const name = host.retainLoweringText(lower, bound.name)
 
-    appendExpressionRows(
+    const published = publishAstRows(
         writer,
-        identifierRows(name),
-        null,
-        AstPayloadOwnership.Borrowed,
-        null
+        {
+            expression: {
+                source: identifierRows(name),
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
     )
 
     host.finishGeneratedAst(lower, bound.serial, false)

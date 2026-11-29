@@ -1,36 +1,15 @@
-export declare function lowerExpression(
-    frame: Lowering,
-    id: u32,
-    checked: bool,
-    cached: u32?
-): u32 throws { OutOfMemory }
+export enum ModuleFunctionForm {
+    Native,
+    Regular,
+    RegularAndValue,
+    Value
+}
 
-export declare function lowerCapture(
-    frame: Lowering,
-    id: u32,
-    value: bool
-): u32 throws { OutOfMemory }
-
-export declare function lowerAggregate(
-    frame: Lowering,
-    id: u32,
-    mode: Representation
-): u32 throws { OutOfMemory }
-
-export declare function lowerCollection(
-    frame: Lowering,
-    id: u32,
-    mode: CollectionAccess
-): u32 throws { OutOfMemory }
-
-export declare function lowerScope(
-    frame: Lowering,
-    id: u32,
-    mode: Representation
-): u32 throws { OutOfMemory }
-
-export declare function lowerIteration(
-    frame: Lowering,
-    id: u32,
-    result: IterationResult
-): u32 throws { OutOfMemory }
+export enum ModuleRequestForm {
+    Done,
+    Native,
+    FirstRegular,
+    Regular,
+    FirstValue,
+    Value
+}

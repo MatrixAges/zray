@@ -1,6 +1,6 @@
 import columns from "memory/columns"
 
-import one from "./one"
+import appendRange from "../chunks"
 
 import type { Destination, Ranges } from "./model"
 
@@ -24,24 +24,12 @@ export default function (in: Input): Output {
             const first = columns.readColumnU32(ranges.starts, state.index)
             const count = columns.readColumnU32(ranges.lengths, state.index)
 
-            const range = loop({
-                row: first,
-                chunks: state.chunks
-            }, {
-                while: current => current.row - first < count,
-                next: current => {
-                    const chunk = one({
-                        ast,
-                        row: current.row
-                    })
-
-                    current.chunks = current.chunks.push(chunk)[0]
-                    current.row += 1
-                },
-                return: current => current.chunks
+            state.chunks = appendRange({
+                ast,
+                first,
+                count,
+                prior: state.chunks
             })
-
-            state.chunks = range
             state.index += 1
         },
         return: state => state.chunks

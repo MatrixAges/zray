@@ -5,7 +5,10 @@ import {
     StateValueMode,
     publishCollectionElement
 } from "ast_rows"
-import { appendExpressionRows, AstPayloadOwnership } from "ast_rows"
+import {
+    AstPayloadOwnership
+} from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import { ExpressionKind } from "core/expression_table/kinds"
 import host from "lowering_host"
 
@@ -32,7 +35,9 @@ export type Input = {
     layout: bool,
     state_active: bool,
     selected: bool,
-    items: u32[]
+    items: u32[],
+    first_item: u64,
+    item_count: u64
 }
 
 export type Output = {
@@ -43,7 +48,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { frame, writer, items } = in
+    const { frame, writer, items, first_item, item_count } = in
 
     if (in.kind == ExpressionKind.List) {
         const literal = lowerStatic({
@@ -52,7 +57,9 @@ export default function (in: Input): Output {
             types: in.types,
             kinds: in.expression_kinds,
             type_id: in.type_id,
-            items
+            items,
+            first_item,
+            item_count
         })
 
         if (literal != null) {
@@ -80,10 +87,10 @@ export default function (in: Input): Output {
         values,
         spans
     }, {
-        while: state => state.index < items.length,
+        while: state => state.index < item_count,
         next: state => {
-            const item = items[state.index]
-            const value = host.lowerExpression(frame, item, false, null)
+            const item = items[first_item + state.index]
+            const value = host.lowerExpression(frame, item, false, null, null, null)
 
             const bound = publishOperand({
                 frame,
@@ -99,7 +106,8 @@ export default function (in: Input): Output {
                     in.expression_types[integers.widen(item)],
                     bound.root,
                     StateValueMode.Pointer,
-                    false
+                    false,
+                    null
                 )
 
                 state.spans = state.spans.concat(converted.parts)[0]
@@ -148,12 +156,15 @@ export default function (in: Input): Output {
             object_fields_len: []
         })
 
-        appendExpressionRows(
+        const published = publishAstRows(
             writer,
-            columns.rows,
-            columns.forms,
-            AstPayloadOwnership.BorrowingText,
-            null
+            {
+                expression: {
+                    source: columns.rows,
+                    forms: columns.forms,
+                    ownership: AstPayloadOwnership.BorrowingText
+                }
+            }
         )
 
         return {

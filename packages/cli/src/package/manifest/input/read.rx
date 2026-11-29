@@ -1,0 +1,53 @@
+<Module>
+    <Type from="model" as="Manifest" />
+
+    <Args in={Manifest.File} out={Manifest.Result} />
+
+    <Call
+        fn="read_request"
+        in={{
+            path: $in.physical
+        }}
+    />
+
+    <Call fn="index.readPackageFile" />
+
+    <If on={$ctx.readPackageFile == null}>
+        <Return value={{}} />
+    </If>
+
+    <If on={$in.registration != null}>
+        <Call
+            fn="index.recordObservedFile"
+            in={[
+                $in.registration,
+                $in.logical,
+                $ctx.readPackageFile ?? ""
+            ]}
+        />
+    </If>
+
+    <Call fn="index.parsePackageManifest" in={$ctx.readPackageFile ?? ""} />
+
+    <If on={$ctx.parsePackageManifest.diagnostic != null}>
+        <Call
+            fn="diagnostic"
+            in={{
+                path: $in.logical,
+                detail: $ctx.parsePackageManifest.diagnostic
+            }}
+        />
+
+        <Return
+            value={{
+                diagnostic: $ctx.diagnostic
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            data: $ctx.parsePackageManifest.data
+        }}
+    />
+</Module>

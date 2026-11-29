@@ -1,11 +1,23 @@
-import type { Collection } from "package_workspace_host"
+import type { ManifestData } from "package_workspace_host"
+import type { Registration } from "snapshot_host"
 
-export type Patterns = {
-    collection: Collection,
+export type Known = {
+    path: string,
+    physical: string,
+    manifest: ManifestData
+}
+
+export type Files = {
+    root: string,
+    registration?: Registration
+}
+
+export type Patterns = Files & {
     patterns: string[]
 }
 
 export type Input = Patterns & {
+    known?: Known,
     root_name: string,
     path: string
 }
@@ -21,13 +33,13 @@ export type Pending = {
 
 export type Accepted = {
     paths: string[],
-    rows: u64[]
+    manifests: Known[]
 }
 
 export type AcceptedMember = {
     accepted: Accepted,
     path: string,
-    row: u64
+    data: Known
 }
 
 export type Output = Accepted & {
@@ -67,15 +79,15 @@ export type MergePathsInput = {
     merged: string[]
 }
 
-export type Members = {
-    collection: Collection,
+export type Members = Files & {
+    known?: Known,
     paths: string[],
     diagnostic?: string,
     index: u64,
     running: bool
 }
 
-export type Member = {
-    collection: Collection,
+export type Member = Files & {
+    known?: Known,
     path: string
 }

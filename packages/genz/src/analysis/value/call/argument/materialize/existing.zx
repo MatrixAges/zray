@@ -22,7 +22,7 @@ export type Output = StateConversion
 export default function (in: Input): Output {
     const { lowering, writer, id, type_id, state_active, queries } = in
 
-    const value = lowerExpression(lowering, id, false, null)
+    const value = lowerExpression(lowering, id, false, null, null, null)
 
     if (!state_active || !query({
         value: queries[integers.widen(type_id)],
@@ -40,6 +40,7 @@ export default function (in: Input): Output {
         type_id,
         value,
         StateValueMode.Borrow,
-        true
+        true,
+        null
     )
 }

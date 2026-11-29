@@ -1,7 +1,7 @@
 <Module>
     <Type from="../model" as="Preparation" />
 
-    <Args in={Preparation.TypeRead} out={bool} />
+    <Args in={Preparation.TypeRead} out={Preparation.PassResult} />
 
     <Store from="seen" as="seen" />
 
@@ -15,7 +15,11 @@
     />
 
     <If on={!$ctx.admit_path}>
-        <Return value={true} />
+        <Return
+            value={{
+                valid: true
+            }}
+        />
     </If>
 
     <Call
@@ -27,13 +31,27 @@
     />
 
     <If on={!$in.scoped}>
+        <Call fn="../index.rootRealpath" in={$in.project_root} />
+        <Call fn="../index.sourceRealpath" in={$in.path} />
+
         <Call
-            fn="../index.validateTypeSourceRoot"
+            fn="../../../standard/path/relative_from"
             in={[
-                $in.references,
-                $in.path
+                $ctx.rootRealpath,
+                $ctx.sourceRealpath
             ]}
         />
+
+        <Call fn="../../collection/files/escape_diagnostic" />
+
+        <If on={$ctx.escape_diagnostic != null}>
+            <Return
+                value={{
+                    valid: false,
+                    outside_project: true
+                }}
+            />
+        </If>
     </If>
 
     <Call
@@ -45,5 +63,9 @@
         ]}
     />
 
-    <Return value={$ctx.readPreparedTypeSource} />
+    <Return
+        value={{
+            valid: $ctx.readPreparedTypeSource
+        }}
+    />
 </Module>

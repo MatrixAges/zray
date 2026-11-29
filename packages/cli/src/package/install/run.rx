@@ -3,28 +3,38 @@
 
     <Args in={Installation.Input} out={Installation.Result} />
 
-    <If on={$in.reuse && $in.has_lock}>
+    <If on={$in.previous != null}>
         <Call
             module="locked/replay"
-            in={$in.pick([
-                "session",
-                "fetch",
-                "locked_workspace",
-                "locked_archives",
-                "root"
-            ])}
+            in={{
+                ...$in.pick([
+                    "fetch",
+                    "locked_workspace",
+                    "locked_archives",
+                    "root"
+                ]),
+                locked_declarations: $in.previous.declarations
+            }}
         />
+
+        <If on={$ctx.replay.status != Installation.Status.Installed}>
+            <Return
+                value={{
+                    status: $ctx.replay.status
+                }}
+            />
+        </If>
 
         <Call
             module="publish/write"
             in={{
                 ...$in.pick([
-                    "session",
+                    "configuration",
                     "root",
-                    "reuse",
+                    "previous",
                     "maximum_bytes"
                 ]),
-                paths: $ctx.replay
+                paths: $ctx.replay.paths
             }}
         />
 
@@ -44,7 +54,9 @@
     <Call
         module="fresh/resolve"
         in={$in.pick([
-            "session",
+            "index",
+            "member_views",
+            "workspace_declarations",
             "fetch",
             "members",
             "maximum_edges",
@@ -65,9 +77,9 @@
         module="publish/write"
         in={{
             ...$in.pick([
-                "session",
+                "configuration",
                 "root",
-                "reuse",
+                "previous",
                 "maximum_bytes"
             ]),
             paths: $ctx.resolve.paths

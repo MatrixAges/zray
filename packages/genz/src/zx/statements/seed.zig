@@ -68,7 +68,7 @@ fn emit(self: *Lower, output: *std.ArrayList(node.Statement), values: ir.Block, 
 
     const body = switch (values.at(offset)) {
         .evaluate => |id| try self.builder.statements(&.{.{ .discard = try @import("../iteration.zig").discard(self, id) }}),
-        .parallel => |invocations| try @import("../parallel/root.zig").lower(self, invocations),
+        .parallel => |invocations| try self.builder.statements(try @import("../parallel/root_seed.zig").lower(self, invocations)),
         .constant => |binding| bound: {
             const bind = @import("../binding/seed.zig");
 

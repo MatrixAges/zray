@@ -1,4 +1,3 @@
-import type { ReferenceRow } from "memory/columns"
 import type { ColumnGroups, Columns, Nested } from "./referenced/model"
 
 export type Offsets = {
@@ -22,6 +21,7 @@ export type HeaderValues = {
 export type Bodies = {
     earlier_offsets: u64[],
     current_offsets: u64[],
+    row_sizes: u64[],
     columns: ColumnGroups
 }
 
@@ -40,12 +40,13 @@ export type Layout = {
     headers: Headers,
     bodies: Bodies,
     contract: Nested,
-    contract_offsets: Offsets
+    contract_offsets: Offsets,
+    contract_size: u64
 }
 
 export type Range = HeaderValues & Native & {
-    earlier: ReferenceRow,
-    current: ReferenceRow,
+    earlier: u8[],
+    current: u8[],
     first: u64,
     end: u64,
     layout: Layout

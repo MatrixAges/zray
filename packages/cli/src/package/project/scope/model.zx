@@ -1,9 +1,16 @@
 import type { ListColumn } from "memory"
+import type { SurfaceExport } from "package_workspace_host"
+
+export type PublishedSurface = {
+    root: string,
+    rows: SurfaceExport[],
+    artifact?: string
+}
 
 export type Routes = {
     owner: u64,
     targets: ListColumn,
-    paths: ListColumn
+    surfaces: PublishedSurface[]
 }
 
 export type Entry = {
@@ -27,8 +34,7 @@ export type Result = Measurement & {
 }
 
 export type Group = {
-    count: u64,
-    paths: ListColumn,
+    rows: SurfaceExport[],
     target: u64,
     name: string
 }

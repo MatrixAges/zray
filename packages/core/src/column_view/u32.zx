@@ -1,0 +1,23 @@
+import bytes from "std:bytes"
+import os from "std:os"
+
+import type { ReadColumn } from "memory"
+
+export type Input = ReadColumn & {
+    row: u64
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { count, offset, row, stride } = in
+
+    const storage = in.bytes
+
+    const position = match {
+        row < count => row * stride + offset,
+        _ => storage.length
+    }
+
+    return bytes.readU32(storage, position, os.endianness() == "LE")
+}

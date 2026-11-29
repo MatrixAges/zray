@@ -1,12 +1,17 @@
-import type { Command as Input } from "./operation"
+import type { Action } from "./operation"
+
+export type Input = [Action, u64]
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
+    const [action, row] = in
+
     $store.workspace.effect = {
-        ...in,
+        action,
+        row,
         count: 0,
         ready: false
     }

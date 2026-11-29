@@ -1,6 +1,6 @@
 import integers from "std:integer"
-import memory from "memory"
 
+import readU32 from "../../../../core/column_view/u32"
 import decide from "../../../ir/compare/initializer/linked_action"
 import { Output as Decision } from "../../../ir/compare/initializer/linked_action"
 import { Action } from "./model"
@@ -58,13 +58,19 @@ export default function (in: Input): Output {
 
     const previous_function = match {
         previous < registry.count =>
-            memory.readColumnU32(published.function, previous),
+            readU32({
+                ...published.function,
+                row: previous
+            }),
         _ => pending.rows[previous - registry.count].function
     }
 
     const previous_version = match {
         previous < registry.count =>
-            memory.readColumnU32(published.schema_version, previous),
+            readU32({
+                ...published.schema_version,
+                row: previous
+            }),
         _ => pending.rows[previous - registry.count].version
     }
 

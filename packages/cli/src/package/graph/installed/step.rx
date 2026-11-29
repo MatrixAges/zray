@@ -3,14 +3,15 @@
 
     <Args in={Project.InstalledWalk} out={Project.InstalledWalk} />
 
-    <If on={$in.mapping.is_archive[$in.index]}>
+    <If on={$in.origins.local[$in.index] == 0}>
         <Call
             module="archive"
             in={{
-                graph: $in.graph,
+                locked: $in.origins.locked,
+                registration: $in.registration,
                 index: $in.index,
                 path: $in.mapping.paths[$in.index],
-                digest: $in.mapping.sources[$in.index]
+                digest: $in.origins.values[$in.index]
             }}
         />
 
@@ -18,7 +19,8 @@
             <Return
                 value={{
                     ...$in,
-                    status: $ctx.archive.status
+                    status: $ctx.archive.status,
+                    receipt: $ctx.archive.receipt
                 }}
             />
 
@@ -42,8 +44,8 @@
         in={{
             member_paths: $in.member_paths,
             member_count: $in.member_count,
-            root: $in.mapping.root,
-            relative: $in.mapping.sources[$in.index],
+            root: $in.root,
+            relative: $in.origins.values[$in.index],
             ordinal: $in.ordinal
         }}
     />

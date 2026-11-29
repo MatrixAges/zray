@@ -36,36 +36,7 @@ pub fn overlaps(left: []const u8, right: []const u8) bool {
     return @import("generated_binding_path_overlaps").executeIn(empty.allocator(), &.{ .left = left, .right = right }) catch unreachable;
 }
 
-pub fn matches(expression: anytype, name: []const u8) bool {
-    if (comptime !enabled or @TypeOf(expression) == *const zx.ast.Expression) return seed.matches(expression, name);
-
-    return relation(expression, name, false);
-}
-
-pub fn rooted(expression: anytype, name: []const u8) bool {
-    if (comptime !enabled or @TypeOf(expression) == *const zx.ast.Expression) return seed.rooted(expression, name);
-
-    return relation(expression, name, true);
-}
-
-fn relation(expression: anytype, name: []const u8, prefix: bool) bool {
-    const context = expression.context;
-    const nodes = context.storage.expressions.nodes;
-    const node = nodes[expression.index];
-
-    if (node.kind != .Identifier and node.kind != .Field) return false;
-
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
-
-    return @import("generated_binding_path_match").executeIn(empty.allocator(), &.{
-        .source = context.source,
-        .nodes = nodes,
-        .native_names = null,
-        .node = expression.index,
-        .path = name,
-        .rooted = prefix,
-    }) catch unreachable;
-}
+pub const matches = seed.matches;
 
 /// A contiguous indexed path borrows the parsed expression source.
 pub fn path(allocator: std.mem.Allocator, expression: anytype) std.mem.Allocator.Error!?[]const u8 {

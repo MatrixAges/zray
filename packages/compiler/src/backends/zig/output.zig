@@ -85,17 +85,7 @@ pub const tree = struct {
             };
 
             if (comptime available) {
-                const entry = @import("generated_bootstrap_tree");
-                const input: std.meta.Child(entry.Input) = .{ .partitioned = partitions != 0 };
-                const steps = try entry.executeIn(scratch.allocator(), &input);
-
-                for (steps) |step| switch (step) {
-                    .Adapters => for (0..bundle.public_modules.len) |index| try frame.adapter(index),
-                    .Originals => try frame.originals(),
-                    .Root => try frame.root(false),
-                    .PartitionedRoot => try frame.root(true),
-                    .Place => try frame.place(),
-                };
+                try Execution.run(&frame);
             } else {
                 for (0..bundle.public_modules.len) |index| try frame.adapter(index);
                 if (partitions != 0) try frame.originals();
@@ -108,6 +98,40 @@ pub const tree = struct {
 
         try Mirror.write(io, allocator, workspace, output, .{ .head = prepared.files, .functions = functions });
     }
+
+    const Execution = struct {
+        const entry = @import("generated_bootstrap_tree");
+        const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
+
+        const Host = struct {
+            frame: *Frame,
+            store_0: *Store,
+            pub fn commit(self: *Host, pending: anytype) anyerror!void {
+                const operation = pending.store_0 orelse return;
+                const frame = self.frame;
+
+                switch (operation.step) {
+                    .Adapter => try frame.adapter(@intCast(operation.row.?)),
+                    .Originals => try frame.originals(),
+                    .Root => try frame.root(frame.partitions != 0),
+                    .Place => try frame.place(),
+                }
+
+                self.store_0.* = operation;
+            }
+        };
+        fn run(frame: *Frame) !void {
+            var operation: Store = &.{ .step = .Root, .row = null };
+            var host: Host = .{ .frame = frame, .store_0 = &operation };
+
+            const input: std.meta.Child(entry.Input) = .{
+                .partitioned = frame.partitions != 0,
+                .public_count = frame.bundle.public_modules.len,
+            };
+
+            try entry.executeIn(frame.scratch, &input, &host);
+        }
+    };
 
     const Frame = struct {
         io: std.Io,

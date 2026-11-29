@@ -1,22 +1,27 @@
 import empty from "../../../../../ast/statements/empty"
 
-import type { Reused as Input, Output } from "./model"
+import type { Node } from "../../../../../ast/context/model"
+import type { Output } from "./model"
+
+export type Input = [Node, u64]
 
 export default function (in: Input): Output {
+    const [invocation, serial] = in
+
     const statements = empty({})
 
     return {
         segments: [{
-            expressions: in.invocation.state.expressions,
-            forms: in.invocation.state.forms,
+            expressions: invocation.state.expressions,
+            forms: invocation.state.forms,
             borrow_text: true
         }],
         statements,
-        body: in.invocation.state.statements,
+        body: invocation.state.statements,
         storage: statements,
-        variables: in.invocation.state.variables,
+        variables: invocation.state.variables,
         declaration: null,
-        serial: in.serial,
-        valid: in.invocation.state.valid
+        serial,
+        valid: invocation.state.valid
     }
 }

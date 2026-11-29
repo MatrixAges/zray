@@ -2,6 +2,7 @@ import integers from "std:integer"
 import strings from "std:string"
 import memory from "memory"
 
+import readU16 from "../../../core/column_view/u16"
 import { range_separator, port_end } from "./const"
 
 import type { Declaration as Input } from "./model"
@@ -20,10 +21,10 @@ export default function (in: Input): Output {
         while: state => state.row < ports.count,
         next: state => {
             const width =
-                integers.widenShort(memory.readColumnU16(
-                    ports.widths,
-                    state.row
-                ))
+                integers.widenShort(readU16({
+                    ...ports.widths,
+                    row: state.row
+                }))
             const name = memory.readTextColumn(ports.names, state.row)
             const line = `${prefix}${width - 1}${range_separator}${name}${port_end}`
 

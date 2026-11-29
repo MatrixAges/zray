@@ -1,0 +1,16 @@
+<Module>
+    <Type from="model" as="Workflow" />
+
+    <Args in={Workflow.Step[]} out={void} />
+
+    <Loop on={$in.running}>
+        <Call
+            module="publish_request_step"
+            in={{
+                steps: $in,
+                index: 0,
+                running: $in.length != 0
+            }}
+        />
+    </Loop>
+</Module>

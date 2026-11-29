@@ -46,10 +46,13 @@
         fn="../publication/index.appendExpressionRows"
         in={[
             $in.ast.writer,
-            $ctx.prepare.state.expressions,
-            $ctx.prepare.state.forms,
-            Publication.AstPayloadOwnership.BorrowingText,
-            null
+            {
+                expression: {
+                    source: $ctx.prepare.state.expressions,
+                    forms: $ctx.prepare.state.forms,
+                    ownership: Publication.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 
@@ -120,6 +123,7 @@
                 $ctx.store_collection.outer
             ],
             0,
+            false,
             false
         ]}
     />
@@ -138,6 +142,7 @@
                 $ctx.store_collection.element_body
             ],
             0,
+            false,
             false
         ]}
     />
@@ -168,22 +173,16 @@
     />
 
     <Call
-        module="../publication/append"
-        in={{
-            writer: $in.ast.writer,
-            expressions: $ctx.publish.context.expressions,
-            forms: $ctx.publish.context.forms,
-            prelude: $ctx.publish.branch_body,
-            element: $ctx.elementBlock,
-            step: $ctx.publish.update,
-            remainder: null,
-            outer: $ctx.outerBlock,
-            result: $ctx.publish.context.statements,
-            variables: null,
-            ownership: Publication.AstPayloadOwnership.BorrowingText,
-            valid: $ctx.publish.valid
-        }}
+        fn="collect_publication"
+        in={[
+            $in.ast.writer,
+            $ctx.publish,
+            $ctx.elementBlock,
+            $ctx.outerBlock
+        ]}
     />
+
+    <Call module="../publication/append" />
 
     <Call
         fn="index.finishGeneratedAst"

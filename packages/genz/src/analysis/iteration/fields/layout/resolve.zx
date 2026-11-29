@@ -1,0 +1,29 @@
+import integers from "std:integer"
+import { materializeType, StoredType } from "lowering_host"
+
+import fieldTypes from "../prepare/resolve_types"
+
+import type { Request as Input } from "./model"
+
+export type Output = {
+    field_types: u32[],
+    abi_type: u32
+}
+
+export default function (in: Input): Output {
+    const row = integers.widen(in.type_id)
+    const first = integers.widen(in.types.first[row])
+    const count = integers.widen(in.types.second[row])
+
+    const fields = fieldTypes({
+        frame: in.frame,
+        types: in.types.field_types,
+        first,
+        count
+    })
+
+    return {
+        field_types: fields,
+        abi_type: materializeType(in.frame, in.type_id, StoredType.AbiType)
+    }
+}

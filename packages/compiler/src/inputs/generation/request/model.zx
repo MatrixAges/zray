@@ -1,25 +1,17 @@
 import type {
-    GenerationArtifact,
-    GenerationCatalog,
-    GenerationInterface,
-    GenerationIO,
-    GenerationObservedRoot,
-    GenerationRoot,
-    GenerationRegistration,
-    PreparedGeneration
-} from "generation_host"
-import type {
     Input as ExactHistory
 } from "../../../rx/analysis/project/history/resident/exact"
 import type { Document } from "../../fingerprint/model"
 import type { Time } from "../../snapshot/age"
 import type { Snapshot } from "../../snapshot/records/model"
+import type { Output as GenerationCatalog } from "./catalog"
+import type { Fingerprints, GenerationRegistration } from "./operation/model"
 import type { Fields as PackageFields } from "./packages"
+import type { GenerationInterface, ObservedRoot, GenerationRoot } from "./paths"
 
 export type History = ExactHistory.Omit("current")
 
 export type Input = {
-    host: GenerationIO,
     history: History,
     write: bool,
     stamp_path: string,
@@ -58,13 +50,13 @@ export type Observe =
 export type ObserveStep = {
     roots: GenerationRoot[],
     row: u64,
-    observed: GenerationObservedRoot[]
+    observed: ObservedRoot[]
 }
 
 export type Observation = {
     enabled: bool,
     snapshot?: Snapshot,
-    roots: GenerationObservedRoot[],
+    roots: ObservedRoot[],
     digest?: u8[]
 }
 
@@ -76,7 +68,7 @@ export type Summary = {
 export type Analysis = {
     catalog: GenerationCatalog,
     registered: GenerationRegistration,
-    fingerprints: PreparedGeneration
+    fingerprints: Fingerprints
 }
 
 export type Prepared = Analysis & {
@@ -84,14 +76,8 @@ export type Prepared = Analysis & {
 }
 
 export type Analyze = Analysis & {
-    host: GenerationIO,
     history: History,
     packages: PackageFields
-}
-
-export type AnalysisInputs = {
-    cached: u64,
-    prepared?: GenerationArtifact
 }
 
 export type Refresh = Analyze & {
@@ -100,7 +86,7 @@ export type Refresh = Analyze & {
     current: bool
 }
 
-export type Load = Input.Pick("host", "roots") & {
+export type Load = Input.Pick("roots") & {
     observed: Observation
 }
 
@@ -111,7 +97,6 @@ export type LoadStep = {
 
 export type Prepare =
     Input.Pick(
-        "host",
         "packages",
         "generator",
         "manifest",

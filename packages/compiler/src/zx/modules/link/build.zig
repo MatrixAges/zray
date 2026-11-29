@@ -140,16 +140,14 @@ fn importsSeed(self: *Self, index: usize, nodes: *Nodes) Error!void {
 
         if (target.function != null and dependency.kind != .enumeration) return error.InvalidModule;
 
-        const Bindings = @import("../../analysis/constants/bindings.zig");
+        const Bindings = @import("../../analysis/constants/bindings/seed.zig");
 
-        var constants: ?Bindings.Prepared = if (dependency.kind == .enumeration and target.constant_exports.len != 0) try Bindings.prepare(self.temporary, .{
+        const constants: ?Bindings.Request = if (dependency.kind == .enumeration and target.constant_exports.len != 0) .{
             .previous = target.constant_exports,
             .current = value.constant_imports,
             .mapping = self.type_mappings[target_index],
             .current_mapping = self.type_mappings[index],
-        }) else null;
-
-        defer if (constants) |*prepared| prepared.deinit();
+        } else null;
 
         if (dependency.source_names.len != 0 and dependency.source_names.len != dependency.names.len) return error.InvalidModule;
 
@@ -162,10 +160,12 @@ fn importsSeed(self: *Self, index: usize, nodes: *Nodes) Error!void {
                 continue;
             };
 
-            if (constants) |*prepared| {
-                const comparison = try prepared.compare(name);
+            if (constants) |request| {
+                var named = request;
 
-                switch (comparison) {
+                named.name = name;
+
+                switch (Bindings.compare(named)) {
                     .Equal => continue,
                     .Different => return error.ConflictingInterface,
                     .Missing => {},

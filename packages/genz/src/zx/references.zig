@@ -1,7 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const abi = @import("function_analysis/abi.zig");
 const seed = @import("references/seed.zig");
 
 comptime {
@@ -36,17 +35,19 @@ pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, function
     const generated = @import("generated_reference_graph");
     const Input = std.meta.Child(generated.Input);
     const Functions = std.meta.Child(@FieldType(Input, "functions"));
-    const Bodies = abi.List(@FieldType(Input, "roots"));
+    const Roots = @FieldType(Input, "roots");
+    const Element = std.meta.Elem(Roots);
+    const Body = if (@typeInfo(Element) == .pointer) std.meta.Child(Element) else Element;
     var scratch = std.heap.ArenaAllocator.init(workspace);
 
     defer scratch.deinit();
 
     const temporary = scratch.allocator();
-    const bodies = try Bodies.init(temporary, roots.len);
+    const bodies = try temporary.alloc(Body, roots.len);
 
-    for (bodies.values, roots) |*body, program| body.* = .{
-        .expressions = zx.columns.pointer(@FieldType(Bodies.Value, "expressions"), &program.expressions),
-        .contracts = zx.columns.pointer(@FieldType(Bodies.Value, "contracts"), &program.contracts),
+    for (bodies, roots) |*body, program| body.* = .{
+        .expressions = zx.columns.pointer(@FieldType(Body, "expressions"), &program.expressions),
+        .contracts = zx.columns.pointer(@FieldType(Body, "contracts"), &program.contracts),
     };
 
     const table = Functions{
@@ -56,7 +57,7 @@ pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, function
 
     const input = Input{
         .functions = &table,
-        .roots = try bodies.finish(temporary),
+        .roots = if (@typeInfo(Element) == .pointer) try zx.columns.pointers(Roots, temporary, bodies) else bodies,
         .members = @as([*]const u32, @ptrCast(members.ptr))[0..members.len],
     };
 

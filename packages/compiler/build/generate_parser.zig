@@ -11,8 +11,6 @@ const fingerprint = compiler.input_fingerprint;
 const publication = compiler.input_generation;
 const generation = @import("shared_generation.zig");
 const generated = publication.generated;
-const Host = if (generated) @import("generation_execution_abi").native.@"zig:generation_host" else void;
-pub const resolveNative = compiler.native_lookup.Resolver(&.{@This()}).resolve;
 
 pub fn main(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
@@ -51,8 +49,6 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
 
     if (project.entries.len == 0) return error.EmptyEntrySet;
 
-    var failure: ?anyerror = null;
-
     const context: GenerationIO = .{
         .allocator = allocator,
         .owned = resident.inputAllocator(allocator),
@@ -60,7 +56,6 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
         .request = request,
         .manifest_source = manifest_source,
         .project = project,
-        .failure = &failure,
     };
 
     const stamp_path = if (request.write) try std.fs.path.join(allocator, &.{ request.output, publication.stamp_name }) else "";
@@ -82,12 +77,11 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
 
     const input: Input = .{
         .packages = &packages,
-        .host = @ptrCast(&context),
         .history = &history,
         .write = request.write,
         .stamp_path = stamp_path,
-        .roots = try generationRoots(scratch, project.roots),
-        .interfaces = try generationInterfaces(scratch, project.interfaces),
+        .roots = try generationRoots(std.meta.Elem(@FieldType(Input, "roots")), scratch, project.roots),
+        .interfaces = try generationInterfaces(std.meta.Elem(@FieldType(Input, "interfaces")), scratch, project.interfaces),
         .generator = &resident.digest,
         .manifest = manifest_source,
         .partitions = request.partitions,
@@ -96,30 +90,12 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
         .now = &.{ .high = now.high, .low = now.low },
     };
 
-    const Entries = std.meta.Child(@FieldType(workflow.zx_pending, "store_0"));
-    const Documents = std.meta.Child(@FieldType(workflow.zx_pending, "store_1"));
-    const initial_entries: std.meta.Child(Entries) = .{ .levels = &.{} };
-    const initial_documents: std.meta.Child(Documents) = .{ .batches = &.{} };
-    var collected: Entries = &initial_entries;
-    var documents: Documents = &initial_documents;
-
-    var stores = struct {
-        store_0: *Entries,
-        store_1: *Documents,
-        pub fn commit(self: *@This(), pending: workflow.zx_pending) error{}!void {
-            if (pending.store_0) |next| self.store_0.* = next;
-            if (pending.store_1) |next| self.store_1.* = next;
-        }
-    }{ .store_0 = &collected, .store_1 = &documents };
-
-    const result = workflow.executeIn(scratch, &input, &stores, io) catch |err| return failure orelse err;
+    const result = try GenerationStore(workflow).execute(scratch, &input, &context, io);
 
     if (result.failure) |code| return @errorFromInt(code);
 
     return result.text.?;
 }
-
-const Error = error{GenerationRequestFailed};
 
 const PreparedInputs = struct {
     sources: []const compiler.project.Source,
@@ -141,13 +117,6 @@ const GenerationIO = struct {
     request: Request,
     manifest_source: []const u8,
     project: manifest.Project,
-    // Keeps the concrete Zig error across the generated interface's fixed error set.
-    failure: *?anyerror,
-    fn fail(self: *const GenerationIO, err: anyerror) Error {
-        self.failure.* = err;
-
-        return error.GenerationRequestFailed;
-    }
     fn target(self: *const GenerationIO, io: std.Io) generation.Target {
         return .{
             .io = io,
@@ -298,9 +267,9 @@ const GenerationIO = struct {
     }
 };
 
-fn generationRoots(allocator: std.mem.Allocator, project: []const manifest.Root) ![]const Host.GenerationRoot {
-    const rows = try allocator.alloc(std.meta.Child(Host.GenerationRoot), project.len);
-    const result = try allocator.alloc(Host.GenerationRoot, project.len);
+fn generationRoots(comptime Row: type, allocator: std.mem.Allocator, project: []const manifest.Root) ![]const Row {
+    const rows = try allocator.alloc(std.meta.Child(Row), project.len);
+    const result = try allocator.alloc(Row, project.len);
 
     for (project, rows, result) |root, *row, *value| {
         row.* = .{ .path = root.path, .prefix = root.prefix };
@@ -310,9 +279,9 @@ fn generationRoots(allocator: std.mem.Allocator, project: []const manifest.Root)
     return result;
 }
 
-fn generationInterfaces(allocator: std.mem.Allocator, project: []const manifest.Interface) ![]const Host.GenerationInterface {
-    const rows = try allocator.alloc(std.meta.Child(Host.GenerationInterface), project.len);
-    const result = try allocator.alloc(Host.GenerationInterface, project.len);
+fn generationInterfaces(comptime Row: type, allocator: std.mem.Allocator, project: []const manifest.Interface) ![]const Row {
+    const rows = try allocator.alloc(std.meta.Child(Row), project.len);
+    const result = try allocator.alloc(Row, project.len);
 
     for (project, rows, result) |decl, *row, *value| {
         row.* = .{
@@ -328,7 +297,135 @@ fn generationInterfaces(allocator: std.mem.Allocator, project: []const manifest.
     return result;
 }
 
-fn listedMetadata(value: Host.GenerationPath) ?Files.Metadata {
+fn GenerationStore(comptime workflow: type) type {
+    const Layout = struct {
+        fn Store(comptime name: []const u8) type {
+            return @typeInfo(@FieldType(workflow.zx_pending, name)).optional.child;
+        }
+        fn slot(comptime field: []const u8) []const u8 {
+            inline for (@typeInfo(workflow.zx_pending).@"struct".field_names) |name| {
+                if (@hasField(std.meta.Child(Store(name)), field)) return name;
+            }
+
+            @compileError("generation Store field missing: " ++ field);
+        }
+    };
+
+    const Store = Layout.Store;
+    const slot = Layout.slot;
+    const entries_slot = comptime slot("levels");
+    const documents_slot = comptime slot("batches");
+    const operation_slot = comptime slot("generation_request");
+    const Entries = Store(entries_slot);
+    const Documents = Store(documents_slot);
+    const Operation = Store(operation_slot);
+    const Result = std.meta.Child(@FieldType(std.meta.Child(Operation), "result"));
+
+    return struct {
+        context: *const GenerationIO,
+        allocator: std.mem.Allocator,
+        io: std.Io,
+        response: Result = undefined,
+        exchange: std.meta.Child(Operation) = undefined,
+        store_0: *Store("store_0") = undefined,
+        store_1: *Store("store_1") = undefined,
+        store_2: *Store("store_2") = undefined,
+        fn execute(allocator: std.mem.Allocator, input: workflow.Input, context: *const GenerationIO, io: std.Io) !workflow.Output {
+            var entries: Entries = &.{ .levels = &.{} };
+            var documents: Documents = &.{ .batches = &.{} };
+
+            var operation: Operation = &.{
+                .generation_request = null,
+                .result = &.{ .documents = &.{}, .failure = null, .summary = null },
+            };
+
+            var host: @This() = .{ .context = context, .allocator = allocator, .io = io };
+
+            @field(host, entries_slot) = &entries;
+            @field(host, documents_slot) = &documents;
+            @field(host, operation_slot) = &operation;
+
+            return workflow.executeIn(allocator, input, &host, io);
+        }
+        pub fn commit(host: *@This(), pending: workflow.zx_pending) anyerror!void {
+            if (@field(pending, entries_slot)) |next| @field(host, entries_slot).* = next;
+            if (@field(pending, documents_slot)) |next| @field(host, documents_slot).* = next;
+
+            if (@field(pending, operation_slot)) |next| {
+                try host.consume(next.generation_request.?);
+
+                host.exchange = .{ .generation_request = null, .result = &host.response };
+
+                @field(host, operation_slot).* = &host.exchange;
+            }
+        }
+        fn consume(host: *@This(), request: anytype) !void {
+            const context = host.context;
+
+            host.response = .{ .documents = &.{}, .failure = null, .summary = null };
+
+            switch (request.step) {
+                .Read => try host.readFiles(request.read.?),
+                .Compile => {
+                    const prepared = try prepareInputs(context, request.preparation.?);
+                    const plan = request.emission orelse return;
+                    const digests = try materializeDigests(context.owned, plan.fingerprints);
+                    const bindings = try materializeInterfaces(context, plan.registered);
+                    host.response.summary = try context.emit(host.io, digests, prepared.packages, bindings, prepared.sources, prepared.modules);
+                },
+                .Restore => {
+                    const saved = context.resident.analysisAt(@intCast(request.cached.?));
+                    host.response.summary = try generation.restore(context.target(host.io), saved, context.project.entries.len);
+                },
+            }
+        }
+        fn readFiles(host: *@This(), input: anytype) !void {
+            const context = host.context;
+            const allocator = host.allocator;
+            const io = host.io;
+            const directory = if (input.root) |root| try std.Io.Dir.cwd().openDir(io, root, .{}) else std.Io.Dir.cwd();
+
+            defer if (input.root != null) directory.close(io);
+
+            const Document = std.meta.Elem(@FieldType(Result, "documents"));
+            const Version = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(Document), "version")).optional.child);
+            const fields = try allocator.alloc(std.meta.Child(Document), input.files.len);
+            const documents = try allocator.alloc(Document, input.files.len);
+            const digests = try allocator.alloc(fingerprint.Digest, if (input.root != null) input.files.len else 0);
+            const versions = try allocator.alloc(Version, if (context.request.write) input.files.len else 0);
+            const files = &context.resident.files;
+
+            for (input.files, fields, documents, 0..) |item, *field, *document, row| {
+                const key = if (input.root != null) item.path else try std.fs.path.resolve(allocator, &.{item.path});
+
+                const read = files.readObserved(io, directory, item.relative, key, item.retain, listedMetadata(item)) catch |err| read: {
+                    if (!input.optional) return err;
+                    if (host.response.failure == null) host.response.failure = @intFromError(err);
+
+                    break :read null;
+                };
+
+                const source = if (read) |value| value.text else "";
+                const path = if (read) |value| value.key else key;
+
+                const digest: []const u8 = if (input.root != null) digest: {
+                    digests[row] = files.digest(key, source);
+
+                    break :digest &digests[row];
+                } else &.{};
+
+                const version = if (context.request.write and read != null) observedVersion(read.?.version, &versions[row]) else null;
+
+                field.* = .{ .path = path, .source = source, .digest = digest, .version = version };
+                document.* = field;
+            }
+
+            host.response.documents = documents;
+        }
+    };
+}
+
+fn listedMetadata(value: anytype) ?Files.Metadata {
     const modified = value.mtime_ns orelse return null;
     const changed = value.ctime_ns orelse return null;
 
@@ -340,57 +437,11 @@ fn listedMetadata(value: Host.GenerationPath) ?Files.Metadata {
     };
 }
 
-fn nanoseconds(time: Host.GenerationTime) i96 {
+fn nanoseconds(time: anytype) i96 {
     return (@as(i96, time.high) << 64) | time.low;
 }
 
-pub fn readGenerationFiles(allocator: std.mem.Allocator, io: std.Io, reference: *const anyopaque, input: Host.GenerationRead) Error!Host.GenerationReadResult {
-    const host = borrow(GenerationIO, reference);
-
-    return readFiles(host, allocator, io, input) catch |err| host.fail(err);
-}
-
-fn readFiles(host: *const GenerationIO, allocator: std.mem.Allocator, io: std.Io, input: Host.GenerationRead) !Host.GenerationReadResult {
-    const directory = if (input.root) |root| try std.Io.Dir.cwd().openDir(io, root, .{}) else std.Io.Dir.cwd();
-
-    defer if (input.root != null) directory.close(io);
-
-    const fields = try allocator.alloc(std.meta.Child(Host.GenerationDocument), input.files.len);
-    const documents = try allocator.alloc(Host.GenerationDocument, input.files.len);
-    const digests = try allocator.alloc(fingerprint.Digest, if (input.root != null) input.files.len else 0);
-    const versions = try allocator.alloc(std.meta.Child(Host.GenerationVersion), if (host.request.write) input.files.len else 0);
-    const files = &host.resident.files;
-    var failure: ?u16 = null;
-
-    for (input.files, fields, documents, 0..) |item, *field, *document, row| {
-        const key = if (input.root != null) item.path else try std.fs.path.resolve(allocator, &.{item.path});
-
-        const read = files.readObserved(io, directory, item.relative, key, item.retain, listedMetadata(item)) catch |err| read: {
-            if (!input.optional) return err;
-            if (failure == null) failure = @intFromError(err);
-
-            break :read null;
-        };
-
-        const source = if (read) |value| value.text else "";
-        const path = if (read) |value| value.key else key;
-
-        const digest: []const u8 = if (input.root != null) digest: {
-            digests[row] = files.digest(key, source);
-
-            break :digest &digests[row];
-        } else &.{};
-
-        const version = if (host.request.write and read != null) observedVersion(read.?.version, &versions[row]) else null;
-
-        field.* = .{ .path = path, .source = source, .digest = digest, .version = version };
-        document.* = field;
-    }
-
-    return keep(host, allocator, @as(std.meta.Child(Host.GenerationReadResult), .{ .documents = documents, .failure = failure }));
-}
-
-fn observedVersion(version: Files.Version, output: *std.meta.Child(Host.GenerationVersion)) Host.GenerationVersion {
+fn observedVersion(version: Files.Version, output: anytype) *const std.meta.Child(@TypeOf(output)) {
     const timestamp = compiler.input_snapshot.timestamp;
     const modified = timestamp(version.metadata.mtime);
     const changed = timestamp(version.metadata.ctime);
@@ -410,14 +461,7 @@ fn observedVersion(version: Files.Version, output: *std.meta.Child(Host.Generati
     return output;
 }
 
-pub fn prepareGenerationInputs(allocator: std.mem.Allocator, reference: *const anyopaque, plan: Host.GenerationPreparation) Error!Host.GenerationArtifact {
-    const host = borrow(GenerationIO, reference);
-    const prepared = prepareInputs(host, plan) catch |err| return host.fail(err);
-
-    return @ptrCast(try keep(host, allocator, prepared));
-}
-
-fn prepareInputs(host: *const GenerationIO, plan: Host.GenerationPreparation) !PreparedInputs {
+fn prepareInputs(host: *const GenerationIO, plan: anytype) !PreparedInputs {
     const catalog = plan.catalog;
     const templates = try host.owned.alloc(compiler.project.Resource, catalog.templates.len);
     const sources = try host.owned.alloc(compiler.project.Source, catalog.sources.len);
@@ -452,23 +496,7 @@ fn prepareInputs(host: *const GenerationIO, plan: Host.GenerationPreparation) !P
     };
 }
 
-pub fn generateFromPreparedInputs(io: std.Io, reference: *const anyopaque, digests: Host.PreparedGeneration, interfaces: Host.GenerationRegistration, cached: u64, artifact: ?Host.GenerationArtifact) Error![]const u8 {
-    const host = borrow(GenerationIO, reference);
-
-    if (cached != 0) {
-        const saved = host.resident.analysisAt(@intCast(cached));
-
-        return generation.restore(host.target(io), saved, host.project.entries.len) catch |err| host.fail(err);
-    }
-
-    const ready = materializeDigests(host.owned, digests) catch |err| return host.fail(err);
-    const bindings = materializeInterfaces(host, interfaces) catch |err| return host.fail(err);
-    const prepared = borrow(PreparedInputs, artifact.?);
-
-    return host.emit(io, ready, prepared.packages, bindings, prepared.sources, prepared.modules) catch |err| host.fail(err);
-}
-
-fn materializeInterfaces(host: *const GenerationIO, typed: Host.GenerationRegistration) !interface_inputs.Result {
+fn materializeInterfaces(host: *const GenerationIO, typed: anytype) !interface_inputs.Result {
     const bindings = try host.owned.alloc(compiler.project.NativeInterface, typed.bindings.len);
 
     for (bindings, typed.bindings, 0..) |*slot, binding, row| {
@@ -484,7 +512,7 @@ fn materializeInterfaces(host: *const GenerationIO, typed: Host.GenerationRegist
     return .{ .bindings = bindings, .external = @intCast(typed.external), .failure = null };
 }
 
-fn materializeDigests(allocator: std.mem.Allocator, typed: Host.PreparedGeneration) !Digests {
+fn materializeDigests(allocator: std.mem.Allocator, typed: anytype) !Digests {
     const modules = try allocator.alloc(analysis.project.ModuleDigest, typed.digests.len);
     const width = @sizeOf(fingerprint.Digest);
 
@@ -495,18 +523,6 @@ fn materializeDigests(allocator: std.mem.Allocator, typed: Host.PreparedGenerati
         .modules = modules,
         .output = typed.digest[0..width].*,
     };
-}
-
-fn borrow(comptime T: type, reference: *const anyopaque) *const T {
-    return @ptrCast(@alignCast(reference));
-}
-
-fn keep(host: *const GenerationIO, allocator: std.mem.Allocator, value: anytype) Error!*const @TypeOf(value) {
-    const slot = allocator.create(@TypeOf(value)) catch |err| return host.fail(err);
-
-    slot.* = value;
-
-    return slot;
 }
 
 fn seedStampMatches(io: std.Io, path: []const u8, digest: *const fingerprint.Digest) !bool {

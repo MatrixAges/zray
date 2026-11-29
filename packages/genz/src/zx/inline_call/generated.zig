@@ -8,8 +8,6 @@ const Input = std.meta.Child(generated.Input);
 const PublishInput = std.meta.Child(publishing.Input);
 const Program = std.meta.Child(@FieldType(Input, "program"));
 const Functions = std.meta.Child(@FieldType(Program, "functions"));
-const List = @import("../function_analysis/abi.zig").List;
-const unwrap = @import("../function_analysis/abi.zig").unwrap;
 
 /// The returned program borrows unchanged storage from the input. The output allocator owns replacements.
 pub fn prepare(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!ir.Program {
@@ -51,14 +49,16 @@ pub fn prepare(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
 
     if (planned.entry == null and planned.functions.len == 0) return program;
 
-    const Changes = List(@FieldType(PublishInput, "changes"));
-    var changes = try Changes.init(temporary, planned.functions.len);
+    const Changes = @FieldType(PublishInput, "changes");
+    const Element = std.meta.Elem(Changes);
+    const ChangedBody = if (@typeInfo(Element) == .pointer) std.meta.Child(Element) else Element;
+    const changes = try temporary.alloc(ChangedBody, planned.functions.len);
 
-    for (planned.functions, changes.values) |item, *slot| {
-        slot.* = bridgeRebuilt(Changes.Value, item);
+    for (planned.functions, changes) |item, *slot| {
+        slot.* = bridgeRebuilt(ChangedBody, item);
     }
 
-    var entry_value: ?Changes.Value = if (planned.entry) |item| bridgeRebuilt(Changes.Value, item) else null;
+    var entry_value: ?ChangedBody = if (planned.entry) |item| bridgeRebuilt(ChangedBody, item) else null;
     const EntryField = @typeInfo(@FieldType(PublishInput, "entry")).optional.child;
     const PublishSource = std.meta.Child(@FieldType(PublishInput, "source"));
 
@@ -71,7 +71,7 @@ pub fn prepare(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
 
     const publish_input: PublishInput = .{
         .source = &publish_source,
-        .changes = try changes.finish(temporary),
+        .changes = if (@typeInfo(Element) == .pointer) try columns.pointers(Changes, temporary, changes) else changes,
         .entry = if (entry_value) |*value| if (@typeInfo(EntryField) == .pointer) value else value.* else null,
     };
 
@@ -119,4 +119,8 @@ fn bridgeField(comptime Target: type, source: anytype) Target {
     if (@typeInfo(Target) == .pointer) return columns.pointer(Target, source);
 
     return columns.columns(Target, unwrap(source));
+}
+
+fn unwrap(item: anytype) @TypeOf(if (@typeInfo(@TypeOf(item)) == .pointer) item.* else item) {
+    return if (@typeInfo(@TypeOf(item)) == .pointer) item.* else item;
 }

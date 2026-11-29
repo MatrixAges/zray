@@ -1,14 +1,20 @@
 <Module>
     <Type from="model" as="Cache" />
+    <Type from="../download/index" as="Transport" />
 
     <Args in={Cache.Archive} out={Cache.Payload} />
 
-    <Call fn="index.readBlob" in={$in.path} />
+    <Call fn="archive_request" in={$in.path} />
 
-    <If on={$ctx.readBlob != null}>
+    <Call fn="index.readPackageFile" />
+
+    <If on={$ctx.readPackageFile != null}>
+        <Call fn="index.fromText" in={$ctx.readPackageFile} />
+
         <Return
             value={{
-                bytes: $ctx.readBlob,
+                bytes: $ctx.fromText,
+                too_large: false,
                 downloaded: false
             }}
         />
@@ -17,22 +23,38 @@
     <If on={$in.offline}>
         <Return
             value={{
+                too_large: false,
                 downloaded: false
             }}
         />
     </If>
 
-    <Call
-        fn="index.download"
-        in={[
-            $in.source,
-            $in.base
-        ]}
-    />
+    <Call fn="../download/index.transport" in={$in.source} />
+
+    <If on={$ctx.transport == Transport.Action.Local}>
+        <Call
+            module="../download/local_fetch"
+            in={$in.pick([
+                "source",
+                "base"
+            ])}
+        />
+
+        <Return
+            value={{
+                bytes: $ctx.local_fetch.bytes,
+                too_large: $ctx.local_fetch.too_large,
+                downloaded: true
+            }}
+        />
+    </If>
+
+    <Call fn="index.downloadRemote" in={$in.source} />
 
     <Return
         value={{
-            bytes: $ctx.download,
+            bytes: $ctx.downloadRemote,
+            too_large: false,
             downloaded: true
         }}
     />

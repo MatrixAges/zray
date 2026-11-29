@@ -8,28 +8,10 @@
 
     <Store from="../../object_closure/object" as="object" />
 
-    <Call
-        fn="../replay"
-        in={{
-            names: $in.request.names,
-            plan: $in.request.pick([
-                "parts",
-                "values",
-                "routes",
-                "receivers"
-            ]),
-            ...$in.request.field_view.omit(["site"]),
-            start: $in.row
-        }}
-    />
+    <Call fn="../replay" in={$in} />
 
     <If on={$ctx.replay.row == $in.request.names.length}>
-        <Return
-            value={{
-                request: $in.request,
-                row: $ctx.replay.row
-            }}
-        />
+        <Return value={$ctx.replay.next} />
     </If>
 
     <Call
@@ -99,10 +81,5 @@
         setter={[$store.object.effect]}
     />
 
-    <Return
-        value={{
-            request: $in.request,
-            row: $ctx.replay.row + 1
-        }}
-    />
+    <Return value={$ctx.replay.next} />
 </Module>

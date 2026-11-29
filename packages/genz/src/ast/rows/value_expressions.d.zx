@@ -14,16 +14,63 @@ export type AstOrigin = {
 
 export type ExpressionDetails = {
     extensions?: ExpressionExtensions,
-    layouts?: ExpressionLayouts
+    layouts?: ExpressionLayouts,
+    selection?: ExpressionSelection
 }
 
-export declare function readAstOrigin(allocator, writer: AstWriter): AstOrigin
-    throws { OutOfMemory }
+export enum AstPositionView {
+    Rows,
+    Origin,
+    Auxiliary
+}
 
-export declare function appendExpressionRows(
-    writer: AstWriter,
-    rows: ExpressionRows,
-    forms: ExpressionForms?,
+export type AstPosition = {
+    expression_base: u32,
+    statement_base: u32,
+    field_base: u32,
+    declaration_base: u32,
+    auxiliary_base: u64,
+    arm_base: u64,
+    serial: u64,
+    capture?: AstCapture
+}
+
+export type ExpressionPublication = {
+    source: ExpressionRows,
+    forms?: ExpressionForms,
     ownership: AstPayloadOwnership,
-    details: ExpressionDetails?
-): void throws { OutOfMemory }
+    details?: ExpressionDetails
+}
+
+export type StatementPublication = {
+    source: StatementRows,
+    variables?: StatementVariables,
+    ownership: AstPayloadOwnership,
+    scopes?: StatementScopeColumns
+}
+
+export type FieldPublication = {
+    source: FieldRows,
+    borrow_text: bool
+}
+
+export type DeclarationPublication = {
+    functions?: FunctionRows,
+    constants?: ConstantRows,
+    parameter_base?: u32,
+    replace_slot?: u64
+}
+
+export type AstPublication = {
+    expression?: ExpressionPublication,
+    statement?: StatementPublication,
+    field?: FieldPublication,
+    declaration?: DeclarationPublication
+}
+
+export declare function readAstPosition(
+    allocator,
+    writer: AstWriter,
+    view: AstPositionView
+): AstPosition
+    throws { OutOfMemory }

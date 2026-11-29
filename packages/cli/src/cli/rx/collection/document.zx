@@ -1,0 +1,23 @@
+import type { CollectionDocument } from "rx_collection_host"
+
+export type Input = {
+    row: u64,
+    absolute: string,
+    relative: string,
+    source: u8[],
+    fresh: bool,
+    retained: bool
+}
+
+export type Output = CollectionDocument
+
+export default function (in: Input): Output {
+    return {
+        row: in.row,
+        absolute: in.absolute,
+        relative: in.relative,
+        source: in.source,
+        fresh: in.fresh,
+        retained: in.retained
+    }
+}

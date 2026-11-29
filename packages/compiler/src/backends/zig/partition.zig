@@ -20,7 +20,7 @@ pub const layout = struct {
 };
 
 pub const File = struct { path: []const u8, source: []const u8 };
-pub const demand = @import("partition/demand.zig");
+pub const demand = @import("partition/demand_seed.zig");
 pub const Scanning = @import("partition/scanning.zig");
 pub const Export = struct { file: []const u8, variant: []const u8 };
 

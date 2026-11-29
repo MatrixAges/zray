@@ -22,7 +22,7 @@
                 "frame",
                 "fields"
             ]),
-            serial: $ctx.readAstOrigin.serial
+            bases: $ctx.readAstOrigin
         }}
     />
 
@@ -30,7 +30,7 @@
         fn="../../rows.finishGeneratedAst"
         in={[
             $in.frame,
-            $ctx.labels.serial,
+            $ctx.labels.bases.serial,
             false
         ]}
     />
@@ -43,10 +43,7 @@
             values: $ctx.labels.values,
             fields: $in.fields,
             object_names: $in.object_names,
-            bases: {
-                ...$ctx.readAstOrigin,
-                serial: $ctx.labels.serial,
-            }
+            bases: $ctx.labels.bases
         }}
     />
 
@@ -56,10 +53,13 @@
         fn="../../rows.appendExpressionRows"
         in={[
             $in.writer,
-            $ctx.build.expressions,
-            $ctx.build.forms,
-            AST.AstPayloadOwnership.BorrowingText,
-            null
+            {
+                expression: {
+                    source: $ctx.build.expressions,
+                    forms: $ctx.build.forms,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 
@@ -67,8 +67,12 @@
         fn="../../rows.appendAstFields"
         in={[
             $in.writer,
-            $ctx.build.fields,
-            true
+            {
+                field: {
+                    source: $ctx.build.fields,
+                    borrow_text: true
+                }
+            }
         ]}
     />
 
@@ -76,9 +80,12 @@
         fn="../../rows.appendStatementRows"
         in={[
             $in.writer,
-            $ctx.build.statements,
-            null,
-            AST.AstPayloadOwnership.Borrowed
+            {
+                statement: {
+                    source: $ctx.build.statements,
+                    ownership: AST.AstPayloadOwnership.Borrowed
+                }
+            }
         ]}
     />
 
@@ -109,26 +116,27 @@
     />
 
     <Call
-        fn="../../rows.collectAstStatements"
+        fn="../../rows.collectAstSpans"
         in={[
             $in.writer,
             [],
             [],
             $ctx.record.parts,
             $ctx.record.last,
-            true
+            true,
+            false
         ]}
     />
 
     <Call
         fn="../../../aggregate/execute/finish_stored"
-        in={{
-            frame: $in.frame,
-            writer: $in.writer,
-            span: $ctx.collectAstStatements,
-            value: $ctx.result,
-            guard: null
-        }}
+        in={[
+            $in.frame,
+            $in.writer,
+            $ctx.collectAstSpans,
+            $ctx.result,
+            null
+        ]}
     />
 
     <Return value={$ctx.finish_stored} />

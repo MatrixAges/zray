@@ -4,43 +4,86 @@
 
     <Args in={Collection.Visit} out={Collection.VisitResult} />
 
+    <Store from="work" as="work" />
+
     <Call
         module="files/read"
-        in={{
-            collection: $in.collection,
-            kind: $in.kind,
-            path: $in.path,
-            first: $in.first
-        }}
+        in={$in.omit([
+            "root",
+            "row"
+        ])}
     />
 
-    <If on={$ctx.read.readiness != Collection.Readiness.Ready}>
-        <Return value={$ctx.read} />
-    </If>
-
-    <If on={$in.kind == IO.Kind.Zx}>
-        <Call fn="index.collectZxReferences" in={$in.collection} />
-
-        <Return
-            value={{
-                readiness: Collection.Readiness.Ready
+    <If on={$ctx.read.readiness == Collection.Readiness.Ready}>
+        <Call
+            fn="document"
+            in={{
+                row: $in.row,
+                absolute: $in.absolute,
+                relative: $in.relative,
+                source: $ctx.read.source,
+                fresh: $ctx.read.fresh,
+                retained: $in.retained
             }}
         />
-    </If>
 
-    <Call module="documents/xml" in={$in.collection} />
+        <If on={$in.kind == IO.Kind.Zx}>
+            <Call
+                fn="index.collectZxReferences"
+                in={[
+                    $in.collection,
+                    $ctx.document
+                ]}
+            />
 
-    <If on={$ctx.xml}>
+            <If on={$ctx.collectZxReferences.length != 0}>
+                <Call
+                    fn="enqueue"
+                    in={{
+                        work: $store.work.pending,
+                        paths: $ctx.collectZxReferences
+                    }}
+                    setter={[$store.work.pending]}
+                />
+            </If>
+
+            <Return
+                value={{
+                    readiness: Collection.Readiness.Ready
+                }}
+            />
+
+            <Else>
+                <Call
+                    module="documents/xml"
+                    in={{
+                        collection: $in.collection,
+                        root: $in.root,
+                        document: $ctx.document
+                    }}
+                />
+
+                <If on={$ctx.xml}>
+                    <Return
+                        value={{
+                            readiness: Collection.Readiness.Ready
+                        }}
+                    />
+                </If>
+            </Else>
+        </If>
+
         <Return
             value={{
-                readiness: Collection.Readiness.Ready
+                readiness: Collection.Readiness.Invalid
             }}
         />
     </If>
 
     <Return
-        value={{
-            readiness: Collection.Readiness.Invalid
-        }}
+        value={$ctx.read.pick([
+            "readiness",
+            "problem"
+        ])}
     />
 </Module>

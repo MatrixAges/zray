@@ -3,16 +3,15 @@ import { Target } from "./spans"
 import type { Input as Output } from "../../result/finish/execute/model"
 import type { Finish } from "./emission_model"
 
-export type Input = Finish & {
-    skipped: bool
-}
+export type Input = [Finish, bool]
 
 export default function (in: Input): Output {
-    const { consumer, discard, frame, writer, initial_plan, skipped } = in
+    const [source, skipped] = in
+    const { consumer, discard, frame, writer, initial_plan } = source
 
     const target = match {
         skipped => Target.Skipped,
-        in.projected => Target.Projected,
+        source.projected => Target.Projected,
         _ => Target.Body
     }
 
@@ -21,13 +20,13 @@ export default function (in: Input): Output {
         frame,
         writer,
         target,
-        changed_name: in.changed_name ?? [],
-        type_id: in.type_id,
-        state: skipped ? in.seed : in.state,
-        initial: in.initial_value,
-        renewals: skipped ? 0 : in.spans.renewals,
-        declarations: skipped ? 0 : in.spans.declarations,
-        frame_span: skipped ? 0 : in.spans.frame,
+        changed_name: source.changed_name ?? [],
+        type_id: source.type_id,
+        state: skipped ? source.seed : source.state,
+        initial: source.initial_value,
+        renewals: skipped ? 0 : source.renewal_span,
+        declarations: skipped ? 0 : source.declaration_span,
+        frame_span: skipped ? 0 : source.frame_span,
         facts: {
             consumer: consumer != null,
             deep: initial_plan.deep,

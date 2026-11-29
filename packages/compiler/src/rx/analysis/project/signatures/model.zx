@@ -42,14 +42,6 @@ export type Columns = {
     ports: Table
 }
 
-export type Input = Columns & {
-    cursor: Cursor
-}
-
-export type Output = Cursor & {
-    unresolved?: u32
-}
-
 export type Request = {
     resolver: Resolver,
     columns: Columns
@@ -57,4 +49,8 @@ export type Request = {
 
 export type Iteration = Cursor & {
     request: Request
+}
+
+export type Output = Iteration & {
+    unresolved?: u32
 }

@@ -1,16 +1,19 @@
 const std = @import("std");
-const host = @import("../host.zig");
-const manifest = @import("../../manifest/input.zig");
 const pkgs = @import("pkgs");
+const maximum_bytes = @import("../host.zig").maximum_bytes;
+const LoadedLock = struct { lock: pkgs.Lock, source: []const u8 };
 
-pub fn verifyLockedManifest(handle: *const anyopaque, row: u64, path: []const u8) host.Error!void {
-    const self = host.Context.get(handle);
-    var scratch = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
+pub fn loadLock(io: std.Io, allocator: std.mem.Allocator, root: []const u8) !?LoadedLock {
+    const path = try std.fs.path.join(allocator, &.{ root, "pkg.lock.json" });
+    const source = (try readLockFile(io, allocator, path)) orelse return null;
+    const parsed = try pkgs.Lock.parse(allocator, source);
 
-    defer scratch.deinit();
+    return .{ .lock = parsed.value, .source = source };
+}
 
-    const memory = scratch.allocator();
-    const data = manifest.readInstalled(self.io, memory, path, null) catch |err| return self.fail(err);
-
-    if (!pkgs.workspace.manifest.matches(data, self.lock.?.lock.packages[@intCast(row)])) return self.fail(error.InstalledManifestDoesNotMatchLock);
+fn readLockFile(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !?[]const u8 {
+    return std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(maximum_bytes)) catch |err| switch (err) {
+        error.FileNotFound => null,
+        else => return err,
+    };
 }

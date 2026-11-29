@@ -1,0 +1,23 @@
+import truncate from "../../../../core/column_lengths/truncate"
+
+import type { CacheStep, EntryResult as Output } from "./model"
+
+export type Input = [CacheStep?, u64?, u64]
+
+export default function (in: Input): Output {
+    const [cache, visible_count, verified] = in
+
+    const verified_count: u64? = match {
+        visible_count == null => null,
+        _ => truncate({
+            count: verified,
+            limit: visible_count
+        })
+    }
+
+    return {
+        cache,
+        visible_count,
+        verified_count
+    }
+}

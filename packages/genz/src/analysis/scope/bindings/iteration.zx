@@ -6,16 +6,12 @@ import { Action } from "./model"
 import next from "./next"
 
 import type { Bindings as Output } from "../../iteration/scope/model"
-import type { Input as Scope, Prepared, Selected } from "./model"
+import type { Input as Scope, Selected } from "./model"
 
-export type Input = Prepared.Pick("count") & {
-    source: Scope,
-    selection: Selected
-}
+export type Input = [Scope, Selected, u64]
 
 export default function (in: Input): Output {
-    const { source, count } = in
-    const { selection } = in
+    const [source, selection, count] = in
 
     const empty_values: u32?[] = []
     const empty_types: u32?[] = []
@@ -59,7 +55,15 @@ export default function (in: Input): Output {
 
             const value: u32? = match binding.action {
                 Action.Skip => null,
-                _ => host.lowerExpression(source.frame, binding.value, false, null)
+                _ =>
+                    host.lowerExpression(
+                        source.frame,
+                        binding.value,
+                        false,
+                        null,
+                        null,
+                        null
+                    )
             }
 
             const used = match {

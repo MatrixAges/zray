@@ -3,26 +3,18 @@
 
     <Args in={Element.Execute} out={Element.Published} />
 
-    <If on={$in.choice.discard}>
-        <Return
-            value={{
-                root: $in.value,
-                binding: 0,
-                body: 0,
-                name: $in.choice.discard_name
-            }}
+    <If on={$in.choice.discard || $in.choice.passthrough}>
+        <Call
+            fn="named_result"
+            in={[
+                $in.value,
+                0,
+                0,
+                $in.choice.discard ? $in.choice.discard_name : $in.name
+            ]}
         />
-    </If>
 
-    <If on={$in.choice.passthrough}>
-        <Return
-            value={{
-                root: $in.value,
-                binding: 0,
-                body: 0,
-                name: $in.name
-            }}
-        />
+        <Return value={$ctx.named_result} />
     </If>
 
     <Call fn="prepare_input" in={$in} />
@@ -47,18 +39,28 @@
             ]}
         />
 
-        <Return
-            value={{
-                ...$ctx.publish_ast,
-                name: $ctx.retainLoweringText
-            }}
+        <Call
+            fn="named_result"
+            in={[
+                $ctx.publish_ast.root,
+                $ctx.publish_ast.binding,
+                $ctx.publish_ast.body,
+                $ctx.retainLoweringText
+            ]}
         />
+
+        <Return value={$ctx.named_result} />
     </If>
 
-    <Return
-        value={{
-            ...$ctx.publish_ast,
-            name: $in.name
-        }}
+    <Call
+        fn="named_result"
+        in={[
+            $ctx.publish_ast.root,
+            $ctx.publish_ast.binding,
+            $ctx.publish_ast.body,
+            $in.name
+        ]}
     />
+
+    <Return value={$ctx.named_result} />
 </Module>

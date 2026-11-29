@@ -7,52 +7,9 @@ export type StatementCases = {
 
 export type Lowering = mutable_opaque
 
-export enum Representation {
-    Regular,
-    Value,
-    Iteration
-}
-
-export enum CollectionAccess {
-    Regular,
-    Value,
-    Iteration,
-    Removed,
-    Update
-}
-
-export enum IterationResult {
-    Regular,
-    Value,
-    Discard
-}
-
-export enum CallArgument {
-    Value,
-    Tuple,
-    Borrow,
-    Stack
-}
-
 export type ModuleSuffix = {
     uses_parallel: bool,
     comparisons: u64
-}
-
-export enum ModuleFunctionForm {
-    Native,
-    Regular,
-    RegularAndValue,
-    Value
-}
-
-export enum ModuleRequestForm {
-    Done,
-    Native,
-    FirstRegular,
-    Regular,
-    FirstValue,
-    Value
 }
 
 export enum StoredType {
@@ -66,7 +23,8 @@ export enum StoredType {
     IterationItem,
     Layout,
     Type,
-    ActiveIterationType
+    ActiveIterationType,
+    ListElement
 }
 
 export type LoopProjection = {
@@ -74,27 +32,9 @@ export type LoopProjection = {
     layout: u32
 }
 
-export type LoopConsumer = {
-    symbol: u32,
-    result: u32,
-    result_type: u32,
-    layout: bool
-}
-
-export type SortComparator = {
-    declaration: u32,
-    io: bool,
-    process: bool
-}
-
 export type StartedTask = {
     expression: u32,
     span: u64
-}
-
-export type PreludeSection = {
-    span: u64,
-    references: u64[]
 }
 
 export type IterationTransferResult = {

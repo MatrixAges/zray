@@ -1,7 +1,8 @@
-import host from "lowering_host"
+import integers from "std:integer"
 
 import anchorValue from "./anchor"
 import emitFieldPath from "./emit_field_path"
+import readList from "./items"
 import segment from "./segment"
 
 import type { AstWriter } from "ast_rows"
@@ -15,6 +16,7 @@ export type ProjectionInput = PlanInput & {
 }
 
 export type Input = Path & {
+    expression_types: u32[],
     frame: Lowering,
     writer: AstWriter,
     anchors: Anchors
@@ -30,7 +32,13 @@ export default function (in: Input): Output {
     }
 
     const base = match {
-        in.managed => host.readList(frame, anchor, null),
+        in.managed => readList([
+            frame,
+            writer,
+            anchor,
+            in.expression_types[integers.widen(anchor)],
+            null
+        ]),
         _ => anchorValue({
             frame,
             anchors: in.anchors,

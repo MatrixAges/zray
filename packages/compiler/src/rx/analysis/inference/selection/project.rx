@@ -4,7 +4,13 @@
 
     <Args in={Projection.Input} out={Projection.Output} />
 
-    <Call fn="../../../../zx/analysis/selection/plan" in={$in.fields} />
+    <Call
+        fn="../../../../zx/analysis/selection/plan"
+        in={$in.omit([
+            "mode",
+            "final"
+        ])}
+    />
 
     <If on={!$ctx.plan.missing}>
         <Return
@@ -12,7 +18,7 @@
                 indices: $ctx.plan.indices,
                 all: $ctx.plan.all,
                 status: Projection.Status.Ready,
-                count: $ctx.plan.all ? $in.fields.count : $ctx.plan.indices.length
+                count: $ctx.plan.all ? $in.count : $ctx.plan.indices.length
             }}
         />
     </If>

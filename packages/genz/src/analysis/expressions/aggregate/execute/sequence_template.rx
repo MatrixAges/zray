@@ -1,0 +1,31 @@
+<Module>
+    <Type from="sequence_template_model" as="Template" />
+
+    <Args in={Template.Input} out={u32} />
+
+    <Call fn="../../../../ast/rows/origin" in={$in.writer} />
+
+    <Call
+        module="../../../templates/build"
+        in={{
+            ...$in.omit([
+                "frame",
+                "writer"
+            ]),
+            ...$ctx.origin
+        }}
+    />
+
+    <Call
+        fn="publish_sequence_template"
+        in={{
+            ...$in.pick([
+                "frame",
+                "writer"
+            ]),
+            output: $ctx.build
+        }}
+    />
+
+    <Return value={$ctx.publish_sequence_template} />
+</Module>

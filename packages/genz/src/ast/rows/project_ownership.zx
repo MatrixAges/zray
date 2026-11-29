@@ -1,0 +1,29 @@
+import { convertStateValue, StateValueMode } from "ast_rows"
+
+import type { AstWriter, ConvertedValue } from "ast_rows"
+
+export type Input = [AstWriter, u32?, u32, u32?, u32?]
+
+export type Output = ConvertedValue
+
+export default function (in: Input): Output {
+    const [writer, origin, value, type_id, slot] = in
+
+    const projected = convertStateValue(
+        writer,
+        type_id,
+        value,
+        StateValueMode.ProjectOwnership,
+        false,
+        {
+            origin,
+            slot
+        }
+    )
+
+    return {
+        root: projected.root,
+        binding: projected.parts[0],
+        body: projected.last
+    }
+}

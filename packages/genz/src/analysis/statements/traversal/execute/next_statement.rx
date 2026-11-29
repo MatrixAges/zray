@@ -17,24 +17,13 @@
         }}
     />
 
-    <If on={$ctx.run != null}>
-        <Call
-            fn="save_statement"
-            in={{
-                current: $in,
-                write: $ctx.run.omit(["cursor"]),
-                cursor: $ctx.run.cursor
-            }}
-        />
-
-        <Return value={$ctx.save_statement} />
-    </If>
-
-    <Return
-        value={{
-            ...$in,
-            valid: false,
-            running: false
-        }}
+    <Call
+        fn="save_statement"
+        in={[
+            $in,
+            $ctx.run
+        ]}
     />
+
+    <Return value={$ctx.save_statement} />
 </Module>

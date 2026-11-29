@@ -6,7 +6,7 @@ const Lower = @import("../../lower.zig");
 pub fn append(self: *Lower, output: *std.ArrayList(node.Statement), binding: @FieldType(ir.StatementRow, "destructure")) Lower.Error!void {
     const name = try self.fresh("tuple");
     const value = self.program.expression(binding.value);
-    const tuple = if (value.value == .capture) try @import("../../capture.zig").lowerValue(self, value.type_id, value.value.capture) else try self.expr(binding.value);
+    const tuple = if (value.value == .capture) try @import("../../capture/seed.zig").lowerValue(self, value.type_id, value.value.capture) else try self.expr(binding.value);
 
     try output.append(self.allocator, .{ .constant = .{ .name = name, .value = tuple } });
 

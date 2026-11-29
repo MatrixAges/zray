@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const count = in.rows.position + 1
+    const count = in.position + 1
 
     if (count > integers.widen(max_u32)) {
         return {
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
         _ => capacity
     }
 
-    const reserve = next_capacity != capacity || count > in.rows.capacity
+    const reserve = next_capacity != capacity || count > in.capacity
 
     if (slot == null || reserve) {
         return {

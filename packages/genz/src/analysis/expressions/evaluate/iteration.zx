@@ -1,11 +1,12 @@
 import integers from "std:integer"
+import { LowerTerm } from "lowering_host"
+import { ExpressionAccess } from "lowering_host"
 import host from "lowering_host"
-import { CollectionAccess } from "lowering_host"
-import { Representation } from "lowering_host"
 
 import { Route } from "../../iteration/evaluation/model"
 import read from "../read/evaluate"
 import { ReadAction } from "../read/model"
+import readReference from "../read/reference"
 import conditional from "./conditional"
 import unpack from "./unpack"
 
@@ -13,11 +14,13 @@ import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { Output as Plan } from "../../iteration/evaluation/model"
 import type { Members, SpliceSource } from "../read/model"
+import type { Environment as References } from "../read/reference"
 import type { IterationExpressions } from "./model"
 
 export type Input = Plan & {
     frame: Lowering,
     writer: AstWriter,
+    references: References,
     expressions: IterationExpressions,
     members: Members,
     splice: SpliceSource,
@@ -26,12 +29,36 @@ export type Input = Plan & {
 }
 
 export type Output = {
+    used_symbol?: u32,
     expression: u32,
     reused: bool
 }
 
 export default function (in: Input): Output {
     const { frame, writer, expressions, id, probe } = in
+
+    if (in.route == Route.Reference) {
+        const symbol =
+            expressions
+            .references[integers.widen(
+                expressions.payloads[integers.widen(
+                    id
+                )]
+            )]
+
+        return {
+            used_symbol: symbol,
+            expression: readReference({
+                frame,
+                writer,
+                environment: in.references,
+                symbol,
+                type_id: expressions.types[integers.widen(id)],
+                iteration: true
+            }),
+            reused: false
+        }
+    }
 
     const read_expressions = expressions.omit([
         "conditional_conditions",
@@ -49,44 +76,35 @@ export default function (in: Input): Output {
     const expression = match in.route {
         Route.Argument => in.argument ?? host.invalidLowering(),
         Route.Cached => in.value ?? host.invalidLowering(),
-        Route.Fallback => host.lowerExplicitExpression(
+        Route.Fallback => host.lowerExpression(
             frame,
             id,
             probe.checked,
             probe.value,
-            false
+            ExpressionAccess.Regular,
+            null
         ),
-        Route.Binary => host.lowerExplicitExpression(
+        Route.Binary => host.lowerExpression(
             frame,
             id,
             probe.checked,
             probe.value,
-            false
+            ExpressionAccess.Regular,
+            null
         ),
         Route.Unpack => unpack({
             frame,
             writer,
             type_id: expressions.types[integers.widen(id)],
             value:
-                host.lowerExplicitExpression(
+                host.lowerExpression(
                     frame,
                     id,
                     probe.checked,
                     probe.value,
-                    false
+                    ExpressionAccess.Regular,
+                    null
                 )
-        }),
-        Route.Reference => read({
-            frame,
-            writer,
-            projection: null,
-            members: in.members,
-            splice: in.splice,
-            expressions: read_expressions,
-            row: id,
-            action: ReadAction.Reference,
-            iteration: true,
-            result_type: null
         }),
         Route.Field => read({
             frame,
@@ -172,24 +190,16 @@ export default function (in: Input): Output {
             iteration: true,
             result_type: null
         }),
-        Route.Aggregate => host.lowerAggregate(
-            frame,
-            id,
-            Representation.Iteration
-        ),
-        Route.List => host.lowerAggregate(frame, id, Representation.Iteration),
-        Route.Collection => host.lowerCollection(
-            frame,
-            id,
-            CollectionAccess.Iteration
-        ),
-        Route.Scope => host.lowerScope(frame, id, Representation.Iteration),
-        Route.Call => host.lowerCall(
-            frame,
-            id,
-            Representation.Iteration,
-            in.value_call
-        ),
+        Route.Aggregate => host.lowerTerm(frame, id, LowerTerm.BufferedAggregate),
+        Route.List => host.lowerTerm(frame, id, LowerTerm.BufferedList),
+        Route.Collection => host.lowerTerm(frame, id, LowerTerm.BufferedCollection),
+        Route.Scope => host.lowerTerm(frame, id, LowerTerm.BufferedScope),
+        Route.Call =>
+            host.lowerTerm(
+                frame,
+                id,
+                in.value_call ? LowerTerm.BufferedValueCall : LowerTerm.BufferedCall
+            ),
         Route.Conditional => conditional({
             frame,
             writer,
@@ -197,7 +207,7 @@ export default function (in: Input): Output {
             id,
             value: false
         }),
-        Route.Match => host.lowerMatch(frame, id, false),
+        Route.Match => host.lowerTerm(frame, id, LowerTerm.Match),
         _ => host.invalidLowering()
     }
 

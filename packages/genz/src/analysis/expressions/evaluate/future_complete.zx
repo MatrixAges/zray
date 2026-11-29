@@ -1,11 +1,11 @@
 import {
     AstPayloadOwnership,
-    appendExpressionRows,
-    readAstOrigin,
-    collectAstStatements
+    collectAstSpans
 } from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import readAstOrigin from "../../../ast/rows/origin"
 import publishBasic from "../../../ast/statements/publish_basic"
 import finishStored from "../../aggregate/execute/finish_stored"
 import emptyStatements from "../../statements/basic/empty"
@@ -55,12 +55,14 @@ export default function (in: Input): Output {
 
     requireAllocation(built.valid)
 
-    appendExpressionRows(
+    const published = publishAstRows(
         writer,
-        built.expressions,
-        null,
-        AstPayloadOwnership.BorrowingText,
-        null
+        {
+            expression: {
+                source: built.expressions,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
     )
 
     if (!built.wrap) {
@@ -75,16 +77,17 @@ export default function (in: Input): Output {
         }
     ])
 
-    const span = collectAstStatements(writer, [], [], [
+    const span = collectAstSpans(writer, [], [], [
         started,
         completed
-    ], 0, true)
+    ], 0, true,
+        false)
 
-    return finishStored({
+    return finishStored([
         frame,
         writer,
         span,
-        value: built.root,
-        guard: null
-    })
+        built.root,
+        null
+    ])
 }

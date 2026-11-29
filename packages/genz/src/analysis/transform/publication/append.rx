@@ -18,10 +18,13 @@
         fn="index.appendExpressionRows"
         in={[
             $in.writer,
-            $in.expressions,
-            $in.forms,
-            $in.ownership,
-            null
+            {
+                expression: {
+                    source: $in.expressions,
+                    forms: $in.forms,
+                    ownership: $in.ownership
+                }
+            }
         ]}
     />
 
@@ -30,9 +33,12 @@
             fn="index.appendPrelude"
             in={[
                 $in.writer,
-                $in.prelude,
-                null,
-                $in.ownership
+                {
+                    statement: {
+                        source: $in.prelude,
+                        ownership: $in.ownership
+                    }
+                }
             ]}
         />
     </If>
@@ -45,7 +51,8 @@
             [],
             $ctx.spans.element,
             0,
-            true
+            true,
+            false
         ]}
     />
 
@@ -53,9 +60,12 @@
         fn="index.appendStep"
         in={[
             $in.writer,
-            $in.step,
-            null,
-            $in.ownership
+            {
+                statement: {
+                    source: $in.step,
+                    ownership: $in.ownership
+                }
+            }
         ]}
     />
 
@@ -68,7 +78,8 @@
                 [],
                 $ctx.spans.remainder,
                 0,
-                true
+                true,
+                false
             ]}
         />
     </If>
@@ -81,7 +92,8 @@
             [],
             $ctx.spans.outer,
             0,
-            true
+            true,
+            false
         ]}
     />
 
@@ -89,9 +101,13 @@
         fn="index.appendResult"
         in={[
             $in.writer,
-            $in.result,
-            $in.variables,
-            $in.ownership
+            {
+                statement: {
+                    source: $in.result,
+                    variables: $in.variables,
+                    ownership: $in.ownership
+                }
+            }
         ]}
     />
 </Module>

@@ -1,10 +1,15 @@
 <Module>
     <Type from="model" as="Function" />
     <Type from="index" as="AST" />
+    <Type from="phase" as="Phase" />
 
     <Args in={Function.Input} out={Function.Output} />
 
-    <Call fn="index.prepareFunctionBody" in={$in.frame} />
+    <Store from="body" as="body" />
+
+    <Call fn="submit" in={Phase.Command.Prepare} setter={[$store.body.phase]} />
+
+    <Call fn="receipt" in={$store.body.phase} />
 
     <Call module="sections" in={$in} />
 
@@ -22,24 +27,16 @@
     <Call fn="index.readAstOrigin" in={$in.writer} />
 
     <Call
-        module="../../signature/build"
-        in={{
-            ...$in.pick([
-                "name",
-                "store_count",
-                "io",
-                "process",
-                "exported",
-                "inlined"
-            ]),
-            ...$ctx.resolve_types,
-            errors: $ctx.prepareFunctionBody,
-            bases: {
-                ...$ctx.readAstOrigin,
-                capture: null
-            }
-        }}
+        fn="signature_request"
+        in={[
+            $in,
+            $ctx.resolve_types,
+            $ctx.receipt.errors,
+            $ctx.readAstOrigin
+        ]}
     />
+
+    <Call module="../../signature/build" />
 
     <Call fn="index.requireAllocation" in={$ctx.build.valid} />
     <Call fn="index.emptyForms" in={{}} />
@@ -49,16 +46,20 @@
         fn="index.appendExpressionRows"
         in={[
             $in.writer,
-            $ctx.build.expressions,
             {
-                ...$ctx.emptyForms,
-                ...$ctx.build.forms
-            },
-            AST.AstPayloadOwnership.BorrowingText,
-            {
-                extensions: {
-                    ...$ctx.empty_extensions,
-                    ...$ctx.build.extra
+                expression: {
+                    source: $ctx.build.expressions,
+                    forms: {
+                        ...$ctx.emptyForms,
+                        ...$ctx.build.forms
+                    },
+                    ownership: AST.AstPayloadOwnership.BorrowingText,
+                    details: {
+                        extensions: {
+                            ...$ctx.empty_extensions,
+                            ...$ctx.build.extra
+                        }
+                    }
                 }
             }
         ]}

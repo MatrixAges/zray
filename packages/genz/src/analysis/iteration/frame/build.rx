@@ -41,15 +41,13 @@
         <Return value={$ctx.publish} />
     </If>
 
+    <Call fn="body" in={$in} />
+
     <Call
         fn="publish"
         in={{
             source: $in,
-            loop: {
-                condition: $in.condition,
-                start: $in.body_start,
-                count: $in.body_count
-            }
+            loop: $ctx.body
         }}
     />
 

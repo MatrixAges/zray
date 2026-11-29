@@ -1,7 +1,6 @@
 <Module>
     <Type from="index" as="Elements" />
     <Type from="model" as="Transform" />
-    <Type from="../publication/model" as="Publication" />
 
     <Args in={Transform.Reduce} out={u32} />
 
@@ -77,6 +76,7 @@
                 $ctx.convertInitial.binding
             ],
             $ctx.convertInitial.body,
+            false,
             false
         ]}
     />
@@ -89,6 +89,7 @@
             [],
             [$ctx.convertCallback.binding],
             $ctx.convertCallback.body,
+            false,
             false
         ]}
     />
@@ -101,6 +102,7 @@
             [],
             [$ctx.captureElement.binding],
             $ctx.captureElement.body,
+            false,
             false
         ]}
     />
@@ -110,7 +112,7 @@
     <Call fn="index.reduceCallbackRange" in={$ctx.callbackBlock} />
 
     <Call
-        fn="index.collectAstStatements"
+        fn="index.collectAstSpans"
         in={[
             $in.ast.writer,
             [
@@ -123,6 +125,7 @@
             ],
             [],
             0,
+            false,
             false
         ]}
     />
@@ -169,22 +172,16 @@
     />
 
     <Call
-        module="../publication/append"
-        in={{
-            writer: $in.ast.writer,
-            expressions: $ctx.build.expressions,
-            forms: null,
-            prelude: null,
-            element: $ctx.split_reduce_spans.before,
-            step: $ctx.build.update,
-            remainder: $ctx.split_reduce_spans.after,
-            outer: $ctx.outerBlock,
-            result: $ctx.build.outer,
-            variables: $ctx.build.variables,
-            ownership: Publication.AstPayloadOwnership.Borrowed,
-            valid: $ctx.build.valid
-        }}
+        fn="reduce_publication"
+        in={[
+            $in.ast.writer,
+            $ctx.build,
+            $ctx.split_reduce_spans,
+            $ctx.outerBlock
+        ]}
     />
+
+    <Call module="../publication/append" />
 
     <Return value={$ctx.build.root} />
 </Module>

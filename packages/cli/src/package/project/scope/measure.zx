@@ -3,20 +3,20 @@ import memory from "memory"
 import type { Routes as Input, Measurement as Output } from "./model"
 
 export default function (in: Input): Output {
-    const { owner, targets, paths } = in
+    const { owner, targets, surfaces } = in
 
     const edges = memory.listLength(targets, owner)
     const missing: u64? = null
 
     return loop({
         edge: 0,
-        count: memory.listLength(paths, owner),
+        count: surfaces[owner].rows.length,
         missing
     }, {
         while: state => state.edge < edges && state.missing == null,
         next: state => {
             const target = memory.readListIndex(targets, owner, state.edge)
-            const count = memory.listLength(paths, target)
+            const count = surfaces[target].rows.length
 
             if (count == 0) {
                 state.missing = state.edge

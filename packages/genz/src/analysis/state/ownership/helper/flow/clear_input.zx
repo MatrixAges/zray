@@ -4,16 +4,18 @@ import type { Input as Output } from "../../clear/model"
 import type { ClearRequest as Input } from "./model"
 
 export default function (in: Input): Output {
+    const [source, prepared, plan] = in
+
     return {
-        plan: in.plan,
+        plan,
         layouts: [],
-        ast: in.source.ast,
-        value: in.prepared.root,
+        ast: source.ast,
+        value: prepared.root,
         expression_base: integers.narrow(
-            integers.widen(in.source.expression_base) +
-                in.prepared.expressions.tags.length
+            integers.widen(source.expression_base) +
+                prepared.expressions.tags.length
         ),
-        statement_base: in.source.statement_base,
-        serial: in.source.serial
+        statement_base: source.statement_base,
+        serial: source.serial
     }
 }

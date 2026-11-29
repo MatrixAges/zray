@@ -1,9 +1,11 @@
-import { AstColumn, astColumnCount } from "ast_rows"
+import { AstPositionView, readAstPosition } from "ast_rows"
 
-import type { AstWriter as Input } from "ast_rows"
+import type { AstWriter } from "ast_rows"
+
+export type Input = AstWriter
 
 export type Output = u64
 
 export default function (in: Input): Output {
-    return astColumnCount(in, AstColumn.AuxiliaryDeclarations)
+    return readAstPosition(in, AstPositionView.Auxiliary).auxiliary_base
 }

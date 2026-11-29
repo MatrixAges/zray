@@ -2,14 +2,14 @@ import accepts from "../../optional/known"
 import endpoint from "./endpoint"
 import { Action } from "./model"
 
-import type { Result, Scan } from "./model"
+import type { Iteration, Result } from "./model"
 
-export type Input = Scan
+export type Input = Iteration
 
 export type Output = Result
 
 export default function (in: Input): Output {
-    const { graph, left, right, parents } = in
+    const { graph, left, right, parents } = in.request.columns
 
     const source: u32? = in.source_type == null ? in.resolved : in.source_type
     const target: u32? = in.source_type == null ? null : in.resolved

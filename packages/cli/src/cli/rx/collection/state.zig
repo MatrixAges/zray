@@ -2,22 +2,25 @@ const std = @import("std");
 const rx = @import("rx");
 const compiler = @import("compiler");
 const collection = @import("../collection.zig");
-const Text = @import("../../sources/text.zig");
 const Collector = @import("../references/collector.zig");
 pub const effects = @import("../../sources/effects.zig");
 const Error = effects.Error;
 const PhysicalResolution = @import("cli_abi").layouts.@"zig:rx_collection_host".PhysicalResolution;
+pub const CollectionPath = @import("cli_abi").layouts.@"zig:rx_collection_host".CollectionPath;
 pub const FileRead = @import("cli_abi").layouts.@"zig:rx_collection_host".FileRead;
 const rule = @import("cli_source").collect_rx_sources;
-const PhysicalState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-const RecordState = std.meta.Child(@FieldType(rule.zx_pending, "store_1"));
+const WorkState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
+const PhysicalState = std.meta.Child(@FieldType(rule.zx_pending, "store_1"));
+const RecordState = std.meta.Child(@FieldType(rule.zx_pending, "store_2"));
 
 const StoreHost = struct {
-    store_0: *PhysicalState,
-    store_1: *RecordState,
+    store_0: *WorkState,
+    store_1: *PhysicalState,
+    store_2: *RecordState,
     pub fn commit(self: *StoreHost, pending: anytype) error{}!void {
         if (pending.store_0) |next| self.store_0.* = next;
         if (pending.store_1) |next| self.store_1.* = next;
+        if (pending.store_2) |next| self.store_2.* = next;
     }
 };
 
@@ -31,26 +34,16 @@ pub const State = struct {
     cache: *compiler.project.ParseCache,
     reference_memory: std.heap.ArenaAllocator,
     failure: effects.Failure = .{},
-    queue: std.ArrayList([]const u8) = .empty,
-    queued: std.StringHashMapUnmanaged(void) = .empty,
+    references: std.ArrayList([]const u8) = .empty,
     documents: std.ArrayList(Document) = .empty,
-    file: File = undefined,
+    path_view: CollectionPath = undefined,
     physical_view: PhysicalResolution = undefined,
     file_read: FileRead = undefined,
     checked: ?rx.Result = null,
-    collector: Collector = undefined,
     pub const Document = union(enum) {
         pending,
         zx: rx.TextSource,
         xml: struct { module: rx.ModuleSource, bytes: []const u8 },
-    };
-    const File = struct {
-        row: usize,
-        absolute: []const u8,
-        path: []const u8,
-        text: Text.Read = undefined,
-        documents: ?*Text.Cache = null,
-        module: rx.ModuleSource = undefined,
     };
     pub fn load(result: *collection.Result, backing: std.mem.Allocator, options: *const collection.Options) !?collection.Data {
         const allocator = result.arena.allocator();
@@ -81,11 +74,13 @@ pub const State = struct {
 
         var seen: PhysicalState = &.{ .real_paths = &.{}, .logical_paths = &.{} };
         var records: RecordState = &.{ .functions = &.{}, .modules = &.{}, .stores = &.{}, .gateway = null };
-        var host: StoreHost = .{ .store_0 = &seen, .store_1 = &records };
+        var work: WorkState = &.{ .paths = &.{}, .seen = &.{ .keys = &.{}, .values = &.{}, .buckets = &.{} } };
+        var host: StoreHost = .{ .store_0 = &work, .store_1 = &seen, .store_2 = &records };
 
         const outcome = rule.execute(&store_arena, &.{
             .collection = @ptrCast(&reference),
             .entry = options.entry,
+            .root = root,
         }, &host) catch |err| return state.failure.unwrap(err);
 
         if (outcome.issue) |issue| try options.writer.print("{s}: {s}\n", .{ issue.path, issue.message });
@@ -123,7 +118,7 @@ pub const State = struct {
         self.releaseDocument();
         self.reference_memory.deinit();
         self.documents.deinit(self.backing);
-        self.queued.deinit(self.allocator);
+        self.references.deinit(self.backing);
     }
 
     pub fn get(handle: *const anyopaque) *State {
@@ -136,17 +131,16 @@ pub const State = struct {
         self.checked = null;
     }
 
-    pub fn startCollector(self: *State, scope: ?compiler.project.ImportScope) void {
+    pub fn collector(self: *State, owner: []const u8) Collector {
         const options = self.options;
 
-        self.collector = .{
+        return .{
             .allocator = self.allocator,
             .temporary = &self.reference_memory,
             .options = self.project,
-            .owner = self.file.absolute,
-            .package_scope = scope,
-            .queue = &self.queue,
-            .queued = &self.queued,
+            .owner = owner,
+            .paths = &self.references,
+            .path_allocator = self.backing,
             .io = options.io,
             .inputs = options.inputs,
             .libraries = options.libraries,
@@ -159,6 +153,8 @@ pub const State = struct {
         return .{
             .availability = if (err == error.FileNotFound) .Missing else .Failed,
             .problem = @errorName(err),
+            .source = &.{},
+            .fresh = false,
         };
     }
 };

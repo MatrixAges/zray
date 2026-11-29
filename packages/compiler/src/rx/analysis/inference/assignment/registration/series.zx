@@ -11,7 +11,7 @@ export default function (in: Input): Output {
 
     return loop({
         next: in.next,
-        position: in.rows.position,
+        position: in.position,
         action: Action.Skip,
         capacity: in.buckets.length,
         left: zero,
@@ -49,10 +49,8 @@ export default function (in: Input): Output {
                         keys: in.keys,
                         buckets: in.buckets,
                         pair,
-                        rows: {
-                            ...in.rows,
-                            position: state.position
-                        }
+                        position: state.position,
+                        capacity: in.capacity
                     })
 
                     if (result.action == Action.Skip) {

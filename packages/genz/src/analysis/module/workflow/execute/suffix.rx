@@ -1,24 +1,40 @@
 <Module>
     <Type from="model" as="Workflow" />
 
-    <Args in={Workflow.Suffix} out={Workflow.Output} />
+    <Args in={{}} out={void} />
 
-    <If on={$in.uses_parallel}>
-        <Return
-            value={{
-                steps: [
-                    Workflow.Step.ParallelAllocator,
-                    Workflow.Step.Comparisons
-                ],
-                comparisons: $in.comparisons
+    <Store from="emission" as="emission" />
+
+    <Call
+        fn="submit"
+        in={{
+            step: Workflow.Step.Suffix,
+            comparison: 0
+        }}
+        setter={[$store.emission.operation]}
+    />
+
+    <Call fn="receipt" in={$store.emission.operation} />
+
+    <If on={$ctx.receipt.uses_parallel}>
+        <Call
+            fn="submit"
+            in={{
+                step: Workflow.Step.ParallelAllocator,
+                comparison: 0
             }}
+            setter={[$store.emission.operation]}
         />
     </If>
 
-    <Return
-        value={{
-            steps: [Workflow.Step.Comparisons],
-            comparisons: $in.comparisons
-        }}
-    />
+    <Loop on={$in.running}>
+        <Call
+            module="comparison"
+            in={{
+                count: $ctx.receipt.comparisons,
+                index: 0,
+                running: $ctx.receipt.comparisons != 0
+            }}
+        />
+    </Loop>
 </Module>

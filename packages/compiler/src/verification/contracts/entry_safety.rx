@@ -1,0 +1,20 @@
+<Module>
+    <Type from="apply" as="Contracts" />
+    <Type from="../execution/block/model" as="Block" />
+
+    <Args
+        in={Block.Guard & Contracts.Input.Pick("mode")}
+        out={string[]}
+    />
+
+    <If on={$in.mode == Contracts.Mode.Entry}>
+        <Call
+            module="../execution/block/violation"
+            in={$in.omit(["mode"])}
+        />
+
+        <Return value={$ctx.violation} />
+    </If>
+
+    <Return value={$in.violations} />
+</Module>

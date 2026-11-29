@@ -1,0 +1,19 @@
+import { Notice } from "./model"
+
+export type Input = {
+    kind: Notice,
+    detail: string
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const prefix = match in.kind {
+        Notice.Watching => "zxc watch: watching ",
+        Notice.Built => "zxc watch: built ",
+        Notice.ScanError => "zxc watch: input scan: ",
+        _ => "zxc watch: application start: "
+    }
+
+    return `${prefix}${in.detail}\n`
+}

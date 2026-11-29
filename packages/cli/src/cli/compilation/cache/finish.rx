@@ -1,18 +1,54 @@
 <Module>
-    <Type from="../index" as="IO" />
     <Type from="../model" as="Compile" />
 
     <Args in={Compile.Request} out={void} />
 
     <If on={$in.settings.cache}>
-        <Call fn="../index.saveCompilationCache" in={$in.compilation} />
-    </If>
+        <Call fn="../index.dirtyDiskSemanticEntries" in={$in.compilation} />
 
-    <If on={$in.settings.cache_stats}>
-        <If on={$in.settings.cache}>
-            <Call fn="../index.reportCompilationCache" in={$in.compilation} />
+        <Call
+            module="write"
+            in={{
+                compilation: $in.compilation,
+                source_dirty: $ctx.dirtyDiskSemanticEntries.source,
+                native_dirty: $ctx.dirtyDiskSemanticEntries.native
+            }}
+        />
 
-            <Else>
+        <If on={$ctx.write != null}>
+            <Call
+                fn="io_notice"
+                in={{
+                    reading: false,
+                    error_name: $ctx.write
+                }}
+            />
+
+            <Call
+                fn="../index.writeCompilationDiagnostic"
+                in={[
+                    $in.compilation,
+                    $ctx.io_notice
+                ]}
+            />
+        </If>
+
+        <If on={$in.settings.cache_stats}>
+            <Call fn="../index.semanticDiskCacheStats" in={$in.compilation} />
+
+            <Call fn="stats_notice" />
+
+            <Call
+                fn="../index.writeCompilationDiagnostic"
+                in={[
+                    $in.compilation,
+                    $ctx.stats_notice
+                ]}
+            />
+        </If>
+
+        <Else>
+            <If on={$in.settings.cache_stats}>
                 <Call fn="cache_notice" in={false} />
 
                 <Call
@@ -22,7 +58,7 @@
                         $ctx.cache_notice
                     ]}
                 />
-            </Else>
-        </If>
+            </If>
+        </Else>
     </If>
 </Module>

@@ -1,9 +1,9 @@
 import {
     AstPayloadOwnership,
-    appendExpressionRows,
     convertStateValue,
     StateValueMode
 } from "ast_rows"
+import { publishAstRows } from "ast_rows"
 
 import { astExpressionCount } from "../../../../../ast/rows/counts"
 import identifierRows from "../../../../aggregate/binding/identifier_rows"
@@ -37,12 +37,14 @@ export default function (in: Input): Output {
     }
 
     if (needs_guard) {
-        appendExpressionRows(
+        const published = publishAstRows(
             writer,
-            identifierRows(changed_name),
-            null,
-            AstPayloadOwnership.Borrowed,
-            null
+            {
+                expression: {
+                    source: identifierRows(changed_name),
+                    ownership: AstPayloadOwnership.Borrowed
+                }
+            }
         )
     }
 
@@ -55,7 +57,8 @@ export default function (in: Input): Output {
                 type_id,
                 state,
                 StateValueMode.IterationOutput,
-                false
+                false,
+                null
             ).root,
         Completion.GuardConstruct =>
             convertStateValue(
@@ -63,7 +66,8 @@ export default function (in: Input): Output {
                 type_id,
                 state,
                 StateValueMode.Construct,
-                false
+                false,
+                null
             ).root,
         _ => state
     }

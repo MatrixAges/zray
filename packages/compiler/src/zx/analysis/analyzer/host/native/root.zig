@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const model = Context.Abi;
-const borrow = @import("../../../../ir/canonical/borrow.zig");
+const borrow = @import("zx").columns;
 pub const Result = struct { syntax: *const model.Syntax, native: *const model.Native };
 
 pub fn convert(comptime contents: enum { header, full }, allocator: std.mem.Allocator, program: zx.ast.Program) std.mem.Allocator.Error!Result {

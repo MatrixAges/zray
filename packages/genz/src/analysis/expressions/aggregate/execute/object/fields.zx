@@ -50,7 +50,7 @@ export default function (in: Input): Output {
         while: state => state.index < fields.length,
         next: state => {
             const item = fields[state.index]
-            const value = host.lowerExpression(frame, item, false, null)
+            const value = host.lowerExpression(frame, item, false, null, null, null)
 
             const route = match routes.length {
                 0 => plain,
@@ -84,7 +84,8 @@ export default function (in: Input): Output {
                     expression_types[integers.widen(item)],
                     bound.root,
                     StateValueMode.Pointer,
-                    false
+                    false,
+                    null
                 )
 
                 state.spans = state.spans.push(bound.span)[0]

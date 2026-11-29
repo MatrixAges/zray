@@ -36,6 +36,37 @@
         />
     </If>
 
+    <If
+        on={$in.kind == Parallel.ExpressionKind.List ||
+            $in.kind == Parallel.ExpressionKind.Tuple ||
+            $in.kind == Parallel.ExpressionKind.Template}
+    >
+        <Call
+            module="../../../expressions/aggregate/execute/sequence_run"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer",
+                    "type_id",
+                    "kind",
+                    "types"
+                ]),
+                expressions: $in.expressions,
+                id: $in.id,
+                active: $in.store.active,
+                selected: $in.projection.storage.selected
+            }}
+        />
+
+        <Return
+            value={{
+                expression: $ctx.sequence_run,
+                uses_context: false,
+                uses_io: false
+            }}
+        />
+    </If>
+
     <Call fn="../../../expressions/evaluate/literal_kind" in={$in.kind} />
 
     <If on={$ctx.literal_kind}>
@@ -69,10 +100,13 @@
             fn="../../rows.appendExpressionRows"
             in={[
                 $in.writer,
-                $ctx.literal.rows,
-                $ctx.literal.forms,
-                AST.AstPayloadOwnership.BorrowingText,
-                null
+                {
+                    expression: {
+                        source: $ctx.literal.rows,
+                        forms: $ctx.literal.forms,
+                        ownership: AST.AstPayloadOwnership.BorrowingText
+                    }
+                }
             ]}
         />
 

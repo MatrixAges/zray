@@ -1,4 +1,9 @@
-import type { Compilation, CompilationText, Status } from "compilation_host"
+import type {
+    Compilation,
+    CompilationText,
+    GenerationLocation,
+    Status
+} from "compilation_host"
 
 export type Settings = {
     formatting: bool,
@@ -37,7 +42,8 @@ export type Query = Request & {
 }
 
 export type CacheLoad = Request & {
-    has_compiled_libraries: bool
+    has_compiled_libraries: bool,
+    source_count: u64
 }
 
 export type TextPublication = Request & {
@@ -45,5 +51,6 @@ export type TextPublication = Request & {
 }
 
 export type NativeRequest = Request & {
-    source: u8[]
+    source: u8[],
+    generation?: GenerationLocation
 }

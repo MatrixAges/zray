@@ -3,6 +3,7 @@ import { AstPayloadOwnership } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
+import { astFieldCount } from "../../../../ast/rows/counts"
 import publishSpan from "../../../../ast/statements/publish_span"
 
 import type { PublishAst as Input, Published as Output } from "./execute_model"
@@ -23,20 +24,26 @@ export default function (in: Input): Output {
             const segment = segments[index]
 
             if (segment.borrow_text) {
-                ast.appendExpressionRows(
+                const published_expressions = ast.publishAstRows(
                     writer,
-                    segment.expressions,
-                    segment.forms,
-                    AstPayloadOwnership.BorrowingText,
-                    null
+                    {
+                        expression: {
+                            source: segment.expressions,
+                            forms: segment.forms,
+                            ownership: AstPayloadOwnership.BorrowingText
+                        }
+                    }
                 )
             } else {
-                ast.appendExpressionRows(
+                const published_expressions_2 = ast.publishAstRows(
                     writer,
-                    segment.expressions,
-                    segment.forms,
-                    AstPayloadOwnership.Owned,
-                    null
+                    {
+                        expression: {
+                            source: segment.expressions,
+                            forms: segment.forms,
+                            ownership: AstPayloadOwnership.Owned
+                        }
+                    }
                 )
             }
 
@@ -44,27 +51,51 @@ export default function (in: Input): Output {
         }
     })
 
-    ast.appendStatementRows(
+    const published_statements = ast.publishAstRows(
         writer,
-        result.statements,
-        result.variables,
-        AstPayloadOwnership.Selected
+        {
+            statement: {
+                source: result.statements,
+                variables: result.variables,
+                ownership: AstPayloadOwnership.Selected
+            }
+        }
     )
 
-    ast.appendStatementRows(
+    const published_storage = ast.publishAstRows(
         writer,
-        result.storage,
-        result.variables,
-        AstPayloadOwnership.Hoisted
+        {
+            statement: {
+                source: result.storage,
+                variables: result.variables,
+                ownership: AstPayloadOwnership.Hoisted
+            }
+        }
     )
 
     const declaration = result.declaration
 
     if (declaration != null) {
-        ast.appendAstFunctions(
+        const parameter_base = astFieldCount(writer)
+
+        const published_parameters = ast.publishAstRows(
             writer,
-            declaration.columns.omit(["tags"]),
-            declaration.parameters
+            {
+                field: {
+                    source: declaration.parameters,
+                    borrow_text: true
+                }
+            }
+        )
+
+        const published_columns = ast.publishAstRows(
+            writer,
+            {
+                declaration: {
+                    functions: declaration.columns,
+                    parameter_base: parameter_base
+                }
+            }
         )
     }
 

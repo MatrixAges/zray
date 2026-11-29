@@ -10,7 +10,8 @@ export type { ScanResult, Watch } from "watch_host"
 export type SnapshotStore = {
     has_success: bool,
     has_failure: bool,
-    observed: ObservedEntry[]
+    observed: ObservedEntry[],
+    backend_paths: string[]
 }
 
 export type PreviousInput = {
@@ -75,13 +76,15 @@ export type DiagnosticKey = {
 
 export type BuildResult = {
     watch: Watch,
-    status: Status
+    status: Status,
+    has_published_snapshot: bool
 }
 
 export enum Notice {
     Watching,
     Built,
-    ScanError
+    ScanError,
+    ApplicationStart
 }
 
 export enum WaitOutcome {

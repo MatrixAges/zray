@@ -1,0 +1,40 @@
+<Module>
+    <Type from="model" as="Input" />
+
+    <Args in={Input.Observed} out={string?} />
+
+    <If on={$in.registration != null}>
+        <Call
+            module="../../../observation/add"
+            in={{
+                registration: $in.registration,
+                path: $in.path,
+                directory_entries: false,
+                backend_input: false
+            }}
+        />
+    </If>
+
+    <Call
+        fn="read_request"
+        in={$in.pick([
+            "path",
+            "limit"
+        ])}
+    />
+
+    <Call fn="index.readPackageFile" />
+
+    <If on={$in.registration != null && $ctx.readPackageFile != null}>
+        <Call
+            fn="index.recordObservedFile"
+            in={[
+                $in.registration,
+                $in.path,
+                $ctx.readPackageFile ?? ""
+            ]}
+        />
+    </If>
+
+    <Return value={$ctx.readPackageFile} />
+</Module>

@@ -1,30 +1,54 @@
+import integers from "std:integer"
 import ast from "ast_rows"
 import { AstPayloadOwnership } from "ast_rows"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 import { requireAllocation } from "memory"
 
+import { astExpressionCount } from "../../../ast/rows/counts"
 import build from "./build"
 
 import type { AstWriter } from "ast_rows"
-import type { Input as Origin } from "./build"
+import type { Table } from "core/type_table/model"
+import type { Ast } from "../model"
 
 export type Input = {
     writer: AstWriter,
-    origin: Origin
+    table: Ast,
+    types: Table,
+    value: u32,
+    type_id: u32,
+    active: bool,
+    selected: bool[]
 }
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const output = build(in.origin)
+    const row = integers.widen(in.type_id)
+    const tuple = kind(in.types.kinds[row]) == Kind.Tuple
+
+    const output = build({
+        table: in.table,
+        value: in.value,
+        active: in.active,
+        selected: in.active && in.selected[row],
+        is_tuple: tuple,
+        arity: tuple ? integers.widen(in.types.second[row]) : 0,
+        expression_base: astExpressionCount(in.writer)
+    })
 
     requireAllocation(output.valid)
 
-    ast.appendExpressionRows(
+    const published = ast.publishAstRows(
         in.writer,
-        output.expressions,
-        output.forms,
-        AstPayloadOwnership.Owned,
-        null
+        {
+            expression: {
+                source: output.expressions,
+                forms: output.forms,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
     )
 
     return output.root

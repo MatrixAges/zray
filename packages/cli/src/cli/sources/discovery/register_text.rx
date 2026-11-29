@@ -1,7 +1,7 @@
 <Module>
-    <Type from="index" as="Discovery" />
+    <Type from="model" as="Discovery" />
 
-    <Args in={[Discovery.Input, string]} out={void} />
+    <Args in={Discovery.ImportText} out={void} />
 
     <Store from="seen" as="seen" />
 
@@ -9,19 +9,34 @@
         fn="has_seen"
         in={{
             paths: $store.seen.state.paths,
-            path: $in[1]
+            path: $in.path
         }}
     />
 
     <If on={!$ctx.has_seen}>
-        <Call fn="index.loadImportText" in={$in} />
+        <Call
+            fn="find_known"
+            in={$in.pick([
+                "known",
+                "path"
+            ])}
+        />
+
+        <Call
+            fn="index.loadImportText"
+            in={[
+                $in.discovery,
+                $in.path,
+                $ctx.find_known
+            ]}
+        />
 
         <If on={$ctx.loadImportText}>
             <Call
                 fn="record_seen"
                 in={{
                     state: $store.seen.state,
-                    path: $in[1]
+                    path: $in.path
                 }}
                 setter={[$store.seen.state]}
             />

@@ -1,9 +1,7 @@
 import {
-    AstPayloadOwnership,
-    appendAstFields,
-    appendExpressionRows,
-    appendStatementRows
+    AstPayloadOwnership
 } from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
@@ -18,28 +16,43 @@ export default function (in: Input): Output {
 
     const label = host.retainLoweringText(lower, built.expressions.block_label[0])
 
-    appendExpressionRows(
+    const published_expression = publishAstRows(
         writer,
         {
-            ...built.expressions,
-            block_label: [label]
-        },
-        built.forms,
-        AstPayloadOwnership.BorrowingText,
-        null
+            expression: {
+                source: {
+                    ...built.expressions,
+                    block_label: [label]
+                },
+                forms: built.forms,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
     )
 
-    appendStatementRows(
+    const published_statement = publishAstRows(
         writer,
         {
-            ...built.statements,
-            break_value_label: [label]
-        },
-        null,
-        AstPayloadOwnership.Borrowed
+            statement: {
+                source: {
+                    ...built.statements,
+                    break_value_label: [label]
+                },
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
     )
 
-    appendAstFields(writer, built.fields, true)
+    const published_fields = publishAstRows(
+        writer,
+        {
+            field: {
+                source: built.fields,
+                borrow_text: true
+            }
+        }
+    )
+
     host.finishGeneratedAst(lower, built.serial, built.uses_allocator)
 
     return built.root

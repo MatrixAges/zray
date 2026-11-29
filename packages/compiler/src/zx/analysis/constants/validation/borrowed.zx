@@ -1,14 +1,14 @@
+import integers from "std:integer"
 import {
     scalar_integer,
     scalar_negative_integer,
     scalar_float,
     scalar_string,
-    scalar_boolean,
     scalar_enumeration
 } from "core/constant/const"
-import { ExpressionKind } from "core/expression_table/kinds"
 import memory from "memory"
 
+import valueKind from "../../../../core/constant/value_kind"
 import literal from "./literal"
 
 import type { Group } from "./model"
@@ -30,17 +30,9 @@ export default function (in: Input): Output {
     return literal({
         types,
         type_id,
-        kind: match kind {
-            scalar_integer => ExpressionKind.Integer,
-            scalar_negative_integer => ExpressionKind.Integer,
-            scalar_float => ExpressionKind.Float,
-            scalar_string => ExpressionKind.String,
-            scalar_boolean => ExpressionKind.Boolean,
-            scalar_enumeration => ExpressionKind.EnumValue,
-            _ => ExpressionKind.None,
-        },
+        kind: valueKind(kind),
         integer: match {
-            integer => memory.readScalarMagnitude(values, row),
+            integer => memory.readScalarWord(values, row),
             _ => 0,
         },
         negative: kind == scalar_negative_integer,
@@ -50,7 +42,7 @@ export default function (in: Input): Output {
         },
         enumeration: match {
             kind == scalar_enumeration =>
-                memory.readScalarEnumeration(values, row),
+                integers.narrow(memory.readScalarWord(values, row)),
             _ => 0,
         }
     })

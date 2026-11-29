@@ -3,11 +3,24 @@
 
     <Args in={Fresh.Dependency} out={Fresh.Dependency} />
 
+    <Store from="lock" as="lock" />
+
+    <Call
+        fn="archive_declarations"
+        in={{
+            build: $store.lock.build,
+            row: $in.owner
+        }}
+    />
+
     <Call
         fn="../effects.advanceDependency"
         in={[
-            $in.catalog.build,
+            $in.catalog,
+            $in.member_views,
+            $in.workspace_declarations,
             $in.owner,
+            $ctx.archive_declarations,
             $in.cursor,
             $in.remaining
         ]}
@@ -41,7 +54,6 @@
                 module="archive"
                 in={{
                     ...$in.pick([
-                        "session",
                         "fetch",
                         "catalog",
                         "root",

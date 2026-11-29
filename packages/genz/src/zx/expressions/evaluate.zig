@@ -110,6 +110,10 @@ pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         };
     } else .{ .tasks = &.{}, .fields = &.{}, .object_names = null };
 
+    const References = std.meta.Child(@FieldType(Input, "references"));
+    const members_view = Environment(References).init(self);
+    const references = members_view.borrow(self);
+
     const input: Input = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
@@ -120,6 +124,7 @@ pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
             .iteration = if (self.iteration_value) |context| &context.cache.view(ActiveCache) else null,
         },
         .expressions = &expressions,
+        .references = &references,
         .types = &types,
         .id = row,
         .kind = @fromBackingInt(@backingInt(table.kinds[row])),
@@ -138,12 +143,15 @@ pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     self.uses_context = self.uses_context or output.uses_context;
     self.uses_io = self.uses_io or output.uses_io;
 
+    if (output.used_symbol) |symbol| self.used[symbol] = true;
+
     return @fromBackingInt(output.expression);
 }
 
 pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     const Input = std.meta.Child(value_entry.Input);
     const Expressions = std.meta.Child(@FieldType(Input, "expressions"));
+    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
     const expressions = zx.columns.borrow(Expressions, @as(*const ir.ExpressionTable, &self.program.expressions));
     const plan = @import("../value_call/policy.zig").dispatch(self, id);
 
@@ -155,6 +163,7 @@ pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         .frame = @ptrCast(self),
         .writer = @ptrCast(self),
         .expressions = &expressions,
+        .types = &types,
         .id = @backingInt(id),
         .route = @fromBackingInt(@backingInt(plan.route)),
         .probe = &probe,
@@ -176,11 +185,15 @@ pub fn iteration(self: *Iteration, id: ir.ExprId, plan: anytype) Lower.Error!nod
     comptime view.compatible(@TypeOf(plan.route), @FieldType(Input, "route"));
 
     const probe: std.meta.Child(@FieldType(Input, "probe")) = .{ .checked = plan.probe.checked, .value = plan.probe.value };
+    const References = std.meta.Child(@FieldType(Input, "references"));
+    const members_view = Environment(References).init(self.lowering);
+    const references = members_view.borrow(self.lowering);
 
     const input: Input = .{
         .frame = @ptrCast(self.lowering),
         .writer = @ptrCast(self.lowering),
         .expressions = &expressions,
+        .references = &references,
         .mutation = &mutation,
         .members = &.{
             .field_names = self.lowering.program.types.field_names,
@@ -207,6 +220,7 @@ pub fn iteration(self: *Iteration, id: ir.ExprId, plan: anytype) Lower.Error!nod
     const output = iteration_entry.executeIn(memory.allocator(), &input) catch |err| return executionFailure(err);
 
     if (output.reused) try self.reads.increment(self.lowering.allocator, id);
+    if (output.used_symbol) |symbol| self.lowering.used[symbol] = true;
 
     return @fromBackingInt(output.expression);
 }
@@ -280,5 +294,28 @@ fn executionFailure(err: anyerror) Lower.Error {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
         error.IndexOutOfBounds => unreachable,
         else => unreachable,
+    };
+}
+
+fn Environment(comptime View: type) type {
+    return struct {
+        const Member = std.meta.Child(@FieldType(View, "stack"));
+        stack: Member,
+        state: Member,
+        pub fn init(self: *const Lower) @This() {
+            return .{
+                .stack = self.stack_symbols.view(Member),
+                .state = self.state_symbols.view(Member),
+            };
+        }
+        pub fn borrow(self: *const @This(), lowering: *const Lower) View {
+            return .{
+                .names = lowering.names,
+                .stack = &self.stack,
+                .state = &self.state,
+                .active = lowering.state_active,
+                .public_value_output = lowering.public_value_output,
+            };
+        }
     };
 }

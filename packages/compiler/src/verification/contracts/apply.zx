@@ -1,10 +1,7 @@
 import { ContractKind } from "core/contract_table/model"
-import host from "verification_host"
 
-import conjunction from "../scalar/conjunction"
-import require from "./require"
-
-import type { ContractSource, ContractValue, SymbolicPath } from "verification_host"
+import type { Path as SymbolicPath } from "../execution/block/effect/model"
+import type { Value } from "../execution/expression/effect/model"
 
 export enum Mode {
     Entry,
@@ -12,14 +9,18 @@ export enum Mode {
     Returned
 }
 
-export type Input = SymbolicPath & {
-    source: ContractSource,
-    output?: ContractValue,
+export type Path = SymbolicPath
+
+export type Input = Path & {
+    output?: Value,
     kinds: ContractKind[],
     mode: Mode
 }
 
-export type Output = SymbolicPath
+export type Output = Input & {
+    row: u64,
+    selected: ContractKind
+}
 
 export default function (in: Input): Output {
     const selected = match in.mode {
@@ -27,64 +28,9 @@ export default function (in: Input): Output {
         _ => ContractKind.Requires
     }
 
-    const only_safety = in.mode == Mode.Entry
-
-    return loop({
+    return {
+        ...in,
         row: 0,
-        path: in.path,
-        violations: in.violations
-    }, {
-        while: state => state.row < in.kinds.length,
-        next: state => {
-            const { source, output, kinds } = in
-
-            if (kinds[state.row] == selected) {
-                const path = state.path
-                const clause = host.evaluateClause(source, state.row, output)
-
-                if (only_safety) {
-                    const violation = require({
-                        left: path,
-                        right: clause.safe
-                    })
-
-                    if (violation != null) {
-                        const obligation = host.bindSymbolicBoolean(source, violation)
-                        state.violations = state.violations.push(obligation)[0]
-                    }
-                }
-
-                const checked = conjunction({
-                    left: clause.safe,
-                    right: clause.predicate
-                })
-                const valid = host.bindSymbolicBoolean(source, checked)
-
-                if (!only_safety) {
-                    const violation = require({
-                        left: path,
-                        right: valid
-                    })
-
-                    if (violation != null) {
-                        const obligation = host.bindSymbolicBoolean(source, violation)
-                        state.violations = state.violations.push(obligation)[0]
-                    }
-                }
-
-                const combined = conjunction({
-                    left: path,
-                    right: valid
-                })
-
-                state.path = host.bindSymbolicBoolean(source, combined)
-            }
-
-            state.row += 1
-        },
-        return: state => ({
-            path: state.path,
-            violations: state.violations
-        })
-    })
+        selected
+    }
 }

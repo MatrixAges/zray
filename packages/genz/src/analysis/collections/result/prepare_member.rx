@@ -27,21 +27,20 @@
         <Call fn="model.readAstOrigin" in={$in.writer} />
 
         <Call
+            fn="member_input"
+            in={{
+                cursor: $in,
+                plan: $ctx.build,
+                resources: $ctx.resolve,
+                bases: $ctx.readAstOrigin
+            }}
+        />
+
+        <Call
             fn="append_member"
             in={{
                 state: $in,
-                member: {
-                    plan: $ctx.build,
-                    ...$ctx.resolve,
-                    referenced: $in.preparation.resources.referenced,
-                    value: 0,
-                    shared: $in.preparation.shared,
-                    capture: $in.capture,
-                    expression_base: $ctx.readAstOrigin.expression_base,
-                    statement_base: $ctx.readAstOrigin.statement_base,
-                    field_base: $ctx.readAstOrigin.field_base,
-                    serial: $ctx.readAstOrigin.serial
-                }
+                member: $ctx.member_input
             }}
         />
 

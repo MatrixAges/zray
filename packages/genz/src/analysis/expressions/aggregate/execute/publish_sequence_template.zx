@@ -1,0 +1,50 @@
+import {
+    AstPayloadOwnership
+} from "ast_rows"
+import { publishAstRows } from "ast_rows"
+import { finishGeneratedAst } from "lowering_host"
+import { requireAllocation } from "memory"
+
+import type { AstWriter } from "ast_rows"
+import type { Lowering } from "lowering_host"
+import type { Output as Template } from "../../../templates/model"
+
+export type Input = {
+    frame: Lowering,
+    writer: AstWriter,
+    output: Template
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { frame, writer, output } = in
+
+    requireAllocation(output.valid)
+
+    const published_expressions = publishAstRows(
+        writer,
+        {
+            expression: {
+                source: output.expressions,
+                forms: output.forms,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    )
+
+    const published_statements = publishAstRows(
+        writer,
+        {
+            statement: {
+                source: output.statements,
+                variables: output.variables,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    )
+
+    finishGeneratedAst(frame, output.serial, output.uses_allocator)
+
+    return output.root
+}

@@ -1,0 +1,55 @@
+<Module>
+    <Type from="model" as="Toolchain" />
+
+    <Args
+        in={Toolchain.CacheInput.Pick(
+            "paths",
+            "zig_digest",
+            "zip",
+            "zig_archive",
+            "zig_archive_base",
+            "zig_archive_path"
+        )}
+        out={Toolchain.Status}
+    />
+
+    <If on={$in.zig_archive != null}>
+        <Call
+            module="unpack_zig"
+            in={{
+                directory: $in.paths.staging,
+                archive: $in.zig_archive,
+                expected: $in.zig_digest,
+                zip: $in.zip
+            }}
+        />
+
+        <Return value={$ctx.unpack_zig} />
+    </If>
+
+    <Call
+        fn="index.resolvePathParts"
+        in={[
+            $in.zig_archive_base,
+            $in.zig_archive_path
+        ]}
+    />
+
+    <Call fn="index.readFileOptional" />
+
+    <If on={$ctx.readFileOptional != null}>
+        <Call
+            module="unpack_zig"
+            in={{
+                directory: $in.paths.staging,
+                archive: $ctx.readFileOptional,
+                expected: $in.zig_digest,
+                zip: $in.zip
+            }}
+        />
+
+        <Return value={$ctx.unpack_zig} />
+    </If>
+
+    <Return value={Toolchain.Status.ZxcZigRequired} />
+</Module>

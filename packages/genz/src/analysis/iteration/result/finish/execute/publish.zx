@@ -1,4 +1,4 @@
-import { collectAstStatements } from "ast_rows"
+import { collectAstSpans } from "ast_rows"
 
 import finishStored from "../../../../aggregate/execute/finish_stored"
 
@@ -16,20 +16,21 @@ export default function (in: Input): Output {
         in.frame_span
     ]
 
-    const span = collectAstStatements(
+    const span = collectAstSpans(
         writer,
         [],
         [],
         prefix.concat(body.parts)[0],
         body.last,
-        true
+        true,
+        false
     )
 
-    return finishStored({
+    return finishStored([
         frame,
         writer,
         span,
-        value: value.root,
-        guard: value.guard
-    })
+        value.root,
+        value.guard
+    ])
 }

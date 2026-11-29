@@ -1,0 +1,18 @@
+import { Action } from "./model"
+
+import type { Iteration as Output, Request, Result } from "./model"
+
+export type Input = [Request, Result, u32?]
+
+export default function (in: Input): Output {
+    const [request, result, resolved] = in
+    const { index } = result
+
+    return {
+        request,
+        index,
+        source_type: result.action == Action.Resolve ? result.source_type : null,
+        resolved,
+        diagnostic: null
+    }
+}

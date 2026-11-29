@@ -12,10 +12,7 @@
             fn="stage"
             in={{
                 projection_step: ProjectionEffect.Step.Merge,
-                site: {
-                    spans: $in.site.spans,
-                    row: $in.site.row
-                },
+                site: $in.site,
                 left: $in.node ?? 0,
                 right: $in.value
             }}
@@ -30,10 +27,7 @@
             fn="stage"
             in={{
                 projection_step: ProjectionEffect.Step.ReadLength,
-                site: {
-                    spans: $in.site.spans,
-                    row: $in.site.row
-                },
+                site: $in.site,
                 left: $in.root
             }}
             setter={[$store.projection.effect]}
@@ -45,10 +39,7 @@
             fn="stage"
             in={{
                 projection_step: ProjectionEffect.Step.Merge,
-                site: {
-                    spans: $in.site.spans,
-                    row: $in.site.row
-                },
+                site: $in.site,
                 left: $ctx.read_id,
                 right: $in.value
             }}
@@ -63,10 +54,7 @@
             fn="stage"
             in={{
                 projection_step: ProjectionEffect.Step.RequireList,
-                site: {
-                    spans: $in.site.spans,
-                    row: $in.site.row
-                },
+                site: $in.site,
                 left: $in.target
             }}
             setter={[$store.projection.effect]}
@@ -83,10 +71,7 @@
                     fn="stage"
                     in={{
                         projection_step: ProjectionEffect.Step.Reject,
-                        site: {
-                            spans: $in.site.spans,
-                            row: $in.site.row
-                        },
+                        site: $in.site,
                         message: $ctx.diagnostic,
                         unsupported: false
                     }}
@@ -102,10 +87,7 @@
         fn="stage"
         in={{
             projection_step: ProjectionEffect.Step.RegisterType,
-            site: {
-                spans: $in.site.spans,
-                row: $in.site.row
-            },
+            site: $in.site,
             left: $in.plan.value
         }}
         setter={[$store.projection.effect]}
@@ -117,10 +99,7 @@
         fn="stage"
         in={{
             projection_step: ProjectionEffect.Step.Merge,
-            site: {
-                spans: $in.site.spans,
-                row: $in.site.row
-            },
+            site: $in.site,
             left: $ctx.read_id,
             right: $in.value
         }}

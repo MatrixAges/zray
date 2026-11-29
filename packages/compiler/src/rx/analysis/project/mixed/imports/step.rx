@@ -7,9 +7,11 @@
 
     <Call
         fn="stage"
-        in={{
-            row: $in.row
-        }}
+        in={[
+            $in.row,
+            null,
+            null
+        ]}
         setter={[$store.binding.effect]}
     />
 
@@ -21,10 +23,11 @@
         <If on={$ctx.bind.message != ""}>
             <Call
                 fn="stage"
-                in={{
-                    row: $in.row,
-                    message: $ctx.bind.message
-                }}
+                in={[
+                    $in.row,
+                    null,
+                    $ctx.bind.message
+                ]}
                 setter={[$store.binding.effect]}
             />
         </If>
@@ -32,19 +35,20 @@
         <If on={$ctx.bind.function_names.length != 0}>
             <Call
                 fn="publish"
-                in={{
-                    names: $ctx.bind.function_names,
-                    indices: $ctx.bind.function_indices,
-                    rows: $ctx.read
-                }}
+                in={[
+                    $ctx.bind.function_names,
+                    $ctx.bind.function_indices,
+                    $ctx.read
+                ]}
             />
 
             <Call
                 fn="stage"
-                in={{
-                    row: $in.row,
-                    publication: $ctx.publish
-                }}
+                in={[
+                    $in.row,
+                    $ctx.publish,
+                    null
+                ]}
                 setter={[$store.binding.effect]}
             />
         </If>

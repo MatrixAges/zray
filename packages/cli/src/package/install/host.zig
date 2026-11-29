@@ -1,91 +1,84 @@
 const std = @import("std");
 const workspace = @import("../workspace.zig");
-const Options = @import("../install.zig").Options;
 const pkgs = @import("pkgs");
-const Inputs = @import("watch_inputs").Inputs;
 pub const maximum_bytes = 32 * 1024 * 1024;
-pub const LoadedLock = struct { lock: pkgs.Lock, source: []const u8 };
+const abi = @import("cli_abi").layouts.@"zig:installation_host";
+const Lock = pkgs.Lock;
+const memory = @import("zx").memory;
+const compare = @import("pkgs_source").workspace_compare;
 
-const SessionLock = struct {
-    lock: pkgs.Lock,
-    source: ?[]const u8 = null,
-};
+pub fn publicationLock(allocator: std.mem.Allocator, io: std.Io, configuration: []const u8, previous: ?*const abi.Previous, packages: []const *const abi.Package, dependencies: []const []const []const *const abi.Edge) !?[]const u8 {
+    const fresh = if (previous == null) try assembleLock(allocator, packages, dependencies) else null;
+    var current = try workspace.load(io, allocator, configuration);
 
-pub const Error = error{InstallHostFailure};
+    defer current.deinit();
 
-pub const Context = struct {
-    io: std.Io,
-    allocator: std.mem.Allocator,
-    options: Options,
-    root: []const u8,
-    cache: []const u8,
-    members: []const workspace.Package,
-    failure: *?anyerror,
-    lock: ?SessionLock = null,
-    pub fn init(io: std.Io, allocator: std.mem.Allocator, options: Options, environment: *const std.process.Environ.Map, failure: *?anyerror) !Context {
-        const root = try std.Io.Dir.cwd().realPathFileAlloc(io, std.fs.path.dirname(options.path) orelse ".", allocator);
-        const discovered = try workspace.load(io, allocator, options.path);
+    if (current.diagnostic != null) return null;
 
-        if (discovered.diagnostic != null) return error.InvalidWorkspace;
+    if (previous) |existing| {
+        const paths = memory.borrowTextColumn("path", current.packages);
+        const manifests = pkgs.workspace.manifest.Manifests.borrow(&.{"manifest"}, current.packages);
 
-        const cache = try @import("toolchain_cache").root(allocator, environment);
+        const ordinal = try compare.executeIn(allocator, &.{
+            .manifests = &manifests.input(),
+            .locked = @ptrCast(existing.declarations),
+            .paths = @ptrCast(&paths),
+            .count = current.packages.len,
+            .ordinal = 0,
+            .local = existing.local,
+            .length = existing.local.len,
+            .locked_paths = @ptrCast(existing.paths),
+        });
 
-        return .{
-            .io = io,
-            .allocator = allocator,
-            .options = options,
-            .root = root,
-            .cache = cache,
-            .members = discovered.packages,
-            .failure = failure,
+        return if (ordinal != null and ordinal.? == current.packages.len) existing.source else null;
+    }
+
+    if (!pkgs.workspace.manifest.matchesWorkspace(fresh.?, current.packages)) return null;
+
+    return try std.json.Stringify.valueAlloc(allocator, fresh.?, .{ .whitespace = .indent_2 });
+}
+
+fn assembleLock(allocator: std.mem.Allocator, packages: []const *const abi.Package, dependencies: []const []const []const *const abi.Edge) !Lock {
+    const rows = try allocator.alloc(Lock.Package, packages.len);
+
+    for (rows, packages, dependencies) |*row, package, batches| {
+        var count: usize = 0;
+
+        for (batches) |batch| count += batch.len;
+
+        const edges = try allocator.alloc(Lock.Dependency, count);
+        var offset: usize = 0;
+
+        for (batches) |batch| {
+            for (batch, edges[offset..][0..batch.len]) |edge, *target| {
+                target.* = .{
+                    .name = edge.name,
+                    .requirement = edge.requirement,
+                    .target = @intCast(edge.target),
+                    .development = edge.development,
+                };
+            }
+
+            offset += batch.len;
+        }
+
+        row.* = .{
+            .name = package.name,
+            .version = package.version,
+            .source = if (package.workspace) |path|
+                .{ .workspace = path }
+            else archive: {
+                const archive = package.archive.?;
+
+                break :archive .{ .archive = .{ .archive = archive.source, .sha256 = archive.sha256 } };
+            },
+            .dependencies = edges,
         };
     }
 
-    pub fn get(handle: *const anyopaque) *Context {
-        return @import("../../cli/sources/effects.zig").state(Context, handle);
-    }
+    const lock: Lock = .{ .format_version = 1, .packages = rows };
 
-    pub fn fail(self: *const Context, err: anyerror) Error {
-        self.failure.* = err;
+    try lock.validate(allocator);
 
-        return error.InstallHostFailure;
-    }
-    pub fn physicalPath(self: *const Context, path: []const u8) ![]const u8 {
-        return std.Io.Dir.cwd().realPathFileAlloc(self.io, path, self.allocator);
-    }
-};
-
-pub fn currentWorkspaceMatches(handle: *const anyopaque) Error!bool {
-    const self = Context.get(handle);
-    const current = workspace.load(self.io, self.allocator, self.options.path) catch |err| return self.fail(err);
-
-    return current.diagnostic == null and pkgs.workspace.manifest.matchesWorkspace(self.lock.?.lock, current.packages);
-}
-
-pub fn renderLock(handle: *const anyopaque) Error![]const u8 {
-    const self = Context.get(handle);
-    const input = self.lock.?;
-
-    return input.source orelse (std.json.Stringify.valueAlloc(self.allocator, input.lock, .{ .whitespace = .indent_2 }) catch |err| return self.fail(err));
-}
-
-pub fn loadLock(io: std.Io, allocator: std.mem.Allocator, root: []const u8, inputs: ?*Inputs) !?LoadedLock {
-    const path = try std.fs.path.join(allocator, &.{ root, "pkg.lock.json" });
-    const source = (try readLockFile(io, allocator, path, inputs)) orelse return null;
-    const parsed = try pkgs.Lock.parse(allocator, source);
-
-    return .{ .lock = parsed.value, .source = source };
-}
-
-pub fn readLockFile(io: std.Io, allocator: std.mem.Allocator, path: []const u8, inputs: ?*Inputs) !?[]const u8 {
-    if (inputs) |observed| try observed.add(io, path);
-
-    const source = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(maximum_bytes)) catch |err| switch (err) {
-        error.FileNotFound => return null,
-        else => return err,
-    };
-
-    if (inputs) |observed| try observed.record(io, path, source);
-
-    return source;
+    return lock;
 }

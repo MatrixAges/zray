@@ -38,8 +38,6 @@ fn detect(traversal: *Traversal, source: []const u8, recorded: bool) !Detected {
     return readInternal(traversal, source, recorded);
 }
 
-pub const Known = std.StringHashMapUnmanaged([]const u8);
-
 pub const Traversal = struct {
     io: std.Io,
     allocator: std.mem.Allocator,
@@ -47,8 +45,6 @@ pub const Traversal = struct {
     cache: *compiler.project.ParseCache,
     inputs: ?*Inputs,
     libraries: ?*Libraries,
-    /// Preloaded text has the same lifetime as the resulting source list.
-    known: ?*const Known = null,
     texts: ?*Text.Cache = null,
     sources: std.ArrayList(compiler.project.Source) = .empty,
     seen_arena: ?std.heap.ArenaAllocator = null,
@@ -59,16 +55,8 @@ pub const Traversal = struct {
         self.sources.deinit(self.allocator);
     }
 
-    pub fn hasSeen(self: *const Traversal, path: []const u8) bool {
-        for (self.seen_paths) |seen| {
-            if (std.mem.eql(u8, seen, path)) return true;
-        }
-
-        return false;
-    }
-
-    pub fn readEntry(self: *Traversal, path: []const u8, source: []const u8, recorded: bool) !bool {
-        return Discovery.run(self, path, source, recorded);
+    pub fn readEntry(self: *Traversal, path: []const u8, source: []const u8, recorded: bool, known: ?Discovery.KnownSources) !bool {
+        return Discovery.run(self, path, source, recorded, known);
     }
 
     pub fn append(self: *Traversal, source: compiler.project.Source) !void {
@@ -79,7 +67,7 @@ pub const Traversal = struct {
 fn readInternal(traversal: *Traversal, source: []const u8, recorded: bool) !Detected {
     defer traversal.deinit();
 
-    const has_rx = try traversal.readEntry(traversal.project.entry, source, recorded);
+    const has_rx = try traversal.readEntry(traversal.project.entry, source, recorded, null);
 
     return .{ .sources = try traversal.sources.toOwnedSlice(traversal.allocator), .has_rx = has_rx };
 }

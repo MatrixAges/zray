@@ -4,6 +4,9 @@
 
     <Args in={Scopes.Input} out={Host.Admission} />
 
+    <Store from="publication" as="session" />
+    <Store from="registry" as="registry" />
+
     <Loop on={$in.status == Host.Admission.Valid && $in.row < $in.count}>
         <Call module="next" in={$in} />
     </Loop>

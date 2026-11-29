@@ -85,7 +85,7 @@ fn inferNode(self: *Self, node: anytype, expression: anytype, span: zx.Span, exp
         .conditional => |branch| try inferConditional(self, branch, expected, span),
         .match_expr => |selection| try self.matching(selection, expected, span),
         .call => |call| try @import("objects.zig").Projection.infer(self, expression, call, span),
-        .pipeline, .lambda, .state_block, .capture, .task, .await_task, .cancel_task => return self.graph.reporter.fail(.unsupported, span, @import("../attribute.zig").ValuePolicy.message),
+        .pipeline, .lambda, .state_block, .capture, .task, .await_task, .cancel_task => return self.graph.reporter.fail(.unsupported, span, @import("../expression.zig").Attribute.ValuePolicy.message),
     };
 }
 

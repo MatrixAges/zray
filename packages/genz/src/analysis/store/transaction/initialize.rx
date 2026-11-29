@@ -6,10 +6,10 @@
 
     <Call
         fn="policy"
-        in={{
-            mode: $in.mode,
-            count: $in.store_count
-        }}
+        in={$in.pick([
+            "mode",
+            "store_count"
+        ])}
     />
 
     <If on={!$ctx.policy}>
@@ -53,10 +53,13 @@
         fn="../rows.appendExpressionRows"
         in={[
             $in.writer,
-            $ctx.pending_binding.expressions,
-            $ctx.pending_binding.forms,
-            AST.AstPayloadOwnership.BorrowingText,
-            null
+            {
+                expression: {
+                    source: $ctx.pending_binding.expressions,
+                    forms: $ctx.pending_binding.forms,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 
@@ -64,8 +67,12 @@
         fn="../rows.appendAstFields"
         in={[
             $in.writer,
-            $ctx.pending_binding.fields,
-            false
+            {
+                field: {
+                    source: $ctx.pending_binding.fields,
+                    borrow_text: false
+                }
+            }
         ]}
     />
 

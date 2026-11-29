@@ -300,7 +300,7 @@ pub fn checkCompiledModules(handle: *const anyopaque) Error!bool {
 
     defer libraries.deinit();
 
-    return @import("compiled.zig").collect(self.allocator, .{
+    return @import("preparation/references.zig").collectCompiled(self.allocator, .{
         .io = self.io,
         .modules = self.loaded.?.data.modules,
         .project = self.project,

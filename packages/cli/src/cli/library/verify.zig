@@ -1,6 +1,6 @@
 const std = @import("std");
 const compiler = @import("compiler");
-const Compile = @import("../compile.zig");
+const Compile = @import("../compilation/state.zig");
 const Compilation = @import("../compilation/state.zig").State;
 const Error = @import("../sources/effects.zig").Error;
 const rule = @import("cli_source").library_public_proof;

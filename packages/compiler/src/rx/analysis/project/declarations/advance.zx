@@ -1,0 +1,33 @@
+import type { Index } from "../../store/references/model"
+import type { Failure, Plan, Visit as Output } from "./workflow"
+
+export type Input = {
+    cursor: Output,
+    next: u64,
+    edge?: u64,
+    plan?: Plan,
+    namespaces?: Index,
+    failure?: Failure
+}
+
+export default function (in: Input): Output {
+    const { cursor, edge, failure } = in
+
+    if (failure != null) {
+        return {
+            ...cursor,
+            plan: {
+                ...cursor.plan,
+                failure
+            }
+        }
+    }
+
+    return {
+        ...cursor,
+        plan: in.plan ?? cursor.plan,
+        namespaces: in.namespaces ?? cursor.namespaces,
+        next: in.next,
+        edge: edge == null ? cursor.edge : edge + 1
+    }
+}

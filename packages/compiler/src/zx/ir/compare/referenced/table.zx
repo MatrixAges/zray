@@ -1,10 +1,10 @@
 import bytes from "std:bytes"
 import memory from "memory/columns"
 
-import optionalIds from "../optional_ids"
 import tags from "../tags"
-import texts from "../texts"
 import { Storage } from "./model"
+import optionalIds from "./optional_ids"
+import texts from "./texts"
 
 import type { RowIndices, Table } from "./model"
 
@@ -15,12 +15,12 @@ export type Output = bool
 export default function (in: Input): Output {
     const { left, right, columns, left_row, right_row } = in
 
-    if (memory.sameReferenceRow(left, right, left_row, right_row)) {
+    const a = memory.selectReferenceRow(left, left_row)
+    const b = memory.selectReferenceRow(right, right_row)
+
+    if (memory.sameBorrowedBytes(a, b)) {
         return true
     }
-
-    const a = memory.selectReferenceRow(left, left_row, null)
-    const b = memory.selectReferenceRow(right, right_row, null)
 
     return loop({
         index: 0,
@@ -32,23 +32,25 @@ export default function (in: Input): Output {
             const offset = columns.offsets[index]
             const width = columns.widths[index]
 
+            const left = memory.readBorrowedRowList(a, offset, width)
+            const right = memory.readBorrowedRowList(b, offset, width)
+
             state.equal = match columns.storage[index] {
-                Storage.Bytes => bytes.equals(
-                    memory.readReferenceRowBytes(a, offset, width),
-                    memory.readReferenceRowBytes(b, offset, width)
-                ),
+                Storage.Bytes => bytes.equals(left, right),
                 Storage.Tags => tags({
-                    left: memory.readReferenceRowBytes(a, offset, width),
-                    right: memory.readReferenceRowBytes(b, offset, width),
+                    left,
+                    right,
                     mask: columns.masks[index]
                 }),
                 Storage.OptionalIds => optionalIds({
-                    left: memory.readReferenceRowOptionalU32(a, offset),
-                    right: memory.readReferenceRowOptionalU32(b, offset)
+                    left,
+                    right,
+                    width
                 }),
                 _ => texts({
-                    left: memory.readReferenceRowText(a, offset),
-                    right: memory.readReferenceRowText(b, offset)
+                    left,
+                    right,
+                    width
                 })
             }
             state.index += 1

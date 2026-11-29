@@ -1,0 +1,37 @@
+<Module>
+    <Type from="sequence_list_model" as="List" />
+
+    <Args in={List.Input} out={u32} />
+
+    <Call
+        fn="sequence_list_model.materializeType"
+        in={[
+            $in.frame,
+            $in.type_id,
+            List.StoredType.ListElement
+        ]}
+    />
+
+    <Call fn="../../../../ast/rows/origin" in={$in.writer} />
+
+    <Call
+        module="../../../aggregate/list/build"
+        in={{
+            values: $in.values,
+            element: $ctx.materializeType,
+            base: $ctx.origin.expression_base,
+            capture: $ctx.origin.capture
+        }}
+    />
+
+    <Call
+        fn="publish_sequence_list"
+        in={{
+            ...$in.omit(["values"]),
+            base: $ctx.origin.expression_base,
+            rows: $ctx.build
+        }}
+    />
+
+    <Return value={$ctx.publish_sequence_list} />
+</Module>

@@ -1,4 +1,5 @@
 import bytes from "std:bytes"
+import { borrowU8Range } from "memory"
 import memory from "memory/columns"
 
 import { Storage } from "./referenced/model"
@@ -21,17 +22,21 @@ export default function (in: Input): Output {
         next: state => {
             const index = state.index
             const width = headers.widths[index]
-            const left =
-                memory.readReferenceColumn(earlier, headers.offsets[index], null)
-            const right =
-                memory.readReferenceColumn(
-                    current,
-                    headers.current_offsets[index],
-                    null
-                )
+            const left = memory.readBorrowedRowList(
+                earlier,
+                headers.offsets[index],
+                width
+            )
+            const right = memory.readBorrowedRowList(
+                current,
+                headers.current_offsets[index],
+                width
+            )
 
-            const lhs = memory.readReferenceByteRange(left, first, end, width)
-            const rhs = memory.readReferenceByteRange(right, first, end, width)
+            const start = first * width
+            const count = (end - first) * width
+            const lhs = borrowU8Range(left, start, count)
+            const rhs = borrowU8Range(right, start, count)
 
             state.equal = match headers.storage[index] {
                 Storage.Tags => tags({

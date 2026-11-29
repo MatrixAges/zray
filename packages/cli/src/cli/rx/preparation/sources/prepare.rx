@@ -3,12 +3,12 @@
 
     <Args in={Preparation.SourcePass} out={void} />
 
-    <Loop on={$in.index < $in.count}>
+    <Loop on={$in.index < $in.paths.length}>
         <Call
             module="register"
             in={{
-                preparation: $in.preparation,
-                count: $in.count,
+                root: $in.root,
+                paths: $in.functions.paths,
                 index: 0
             }}
         />
@@ -18,9 +18,13 @@
         <Call
             module="roots"
             in={{
-                ...$in,
+                preparation: $in.preparation,
+                scoped: $in.scoped,
+                functions: $in.functions,
+                seen: [],
+                count: $in.functions.paths.length,
                 index: 0,
-                running: $in.count != 0
+                running: $in.functions.paths.length != 0
             }}
         />
     </Loop>

@@ -1,6 +1,6 @@
 const std = @import("std");
 const compiler = @import("compiler");
-const Compile = @import("compile.zig");
+const Compile = @import("compilation/state.zig");
 const Loaded = @import("project.zig").Loaded;
 const Paths = @import("toolchain_cache").Paths;
 const Staged = @import("build/staged.zig");

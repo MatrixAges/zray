@@ -11,10 +11,31 @@
         ]}
     />
 
+    <If on={$ctx.loadDiskSemanticSource.error_name != null}>
+        <Return
+            value={{
+                ...$in,
+                error_name: $ctx.loadDiskSemanticSource.error_name
+            }}
+        />
+    </If>
+
+    <Loop on={$in.error_name == null && $in.index < $in.keys.length}>
+        <Call
+            module="read_native"
+            in={{
+                compilation: $in.compilation,
+                keys: $ctx.loadDiskSemanticSource.native_keys,
+                index: 0
+            }}
+        />
+    </Loop>
+
     <Return
         value={{
             ...$in,
-            index: $in.index + 1
+            index: $in.index + 1,
+            error_name: $ctx.read_native.error_name
         }}
     />
 </Module>

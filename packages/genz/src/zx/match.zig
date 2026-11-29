@@ -66,7 +66,7 @@ fn lowerMode(self: *Lower, selection: ir.MatchRow, layout: bool) Lower.Error!nod
         const Output = std.meta.Child(entry.Output);
         const arms = zx.columns.view(std.meta.Child(@FieldType(Output, "arms")), output.arms);
         const rows = zx.columns.view(std.meta.Child(@FieldType(Output, "nodes")), output.nodes);
-        @import("../node/import_arms.zig").append(self.allocator, &nodes.arm_columns, &arms) catch |err| return failure(err);
+        @import("../node/import_fields.zig").appendArms(self.allocator, &nodes.arm_columns, &arms) catch |err| return failure(err);
         @import("../node/import_rows.zig").appendBorrowed(self.allocator, &nodes.expressions, &rows) catch |err| return failure(err);
     }
 

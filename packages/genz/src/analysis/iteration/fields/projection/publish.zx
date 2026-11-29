@@ -1,4 +1,7 @@
-import { appendAstFields, appendExpressionRows, AstPayloadOwnership } from "ast_rows"
+import {
+    AstPayloadOwnership
+} from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import type { AstWriter, ExpressionForms, ExpressionRows } from "ast_rows"
@@ -78,8 +81,26 @@ export default function (in: Input): Output {
         conditional_error_capture: []
     }
 
-    appendExpressionRows(writer, rows, forms, AstPayloadOwnership.Borrowed, null)
-    appendAstFields(writer, result.fields, true)
+    const published_rows = publishAstRows(
+        writer,
+        {
+            expression: {
+                source: rows,
+                forms: forms,
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    )
+
+    const published_fields = publishAstRows(
+        writer,
+        {
+            field: {
+                source: result.fields,
+                borrow_text: true
+            }
+        }
+    )
 
     return result.root
 }

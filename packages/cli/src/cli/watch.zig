@@ -21,7 +21,7 @@ fn initEmptyStore(comptime Pointer: type) std.meta.Child(Pointer) {
         return .{ .has_last = false, .last = "" };
     }
 
-    return .{ .has_success = false, .has_failure = false, .observed = &.{} };
+    return .{ .has_success = false, .has_failure = false, .observed = &.{}, .backend_paths = &.{} };
 }
 
 pub fn run(io: std.Io, allocator: std.mem.Allocator, options: Options, environment: *const std.process.Environ.Map, stdout: *std.Io.Writer, stderr: *std.Io.Writer) !void {

@@ -253,7 +253,7 @@ pub const State = struct {
         self.field.name = name;
         self.field.value = value;
         self.field.type_id = self.options.field_types[row];
-        self.field.parsed = try @import("../attribute.zig").parseBorrowed(self.backing, value.*, self.options.owner);
+        self.field.parsed = try @import("../expression.zig").Attribute.parseBorrowed(self.backing, value.*, self.options.owner);
     }
 
     pub fn compileField(self: *Self) std.mem.Allocator.Error!bool {

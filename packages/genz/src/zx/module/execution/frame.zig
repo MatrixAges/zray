@@ -68,6 +68,84 @@ pub fn appendModuleSuffix(frame: *Self) Lower.Error!void {
 
 pub fn finishModuleDeclarations(frame: *Self) Lower.Error!void {
     const lowering = frame.lowering;
-
     frame.result = try frame.output.spans.finish(lowering.allocator);
+}
+
+pub fn execute(self: *Self, comptime entry: type, input: entry.Input) Lower.Error!Stored {
+    const State = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
+    const Receipt = std.meta.Child(State);
+
+    var receipt: Receipt = .{
+        .step = null,
+        .comparison = 0,
+        .request = .Done,
+        .uses_parallel = false,
+        .comparisons = 0,
+    };
+
+    var state: State = &receipt;
+    var host: Delivery(State) = .{ .frame = self, .receipt = &receipt, .store_0 = &state };
+    var scratch = std.heap.ArenaAllocator.init(self.lowering.workspace);
+    var buffer: [512]u8 = undefined;
+    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+    defer scratch.deinit();
+    entry.executeIn(memory.allocator(), input, &host) catch |err| return @import("../../construction/publication.zig").failure(err);
+
+    return self.result;
+}
+
+fn Delivery(comptime State: type) type {
+    const emission = @import("emission.zig");
+    const functions = @import("function.zig");
+    const requests = @import("requests.zig");
+
+    return struct {
+        frame: *Self,
+        receipt: *std.meta.Child(State),
+        store_0: *State,
+        pub fn commit(host: *@This(), pending: anytype) Lower.Error!void {
+            const operation = pending.store_0 orelse return;
+            const frame = host.frame;
+            var receipt = operation.*;
+
+            switch (operation.step.?) {
+                .Standard => try emission.emitModuleStandard(frame),
+                .Imports => try emission.emitModuleImports(frame),
+                .Types => try emission.emitModuleTypes(frame),
+                .Exports => try emission.emitModuleExports(frame),
+                .Constants => try emission.emitModuleConstants(frame),
+                .Shape => try emission.emitModuleShape(frame),
+                .Aliases => try emission.emitModuleAliases(frame),
+                .Store => try emission.emitModuleStore(frame),
+                .Entry => try emission.emitModuleEntry(frame),
+                .ValueEntry => try emission.emitModuleValueEntry(frame),
+                .Suffix => {
+                    receipt.uses_parallel = frame.lowering.uses_parallel;
+                    receipt.comparisons = frame.comparisons.rows.items.len;
+                },
+                .Auxiliary => try frame.appendModuleAuxiliary(),
+                .AppendSuffix => try frame.appendModuleSuffix(),
+                .Finish => try frame.finishModuleDeclarations(),
+                .OpenFunction => try functions.openFunctionModule(frame),
+                .OpenNative => functions.openNativeFunctionModule(frame),
+                .NativeBody => try functions.emitFunctionModuleBody(frame, .Native),
+                .RegularBody => try functions.emitFunctionModuleBody(frame, .Regular),
+                .ValueBody => try functions.emitFunctionModuleBody(frame, .Value),
+                .TakeRequest => receipt.request = @fromBackingInt(@backingInt(requests.takeModuleFunction(frame))),
+                .RequestedNative => try requests.emitRequestedNative(frame),
+                .RequestedOpen => try requests.openRequestedFunction(frame),
+                .RequestedStore => try requests.emitRequestedStore(frame),
+                .RequestedRegular => try requests.emitRequestedBody(frame, false),
+                .RequestedValue => try requests.emitRequestedBody(frame, true),
+                .RequestedPublish => requests.publishRequestedFunction(frame),
+                .ParallelAllocator => try emission.emitModuleParallelAllocator(frame),
+                .Comparisons => try emission.emitModuleComparison(frame, operation.comparison),
+                .Requests => unreachable,
+            }
+
+            host.receipt.* = receipt;
+            host.store_0.* = host.receipt;
+        }
+    };
 }

@@ -1,134 +1,81 @@
 const std = @import("std");
 const pkgs = @import("pkgs");
-const host = @import("../host.zig");
-const Lock = pkgs.Lock;
-const Manifest = @import("../../manifest/model.zig").Manifest;
 const abi = @import("cli_abi").layouts.@"zig:installation_host";
 const memory = @import("zx").memory;
 const columns = @import("zx").columns;
 const advance = @import("pkgs_source").install_advance;
-const AdvanceInput = std.meta.Child(advance.Input);
-const Entries = std.meta.Child(@FieldType(AdvanceInput, "production"));
 
-const Declarations = struct {
-    dependencies: @FieldType(Manifest, "dependencies"),
-    dev_dependencies: @FieldType(Manifest, "dev_dependencies"),
-    fn borrow(manifest: *const Manifest) Declarations {
-        return .{ .dependencies = manifest.dependencies, .dev_dependencies = manifest.dev_dependencies };
-    }
-};
-
-pub const State = struct {
-    session: *host.Context,
-    packages: std.ArrayList(Lock.Package) = .empty,
-    archive_declarations: std.ArrayList(Declarations) = .empty,
-    resolver: pkgs.install.Resolver,
-    archive_manifest: Manifest = undefined,
-    archive_identity: abi.ArchiveIdentity = undefined,
-    handle: *State = undefined,
-    pub fn get(handle: *const anyopaque) *State {
-        const reference: *const *State = @ptrCast(@alignCast(handle));
-
-        return reference.*;
-    }
-};
-
-pub fn prepareIndex(handle: *const anyopaque) host.Error!*const abi.Catalog {
-    const session = host.Context.get(handle);
-    const allocator = session.allocator;
-    const options = session.options;
-
-    const source = if (options.index) |path|
-        std.Io.Dir.cwd().readFileAlloc(session.io, path, allocator, .limited(16 * 1024 * 1024)) catch |err| return session.fail(err)
+pub fn prepareIndex(allocator: std.mem.Allocator, io: std.Io, path: ?[]const u8) !*const abi.Catalog {
+    const source = if (path) |index|
+        try std.Io.Dir.cwd().readFileAlloc(io, index, allocator, .limited(16 * 1024 * 1024))
 
     else
         @import("bundle").index;
 
-    const parsed = pkgs.Index.parse(allocator, source) catch |err| return session.fail(err);
-    const directory = if (options.index) |path| std.fs.path.dirname(path) orelse "." else ".";
-    const index_base = session.physicalPath(directory) catch |err| return session.fail(err);
-    const fresh = allocator.create(State) catch |err| return session.fail(err);
-    const view = allocator.create(abi.Catalog) catch |err| return session.fail(err);
+    const parsed = try pkgs.Index.parse(allocator, source);
+    const directory = if (path) |index| std.fs.path.dirname(index) orelse "." else ".";
+    const index_base = try std.Io.Dir.cwd().realPathFileAlloc(io, directory, allocator);
 
-    fresh.* = .{
-        .session = session,
-        .resolver = pkgs.install.Resolver.init(session.members, parsed.value),
-        .handle = fresh,
-    };
-
-    fresh.packages.ensureTotalCapacity(allocator, session.members.len) catch |err| return session.fail(err);
-
-    view.* = .{ .build = @ptrCast(&fresh.handle), .index_base = index_base };
-
-    return view;
-}
-
-pub fn seedMember(handle: *const anyopaque, index: u64) host.Error![]const u8 {
-    const fresh = State.get(handle);
-    const session = fresh.session;
-    const member = &session.members[@intCast(index)];
-    const path = std.fs.path.resolve(session.allocator, &.{ session.root, member.path }) catch |err| return session.fail(err);
-
-    fresh.packages.appendAssumeCapacity(.{
-        .name = member.manifest.name,
-        .version = member.manifest.version,
-        .source = .{ .workspace = member.path },
-        .dependencies = &.{},
+    const storage = try allocator.create(struct {
+        names: memory.TextColumn,
+        versions: memory.ListColumn,
+        archives: memory.ListColumn,
+        digests: memory.ListColumn,
+        registry: abi.Registry,
+        catalog: abi.Catalog,
     });
 
-    return session.physicalPath(path) catch |err| session.fail(err);
+    const packages = parsed.value.packages;
+
+    storage.names = memory.borrowTextColumn("name", packages);
+    storage.versions = memory.borrowListColumn([]const u8, "versions", "version", packages);
+    storage.archives = memory.borrowListColumn([]const u8, "versions", "archive", packages);
+    storage.digests = memory.borrowListColumn([]const u8, "versions", "sha256", packages);
+
+    storage.registry = .{
+        .names = @ptrCast(&storage.names),
+        .versions = @ptrCast(&storage.versions),
+        .archives = @ptrCast(&storage.archives),
+        .digests = @ptrCast(&storage.digests),
+        .count = packages.len,
+        .limit = std.math.maxInt(usize),
+    };
+
+    storage.catalog = .{
+        .registry = &storage.registry,
+        .index_base = index_base,
+    };
+
+    return &storage.catalog;
 }
 
-pub fn advanceDependency(handle: *const anyopaque, index: u64, cursor: u64, remaining: u64) host.Error!*const abi.Advance {
-    const fresh = State.get(handle);
-    const session = fresh.session;
-    const allocator = session.allocator;
-    const members = session.members;
-    const row: usize = @intCast(index);
-    const local = row < members.len;
+pub fn advanceDependency(allocator: std.mem.Allocator, catalog: *const abi.Catalog, members: *const abi.Members, workspace: *const abi.MemberDeclarations, row: u64, archive: ?*const abi.Declarations, cursor: u64, remaining: u64) !*const abi.Advance {
+    var local: BorrowedDeclarations = undefined;
 
-    const declarations = if (local)
-        Declarations.borrow(&members[row].manifest)
+    const input = archive orelse block: {
+        try local.select(workspace, row);
 
-    else
-        fresh.archive_declarations.items[row - members.len];
+        break :block &local.view;
+    };
 
-    const production = BorrowedDeclarations.init(declarations.dependencies);
-    const development = BorrowedDeclarations.init(declarations.dev_dependencies);
-    const resolver = &fresh.resolver;
-    const limit = std.math.maxInt(usize);
-
-    const next = advance.executeIn(allocator, &.{
-        .members = &.{
-            .names = @ptrCast(&resolver.members.names),
-            .paths = @ptrCast(&resolver.members.paths),
-            .versions = @ptrCast(&resolver.members.versions),
-            .count = resolver.members.count,
-            .local = &.{},
-        },
-        .catalog = &.{
-            .names = @ptrCast(&resolver.names),
-            .versions = @ptrCast(&resolver.versions),
-            .archives = @ptrCast(&resolver.archives),
-            .digests = @ptrCast(&resolver.digests),
-            .count = resolver.index.packages.len,
-            .limit = limit,
-        },
-        .production = &production.input(),
-        .development = &development.input(),
-        .owner = if (local) members[row].path else null,
+    const next = try advance.executeIn(allocator, &.{
+        .members = @ptrCast(members),
+        .catalog = @ptrCast(catalog.registry),
+        .production = @ptrCast(input.production),
+        .development = @ptrCast(input.development),
+        .owner = if (archive == null) try memory.readTextColumn(members.paths, row) else null,
         .cursor = cursor,
         .remaining = remaining,
-        .limit = limit,
-    }) catch |err| return session.fail(err);
+        .limit = std.math.maxInt(usize),
+    });
 
     const release = switch (next.status) {
         .Done => null,
-        .Archive => releaseView(allocator, next.pending_name.?, next.release.?) catch |err| return session.fail(err),
-        inline else => |status| return session.fail(@field(anyerror, @tagName(status))),
+        .Archive => try releaseView(allocator, next.pending_name.?, next.release.?),
+        inline else => |status| return @field(anyerror, @tagName(status)),
     };
 
-    const view = allocator.create(abi.Advance) catch |err| return session.fail(err);
+    const view = try allocator.create(abi.Advance);
 
     view.* = .{
         .cursor = next.cursor,
@@ -139,19 +86,61 @@ pub fn advanceDependency(handle: *const anyopaque, index: u64, cursor: u64, rema
     return view;
 }
 
-const BorrowedDeclarations = struct {
+const Manifest = @import("../../manifest/model.zig").Manifest;
+
+pub const BorrowedDeclarations = struct {
+    production: BorrowedEntries,
+    development: BorrowedEntries,
+    view: abi.Declarations,
+    pub fn init(self: *BorrowedDeclarations, manifest: *const Manifest) void {
+        self.production = .init(manifest.dependencies);
+        self.development = .init(manifest.dev_dependencies);
+
+        self.finish();
+    }
+
+    fn select(self: *BorrowedDeclarations, columns_: *const abi.MemberDeclarations, row: u64) !void {
+        self.production = try .select(columns_.production_names, columns_.production_requirements, row);
+        self.development = try .select(columns_.development_names, columns_.development_requirements, row);
+
+        self.finish();
+    }
+
+    fn finish(self: *BorrowedDeclarations) void {
+        self.production.finish();
+        self.development.finish();
+
+        self.view = .{
+            .production = &self.production.view,
+            .development = &self.development.view,
+        };
+    }
+};
+
+const BorrowedEntries = struct {
     names: memory.TextColumn,
     requirements: memory.TextColumn,
-    count: usize,
-    fn init(rows: @FieldType(Manifest, "dependencies")) BorrowedDeclarations {
+    count: u64,
+    view: abi.Entries = undefined,
+    fn init(rows: @FieldType(Manifest, "dependencies")) BorrowedEntries {
         return .{
             .names = memory.borrowTextColumn("name", rows),
             .requirements = memory.borrowTextColumn("requirement", rows),
             .count = rows.len,
         };
     }
-    fn input(self: *const BorrowedDeclarations) Entries {
+    fn select(names: *const abi.List, requirements: *const abi.List, row: u64) !BorrowedEntries {
+        const count = try memory.listLength(names, row);
+
         return .{
+            .names = .{ .bytes = try memory.borrowListBytes(names, row), .count = count, .offset = 0, .stride = names.stride },
+            .requirements = .{ .bytes = try memory.borrowListBytes(requirements, row), .count = count, .offset = 0, .stride = requirements.stride },
+            .count = count,
+        };
+    }
+
+    fn finish(self: *BorrowedEntries) void {
+        self.view = .{
             .names = @ptrCast(&self.names),
             .requirements = @ptrCast(&self.requirements),
             .count = self.count,
@@ -165,43 +154,4 @@ fn releaseView(allocator: std.mem.Allocator, name: []const u8, release: anytype)
     view.* = .{ .name = name, .version = release.version, .archive = release.archive, .sha256 = release.sha256 };
 
     return view;
-}
-
-pub fn finishDependencies(handle: *const anyopaque, index: u64, batches: []const []const *const abi.Edge, count: u64) host.Error!u64 {
-    const fresh = State.get(handle);
-    const session = fresh.session;
-    const rows = session.allocator.alloc(Lock.Dependency, @intCast(count)) catch |err| return session.fail(err);
-    var offset: usize = 0;
-
-    for (batches) |batch| {
-        for (batch, rows[offset..][0..batch.len]) |edge, *row| {
-            row.* = .{
-                .name = edge.name,
-                .requirement = edge.requirement,
-                .target = @intCast(edge.target),
-                .development = edge.development,
-            };
-        }
-
-        offset += batch.len;
-    }
-
-    fresh.packages.items[@intCast(index)].dependencies = rows;
-
-    return count;
-}
-
-pub fn finishFresh(handle: *const anyopaque) host.Error!void {
-    const fresh = State.get(handle);
-    const session = fresh.session;
-    const allocator = session.allocator;
-
-    const lock: Lock = .{
-        .format_version = 1,
-        .packages = fresh.packages.toOwnedSlice(allocator) catch |err| return session.fail(err),
-    };
-
-    lock.validate(allocator) catch |err| return session.fail(err);
-
-    session.lock = .{ .lock = lock };
 }

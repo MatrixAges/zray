@@ -37,12 +37,15 @@ export default function (in: Input): Output {
         string: output.nodes.string
     }
 
-    ast.appendExpressionRows(
+    const published = ast.publishAstRows(
         writer,
-        rows,
-        forms,
-        AstPayloadOwnership.BorrowingText,
-        null
+        {
+            expression: {
+                source: rows,
+                forms: forms,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
     )
 
     return output.root

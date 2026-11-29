@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const row = integers.widen(id)
 
     const value =
-        lowerBorrowedOperand(source.writer, id, BorrowedOperandMode.Auto, null)
+        lowerBorrowedOperand(source.writer, id, BorrowedOperandMode.Auto, null, null)
 
     const bound = publishOperand({
         frame: source.lowering,
@@ -36,7 +36,8 @@ export default function (in: Input): Output {
             source.expression_types[row],
             bound.root,
             StateValueMode.Value,
-            false
+            false,
+            null
         ),
         _ => {
             root: bound.root,

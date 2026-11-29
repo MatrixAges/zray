@@ -2,7 +2,8 @@ const std = @import("std");
 const compiler = @import("compiler");
 const analysis = @import("rx_analysis");
 const rx = @import("rx");
-const entry = @import("../analyze.zig");
+const Inputs = @import("watch_inputs").Inputs;
+const Text = @import("../../sources/text.zig");
 const collection = @import("../collection.zig");
 const Sources = @import("../../sources.zig");
 const Libraries = @import("../../library/inputs.zig");
@@ -11,22 +12,40 @@ const Error = effects.Error;
 const rule = @import("cli_source").prepare_rx_project;
 const Inferred = analysis.module.Result;
 const memory = @import("zx").memory;
-const LoadedRange = @import("cli_abi").layouts.@"zig:rx_preparation_host".LoadedRange;
+const host = @import("cli_abi").layouts.@"zig:rx_preparation_host";
+const StoreState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
+
+const StoreHost = struct {
+    store_0: *StoreState,
+    pub fn commit(self: *StoreHost, pending: anytype) error{}!void {
+        if (pending.store_0) |next| self.store_0.* = next;
+    }
+};
+
+pub const Result = struct { analysis: compiler.AnalysisResult, sources: []const compiler.project.Source, store_definitions: []const analysis.store.Definition };
+
+pub const Options = struct {
+    io: std.Io,
+    project: compiler.project.Options,
+    writer: *std.Io.Writer,
+    parse_cache: *compiler.project.ParseCache,
+    inputs: ?*Inputs = null,
+    exports: []const analysis.project.Export = &.{},
+    texts: ?*Text.Cache = null,
+};
 
 const State = struct {
     allocator: std.mem.Allocator,
-    options: *const entry.Options,
+    options: *const Options,
     root: []const u8,
     owner: []const u8,
     libraries: Libraries,
     traversal: Sources.Traversal,
     failure: effects.Failure = .{},
-    known: Sources.Known = .empty,
     loaded: ?collection.Result = null,
     physical_root: ?[]const u8 = null,
-    functions: []const rx.TextSource = &.{},
-    paths: [][]const u8 = &.{},
-    loaded_view: LoadedRange = undefined,
+    functions: host.FunctionSources = undefined,
+    loaded_root: host.LoadedRoot = undefined,
     inferred: ?Inferred = null,
     evidence_paths: memory.TextColumn = undefined,
     fn get(handle: *const anyopaque) *State {
@@ -36,8 +55,6 @@ const State = struct {
         if (self.inferred) |*result| result.deinit();
 
         self.traversal.deinit();
-        self.known.deinit(self.allocator);
-        self.allocator.free(self.paths);
 
         if (self.physical_root) |path| self.allocator.free(path);
         if (self.loaded) |*loaded| loaded.deinit();
@@ -45,7 +62,7 @@ const State = struct {
         self.libraries.deinit();
     }
 
-    fn finish(self: *State, paths: []const []const u8) !entry.Result {
+    fn finish(self: *State, paths: []const []const u8) !Result {
         const inferred = &self.inferred.?;
         const contract = &inferred.value.contract;
         const evidence = self.loaded.?.data.sources;
@@ -55,7 +72,7 @@ const State = struct {
             slot.* = .{ .path = path, .source = source.source };
         }
 
-        const result: entry.Result = .{
+        const result: Result = .{
             .analysis = .{
                 .arena = inferred.arena,
                 .value = .{ .ir = contract.program },
@@ -93,7 +110,7 @@ const State = struct {
     }
 };
 
-pub fn run(allocator: std.mem.Allocator, options: *const entry.Options) !?entry.Result {
+pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
     const project = options.project;
     const root = try std.fs.path.resolve(allocator, &.{project.root_dir});
     const owner = try std.fs.path.relative(allocator, root, null, root, project.entry);
@@ -102,7 +119,7 @@ pub fn run(allocator: std.mem.Allocator, options: *const entry.Options) !?entry.
 
     var state: State = .{
         .allocator = allocator,
-        .options = options,
+        .options = &options,
         .root = root,
         .owner = owner,
         .libraries = .{ .allocator = allocator },
@@ -116,7 +133,6 @@ pub fn run(allocator: std.mem.Allocator, options: *const entry.Options) !?entry.
         .cache = options.parse_cache,
         .inputs = options.inputs,
         .libraries = &state.libraries,
-        .known = &state.known,
         .texts = options.texts,
     };
 
@@ -131,7 +147,9 @@ pub fn run(allocator: std.mem.Allocator, options: *const entry.Options) !?entry.
 
     defer state.deinit();
 
-    const paths = rule.executeIn(allocator, &request) catch |err| return state.failure.unwrap(err);
+    var known: StoreState = &.{ .paths = &.{}, .index = &.{ .keys = &.{}, .values = &.{}, .buckets = &.{} } };
+    var store_host: StoreHost = .{ .store_0 = &known };
+    const paths = rule.executeIn(allocator, &request, &store_host) catch |err| return state.failure.unwrap(err);
 
     return try state.finish(paths orelse return null);
 }
@@ -156,29 +174,30 @@ pub fn loadPreparationDocuments(handle: *const anyopaque) Error!bool {
     return self.loaded != null;
 }
 
-pub fn preparePhysicalRoot(handle: *const anyopaque) Error!u64 {
+pub fn preparePhysicalRoot(handle: *const anyopaque) Error![]const []const u8 {
     const self = State.get(handle);
 
     self.physical_root = std.Io.Dir.cwd().realPathFileAlloc(self.options.io, self.root, self.allocator) catch |err| return self.failure.save(err);
+    const modules = self.loaded.?.data.modules;
+    const paths = self.allocator.alloc([]const u8, modules.len) catch |err| return self.failure.save(err);
 
-    return self.loaded.?.data.modules.len;
+    for (modules, paths) |module, *path| path.* = module.path;
+
+    return paths;
 }
 
-pub fn validatePreparedModule(handle: *const anyopaque, index: u64) Error!void {
+pub fn validatePreparedPath(handle: *const anyopaque, path: []const u8) Error!void {
     const self = State.get(handle);
-    const module = &self.loaded.?.data.modules[@intCast(index)];
-    const path = std.fs.path.resolve(self.allocator, &.{ self.root, module.path }) catch |err| return self.failure.save(err);
 
-    defer self.allocator.free(path);
     self.validatePath(path) catch |err| return self.failure.save(err);
 }
 
-pub fn collectPreparationTypes(handle: *const anyopaque) Error!?u64 {
+pub fn collectPreparationTypes(handle: *const anyopaque) Error!?*const host.FunctionSources {
     const self = State.get(handle);
     const options = self.options;
     const loaded = &self.loaded.?.data;
 
-    self.functions = (@import("../type_sources.zig").collect(self.allocator, .{
+    const functions = (@import("../type_sources.zig").collect(self.allocator, .{
         .io = options.io,
         .project = options.project,
         .modules = loaded.modules,
@@ -189,55 +208,46 @@ pub fn collectPreparationTypes(handle: *const anyopaque) Error!?u64 {
         .texts = options.texts,
     }) catch |err| return self.failure.save(err)) orelse return null;
 
-    self.paths = self.allocator.alloc([]const u8, self.functions.len) catch |err| return self.failure.save(err);
+    const paths = self.allocator.alloc([]const u8, functions.len) catch |err| return self.failure.save(err);
+    const rows = self.allocator.alloc([]const u8, functions.len) catch |err| return self.failure.save(err);
 
-    return self.paths.len;
+    for (functions, paths, rows) |item, *path, *source| {
+        path.* = item.path;
+        source.* = item.source;
+    }
+
+    self.functions = .{ .paths = paths, .rows = rows };
+
+    return &self.functions;
 }
 
-pub fn registerPreparationRoot(handle: *const anyopaque, index: u64) Error!void {
+pub fn loadPreparationRoot(handle: *const anyopaque, path: []const u8, source: []const u8, known: *const host.KnownSources, scoped: bool) Error!*const host.LoadedRoot {
     const self = State.get(handle);
-    const row: usize = @intCast(index);
-    const function = &self.functions[row];
-    const path = std.fs.path.resolve(self.allocator, &.{ self.root, function.path }) catch |err| return self.failure.save(err);
-
-    self.paths[row] = path;
-
-    self.known.put(self.allocator, path, function.source) catch |err| return self.failure.save(err);
-}
-
-pub fn loadPreparationRoot(handle: *const anyopaque, index: u64) Error!?*const LoadedRange {
-    const self = State.get(handle);
-    const row: usize = @intCast(index);
-    const path = self.paths[row];
-
-    if (self.traversal.hasSeen(path)) return null;
 
     self.validatePath(path) catch |err| return self.failure.save(err);
 
     const first = self.traversal.sources.items.len;
 
-    _ = self.traversal.readEntry(path, self.functions[row].source, true) catch |err| return self.failure.save(err);
+    _ = self.traversal.readEntry(path, source, true, known) catch |err| return self.failure.save(err);
+    self.loaded_root = .{ .paths = &.{}, .seen = self.traversal.seen_paths };
 
-    self.loaded_view = .{
-        .first = first,
-        .count = self.traversal.sources.items.len,
-    };
+    if (!scoped) {
+        const discovered = self.traversal.sources.items[first + 1 ..];
+        const paths = self.allocator.alloc([]const u8, discovered.len) catch |err| return self.failure.save(err);
 
-    return &self.loaded_view;
-}
+        for (discovered, paths) |item, *entry| entry.* = item.path;
 
-pub fn validatePreparedSource(handle: *const anyopaque, index: u64) Error!void {
-    const self = State.get(handle);
-    const source = &self.traversal.sources.items[@intCast(index)];
+        self.loaded_root.paths = paths;
+    }
 
-    self.validatePath(source.path) catch |err| return self.failure.save(err);
+    return &self.loaded_root;
 }
 
 pub fn collectPreparationLibraries(handle: *const anyopaque) Error!bool {
     const self = State.get(handle);
     const options = self.options;
 
-    return @import("../compiled.zig").collect(self.allocator, .{
+    return @import("references.zig").collectCompiled(self.allocator, .{
         .io = options.io,
         .modules = self.loaded.?.data.modules,
         .project = options.project,

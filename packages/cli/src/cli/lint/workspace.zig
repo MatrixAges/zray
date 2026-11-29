@@ -1,37 +1,14 @@
 const std = @import("std");
-const Compile = @import("../compile.zig");
+const Compile = @import("../compilation/state.zig");
+const semantic = @import("semantic.zig");
+const configuration = @import("../configuration/root.zig");
 const workspace = @import("../../package/workspace.zig");
 const graph = @import("../../package/graph.zig");
-const effects = @import("../sources/effects.zig");
-const Error = effects.Error;
+const Error = @import("../sources/effects.zig").Error;
 const rule = @import("cli_source").lint_workspace;
 const abi = @import("cli_abi").layouts.@"zig:lint_workflow_host";
 const Plan = abi.WorkspacePlan;
 const Member = abi.WorkspaceMember;
-
-const State = struct {
-    context: *const Compile.Context,
-    workspace: ?workspace.Result = null,
-    graph: ?graph.Result = null,
-    failure: effects.Failure = .{},
-    fn get(handle: *const anyopaque) *State {
-        return effects.state(State, handle);
-    }
-    fn deinit(self: *State) void {
-        if (self.graph) |*resolved| resolved.deinit();
-        if (self.workspace) |*discovered| discovered.deinit();
-    }
-    fn memberContext(self: *const State, path: []const u8, root_manifest: []const u8) Compile.Context {
-        var context = self.context.*;
-
-        context.options.input = path;
-        context.options.project = root_manifest;
-        context.options.workspace_lint = false;
-        context.options.semantic_lint = true;
-
-        return context;
-    }
-};
 
 pub fn run(context: Compile.Context) !Compile.Status {
     return execute(context) catch |err| {
@@ -43,83 +20,123 @@ pub fn run(context: Compile.Context) !Compile.Status {
 }
 
 fn execute(context: Compile.Context) !Compile.Status {
-    var state: State = .{ .context = &context };
+    var state: semantic.State = .{ .context = &context };
     const reference = &state;
     var arena = std.heap.ArenaAllocator.init(context.allocator);
 
     defer arena.deinit();
-    defer state.deinit();
+    defer if (state.workspace) |*discovered| discovered.deinit();
 
     const outcome = rule.executeIn(arena.allocator(), &.{
         .host = @ptrCast(&reference),
-        .input_path = context.options.input,
-    }) catch |err| return state.failure.unwrap(err);
+        .configuration = &.{
+            .path = context.options.input,
+            .input_path = context.options.input,
+            .explicit_kind = configuration.toLayout(context.options.config_kind),
+            .linting = context.options.linting,
+            .check = context.options.check,
+            .write = context.options.write,
+        },
+    }, context.io) catch |err| return state.failure.unwrap(err);
 
-    return switch (outcome) {
+    if (outcome.diagnostic) |message| try context.stderr.print("{s}\n", .{message});
+
+    return switch (outcome.status) {
         .Valid => .success,
         .Invalid => .failed,
         .ManifestRequired => error.WorkspaceManifestRequired,
     };
 }
 
-pub fn discoverLintWorkspace(handle: *const anyopaque) Error!bool {
-    const self = State.get(handle);
-    const context = self.context;
+pub fn discoverLintWorkspace(allocator: std.mem.Allocator, io: std.Io, handle: *const anyopaque, path: []const u8) (Error || std.mem.Allocator.Error)!?[]const u8 {
+    const self = semantic.State.get(handle);
+    self.workspace = workspace.load(io, self.context.allocator, path) catch |err| return self.failure.save(err);
 
-    self.workspace = workspace.load(context.io, context.allocator, context.options.input) catch |err| return self.failure.save(err);
+    const message = self.workspace.?.diagnostic orelse return null;
 
-    if (self.workspace.?.diagnostic) |message| {
-        context.stderr.print("{s}\n", .{message}) catch |err| return self.failure.save(err);
-
-        return false;
-    }
-
-    return true;
+    return try allocator.dupe(u8, message);
 }
 
-pub fn resolveLintWorkspace(allocator: std.mem.Allocator, handle: *const anyopaque) (Error || std.mem.Allocator.Error)!?*const Plan {
-    const self = State.get(handle);
-    const context = self.context;
+pub fn resolveLintWorkspace(allocator: std.mem.Allocator, io: std.Io, handle: *const anyopaque, path: []const u8) (Error || std.mem.Allocator.Error)!*const abi.WorkspaceLoad {
+    const self = semantic.State.get(handle);
+    const backing = self.context.allocator;
+    const discovered = &self.workspace.?;
 
-    self.graph = graph.loadPrepared(context.io, context.allocator, .{ .path = context.options.input }, &self.workspace.?) catch |err| return self.failure.save(err);
+    defer {
+        discovered.deinit();
 
-    if (self.graph.?.diagnostic) |message| {
-        context.stderr.print("{s}\n", .{message}) catch |err| return self.failure.save(err);
-
-        return null;
+        self.workspace = null;
     }
 
-    const root_manifest = std.Io.Dir.cwd().realPathFileAlloc(context.io, context.options.input, allocator) catch |err| return self.failure.save(err);
-    const packages = self.workspace.?.packages;
+    const result = try allocator.create(abi.WorkspaceLoad);
+    result.* = .{ .plan = null, .diagnostic = null };
+
+    var resolved = graph.loadPrepared(io, backing, .{ .path = path }, discovered) catch |err| return self.failure.save(err);
+
+    defer resolved.deinit();
+
+    if (resolved.diagnostic) |message| {
+        result.diagnostic = try allocator.dupe(u8, message);
+
+        return result;
+    }
+
+    const root_manifest = std.Io.Dir.cwd().realPathFileAlloc(io, path, allocator) catch |err| return self.failure.save(err);
+    const packages = discovered.packages;
     const values = try allocator.alloc(Member, packages.len);
     const rows = try allocator.alloc(*const Member, packages.len);
 
     for (packages, values, rows) |member, *value, *row| {
-        value.* = .{ .path = member.path, .entry = member.manifest.entry, .export_count = member.manifest.exports.len };
+        value.* = .{
+            .path = try allocator.dupe(u8, member.path),
+            .entry = member.manifest.entry != null,
+            .has_exports = member.manifest.exports.len != 0,
+        };
+
         row.* = value;
     }
 
     const plan = try allocator.create(Plan);
 
     plan.* = .{
-        .root = self.graph.?.root,
+        .root = try allocator.dupe(u8, resolved.root),
         .root_manifest = root_manifest,
         .members = rows,
     };
 
-    return plan;
+    result.plan = plan;
+
+    return result;
 }
 
 pub fn lintMemberSemantics(handle: *const anyopaque, path: []const u8, root_manifest: []const u8) Error!bool {
-    const self = State.get(handle);
-    const status = @import("semantic.zig").run(self.memberContext(path, root_manifest)) catch |err| return self.failure.save(err);
+    const self = semantic.State.get(handle);
+    const status = semantic.run(memberContext(self, path, root_manifest)) catch |err| return self.failure.save(err);
 
     return status == .success;
 }
 
-pub fn lintMemberConfiguration(handle: *const anyopaque, path: []const u8, root_manifest: []const u8) Error!bool {
-    const self = State.get(handle);
-    const status = @import("../configuration/root.zig").run(self.memberContext(path, root_manifest)) catch |err| return self.failure.save(err);
+pub fn reportLintMemberConfiguration(handle: *const anyopaque, path: []const u8, result: *const abi.MemberConfiguration) Error!bool {
+    const self = semantic.State.get(handle);
+    var context = self.context.*;
+    context.options.input = path;
+
+    const status = configuration.report(context, result) catch |err| {
+        context.stderr.print("{s}: configuration: {s}\n", .{ path, @errorName(err) }) catch |failure| return self.failure.save(failure);
+
+        return false;
+    };
 
     return status == .success;
+}
+
+fn memberContext(self: *const semantic.State, path: []const u8, root_manifest: []const u8) Compile.Context {
+    var context = self.context.*;
+
+    context.options.input = path;
+    context.options.project = root_manifest;
+    context.options.workspace_lint = false;
+    context.options.semantic_lint = true;
+
+    return context;
 }

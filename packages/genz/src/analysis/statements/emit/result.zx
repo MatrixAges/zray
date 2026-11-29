@@ -1,7 +1,12 @@
 import integers from "std:integer"
-import { clipStateOwnership, convertStateValue, StateValueMode } from "ast_rows"
+import {
+    convertStateValue,
+    StateValueMode
+} from "ast_rows"
+import { ExpressionAccess } from "lowering_host"
 import host from "lowering_host"
 
+import projectStateOwnership from "../../../ast/rows/project_ownership"
 import { fuse_route } from "../block/const"
 import resultPublish from "./result_publish"
 
@@ -54,13 +59,26 @@ export default function (in: Input): Output {
 
     const lowered: u32 = fused ?? match {
         by_value =>
-            host.lowerExplicitExpression(context.frame, source, false, null, true),
-        _ => host.lowerExpression(context.frame, source, false, null)
+            host.lowerExpression(
+                context.frame,
+                source,
+                false,
+                null,
+                ExpressionAccess.Value,
+                null
+            ),
+        _ => host.lowerExpression(context.frame, source, false, null, null, null)
     }
 
     const owned: ConvertedValue = match {
         context.state_active =>
-            clipStateOwnership(context.writer, source, lowered, null),
+            projectStateOwnership([
+                context.writer,
+                source,
+                lowered,
+                null,
+                null
+            ]),
         _ => {
             root: lowered,
             binding: 0,
@@ -75,7 +93,8 @@ export default function (in: Input): Output {
                 context.output_type,
                 owned.root,
                 StateValueMode.ViewLayout,
-                true
+                true,
+                null
             ),
         _ => {
             root: owned.root,

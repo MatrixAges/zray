@@ -34,7 +34,7 @@ pub fn mergeTypes(temporary: std.mem.Allocator, module: *const model.Module, cur
 
     const mapping = try types.appendTemporary(temporary, temporary, module);
 
-    if (!try constants(temporary, module, current.constant_imports, mapping)) return error.InvalidModule;
+    if (!constants(module, current.constant_imports, mapping)) return error.InvalidModule;
 
     return mapping;
 }
@@ -111,13 +111,13 @@ fn sameSignature(previous: ir.Signature, current: ir.Signature, types: Nodes.Typ
         previous.output_ownership == current.output_ownership;
 }
 
-fn constants(temporary: std.mem.Allocator, module: *const model.Module, current: []const ir.Constant, mapping: []const ir.TypeId) std.mem.Allocator.Error!bool {
+fn constants(module: *const model.Module, current: []const ir.Constant, mapping: []const ir.TypeId) bool {
     const validate = @import("../../../analysis/constants/input.zig").nativeValid;
 
     if (!validate(module.types, module.constant_exports)) return false;
     if (!validate(module.types, module.constant_imports)) return false;
 
-    return try @import("../../../analysis/constants/bindings.zig").compare(temporary, .{ .previous = module.constant_imports, .current = current, .mapping = mapping }) == .Equal;
+    return @import("../../../analysis/constants/bindings/seed.zig").compare(.{ .previous = module.constant_imports, .current = current, .mapping = mapping }) == .Equal;
 }
 
 pub fn modules(previous: ir.NativeModuleTable, current: ir.NativeModuleTable, types: Nodes.TypeMap, mapping: []?ir.NativeModuleId) Error!void {

@@ -3,16 +3,12 @@ import columns from "memory/columns"
 
 import type { Plan, Rows } from "./model"
 
-export type Input = {
-    names: string[],
-    indices: u64[],
-    rows: Rows
-}
+export type Input = [string[], u64[], Rows]
 
 export type Output = Plan
 
 export default function (in: Input): Output {
-    const { names, indices, rows } = in
+    const [names, indices, rows] = in
     const { named, fallback, stride, prefix, exported } = rows
 
     const limit = columns.rowCapacityLimit()

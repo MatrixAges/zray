@@ -1,0 +1,42 @@
+<Module>
+    <Type from="model" as="Workspace" />
+
+    <Args
+        in={Workspace.Files & {
+            path: string
+        }}
+        out={string[]}
+    />
+
+    <Call
+        fn="../../../standard/path/join"
+        in={[
+            $in.root,
+            $in.path
+        ]}
+    />
+
+    <If on={$in.registration != null}>
+        <Call
+            module="../../../observation/add"
+            in={{
+                registration: $in.registration,
+                path: $ctx.join,
+                directory_entries: false,
+                backend_input: false
+            }}
+        />
+    </If>
+
+    <Call fn="index.listWorkspaceDirectories" in={$ctx.join} />
+
+    <Call
+        fn="directory_paths"
+        in={{
+            parent: $in.path,
+            children: $ctx.listWorkspaceDirectories
+        }}
+    />
+
+    <Return value={$ctx.directory_paths} />
+</Module>

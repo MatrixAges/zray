@@ -8,16 +8,15 @@ import type { Kind } from "../unification/model"
 import type { Cache } from "./cache"
 import type { Output as Plan } from "./query"
 
-export type Input = {
+export type Rows = {
     parents: u32[],
     kinds: Kind[],
     sources: u32[],
     revision: u64,
-    constructions: u64,
-    cache: Cache,
-    start: u64,
-    final: bool
+    constructions: u64
 }
+
+export type Input = [Rows, Cache, u64, bool]
 
 export type Output = {
     row: u64,
@@ -26,6 +25,8 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const [rows, cache, start, final] = in
+
     const missing: u32 = 0
 
     const rejected: Plan = {
@@ -35,28 +36,28 @@ export default function (in: Input): Output {
     }
 
     return loop({
-        row: in.start,
+        row: start,
         root: missing,
         plan: rejected,
         found: false
     }, {
-        while: state => !state.found && state.row < in.sources.length,
+        while: state => !state.found && state.row < rows.sources.length,
         next: state => {
             const root = representative({
-                parents: in.parents,
-                value: in.sources[state.row]
+                parents: rows.parents,
+                value: rows.sources[state.row]
             })
             const plan = query({
                 root,
-                kind: in.kinds[integers.widen(root)],
-                revision: in.revision,
-                constructions: in.constructions,
-                selections: in.sources.length,
-                cache: in.cache,
+                kind: rows.kinds[integers.widen(root)],
+                revision: rows.revision,
+                constructions: rows.constructions,
+                selections: rows.sources.length,
+                cache: cache,
                 spread: false
             })
 
-            if (plan.action == Action.Reject && !in.final) {
+            if (plan.action == Action.Reject && !final) {
                 state.row += 1
             } else {
                 state.root = root

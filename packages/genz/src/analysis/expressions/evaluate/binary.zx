@@ -1,13 +1,12 @@
 import integers from "std:integer"
 import {
-    AstPayloadOwnership,
-    appendExpressionRows,
-    appendStatementRows,
-    readAstOrigin
+    AstPayloadOwnership
 } from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
+import readAstOrigin from "../../../ast/rows/origin"
 import emitBinary from "../../operators/emit"
 import lowerType from "../../types/type_expression"
 
@@ -32,8 +31,8 @@ export type Output = u32
 export default function (in: Input): Output {
     const { frame, writer, expressions, types, operator, left_ir, right_ir } = in
 
-    const left = host.lowerExpression(frame, left_ir, false, null)
-    const right = host.lowerExpression(frame, right_ir, false, null)
+    const left = host.lowerExpression(frame, left_ir, false, null, null, null)
+    const right = host.lowerExpression(frame, right_ir, false, null, null, null)
 
     const type_id = expressions.types[integers.widen(left_ir)]
 
@@ -61,19 +60,26 @@ export default function (in: Input): Output {
 
     requireAllocation(output.valid)
 
-    appendExpressionRows(
+    const published_expressions = publishAstRows(
         writer,
-        output.expressions,
-        output.forms,
-        AstPayloadOwnership.Owned,
-        null
+        {
+            expression: {
+                source: output.expressions,
+                forms: output.forms,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
     )
 
-    appendStatementRows(
+    const published_statements = publishAstRows(
         writer,
-        output.statements,
-        output.variables,
-        AstPayloadOwnership.Owned
+        {
+            statement: {
+                source: output.statements,
+                variables: output.variables,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
     )
 
     host.finishGeneratedAst(frame, output.serial, false)

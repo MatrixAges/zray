@@ -1,4 +1,4 @@
-import { collectAstStatements, convertStateValue, StateValueMode } from "ast_rows"
+import { collectAstSpans, convertStateValue, StateValueMode } from "ast_rows"
 
 import finishStored from "../../aggregate/execute/finish_stored"
 import publishOperand from "../../aggregate/execute/publish_operand"
@@ -29,22 +29,23 @@ export default function (in: Input): Output {
         result_type,
         bound.root,
         StateValueMode.IterationCall,
-        false
+        false,
+        null
     )
 
-    return finishStored({
+    return finishStored([
         frame,
         writer,
-        span:
-            collectAstStatements(
-                writer,
-                [],
-                [],
-                parts.push(last)[0],
-                bound.span,
-                true
-            ),
-        value: converted.root,
-        guard: null
-    })
+        collectAstSpans(
+            writer,
+            [],
+            [],
+            parts.push(last)[0],
+            bound.span,
+            true,
+            false
+        ),
+        converted.root,
+        null
+    ])
 }

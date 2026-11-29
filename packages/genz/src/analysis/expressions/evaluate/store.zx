@@ -1,5 +1,8 @@
 import integers from "std:integer"
-import { appendExpressionRows, AstPayloadOwnership } from "ast_rows"
+import {
+    AstPayloadOwnership
+} from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
@@ -41,12 +44,14 @@ export default function (in: Input): Output {
 
     requireAllocation(emitted.valid)
 
-    appendExpressionRows(
+    const published = publishAstRows(
         writer,
-        emitted.nodes,
-        null,
-        AstPayloadOwnership.Borrowed,
-        null
+        {
+            expression: {
+                source: emitted.nodes,
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
     )
 
     return match emitted.result {

@@ -3,7 +3,6 @@ const ir = @import("zx").ir;
 const analysis = @import("../root.zig");
 const Ahead = @import("../ahead.zig");
 const Pool = @import("../pool.zig");
-const Topology = @import("../topology.zig");
 const Replay = @import("../trace.zig").Replay;
 const Error = std.mem.Allocator.Error;
 const Bodies = @import("bodies.zig");
@@ -15,7 +14,7 @@ pub const Context = struct {
     slots: analysis.Slots,
     summaries: *analysis.Summaries,
     bodies: *Bodies,
-    calls: Topology.Calls,
+    calls: analysis.Calls,
     exported: []const ir.FunctionId,
     memo: *analysis.Memo,
     replay: *Replay,
@@ -25,7 +24,7 @@ pub const Context = struct {
     rounds: ?Rounds = null,
     const Rounds = struct {
         work: analysis.Work,
-        reverse: Topology.Plan,
+        reverse: analysis.TopologyPlan,
         ahead: Ahead,
     };
     pub fn roundMemory(self: *Context) std.mem.Allocator {
@@ -43,7 +42,7 @@ pub const Context = struct {
     }
     pub fn openSeed(self: *Context) Error!void {
         const ahead = try self.prepareWorkers();
-        const reverse = try Topology.buildSeed(self.roundMemory(), self.calls.callees, self.exported);
+        const reverse = try @import("../topology/seed.zig").build(self.roundMemory(), self.calls.callees, self.exported);
         const work = try analysis.Work.init(self.workspace, self.calls.active.len);
 
         self.rounds = .{

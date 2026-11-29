@@ -80,21 +80,6 @@ pub const Iterator = struct {
     }
 };
 
-pub fn find(node: *const ast.Node, comptime graph_only: bool) Result {
-    if (comptime !generated) return findSeed(node, graph_only);
-
-    const entry = Tree.select(node, graph_only) orelse return .skip;
-    const selected = entry.attribute orelse return .missing;
-
-    return .{ .selected = .{
-        .attribute = selected,
-        .target = entry.target,
-        .role = entry.role,
-        .package_allowed = entry.package_allowed,
-        .graph = entry.graph,
-    } };
-}
-
 fn findSeed(node: *const ast.Node, comptime graph_only: bool) Result {
     if (node.attributes.len == 0 and graph_only) return .skip;
 
@@ -189,7 +174,6 @@ pub const Tree = struct {
     const zx = @import("zx");
     const layout = @import("../root.zig").astLayout;
     const rule = @import("generated_rx_ast_reference_next");
-    const select_rule = @import("generated_rx_ast_reference_select");
     const SeekInput = std.meta.Child(rule.Input);
 
     pub const Cursor = struct {
@@ -274,19 +258,6 @@ pub const Tree = struct {
             return result.references.len;
         }
     };
-    pub fn select(node: *const ast.Node, graph_only: bool) ?Entry {
-        const Request = @typeInfo(@TypeOf(select_rule.executeValue)).@"fn".param_types[1].?;
-        const geometry = comptime layout(std.meta.Child(@FieldType(Request, "layout")));
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
-
-        const result = select_rule.executeValue(empty.allocator(), .{
-            .node = std.mem.asBytes(node),
-            .layout = &geometry,
-            .graph_only = graph_only,
-        }) catch unreachable;
-
-        return if (result) |item| fromWire(item) else null;
-    }
     pub fn fromWire(item: anytype) Entry {
         const node: *const ast.Node = @ptrCast(@alignCast(item.node.ptr));
         const raw = item.attribute orelse return .{ .node = node };

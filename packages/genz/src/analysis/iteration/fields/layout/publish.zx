@@ -1,4 +1,4 @@
-import { appendAstFields } from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
@@ -18,7 +18,16 @@ export default function (in: Input): Output {
     const { built, frame, writer } = in
 
     requireAllocation(built.valid)
-    appendAstFields(writer, built.fields, true)
+
+    const published = publishAstRows(
+        writer,
+        {
+            field: {
+                source: built.fields,
+                borrow_text: true
+            }
+        }
+    )
 
     const span = publishBinding({
         writer,

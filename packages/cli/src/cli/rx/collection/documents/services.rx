@@ -3,6 +3,8 @@
 
     <Args in={Model.ServiceWalk} out={Model.ServiceWalk} />
 
+    <Store from="../work" as="work" />
+
     <Call
         fn="service_path"
         in={$in.pick([
@@ -12,11 +14,20 @@
     />
 
     <Call
-        fn="../index.collectGatewayService"
+        fn="../index.resolvePathParts"
         in={[
-            $in.collection,
+            $in.root,
             $ctx.service_path
         ]}
+    />
+
+    <Call
+        fn="../enqueue"
+        in={{
+            work: $store.work.pending,
+            paths: [$ctx.resolvePathParts]
+        }}
+        setter={[$store.work.pending]}
     />
 
     <Return

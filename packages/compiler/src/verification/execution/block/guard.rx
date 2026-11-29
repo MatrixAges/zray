@@ -6,18 +6,16 @@
     <Call module="violation" in={$in} />
 
     <Call
-        fn="../../scalar/conjunction"
+        module="conjoin"
         in={{
             left: $in.path,
             right: $in.safe
         }}
     />
 
-    <Call module="boolean" />
-
     <Return
         value={{
-            path: $ctx.boolean,
+            path: $ctx.conjoin,
             violations: $ctx.violation
         }}
     />

@@ -18,46 +18,53 @@
             <Call
                 module="scope/bind/run"
                 in={{
-                    binding: $in.project,
-                    count: $ctx.loadProjectGraph
+                    graph: $ctx.loadProjectGraph
                 }}
             />
 
-            <If on={$ctx.run.valid}>
-                <Call
-                    fn="index.resolvePublicationPath"
-                    in={[
-                        $in.entry,
-                        false
-                    ]}
+            <If on={$ctx.run.diagnostic != null}>
+                <Return
+                    value={{
+                        outside_package: false,
+                        diagnostic: $ctx.run.diagnostic
+                    }}
                 />
+            </If>
 
-                <Call
-                    fn="scope/owning"
-                    in={{
-                        roots: $ctx.run.roots,
-                        path: $ctx.resolvePublicationPath,
-                        windows: $in.windows
+            <Call
+                fn="index.resolvePublicationPath"
+                in={[
+                    $in.entry,
+                    false
+                ]}
+            />
+
+            <Call
+                fn="scope/owning"
+                in={{
+                    roots: $ctx.run.roots,
+                    path: $ctx.resolvePublicationPath,
+                    windows: $in.windows
+                }}
+            />
+
+            <If on={$ctx.owning != null}>
+                <Return
+                    value={{
+                        owner: $ctx.owning,
+                        entry: $ctx.resolvePublicationPath,
+                        bindings: $ctx.run,
+                        outside_package: false
                     }}
                 />
 
-                <If on={$ctx.owning != null}>
+                <Else>
                     <Return
                         value={{
-                            owner: $ctx.owning,
-                            entry: $ctx.resolvePublicationPath,
-                            outside_package: false
+                            outside_package: true
                         }}
                     />
-
-                    <Else>
-                        <Return
-                            value={{
-                                outside_package: true
-                            }}
-                        />
-                    </Else>
-                </If>
+                </Else>
             </If>
         </If>
     </If>

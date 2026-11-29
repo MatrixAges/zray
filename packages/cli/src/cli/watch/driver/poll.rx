@@ -41,15 +41,21 @@
         on={$ctx.next_poll.scan_error != $in.scan_error &&
             $ctx.next_poll.scan_error != null}
     >
-        <Call fn="notice_prefix" in={Driver.Notice.ScanError} />
+        <Call
+            fn="notice"
+            in={{
+                kind: Driver.Notice.ScanError,
+                detail: $ctx.next_poll.scan_error
+            }}
+        />
 
         <Call
-            fn="index.writeWatchNotice"
+            fn="index.writeWatchMessage"
             in={[
                 $in.watch,
-                $ctx.notice_prefix,
-                $ctx.next_poll.scan_error,
-                true
+                $ctx.notice,
+                true,
+                null
             ]}
         />
     </If>

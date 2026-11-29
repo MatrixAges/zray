@@ -20,7 +20,7 @@
             <Return
                 value={{
                     paths: [],
-                    rows: [],
+                    manifests: [],
                     diagnostic: $ctx.invalid_pattern
                 }}
             />
@@ -36,18 +36,21 @@
         />
 
         <Call
-            fn="index.listWorkspaceDirectories"
-            in={[
-                $in.collection,
-                ""
-            ]}
+            module="directories"
+            in={{
+                ...$in.pick([
+                    "root",
+                    "registration"
+                ]),
+                path: ""
+            }}
         />
 
         <Call
             fn="queue"
             in={{
                 stack: [],
-                children: $ctx.listWorkspaceDirectories
+                children: $ctx.directories
             }}
         />
 
@@ -55,8 +58,11 @@
             <Call
                 module="walk"
                 in={{
-                    collection: $in.collection,
-                    patterns: $in.patterns,
+                    ...$in.pick([
+                        "root",
+                        "registration",
+                        "patterns"
+                    ]),
                     pending: $ctx.queue
                 }}
             />
@@ -68,7 +74,11 @@
             <Call
                 module="members"
                 in={{
-                    collection: $in.collection,
+                    ...$in.pick([
+                        "root",
+                        "registration",
+                        "known"
+                    ]),
                     paths: $ctx.sort_paths,
                     index: 0,
                     running: $ctx.sort_paths.length != 0
@@ -89,7 +99,7 @@
     <Return
         value={{
             paths: [],
-            rows: []
+            manifests: []
         }}
     />
 </Module>

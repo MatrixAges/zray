@@ -34,6 +34,7 @@ pub fn copyConstants(allocator: std.mem.Allocator, source: []const ir.Constant, 
     const input: ConstantInput = .{
         .source = &rows.view(std.meta.Child(@FieldType(ConstantInput, "source"))),
         .types = types,
+        .own_text = false,
     };
 
     const plan = constants.executeIn(arena.allocator(), &input) catch |err| return failure(err);

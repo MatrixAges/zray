@@ -1,20 +1,9 @@
 <Module>
     <Type from="model" as="Workflow" />
 
-    <Args in={Workflow.Function} out={Workflow.Output} />
-
-    <If on={$in.suffix != null}>
-        <Call module="suffix" in={$in.suffix} />
-
-        <Return value={$ctx.suffix} />
-    </If>
+    <Args in={Workflow.Function} out={void} />
 
     <Call fn="function_steps" in={$in.form} />
 
-    <Return
-        value={{
-            steps: $ctx.function_steps,
-            comparisons: 0
-        }}
-    />
+    <Call module="walk" />
 </Module>

@@ -1,6 +1,6 @@
 import integers from "std:integer"
-import memory from "memory"
 
+import readU16 from "../../../core/column_view/u16"
 import {
     wire_name,
     replicate,
@@ -29,7 +29,11 @@ export default function (in: Input): Output {
     const added = integers.widenShort(extra)
 
     if (node.signed) {
-        const width = memory.readColumnU16(in.widths, operand)
+        const width = readU16({
+            ...in.widths,
+            row: operand
+        })
+
         const high = integers.widenShort(width) - 1
 
         const prefix =

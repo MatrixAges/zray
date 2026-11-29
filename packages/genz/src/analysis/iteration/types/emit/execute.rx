@@ -11,11 +11,14 @@
         fn="../../../statements/rows.appendExpressionRows"
         in={[
             $in.writer,
-            $ctx.build.expressions,
-            null,
-            Types.AstPayloadOwnership.Owned,
             {
-                layouts: $ctx.build.layouts
+                expression: {
+                    source: $ctx.build.expressions,
+                    ownership: Types.AstPayloadOwnership.Owned,
+                    details: {
+                        layouts: $ctx.build.layouts
+                    }
+                }
             }
         ]}
     />
@@ -24,8 +27,12 @@
         fn="../../../statements/rows.appendAstFields"
         in={[
             $in.writer,
-            $ctx.build.fields,
-            false
+            {
+                field: {
+                    source: $ctx.build.fields,
+                    borrow_text: false
+                }
+            }
         ]}
     />
 

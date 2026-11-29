@@ -16,22 +16,37 @@ export default function (in: Input): Output {
 
     const { context } = output.state
 
-    ast.appendExpressionRows(
+    const published_expressions = ast.publishAstRows(
         writer,
-        context.expressions,
-        context.forms,
-        AstPayloadOwnership.Owned,
-        null
+        {
+            expression: {
+                source: context.expressions,
+                forms: context.forms,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
     )
 
-    ast.appendStatementRows(
+    const published_statements = ast.publishAstRows(
         writer,
-        context.statements,
-        context.variables,
-        AstPayloadOwnership.Selected
+        {
+            statement: {
+                source: context.statements,
+                variables: context.variables,
+                ownership: AstPayloadOwnership.Selected
+            }
+        }
     )
 
-    ast.appendAstFields(writer, output.fields, false)
+    const published_fields = ast.publishAstRows(
+        writer,
+        {
+            field: {
+                source: output.fields,
+                borrow_text: false
+            }
+        }
+    )
 
     const span = publishSpan({
         writer,

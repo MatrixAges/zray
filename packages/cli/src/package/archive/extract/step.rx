@@ -61,10 +61,12 @@
             <Switch on={$ctx.classify_entry.action}>
                 <Case value={Extract.Action.Directory}>
                     <Call
-                        fn="index.makeTarDirectory"
+                        fn="index.writeTarEntry"
                         in={[
                             $in.directory,
-                            $ctx.classify_entry.path
+                            $ctx.classify_entry.path,
+                            null,
+                            false
                         ]}
                     />
                 </Case>
@@ -74,16 +76,18 @@
 
                     <If on={$ctx.parent != null}>
                         <Call
-                            fn="index.makeTarDirectory"
+                            fn="index.writeTarEntry"
                             in={[
                                 $in.directory,
-                                $ctx.parent
+                                $ctx.parent,
+                                null,
+                                false
                             ]}
                         />
                     </If>
 
                     <Call
-                        fn="index.writeTarFile"
+                        fn="index.writeTarEntry"
                         in={[
                             $in.directory,
                             $ctx.classify_entry.path,

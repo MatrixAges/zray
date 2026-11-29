@@ -92,18 +92,19 @@
     <Call fn="verification/check" in={$in.compiled.check} />
 
     <If on={$ctx.check != Check.State.Checked}>
-        <Call fn="verification/remember" in={$in.compiled.check} />
+        <Call
+            fn="verification/remember"
+            in={[
+                $in.compiled.check,
+                $ctx.check == Check.State.VerifyExtension
+            ]}
+        />
 
         <Call
             fn="stage"
             in={{
                 step: Effect.Step.ValidateLibrary,
-                verification: {
-                    verified_prefix: $ctx.check == Check.State.VerifyExtension,
-                    index: $ctx.remember.index,
-                    word: $ctx.remember.word,
-                    first: $ctx.remember.first
-                }
+                verification: $ctx.remember
             }}
             setter={[$store.invocation.effect]}
         />

@@ -28,23 +28,33 @@ pub fn range(comptime Target: type, earlier: *const ir.FunctionTable, current: *
 
             break :data .{ earlier_offsets, current_offsets };
         };
+        const row_sizes = data: {
+            var sizes: [groups.len]u64 = undefined;
+
+            for (groups, &sizes) |group, *size| size.* = @sizeOf(group[0]);
+
+            break :data sizes;
+        };
 
         const bodies: Bodies = .{
             .earlier_offsets = &offsets[0],
             .current_offsets = &offsets[1],
+            .row_sizes = &row_sizes,
             .columns = Projection.groups(Groups, groups),
         };
+
         const layout: Layout = .{
             .headers = Projection.headers(Header),
             .bodies = &bodies,
             .contract = Projection.contractLayout(Contract),
             .contract_offsets = &Projection.offsets(Offsets, "contracts"),
+            .contract_size = @sizeOf(ir.ContractTable),
         };
     };
 
     return .{
-        .earlier = @ptrCast(earlier),
-        .current = @ptrCast(current),
+        .earlier = std.mem.asBytes(earlier),
+        .current = std.mem.asBytes(current),
         .earlier_files = earlier.files,
         .current_files = current.files.items,
         .earlier_native_modules = earlier.native_modules,
@@ -345,6 +355,9 @@ pub const Projection = struct {
             const layout: ContractLayout = .{
                 .symbols = @offsetOf(ir.ContractTable, "symbols"),
                 .expressions = @offsetOf(ir.ContractTable, "expressions"),
+                .pointer_size = @sizeOf(*const ir.SymbolTable),
+                .symbol_size = @sizeOf(ir.SymbolTable),
+                .expression_size = @sizeOf(ir.ExpressionTable),
                 .symbol_columns = referenced(ColumnLayout, ir.SymbolTable),
                 .expression_columns = referenced(ColumnLayout, ir.ExpressionTable),
             };

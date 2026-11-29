@@ -1,5 +1,7 @@
 export enum Status {
     Ready,
+    InvalidPackageCacheDirectory,
+    InvalidArchiveDigest,
     PackageNotCached,
     CorruptPackageStore,
     InvalidPackageReceipt,
@@ -9,11 +11,25 @@ export enum Status {
     PackageArchiveChecksumMismatch
 }
 
+export type Request = {
+    offline: bool,
+    cache: string,
+    expected: string,
+    source: string,
+    base: string
+}
+
+export type Result = {
+    status: Status,
+    package?: string
+}
+
 export type Input = {
     offline: bool,
     root: string,
     destination: string,
     hex: string,
+    digest: u8[],
     source: string,
     base: string
 }
@@ -26,10 +42,11 @@ export type Archive = Input.Pick("offline", "source", "base") & {
 
 export type Payload = {
     bytes?: u8[],
+    too_large: bool,
     downloaded: bool
 }
 
-export type Stage = Input.Pick("root", "hex") & {
+export type Stage = Input.Pick("root", "hex", "digest") & {
     bytes: u8[]
 }
 

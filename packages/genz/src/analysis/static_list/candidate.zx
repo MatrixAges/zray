@@ -25,9 +25,9 @@ export default function (in: Input): Output {
         index: 0,
         valid: true
     }, {
-        while: state => state.valid && state.index < in.items.length,
+        while: state => state.valid && state.index < in.item_count,
         next: state => {
-            const item = in.items[state.index]
+            const item = in.items[in.first_item + state.index]
 
             state.valid = match in.kinds[integers.widen(item)] {
                 ExpressionKind.Integer => true,

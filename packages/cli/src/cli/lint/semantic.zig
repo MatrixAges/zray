@@ -2,8 +2,8 @@ const std = @import("std");
 const rx = @import("rx");
 const collection = @import("../rx/collection.zig");
 const gateway = @import("../rx/gateway/analyze.zig");
-const Compile = @import("../compile.zig");
-const project = @import("../project.zig");
+const Compile = @import("../compilation/state.zig");
+const project_loader = @import("../project.zig");
 const model = @import("../../package/manifest/model.zig");
 const configuration = @import("../configuration/root.zig");
 const library = @import("../library/analyze.zig");
@@ -23,13 +23,11 @@ const StoreHost = struct {
 
 pub const State = struct {
     context: *const Compile.Context,
-    loaded: project.Loaded = undefined,
+    workspace: ?@import("../../package/workspace.zig").Result = null,
+    loaded: project_loader.Loaded = undefined,
     collection: ?collection.Result = null,
     functions: []const rx.TextSource = &.{},
     gateway: ?gateway.Result = null,
-    gateway_view: abi.LintGateway = undefined,
-    project_view: SemanticProject = undefined,
-    fallback: [1]model.Export = undefined,
     analyzed: ?library.Result = null,
     failure: effects.Failure = .{},
     pub fn get(handle: *const anyopaque) *State {
@@ -80,6 +78,8 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
         },
     }, &host, context.io) catch |err| return state.failure.unwrap(err);
 
+    if (outcome.outcome == .MissingPublicModules) return error.MissingPublicModules;
+
     if (outcome.failure) |failure| {
         if (failure.error_name) |name| {
             try context.stderr.print("{s}: semantic lint: {s}\n", .{ context.options.input, name });
@@ -94,14 +94,15 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
         .Valid => .success,
         .Invalid => .failed,
         .InvalidInput => error.InvalidSemanticInput,
+        .MissingPublicModules => unreachable,
     };
 }
 
-pub fn loadSemanticProject(handle: *const anyopaque, manifest: bool) Error!?*const SemanticProject {
+pub fn loadSemanticProject(allocator: std.mem.Allocator, handle: *const anyopaque, manifest: bool) (Error || std.mem.Allocator.Error)!?*const SemanticProject {
     const self = State.get(handle);
     const context = self.context;
 
-    self.loaded = project.load(context.io, context.allocator, context.options.input, context.options.project) catch |err| return self.failure.save(err);
+    self.loaded = project_loader.load(context.io, context.allocator, context.options.input, context.options.project) catch |err| return self.failure.save(err);
 
     if (self.loaded.diagnostic) |message| {
         context.stderr.print("{s}\n", .{message}) catch |err| return self.failure.save(err);
@@ -111,32 +112,29 @@ pub fn loadSemanticProject(handle: *const anyopaque, manifest: bool) Error!?*con
 
     if (!manifest) self.loaded.config.library = null;
 
-    self.project_view = .{
+    const view = try allocator.create(SemanticProject);
+
+    view.* = .{
         .root = self.loaded.project.root_dir,
         .entry = if (manifest) self.loaded.config.entry else self.loaded.project.entry,
         .has_exports = self.loaded.config.exports.len != 0,
     };
 
-    return &self.project_view;
+    return view;
 }
 
-pub fn analyzeSemanticLibrary(handle: *const anyopaque, use_entry: bool, entry: ?[]const u8) Error!?[]const *const abi.LintItem {
+pub fn analyzeSemanticLibrary(handle: *const anyopaque, export_override: ?[]const u8) Error!?[]const *const abi.LintItem {
     const self = State.get(handle);
     const context = self.context;
+    var loaded = self.loaded;
+    const fallback: [1]model.Export = if (export_override) |entry| .{.{ .path = ".", .source = entry }} else undefined;
 
-    if (use_entry) {
-        const selected = entry orelse return self.failure.save(error.MissingPublicModules);
-
-        if (selected.len == 0) return self.failure.save(error.MissingPublicModules);
-
-        self.fallback[0] = .{ .path = ".", .source = selected };
-        self.loaded.config.exports = &self.fallback;
-    }
+    if (export_override != null) loaded.config.exports = &fallback;
 
     self.analyzed = library.run(context.allocator, .{
         .io = context.io,
         .backing = context.backing,
-        .loaded = self.loaded,
+        .loaded = loaded,
         .writer = context.stderr,
     }) catch |err| return self.failure.save(err);
 
@@ -171,4 +169,76 @@ pub fn linkSemanticLibrary(handle: *const anyopaque, is_gateway: bool) Error!voi
         self.analyzed.?.link(allocator) catch |err| return self.failure.save(err);
 
     if (linked) |*result| result.deinit();
+}
+
+pub fn collectLintStore(handle: *const anyopaque, root: []const u8, path: []const u8, entry: []const u8) Error!bool {
+    const self = State.get(handle);
+    const context = self.context;
+    var project = self.loaded.project;
+
+    project.entry = path;
+
+    self.collection = collection.load(context.allocator, .{
+        .io = context.io,
+        .root = root,
+        .entry = entry,
+        .writer = context.stderr,
+        .project = project,
+    }) catch |err| return self.failure.save(err);
+
+    return self.collection != null;
+}
+
+pub fn collectLintStoreTypes(handle: *const anyopaque, path: []const u8) Error!bool {
+    const self = State.get(handle);
+    const context = self.context;
+    const loaded = &self.collection.?.data;
+    var project = self.loaded.project;
+    project.entry = path;
+
+    self.functions = (@import("../rx/type_sources.zig").collect(context.allocator, .{
+        .io = context.io,
+        .project = project,
+        .modules = loaded.modules,
+        .stores = loaded.stores,
+        .functions = loaded.functions,
+        .writer = context.stderr,
+    }) catch |err| return self.failure.save(err)) orelse return false;
+
+    return true;
+}
+
+pub fn checkLintStoreTypes(handle: *const anyopaque, path: []const u8) Error!bool {
+    const self = State.get(handle);
+    const context = self.context;
+    var project = self.loaded.project;
+
+    project.entry = path;
+
+    return @import("../rx/store_types.zig").validate(context.io, context.allocator, self.collection.?.data, self.functions, project, context.stderr) catch |err| self.failure.save(err);
+}
+
+pub fn analyzeLintGateway(allocator: std.mem.Allocator, handle: *const anyopaque, path: []const u8) (Error || std.mem.Allocator.Error)!*const abi.LintGateway {
+    const self = State.get(handle);
+    const context = self.context;
+    var loaded = self.loaded;
+    loaded.project.entry = path;
+
+    self.gateway = gateway.run(context.allocator, .{
+        .io = context.io,
+        .loaded = loaded,
+        .writer = context.stderr,
+    }) catch |err| return self.failure.save(err);
+
+    const view = try allocator.create(abi.LintGateway);
+
+    view.* = .{ .valid = self.gateway != null, .services = null };
+
+    if (self.gateway) |*analyzed| {
+        if (analyzed.services) |*services| {
+            view.services = collectItems(context.allocator, services.modules, self.loaded.project.root_dir) catch |err| return self.failure.save(err);
+        }
+    }
+
+    return view;
 }

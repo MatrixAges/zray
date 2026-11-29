@@ -8,24 +8,26 @@
     <If on={$ctx.record.renewal != null}>
         <Call module="../append" in={$ctx.record.renewal} />
 
-        <Return
-            value={{
-                ...$in,
-                growth: $ctx.append,
-                applied: true,
-                index: $in.index + 1,
-                skip_index: $ctx.record.skip_index,
-                running: $in.index + 1 < $in.source.range.end
-            }}
+        <Call
+            fn="advance"
+            in={[
+                $in,
+                $ctx.record.skip_index,
+                $ctx.append
+            ]}
         />
+
+        <Return value={$ctx.advance} />
     </If>
 
-    <Return
-        value={{
-            ...$in,
-            index: $in.index + 1,
-            skip_index: $ctx.record.skip_index,
-            running: $in.index + 1 < $in.source.range.end
-        }}
+    <Call
+        fn="advance"
+        in={[
+            $in,
+            $ctx.record.skip_index,
+            null
+        ]}
     />
+
+    <Return value={$ctx.advance} />
 </Module>

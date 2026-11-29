@@ -1,12 +1,26 @@
 <Module>
     <Type from="model" as="Layout" />
 
-    <Args in={Layout.Input} out={Layout.Output} />
+    <Args in={Layout.Request} out={Layout.Output} />
 
-    <Call fn="initialize" in={$in} />
+    <Call fn="resolve" in={$in} />
+    <Call fn="../../../../ast/rows/origin" in={$in.writer} />
+
+    <Call
+        fn="initialize"
+        in={{
+            ...$in,
+            ...$ctx.resolve,
+            ...$ctx.origin.pick([
+                "expression_base",
+                "field_base",
+                "serial"
+            ])
+        }}
+    />
 
     <Call fn="fields" />
-    <Call fn="origin" />
+    <Call fn="apply_origin" />
     <Call fn="finish" />
 
     <Call

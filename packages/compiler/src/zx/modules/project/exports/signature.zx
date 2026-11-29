@@ -1,6 +1,7 @@
 import memory from "memory"
 
 import readByte from "../../../../core/column_view/byte"
+import readU32 from "../../../../core/column_view/u32"
 
 import type { DefaultSignature, Signature } from "./model"
 
@@ -22,8 +23,14 @@ export default function (in: Input): Output {
     if (kind == signature.callable) {
         return {
             ports: {
-                input_type: memory.readColumnU32(signature.inputs, row),
-                output_type: memory.readColumnU32(signature.outputs, row)
+                input_type: readU32({
+                    ...signature.inputs,
+                    row
+                }),
+                output_type: readU32({
+                    ...signature.outputs,
+                    row
+                })
             },
             has_store: readByte({
                 column: signature.stores,

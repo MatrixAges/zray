@@ -70,9 +70,12 @@ export type Context = {
     writer: AstWriter,
     control: Control,
     expressions: SelectionExpressions,
+    captures: u32[],
     types: TypeTable,
     store_values: StoreValues,
     function_modes: StoreMode[],
+    function_inputs: u32[],
+    function_outputs: u32[],
     call_arguments: u32[],
     output_type: u32,
     store_mode: StoreMode,
@@ -165,10 +168,4 @@ export type ScheduleWalk = Run & {
 export type ScopeResult = {
     valid: bool,
     writes: Write[]
-}
-
-export type Statement = {
-    current: ScopeWalk,
-    write: Write,
-    cursor: u64
 }

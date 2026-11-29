@@ -1,7 +1,23 @@
-import type { Effective as Output, Entry as Input } from "./model"
+import type { Output as Selection } from "../../exports/model"
+import type { Input as Members } from "../../exports/signatures/model"
+import type { Output } from "./model"
+
+export type Input = [Members, Selection?]
 
 export default function (in: Input): Output {
-    const { declared, own, selection } = in
+    const [members, selection] = in
+    const { declared, callable } = members
+
+    if (selection == null) {
+        return {
+            signature: {
+                ...callable,
+                type_only: !declared,
+                invalid: false
+            }
+        }
+    }
+
     const { ports, deferred, duplicate, invalid } = selection
 
     const declaration = match {
@@ -9,14 +25,16 @@ export default function (in: Input): Output {
             ...ports,
             has_store: selection.has_store
         },
-        _ => own
+        _ => callable
     }
 
     return {
-        ...declaration,
-        type_only: !declared && ports == null,
-        deferred,
-        duplicate,
-        invalid
+        signature: {
+            ...declaration,
+            type_only: !declared && ports == null,
+            deferred,
+            duplicate,
+            invalid
+        }
     }
 }

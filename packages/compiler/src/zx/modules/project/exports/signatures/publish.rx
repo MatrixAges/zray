@@ -10,13 +10,13 @@
     <If on={$in.declared}>
         <Call
             fn="write"
-            in={{
-                ...$in.callable,
-                name: "",
-                kind: $in.kinds.callable,
-                row: 0,
-                own_name: false
-            }}
+            in={[
+                $in.callable,
+                $in.kinds.callable,
+                "",
+                0,
+                false
+            ]}
         />
 
         <Call fn="commit" setter={[$store.rows.pending]} />
@@ -25,9 +25,7 @@
     <If on={$in.forwarded != 0}>
         <Call
             fn="forward"
-            in={{
-                row: $in.declared ? 1 : 0
-            }}
+            in={$in.declared ? 1 : 0}
         />
 
         <Call fn="commit" setter={[$store.rows.pending]} />

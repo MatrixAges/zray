@@ -1,7 +1,9 @@
 const std = @import("std");
 const Inputs = @import("watch_inputs").Inputs;
+const Registration = @import("watch_inputs").observation.registration.Context;
 const workspace = @import("workspace.zig");
 const Manifest = @import("manifest/model.zig").Manifest;
+const manifest_input = @import("manifest.zig");
 const pkgs = @import("pkgs");
 const memory = @import("zx").memory;
 pub const Dependency = struct { name: []const u8, target: usize, development: bool };
@@ -12,32 +14,70 @@ pub const Result = struct {
     arena: std.heap.ArenaAllocator,
     root: []const u8 = "",
     packages: []Package = &.{},
-    locked: ?[]const pkgs.Lock.Package = null,
+    locked: ?LockedDependencies = null,
     diagnostic: ?[]const u8 = null,
     pub fn dependency(self: *const Result, owner: usize, index: usize) Dependency {
-        if (self.locked) |locked| {
-            const edge = &locked[owner].dependencies[index];
-
-            return .{ .name = edge.name, .target = edge.target, .development = edge.development };
-        }
+        if (self.locked) |*locked| return locked.get(owner, index);
 
         return self.packages[owner].dependencies[index];
     }
 
     pub fn dependencyColumns(self: *const Result) DependencyColumns {
-        return if (self.locked) |locked| .{
-            .targets = memory.borrowListColumn(usize, "dependencies", "target", locked),
-            .names = memory.borrowListColumn([]const u8, "dependencies", "name", locked),
-        } else .{
+        return if (self.locked) |locked| locked.columns else .{
             .targets = memory.borrowListColumn(usize, "dependencies", "target", self.packages),
             .names = memory.borrowListColumn([]const u8, "dependencies", "name", self.packages),
         };
+    }
+
+    pub fn write(self: *const Result, output: *std.Io.Writer) std.Io.Writer.Error!void {
+        const options: std.json.Stringify.Options = .{ .whitespace = .indent_2 };
+
+        if (self.locked) |*locked| {
+            var writer: std.json.Stringify = .{ .writer = output, .options = options };
+
+            try writer.beginArray();
+
+            for (self.packages, 0..) |*package, row| {
+                try writer.write(.{
+                    .path = package.path,
+                    .manifest = package.manifest,
+                    .dependencies = Edges{ .locked = locked, .row = row },
+                });
+            }
+
+            try writer.endArray();
+        } else try std.json.Stringify.value(self.packages, options, output);
     }
 
     pub fn deinit(self: *Result) void {
         self.arena.deinit();
 
         self.* = undefined;
+    }
+};
+
+const LockedDependencies = struct {
+    columns: DependencyColumns,
+    kinds: memory.ListColumn,
+    fn get(self: *const LockedDependencies, owner: usize, index: usize) Dependency {
+        return .{
+            .name = memory.readListText(&self.columns.names, owner, index) catch unreachable,
+            .target = @intCast(memory.readListIndex(&self.columns.targets, owner, index) catch unreachable),
+            .development = memory.readListBool(&self.kinds, owner, index) catch unreachable,
+        };
+    }
+};
+
+const Edges = struct {
+    locked: *const LockedDependencies,
+    row: usize,
+    pub fn jsonStringify(self: Edges, writer: *std.json.Stringify) std.Io.Writer.Error!void {
+        try writer.beginArray();
+
+        const count = memory.listLength(&self.locked.columns.targets, self.row) catch unreachable;
+
+        for (0..@intCast(count)) |index| try writer.write(self.locked.get(self.row, index));
+        try writer.endArray();
     }
 };
 
@@ -81,7 +121,6 @@ fn resolve(io: std.Io, result: *Result, original: workspace.Request, captured: ?
 
     result.root = try allocator.dupe(u8, discovered.root);
 
-    const storage = @import("graph/installed/storage.zig");
     const location = pkgs.workspace.manifest.inspect(discovered.packages);
     const missing = if (location.found) &discovered.packages[@intCast(location.row)] else null;
 
@@ -91,18 +130,13 @@ fn resolve(io: std.Io, result: *Result, original: workspace.Request, captured: ?
         break :label declarations[@intCast(location.edge)].name;
     } else "";
 
-    var context: storage.Context = .{
-        .members = discovered.packages,
-        .inputs = original.inputs,
-        .manifests = manifests,
-    };
-
-    const reference = &context;
+    var registration: Registration = if (original.inputs) |inputs| .{ .inputs = inputs } else undefined;
+    const observed = &registration;
     const member_paths = memory.borrowTextColumn("path", discovered.packages);
     const declarations = pkgs.workspace.manifest.Manifests.borrow(&.{"manifest"}, discovered.packages);
 
-    const outcome = try @import("cli_source").graph_load.executeIn(allocator, &.{
-        .graph = @ptrCast(&reference),
+    const outcome = @import("cli_source").graph_load.executeIn(allocator, &.{
+        .registration = if (original.inputs != null) @ptrCast(&observed) else null,
         .member_paths = @ptrCast(&member_paths),
         .member_count = discovered.packages.len,
         .root = result.root,
@@ -118,7 +152,7 @@ fn resolve(io: std.Io, result: *Result, original: workspace.Request, captured: ?
             .development_names = @ptrCast(&declarations.development_names),
             .development_requirements = @ptrCast(&declarations.development_requirements),
         },
-    }, io);
+    }, io) catch |err| return if (err == error.ObservationFailure) registration.failure.? else err;
 
     result.diagnostic = outcome.diagnostic;
 
@@ -153,19 +187,34 @@ fn resolve(io: std.Io, result: *Result, original: workspace.Request, captured: ?
         result.packages = packages;
     }
 
+    if (outcome.receipt) |status| switch (status) {
+        .Missing, .Valid => unreachable,
+        inline else => |reason| return @field(anyerror, @tagName(reason)),
+    };
+
     if (outcome.installed) |installed| {
-        const packages = context.installed;
+        const packages = try allocator.alloc(Package, installed.len);
 
         for (installed, packages) |row, *package| {
-            if (row.member) |member| {
-                package.* = .{ .path = row.path, .manifest = discovered.packages[@intCast(member)].manifest };
-            } else {
-                package.path = row.path;
-            }
+            package.* = .{
+                .path = row.path,
+                .manifest = if (row.member) |member|
+                    discovered.packages[@intCast(member)].manifest
+                else
+                    try manifest_input.materialize(manifests, row.manifest.?, original.manifests != null),
+            };
         }
 
+        const origins = outcome.origins.?;
         result.packages = packages;
-        result.locked = context.lock.?.packages;
+
+        result.locked = .{
+            .columns = .{
+                .targets = @as(*const memory.ListColumn, @ptrCast(origins.targets)).*,
+                .names = @as(*const memory.ListColumn, @ptrCast(origins.locked.edge_names)).*,
+            },
+            .kinds = @as(*const memory.ListColumn, @ptrCast(origins.locked.kinds)).*,
+        };
     }
 
     switch (outcome.status) {
@@ -174,6 +223,8 @@ fn resolve(io: std.Io, result: *Result, original: workspace.Request, captured: ?
         .LockFileOutdated => return error.LockFileOutdated,
         .InvalidPackageInstallation => return error.InvalidPackageInstallation,
         .InstalledManifestDoesNotMatchLock => return error.InstalledManifestDoesNotMatchLock,
+        .InvalidInstalledManifest => return error.InvalidInstalledManifest,
+        .InstalledManifestMissing => return error.FileNotFound,
         .InvalidPackageGraph => return error.InvalidPackageGraph,
         .InvalidVersion => return error.InvalidVersion,
         .Overflow => return error.Overflow,

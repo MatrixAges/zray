@@ -106,10 +106,10 @@
 
     <Call
         fn="body_install/register_cache"
-        in={{
-            index: $in.installation.records.used,
-            publish: $ctx.plan.publish_artifact
-        }}
+        in={[
+            $in.installation.records.used,
+            $ctx.plan.publish_artifact
+        ]}
     />
 
     <If on={$ctx.register_cache != null}>
@@ -146,17 +146,15 @@
         />
     </If>
 
-    <Return
-        value={{
-            record: {
-                entry: $ctx.publish.entry,
-                publication: $ctx.plan.publication,
-                function_id: $ctx.plan.id,
-                recursive: $ctx.plan.own_function,
-                retain_entry: $in.options.entry
-            },
-            cache_root: $in.options.entry ? $ctx.register_cache : null,
-            cache_record: $ctx.register_cache
-        }}
+    <Call
+        fn="body_result"
+        in={[
+            $ctx.plan,
+            $ctx.publish.entry,
+            $ctx.register_cache,
+            $in.options.entry
+        ]}
     />
+
+    <Return value={$ctx.body_result} />
 </Module>

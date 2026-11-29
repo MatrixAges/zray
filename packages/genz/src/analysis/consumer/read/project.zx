@@ -6,6 +6,7 @@ import memberName from "../../access/projection/read/name"
 import emitField from "../../expressions/read/emit_field"
 import emitIndex from "../../expressions/read/emit_index"
 import emitLength from "../../expressions/read/emit_length"
+import readList from "../../expressions/read/items"
 
 import type { Runnable as Source } from "./model"
 
@@ -22,7 +23,16 @@ export default function (in: Input): Output {
     const { frame, writer, table, members, kind, payload, value } = in
 
     if (kind == ExpressionKind.Index) {
-        const items = host.readList(frame, table.index_targets[payload], value)
+        const operand = table.index_targets[payload]
+
+        const items =
+            readList([
+                frame,
+                writer,
+                operand,
+                table.types[integers.widen(operand)],
+                value
+            ])
 
         return emitIndex({
             frame,
@@ -33,13 +43,24 @@ export default function (in: Input): Output {
                     frame,
                     table.index_values[payload],
                     false,
+                    null,
+                    null,
                     null
                 )
         })
     }
 
     if (kind == ExpressionKind.Length) {
-        const items = host.readList(frame, table.lengths[payload], value)
+        const operand = table.lengths[payload]
+
+        const items =
+            readList([
+                frame,
+                writer,
+                operand,
+                table.types[integers.widen(operand)],
+                value
+            ])
 
         return emitLength({
             writer,

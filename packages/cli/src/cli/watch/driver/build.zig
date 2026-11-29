@@ -1,6 +1,6 @@
 const std = @import("std");
 const Inputs = @import("watch_inputs").Inputs;
-const compiler = @import("../../compile.zig");
+const compiler = @import("../../compilation/state.zig");
 const storage = @import("storage.zig");
 const State = storage.State;
 const Error = storage.Error;
@@ -8,8 +8,7 @@ const CompilationTurn = @import("cli_abi").layouts.@"zig:watch_host".Compilation
 const ObservedEntryLayout = @import("cli_abi").layouts.@"zig:watch_host".ObservedEntry;
 const ObservedEntry = @import("cli_abi").native.@"zig:watch_host".ObservedEntry;
 
-pub fn begin(handle: *const anyopaque, cache: bool, previous: ?storage.SnapshotSlot) Error!void {
-    const self = State.get(handle);
+fn begin(self: *State, cache: bool, previous: ?storage.SnapshotSlot, backend_paths: []const []const u8) Error!void {
     const inputs = Inputs.init(self.io, self.allocator) catch |err| return self.fail(err);
     self.turn = .{ .arena = .init(self.allocator), .next_backend = .init(self.allocator), .inputs = inputs };
 
@@ -24,7 +23,7 @@ pub fn begin(handle: *const anyopaque, cache: bool, previous: ?storage.SnapshotS
 
     turn.attempt = .{
         .inputs = &turn.inputs,
-        .previous_backend = self.backend_paths,
+        .previous_backend = backend_paths,
         .backend_owner = &turn.next_backend,
         .parse_cache = if (cache) &self.parse_cache else null,
     };
@@ -32,8 +31,12 @@ pub fn begin(handle: *const anyopaque, cache: bool, previous: ?storage.SnapshotS
     turn.diagnostics = .init(temporary);
 }
 
-pub fn compileTurn(handle: *const anyopaque) Error!*const CompilationTurn {
+pub fn compileTurn(allocator: std.mem.Allocator, handle: *const anyopaque, cache: bool, previous: ?storage.SnapshotSlot, backend_paths: []const []const u8) (Error || std.mem.Allocator.Error)!*const CompilationTurn {
     const self = State.get(handle);
+    const compilation = try allocator.create(CompilationTurn);
+
+    try begin(self, cache, previous, backend_paths);
+
     const turn = &self.turn.?;
 
     const status = compiler.run(.{
@@ -53,7 +56,9 @@ pub fn compileTurn(handle: *const anyopaque) Error!*const CompilationTurn {
         break :failed .failed;
     };
 
-    turn.compilation = .{
+    refreshParseCache(turn);
+
+    compilation.* = .{
         .status = switch (status) {
             .success => .Success,
             .failed => .Failed,
@@ -61,39 +66,29 @@ pub fn compileTurn(handle: *const anyopaque) Error!*const CompilationTurn {
             .backend_failed => .BackendFailed,
         },
         .diagnostic = turn.diagnostics.written(),
+        .backend_paths = adoptBackend(self, turn),
+        .has_published_snapshot = turn.inputs.published != null,
     };
 
-    return &turn.compilation;
+    return compilation;
 }
 
-pub fn refreshParseCache(handle: *const anyopaque) void {
-    const turn = &State.get(handle).turn.?;
-
+fn refreshParseCache(turn: *storage.Turn) void {
     if (turn.attempt.parse_cache) |cache| {
         cache.release();
         cache.retainPaths(&turn.inputs.entries);
     }
 }
 
-pub fn adoptBackend(handle: *const anyopaque) void {
-    const self = State.get(handle);
-    const turn = &self.turn.?;
-    const paths = turn.attempt.backend_paths orelse return;
+fn adoptBackend(self: *State, turn: *storage.Turn) ?[]const []const u8 {
+    const paths = turn.attempt.backend_paths orelse return null;
 
     self.backend_arena.deinit();
 
     self.backend_arena = turn.next_backend;
-    self.backend_paths = paths;
     turn.next_backend = .init(self.allocator);
-}
 
-pub fn adoptPublishedSnapshot(handle: *const anyopaque) Error!?[]const ObservedEntry {
-    const self = State.get(handle);
-    const snapshot = self.turn.?.inputs.takePublished() orelse return null;
-
-    self.replaceSnapshot(.Success, snapshot);
-
-    return observeEntries(&self.last_success.?) catch |err| self.fail(err);
+    return paths;
 }
 
 fn observeEntries(snapshot: *@import("watch_inputs").Snapshot) ![]const ObservedEntry {
@@ -122,19 +117,24 @@ pub fn reobservePath(handle: *const anyopaque, path: []const u8, directory: bool
     };
 }
 
-pub fn captureSnapshot(handle: *const anyopaque, slot: storage.SnapshotSlot) Error![]const ObservedEntry {
+pub fn captureSnapshot(handle: *const anyopaque, slot: storage.SnapshotSlot, published: bool) Error![]const ObservedEntry {
     const self = State.get(handle);
-    const next = self.turn.?.inputs.observed(self.allocator) catch |err| return self.fail(err);
+    const inputs = &self.turn.?.inputs;
+    var next = if (published) inputs.takePublished().? else inputs.observed(self.allocator) catch |err| return self.fail(err);
+
+    next.prepareVersions() catch |err| {
+        next.deinit();
+
+        return self.fail(err);
+    };
 
     self.replaceSnapshot(slot, next);
 
     if (slot == .Failure) return &.{};
 
-    return observeEntries(&self.last_success.?) catch |err| self.fail(err);
-}
+    self.replaceSnapshot(.Failure, null);
 
-pub fn releaseSnapshot(handle: *const anyopaque, slot: storage.SnapshotSlot) void {
-    State.get(handle).replaceSnapshot(slot, null);
+    return observeEntries(&self.last_success.?) catch |err| self.fail(err);
 }
 
 pub fn releaseTurn(handle: *const anyopaque) void {

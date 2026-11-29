@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import memory from "memory"
 
+import readU32 from "../../core/column_view/u32"
 import {
     input_type_name,
     output_type_name
@@ -12,7 +13,7 @@ import type { Input as Interface, Ports as Output } from "./model"
 export type Input = Interface
 
 export default function (in: Input): Output {
-    const { source, count, mapping, executable } = in
+    const { names, ids, count, mapping, executable } = in
 
     const input = integers.widen(in.input_type)
     const output = integers.widen(in.output_type)
@@ -40,12 +41,15 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < count && state.status != Status.InvalidModule,
         next: state => {
-            const id = integers.widen(memory.readRowId(source, state.row))
+            const id = integers.widen(readU32({
+                ...ids,
+                row: state.row
+            }))
 
             if (id >= mapping.length) {
                 state.status = Status.InvalidModule
             } else if (executable) {
-                const name = memory.readRowName(source, state.row)
+                const name = memory.readTextColumn(names, state.row)
                 const mapped = mapping[id]
 
                 if (name == input_type_name) {

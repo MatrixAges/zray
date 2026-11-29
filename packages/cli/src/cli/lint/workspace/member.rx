@@ -19,13 +19,18 @@
     </If>
 
     <Call
-        fn="../index.lintMemberConfiguration"
+        module="../../configuration/run"
+        in={$ctx.member_plan.configuration}
+    />
+
+    <Call
+        fn="../index.reportLintMemberConfiguration"
         in={[
             $in.check,
             $ctx.member_plan.path,
-            $in.plan.root_manifest
+            $ctx.run
         ]}
     />
 
-    <Return value={$ctx.lintMemberConfiguration} />
+    <Return value={$ctx.reportLintMemberConfiguration} />
 </Module>

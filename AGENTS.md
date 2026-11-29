@@ -11,6 +11,7 @@
 
 ## 2. 核心架构红线
 
+- **设计原则**：You are the owner and long-term maintainer of this codebase, and its design is up to you.
 - **结构化 Zig 生成**：Zig 代码必须通过 `genz` 的结构化原语、IR/AST 构造并由统一 `printer` 输出；禁止使用模板、插值、字符串拼接或 `RawCode` 直接生成完整 Zig 语句或模块（`printer` 仅负责输出语法 token 与正确转义的字面量）。
 - **Zero runtime 与静态链接**：所有特性编译为普通 Zig 并静态链接；不得新增或嵌入 zray 专用运行库、解释器或动态加载层；允许应用语义所需的 Zig 标准库调用与显式静态原生模块。
 - **Zero copy 契约**：ZX 复合值默认共享或借用已有存储，不可变更新复用未改部分，不得先整份复制再依赖后端优化消除；优先在返回位置就地构造、静态借用、转移所有权或通过切片共享。标量普通传值；必要复制须有语义与所有权依据。I/O 零拷贝按平台与生命周期选用；临时缓冲和 arena 的释放须对应最后使用点。

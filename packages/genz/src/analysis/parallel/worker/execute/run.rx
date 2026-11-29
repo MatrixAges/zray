@@ -22,7 +22,7 @@
         ]}
     />
 
-    <Call fn="../../../tasks/rows.readAstOrigin" in={$in.writer} />
+    <Call fn="../../../../ast/rows/uncaptured_origin" in={$in.writer} />
     <Call fn="../../../tasks/rows.astDeclarationCount" in={$in.writer} />
 
     <Call
@@ -32,10 +32,7 @@
             output_type: $ctx.lowerOutputType,
             callee: $in.callee,
             declaration_base: $ctx.astDeclarationCount,
-            bases: {
-                ...$ctx.readAstOrigin,
-                capture: null,
-            }
+            bases: $ctx.uncaptured_origin
         }}
     />
 
@@ -46,11 +43,15 @@
         fn="../../../tasks/rows.appendExpressionRows"
         in={[
             $in.writer,
-            $ctx.build.expressions,
-            $ctx.build.forms,
-            AST.AstPayloadOwnership.BorrowingText,
             {
-                extensions: $ctx.extensions
+                expression: {
+                    source: $ctx.build.expressions,
+                    forms: $ctx.build.forms,
+                    ownership: AST.AstPayloadOwnership.BorrowingText,
+                    details: {
+                        extensions: $ctx.extensions
+                    }
+                }
             }
         ]}
     />
@@ -59,18 +60,24 @@
         fn="../../../tasks/rows.appendStatementRows"
         in={[
             $in.writer,
-            $ctx.build.statements,
-            null,
-            AST.AstPayloadOwnership.BorrowingText
+            {
+                statement: {
+                    source: $ctx.build.statements,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 
     <Call
-        fn="../../../tasks/rows.appendAstFunctions"
+        fn="../../../tasks/rows.publishAstDeclarations"
         in={[
             $in.writer,
-            $ctx.build.declarations.omit(["tags"]),
-            null
+            {
+                declaration: {
+                    functions: $ctx.build.declarations
+                }
+            }
         ]}
     />
 
@@ -78,8 +85,12 @@
         fn="../../../tasks/rows.appendAstFields"
         in={[
             $in.writer,
-            $ctx.build.fields,
-            true
+            {
+                field: {
+                    source: $ctx.build.fields,
+                    borrow_text: true
+                }
+            }
         ]}
     />
 

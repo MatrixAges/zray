@@ -11,15 +11,42 @@ const Sort = std.meta.Child(std.meta.Child(@FieldType(Input, "sort")));
 const RenewalSource = std.meta.Child(std.meta.Child(@FieldType(Input, "renewal_source")));
 const RenewalWorkspace = @import("../growth.zig").RenewalWorkspace;
 const Error = Lower.Error;
+const ComparatorSlot = comparatorSlot();
+const Comparator = std.meta.Child(@FieldType(entry.zx_pending, ComparatorSlot));
+
+fn comparatorSlot() []const u8 {
+    inline for (@typeInfo(entry.zx_pending).@"struct".field_names) |slot| {
+        const State = std.meta.Child(std.meta.Child(@FieldType(entry.zx_pending, slot)));
+
+        if (@hasField(State, "subject")) return slot;
+    }
+
+    unreachable;
+}
 
 const Effects = struct {
     lowering: *Lower,
-    pub fn commit(self: @This(), pending: anytype) Error!void {
+    comparator: *std.meta.Child(Comparator),
+    store_0: if (std.mem.eql(u8, ComparatorSlot, "store_0")) *Comparator else void = undefined,
+    store_1: if (std.mem.eql(u8, ComparatorSlot, "store_1")) *Comparator else void = undefined,
+    store_2: if (std.mem.eql(u8, ComparatorSlot, "store_2")) *Comparator else void = undefined,
+    store_3: if (std.mem.eql(u8, ComparatorSlot, "store_3")) *Comparator else void = undefined,
+    store_4: if (std.mem.eql(u8, ComparatorSlot, "store_4")) *Comparator else void = undefined,
+    store_5: if (std.mem.eql(u8, ComparatorSlot, "store_5")) *Comparator else void = undefined,
+    pub fn commit(self: *@This(), pending: anytype) Error!void {
         inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |slot| {
             if (@field(pending, slot)) |next| {
                 const Change = std.meta.Child(@TypeOf(next));
 
-                if (comptime @hasField(Change, "append")) {
+                if (comptime std.mem.eql(u8, slot, ComparatorSlot)) {
+                    const result = try @import("../tasks/worker.zig").lowerComparator(self.lowering, next.subject, next.child, next.errors);
+                    self.comparator.* = next.*;
+                    self.comparator.declaration = result.declaration;
+                    self.comparator.io = result.io;
+                    self.comparator.process = result.process;
+
+                    @field(self, slot).* = self.comparator;
+                } else if (comptime @hasField(Change, "append")) {
                     try @import("../simd/emission.zig").publish(self.lowering, next);
                 } else if (comptime @hasField(Change, "allocation")) {
                     self.lowering.recordEffects(next);
@@ -181,9 +208,13 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
         .renewal_source = renewal_source,
     };
 
-    const effects: Effects = .{ .lowering = self };
+    var receipt: std.meta.Child(Comparator) = .{ .subject = 0, .child = 0, .errors = null, .declaration = 0, .io = false, .process = false };
+    var observed: Comparator = &receipt;
+    var effects: Effects = .{ .lowering = self, .comparator = &receipt };
 
-    const value = entry.executeIn(temporary, &input, effects) catch |err| return switch (@as(anyerror, err)) {
+    @field(effects, ComparatorSlot) = &observed;
+
+    const value = entry.executeIn(temporary, &input, &effects) catch |err| return switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
         else => unreachable,
     };

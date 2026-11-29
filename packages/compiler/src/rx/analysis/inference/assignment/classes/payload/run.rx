@@ -6,23 +6,25 @@
 
     <Task name="initial" out={$ctx.range}>
         <Call
-            module="range"
+            fn="bounds"
             in={{
-                request: $in.omit(["initial_count"]),
-                start: 0,
-                limit: $in.initial_count
+                request: $in,
+                registered: false
             }}
         />
+
+        <Call module="range" />
     </Task>
 
     <Call
-        module="range"
+        fn="bounds"
         in={{
-            request: $in.omit(["initial_count"]),
-            start: $in.initial_count,
-            limit: $in.view.parents.length
+            request: $in,
+            registered: true
         }}
     />
+
+    <Call module="range" />
 
     <Return
         value={{

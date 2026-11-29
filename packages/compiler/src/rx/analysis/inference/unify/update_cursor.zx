@@ -1,0 +1,14 @@
+import type { Cursor as Output, Diagnostic } from "./model"
+
+export type Input = [Output, u64, u64[], Diagnostic?]
+
+export default function (in: Input): Output {
+    const [cursor, count, positions, diagnostic] = in
+
+    return {
+        ...cursor,
+        count,
+        positions,
+        diagnostic
+    }
+}

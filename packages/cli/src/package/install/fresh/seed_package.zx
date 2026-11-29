@@ -1,0 +1,38 @@
+import { resolvePathParts } from "lexical_path"
+import memory from "memory"
+
+import type { Members } from "installation_host"
+import type { Build, Package } from "./lock"
+
+export type Input = {
+    build: Build,
+    members: Members,
+    root: string,
+    row: u64
+}
+
+export type Output = string
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const { build, members, row } = in
+
+    const workspace = memory.readTextColumn(members.paths, row)
+
+    const entry: Package = {
+        name: memory.readTextColumn(members.names, row),
+        version: memory.readTextColumn(members.versions, row),
+        workspace
+    }
+
+    $store.lock.build = {
+        ...build,
+        packages: build.packages.push(entry)[0]
+    }
+
+    return resolvePathParts([
+        in.root,
+        workspace
+    ])
+}

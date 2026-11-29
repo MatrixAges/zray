@@ -24,14 +24,15 @@
     <Call module="snapshot" in={Statements.Target.Update} />
 
     <Call
-        fn="index.collectAstStatements"
+        fn="index.collectAstSpans"
         in={[
             $in.writer,
             [],
             [],
             $ctx.snapshot.parts,
             $ctx.snapshot.last,
-            true
+            true,
+            false
         ]}
     />
 
@@ -56,7 +57,7 @@
 
     <Return
         value={{
-            prefix: $ctx.collectAstStatements,
+            prefix: $ctx.collectAstSpans,
             count: $ctx.build
         }}
     />

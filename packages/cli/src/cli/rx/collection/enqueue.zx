@@ -1,0 +1,44 @@
+import bytes from "std:bytes"
+
+import claim from "../../core/bytes/index/claim"
+
+import type { Work } from "./model"
+
+export type Input = {
+    work: Work,
+    paths: string[]
+}
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const work = loop({
+        work: in.work,
+        index: 0
+    }, {
+        while: state => state.index < in.paths.length,
+        next: state => {
+            const path = in.paths[state.index]
+
+            const claimed = claim({
+                index: state.work.seen,
+                key: bytes.fromText(path),
+                value: 0
+            })
+
+            if (claimed.previous == null) {
+                state.work = {
+                    paths: state.work.paths.push(path)[0],
+                    seen: claimed.index
+                }
+            }
+
+            state.index += 1
+        },
+        return: state => state.work
+    })
+
+    $store.work.pending = work
+}

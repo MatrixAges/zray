@@ -20,7 +20,8 @@ import token from "./text/token"
 import type { Ast, Frame, Range } from "./model"
 
 export type Input = Range & {
-    ast: Ast[]
+    ast: Ast[],
+    prior?: u8[][]
 }
 
 export type Output = u8[][]
@@ -29,7 +30,7 @@ export default function (in: Input): Output {
     const { ast, first, count } = in
 
     const at: u8[] = [ascii_at]
-    const chunks: u8[][] = []
+    const chunks: u8[][] = in.prior ?? []
     const stack: Frame[] = []
     const zero: u32 = 0
 

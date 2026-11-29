@@ -6,42 +6,46 @@
     <If on={$in.publication != null}>
         <Call module="entry_publish" in={$in.publication} />
 
-        <Call
-            fn="../../../../core/column_lengths/truncate"
-            in={{
-                count: $in.verified,
-                limit: $ctx.entry_publish
-            }}
-        />
-
         <If on={$in.cache != null}>
             <Call module="entry_cache/publish" in={$in.cache} />
 
-            <Return
-                value={{
-                    cache: $ctx.publish,
-                    visible_count: $ctx.entry_publish,
-                    verified_count: $ctx.truncate
-                }}
+            <Call
+                fn="entry_result"
+                in={[
+                    $ctx.publish,
+                    $ctx.entry_publish,
+                    $in.verified
+                ]}
             />
+
+            <Return value={$ctx.entry_result} />
         </If>
 
-        <Return
-            value={{
-                visible_count: $ctx.entry_publish,
-                verified_count: $ctx.truncate
-            }}
+        <Call
+            fn="entry_result"
+            in={[
+                null,
+                $ctx.entry_publish,
+                $in.verified
+            ]}
         />
+
+        <Return value={$ctx.entry_result} />
     </If>
 
     <If on={$in.cache != null}>
         <Call module="entry_cache/publish" in={$in.cache} />
 
-        <Return
-            value={{
-                cache: $ctx.publish
-            }}
+        <Call
+            fn="entry_result"
+            in={[
+                $ctx.publish,
+                null,
+                $in.verified
+            ]}
         />
+
+        <Return value={$ctx.entry_result} />
     </If>
 
     <Return

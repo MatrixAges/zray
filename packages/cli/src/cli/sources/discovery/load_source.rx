@@ -17,20 +17,22 @@
         <If on={$ctx.selectImportFile != null}>
             <Call
                 module="register_text"
-                in={[
-                    $in.discovery,
-                    $ctx.selectImportFile
-                ]}
+                in={{
+                    discovery: $in.discovery,
+                    known: $in.known,
+                    path: $ctx.selectImportFile
+                }}
             />
         </If>
 
         <Else>
             <Call
                 module="register_text"
-                in={[
-                    $in.discovery,
-                    $in.resolved.path
-                ]}
+                in={{
+                    discovery: $in.discovery,
+                    known: $in.known,
+                    path: $in.resolved.path
+                }}
             />
         </Else>
     </If>

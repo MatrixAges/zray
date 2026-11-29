@@ -1,0 +1,19 @@
+import walk from "./walk"
+
+import type { Input as Traversal, Walked as Output } from "./model"
+
+export type Input = Traversal.Pick("types", "type_id", "proof")
+
+export default function (in: Input): Output {
+    return walk({
+        ...in,
+        path: "in",
+        position: 0,
+        plan: {
+            size: 0,
+            rows: [],
+            inputs: [],
+            declarations: []
+        }
+    })
+}

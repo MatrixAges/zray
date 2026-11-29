@@ -1,4 +1,3 @@
-
 import equivalent from "../fields/equivalent"
 import { Action as FieldAction } from "../fields/existing"
 import field from "../fields/existing"
@@ -7,27 +6,20 @@ import application from "./application"
 import { Effect } from "./application"
 import { Receiver, Route } from "./model"
 
-import type { State as Known } from "core/integer/map/model"
-import type { Object, Output as Field } from "../fields/existing"
+import type { Output as Field } from "../fields/existing"
 import type { Output as Application } from "./application"
-import type { Candidates } from "./model"
-
-export type Input = {
-    names: string[],
-    plan: Candidates,
-    object: Object,
-    parents: u32[],
-    known: Known,
-    start: u64
-}
+import type { Cursor as Input } from "./application/model"
 
 export type Output = Application & {
     row: u64,
-    target: Field
+    target: Field,
+    next: Input
 }
 
 export default function (in: Input): Output {
-    const parents = in.parents
+    const { request, row: first } = in
+    const { names, field_view } = request
+    const { object, known, parents } = field_view
 
     const fallback: Field = {
         action: FieldAction.Field,
@@ -37,27 +29,27 @@ export default function (in: Input): Output {
     const missing: u32? = null
 
     const next = loop({
-        row: in.start,
+        row: first,
         target: fallback,
         source: missing,
         found: false
     }, {
-        while: state => !state.found && state.row < in.names.length,
+        while: state => !state.found && state.row < names.length,
         next: state => {
             const row = state.row
             const target = field({
-                object: in.object,
-                known: in.known,
-                name: in.names[row]
+                object,
+                known,
+                name: names[row]
             })
-            const route = in.plan.routes[row]
-            const source: u32? = match in.plan.receivers[row] {
+            const route = request.routes[row]
+            const source: u32? = match request.receivers[row] {
                 Receiver.Type => find({
-                    known: in.known,
-                    type_id: in.plan.values[row]
+                    known,
+                    type_id: request.values[row]
                 }),
                 Receiver.Target => target.value,
-                _ => in.plan.values[row]
+                _ => request.values[row]
             }
 
             const skip = match route {
@@ -88,9 +80,13 @@ export default function (in: Input): Output {
 
     const { row, target, source } = next
 
-    if (row == in.names.length) {
+    if (row == names.length) {
         return {
             row,
+            next: {
+                request,
+                row
+            },
             target,
             effect: Effect.Ensure,
             source: null,
@@ -99,14 +95,18 @@ export default function (in: Input): Output {
     }
 
     const effect = application({
-        route: in.plan.routes[row],
-        receiver: in.plan.receivers[row],
-        value: in.plan.values[row],
+        route: request.routes[row],
+        receiver: request.receivers[row],
+        value: request.values[row],
         source
     })
 
     return {
         ...effect,
+        next: {
+            request,
+            row: row + 1
+        },
         row,
         target
     }

@@ -69,7 +69,7 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
             .optimize = optimize,
         }));
 
-        frontend.addImport("generated_constant_fold", @import("constant_seed.zig").create(b, target, optimize));
+        frontend.addImport("generated_constant_fold", bootstrapModule(b, target, optimize, "constants", "constant_fold"));
 
         frontend.addImport("refinement_seed", b.createModule(.{
             .root_source_file = b.path("bootstrap/refinement.zig"),
@@ -129,9 +129,6 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         generated.execution.addImport("output_host", module);
         generated.execution.addImport("gateway_bundle_host", module);
         generated.execution.addImport("state_publication_host", module);
-        generated.execution.addImport("verification_host", module);
-        generated.execution.addImport("verification_program_host", module);
-        generated.execution.addImport("verification_publication_host", module);
         generated.execution.addImport("hardware_graph_host", module);
 
         if (!native_genz and rx_analysis) {

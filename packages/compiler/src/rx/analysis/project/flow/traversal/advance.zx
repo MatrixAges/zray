@@ -3,29 +3,34 @@ import callEnd from "./call_end"
 import finish from "./finish"
 import { Action, Region } from "./model"
 
-import type { Batch, Input as Frame } from "./model"
-
-export type Input = Frame
+import type { Batch } from "./model"
+import type { Request as Input } from "./workflow"
 
 export type Output = Batch
 
 export default function (in: Input): Output {
-    const position = callEnd(in)
+    const { cursor, items, kinds } = in
 
-    if (position == in.end) {
+    const position = callEnd({
+        ...cursor,
+        items,
+        kinds
+    })
+
+    if (position == cursor.end) {
         return {
-            action: finish(in.region),
-            next: in.end,
+            action: finish(cursor.region),
+            next: cursor.end,
             item: 0,
             position,
-            pop: in.region != Region.Root
+            pop: cursor.region != Region.Root
         }
     }
 
-    if (in.region == Region.Selection) {
+    if (cursor.region == Region.Selection) {
         return {
             action: Action.OpenCase,
-            next: in.first + 1,
+            next: cursor.first + 1,
             item: 0,
             position,
             pop: false
@@ -33,9 +38,9 @@ export default function (in: Input): Output {
     }
 
     return {
-        action: action(in.kinds[position]),
+        action: action(kinds[position]),
         next: position + 1,
-        item: in.items[position],
+        item: items[position],
         position,
         pop: false
     }

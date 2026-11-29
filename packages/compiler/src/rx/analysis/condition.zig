@@ -37,17 +37,10 @@ pub fn boolean(parsed: *const frontend.ExpressionInput.Result) ?bool {
 pub fn assumeParsed(allocator: std.mem.Allocator, parsed: *const frontend.ExpressionInput.Result, present: bool, scope: Scope) zx.Error!void {
     switch (parsed.*) {
         .native => |result| try assumeNative(result.value.parsed.expression, present, scope),
-        .indexed => |result| if (frontend.ExpressionInput.indexed_enabled) {
-            if (comptime generated) return assumeIndexed(allocator, result.source, result.output.expressions.nodes, result.output.result, present, scope);
-
-            var scratch = std.heap.ArenaAllocator.init(allocator);
-
-            defer scratch.deinit();
-
-            const view = try result.view(scratch.allocator());
-
-            try assumeValue(scratch.allocator(), view.expression(result.output.result), present, scope);
-        } else unreachable,
+        .indexed => |result| if (frontend.ExpressionInput.indexed_enabled)
+            try assumeIndexed(allocator, result.source, result.output.expressions.nodes, result.output.result, present, scope)
+        else
+            unreachable,
     }
 }
 
@@ -137,7 +130,7 @@ pub const Cases = struct {
     }
 
     pub fn label(self: *Self, attribute: rx.ast.Attribute) std.mem.Allocator.Error!Result {
-        if (self.taken == self.pending.items.len) return @import("attribute.zig").parseBorrowed(self.allocator, attribute, self.owner);
+        if (self.taken == self.pending.items.len) return @import("expression.zig").Attribute.parseBorrowed(self.allocator, attribute, self.owner);
 
         const parsed = self.pending.items[self.taken];
 
@@ -176,7 +169,7 @@ pub const Cases = struct {
 
         if (retain) try self.pending.ensureTotalCapacityPrecise(self.allocator, boolean_domain_size);
 
-        var parsed = try @import("attribute.zig").parseBorrowed(self.allocator, attribute, self.owner);
+        var parsed = try @import("expression.zig").Attribute.parseBorrowed(self.allocator, attribute, self.owner);
         const truth = boolean(&parsed);
 
         if (retain) {

@@ -1,0 +1,18 @@
+import { maximum_archive } from "../const"
+
+import type { LocalResult as Output } from "./model"
+
+export type Input = u8[]
+
+export default function (in: Input): Output {
+    if (in.length > maximum_archive) {
+        return {
+            too_large: true
+        }
+    }
+
+    return {
+        bytes: in,
+        too_large: false
+    }
+}

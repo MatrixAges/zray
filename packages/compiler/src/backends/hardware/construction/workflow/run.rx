@@ -36,24 +36,24 @@
 
     <Call
         fn="../inputs"
-        in={{
-            capacity: $ctx.reserve.symbol_capacity,
-            names: $in.input_names,
-            count: $in.inputs
-        }}
+        in={[
+            $ctx.reserve.symbol_capacity,
+            $in.input_names,
+            $in.inputs
+        ]}
     />
 
     <Call
-        module="definitions"
-        in={{
-            graph: {
-                ...$ctx.reserve.graph,
-                nodes: $ctx.next_input.nodes
-            },
-            variables: $ctx.inputs,
-            rows: $in.rows
-        }}
+        fn="definition_request"
+        in={[
+            $ctx.reserve.graph,
+            $ctx.next_input.nodes,
+            $ctx.inputs,
+            $in.rows
+        ]}
     />
+
+    <Call module="definitions" />
 
     <If on={$ctx.definitions != null}>
         <Call

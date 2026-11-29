@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import memory from "memory"
 
+import readU16 from "../../../core/column_view/u16"
 import { Kind } from "./model"
 
 import type { Node as Output, NodeColumns } from "./model"
@@ -27,13 +28,19 @@ export default function (in: Input): Output {
 
     return {
         kind: kinds[kind],
-        width: memory.readColumnU16(nodes.width, index),
+        width: readU16({
+            ...nodes.width,
+            row: index
+        }),
         boolean: memory.readColumnBool(nodes.boolean, index),
         first: memory.readColumnU64(nodes.first, index),
         second: memory.readColumnU32(nodes.second, index),
         third: memory.readColumnU32(nodes.third, index),
         operator: memory.readColumnU8(nodes.operator, index),
-        extra: memory.readColumnU16(nodes.extra, index),
+        extra: readU16({
+            ...nodes.extra,
+            row: index
+        }),
         signed: memory.readColumnBool(nodes.signed, index)
     }
 }

@@ -7,6 +7,7 @@ const Error = effects.Error;
 const Text = @import("../text.zig");
 const abi = @import("cli_abi").layouts.@"zig:source_loader_host";
 const rule = @import("cli_source").discover_sources;
+pub const KnownSources = *const abi.KnownSources;
 const StoreState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
 
 const StoreHost = struct {
@@ -24,7 +25,7 @@ const State = struct {
     compiled_view: abi.CompiledImport = undefined,
 };
 
-pub fn run(traversal: *Traversal, path: []const u8, source: []const u8, recorded: bool) !bool {
+pub fn run(traversal: *Traversal, path: []const u8, source: []const u8, recorded: bool, known: ?KnownSources) !bool {
     var project = traversal.project;
     project.entry = path;
 
@@ -43,6 +44,7 @@ pub fn run(traversal: *Traversal, path: []const u8, source: []const u8, recorded
         .source = source,
         .root = project.root_dir,
         .recorded = recorded,
+        .known = known,
     }, &host) catch |err| return load.failure.unwrap(err);
 
     traversal.seen_paths = state_ptr.paths;
@@ -154,7 +156,7 @@ pub fn selectImportFile(handle: *const anyopaque, owner: []const u8, source: []c
     return path;
 }
 
-pub fn loadImportText(handle: *const anyopaque, path: []const u8) Error!bool {
+pub fn loadImportText(handle: *const anyopaque, path: []const u8, known: ?[]const u8) Error!bool {
     const self = effects.state(State, handle);
     const traversal = self.traversal;
     const io = traversal.io;
@@ -168,7 +170,7 @@ pub fn loadImportText(handle: *const anyopaque, path: []const u8) Error!bool {
         else => return self.failure.save(err),
     };
 
-    const text: Text.Read = if (if (traversal.known) |known| known.get(path) else null) |bytes|
+    const text: Text.Read = if (known) |bytes|
         .{ .bytes = bytes, .fresh = false }
 
     else

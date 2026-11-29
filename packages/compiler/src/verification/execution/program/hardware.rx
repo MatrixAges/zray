@@ -1,12 +1,13 @@
 <Module>
     <Type from="model" as="Program" />
 
-    <Args in={Program.Entry} out={Program.Admission} />
+    <Args in={Program.Entry} out={Program.Outcome} />
+
+    <Store from="execution" as="program" />
 
     <If on={$in.type_only || $in.stores != 0}>
         <Return
             value={{
-                steps: [],
                 diagnostic: {
                     message:
                         "symbolic execution requires a pure executable function without Store capabilities",
@@ -17,28 +18,19 @@
     </If>
 
     <Call
-        fn="../parameter/walk"
+        fn="../parameter/root"
         in={{
             types: $in.types,
             type_id: $in.input,
-            path: "in",
-            proof: false,
-            position: 0,
-            plan: {
-                size: 0,
-                rows: [],
-                inputs: [],
-                declarations: []
-            }
+            proof: false
         }}
     />
 
-    <If on={$ctx.walk.diagnostic != null}>
+    <If on={$ctx.root.diagnostic != null}>
         <Return
             value={{
-                steps: [],
                 diagnostic: {
-                    message: $ctx.walk.diagnostic,
+                    message: $ctx.root.diagnostic,
                     unsupported: true
                 }
             }}
@@ -46,7 +38,16 @@
     </If>
 
     <Call
-        fn="returns_unit"
+        fn="operation"
+        in={{
+            step: Program.Step.PublishParameter,
+            parameters: $ctx.root.plan
+        }}
+        setter={[$store.program.operation]}
+    />
+
+    <Call
+        module="call"
         in={{
             kinds: $in.types.kinds,
             first: $in.types.first,
@@ -54,12 +55,5 @@
         }}
     />
 
-    <Call fn="hardware_steps" />
-
-    <Return
-        value={{
-            steps: $ctx.hardware_steps,
-            parameters: $ctx.walk.plan
-        }}
-    />
+    <Return value={$ctx.call} />
 </Module>

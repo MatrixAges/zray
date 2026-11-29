@@ -47,19 +47,11 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
     const project_prefix = b.fmt("{s}/{s}/", .{ directories[0], project_directory });
     const project_interfaces_dir = b.addWriteFiles();
     const project_interface = project_interfaces_dir.add("host.d.zx", internal.join(b, b, "src/" ++ project_directory, &.{ "types.d.zx", "project.d.zx", "delivery/host.d.zx", "cache/host.d.zx" }));
-    const rx_project_directory = "rx/analysis/project/workflow";
-    const rx_project_prefix = b.fmt("{s}/{s}/", .{ directories[0], rx_project_directory });
-    const rx_project_interface = b.addWriteFiles();
-
-    const rx_project_host = rx_project_interface.add("host.d.zx", internal.join(b, b, "src/" ++ rx_project_directory ++ "/host", &.{
-        "types.d.zx", "call_types.d.zx",
-    }));
 
     const declarations = internal.create(b, core_dependency, manifests.getDirectory(), directories[2], &.{
         .{ .directory = ast_directory.getDirectory(), .prefix = ast_prefix },
         .{ .directory = execution_interfaces_dir.getDirectory(), .prefix = lowering_prefix },
         .{ .directory = project_interfaces_dir.getDirectory(), .prefix = project_prefix },
-        .{ .directory = rx_project_interface.getDirectory(), .prefix = rx_project_prefix },
     });
 
     b.addNamedLazyPath("memory_interface", declarations.index);
@@ -101,16 +93,10 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
         lexical_interface,
         .{ .path = b.fmt("{s}lowering.d.zx", .{lowering_prefix}), .module = "lowering_host", .resolve_members = true },
         .{ .path = b.fmt("{s}host.d.zx", .{project_prefix}), .module = "project_host", .resolve_members = true },
-        .{ .path = b.fmt("{s}host.d.zx", .{rx_project_prefix}), .module = "rx_project_host", .resolve_members = true },
-        .{ .path = b.fmt("{s}/rx/analysis/project/source_graph/host.d.zx", .{directories[0]}), .module = "rx_graph_host", .resolve_members = true },
         .{ .path = b.fmt("{s}/backends/zig/output_host.d.zx", .{directories[0]}), .module = "output_host", .resolve_members = true },
         .{ .path = b.fmt("{s}/backends/zig/gateway/workflow/host.d.zx", .{directories[0]}), .module = "gateway_bundle_host", .resolve_members = true },
         .{ .path = b.fmt("{s}/backends/zig/state/publication/host.d.zx", .{directories[0]}), .module = "state_publication_host", .resolve_members = true },
-        .{ .path = b.fmt("{s}/verification/host.d.zx", .{directories[0]}), .module = "verification_host", .resolve_members = true },
-        .{ .path = b.fmt("{s}/verification/execution/program/host.d.zx", .{directories[0]}), .module = "verification_program_host", .resolve_members = true },
-        .{ .path = b.fmt("{s}/verification/publication/host.d.zx", .{directories[0]}), .module = "verification_publication_host", .resolve_members = true },
         hardware_graph_interface,
-        .{ .path = b.fmt("{s}/inputs/generation/request/host.d.zx", .{directories[0]}), .module = "generation_host", .resolve_members = true },
     };
 
     // Each entry set runs as its own step, so builds only generate the entries they need.
@@ -175,7 +161,6 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
             .execution => {
                 run.addFileInput(lowering);
                 run.addFileInput(project_interface);
-                run.addFileInput(rx_project_host);
                 addSubtree(run, tracked[0], "zx/modules");
                 addSubtree(run, tracked[0], "zx/analysis/publication");
                 addSubtree(run, tracked[0], "zx/frontend/retention");
@@ -193,7 +178,8 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
                 addSubtree(run, tracked[0], "zx/analysis/expression_program/bindings/path");
                 addSubtree(run, tracked[0], "rx/analysis/project/prepare/flow");
                 addSubtree(run, tracked[0], "rx/analysis/project/prepare/invocation");
-                addSubtree(run, tracked[0], "rx/analysis/call/attributes");
+                addSubtree(run, tracked[0], "rx/analysis/call");
+                addSubtree(run, tracked[0], "rx/analysis/program/linking");
                 addSubtree(run, tracked[0], "rx/analysis/project/prepare/modules");
                 addSubtree(run, tracked[0], "rx/analysis/project/prepare/selection");
                 addSubtree(run, tracked[0], "rx/schema/tree");
@@ -574,8 +560,7 @@ fn cachedObjects(b: *std.Build, optimize: std.builtin.OptimizeMode, source: Sour
     return objects;
 }
 
-pub fn modules(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, source: Sources, natives: Shared, strip: ?bool) @import("compiler.zig").ParserModules {
-    const core = b.dependency("core", .{ .target = target, .optimize = optimize }).module("core");
+pub fn modules(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, core: *std.Build.Module, source: Sources, natives: Shared, strip: ?bool) @import("compiler.zig").ParserModules {
     const type_views = @import("compiler.zig").typeViews(b, target, optimize, core);
     const nominal_data = @import("compiler.zig").nominalData(b, target, optimize, core);
     const bindings = b.allocator.alloc(@import("compiler.zig").ModuleBinding, entries.module_entries.len) catch @panic("out of memory");

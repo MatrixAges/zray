@@ -49,17 +49,25 @@
     />
 
     <Call
-        fn="index.begin"
+        fn="index.compileTurn"
         in={[
             $in.watch,
             $in.cache,
-            $ctx.previous
+            $ctx.previous,
+            $store.watch_state.snapshots.backend_paths
         ]}
     />
 
-    <Call fn="index.compileTurn" in={$in.watch} />
-    <Call fn="index.refreshParseCache" in={$in.watch} />
-    <Call fn="index.adoptBackend" in={$in.watch} />
+    <If on={$ctx.compileTurn.backend_paths != null}>
+        <Call
+            fn="record_backend"
+            in={{
+                snapshots: $store.watch_state.snapshots,
+                paths: $ctx.compileTurn.backend_paths
+            }}
+            setter={[$store.watch_state.snapshots]}
+        />
+    </If>
 
     <Call
         fn="diagnostic_key"
@@ -73,16 +81,18 @@
 
     <If on={$ctx.diagnostic_key != null}>
         <Call
-            fn="index.writeWatchDiagnostic"
+            fn="index.writeWatchMessage"
             in={[
                 $in.watch,
                 $ctx.compileTurn.diagnostic,
+                false,
                 $ctx.diagnostic_key
             ]}
         />
 
         <Call
             fn="record_diagnostic"
+            in={$ctx.writeWatchMessage ?? ""}
             setter={[$store.watch_state.diagnostics]}
         />
     </If>
@@ -91,48 +101,39 @@
         module="commit"
         in={{
             watch: $in.watch,
-            status: $ctx.compileTurn.status
+            status: $ctx.compileTurn.status,
+            has_published_snapshot: $ctx.compileTurn.has_published_snapshot
         }}
     />
 
     <If on={$ctx.compileTurn.status == Driver.Status.Success}>
-        <Call fn="notice_prefix" in={Driver.Notice.Built} />
+        <Call
+            fn="notice"
+            in={{
+                kind: Driver.Notice.Built,
+                detail: $in.output_path
+            }}
+        />
 
         <Call
-            fn="index.writeWatchNotice"
+            fn="index.writeWatchMessage"
             in={[
                 $in.watch,
-                $ctx.notice_prefix,
-                $in.output_path,
-                false
+                $ctx.notice,
+                false,
+                null
             ]}
         />
 
         <If on={$in.run_application}>
-            <Call fn="index.interrupted" in={$in.watch} />
+            <Call module="application/after_build" in={$in.watch} />
 
-            <If on={$ctx.interrupted}>
+            <If on={!$ctx.after_build}>
                 <Return
                     value={{
                         ...$in,
                         running: false
                     }}
-                />
-            </If>
-
-            <Call fn="index.flush" in={$in.watch} />
-
-            <Call module="application/restart" in={$in.watch} />
-
-            <If on={$ctx.restart != null}>
-                <Call
-                    fn="index.writeWatchNotice"
-                    in={[
-                        $in.watch,
-                        "zxc watch: application start: ",
-                        $ctx.restart,
-                        false
-                    ]}
                 />
             </If>
         </If>

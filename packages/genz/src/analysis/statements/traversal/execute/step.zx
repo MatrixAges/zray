@@ -36,6 +36,8 @@ export default function (in: Input): Output {
             context.frame,
             context.control.branch_conditions[payload],
             false,
+            null,
+            null,
             null
         )
 
@@ -93,11 +95,11 @@ export default function (in: Input): Output {
         return {
             ok: true,
             child,
-            state: saveScopeWrites({
+            state: saveScopeWrites([
                 state,
                 scope,
-                writes: state.scope_writes[scope].push(write)[0]
-            })
+                state.scope_writes[scope].push(write)[0]
+            ])
         }
     }
 

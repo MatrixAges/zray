@@ -1,0 +1,27 @@
+import type { State } from "../conversion/emit/model"
+import type { Work as Output } from "./model"
+
+export type Input = [Output, State?]
+
+export default function (in: Input): Output {
+    const [work, state] = in
+
+    if (state != null) {
+        return {
+            ...work,
+            state,
+            root: state.nodes[0].result
+        }
+    }
+
+    return {
+        ...work,
+        state: {
+            ...work.state,
+            context: {
+                ...work.state.context,
+                valid: false
+            }
+        }
+    }
+}

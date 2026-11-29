@@ -2,17 +2,18 @@ import integers from "std:integer"
 
 import { word_radix } from "../../../node_headers/block/const"
 
-export type Input = {
-    span: u64,
-    inner: u32
-}
+export type Input = [u32, u64, u32]
 
 export type Output = u64
 
 export default function (in: Input): Output {
-    const start = in.span / word_radix
-    const count = in.span % word_radix
-    const inner = integers.widen(in.inner)
+    const [first, length, inner_count] = in
+
+    const span = integers.widen(first) * word_radix + length
+
+    const start = span / word_radix
+    const count = span % word_radix
+    const inner = integers.widen(inner_count)
 
     return (start + inner) * word_radix + count - inner
 }

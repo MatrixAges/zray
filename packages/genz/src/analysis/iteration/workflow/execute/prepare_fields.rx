@@ -1,0 +1,21 @@
+<Module>
+    <Type from="spans" as="Fields" />
+
+    <Args in={bool} out={Fields.FieldProjection?} />
+
+    <Store from="state" as="loop_state" />
+
+    <If on={$in}>
+        <Call
+            fn="request_fields"
+            in={$store.loop_state.state}
+            setter={[$store.loop_state.state]}
+        />
+
+        <Call fn="read_fields" in={$store.loop_state.state} />
+
+        <Return value={$ctx.read_fields} />
+    </If>
+
+    <Return value={null} />
+</Module>

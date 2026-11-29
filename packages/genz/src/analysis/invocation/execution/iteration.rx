@@ -11,6 +11,8 @@
             $in.frame,
             $in.operand,
             false,
+            null,
+            null,
             null
         ]}
     />
@@ -37,12 +39,11 @@
 
     <If on={$in.value_call}>
         <Call
-            fn="index.lowerCall"
+            fn="index.lowerTerm"
             in={[
                 $in.frame,
                 $in.call_id,
-                Call.Representation.Value,
-                false
+                Call.LowerTerm.ValueCall
             ]}
         />
 
@@ -56,7 +57,7 @@
                     "writer",
                     "result_type"
                 ]),
-                value: $ctx.lowerCall,
+                value: $ctx.lowerTerm,
                 parts: $store.argument.binding.parts,
                 last: $store.argument.binding.last
             }}
@@ -72,7 +73,8 @@
             $in.call_id,
             false,
             null,
-            false
+            Call.ExpressionAccess.Regular,
+            null
         ]}
     />
 

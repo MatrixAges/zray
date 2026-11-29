@@ -1,0 +1,24 @@
+import memory from "memory"
+
+import type { TextColumn } from "memory"
+import type { Input as Plan } from "../model"
+
+export type Input = {
+    input: Plan,
+    names: TextColumn,
+    edge: u64
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { input, names, edge } = in
+    const { owner, targets, aliases, surfaces } = input
+
+    const target = memory.readListIndex(targets, owner, edge)
+    const name = memory.readTextColumn(names, target)
+    const alias = memory.readListText(aliases, owner, edge)
+    const root = surfaces[owner].root
+
+    return `${root}/pkg.yaml: dependency ${alias}: target ${name} has no public modules`
+}

@@ -1,0 +1,48 @@
+export enum Step {
+    Standard,
+    Imports,
+    Types,
+    Exports,
+    Constants,
+    Shape,
+    Aliases,
+    Store,
+    Entry,
+    ValueEntry,
+    Requests,
+    Suffix,
+    Auxiliary,
+    AppendSuffix,
+    Finish,
+    OpenFunction,
+    OpenNative,
+    NativeBody,
+    RegularBody,
+    ValueBody,
+    ParallelAllocator,
+    Comparisons,
+    RequestedNative,
+    RequestedOpen,
+    RequestedStore,
+    RequestedRegular,
+    RequestedValue,
+    RequestedPublish,
+    TakeRequest
+}
+
+export enum Request {
+    Done,
+    Native,
+    FirstRegular,
+    Regular,
+    FirstValue,
+    Value
+}
+
+export type State = {
+    step?: Step,
+    comparison: u64,
+    request: Request,
+    uses_parallel: bool,
+    comparisons: u64
+}

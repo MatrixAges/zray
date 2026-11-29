@@ -10,24 +10,23 @@ pub fn entry(io: std.Io, allocator: std.mem.Allocator, scratch: std.mem.Allocato
 }
 
 pub fn sources(io: std.Io, allocator: std.mem.Allocator, paths: []const []const u8, writer: *std.Io.Writer) !bool {
-    const documents = try allocator.alloc(rx.TextSource, paths.len);
-    var loaded: usize = 0;
+    var arena = std.heap.ArenaAllocator.init(allocator);
 
-    defer {
-        for (documents[0..loaded]) |source| allocator.free(source.source);
+    defer arena.deinit();
 
-        allocator.free(documents);
+    const temporary = arena.allocator();
+    const loaded = try @import("cli_source").read_rx_check_sources.executeIn(temporary, paths, io);
+
+    if (loaded.diagnostic) |message| {
+        try writer.writeAll(message);
+
+        return false;
     }
 
-    for (paths, documents) |path, *source| {
-        const text = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(16 * 1024 * 1024)) catch |err| {
-            try writer.print("{s}: {s}\n", .{ path, @errorName(err) });
+    const documents = try temporary.alloc(rx.TextSource, loaded.entries.len);
 
-            return false;
-        };
-
-        source.* = .{ .path = path, .source = text };
-        loaded += 1;
+    for (loaded.entries, documents) |loaded_source, *document| {
+        document.* = .{ .path = loaded_source.path, .source = loaded_source.source };
     }
 
     return validate(allocator, documents, writer);

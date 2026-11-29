@@ -8,24 +8,24 @@ const memory = @import("zx").memory;
 const name_workspace_size = 1024;
 pub const NativeSettings = State.NativeSettings;
 pub const Result = State.Result;
+const Registry = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
 
 const StoreHost = struct {
     state: *State,
-    store_0: *State.Publication,
+    store_0: *Registry,
+    store_1: *State.Publication,
     pub fn commit(self: *StoreHost, pending: anytype) std.mem.Allocator.Error!void {
-        if (pending.store_0) |next| {
+        if (pending.store_0) |next| self.store_0.* = next;
+
+        if (pending.store_1) |next| {
             try self.state.publish(next);
 
-            self.store_0.* = next;
+            self.store_1.* = next;
         }
     }
 };
 
 pub fn load(io: std.Io, allocator: std.mem.Allocator, scopes: []compiler.project.PackageScope, manifests: []const model.Manifest, owner: usize, inputs: ?*Inputs) !Result {
-    var registry_memory = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
-
-    defer registry_memory.deinit();
-
     var state: State = .{
         .io = io,
         .allocator = allocator,
@@ -33,7 +33,6 @@ pub fn load(io: std.Io, allocator: std.mem.Allocator, scopes: []compiler.project
         .scopes = scopes,
         .manifests = manifests,
         .entry_root = scopes[owner].root,
-        .registry_owner = registry_memory.allocator(),
     };
 
     defer state.close();
@@ -57,7 +56,8 @@ pub fn load(io: std.Io, allocator: std.mem.Allocator, scopes: []compiler.project
     };
 
     var publication: State.Publication = &.{ .paths = &.{}, .settings = &.{} };
-    var host: StoreHost = .{ .state = &state, .store_0 = &publication };
+    var registry: Registry = &.{ .index = &.{ .keys = &.{}, .values = &.{}, .buckets = &.{} } };
+    var host: StoreHost = .{ .state = &state, .store_0 = &registry, .store_1 = &publication };
 
     const status = rule.executeIn(active.allocator(), &.{
         .frame = @ptrCast(&reference),

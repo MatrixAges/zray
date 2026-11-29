@@ -14,16 +14,9 @@
         />
     </If>
 
-    <Call
-        module="admit"
-        in={{
-            target: $in.targets.kinds[$in.edge],
-            signature: {
-                ...$in.signatures,
-                owner: $in.targets.owners[$in.edge]
-            }
-        }}
-    />
+    <Call fn="admission" in={$in} />
+
+    <Call module="admit" />
 
     <If on={$ctx.admit.status == Import.Status.Resolved}>
         <Return

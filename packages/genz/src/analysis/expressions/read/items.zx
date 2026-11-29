@@ -1,0 +1,24 @@
+import { convertStateValue, StateValueMode } from "ast_rows"
+import { lowerExpression } from "lowering_host"
+
+import type { AstWriter } from "ast_rows"
+import type { Lowering } from "lowering_host"
+
+export type Input = [Lowering, AstWriter, u32, u32, u32?]
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const [frame, writer, operand, type_id, value] = in
+
+    const root = value ?? lowerExpression(frame, operand, false, null, null, null)
+
+    return convertStateValue(
+        writer,
+        type_id,
+        root,
+        StateValueMode.ListItems,
+        false,
+        null
+    ).root
+}

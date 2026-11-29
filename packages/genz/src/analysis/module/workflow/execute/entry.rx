@@ -1,35 +1,9 @@
 <Module>
     <Type from="model" as="Workflow" />
 
-    <Args in={Workflow.Entry} out={Workflow.Output} />
+    <Args in={Workflow.Entry} out={void} />
 
-    <If on={$in.request != null}>
-        <Call
-            module="../../../functions/requests/execute/request"
-            in={$in.request}
-        />
+    <Call fn="entry_steps" in={$in} />
 
-        <Return value={$ctx.request} />
-    </If>
-
-    <If on={$in.suffix != null}>
-        <Call module="suffix" in={$in.suffix} />
-
-        <Return value={$ctx.suffix} />
-    </If>
-
-    <Call
-        fn="entry_steps"
-        in={$in.pick([
-            "type_only",
-            "local"
-        ])}
-    />
-
-    <Return
-        value={{
-            steps: $ctx.entry_steps,
-            comparisons: 0
-        }}
-    />
+    <Call module="walk" />
 </Module>

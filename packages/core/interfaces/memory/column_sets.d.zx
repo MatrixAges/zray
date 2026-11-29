@@ -1,16 +1,29 @@
-export type ReferenceRow = opaque
 export type ReferenceRows = {
-    values: ReferenceRow[]
+    bytes: u8[],
+    count: u64,
+    row_size: u64
 }
 
 export type ReferenceColumn = {
-    items: ReferenceRow[],
+    items: u8[],
     offset: u64,
     size: u64
 }
 
-export type IndirectTextColumn = opaque
-export type ReadColumn = opaque
+export type IndirectTextColumn = {
+    bytes: u8[],
+    count: u64,
+    offset: u64,
+    stride: u64,
+    text_offset: u64
+}
+
+export type ReadColumn = {
+    bytes: u8[],
+    count: u64,
+    offset: u64,
+    stride: u64
+}
 
 export enum ColumnOwnership {
     Copy,

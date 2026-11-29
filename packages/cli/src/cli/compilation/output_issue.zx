@@ -1,0 +1,21 @@
+import { Status } from "compilation_host"
+
+import type { OutputIssue } from "compilation_host"
+import type { Outcome as Output } from "./model"
+
+export type Input = OutputIssue?
+
+export default function (in: Input): Output {
+    if (in == null) {
+        return {
+            status: Status.Failed
+        }
+    }
+
+    const { path, line, column, code, message } = in
+
+    return {
+        status: Status.Failed,
+        diagnostic: `${path}:${line}:${column}: ${code}: ${message}\n`
+    }
+}

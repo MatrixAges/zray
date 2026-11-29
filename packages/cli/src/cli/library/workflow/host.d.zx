@@ -13,7 +13,21 @@ export type Inference = {
     issue?: AnalysisIssue
 }
 
-export declare function loadCompiledLibrary(analysis: Analysis): void throws
+export type CompiledReference = {
+    name: string,
+    module: string
+}
+
+export type CompiledSelection = {
+    valid: bool,
+    legacy: bool,
+    references: CompiledReference[]
+}
+
+export declare function loadCompiledLibrary(
+    analysis: Analysis,
+    selection: CompiledSelection
+): void throws
 export declare function beginLibraryAnalysis(analysis: Analysis): void throws
 export declare function readLibraryDependencies(analysis: Analysis, path: string): bool throws
 export declare function inferLibraryRx(

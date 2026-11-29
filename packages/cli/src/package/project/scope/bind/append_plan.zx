@@ -1,0 +1,19 @@
+import type { Entry } from "../model"
+import type { PublishWalk } from "./model"
+
+export type Input = {
+    walk: PublishWalk,
+    entries: Entry[]
+}
+
+export type Output = PublishWalk
+
+export default function (in: Input): Output {
+    const { walk, entries } = in
+
+    return {
+        ...walk,
+        index: walk.index + 1,
+        plans: walk.plans.push(entries)[0]
+    }
+}

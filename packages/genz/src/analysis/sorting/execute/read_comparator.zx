@@ -1,0 +1,17 @@
+import type { Input as Request } from "./request_comparator"
+
+export type Output = {
+    declaration: u32,
+    io: bool,
+    process: bool
+}
+
+export type Input = Request & Output
+
+export default function (in: Input): Output {
+    return in.pick([
+        "declaration",
+        "io",
+        "process"
+    ])
+}

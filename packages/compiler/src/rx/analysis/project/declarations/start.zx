@@ -1,0 +1,19 @@
+import key from "./key"
+
+import type { Run as Input, Visit as Output } from "./workflow"
+
+export default function (in: Input): Output {
+    return {
+        ...in,
+        tag: key(in.kind),
+        namespaces: {
+            keys: [],
+            values: [],
+            buckets: []
+        },
+        plan: {
+            entries: [],
+            failure: null
+        }
+    }
+}

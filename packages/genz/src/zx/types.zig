@@ -489,3 +489,22 @@ pub const TypeScratch = struct {
         self.allocator.free(self.items);
     }
 };
+
+pub fn materializeType(frame: *anyopaque, id: u32, representation: @import("expressions/evaluate.zig").Api.StoredType) Lower.Error!u32 {
+    const self = @import("expressions/evaluate.zig").borrow(frame);
+    const type_id: ir.TypeId = @fromBackingInt(id);
+
+    return @backingInt(switch (representation) {
+        .ListElement => try @import("state_value/element_emission.zig").typeExpr(self, type_id),
+        .IterationType => try @import("iteration_value/types.zig").get(self.iteration_resources.?.context, type_id),
+        .IterationItem => try @import("iteration_value/types.zig").get(self.iteration_resources.?.context, self.program.typeOf(type_id).list),
+        .Layout => try self.layoutExpr(type_id),
+        .Type => try self.typeExpr(type_id),
+        .ActiveIterationType => try @import("iteration_value/types.zig").get(self.iteration_value.?, type_id),
+        inline else => |kind| try resource(
+            self,
+            type_id,
+            @field(@import("state_value/element_emission.zig").StoredTable, @tagName(kind)),
+        ),
+    });
+}

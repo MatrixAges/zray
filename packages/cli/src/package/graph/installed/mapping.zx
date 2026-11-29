@@ -2,10 +2,11 @@ import path from "std:path"
 
 import { mapping_version } from "../const"
 
-import type { Mapping } from "package_graph_host"
+import type { Mapping, Origins } from "package_graph_host"
 
 export type Input = {
     mapping: Mapping,
+    origins: Origins,
     expected: string
 }
 
@@ -14,9 +15,9 @@ export type Output = bool
 export default function (in: Input): Output {
     const { mapping, expected } = in
 
-    const matches_version = mapping.version == mapping_version
-    const matches_digest = mapping.digest == expected
-    const matches_count = mapping.paths.length == mapping.is_archive.length
+    const matches_version = mapping.format_version == mapping_version
+    const matches_digest = mapping.lock_sha256 == expected
+    const matches_count = mapping.paths.length == in.origins.values.length
 
     const valid = (
         - matches_version

@@ -11,8 +11,20 @@ pub const ReadColumn = struct {
 pub const TextColumn = ReadColumn;
 
 pub const IndirectTextColumn = struct {
-    pointers: ReadColumn,
-    text_offset: usize,
+    bytes: []const u8,
+    count: u64,
+    offset: u64,
+    stride: u64,
+    text_offset: u64,
+    fn init(pointers: ReadColumn, text_offset: u64) IndirectTextColumn {
+        return .{
+            .bytes = pointers.bytes,
+            .count = pointers.count,
+            .offset = pointers.offset,
+            .stride = pointers.stride,
+            .text_offset = text_offset,
+        };
+    }
 };
 
 pub const ListColumn = struct {
@@ -98,7 +110,7 @@ pub inline fn borrowIndirectText(comptime field: []const u8, comptime text: []co
         }
     }
 
-    return .{ .pointers = borrowColumn(Optional, field, items), .text_offset = @offsetOf(target.child, text) };
+    return .init(borrowColumn(Optional, field, items), @offsetOf(target.child, text));
 }
 
 pub inline fn borrowReferencedText(comptime field: []const u8, items: anytype) IndirectTextColumn {
@@ -114,10 +126,7 @@ pub inline fn borrowReferencedTextPath(comptime fields: []const []const u8, item
         if (info.size != .one or info.attrs.@"allowzero" or layout.type != []const u8) @compileError("Expected references to rows with a text field");
     }
 
-    return .{
-        .pointers = .{ .bytes = std.mem.sliceAsBytes(items), .count = items.len, .stride = @sizeOf(Pointer), .offset = 0 },
-        .text_offset = layout.offset,
-    };
+    return .init(.{ .bytes = std.mem.sliceAsBytes(items), .count = items.len, .offset = 0, .stride = @sizeOf(Pointer) }, layout.offset);
 }
 
 pub inline fn borrowColumn(comptime T: type, comptime field: []const u8, items: anytype) ReadColumn {
@@ -232,14 +241,10 @@ pub inline fn readOptionalTextList(source: *const anyopaque, index: u64) error{I
 }
 
 pub inline fn readIndirectText(source: *const anyopaque, index: u64) error{ IndexOutOfBounds, MissingField }![]const u8 {
-    return (try readOptionalIndirectText(source, index)) orelse error.MissingField;
-}
-
-pub inline fn readOptionalIndirectText(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!?[]const u8 {
     const column: *const IndirectTextColumn = @ptrCast(@alignCast(source));
-    const item = try readColumn(?[*]const u8, &column.pointers, index) orelse return null;
+    const item = try columnValue(?[*]const u8, column, index) orelse return error.MissingField;
 
-    return @as(*align(1) const []const u8, @ptrCast(item + column.text_offset)).*;
+    return @as(*align(1) const []const u8, @ptrCast(item + @as(usize, @intCast(column.text_offset)))).*;
 }
 
 pub inline fn readColumnU8(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!u8 {
@@ -252,10 +257,6 @@ pub inline fn readColumnBool(source: *const anyopaque, index: u64) error{IndexOu
 
 pub inline fn readColumnOptionalBool(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!?bool {
     return readColumn(?bool, source, index);
-}
-
-pub inline fn readColumnU16(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!u16 {
-    return readColumn(u16, source, index);
 }
 
 pub inline fn readColumnU32(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!u32 {
@@ -407,6 +408,10 @@ inline fn listItems(column: *const ListColumn, list: []const u8) ReadColumn {
 pub inline fn readColumn(comptime T: type, source: *const anyopaque, index: u64) error{IndexOutOfBounds}!T {
     const column: *const ReadColumn = @ptrCast(@alignCast(source));
 
+    return columnValue(T, column, index);
+}
+
+inline fn columnValue(comptime T: type, column: anytype, index: u64) error{IndexOutOfBounds}!T {
     if (index >= column.count) return error.IndexOutOfBounds;
 
     const item = column.bytes.ptr + @as(usize, @intCast(index * column.stride + column.offset));

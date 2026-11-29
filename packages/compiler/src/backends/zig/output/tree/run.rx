@@ -1,23 +1,45 @@
 <Module>
     <Type from="model" as="Tree" />
 
-    <Args in={Tree.Input} out={Tree.Output} />
+    <Args in={Tree.Input} out={void} />
+
+    <Store from="operation" as="tree" />
+
+    <Loop on={$in.row < $in.count}>
+        <Call
+            module="adapter"
+            in={{
+                row: 0,
+                count: $in.public_count
+            }}
+        />
+    </Loop>
 
     <If on={$in.partitioned}>
-        <Return
-            value={[
-                Tree.Step.Adapters,
-                Tree.Step.Originals,
-                Tree.Step.PartitionedRoot,
-                Tree.Step.Place
-            ]}
+        <Call
+            fn="submit"
+            in={{
+                step: Tree.Step.Originals
+            }}
+            setter={[$store.tree.operation]}
         />
     </If>
 
-    <Return
-        value={[
-            Tree.Step.Adapters,
-            Tree.Step.Root
-        ]}
+    <Call
+        fn="submit"
+        in={{
+            step: Tree.Step.Root
+        }}
+        setter={[$store.tree.operation]}
     />
+
+    <If on={$in.partitioned}>
+        <Call
+            fn="submit"
+            in={{
+                step: Tree.Step.Place
+            }}
+            setter={[$store.tree.operation]}
+        />
+    </If>
 </Module>

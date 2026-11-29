@@ -1,0 +1,55 @@
+import readAstOrigin from "../../../ast/rows/origin"
+import { Operation } from "../const"
+
+import type { Output as Plan, Source } from "../../iteration/deferred/model"
+import type { Execute as Output } from "./execute_model"
+
+export type Input = Output.Pick("frame", "writer") & {
+    source: Source,
+    plan: Plan,
+    type_id: u32,
+    value: u32,
+    may_grow: bool,
+    shared: bool,
+    inline_lists: bool,
+    filtered_inline: bool,
+    name?: u8[]
+}
+
+export default function (in: Input): Output {
+    const { frame, writer, plan, source } = in
+
+    const bases = readAstOrigin(writer)
+
+    return {
+        frame,
+        writer,
+        request: {
+            entry: {
+                source: {
+                    ...bases.omit(["field_base"]),
+                    operation: Operation.Renew,
+                    element: 0,
+                    value: in.value,
+                    count: 0,
+                    minimum: 0,
+                    flag: !in.may_grow,
+                    shared: in.shared
+                },
+                types: source.facts.types,
+                type_id: in.type_id,
+                records: source.records,
+                inline_lists: in.inline_lists,
+                range: {
+                    first: plan.first,
+                    end: plan.end
+                },
+                skipped: plan.skipped,
+                name: in.name,
+                entry_rows: true,
+                filtered_inline: in.filtered_inline
+            },
+            uses_allocator: false
+        }
+    }
+}

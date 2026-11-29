@@ -1,32 +1,40 @@
-export type GraphIO = opaque
-
 export type Mapping = {
-    version: u32,
-    digest: string,
-    paths: string[],
-    is_archive: bool[],
-    sources: string[],
-    root: string
+    format_version: u32,
+    lock_sha256: string,
+    paths: string[]
 }
 
-export type LockHeader = {
-    current: bool,
-    source: string
+export type GraphTextColumn = {
+    bytes: u8[],
+    count: u64,
+    offset: u64,
+    stride: u64
 }
 
-export declare function openLock(allocator, io, graph: GraphIO, root: string): LockHeader?
-    throws
+export type GraphListColumn = {
+    bytes: u8[],
+    count: u64,
+    list_offset: u64,
+    list_stride: u64,
+    offset: u64,
+    stride: u64
+}
 
-export declare function openMapping(
-    allocator,
-    io,
-    graph: GraphIO,
-    root: string,
-    path: string
-): Mapping? throws
+export type Locked = {
+    names: GraphTextColumn,
+    versions: GraphTextColumn,
+    edge_names: GraphListColumn,
+    requirements: GraphListColumn,
+    kinds: GraphListColumn
+}
 
-export declare function verifyReceipt(allocator, io, graph: GraphIO, directory: string, digest: string): void
-    throws
+export type Origins = {
+    local: u8[],
+    values: string[],
+    workspace_paths: GraphTextColumn,
+    locked: Locked,
+    targets: GraphListColumn
+}
 
-export declare function readInstalledArchive(io, graph: GraphIO, row: u64, path: string): bool
-    throws
+export declare function parseGraphLock(allocator, source: string): Origins throws
+export declare function parseGraphMapping(allocator, source: string): Mapping throws

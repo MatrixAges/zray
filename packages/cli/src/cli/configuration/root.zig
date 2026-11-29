@@ -1,5 +1,5 @@
 const std = @import("std");
-const Compile = @import("../compile.zig");
+const Compile = @import("../compilation/state.zig");
 const Options = @import("../options.zig");
 const pkgs = @import("pkgs");
 const yaml = @import("yaml.zig");

@@ -19,7 +19,7 @@ fn Store(comptime field: []const u8) type {
 
 const StoreValues = if (generated) struct {
     store_0: Store("store_0") = &.{ .active = false, .guard_name = null },
-    store_1: Store("store_1") = &.{ .has_seed = false, .seed = 0, .changed_name = null, .parts = &.{}, .last = 0, .publication = null },
+    store_1: Store("store_1") = &.{ .has_seed = false, .seed = 0, .changed_name = null, .parts = &.{}, .last = 0, .publication = null, .prepare_fields = null, .fields = null },
     store_2: Store("store_2") = &.{ .active = false },
     store_3: Store("store_3") = &.{
         .name = &.{},
@@ -47,6 +47,8 @@ const StoreHost = if (generated) struct {
     store_5: *Store("store_5"),
     drained_parts: std.ArrayList(u64) = .empty,
     drained: std.meta.Child(Store("store_1")) = undefined,
+    projection_state: std.meta.Child(Store("store_1")) = undefined,
+    projection: std.meta.Child(@typeInfo(@FieldType(std.meta.Child(Store("store_1")), "fields")).optional.child) = undefined,
     pub fn commit(self: *@This(), pending: anytype) Lower.Error!void {
         const frame = self.frame;
 
@@ -74,7 +76,20 @@ const StoreHost = if (generated) struct {
         if (pending.store_1) |next| {
             if (next.has_seed) frame.seed = @fromBackingInt(next.seed);
 
-            if (next.publication) |publication| {
+            if (next.prepare_fields orelse false) {
+                try prepare.prepareLoopFields(frame);
+
+                self.projection_state = next.*;
+                self.projection_state.prepare_fields = null;
+
+                self.projection_state.fields = if (frame.fields) |fields| projected: {
+                    self.projection = .{ .borrowed = fields.borrowed, .layout = @backingInt(fields.layout) };
+
+                    break :projected &self.projection;
+                } else null;
+
+                self.store_1.* = &self.projection_state;
+            } else if (next.publication) |publication| {
                 const target = switch (publication.target) {
                     .Body => &frame.body,
                     .Projected => &frame.projected_body,

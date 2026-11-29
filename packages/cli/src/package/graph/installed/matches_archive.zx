@@ -1,0 +1,77 @@
+import memory from "memory"
+
+import type { Locked } from "package_graph_host"
+import type { ManifestData } from "package_workspace_host"
+
+export type Input = {
+    manifest?: ManifestData,
+    locked: Locked,
+    row: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { manifest, locked, row } = in
+
+    if (manifest == null) {
+        return false
+    }
+
+    const name = memory.readTextColumn(locked.names, row)
+    const version = memory.readTextColumn(locked.versions, row)
+    const count = memory.listLength(locked.edge_names, row)
+
+    const allowed = manifest.workspace == null
+    const same_name = manifest.name == name
+    const same_version = manifest.version == version
+
+    const identity = (
+        - allowed
+        - and same_name
+        - and same_version
+    )
+
+    if (!identity) {
+        return false
+    }
+
+    if (count != manifest.dependencies.length) {
+        return false
+    }
+
+    return loop({
+        index: 0,
+        valid: true
+    }, {
+        while: state => state.valid && state.index < count,
+        next: state => {
+            const item = manifest.dependencies[state.index]
+            const position = match {
+                memory.readListText(locked.edge_names, row, state.index) == item.name =>
+                    state.index,
+                _ => loop(0, {
+                    while: i =>
+                        i < count &&
+                        memory.readListText(locked.edge_names, row, i) != item.name,
+                    next: i => {
+                        i += 1
+                    }
+                })
+            }
+
+            if (position == count) {
+                state.valid = false
+            } else {
+                const requirement =
+                    memory.readListText(locked.requirements, row, position)
+                const development = memory.readListBool(locked.kinds, row, position)
+
+                state.valid = requirement == item.requirement && !development
+            }
+
+            state.index += 1
+        },
+        return: state => state.valid
+    })
+}

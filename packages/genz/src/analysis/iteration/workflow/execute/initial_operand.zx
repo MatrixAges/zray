@@ -1,3 +1,4 @@
+import { ExpressionAccess } from "lowering_host"
 import host from "lowering_host"
 
 import { Evaluation } from "../../initial/model"
@@ -15,7 +16,14 @@ export type Output = u32
 export default function (in: Input): Output {
     return match in.evaluation {
         Evaluation.Value =>
-            host.lowerExplicitExpression(in.frame, in.initial, false, null, true),
-        _ => host.lowerExpression(in.frame, in.initial, false, null)
+            host.lowerExpression(
+                in.frame,
+                in.initial,
+                false,
+                null,
+                ExpressionAccess.Value,
+                null
+            ),
+        _ => host.lowerExpression(in.frame, in.initial, false, null, null, null)
     }
 }

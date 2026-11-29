@@ -1,7 +1,7 @@
 const std = @import("std");
 const ir = @import("zx").ir;
 const generated = @import("generated_ownership");
-const borrow = @import("../ir/canonical/borrow.zig");
+const borrow = @import("zx").columns;
 const Input = std.meta.Child(generated.Input);
 const Types = std.meta.Child(@FieldType(Input, "types"));
 const Table = std.meta.Child(@FieldType(Types, "base"));

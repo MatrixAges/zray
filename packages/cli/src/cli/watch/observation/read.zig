@@ -1,30 +1,6 @@
 const std = @import("std");
-const Snapshot = @import("../snapshot.zig");
 const versions = @import("compiler").input_snapshot;
 const storage = @import("storage.zig");
-const rule = @import("cli_source").read;
-
-pub fn observe(io: std.Io, allocator: std.mem.Allocator, path: []const u8, directory_entries: bool) !Snapshot.State {
-    const reading = try rule.executeIn(allocator, &.{
-        .path = path,
-        .directory_entries = directory_entries,
-        .started = null,
-    }, io);
-
-    const fact = reading.fact;
-
-    return switch (fact.kind) {
-        .Missing => .missing,
-        .Failed => return failure(fact.tag),
-        .Other => .{ .other = @fromBackingInt(@intCast(fact.tag)) },
-        .File => .{ .file = content(fact) },
-        .Directory => .{ .directory = content(fact) },
-    };
-}
-
-fn content(fact: *const storage.Fact) Snapshot.Content {
-    return .{ .digest = fact.digest[0..32].*, .physical_path = fact.physical_path };
-}
 
 pub fn failure(tag: u32) anyerror {
     const ErrorNumber = @TypeOf(@intFromError(error.OutOfMemory));
@@ -49,7 +25,7 @@ pub fn classify(allocator: std.mem.Allocator, io: std.Io, path: []const u8, prev
             if (previous) |request| {
                 const verified = versionFromFields(request.previous);
 
-                info.unchanged = verified.matchesStat(io, path, request.physical_path, stat) catch |err| matched: {
+                info.unchanged = matchesStat(verified, io, path, request.physical_path, stat) catch |err| matched: {
                     info.failure = @intFromError(err);
 
                     break :matched false;
@@ -130,21 +106,48 @@ fn readContent(io: std.Io, allocator: std.mem.Allocator, request: *const storage
     result.fact = .{ .kind = .File, .tag = 0, .digest = &result.digest, .physical_path = physical };
 }
 
+const VerifiedFile = struct {
+    metadata: versions.Metadata,
+    read_at: i96,
+};
+
+fn matchesStat(verified: VerifiedFile, io: std.Io, path: []const u8, target: []const u8, stat: std.Io.File.Stat) !bool {
+    if (versions.residentMark(verified.metadata, metadataOf(stat), verified.read_at, .{}) == null) return false;
+
+    var resolved: [std.Io.Dir.max_path_bytes]u8 = undefined;
+
+    const length = std.Io.Dir.cwd().realPathFile(io, path, &resolved) catch |err| switch (err) {
+        error.FileNotFound, error.NotDir => return false,
+        else => return err,
+    };
+
+    return std.mem.eql(u8, target, resolved[0..length]);
+}
+
 pub const VersionFields = struct {
     modified: storage.Timestamp,
     changed: storage.Timestamp,
     read_at: storage.Timestamp,
     view: storage.FileVersion,
-    pub fn init(self: *VersionFields, value: Snapshot.VerifiedFile) void {
+    fn init(self: *VersionFields, value: VerifiedFile) void {
         const metadata = value.metadata;
 
-        self.modified = timestamp(metadata.mtime);
-        self.changed = timestamp(metadata.ctime);
-        self.read_at = timestamp(value.read_at);
-
-        self.view = .{
+        self.set(&.{
             .inode = metadata.inode,
             .size = metadata.size,
+            .modified = &timestamp(metadata.mtime),
+            .changed = &timestamp(metadata.ctime),
+            .read_at = &timestamp(value.read_at),
+        });
+    }
+    pub fn set(self: *VersionFields, value: *const storage.FileVersion) void {
+        self.modified = value.modified.*;
+        self.changed = value.changed.*;
+        self.read_at = value.read_at.*;
+
+        self.view = .{
+            .inode = value.inode,
+            .size = value.size,
             .modified = &self.modified,
             .changed = &self.changed,
             .read_at = &self.read_at,
@@ -152,7 +155,7 @@ pub const VersionFields = struct {
     }
 };
 
-pub fn versionFromFields(value: *const storage.FileVersion) Snapshot.VerifiedFile {
+fn versionFromFields(value: *const storage.FileVersion) VerifiedFile {
     return .{
         .metadata = .{
             .inode = value.inode,

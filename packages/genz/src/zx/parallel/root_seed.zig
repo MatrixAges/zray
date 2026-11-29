@@ -55,5 +55,5 @@ pub fn lower(self: *Lower, invocations: @FieldType(ir.StatementRow, "parallel"))
 }
 
 fn workerType(self: *Lower, id: ir.FunctionId) Lower.Error!node.ExpressionId {
-    return @import("root.zig").Worker.lower(self, id);
+    return @import("worker_seed.zig").lower(self, id);
 }

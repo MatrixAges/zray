@@ -10,7 +10,10 @@ export type Input = ValidationInput.Pick("offsets", "targets") &
         count: u64
     }
 
-export type Output = u32[]
+export type Output = {
+    marks: u32[],
+    reachable_count: u64
+}
 
 export default function (in: Input): Output {
     const { offsets, targets, order } = in
@@ -22,7 +25,8 @@ export default function (in: Input): Output {
 
     return loop({
         position: in.count,
-        marks: empty.with(in.root, one)
+        marks: empty.with(in.root, one),
+        reachable_count: 0
     }, {
         while: state => state.position != 0,
         next: state => {
@@ -31,6 +35,8 @@ export default function (in: Input): Output {
 
             // In reverse dependency order, every owner precedes its dependencies.
             if (state.marks[owner] != 0) {
+                state.reachable_count += 1
+
                 const end = offsets[owner + 1]
 
                 state.marks = loop({
@@ -46,6 +52,9 @@ export default function (in: Input): Output {
                 })
             }
         },
-        return: state => state.marks
+        return: state => ({
+            marks: state.marks,
+            reachable_count: state.reachable_count
+        })
     })
 }

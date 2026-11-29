@@ -1,7 +1,7 @@
 const std = @import("std");
 const ir = @import("zx").ir;
 const options = @import("parser_options");
-const borrow = @import("canonical/borrow.zig");
+const borrow = @import("zx").columns;
 
 pub fn validate(program: ir.Program) bool {
     if (comptime !options.generated_parser) return @import("seed_native_modules.zig").validate(program);

@@ -8,11 +8,11 @@
 
     <Call
         fn="prepare_validation"
-        in={{
-            publication: $in,
-            merged: $ctx.merge_exports,
-            member_count: $ctx.publish
-        }}
+        in={[
+            $in,
+            $ctx.merge_exports,
+            $ctx.publish
+        ]}
     />
 
     <If on={$ctx.prepare_validation != null}>
@@ -20,27 +20,22 @@
 
         <Call
             fn="apply_entry"
-            in={{
-                declared: $in.members.declared,
-                own: $in.members.callable,
-                selection: $ctx.plan
-            }}
+            in={[
+                $in.members,
+                $ctx.plan
+            ]}
         />
 
-        <Return
-            value={{
-                signature: $ctx.apply_entry
-            }}
-        />
+        <Return value={$ctx.apply_entry} />
     </If>
 
-    <Return
-        value={{
-            signature: {
-                ...$in.members.callable,
-                type_only: !$in.members.declared,
-                invalid: false
-            }
-        }}
+    <Call
+        fn="apply_entry"
+        in={[
+            $in.members,
+            null
+        ]}
     />
+
+    <Return value={$ctx.apply_entry} />
 </Module>

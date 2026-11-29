@@ -1,0 +1,29 @@
+import integers from "std:integer"
+import os from "std:os"
+
+import type { ReadColumn } from "memory"
+
+export type Input = ReadColumn & {
+    row: u64
+}
+
+export type Output = u16
+
+export default function (in: Input): Output {
+    const { bytes, count, offset, row, stride } = in
+
+    const position = match {
+        row < count => row * stride + offset,
+        _ => bytes.length
+    }
+
+    const first = integers.widenByte(bytes[position])
+    const second = integers.widenByte(bytes[position + 1])
+
+    return integers.narrowShort(
+        match os.endianness() {
+            "LE" => first + second * 256,
+            _ => first * 256 + second
+        }
+    )
+}

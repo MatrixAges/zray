@@ -25,10 +25,15 @@
         />
     </If>
 
-    <Return
-        value={{
-            request: $in,
-            ...$ctx.sources
-        }}
+    <Call
+        fn="cursor"
+        in={[
+            $in,
+            $ctx.sources,
+            $ctx.sources.row,
+            $ctx.sources.keys
+        ]}
     />
+
+    <Return value={$ctx.cursor} />
 </Module>

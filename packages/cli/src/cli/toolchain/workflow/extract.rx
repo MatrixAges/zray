@@ -25,16 +25,19 @@
 
     <If on={$in.override == null}>
         <Call
-            fn="index.withZigArchive"
-            in={[
-                $in.paths.staging,
-                $in.zig_digest,
-                $in.zip
-            ]}
+            module="zig_archive"
+            in={$in.pick([
+                "paths",
+                "zig_digest",
+                "zip",
+                "zig_archive",
+                "zig_archive_base",
+                "zig_archive_path"
+            ])}
         />
 
-        <If on={$ctx.withZigArchive != Toolchain.Status.Ready}>
-            <Return value={$ctx.withZigArchive} />
+        <If on={$ctx.zig_archive != Toolchain.Status.Ready}>
+            <Return value={$ctx.zig_archive} />
         </If>
 
         <Call

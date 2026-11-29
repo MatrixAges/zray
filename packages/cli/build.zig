@@ -10,8 +10,16 @@ pub fn build(b: *std.Build) void {
     const module = compiler.module("compiler");
     const standard = compiler.module("standard");
     const generated_objects = compiler.builder.modules.get("generated_objects");
-    const core = b.dependency("core", .{ .target = target, .optimize = optimize }).module("core");
+    const core = module.import_table.get("zx").?;
     const cli_source = @import("build/source.zig").create(b, compiler, pkgs, target, optimize);
+    const napi = b.dependency("napi", .{ .target = target, .optimize = optimize });
+
+    const napi_declarations = b.createModule(.{
+        .root_source_file = napi.path("src/declarations.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zx", .module = core }},
+    });
 
     const host = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
@@ -26,8 +34,8 @@ pub fn build(b: *std.Build) void {
             .{ .name = "pkgs", .module = pkgs.module("pkgs") },
             .{ .name = "pkgs_source", .module = pkgs.module("pkgs").import_table.get("pkgs_source").? },
             .{ .name = "compiler", .module = module },
-            .{ .name = "napi_resources", .module = b.dependency("napi", .{ .target = target, .optimize = optimize }).module("resources") },
-            .{ .name = "napi_declarations", .module = b.dependency("napi", .{ .target = target, .optimize = optimize }).module("declarations") },
+            .{ .name = "napi_resources", .module = napi.module("resources") },
+            .{ .name = "napi_declarations", .module = napi_declarations },
             .{ .name = "zx", .module = core },
         },
     });

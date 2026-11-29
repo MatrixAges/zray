@@ -1,0 +1,15 @@
+import type { SourceIssue } from "../index"
+
+export type Input = {
+    path: string,
+    issue: SourceIssue
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { path, issue } = in
+    const { line, column, code, message } = issue
+
+    return `${path}:${line}:${column}: ${code}: ${message}\n`
+}

@@ -1,0 +1,18 @@
+import type { Graph, Row } from "../../terms/parse/model"
+import type { Table } from "../../terms/table"
+import type { DefinitionRows, Definitions as Output } from "./model"
+
+export type Input = [Graph, Row[], Table, DefinitionRows]
+
+export default function (in: Input): Output {
+    const [graph, nodes, variables, rows] = in
+
+    return {
+        graph: {
+            ...graph,
+            nodes
+        },
+        variables,
+        rows
+    }
+}

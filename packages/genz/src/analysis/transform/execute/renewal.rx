@@ -1,6 +1,5 @@
 <Module>
     <Type from="model" as="Transform" />
-    <Type from="../../growth/const" as="Growth" />
 
     <Args in={Transform.Renewal} out={u64} />
 
@@ -16,42 +15,24 @@
         />
 
         <If on={$ctx.check.emit}>
-            <Call fn="index.readAstOrigin" in={$in.ast.writer} />
-
             <Call
-                module="../../growth/delivery/execute"
+                fn="../../growth/delivery/renewal_request"
                 in={{
                     frame: $in.ast.lower,
                     writer: $in.ast.writer,
-                    request: {
-                        entry: {
-                            source: {
-                                ...$ctx.readAstOrigin.omit(["field_base"]),
-                                operation: Growth.Operation.Renew,
-                                element: 0,
-                                value: 0,
-                                count: 0,
-                                minimum: 0,
-                                flag: !$in.may_grow,
-                                shared: $in.shared
-                            },
-                            types: $in.renewal_source.facts.types,
-                            type_id: $in.result_type,
-                            records: $in.renewal_source.records,
-                            inline_lists: $in.inline_lists,
-                            range: {
-                                first: $ctx.check.first,
-                                end: $ctx.check.end
-                            },
-                            skipped: $ctx.check.skipped,
-                            name: $in.accumulator,
-                            entry_rows: true,
-                            filtered_inline: $in.inline_lists
-                        },
-                        uses_allocator: false
-                    }
+                    source: $in.renewal_source,
+                    plan: $ctx.check,
+                    type_id: $in.result_type,
+                    value: 0,
+                    may_grow: $in.may_grow,
+                    shared: $in.shared,
+                    inline_lists: $in.inline_lists,
+                    filtered_inline: $in.inline_lists,
+                    name: $in.accumulator
                 }}
             />
+
+            <Call module="../../growth/delivery/execute" />
 
             <Call
                 fn="../../growth/delivery/span"

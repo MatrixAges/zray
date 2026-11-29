@@ -11,7 +11,6 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
     _ = files.addCopyDirectory(b.path("src/package/install"), "package_install", .{ .include_extensions = &.{ ".rx", ".zx" } });
     _ = files.addCopyDirectory(b.path("src/package/graph"), "package_graph", .{ .include_extensions = &.{ ".rx", ".zx" } });
     _ = files.addCopyDirectory(b.path("src/package/store"), "store", .{ .include_extensions = &.{ ".rx", ".zx" } });
-    _ = files.addCopyDirectory(b.path("src/package/archive/extract"), "extract", .{ .include_extensions = &.{ ".rx", ".zx" } });
     _ = files.addCopyDirectory(b.path("src/cli/native_sources"), "native_sources", .{ .include_extensions = &.{ ".rx", ".zx" } });
     _ = files.addCopyDirectory(b.path("src/cli/library"), "library", .{ .include_extensions = &.{ ".rx", ".zx" } });
     _ = files.addCopyDirectory(b.path("src/cli/sources"), "sources", .{ .include_extensions = &.{ ".rx", ".zx" } });
@@ -60,7 +59,7 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
         _ = files.addCopyFile(genz_source.path(b, file), b.fmt("genz/{s}", .{file}));
     }
 
-    const row_sources = [_][]const u8{ "expressions.d.zx", "statements.d.zx" };
+    const row_sources = [_][]const u8{ "expressions.d.zx", "statements.d.zx", "declarations.d.zx" };
     var row_parts: [row_sources.len][]const u8 = undefined;
 
     for (row_sources, &row_parts) |file, *part| {
@@ -130,7 +129,7 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
         .imports = &.{
             .{ .name = "cli_abi", .module = abi },
             .{ .name = "shared_standard", .module = shared_standard },
-            .{ .name = "zx", .module = core.module("core") },
+            .{ .name = "zx", .module = compiler.module("compiler").import_table.get("zx").? },
         },
     });
 

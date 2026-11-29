@@ -66,7 +66,22 @@
     <Call fn="index.writeStageManifest" in={$in.stage} />
 
     <Task name="build">
-        <Call fn="index.renderStageBuild" in={$in.stage} />
+        <Call
+            fn="../publication/native_views"
+            in={{
+                names: $in.resources.modules.names,
+                count: $in.resources.count,
+                views: $ctx.run.views
+            }}
+        />
+
+        <Call
+            fn="index.renderStageBuild"
+            in={[
+                $in.stage,
+                $ctx.native_views
+            ]}
+        />
 
         <Call
             module="write_file"

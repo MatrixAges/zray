@@ -33,15 +33,9 @@
     </If>
 
     <If on={$ctx.choose.descendants}>
-        <Call
-            fn="index.listWorkspaceDirectories"
-            in={[
-                $in.collection,
-                $in.path
-            ]}
-        />
+        <Call module="directories" in={$in.omit(["patterns"])} />
 
-        <Return value={$ctx.listWorkspaceDirectories} />
+        <Return value={$ctx.directories} />
     </If>
 
     <Return value={[]} />

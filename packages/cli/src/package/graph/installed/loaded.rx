@@ -7,6 +7,7 @@
         fn="mapping"
         in={$in.pick([
             "mapping",
+            "origins",
             "expected"
         ])}
     />
@@ -30,7 +31,8 @@
     <If on={$ctx.step.status != Project.Status.Valid}>
         <Return
             value={{
-                status: $ctx.step.status
+                status: $ctx.step.status,
+                receipt: $ctx.step.receipt
             }}
         />
     </If>
@@ -38,7 +40,8 @@
     <Return
         value={{
             status: Project.Status.Valid,
-            installed: $ctx.step.rows
+            installed: $ctx.step.rows,
+            origins: $in.origins
         }}
     />
 </Module>

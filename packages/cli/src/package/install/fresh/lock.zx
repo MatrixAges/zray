@@ -1,0 +1,26 @@
+import type { Declarations } from "installation_host"
+
+export type Edge = {
+    name: string,
+    requirement: string,
+    target: u64,
+    development: bool
+}
+
+export type Archive = {
+    source: string,
+    sha256: string,
+    declarations: Declarations
+}
+
+export type Package = {
+    name: string,
+    version: string,
+    workspace?: string,
+    archive?: Archive
+}
+
+export type Build = {
+    packages: Package[],
+    dependencies: Edge[][][]
+}

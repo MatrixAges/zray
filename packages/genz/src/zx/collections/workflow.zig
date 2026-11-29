@@ -140,16 +140,3 @@ pub fn run(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_only
 
     return @fromBackingInt(entry.executeIn(memory.allocator(), &input, host) catch |err| return publication.failure(err));
 }
-
-pub fn clipStateOwnership(allocator: std.mem.Allocator, frame: *anyopaque, origin: ?u32, value: u32, type_id: ?u32) Error!*const @import("execution_abi").layouts.@"zig:ast_rows".ConvertedValue {
-    const lowering = evaluation.borrow(frame);
-    const source: node.ExpressionId = @fromBackingInt(value);
-    const id: ir.ExprId = if (origin) |target| @fromBackingInt(target) else @fromBackingInt(std.math.maxInt(u32));
-    const target_type: ir.TypeId = if (origin != null) lowering.program.expression(id).type_id else @fromBackingInt(type_id.?);
-    const output = try @import("../state_value/ownership.zig").Projection.publish(lowering, id, target_type, source, 0, false);
-    const result = try allocator.create(@TypeOf(output));
-
-    result.* = output;
-
-    return result;
-}

@@ -29,9 +29,13 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (kind == scalar_integer || kind == scalar_negative_integer) {
-        return memory.readScalarMagnitude(previous, left) ==
-            memory.readScalarMagnitude(current, right)
+    const negative = kind == scalar_negative_integer
+    const integer = kind == scalar_integer || negative
+    const discrete = kind == scalar_boolean || kind == scalar_enumeration
+
+    if (integer || discrete) {
+        return memory.readScalarWord(previous, left) ==
+            memory.readScalarWord(current, right)
     }
 
     return match kind {
@@ -41,12 +45,6 @@ export default function (in: Input): Output {
         scalar_string =>
             memory.readScalarText(previous, left) ==
             memory.readScalarText(current, right),
-        scalar_boolean =>
-            memory.readScalarBoolean(previous, left) ==
-            memory.readScalarBoolean(current, right),
-        scalar_enumeration =>
-            memory.readScalarEnumeration(previous, left) ==
-            memory.readScalarEnumeration(current, right),
         _ => false,
     }
 }

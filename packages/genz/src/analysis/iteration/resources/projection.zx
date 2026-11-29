@@ -1,7 +1,7 @@
-import { readAstOrigin } from "ast_rows"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 
+import readAstOrigin from "../../../ast/rows/origin"
 import lowerType from "../../types/type_expression"
 import { Requirement } from "../projection/model"
 
@@ -38,7 +38,8 @@ export default function (in: Input): Output {
             const id = plan.values[state.row]
             const value = match plan.requirements[state.row] {
                 Requirement.None => 0,
-                Requirement.Expression => host.lowerExpression(frame, id, false, null),
+                Requirement.Expression =>
+                    host.lowerExpression(frame, id, false, null, null, null),
                 Requirement.IterationType =>
                     host.materializeType(
                         frame,

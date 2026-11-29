@@ -45,7 +45,7 @@ pub const Storage = struct {
     }
 
     pub fn bindChecked(self: *Storage, table: *const Table, prefix: *const Table, limit: usize) Input {
-        const view = @import("../canonical/functions/input.zig").view;
+        const view = @import("zx").columns.view;
         var input = self.bind(table, prefix, limit, false);
 
         self.current = view(Functions, table.*);

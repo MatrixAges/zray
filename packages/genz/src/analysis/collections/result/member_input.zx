@@ -1,0 +1,24 @@
+import type { AstOrigin } from "ast_rows"
+import type { Input as Output } from "../../state/conversion/emit/model"
+import type { Plan } from "../../state/conversion/model"
+import type { Output as Resources } from "../../state/resources/resolve"
+import type { PrepareCursor } from "./model"
+
+export type Input = {
+    cursor: PrepareCursor,
+    plan: Plan,
+    resources: Resources,
+    bases: AstOrigin
+}
+
+export default function (in: Input): Output {
+    return {
+        ...in.bases,
+        ...in.resources,
+        plan: in.plan,
+        referenced: in.cursor.preparation.resources.referenced,
+        value: 0,
+        shared: in.cursor.preparation.shared,
+        capture: in.cursor.capture
+    }
+}

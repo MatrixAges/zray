@@ -1,0 +1,18 @@
+<Module>
+    <Type from="apply" as="Contracts" />
+
+    <Args in={Contracts.Input} out={Contracts.Path} />
+
+    <Call fn="apply" in={$in} />
+
+    <Loop on={$in.row < $in.kinds.length}>
+        <Call module="next" />
+    </Loop>
+
+    <Return
+        value={{
+            path: $ctx.next.path,
+            violations: $ctx.next.violations
+        }}
+    />
+</Module>

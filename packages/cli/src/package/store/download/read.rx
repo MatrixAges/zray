@@ -3,39 +3,6 @@
 
     <Args in={Download.Input} out={Download.Output} />
 
-    <If on={$in.is_local}>
-        <Call
-            fn="local"
-            in={$in.pick([
-                "source",
-                "base"
-            ])}
-        />
-
-        <Call
-            fn="index.readFile"
-            in={{
-                path: $ctx.local,
-                max_bytes: $in.maximum_archive
-            }}
-        />
-
-        <If on={$ctx.readFile.length > $in.maximum_archive}>
-            <Return
-                value={{
-                    status: Download.Status.PackageArchiveTooLarge
-                }}
-            />
-        </If>
-
-        <Return
-            value={{
-                status: Download.Status.Ready,
-                body: $ctx.readFile
-            }}
-        />
-    </If>
-
     <Call
         fn="index.receiveHead"
         in={[

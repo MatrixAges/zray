@@ -18,9 +18,11 @@ pub inline fn readKind(source: *const anyopaque, index: u64) IndexError!u8 {
 
 const ReadError = IndexError || error{UnexpectedScalarKind};
 
-pub inline fn readMagnitude(source: *const anyopaque, index: u64) ReadError!u64 {
+pub inline fn readWord(source: *const anyopaque, index: u64) ReadError!u64 {
     return switch (try read(Value, source, index)) {
         .integer, .negative_integer => |magnitude| magnitude,
+        .boolean => |value| @intFromBool(value),
+        .enumeration => |value| value,
         else => error.UnexpectedScalarKind,
     };
 }
@@ -28,20 +30,6 @@ pub inline fn readMagnitude(source: *const anyopaque, index: u64) ReadError!u64 
 pub inline fn readFloat(source: *const anyopaque, index: u64) ReadError!f64 {
     return switch (try read(Value, source, index)) {
         .float => |value| value,
-        else => error.UnexpectedScalarKind,
-    };
-}
-
-pub inline fn readBoolean(source: *const anyopaque, index: u64) ReadError!bool {
-    return switch (try read(Value, source, index)) {
-        .boolean => |value| value,
-        else => error.UnexpectedScalarKind,
-    };
-}
-
-pub inline fn readEnumeration(source: *const anyopaque, index: u64) ReadError!u32 {
-    return switch (try read(Value, source, index)) {
-        .enumeration => |value| value,
         else => error.UnexpectedScalarKind,
     };
 }

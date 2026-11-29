@@ -28,11 +28,14 @@
             fn="../rows.appendExpressionRows"
             in={[
                 $in.writer,
-                $ctx.expand_types.expressions,
-                null,
-                AST.AstPayloadOwnership.BorrowingText,
                 {
-                    extensions: $ctx.expand_types.extensions
+                    expression: {
+                        source: $ctx.expand_types.expressions,
+                        ownership: AST.AstPayloadOwnership.BorrowingText,
+                        details: {
+                            extensions: $ctx.expand_types.extensions
+                        }
+                    }
                 }
             ]}
         />
@@ -41,8 +44,12 @@
             fn="../rows.appendAstFields"
             in={[
                 $in.writer,
-                $ctx.declaration.fields,
-                false
+                {
+                    field: {
+                        source: $ctx.declaration.fields,
+                        borrow_text: false
+                    }
+                }
             ]}
         />
 

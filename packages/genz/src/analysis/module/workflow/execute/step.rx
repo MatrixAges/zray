@@ -1,0 +1,43 @@
+<Module>
+    <Type from="model" as="Workflow" />
+
+    <Args in={Workflow.Walk} out={Workflow.Walk} />
+
+    <Store from="emission" as="emission" />
+
+    <If on={$in.steps[$in.index] == Workflow.Step.Requests}>
+        <Loop on={$in.running}>
+            <Call
+                module="requests"
+                in={{
+                    running: true
+                }}
+            />
+        </Loop>
+
+        <Else>
+            <If on={$in.steps[$in.index] == Workflow.Step.Suffix}>
+                <Call module="suffix" in={{}} />
+
+                <Else>
+                    <Call
+                        fn="submit"
+                        in={{
+                            step: $in.steps[$in.index],
+                            comparison: 0
+                        }}
+                        setter={[$store.emission.operation]}
+                    />
+                </Else>
+            </If>
+        </Else>
+    </If>
+
+    <Return
+        value={{
+            steps: $in.steps,
+            index: $in.index + 1,
+            running: $in.index + 1 < $in.steps.length
+        }}
+    />
+</Module>

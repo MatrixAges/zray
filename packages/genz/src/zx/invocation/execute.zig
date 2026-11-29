@@ -15,7 +15,7 @@ const Error = Lower.Error;
 const Api = evaluation.Api;
 const Target = std.meta.Child(@FieldType(Input, "target"));
 const Reference = @FieldType(Target, "reference");
-const reference = @import("../functions/reference.zig");
+const requests = @import("../functions/requests.zig");
 const Store = std.meta.Child(std.meta.Child(@FieldType(Input, "store")));
 
 pub fn regular(lowering: *Lower, operation: Operation, plan: Regular) Error!node.ExpressionId {
@@ -26,7 +26,7 @@ pub fn regular(lowering: *Lower, operation: Operation, plan: Regular) Error!node
     };
 
     const function_id = @backingInt(operation.function);
-    const function = reference.prepare(lowering, operation.function, .regular);
+    const function = requests.referenceSource(lowering, operation.function, .regular);
 
     const target: Target = .{
         .reference = zx.columns.pointer(Reference, &function),
@@ -104,7 +104,7 @@ pub fn borrowed(allocator: std.mem.Allocator, lowering: *Lower, operation: Opera
 fn runValue(lowering: *Lower, allocator: std.mem.Allocator, operation: Operation, borrowed_argument: bool, pointer: bool) Error!entry.Output {
     const plan = @import("../value_call/policy.zig").invocation(lowering, operation, borrowed_argument, pointer);
     const function_id = @backingInt(operation.function);
-    const function = reference.prepare(lowering, operation.function, if (plan.variant == .Regular) .regular else .value);
+    const function = requests.referenceSource(lowering, operation.function, if (plan.variant == .Regular) .regular else .value);
 
     const argument: Api.CallArgument = switch (plan.argument) {
         .BorrowObject => .Borrow,
@@ -154,7 +154,7 @@ fn runValue(lowering: *Lower, allocator: std.mem.Allocator, operation: Operation
 }
 
 fn run(lowering: *Lower, allocator: std.mem.Allocator, input: entry.Input) Error!entry.Output {
-    const publisher: @import("../functions/requests.zig").Publisher = .{ .lowering = lowering };
+    const publisher: requests.Publisher = .{ .lowering = lowering };
     const output = entry.executeIn(allocator, input, publisher) catch |err| return publication.failure(err);
 
     lowering.uses_context = lowering.uses_context or output.uses_context;

@@ -9,10 +9,13 @@
 
     <Call fn="commit" setter={[$store.rows.pending]} />
 
-    <Return
-        value={{
-            ...$in,
-            index: $ctx.commit - $in.start
-        }}
+    <Call
+        fn="native_cursor"
+        in={[
+            $in,
+            $ctx.commit
+        ]}
     />
+
+    <Return value={$ctx.native_cursor} />
 </Module>

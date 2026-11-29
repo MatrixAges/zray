@@ -33,19 +33,15 @@
     <If on={$ctx.publish != null}>
         <Call
             fn="ports"
-            in={{
-                ...$in.ports,
-                linked_entry: $ctx.entry.append ? null : $ctx.publish.entry
-            }}
+            in={[
+                $in.ports,
+                $ctx.publish,
+                $ctx.entry.append,
+                $ctx.resolve
+            ]}
         />
 
-        <Return
-            value={{
-                initializer_prefix: $ctx.resolve,
-                ...$ctx.publish,
-                ...$ctx.ports
-            }}
-        />
+        <Return value={$ctx.ports} />
     </If>
 
     <Return value={null} />

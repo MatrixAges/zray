@@ -1,0 +1,16 @@
+import type { Entry, Walk } from "./model"
+
+export type Input = {
+    walk: Walk,
+    entry: Entry
+}
+
+export type Output = Walk
+
+export default function (in: Input): Output {
+    return {
+        ...in.walk,
+        entries: in.walk.entries.push(in.entry)[0],
+        index: in.walk.index + 1
+    }
+}

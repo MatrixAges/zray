@@ -33,13 +33,11 @@
     <Call
         module="project"
         in={{
-            fields: {
-                names: $in.source.names,
-                first: 0,
-                count: $in.source.names.length,
-                keys: $in.keys,
-                omit: $in.omit
-            },
+            names: $in.source.names,
+            first: 0,
+            count: $in.source.names.length,
+            keys: $in.keys,
+            omit: $in.omit,
             mode: $in.mode,
             final: $in.final
         }}
@@ -68,15 +66,13 @@
         />
 
         <Call
-            module="application/run"
+            fn="application/request"
             in={{
-
-                field_view: $in.field_view,
-                ...$in.source,
-                declared: $in.mode == Fields.Mode.Declared,
-                ...$ctx.project.omit(["status"]),
-                final: $in.final
+                selection: $in,
+                projection: $ctx.project
             }}
         />
+
+        <Call module="application/run" />
     </If>
 </Module>

@@ -254,3 +254,14 @@ fn listResult(self: *Lower, id: ir.TypeId, value: node.ExpressionId, headered: n
 
     return @import("state_value/list.zig").create(self, id, value, headered);
 }
+
+pub fn projection(self: *Lower, target: ir.ExprId, index: usize) Lower.Error!?node.ExpressionId {
+    if (index != 1 or self.cache.contains(target)) return null;
+    if (self.iteration_value) |context| if (context.cache.contains(target)) return null;
+
+    const value = self.program.expression(target);
+
+    if (value.value != .list_operation or value.value.list_operation.kind != .splice) return null;
+
+    return try lower(self, target, null, true);
+}

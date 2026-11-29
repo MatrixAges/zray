@@ -128,7 +128,7 @@ pub const Projection = struct {
         return result;
     }
     fn readKeys(self: *Expression, expression: anytype, span: zx.Span) zx.Error![]const []const u8 {
-        if (!selection.matches(expression)) return self.graph.reporter.fail(.unsupported, span, @import("../attribute.zig").ValuePolicy.message);
+        if (!selection.matches(expression)) return self.graph.reporter.fail(.unsupported, span, @import("../expression.zig").Attribute.ValuePolicy.message);
 
         var reporter: zx.Reporter = .{};
 

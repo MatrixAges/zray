@@ -1,0 +1,19 @@
+<Module>
+    <Type from="model" as="Parallel" />
+
+    <Args in={Parallel.Invocations} out={Parallel.Records} />
+
+    <Loop on={$in.running}>
+        <Call
+            module="branch"
+            in={{
+                source: $in,
+                records: [],
+                index: 0,
+                running: $in.arguments.length != 0
+            }}
+        />
+    </Loop>
+
+    <Return value={$ctx.branch.records} />
+</Module>

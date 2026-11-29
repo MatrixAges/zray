@@ -31,13 +31,17 @@
         fn="../rows.appendExpressionRows"
         in={[
             $in.writer,
-            $ctx.finish.expressions,
-            $ctx.finish.forms,
-            AST.AstPayloadOwnership.BorrowingText,
             {
-                extensions: {
-                    ...$ctx.empty_extensions,
-                    ...$ctx.finish.extra
+                expression: {
+                    source: $ctx.finish.expressions,
+                    forms: $ctx.finish.forms,
+                    ownership: AST.AstPayloadOwnership.BorrowingText,
+                    details: {
+                        extensions: {
+                            ...$ctx.empty_extensions,
+                            ...$ctx.finish.extra
+                        }
+                    }
                 }
             }
         ]}
@@ -47,18 +51,25 @@
         fn="../rows.appendStatementRows"
         in={[
             $in.writer,
-            $ctx.finish.statements,
-            $ctx.finish.variables,
-            AST.AstPayloadOwnership.Borrowed
+            {
+                statement: {
+                    source: $ctx.finish.statements,
+                    variables: $ctx.finish.variables,
+                    ownership: AST.AstPayloadOwnership.Borrowed
+                }
+            }
         ]}
     />
 
     <Call
-        fn="../rows.appendAstFunctions"
+        fn="../rows.publishAstDeclarations"
         in={[
             $in.writer,
-            $ctx.finish.declarations.omit(["tags"]),
-            null
+            {
+                declaration: {
+                    functions: $ctx.finish.declarations
+                }
+            }
         ]}
     />
 
@@ -66,8 +77,12 @@
         fn="../rows.appendAstFields"
         in={[
             $in.writer,
-            $ctx.finish.fields,
-            true
+            {
+                field: {
+                    source: $ctx.finish.fields,
+                    borrow_text: true
+                }
+            }
         ]}
     />
 

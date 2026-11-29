@@ -1,28 +1,54 @@
 <Module>
     <Type from="../model" as="Preparation" />
 
-    <Args in={Preparation.Root} out={void} />
+    <Args in={Preparation.Root} out={string[]} />
+
+    <Store from="known" as="known" />
+
+    <Call
+        fn="root_values"
+        in={{
+            row: $in.index,
+            sources: $in.functions.rows,
+            registered: $store.known.registered
+        }}
+    />
+
+    <Call
+        fn="../../../sources/discovery/has_seen"
+        in={{
+            paths: $in.seen,
+            path: $ctx.root_values.path
+        }}
+    />
+
+    <If on={$ctx.has_seen}>
+        <Return value={$in.seen} />
+    </If>
 
     <Call
         fn="../index.loadPreparationRoot"
         in={[
             $in.preparation,
-            $in.index
+            $ctx.root_values.path,
+            $ctx.root_values.source,
+            $ctx.root_values.known,
+            $in.scoped
         ]}
     />
 
-    <If on={$ctx.loadPreparationRoot != null}>
-        <If on={!$in.scoped}>
-            <Loop on={$in.index < $in.count}>
-                <Call
-                    module="check"
-                    in={{
-                        preparation: $in.preparation,
-                        count: $ctx.loadPreparationRoot.count,
-                        index: $ctx.loadPreparationRoot.first + 1
-                    }}
-                />
-            </Loop>
-        </If>
+    <If on={!$in.scoped}>
+        <Loop on={$in.index < $in.paths.length}>
+            <Call
+                module="check"
+                in={{
+                    preparation: $in.preparation,
+                    paths: $ctx.loadPreparationRoot.paths,
+                    index: 0
+                }}
+            />
+        </Loop>
     </If>
+
+    <Return value={$ctx.loadPreparationRoot.seen} />
 </Module>

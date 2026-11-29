@@ -1,0 +1,15 @@
+import type { Declarations } from "installation_host"
+import type { Build } from "./lock"
+
+export type Input = {
+    build: Build,
+    row: u64
+}
+
+export type Output = Declarations?
+
+export default function (in: Input): Output {
+    const archive = in.build.packages[in.row].archive
+
+    return archive == null ? null : archive.declarations
+}

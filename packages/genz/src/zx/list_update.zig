@@ -131,6 +131,8 @@ fn staticList(self: *const Lower, type_id: ir.TypeId, items: []const ir.ExprId) 
             .kinds = zx.columns.slice(@FieldType(Input, "kinds"), self.program.expressions.kinds),
             .type_id = @backingInt(type_id),
             .items = view.slice(@FieldType(Input, "items"), items),
+            .first_item = 0,
+            .item_count = items.len,
         };
 
         var memory = std.heap.FixedBufferAllocator.init(&.{});

@@ -1,0 +1,15 @@
+import type { Step } from "../sources"
+import type { Cursor as Output, Request } from "./model"
+
+export type Input = [Request, Step, u64, string[]]
+
+export default function (in: Input): Output {
+    const [request, step, row, keys] = in
+
+    return {
+        ...step,
+        request,
+        row,
+        keys
+    }
+}

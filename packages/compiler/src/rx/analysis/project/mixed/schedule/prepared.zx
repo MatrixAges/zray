@@ -1,13 +1,6 @@
-import type { Accepted } from "./preparation"
+import type { Accepted, Request } from "./preparation"
 
-export type Input = {
-    accepted: Accepted,
-    first: u64,
-    end: u64,
-    workers: u64,
-    limit: u64,
-    minimum: u64
-}
+export type Input = [Request, Accepted, u64]
 
 export type Output = {
     consumed: u64,
@@ -15,21 +8,25 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { count, last } = in.accepted
+    const [request, accepted, workers] = in
+    const { count, last } = accepted
+    const { minimum, selection } = request
+
+    const limit = workers >= minimum ? workers : minimum
 
     const next = match {
-        count == in.limit => last + 1,
-        _ => in.end
+        count == limit => last + 1,
+        _ => selection.end
     }
 
     const participants = match {
-        count < in.minimum => 0,
-        count < in.workers => count,
-        _ => in.workers
+        count < minimum => 0,
+        count < workers => count,
+        _ => workers
     }
 
     return {
-        consumed: next - in.first,
+        consumed: next - selection.start,
         participants
     }
 }

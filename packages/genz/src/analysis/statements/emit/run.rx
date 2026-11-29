@@ -34,6 +34,8 @@
                 ...$in.context.pick([
                     "frame",
                     "writer",
+                    "function_inputs",
+                    "function_outputs",
                     "used",
                     "names"
                 ])
@@ -42,13 +44,13 @@
 
         <Call
             fn="publish"
-            in={{
-                context: $in.context,
-                index: $in.index,
-                prefix: $ctx.prefix,
-                span: $ctx.run,
-                consumed_previous: false
-            }}
+            in={[
+                $in.context.writer,
+                $in.index,
+                $ctx.prefix,
+                $ctx.run,
+                false
+            ]}
         />
 
         <Return value={$ctx.publish} />
@@ -64,13 +66,13 @@
 
             <Call
                 fn="publish"
-                in={{
-                    context: $in.context,
-                    index: $in.index,
-                    prefix: $ctx.prefix,
-                    span: $ctx.run,
-                    consumed_previous: false
-                }}
+                in={[
+                    $in.context.writer,
+                    $in.index,
+                    $ctx.prefix,
+                    $ctx.run,
+                    false
+                ]}
             />
 
             <Return value={$ctx.publish} />
@@ -79,13 +81,13 @@
         <If on={$ctx.binding.task_span != null}>
             <Call
                 fn="publish"
-                in={{
-                    context: $in.context,
-                    index: $in.index,
-                    prefix: $ctx.prefix,
-                    span: $ctx.binding.task_span,
-                    consumed_previous: false
-                }}
+                in={[
+                    $in.context.writer,
+                    $in.index,
+                    $ctx.prefix,
+                    $ctx.binding.task_span,
+                    false
+                ]}
             />
 
             <Return value={$ctx.publish} />
@@ -99,15 +101,13 @@
     <If on={$ctx.body != null}>
         <Call
             fn="publish"
-            in={{
-                ...$in.pick([
-                    "context",
-                    "index"
-                ]),
-                prefix: $ctx.prefix,
-                span: $ctx.body.span,
-                consumed_previous: $ctx.body.consumed_previous
-            }}
+            in={[
+                $in.context.writer,
+                $in.index,
+                $ctx.prefix,
+                $ctx.body.span,
+                $ctx.body.consumed_previous
+            ]}
         />
 
         <Return value={$ctx.publish} />

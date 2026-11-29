@@ -1,0 +1,24 @@
+import integers from "std:integer"
+
+import { Step } from "../execution/block/effect/model"
+
+import type { Effect } from "../execution/block/effect/model"
+import type { Output as Contract } from "./apply"
+
+export type Input = Contract
+
+export type Output = {
+    selected: bool,
+    request: Effect
+}
+
+export default function (in: Input): Output {
+    return {
+        selected: in.kinds[in.row] == in.selected,
+        request: {
+            step: Step.Clause,
+            row: integers.narrow(in.row),
+            value: in.output
+        }
+    }
+}

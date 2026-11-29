@@ -1,0 +1,25 @@
+import integers from "std:integer"
+
+import readList from "../../expressions/read/items"
+
+import type { AstWriter } from "ast_rows"
+import type { Lowering } from "lowering_host"
+
+export type Input = {
+    frame: Lowering,
+    writer: AstWriter,
+    id: u32,
+    types: u32[]
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    return readList([
+        in.frame,
+        in.writer,
+        in.id,
+        in.types[integers.widen(in.id)],
+        null
+    ])
+}

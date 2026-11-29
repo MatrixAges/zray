@@ -9,13 +9,18 @@
 
     <If on={$in.declared}>
         <Call
+            fn="../projections/site"
+            in={[
+                Projection.SpanSource.SequenceElement,
+                $in.row
+            ]}
+        />
+
+        <Call
             fn="../projections/stage"
             in={{
                 projection_step: ProjectionEffect.Step.RegisterType,
-                site: {
-                    spans: Projection.SpanSource.SequenceElement,
-                    row: $in.row
-                },
+                site: $ctx.site,
                 left: $in.argument
             }}
             setter={[$store.projection.effect]}

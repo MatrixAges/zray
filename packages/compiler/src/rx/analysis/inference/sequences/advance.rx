@@ -40,13 +40,18 @@
             />
 
             <Call
+                fn="../projections/site"
+                in={[
+                    $in.request.spans,
+                    $ctx.replay.row
+                ]}
+            />
+
+            <Call
                 fn="../projections/stage"
                 in={{
                     projection_step: ProjectionEffect.Step.ExpectSequence,
-                    site: {
-                        spans: $in.request.spans,
-                        row: $ctx.replay.row
-                    },
+                    site: $ctx.site,
                     members: $ctx.replay.targets,
                     repeated: $ctx.list,
                     declared: false
@@ -57,13 +62,18 @@
 
         <Case value={Sequences.SequenceRoute.Tuple}>
             <Call
+                fn="../projections/site"
+                in={[
+                    $in.request.spans,
+                    $ctx.replay.row
+                ]}
+            />
+
+            <Call
                 fn="../projections/stage"
                 in={{
                     projection_step: ProjectionEffect.Step.ExpectSequence,
-                    site: {
-                        spans: $in.request.spans,
-                        row: $ctx.replay.row
-                    },
+                    site: $ctx.site,
                     members: $ctx.replay.targets,
                     repeated: null,
                     declared: $ctx.replay.plan.declared

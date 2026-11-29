@@ -1,6 +1,6 @@
 import integers from "std:integer"
 import {
-    collectAstStatements,
+    collectAstSpans,
     convertStateValue,
     prepareObjectFields,
     StateValueMode
@@ -104,7 +104,8 @@ export default function (in: Input): Output {
                 in.type_id,
                 result,
                 StateValueMode.Construct,
-                false
+                false,
+                null
             ).root,
         _ => result
     }
@@ -116,13 +117,13 @@ export default function (in: Input): Output {
         _ => first.concat(fields.spans)[0]
     }
 
-    const span = collectAstStatements(writer, [], [], parts, retired_span, true)
+    const span = collectAstSpans(writer, [], [], parts, retired_span, true, false)
 
-    return finishStored({
+    return finishStored([
         frame,
         writer,
         span,
-        value: constructed,
-        guard: null
-    })
+        constructed,
+        null
+    ])
 }

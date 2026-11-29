@@ -10,12 +10,12 @@ export enum Status {
     MissingSignature
 }
 
-export type Input = {
+export type Admission = {
     target: Target,
     signature: Signature
 }
 
-export type Output = {
+export type Result = {
     status: Status,
     index?: u64
 }
@@ -30,4 +30,18 @@ export type Request = {
 export type Selection = {
     signature?: u64,
     message?: string
+}
+
+export type Input = Request
+
+export type Output = Admission
+
+export default function (in: Input): Output {
+    return {
+        target: in.targets.kinds[in.edge],
+        signature: {
+            ...in.signatures,
+            owner: in.targets.owners[in.edge]
+        }
+    }
 }

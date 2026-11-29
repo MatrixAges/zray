@@ -22,9 +22,9 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
 
     if (generated) {
         const entry = @import("generated_lower_entry_declarations");
-        const input: std.meta.Child(entry.Input) = .{ .type_only = type_only, .local = local, .suffix = null, .request = null };
+        const input: std.meta.Child(entry.Input) = .{ .type_only = type_only, .local = local };
 
-        return @import("steps.zig").execute(entry, &frame, input);
+        return frame.execute(entry, &input);
     }
 
     try seed(&frame, type_only, local);

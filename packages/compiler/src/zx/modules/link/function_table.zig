@@ -1,10 +1,8 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const structure = @import("../../ir/function_structure.zig");
 const coverage = @import("../../ir/verified_prefix.zig");
 const generated = @import("parser_options").generated_parser;
-pub const valid = structure.valid;
 
 pub fn join(allocator: std.mem.Allocator, base: ir.FunctionTable, delta: ir.FunctionTable) std.mem.Allocator.Error!ir.FunctionTable {
     if (delta.count() == 0) return base;
@@ -50,11 +48,11 @@ pub fn extend(table: ir.FunctionTable, prefix: ir.FunctionTable, separate: ?*con
             if (prefix.count() > storage.functions.count() or !sameView(storage.source_natives, storage.natives.view())) return error.InvalidModule;
         }
 
-        if (table.count() < prefix.count() or !valid(&prefix)) return error.InvalidModule;
-        if (!structure.validSuffix(&table, prefix.count()) or !coverage.covers(&table, &prefix)) return error.InvalidModule;
+        if (table.count() < prefix.count() or !prefix.validStructure()) return error.InvalidModule;
+        if (!table.validStructure() or !coverage.covers(&table, &prefix)) return error.InvalidModule;
 
         const tail = if (separate) |suffix| blk: {
-            if (table.count() != prefix.count() or !valid(suffix)) return error.InvalidModule;
+            if (table.count() != prefix.count() or !suffix.validStructure()) return error.InvalidModule;
 
             break :blk suffix.*;
         } else table.suffix(prefix.count());
@@ -73,7 +71,7 @@ pub fn extend(table: ir.FunctionTable, prefix: ir.FunctionTable, separate: ?*con
     const rule = @import("generated_source_link_tail");
     const Input = std.meta.Child(rule.Input);
     const Functions = std.meta.Child(@FieldType(Input, "functions"));
-    const view = @import("../../ir/canonical/functions/input.zig").view;
+    const view = @import("zx").columns.view;
     const functions = view(Functions, table);
     const base = view(Functions, prefix);
     const suffix = if (separate) |part| view(Functions, part.*) else undefined;

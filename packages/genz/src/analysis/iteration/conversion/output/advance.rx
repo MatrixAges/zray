@@ -14,36 +14,24 @@
     <If on={$ctx.event.construct}>
         <Call module="construct" in={$ctx.event.step} />
 
-        <Return
-            value={{
-                ...$in,
-                state: {
-                    ...$ctx.construct,
-                    emitted: {
-                        ...$ctx.construct.emitted,
-                        index: $ctx.construct.emitted.index + 1
-                    }
-                },
-                running:
-                    $ctx.construct.emitted.index + 1 <
-                    $in.source.source.plan.events.length
-            }}
+        <Call
+            fn="advance_state"
+            in={[
+                $in.source,
+                $ctx.construct
+            ]}
         />
+
+        <Return value={$ctx.advance_state} />
     </If>
 
-    <Return
-        value={{
-            ...$in,
-            state: {
-                ...$ctx.event.step.state,
-                emitted: {
-                    ...$ctx.event.step.state.emitted,
-                    index: $ctx.event.step.state.emitted.index + 1
-                }
-            },
-            running:
-                $ctx.event.step.state.emitted.index + 1 <
-                $in.source.source.plan.events.length
-        }}
+    <Call
+        fn="advance_state"
+        in={[
+            $in.source,
+            $ctx.event.step.state
+        ]}
     />
+
+    <Return value={$ctx.advance_state} />
 </Module>

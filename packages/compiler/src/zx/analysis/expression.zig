@@ -267,7 +267,7 @@ fn buildSeedProgram(allocator: std.mem.Allocator, parsed: anytype, options: Opti
 
 const Generated = struct {
     const generated = @import("generated_expression_analysis");
-    const borrow = @import("../ir/canonical/borrow.zig");
+    const borrow = @import("zx").columns;
     const diagnostic = @import("../frontend/parse.zig").Diagnostics;
     const Input = std.meta.Child(generated.Input);
     const Mode = @FieldType(Input, "mode");

@@ -8,12 +8,9 @@ import { unsupported_message } from "./const"
 
 import type { Binary } from "../../scalar/model"
 import type { Value } from "./effect/model"
-import type { TypedPayload } from "./model"
+import type { Columns, Types } from "./model"
 
-export type Input = TypedPayload & {
-    left_operand: Value,
-    right_operand: Value
-}
+export type Input = [Value, Value, Columns, Types, u64]
 
 export type Output = {
     operands?: Binary,
@@ -21,9 +18,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const {
-        left_operand, right_operand, columns, payload, types
-    } = in
+    const [left_operand, right_operand, columns, types, payload] = in
 
     const left_id = columns.binary_left[payload]
     const type_row = integers.widen(columns.types[integers.widen(left_id)])

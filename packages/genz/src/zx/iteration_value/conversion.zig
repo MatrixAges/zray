@@ -153,7 +153,7 @@ const OutputConversion = struct {
 
         std.debug.assert(serial == self.serial and std.meta.eql(declarations, context.declarations.last) and storage == self.referenceBatches());
 
-        const ast = @import("../construction/ast.zig").borrow(std.meta.Child(@FieldType(Input, "ast")), self);
+        const ast = @import("../construction/publication.zig").borrowExpressionColumns(std.meta.Child(@FieldType(Input, "ast")), self);
 
         const source: Source = .{
             .plan = zx.columns.pointer(@FieldType(Source, "plan"), prepared.plan.plan),

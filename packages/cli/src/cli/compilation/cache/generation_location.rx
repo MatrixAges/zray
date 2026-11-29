@@ -1,0 +1,13 @@
+<Module>
+    <Type from="model" as="Cache" />
+
+    <Args in={Cache.OptionalGenerationLocation} out={string?} />
+
+    <If on={$in != null}>
+        <Call fn="generation_path" in={$in} />
+
+        <Return value={$ctx.generation_path} />
+    </If>
+
+    <Return value={null} />
+</Module>

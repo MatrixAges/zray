@@ -4,19 +4,19 @@ import { Kind } from "../../inference/unification/model"
 import { Stage } from "./model"
 import publishTasks from "./task_types"
 
-import type { Input as Request, Output as Progress } from "./model"
+import type { Iteration as Request, Output as Progress } from "./model"
 
 export type Input = Request
 
 export type Output = Progress
 
 export default function (in: Input): Output {
-    const { nodes, ports } = in
+    const { nodes, ports } = in.request.columns
 
     const unresolved: u32? = null
 
     const initial: Output = {
-        ...in.cursor,
+        ...in,
         unresolved
     }
 

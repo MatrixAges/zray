@@ -20,27 +20,25 @@
         <Call fn="read_id" in={$store.unification.effect} />
 
         <Call
-            module="prepare"
-            in={{
-                view: $in.view,
-                left: $in.left,
-                right: $ctx.read_id,
-                depth: $in.depth + $in.count,
-                rooted: false
-            }}
+            fn="child_request"
+            in={[
+                $in,
+                $ctx.read_id
+            ]}
         />
+
+        <Call module="prepare" />
     </If>
 
     <If on={$in.step == Application.Step.Merge}>
         <Call
-            module="prepare"
-            in={{
-                view: $in.view,
-                left: $in.left,
-                right: $in.right,
-                depth: $in.depth + $in.count,
-                rooted: true
-            }}
+            fn="child_request"
+            in={[
+                $in,
+                $in.right
+            ]}
         />
+
+        <Call module="prepare" />
     </If>
 </Module>

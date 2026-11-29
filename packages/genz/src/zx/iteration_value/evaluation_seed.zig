@@ -35,11 +35,11 @@ pub fn lower(self: *Context, id: ir.ExprId) Lower.Error!?node.ExpressionId {
         .field => |field| return try lowering.field(try lowering.expr(field.target), lowering.program.typeOf(lowering.program.expression(field.target).type_id).object.at(field.index).name),
         .optional_value => |child| return try lowering.builder.expression(.{ .optional_unwrap = try lowering.expr(child) }),
         .tuple_field => |field| {
-            if (try @import("../collections.zig").projection(lowering, field.target, field.index)) |selected| return selected;
+            if (try @import("../collections_seed.zig").projection(lowering, field.target, field.index)) |selected| return selected;
 
             return try lowering.field(try lowering.expr(field.target), try std.fmt.allocPrint(lowering.allocator, "{d}", .{field.index}));
         },
-        .scope => |scope| return try @import("scope.zig").lower(self, scope),
+        .scope => |scope| return try @import("scope_seed.zig").lower(self, scope),
         .index => |item| if (self.buffered(lowering.program.expression(item.target).type_id)) return try @import("../intrinsics.zig").index(lowering, try lowering.field(try lowering.expr(item.target), "items"), try lowering.expr(item.index)),
         .length => |child| if (self.buffered(lowering.program.expression(child).type_id)) return try lowering.cast(try lowering.typeExpr(value.type_id), try lowering.field(try lowering.field(try lowering.expr(child), "items"), "len")),
         .list_update => |write| if (self.buffered(lowering.program.expression(write.target).type_id)) return try @import("mutation_seed.zig").update(self, id),
@@ -58,7 +58,7 @@ pub fn lower(self: *Context, id: ir.ExprId) Lower.Error!?node.ExpressionId {
         .some => |child| try lowering.cast(try @import("types.zig").get(self, value.type_id), try lowering.expr(child)),
         .binary => try lowering.regular(id),
         .object, .tuple => try @import("list.zig").Aggregate.lower(self, id),
-        .list_operation => try @import("../collections.zig").lowerValue(lowering, id, try @import("types.zig").get(self, value.type_id)),
+        .list_operation => try @import("../collections_seed.zig").lower(lowering, id, try @import("types.zig").get(self, value.type_id), false),
         .conditional => |conditional| try lowering.builder.expression(.{ .conditional = .{
             .condition = try lowering.expr(conditional.condition),
             .yes = try lowering.expr(conditional.yes),

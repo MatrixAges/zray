@@ -1,6 +1,6 @@
-import { clipStateOwnership } from "ast_rows"
 import host from "lowering_host"
 
+import projectStateOwnership from "../../../ast/rows/project_ownership"
 import publishOperand from "../../aggregate/execute/publish_operand"
 
 import type { ConvertedValue, StatementSpan } from "ast_rows"
@@ -16,10 +16,16 @@ export type Output = {
 export default function (in: Input): Output {
     const { lower, writer, target, selected } = in
 
-    const raw = host.lowerExpression(lower, target, false, null)
+    const raw = host.lowerExpression(lower, target, false, null, null, null)
 
     const qualified: ConvertedValue = match selected {
-        true => clipStateOwnership(writer, target, raw, null),
+        true => projectStateOwnership([
+            writer,
+            target,
+            raw,
+            null,
+            null
+        ]),
         _ => {
             root: raw,
             binding: 0,

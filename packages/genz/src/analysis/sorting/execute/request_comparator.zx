@@ -1,0 +1,18 @@
+export type Input = {
+    subject: u32,
+    child: u32,
+    errors?: u8[][]
+}
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.comparator.comparison = {
+        ...in,
+        declaration: 0,
+        io: false,
+        process: false
+    }
+}

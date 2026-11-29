@@ -20,9 +20,9 @@ pub fn lower(self: *Lower, id: ir.FunctionId, form: Form) Lower.Error!Stored {
 
     if (generated) {
         const entry = @import("generated_lower_function_declarations");
-        const input: std.meta.Child(entry.Input) = .{ .form = form, .suffix = null };
+        const input: std.meta.Child(entry.Input) = .{ .form = form };
 
-        return @import("steps.zig").execute(entry, &frame, input);
+        return frame.execute(entry, &input);
     }
 
     try seed(&frame, form);

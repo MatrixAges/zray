@@ -1,0 +1,76 @@
+import encoding from "std:encoding"
+
+import isAbsolute from "../../standard/path/absolute"
+import join from "../../standard/path/join"
+import {
+    cache_directory,
+    cache_version,
+    content_directory,
+    digest_width,
+    package_directory
+} from "../const"
+import { Status } from "./model"
+
+import type { Input as Cache, Request } from "./model"
+
+export type Input = Request.Pick("cache", "expected")
+
+export type Paths = Cache.Pick("root", "destination", "hex", "digest")
+
+export type Output = {
+    status: Status,
+    paths: Paths,
+    package?: string
+}
+
+export default function (in: Input): Output {
+    const empty: Paths = {
+        root: "",
+        destination: "",
+        hex: "",
+        digest: []
+    }
+
+    if (!isAbsolute(in.cache)) {
+        return {
+            status: Status.InvalidPackageCacheDirectory,
+            paths: empty
+        }
+    }
+
+    if (in.expected.length != digest_width) {
+        return {
+            status: Status.InvalidArchiveDigest,
+            paths: empty
+        }
+    }
+
+    const digest = encoding.decodeHex(in.expected)
+    const hex = encoding.encodeHex(digest)
+
+    const root = join([
+        in.cache,
+        cache_directory,
+        cache_version
+    ])
+
+    const destination = join([
+        root,
+        content_directory,
+        hex
+    ])
+
+    return {
+        status: Status.Ready,
+        paths: {
+            root,
+            destination,
+            hex,
+            digest
+        },
+        package: join([
+            destination,
+            package_directory
+        ])
+    }
+}

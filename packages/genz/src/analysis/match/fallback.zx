@@ -1,3 +1,4 @@
+import { ExpressionAccess } from "lowering_host"
 import host from "lowering_host"
 
 import type { Fallback as Input } from "./workflow"
@@ -7,7 +8,14 @@ export type Output = u32
 export default function (in: Input): Output {
     return match {
         in.layout =>
-            host.lowerExplicitExpression(in.frame, in.fallback, false, null, true),
-        _ => host.lowerExpression(in.frame, in.fallback, false, null)
+            host.lowerExpression(
+                in.frame,
+                in.fallback,
+                false,
+                null,
+                ExpressionAccess.Value,
+                null
+            ),
+        _ => host.lowerExpression(in.frame, in.fallback, false, null, null, null)
     }
 }

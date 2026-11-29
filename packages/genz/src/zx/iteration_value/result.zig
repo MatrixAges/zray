@@ -114,13 +114,53 @@ pub fn projectIterationResult(frame: *anyopaque, is_buffered: bool, source: *con
 }
 
 pub fn transferIterationResult(allocator: std.mem.Allocator, handle: *anyopaque, id: u32, value: u32) Lower.Error!*const Api.IterationTransferResult {
-    const context = evaluation.borrow(handle).iteration_resources.?.context;
-    const type_id: ir.TypeId = @fromBackingInt(context.lowering.program.expressions.types[id]);
-    const moved = try @import("transfer.zig").lower(context, context.active_body.?, type_id, @fromBackingInt(value));
+    const lowering = evaluation.borrow(handle);
+    const context = lowering.iteration_resources.?.context;
+    const entry = @import("generated_iteration_transfer");
+    const Input = std.meta.Child(entry.Input);
+    const Record = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
+    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), lowering.program.types);
+    const history = context.transfers.view(std.meta.Child(@FieldType(Input, "history")));
+
+    const input: Input = .{
+        .frame = @ptrCast(handle),
+        .writer = @ptrCast(handle),
+        .types = &types,
+        .history = &history,
+        .type_id = lowering.program.expressions.types[id],
+        .value = value,
+    };
+
+    var record: Record = &.{ .type_id = 0, .owner = 0, .value = 0, .ready = 0, .span = 0 };
+    var publisher = TransferPublisher(Record){ .context = context, .store_0 = &record };
+    var scratch = std.heap.ArenaAllocator.init(lowering.workspace);
+    var buffer: [std.heap.page_size_min]u8 = undefined;
+    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+    defer scratch.deinit();
+
+    const moved = entry.executeIn(memory.allocator(), &input, &publisher) catch |err| return @import("../construction/publication.zig").failure(err);
     const result = try allocator.create(Api.IterationTransferResult);
-    result.* = .{ .root = @backingInt(moved.root), .cached = @backingInt(moved.cached) };
+
+    result.* = .{ .root = moved.root, .cached = moved.cached };
 
     return result;
+}
+
+fn TransferPublisher(comptime Record: type) type {
+    return struct {
+        context: *Context,
+        store_0: *Record,
+        pub fn commit(host: *@This(), pending: anytype) Lower.Error!void {
+            const next = pending.store_0 orelse return;
+            const context = host.context;
+
+            try context.active_body.?.append(@import("../construction/publication.zig").unpackSpan(next.span));
+            try context.transfers.retain(context.lowering.allocator, next.type_id, next.owner, next.value, next.ready);
+
+            host.store_0.* = next;
+        }
+    };
 }
 
 const ResultPlan = struct {

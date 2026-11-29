@@ -1,11 +1,11 @@
 import type { Input as Scope, Prepared, Selected } from "./model"
 
-export type Input = Prepared.Pick("count", "type_id") & {
+export type Request = Prepared.Pick("count", "type_id") & {
     source: Scope,
     selection: Selected
 }
 
-export type Cursor = Input & {
+export type Cursor = Request & {
     remaining: u64,
     spans: u64[],
     running: bool
@@ -13,10 +13,13 @@ export type Cursor = Input & {
 
 export { Action } from "./model"
 
+export type Input = [Scope, Selected, Prepared]
+
 export type Output = Cursor
 
 export default function (in: Input): Output {
-    const { count } = in
+    const [source, selection, prepared] = in
+    const { count, type_id } = prepared
 
     const empty: u64[] = []
 
@@ -33,7 +36,10 @@ export default function (in: Input): Output {
     })
 
     return {
-        ...in,
+        source,
+        selection,
+        count,
+        type_id,
         remaining: count,
         spans: initial_spans,
         running: count != 0

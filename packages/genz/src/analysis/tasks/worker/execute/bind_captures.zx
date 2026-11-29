@@ -1,12 +1,14 @@
-export type Input = {
-    symbols: u32[],
-    first: u32
-}
+export type Input = [u32[], u32]
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
-    $store.captures.names = in
+    const [symbols, first] = in
+
+    $store.captures.names = {
+        symbols,
+        first
+    }
 }

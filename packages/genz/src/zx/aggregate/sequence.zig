@@ -31,6 +31,8 @@ pub fn lower(self: *Lower, id: ir.ExprId, value: ir.ExpressionRow, items: []cons
         .state_active = self.state_active,
         .selected = selected,
         .items = @ptrCast(items),
+        .first_item = 0,
+        .item_count = items.len,
     };
 
     var scratch = std.heap.ArenaAllocator.init(self.workspace);
@@ -44,20 +46,9 @@ pub fn lower(self: *Lower, id: ir.ExprId, value: ir.ExpressionRow, items: []cons
     for (output.spans) |span| try body.append(publication.unpackSpan(span));
 
     const result = switch (output.result) {
-        .StaticList => return @import("../state_value/list.zig").wrap(self, value.type_id, @fromBackingInt(output.root.?), false),
         .Tuple => try self.construct(value.type_id, @fromBackingInt(output.root.?)),
         .LayoutTuple => try @import("../state_value/origin.zig").tuple(self, value.type_id, @fromBackingInt(output.root.?)),
-        .List, .Template => items: {
-            const expressions = try self.allocator.alloc(node.ExpressionId, output.expressions.len);
-
-            for (output.expressions, 0..) |item_id, idx| expressions[idx] = @fromBackingInt(item_id);
-
-            break :items switch (output.result) {
-                .List => try @import("../state_value/list.zig").wrap(self, value.type_id, try @import("list.zig").literal(self, value.type_id, expressions), false),
-                .Template => try @import("../templates.zig").lower(self, items, expressions),
-                else => unreachable,
-            };
-        },
+        .StaticList, .List, .Template => unreachable,
     };
 
     return aggregate.finish(self, &body, result);
@@ -97,10 +88,18 @@ fn seedLower(self: *Lower, id: ir.ExprId, value: ir.ExpressionRow, items: []cons
 
             break :tuple if (layout) try @import("../state_value/origin.zig").tuple(self, value.type_id, tuple) else try self.construct(value.type_id, tuple);
         },
-        .list => try @import("../state_value/list.zig").wrap(self, value.type_id, try @import("list.zig").literal(self, value.type_id, expressions), false),
-        .template => try @import("../templates.zig").lower(self, items, expressions),
+        .list => try @import("../state_value/list.zig").wrap(self, value.type_id, try seedList(self, value.type_id, expressions), false),
+        .template => try @import("../templates/seed.zig").lower(self, items, expressions),
         else => unreachable,
     };
 
     return aggregate.finish(self, &body, result);
+}
+
+fn seedList(self: *Lower, type_id: ir.TypeId, values: []const node.ExpressionId) Lower.Error!node.ExpressionId {
+    const element = try @import("../state_value/element_emission.zig").Elements.typeExpr(self, type_id);
+    const array = try self.builder.expression(.{ .array = .{ .element_type = element, .values = values } });
+    const address = try self.builder.expression(.{ .address_of = array });
+
+    return if (values.len == 0) address else self.call(try self.field(try self.builder.identifier("allocator"), "dupe"), &.{ element, address }, true);
 }

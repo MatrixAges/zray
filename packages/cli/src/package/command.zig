@@ -45,7 +45,7 @@ fn display(comptime Loader: type, io: std.Io, allocator: std.mem.Allocator, path
     }
 
     if (Loader == @import("graph.zig")) {
-        try @import("graph/display.zig").write(&result, output);
+        try result.write(output);
     } else try std.json.Stringify.value(result.packages, .{ .whitespace = .indent_2 }, output);
 
     try output.writeByte('\n');

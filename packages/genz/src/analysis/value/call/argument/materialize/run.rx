@@ -15,11 +15,18 @@
                     $in.writer,
                     $in.id,
                     AST.BorrowedOperandMode.Object,
+                    null,
                     null
                 ]}
             />
 
-            <Return value={$ctx.lowerBorrowedOperand} />
+            <Return
+                value={$ctx.lowerBorrowedOperand.pick([
+                    "root",
+                    "parts",
+                    "last"
+                ])}
+            />
         </Case>
 
         <Case value={Route.Output.Tuple}>

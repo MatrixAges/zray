@@ -29,13 +29,16 @@ pub const Cache = struct {
     global: []const u8,
     pub fn init(io: std.Io, allocator: std.mem.Allocator, environment: *const std.process.Environ.Map) !Cache {
         const cwd = try std.Io.Dir.cwd().realPathFileAlloc(io, ".", allocator);
-        const global = environment.get("ZIG_GLOBAL_CACHE_DIR") orelse try std.fs.path.join(allocator, &.{ try @import("toolchain_cache").root(allocator, environment), "backend" });
+        const configured_global = environment.get("ZIG_GLOBAL_CACHE_DIR");
+        const toolchain_root = if (configured_global == null) try @import("toolchain_cache").root(allocator, environment) else null;
 
-        return .{
+        const roots = try source.backend_dependency_roots.executeValue(allocator, &.{
             .cwd = cwd,
-            .local = try std.fs.path.resolve(allocator, &.{ cwd, ".zxc", "cache", "backend" }),
-            .global = try std.fs.path.resolve(allocator, &.{ cwd, global }),
-        };
+            .configured_global = configured_global,
+            .toolchain_root = toolchain_root,
+        });
+
+        return .{ .cwd = cwd, .local = roots.local, .global = roots.global };
     }
 };
 
@@ -146,14 +149,13 @@ pub fn publish(self: *const Self, io: std.Io, allocator: std.mem.Allocator, inpu
 
     const scratch = arena.allocator();
     const paths = try host_publication.output.collectPaths(scratch, inputs);
-    const rows = try observation.scan.projectRows(scratch, snapshot, false);
 
     const result = try Entry.executeIn(scratch, &.{
         .binary_source = self.binary,
         .binary_target = options.output.?,
         .assembly_source = self.assembly,
         .assembly_target = options.assembly,
-        .snapshot = &.{ .rows = rows, .consistent = snapshot.consistent },
+        .snapshot = &.{ .rows = snapshot.entries, .consistent = snapshot.consistent },
         .inputs = &.{ .cwd = inputs.cwd, .logical_inputs = paths.logical, .physical_inputs = paths.physical },
         .versioned = inputs.retain_versions,
         .succeeded = self.response.succeeded,
@@ -166,8 +168,7 @@ pub fn publish(self: *const Self, io: std.Io, allocator: std.mem.Allocator, inpu
         if (scan.failure) |failure| return observation.read.failure(failure);
 
         if (result.status == .Published and inputs.retain_versions) {
-            observation.scan.applyUpdates(snapshot, scan.updates);
-
+            snapshot.applyUpdates(scan.updates);
             std.debug.assert(inputs.published == null);
 
             inputs.published = snapshot;

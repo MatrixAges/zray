@@ -4,7 +4,9 @@ import type { Lowering } from "lowering_host"
 
 export type Input = {
     frame: Lowering,
-    types: u32[]
+    types: u32[],
+    first: u64,
+    count: u64
 }
 
 export type Output = u32[]
@@ -16,11 +18,11 @@ export default function (in: Input): Output {
         index: 0,
         values: empty
     }, {
-        while: state => state.index < in.types.length,
+        while: state => state.index < in.count,
         next: state => {
             const value = lowerType([
                 in.frame,
-                in.types[state.index],
+                in.types[in.first + state.index],
                 false
             ])
 

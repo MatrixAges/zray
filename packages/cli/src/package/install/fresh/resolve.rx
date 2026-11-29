@@ -3,13 +3,14 @@
 
     <Args in={Installation.Fresh} out={Installation.FreshOutcome} />
 
-    <Call fn="../effects.prepareIndex" in={$in.session} />
+    <Call fn="../effects.prepareIndex" in={$in.index} />
 
     <Call
         fn="begin_seed"
         in={{
+            root: $in.root,
             members: $in.members,
-            catalog: $ctx.prepareIndex
+            member_views: $in.member_views
         }}
     />
 
@@ -32,10 +33,6 @@
             }}
         />
     </Loop>
-
-    <If on={$ctx.closure.status == Installation.Status.Installed}>
-        <Call fn="../effects.finishFresh" in={$ctx.prepareIndex.build} />
-    </If>
 
     <Return
         value={{

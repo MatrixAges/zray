@@ -11,6 +11,7 @@ pub const path = shared.path;
 
 pub const fs = struct {
     pub const readFile = shared.fs.readFile;
+    pub const readFileOptional = shared.fs.readFileOptional;
     pub const realpath = shared.fs.realpath;
     pub const rename = shared.fs.rename;
     pub const unlinkIfExists = shared.fs.unlinkIfExists;

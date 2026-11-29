@@ -1,6 +1,6 @@
 const std = @import("std");
 const generation = @import("../partition.zig");
-const Scanning = @import("workers.zig");
+const scanning_seed = @import("scanning_seed.zig");
 const parallel = @import("../output/parallel.zig");
 pub const File = generation.File;
 const Exported = struct { callee: u32, variants: []const []const u8 };
@@ -21,17 +21,20 @@ pub fn plan(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocat
 
     defer arenas.deinit();
 
-    const scanning = try Scanning.run(allocator, arenas, functions, &scanner);
+    const scanning = try generation.Scanning.Columns.allocate(allocator, functions.len);
+
+    try scanning_seed.scanAll(arenas, functions, &scanner, scanning);
+
     const top_callees = try allocator.alloc([]const u32, top.len);
     const top_variants = try allocator.alloc([]const []const u8, top.len);
 
-    try scanner.scan(allocator, top, .{ .callees = top_callees, .variants = top_variants });
+    try scanner.scanSeed(allocator, top, .{ .callees = top_callees, .variants = top_variants });
 
     var planned = try generation.demand.createSeed(workspace, .{
         .owners = partitions,
         .callees = scanning.callees,
         .variants = scanning.variants,
-        .inline_names = scanning.inline_names,
+        .inline_names = scanning.inline_names.?,
         .top_callees = top_callees,
         .top_variants = top_variants,
         .count = count,

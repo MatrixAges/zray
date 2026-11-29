@@ -11,10 +11,10 @@
             fn="stage"
             in={{
                 projection_step: ProjectionEffect.Step.Reject,
-                site: {
-                    spans: $in.spans,
-                    row: $in.row
-                },
+                site: $in.pick([
+                    "spans",
+                    "row"
+                ]),
                 message: $in.message,
                 unsupported: $in.unsupported
             }}

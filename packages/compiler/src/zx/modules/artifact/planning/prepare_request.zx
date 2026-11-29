@@ -1,0 +1,32 @@
+import type { Request as Output } from "./plan_model"
+import type { Request } from "./prepare_model"
+
+export type Input = [Request, bool[]]
+
+export default function (in: Input): Output {
+    const [request, roots] = in
+    const { body, source } = request
+    const { functions, record } = source
+
+    return {
+        dependencies: record.dependencies,
+        function_imports: record.function_imports,
+        function_exports: record.function_exports,
+        modules: source.modules,
+        own_function: body.own_function,
+        request: {
+            table: source.table,
+            origins: request.origins,
+            names: request.origin_names,
+            roots,
+            scalar_count: request.scalar_count,
+            maximum_count: request.maximum_count
+        },
+        signatures: {
+            inputs: functions.input_types,
+            outputs: functions.output_types,
+            native_modules: functions.native_modules
+        },
+        type_imports: record.type_imports
+    }
+}

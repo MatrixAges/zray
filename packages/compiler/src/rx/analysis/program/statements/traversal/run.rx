@@ -45,16 +45,15 @@
             }}
         />
 
-        <Return
-            value={{
-                next: {
-                    row: $ctx.step.offset == null ? $in.row + 1 : $in.row,
-                    offset: $ctx.step.offset ?? 0,
-                    implicit_return: $in.implicit_return,
-                    effect: $ctx.step.effect
-                }
-            }}
+        <Call
+            fn="next_output"
+            in={[
+                $in,
+                $ctx.step
+            ]}
         />
+
+        <Return value={$ctx.next_output} />
     </If>
 
     <Call
@@ -68,24 +67,14 @@
 
     <If on={$in.implicit_return}>
         <Call
-            fn="../../control/write/result"
-            in={{
-                writer: $in.control.writer
-            }}
+            fn="next_output"
+            in={[
+                $in,
+                null
+            ]}
         />
 
-        <Return
-            value={{
-                next: {
-                    row: $in.row,
-                    offset: 0,
-                    implicit_return: false,
-                    effect: {
-                        statement: $ctx.result
-                    }
-                }
-            }}
-        />
+        <Return value={$ctx.next_output} />
     </If>
 
     <Call

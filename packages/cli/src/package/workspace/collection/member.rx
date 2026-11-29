@@ -6,19 +6,20 @@
     <Store from="state" as="state" />
 
     <Call
-        fn="index.readMember"
-        in={[
-            $in.collection,
-            $in.path
-        ]}
+        module="read_member"
+        in={$in}
     />
 
-    <If on={$ctx.readMember != null}>
+    <If on={$ctx.read_member.diagnostic != null}>
+        <Return value={$ctx.read_member.diagnostic} />
+    </If>
+
+    <If on={$ctx.read_member.data != null}>
         <Call
             fn="register_name"
             in={{
                 seen: $store.state.seen,
-                name: $ctx.readMember.name,
+                name: $ctx.read_member.data.manifest.name,
                 location: $in.path
             }}
             setter={[$store.state.seen]}
@@ -28,8 +29,8 @@
             <Call
                 fn="duplicate_member"
                 in={{
-                    path: $ctx.readMember.path,
-                    name: $ctx.readMember.name,
+                    path: $ctx.read_member.data.path,
+                    name: $ctx.read_member.data.manifest.name,
                     first: $ctx.register_name
                 }}
             />
@@ -44,7 +45,7 @@
             in={{
                 accepted: $store.state.accepted,
                 path: $ctx.portable,
-                row: $ctx.readMember.row
+                data: $ctx.read_member.data
             }}
             setter={[$store.state.accepted]}
         />

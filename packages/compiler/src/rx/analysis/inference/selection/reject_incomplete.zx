@@ -1,15 +1,19 @@
 import { incomplete_source } from "./const"
 
-import type { Diagnostic, Site } from "../projections/site"
+import type { SelectionCursor as Output } from "../object_closure/replay"
 
-export type Input = Site
-
-export type Output = Diagnostic
+export type Input = [Output, u64]
 
 export default function (in: Input): Output {
+    const [cursor, row] = in
+
     return {
-        ...in,
-        message: incomplete_source,
-        unsupported: false
+        ...cursor,
+        diagnostic: {
+            spans: cursor.request.view.selections.spans,
+            row,
+            message: incomplete_source,
+            unsupported: false
+        }
     }
 }

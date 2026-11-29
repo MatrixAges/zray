@@ -24,21 +24,24 @@
 
         <Call
             fn="save_scope_writes"
-            in={{
-                state: $in.state,
-                scope: $in.plan.scopes[$in.index],
-                writes: $ctx.scope.writes
-            }}
+            in={[
+                $in.state,
+                $in.plan.scopes[$in.index],
+                $ctx.scope.writes
+            ]}
         />
 
-        <Return
-            value={{
-                ...$in,
-                state: $ctx.save_scope_writes,
-                index: $in.index + ($ctx.scope.valid ? 1 : 0),
-                running: $ctx.scope.valid && $in.index + 1 < $in.plan.actions.length
-            }}
+        <Call
+            fn="advance"
+            in={[
+                $in,
+                $ctx.save_scope_writes,
+                $in.child,
+                $ctx.scope.valid
+            ]}
         />
+
+        <Return value={$ctx.advance} />
     </If>
 
     <Call
@@ -69,13 +72,15 @@
         />
     </If>
 
-    <Return
-        value={{
-            ...$in,
-            state: $ctx.step.state,
-            child: $ctx.step.child,
-            index: $in.index + ($ctx.step.ok ? 1 : 0),
-            running: $ctx.step.ok && $in.index + 1 < $in.plan.actions.length
-        }}
+    <Call
+        fn="advance"
+        in={[
+            $in,
+            $ctx.step.state,
+            $ctx.step.child,
+            $ctx.step.ok
+        ]}
     />
+
+    <Return value={$ctx.advance} />
 </Module>

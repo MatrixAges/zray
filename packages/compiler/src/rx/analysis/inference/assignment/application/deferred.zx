@@ -3,17 +3,12 @@ import integers from "std:integer"
 import representative from "../../forest/borrowed_root"
 import { unsigned_word_bits } from "./const"
 
-export type Input = {
-    parents: u32[],
-    values: u32[],
-    resolved: bool[],
-    nodes: u64
-}
+export type Input = [u32[], u32[], bool[], u64]
 
 export type Output = u64[]
 
 export default function (in: Input): Output {
-    const resolved = in.resolved
+    const [parents, values, resolved, nodes] = in
 
     const first = loop(0, {
         while: row => row < resolved.length && resolved[row],
@@ -27,8 +22,8 @@ export default function (in: Input): Output {
         return []
     }
 
-    const whole_words = in.nodes / unsigned_word_bits
-    const partial_word = in.nodes % unsigned_word_bits != 0
+    const whole_words = nodes / unsigned_word_bits
+    const partial_word = nodes % unsigned_word_bits != 0
     const word_count = partial_word ? whole_words + 1 : whole_words
     const zero: u64 = 0
 
@@ -46,14 +41,14 @@ export default function (in: Input): Output {
         row: first,
         words: initial_words
     }, {
-        while: state => state.row < in.values.length,
+        while: state => state.row < values.length,
         next: state => {
             const row = state.row
 
-            if (!in.resolved[row]) {
+            if (!resolved[row]) {
                 const root = representative({
-                    parents: in.parents,
-                    value: in.values[row]
+                    parents,
+                    value: values[row]
                 })
                 const index = integers.widen(root)
                 const word = index / unsigned_word_bits

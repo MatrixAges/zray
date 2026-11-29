@@ -1,6 +1,6 @@
 const std = @import("std");
 const ir = @import("zx").ir;
-const Value = @import("lookup.zig").Value;
+const Value = ir.TypeValue;
 const lanes = 16;
 /// The row columns every match of a value agrees on: its kind, and `first` or `second` where they hold the value's
 /// child, scalar or length.

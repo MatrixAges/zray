@@ -1,28 +1,8 @@
 <Module>
-    <Type from="../../../ir/canonical/validation/names/model" as="Names" />
-    <Type from="model" as="PlanningModel" />
+    <Type from="plan_model" as="PlanningModel" />
     <Type from="functions/model" as="FunctionsModel" />
-    <Type from="../../binding/model" as="Binding" />
-    <Type from="../../../ir/canonical/native/structure" as="Structure" />
 
-    <Type
-        from="../../../analysis/semantic/extracting/planning/model"
-        as="ExtractingPlanningModel"
-    />
-
-    <Args
-        in={{
-            dependencies: PlanningModel.Dependencies,
-            function_imports: Binding.PortRows,
-            function_exports: Binding.PortRows,
-            modules: Structure.Input,
-            own_function?: u32,
-            request: ExtractingPlanningModel.Request,
-            signatures: FunctionsModel.Signatures,
-            type_imports: Names.Rows
-        }}
-        out={FunctionsModel.Plan}
-    />
+    <Args in={PlanningModel.Request} out={FunctionsModel.Plan} />
 
     <Call
         fn="native_initialize"

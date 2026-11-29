@@ -1,7 +1,11 @@
-import { BorrowedOperandMode, lowerBorrowedOperand, readAstOrigin } from "ast_rows"
+import {
+    BorrowedOperandMode,
+    lowerBorrowedOperand
+} from "ast_rows"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 
+import readAstOrigin from "../../../../../ast/rows/origin"
 import publishOperand from "../../../../aggregate/execute/publish_operand"
 
 import type { StatementSpan } from "ast_rows"
@@ -29,6 +33,7 @@ export default function (in: Input): Output {
                     in.writer,
                     in.items[state.index],
                     BorrowedOperandMode.Auto,
+                    null,
                     null
                 )
 

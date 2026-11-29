@@ -5,7 +5,7 @@
     <Args in={Sort.Declaration} out={void} />
 
     <Call
-        fn="../rows.joinAstDeclarationRows"
+        fn="../rows.collectAstSpans"
         in={[
             $in.writer,
             [
@@ -17,7 +17,11 @@
                 1,
                 1,
                 1
-            ]
+            ],
+            [],
+            0,
+            false,
+            true
         ]}
     />
 
@@ -28,7 +32,7 @@
         in={{
             name: $in.name,
             expression_base: $ctx.astExpressionCount,
-            declarations: $ctx.joinAstDeclarationRows
+            declarations: $ctx.collectAstSpans
         }}
     />
 
@@ -38,21 +42,28 @@
         fn="../rows.appendExpressionRows"
         in={[
             $in.writer,
-            $ctx.publish.expressions,
-            null,
-            AST.AstPayloadOwnership.BorrowingText,
             {
-                extensions: $ctx.publish.extensions
+                expression: {
+                    source: $ctx.publish.expressions,
+                    ownership: AST.AstPayloadOwnership.BorrowingText,
+                    details: {
+                        extensions: $ctx.publish.extensions
+                    }
+                }
             }
         ]}
     />
 
     <Call
-        fn="../rows.publishAuxiliaryConstant"
+        fn="../rows.publishAstDeclarations"
         in={[
             $in.writer,
-            $ctx.publish.declarations.omit(["tags"]),
-            $in.slot
+            {
+                declaration: {
+                    constants: $ctx.publish.declarations.omit(["tags"]),
+                    replace_slot: $in.slot
+                }
+            }
         ]}
     />
 </Module>

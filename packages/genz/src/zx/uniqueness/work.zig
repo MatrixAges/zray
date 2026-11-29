@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const Summaries = @import("summaries.zig");
 const SummaryState = @import("summaries.zig").Lifecycle;
-const Topology = @import("topology.zig");
+const TopologyPlan = @import("root.zig").TopologyPlan;
 const Ahead = @import("ahead.zig");
 const Memo = @import("memo.zig");
 const opening = @import("generated_uniqueness_open_program");
@@ -22,7 +22,7 @@ slots: []u64,
 queued: []u8,
 
 cursor: Cursor = .{},
-pub fn open(owner: std.mem.Allocator, scratch: std.mem.Allocator, called: []const []const u32, exported: []const zx.ir.FunctionId) std.mem.Allocator.Error!struct { work: Self, reverse: Topology.Plan } {
+pub fn open(owner: std.mem.Allocator, scratch: std.mem.Allocator, called: []const []const u32, exported: []const zx.ir.FunctionId) std.mem.Allocator.Error!struct { work: Self, reverse: TopologyPlan } {
     const input: std.meta.Child(opening.Input) = .{
         .callees = called,
         .exported = @ptrCast(exported),

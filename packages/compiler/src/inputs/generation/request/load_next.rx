@@ -9,30 +9,22 @@
 
     <Call
         module="read"
-        in={[
-            $in.load.host,
-            {
-                root: $in.load.roots[$in.row].path,
-                files: $ctx.root_paths,
-                optional: false
-            }
-        ]}
+        in={{
+            root: $in.load.roots[$in.row].path,
+            files: $ctx.root_paths,
+            optional: false
+        }}
     />
 
     <Call
         fn="append_documents"
-        in={{
-            loaded: $store.documents.loaded,
-            batch: $ctx.read.documents,
-            row: $in.row
-        }}
+        in={[
+            $store.documents.loaded,
+            $ctx.read.documents,
+            $in
+        ]}
         setter={[$store.documents.loaded]}
     />
 
-    <Return
-        value={{
-            load: $in.load,
-            row: $ctx.append_documents
-        }}
-    />
+    <Return value={$ctx.append_documents} />
 </Module>

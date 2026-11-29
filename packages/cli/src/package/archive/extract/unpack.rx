@@ -1,15 +1,41 @@
 <Module>
     <Type from="model" as="Extract" />
+    <Type from="../tar/model" as="Tar" />
 
-    <Args in={Extract.Input} out={Extract.Output} />
+    <Args in={Extract.Archive} out={Extract.Result} />
 
     <Store from="seen" as="seen" />
+
+    <Call
+        module="../verify"
+        in={{
+            gzip: $in.gzip,
+            tar: {
+                source: $in.source,
+                maximum_name: $in.maximum_name,
+                maximum_entries: $in.maximum_entries
+            }
+        }}
+    />
+
+    <If on={$ctx.verify != Tar.Status.Valid}>
+        <Return
+            value={{
+                validation: $ctx.verify,
+                status: Extract.Status.Valid,
+                files: []
+            }}
+        />
+    </If>
 
     <Loop on={$in.running}>
         <Call
             module="step"
             in={{
-                ...$in,
+                ...$in.omit([
+                    "gzip",
+                    "maximum_entries"
+                ]),
                 offset: 0,
                 files: [],
                 status: Extract.Status.Valid,
@@ -19,9 +45,9 @@
     </Loop>
 
     <Return
-        value={$ctx.step.pick([
-            "status",
-            "files"
-        ])}
+        value={{
+            status: $ctx.step.status,
+            files: $ctx.step.files
+        }}
     />
 </Module>

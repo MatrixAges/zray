@@ -11,8 +11,8 @@ temporary: *std.heap.ArenaAllocator,
 options: compiler.project.Options,
 owner: []const u8,
 package_scope: ?compiler.project.ImportScope = null,
-queue: *std.ArrayList([]const u8),
-queued: *std.StringHashMapUnmanaged(void),
+paths: *std.ArrayList([]const u8),
+path_allocator: std.mem.Allocator,
 io: std.Io,
 inputs: ?*@import("watch_inputs").Inputs,
 libraries: ?*@import("../../library/inputs.zig"),
@@ -43,15 +43,8 @@ pub fn local(self: *Self, path: []const u8, _: rx.ast.Location, _: Reference) Er
 
 pub fn enqueue(self: *Self, path: []const u8) Error!void {
     const absolute = try std.fs.path.resolve(self.allocator, &.{ self.options.root_dir, path });
-    const found = try self.queued.getOrPut(self.allocator, absolute);
 
-    if (found.found_existing) {
-        self.allocator.free(absolute);
-
-        return;
-    }
-
-    try self.queue.append(self.allocator, absolute);
+    try self.paths.append(self.path_allocator, absolute);
 }
 
 pub fn qualified(self: *Self, path: []const u8, member: []const u8, location: rx.ast.Location) Error!void {

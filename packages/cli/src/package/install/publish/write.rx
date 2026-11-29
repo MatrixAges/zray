@@ -3,9 +3,19 @@
 
     <Args in={Installation.Publication} out={Installation.Result} />
 
-    <Call fn="../effects.currentWorkspaceMatches" in={$in.session} />
+    <Store from="../fresh/lock" as="lock" />
 
-    <If on={!$ctx.currentWorkspaceMatches}>
+    <Call
+        fn="../effects.publicationLock"
+        in={[
+            $in.configuration,
+            $in.previous,
+            $store.lock.build.packages,
+            $store.lock.build.dependencies
+        ]}
+    />
+
+    <If on={$ctx.publicationLock == null}>
         <Return
             value={{
                 status: Installation.Status.WorkspaceChangedDuringInstall
@@ -13,10 +23,9 @@
         />
     </If>
 
-    <Call fn="../effects.renderLock" in={$in.session} />
-
     <Call
         fn="../../graph/installed/lock_digest"
+        in={$ctx.publicationLock ?? ""}
     />
 
     <Call
@@ -27,10 +36,16 @@
         }}
     />
 
-    <If
-        on={$ctx.renderLock.length > $in.maximum_bytes ||
-            $ctx.mapping.length > $in.maximum_bytes}
-    >
+    <Call
+        fn="size"
+        in={[
+            $ctx.publicationLock,
+            $ctx.mapping,
+            $in.maximum_bytes
+        ]}
+    />
+
+    <If on={$ctx.size}>
         <Return
             value={{
                 status: Installation.Status.PackageInstallationTooLarge
@@ -42,7 +57,7 @@
         fn="artifacts"
         in={{
             root: $in.root,
-            lock: $ctx.renderLock,
+            lock: $ctx.publicationLock ?? "",
             mapping: $ctx.mapping,
             digest: $ctx.lock_digest
         }}
@@ -53,7 +68,7 @@
         in={$ctx.artifacts.mapping}
     />
 
-    <If on={$in.reuse}>
+    <If on={$in.previous != null}>
         <Call
             fn="../effects.readFile"
             in={{

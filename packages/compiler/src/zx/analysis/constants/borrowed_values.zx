@@ -1,13 +1,14 @@
+import integers from "std:integer"
 import {
     scalar_boolean,
     scalar_enumeration,
     scalar_float,
     scalar_integer,
-    scalar_negative_integer,
-    scalar_string
+    scalar_negative_integer
 } from "core/constant/const"
-import { ExpressionKind } from "core/expression_table/kinds"
 import memory from "memory"
+
+import valueKind from "../../../core/constant/value_kind"
 
 import type { Literal, Values } from "core/constant/model"
 import type { Rows } from "core/constant/rows"
@@ -38,21 +39,13 @@ export default function (in: Input): Output {
             const tag = memory.readScalarKind(source, row)
             const integer = tag == scalar_integer || tag == scalar_negative_integer
             const boolean =
-                tag == scalar_boolean && memory.readScalarBoolean(source, row)
+                tag == scalar_boolean && memory.readScalarWord(source, row) != 0
 
             const literal: Literal = {
                 type_id,
-                kind: match tag {
-                    scalar_integer => ExpressionKind.Integer,
-                    scalar_negative_integer => ExpressionKind.Integer,
-                    scalar_float => ExpressionKind.Float,
-                    scalar_string => ExpressionKind.String,
-                    scalar_boolean => ExpressionKind.Boolean,
-                    scalar_enumeration => ExpressionKind.EnumValue,
-                    _ => ExpressionKind.None,
-                },
+                kind: valueKind(tag),
                 integer: match {
-                    integer => memory.readScalarMagnitude(source, row),
+                    integer => memory.readScalarWord(source, row),
                     _ => 0,
                 },
                 negative: tag == scalar_negative_integer,
@@ -64,7 +57,7 @@ export default function (in: Input): Output {
                 boolean,
                 enumeration: match {
                     tag == scalar_enumeration =>
-                        memory.readScalarEnumeration(source, row),
+                        integers.narrow(memory.readScalarWord(source, row)),
                     _ => 0,
                 }
             }

@@ -2,14 +2,14 @@
     <Type from="../../rows" as="AST" />
     <Type from="model" as="Worker" />
 
-    <Args in={Worker.Reservation} out={u8[]} />
+    <Args in={Worker.Slot} out={u8[]} />
 
-    <Call fn="../../rows.astExpressionCount" in={$in.writer} />
+    <Call fn="../../rows.astExpressionCount" in={$in[0]} />
 
     <Call
         fn="../reserve"
         in={{
-            index: $in.slot,
+            index: $in[1],
             expression_base: $ctx.astExpressionCount
         }}
     />
@@ -19,22 +19,27 @@
     <Call
         fn="../../rows.appendExpressionRows"
         in={[
-            $in.writer,
-            $ctx.reserve.expressions,
-            null,
-            AST.AstPayloadOwnership.BorrowingText,
-            null
+            $in[0],
+            {
+                expression: {
+                    source: $ctx.reserve.expressions,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 
     <Call
-        fn="../../rows.publishAuxiliaryConstant"
+        fn="../../rows.publishAstDeclarations"
         in={[
-            $in.writer,
-            $ctx.reserve.declarations.omit(["tags"]),
-            null
+            $in[0],
+            {
+                declaration: {
+                    constants: $ctx.reserve.declarations.omit(["tags"])
+                }
+            }
         ]}
     />
 
-    <Return value={$ctx.publishAuxiliaryConstant} />
+    <Return value={$ctx.publishAstDeclarations} />
 </Module>

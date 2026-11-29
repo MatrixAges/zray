@@ -1,11 +1,12 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
+import { LowerTerm } from "lowering_host"
 import host from "lowering_host"
-import { CollectionAccess } from "lowering_host"
-import { IterationResult, Representation } from "lowering_host"
 
+import lowerCapture from "../../capture/lower"
 import read from "../read/evaluate"
 import { ReadAction } from "../read/model"
+import readReference from "../read/reference"
 import conditional from "./conditional"
 import future from "./future"
 import operator from "./operator"
@@ -15,11 +16,13 @@ import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
 import type { Projection, SpliceSource } from "../read/model"
+import type { Environment as References } from "../read/reference"
 import type { Expressions, StoreContext } from "./model"
 
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
+    references: References,
     store: StoreContext,
     projection: Projection,
     splice: SpliceSource,
@@ -32,6 +35,7 @@ export type Input = {
 }
 
 export type Output = {
+    used_symbol?: u32,
     expression: u32,
     uses_context: bool,
     uses_io: bool
@@ -78,6 +82,24 @@ export default function (in: Input): Output {
         }
     }
 
+    if (kind == ExpressionKind.Reference) {
+        const symbol = expressions.references[payload]
+
+        return {
+            used_symbol: symbol,
+            expression: readReference({
+                frame,
+                writer,
+                environment: in.references,
+                symbol,
+                type_id: expressions.types[integers.widen(id)],
+                iteration: false
+            }),
+            uses_context: false,
+            uses_io: false
+        }
+    }
+
     const read_expressions = expressions.pick([
         "kinds",
         "collection_kinds",
@@ -115,6 +137,25 @@ export default function (in: Input): Output {
         result_type
     }
 
+    if (kind == ExpressionKind.Capture) {
+        return {
+            expression: lowerCapture({
+                frame,
+                writer,
+                id,
+                types,
+                expressions: expressions.pick([
+                    "types",
+                    "payloads",
+                    "captures"
+                ]),
+                by_value: false
+            }),
+            uses_context: false,
+            uses_io: false
+        }
+    }
+
     const expression = match kind {
         ExpressionKind.Some => read({
             ...read_base,
@@ -123,10 +164,6 @@ export default function (in: Input): Output {
         ExpressionKind.OptionalValue => read({
             ...read_base,
             action: ReadAction.Unwrap
-        }),
-        ExpressionKind.Reference => read({
-            ...read_base,
-            action: ReadAction.Reference
         }),
         ExpressionKind.Field => read({
             ...read_base,
@@ -145,7 +182,6 @@ export default function (in: Input): Output {
             action: ReadAction.Length
         }),
         ExpressionKind.Task => host.launchTask(frame, id, null, false).expression,
-        ExpressionKind.Capture => host.lowerCapture(frame, id, false),
         ExpressionKind.Unary => operator({
             frame,
             writer,
@@ -169,21 +205,17 @@ export default function (in: Input): Output {
             id,
             value: false
         }),
-        ExpressionKind.Match => host.lowerMatch(frame, id, false),
-        ExpressionKind.Object => host.lowerAggregate(frame, id, Representation.Regular),
-        ExpressionKind.List => host.lowerAggregate(frame, id, Representation.Regular),
-        ExpressionKind.Tuple => host.lowerAggregate(frame, id, Representation.Regular),
-        ExpressionKind.Template =>
-            host.lowerAggregate(frame, id, Representation.Regular),
+        ExpressionKind.Match => host.lowerTerm(frame, id, LowerTerm.Match),
+        ExpressionKind.Object => host.lowerTerm(frame, id, LowerTerm.Object),
         ExpressionKind.ListOperation =>
-            host.lowerCollection(frame, id, CollectionAccess.Regular),
-        ExpressionKind.Transform => host.lowerTransform(frame, id),
-        ExpressionKind.Scope => host.lowerScope(frame, id, Representation.Regular),
+            host.lowerTerm(frame, id, LowerTerm.Collection),
+        ExpressionKind.Transform => host.lowerTerm(frame, id, LowerTerm.Transform),
+        ExpressionKind.Scope => host.lowerTerm(frame, id, LowerTerm.Scope),
         ExpressionKind.Iteration =>
-            host.lowerIteration(frame, id, IterationResult.Regular),
+            host.lowerTerm(frame, id, LowerTerm.Iteration),
         ExpressionKind.ListUpdate =>
-            host.lowerCollection(frame, id, CollectionAccess.Update),
-        ExpressionKind.Call => host.lowerCall(frame, id, Representation.Regular, false),
+            host.lowerTerm(frame, id, LowerTerm.Update),
+        ExpressionKind.Call => host.lowerTerm(frame, id, LowerTerm.Call),
         _ => host.invalidLowering()
     }
 

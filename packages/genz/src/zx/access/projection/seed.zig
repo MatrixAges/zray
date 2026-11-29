@@ -93,7 +93,7 @@ pub fn field(self: *Lower, id: ir.TypeId, item: ir.Projection, iteration: bool) 
 }
 
 pub fn tuple(self: *Lower, id: ir.TypeId, item: ir.Projection, iteration: bool) Lower.Error!node.ExpressionId {
-    if (try @import("../../collections.zig").projection(self, item.target, item.index)) |selected| return selected;
+    if (try @import("../../collections_seed.zig").projection(self, item.target, item.index)) |selected| return selected;
 
     return member(self, id, item, true, iteration);
 }

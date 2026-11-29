@@ -187,10 +187,6 @@ pub fn publishNativeScopeModule(handle: *const anyopaque, row: u64, prepared: *c
     module.path = if (prepared.path) |path| dupeText(allocator, path) catch |err| return self.failure.save(err) else null;
     module.dependencies = ownStrings(allocator, prepared.dependencies) catch |err| return self.failure.save(err);
     module.include_paths = ownStrings(allocator, prepared.includes) catch |err| return self.failure.save(err);
-    const previous = self.registry.register(self.registry_owner, module.name, self.modules.items.len) catch |err| return self.failure.save(err);
-
-    if (previous != null) return self.failure.save(error.DuplicateNativeModule);
-
     module.abi_aliases = ownAliases(self.allocator, names, specifiers, self.compiled != null, module.abi_aliases == null) catch |err| return self.failure.save(err);
 
     self.modules.append(self.allocator, module) catch |err| return self.failure.save(err);

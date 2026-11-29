@@ -37,7 +37,7 @@ cache: @import("expression_map.zig").Map(ir.ExprId) = .empty,
 plans: []const @import("uniqueness/root.zig").Plan = &.{},
 plan: @import("uniqueness/root.zig").Plan = .{ .flags = &.{} },
 serial: usize = 0,
-capture: ?@import("capture.zig").Boundary = null,
+capture: ?@import("capture/seed.zig").Boundary = null,
 uses_allocator: bool = false,
 allows_allocation: bool = false,
 uses_io: bool = false,
@@ -239,12 +239,12 @@ fn lowerUncached(self: *Self, id: ir.ExprId) Error!node.ExpressionId {
         .await_task => |child| @import("tasks/root_seed.zig").wait(self, child),
         .cancel_task => |child| @import("tasks/root_seed.zig").cancel(self, child),
         .parallel => |branches| @import("tasks/root_seed.zig").parallel(self, value.type_id, branches),
-        .capture => |child| @import("capture.zig").lower(self, value.type_id, child),
+        .capture => |child| @import("capture/seed.zig").lower(self, value.type_id, child),
         .optional_value => |child| self.builder.expression(.{ .optional_unwrap = try self.expr(child) }),
         .integer, .negative_integer, .float, .boolean, .string, .unit, .none, .enum_value, .error_value => @import("literals/seed.zig").lower(self, value, value_type),
         .some => |child| self.cast(value_type, try self.expr(child)),
         .store_get => |slot| @import("access/store_seed.zig").lower(self, slot, value.type_id),
-        .reference => |symbol| @import("access/reference.zig").lower(self, symbol, value.type_id),
+        .reference => |symbol| @import("access/reference_seed.zig").lower(self, symbol, value.type_id),
         .field => |item| projection_read.field(self, value.type_id, item, false),
         .tuple_field => |item| projection_read.tuple(self, value.type_id, item, false),
         .index => |item| projection_read.index(self, value.type_id, item.target, item.index, false),
@@ -255,7 +255,7 @@ fn lowerUncached(self: *Self, id: ir.ExprId) Error!node.ExpressionId {
         .conditional => |conditional| Conditional.lower(self, conditional),
         .object => |object| @import("aggregate.zig").object(self, id, object),
         .list, .tuple, .template => |items| @import("aggregate/sequence.zig").lower(self, id, value, items, false),
-        .list_operation => @import("collections.zig").lower(self, id),
+        .list_operation => @import("collections_seed.zig").lower(self, id, null, false),
         .transform => |transform| @import("transform.zig").lower(self, id, transform),
         .scope => |scope| @import("scope.zig").lower(self, scope),
         .iteration => |iteration| @import("iteration.zig").lower(self, id, iteration),
@@ -269,7 +269,7 @@ pub fn functionReference(self: *Self, id: ir.FunctionId) Error!node.ExpressionId
 }
 
 pub fn requestFunction(self: *Self, id: ir.FunctionId, variant: @import("functions/requests.zig").Variant) Error!node.ExpressionId {
-    if (@import("genz_options").generated_analysis) return @import("functions/reference.zig").lower(self, id, variant);
+    if (@import("genz_options").generated_analysis) return @import("functions/requests.zig").lowerReference(self, id, variant);
 
     if (self.function_modules) |modules| {
         const member = variant.member();

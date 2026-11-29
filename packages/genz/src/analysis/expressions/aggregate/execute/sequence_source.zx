@@ -1,0 +1,46 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "../../evaluate/model"
+import type { Input as Sequence } from "./sequence"
+
+export { Result } from "../../../aggregate/sequence"
+
+export type Input =
+    Sequence.Pick("frame", "writer", "type_id", "types", "kind") & {
+        expressions: Expressions,
+        id: u32,
+        active: bool,
+        selected: bool[]
+    }
+
+export type Output = Sequence
+
+export default function (in: Input): Output {
+    const { expressions } = in
+
+    const payload = integers.widen(expressions.payloads[integers.widen(in.id)])
+    const first = integers.widen(expressions.sequence_first[payload])
+    const count = integers.widen(expressions.sequence_count[payload])
+
+    const selected = in.kind == ExpressionKind.Tuple &&
+        in.active && in.selected[integers.widen(in.type_id)]
+
+    return {
+        ...in.pick([
+            "frame",
+            "writer",
+            "type_id",
+            "types",
+            "kind"
+        ]),
+        expression_types: expressions.types,
+        expression_kinds: expressions.kinds,
+        state_active: in.active,
+        layout: false,
+        selected,
+        items: expressions.sequence_items,
+        first_item: first,
+        item_count: count
+    }
+}

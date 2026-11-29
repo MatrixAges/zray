@@ -1,17 +1,15 @@
 import type { Input as Declarations } from "../declarations/model"
 import type { Input as Entry } from "../entry/model"
 import type { Input as Initializers } from "../initializers/resolve_model"
-import type { Input as Members, Result } from "../members/model"
-import type { Input as Ports, Output as PublishedPorts } from "./ports"
+import type { Input as Members } from "../members/model"
+import type { Output as Published, Source as Ports } from "./ports"
 
 export type Input = {
     entry: Entry,
     declarations?: Declarations,
     initializers: Initializers,
     members: Members.Omit("rows", "entry"),
-    ports: Ports.Omit("linked_entry")
+    ports: Ports
 }
 
-export type Output = Result & PublishedPorts & {
-    initializer_prefix: u64
-}
+export type Output = Published

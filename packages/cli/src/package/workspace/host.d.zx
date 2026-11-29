@@ -1,5 +1,3 @@
-export type Collection = opaque
-
 export type Project = opaque
 
 export enum Probe {
@@ -7,12 +5,6 @@ export enum Probe {
     Invalid,
     Package,
     Workspace
-}
-
-export type ManifestMember = {
-    name: string,
-    path: string,
-    row: u64
 }
 
 export type MemberSearch = {
@@ -34,20 +26,128 @@ export type Surface = {
     library?: string
 }
 
-export type PublishedSurface = {
-    root: string,
-    rows: SurfaceExport[],
-    artifact?: string
+export type ScopeTextColumn = {
+    bytes: u8[],
+    count: u64,
+    offset: u64,
+    stride: u64
 }
 
-export declare function listWorkspaceDirectories(
-    allocator,
-    collection: Collection,
-    path: string
-): string[] throws { SourceLoadFailure }
-export declare function readMember(collection: Collection, path: string): ManifestMember? throws {
-    SourceLoadFailure
+export type ScopeListColumn = {
+    bytes: u8[],
+    count: u64,
+    list_offset: u64,
+    list_stride: u64,
+    offset: u64,
+    stride: u64
 }
+
+export type ScopeGraph = {
+    count: u64,
+    names: ScopeTextColumn,
+    targets: ScopeListColumn,
+    aliases: ScopeListColumn,
+    surfaces: Surface[]
+}
+
+export type YamlExport = {
+    path: string,
+    source: string,
+    module?: string
+}
+
+export type YamlDependency = {
+    name: string,
+    requirement: string
+}
+
+export type YamlNativeInterface = {
+    specifier: string,
+    path: string,
+    module: string,
+    namespace: string[]
+}
+
+export type YamlAbiAlias = {
+    name: string,
+    specifier: string
+}
+
+export type YamlNativeModule = {
+    name: string,
+    path?: string,
+    header?: string,
+    dependencies: string[],
+    bundle_files: string[],
+    include_paths?: string[],
+    abi_aliases?: YamlAbiAlias[]
+}
+
+export type YamlExternalImplementation = {
+    module: string,
+    member: string,
+    allocator_argument: bool,
+    io_argument: bool,
+    process_argument: bool,
+    expand_tuple: bool,
+    errors?: string[],
+    fallible: bool,
+    concurrent: bool
+}
+
+export type YamlExternal = {
+    specifier: string,
+    signature: string,
+    export_name?: string,
+    implementation: YamlExternalImplementation
+}
+
+export type ManifestData = {
+    name: string,
+    version: string,
+    entry?: string,
+    library?: string,
+    exports: YamlExport[],
+    private: bool,
+    dependencies: YamlDependency[],
+    dev_dependencies: YamlDependency[],
+    workspace?: string[],
+    native_interfaces: YamlNativeInterface[],
+    externals: YamlExternal[],
+    native_modules: YamlNativeModule[],
+    libraries: string[],
+    include_paths: string[],
+    library_paths: string[]
+}
+
+export type ManifestIssue = {
+    line: u64,
+    column: u64,
+    message: string
+}
+
+export type ParsedManifest = {
+    data?: ManifestData,
+    diagnostic?: ManifestIssue
+}
+
+export type ManifestLocation = {
+    physical: string,
+    within: bool
+}
+
+export declare function listWorkspaceDirectories(allocator, io, path: string): string[] throws
+
+export declare function locateMember(
+    allocator,
+    io,
+    root: string,
+    path: string
+): ManifestLocation? throws
+
+export declare function readPackageFile(allocator, io, path: string, limit: u64): string? throws
+
+export declare function parsePackageManifest(allocator, bytes: string): ParsedManifest throws
 
 export declare function readCandidate(search: Project, path: string, keep_previous: bool): Probe
     throws { SourceLoadFailure }
@@ -63,18 +163,6 @@ export declare function hasPackageManifest(io, path: string): bool throws {
 export declare function findProjectConfiguration(project: Project): string? throws {
     SourceLoadFailure
 }
-export declare function loadProjectGraph(project: Project, path: string): u64? throws {
-    SourceLoadFailure
-}
-
-export declare function readScopeSurface(binding: Project, index: u64): Surface throws {
-    SourceLoadFailure
-}
-export declare function publishScopeSurface(
-    binding: Project,
-    index: u64,
-    surface: PublishedSurface
-): void throws { SourceLoadFailure }
-export declare function bindScope(binding: Project, index: u64): bool throws {
+export declare function loadProjectGraph(project: Project, path: string): ScopeGraph? throws {
     SourceLoadFailure
 }

@@ -49,8 +49,12 @@
             fn="rows.appendAstFields"
             in={[
                 $in.writer,
-                $ctx.object.fields,
-                true
+                {
+                    field: {
+                        source: $ctx.object.fields,
+                        borrow_text: true
+                    }
+                }
             ]}
         />
     </If>
@@ -67,10 +71,13 @@
         fn="rows.appendExpressionRows"
         in={[
             $in.writer,
-            $ctx.result.expressions.rows,
-            $ctx.result.expressions.forms,
-            AST.AstPayloadOwnership.BorrowingText,
-            null
+            {
+                expression: {
+                    source: $ctx.result.expressions.rows,
+                    forms: $ctx.result.expressions.forms,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 

@@ -1,0 +1,108 @@
+<Module>
+    <Type from="sequence_source" as="Sequence" />
+
+    <Args in={Sequence.Input} out={u32} />
+
+    <Call fn="sequence_source" in={$in} />
+
+    <Call fn="sequence" />
+
+    <If on={$ctx.sequence.result == Sequence.Result.StaticList}>
+        <Call
+            fn="sequence_value"
+            in={{
+                writer: $in.writer,
+                type_id: $in.type_id,
+                value: $ctx.sequence.root,
+                list: true
+            }}
+        />
+
+        <Return value={$ctx.sequence_value} />
+    </If>
+
+    <If on={$ctx.sequence.result == Sequence.Result.List}>
+        <Call
+            module="sequence_list"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer",
+                    "type_id"
+                ]),
+                values: $ctx.sequence.expressions
+            }}
+        />
+
+        <Call
+            fn="finish_sequence"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer"
+                ]),
+                value: $ctx.sequence_list,
+                spans: $ctx.sequence.spans
+            }}
+        />
+
+        <Return value={$ctx.finish_sequence} />
+    </If>
+
+    <If on={$ctx.sequence.result == Sequence.Result.Template}>
+        <Call
+            module="sequence_template"
+            in={{
+                ...$ctx.sequence_source.pick([
+                    "frame",
+                    "writer",
+                    "types",
+                    "expression_types",
+                    "expression_kinds",
+                    "items",
+                    "first_item",
+                    "item_count"
+                ]),
+                values: $ctx.sequence.expressions
+            }}
+        />
+
+        <Call
+            fn="finish_sequence"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer"
+                ]),
+                value: $ctx.sequence_template,
+                spans: $ctx.sequence.spans
+            }}
+        />
+
+        <Return value={$ctx.finish_sequence} />
+    </If>
+
+    <Call
+        fn="sequence_value"
+        in={{
+            writer: $in.writer,
+            type_id: $in.type_id,
+            value: $ctx.sequence.root,
+            list: false
+        }}
+    />
+
+    <Call
+        fn="finish_sequence"
+        in={{
+            ...$in.pick([
+                "frame",
+                "writer"
+            ]),
+            value: $ctx.sequence_value,
+            spans: $ctx.sequence.spans
+        }}
+    />
+
+    <Return value={$ctx.finish_sequence} />
+</Module>

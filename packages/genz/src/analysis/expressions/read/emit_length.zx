@@ -1,4 +1,7 @@
-import { appendExpressionRows, AstPayloadOwnership } from "ast_rows"
+import {
+    AstPayloadOwnership
+} from "ast_rows"
+import { publishAstRows } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import accessColumns from "../../../ast/rows/access_columns"
@@ -35,12 +38,15 @@ export default function (in: Input): Output {
         arguments: output.rows.builtin_arguments
     })
 
-    appendExpressionRows(
+    const published = publishAstRows(
         in.writer,
-        columns.rows,
-        columns.forms,
-        AstPayloadOwnership.BorrowingText,
-        null
+        {
+            expression: {
+                source: columns.rows,
+                forms: columns.forms,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
     )
 
     return output.root

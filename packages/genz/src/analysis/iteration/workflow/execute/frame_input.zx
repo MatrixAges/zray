@@ -1,34 +1,31 @@
 import integers from "std:integer"
 
+import { astExpressionCount, astStatementCount } from "../../../../ast/rows/counts"
 import unpackSpan from "../../../tasks/worker/execute/reference"
+import { Guard } from "../../initial/model"
 
-import type { Input as Frame } from "../../frame/model"
-import type { Assigned } from "./emission_model"
+import type { Input as Output } from "../../frame/model"
+import type { Assigned, Emit } from "./emission_model"
 
-export type Input = Frame.Omit(
-    "prefix_start",
-    "prefix_count",
-    "body_start",
-    "body_count"
-) & {
-    prefix: u64,
-    body: Assigned
-}
-
-export type Output = Frame
+export type Input = [Emit, u64, Assigned]
 
 export default function (in: Input): Output {
-    const prefix = unpackSpan(in.prefix)
-    const body = unpackSpan(in.body.prefix)
+    const [source, renewals, body] = in
+    const { projected, writer, update, schedule, initial_plan } = source
+
+    const prefix = unpackSpan(projected ? 0 : renewals)
+    const statements = unpackSpan(body.prefix)
 
     return {
-        ...in.omit([
-            "prefix",
-            "body"
-        ]),
+        writer,
+        condition: update.condition,
+        expression_base: astExpressionCount(writer),
+        statement_base: astStatementCount(writer),
         prefix_start: prefix.start,
         prefix_count: integers.widen(prefix.count),
-        body_start: body.start,
-        body_count: integers.widen(body.count) + integers.widen(in.body.count)
+        body_start: statements.start,
+        body_count: integers.widen(statements.count) + integers.widen(body.count),
+        after_step: schedule.after_step,
+        guarded_initial: !projected && initial_plan.guard != Guard.None
     }
 }

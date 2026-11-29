@@ -1,0 +1,40 @@
+<Module>
+    <Type from="../model" as="Project" />
+
+    <Args
+        in={Project.InstalledLoaded.Omit("mapping") & {
+            path: string
+        }}
+        out={Project.Result}
+    />
+
+    <Call
+        fn="lock_input"
+        in={[
+            $in.registration,
+            $in.path
+        ]}
+    />
+
+    <Call module="../../manifest/input/observed_file" />
+
+    <If on={$ctx.observed_file == null}>
+        <Return
+            value={{
+                status: Project.Status.PackagesNotInstalled
+            }}
+        />
+    </If>
+
+    <Call fn="../effects.parseGraphMapping" in={$ctx.observed_file ?? ""} />
+
+    <Call
+        module="loaded"
+        in={{
+            ...$in.omit(["path"]),
+            mapping: $ctx.parseGraphMapping
+        }}
+    />
+
+    <Return value={$ctx.loaded} />
+</Module>

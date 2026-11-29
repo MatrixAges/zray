@@ -1,0 +1,12 @@
+import type { Input as Output } from "./native"
+
+export type Input = [Output, u64]
+
+export default function (in: Input): Output {
+    const [cursor, next] = in
+
+    return {
+        ...cursor,
+        index: next - cursor.start
+    }
+}

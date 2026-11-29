@@ -19,6 +19,7 @@
             in={{
                 check: $in.host,
                 path: $ctx.resolve,
+                root: $in.project.root,
                 store: $ctx.entry_kind == Lint.Entry.Store,
                 maximum_lines: $in.maximum_lines
             }}
@@ -28,11 +29,26 @@
     </If>
 
     <Call
+        fn="export_override"
+        in={{
+            manifest: $in.manifest,
+            project: $in.project
+        }}
+    />
+
+    <If on={!$ctx.export_override.valid}>
+        <Return
+            value={{
+                outcome: Lint.SemanticOutcome.MissingPublicModules
+            }}
+        />
+    </If>
+
+    <Call
         fn="../index.analyzeSemanticLibrary"
         in={[
             $in.host,
-            !$in.manifest || !$in.project.has_exports,
-            $in.project.entry
+            $ctx.export_override.entry
         ]}
     />
 

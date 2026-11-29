@@ -1,5 +1,6 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
+import type { Published as ConversionSpan } from "../conversion/emit/execute_model"
 import type { Input as Conversion } from "../conversion/emit/model"
 import type { Choice } from "./model"
 
@@ -14,9 +15,6 @@ export type Execute = {
     name: u8[]
 }
 
-export type Published = {
-    root: u32,
-    binding: u64,
-    body: u64,
+export type Published = ConversionSpan & {
     name: u8[]
 }

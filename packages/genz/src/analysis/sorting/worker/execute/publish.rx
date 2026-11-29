@@ -10,11 +10,15 @@
         fn="../../rows.appendExpressionRows"
         in={[
             $in.writer,
-            $in.fragment.expressions,
-            $in.fragment.forms,
-            AST.AstPayloadOwnership.BorrowingText,
             {
-                extensions: $in.fragment.extra
+                expression: {
+                    source: $in.fragment.expressions,
+                    forms: $in.fragment.forms,
+                    ownership: AST.AstPayloadOwnership.BorrowingText,
+                    details: {
+                        extensions: $in.fragment.extra
+                    }
+                }
             }
         ]}
     />
@@ -23,8 +27,12 @@
         fn="../../rows.appendAstFields"
         in={[
             $in.writer,
-            $in.fragment.fields,
-            true
+            {
+                field: {
+                    source: $in.fragment.fields,
+                    borrow_text: true
+                }
+            }
         ]}
     />
 
@@ -32,9 +40,12 @@
         fn="index.appendPrefix"
         in={[
             $in.writer,
-            $in.fragment.prefix,
-            null,
-            AST.AstPayloadOwnership.BorrowingText
+            {
+                statement: {
+                    source: $in.fragment.prefix,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 
@@ -42,9 +53,12 @@
         fn="index.appendBindings"
         in={[
             $in.writer,
-            $in.fragment.bindings,
-            null,
-            AST.AstPayloadOwnership.BorrowingText
+            {
+                statement: {
+                    source: $in.fragment.bindings,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 
@@ -52,20 +66,24 @@
         fn="index.appendEnding"
         in={[
             $in.writer,
-            $in.fragment.ending,
-            null,
-            AST.AstPayloadOwnership.BorrowingText
+            {
+                statement: {
+                    source: $in.fragment.ending,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
         ]}
     />
 
     <Call
-        fn="index.collectAstStatements"
+        fn="index.collectAstSpans"
         in={[
             $in.writer,
             $in.fragment.body.starts,
             $in.fragment.body.counts,
             [],
             0,
+            false,
             false
         ]}
     />
@@ -73,14 +91,17 @@
     <Call fn="../../../tasks/worker/execute/reference" />
 
     <Call
-        fn="../../rows.appendAstFunctions"
+        fn="../../rows.publishAstDeclarations"
         in={[
             $in.writer,
             {
-                ...$in.fragment.declarations.omit(["tags"]),
-                function_body_start: [$ctx.reference.start]
-            },
-            null
+                declaration: {
+                    functions: {
+                        ...$in.fragment.declarations,
+                        function_body_start: [$ctx.reference.start]
+                    }
+                }
+            }
         ]}
     />
 </Module>

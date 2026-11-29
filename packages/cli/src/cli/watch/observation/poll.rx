@@ -1,0 +1,19 @@
+<Module>
+    <Type from="model" as="Snapshot" />
+
+    <Args in={Snapshot.Captured} out={Snapshot.ScanResult} />
+
+    <Call fn="index.observationTime" in={$in.consistent} />
+
+    <Call
+        module="scan"
+        in={{
+            rows: $in.rows,
+            consistent: $in.consistent,
+            started: $ctx.observationTime,
+            reuse_versions: true
+        }}
+    />
+
+    <Return value={$ctx.scan} />
+</Module>

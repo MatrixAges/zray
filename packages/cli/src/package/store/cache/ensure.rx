@@ -1,0 +1,97 @@
+<Module>
+    <Type from="model" as="Cache" />
+
+    <Args in={Cache.Input} out={Cache.Output} />
+
+    <Call
+        module="../receipt/verify"
+        in={{
+            root: $in.destination,
+            expected: $in.hex,
+            allow_missing: true
+        }}
+    />
+
+    <Call fn="receipt_status" />
+
+    <If on={$ctx.receipt_status != Cache.Status.PackageNotCached}>
+        <Return value={$ctx.receipt_status} />
+    </If>
+
+    <Call
+        fn="blob_path"
+        in={$in.pick([
+            "root",
+            "hex"
+        ])}
+    />
+
+    <Call
+        module="acquire"
+        in={{
+            ...$in.pick([
+                "offline",
+                "source",
+                "base"
+            ]),
+            path: $ctx.blob_path
+        }}
+    />
+
+    <If on={$ctx.acquire.too_large}>
+        <Return value={Cache.Status.PackageArchiveTooLarge} />
+    </If>
+
+    <If on={$ctx.acquire.bytes != null}>
+        <Call
+            module="stage"
+            in={{
+                ...$in.pick([
+                    "root",
+                    "hex",
+                    "digest"
+                ]),
+                bytes: $ctx.acquire.bytes
+            }}
+        />
+
+        <If on={$ctx.stage.status != Cache.Status.Ready}>
+            <Return value={$ctx.stage.status} />
+        </If>
+
+        <If on={$ctx.acquire.downloaded}>
+            <Call
+                module="../../workspace_files/write_bytes"
+                in={{
+                    path: $ctx.blob_path,
+                    data: $ctx.acquire.bytes
+                }}
+            />
+        </If>
+
+        <Call
+            fn="index.publishStaging"
+            in={[
+                $ctx.stage.staging,
+                $in.destination
+            ]}
+        />
+
+        <If on={!$ctx.publishStaging}>
+            <Call
+                module="verify_published"
+                in={{
+                    root: $in.destination,
+                    expected: $in.hex,
+                    allow_missing: true
+                }}
+            />
+
+            <Return value={$ctx.verify_published} />
+        </If>
+
+        <Return value={Cache.Status.Ready} />
+    </If>
+
+    <Return value={Cache.Status.PackageNotCached} />
+</Module>

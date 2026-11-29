@@ -1,6 +1,5 @@
 const std = @import("std");
 const compiler = @import("compiler");
-const Compile = @import("../compile.zig");
 const Loaded = @import("../project.zig").Loaded;
 const Inputs = @import("watch_inputs").Inputs;
 const Effects = @import("../sources/effects.zig");
@@ -15,9 +14,33 @@ const layouts = @import("cli_abi").layouts.@"zig:compilation_host";
 const StageFailure = layouts.StageFailure;
 const Dependencies = layouts.CompilationDependencies;
 const StageError = Error || std.mem.Allocator.Error;
+const Entry = @import("cli_source").compile_command;
+const Seen = std.meta.Child(@FieldType(Entry.zx_pending, "store_0"));
+
+const StoreHost = struct {
+    store_0: *Seen,
+    pub fn commit(self: *StoreHost, pending: Entry.zx_pending) error{}!void {
+        if (pending.store_0) |seen| self.store_0.* = seen;
+    }
+};
+
+pub const Status = enum { success, failed, retry, backend_failed };
+
+pub const Context = struct {
+    io: std.Io,
+    allocator: std.mem.Allocator,
+    backing: std.mem.Allocator,
+    /// The caller guarantees `allocator` and its parents are threadsafe.
+    concurrent_analysis: bool = false,
+    options: @import("../options.zig").Options,
+    environment: *const std.process.Environ.Map,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    watch: ?*@import("../watch/driver/storage.zig").Attempt = null,
+};
 
 pub const State = struct {
-    context: Compile.Context,
+    context: Context,
     library_inputs: ?Inputs = null,
     loaded: Loaded = undefined,
     semantic: ?compiler.project.SemanticCache = null,
@@ -27,9 +50,7 @@ pub const State = struct {
     sources: []const compiler.project.Source = &.{},
     analyzed: ?compiler.AnalysisResult = null,
     generation: ?compiler.zig.GenerationCache = null,
-    abi: std.Io.Writer.Allocating,
     text: ?[]u8 = null,
-    text_view: @import("cli_abi").layouts.@"zig:compilation_host".CompilationText = undefined,
     bundle: ?compiler.zig.ModuleBundle = null,
     paths: toolchain.Paths = undefined,
     library_build: ?library_build.Build = null,
@@ -38,7 +59,6 @@ pub const State = struct {
     pub fn get(handle: *const anyopaque) *State {
         return Effects.state(State, handle);
     }
-
     pub fn options(self: *const State) *const @import("../options.zig").Options {
         return &self.context.options;
     }
@@ -59,9 +79,6 @@ pub const State = struct {
         if (self.text) |text| allocator.free(text);
         if (self.generation) |*cache| cache.deinit();
         if (self.bundle) |*bundle| bundle.deinit();
-
-        self.abi.deinit();
-
         if (self.analyzed) |*analyzed| analyzed.deinit();
         if (self.swapped) std.mem.swap(compiler.project.ParseCache, self.watchingParses().?, &self.semantic.?.parse_cache);
         if (self.libraries) |*libraries| libraries.deinit();
@@ -71,13 +88,12 @@ pub const State = struct {
     }
 };
 
-pub fn run(context: Compile.Context) !Compile.Status {
-    var state: State = .{ .context = context, .abi = .init(context.allocator) };
-    const entry = @import("cli_source").compile_command;
+pub fn run(context: Context) !Status {
+    var state: State = .{ .context = context };
     const settings = context.options.executionSettings();
     const reference = &state;
 
-    const request: std.meta.Child(entry.Input) = .{
+    const request: std.meta.Child(Entry.Input) = .{
         .compilation = @ptrCast(&reference),
         .settings = &settings,
         .watching = context.watch != null,
@@ -91,7 +107,9 @@ pub fn run(context: Compile.Context) !Compile.Status {
     defer arena.deinit();
     defer state.deinit();
 
-    const result = entry.executeIn(arena.allocator(), &request, context.io) catch |err| return state.failure.unwrap(err);
+    var seen: Seen = &.{ .keys = &.{}, .values = &.{}, .buckets = &.{} };
+    var host: StoreHost = .{ .store_0 = &seen };
+    const result = Entry.execute(&arena, &request, &host, context.io) catch |err| return state.failure.unwrap(err);
 
     if (result.diagnostic) |message| {
         try context.stderr.writeAll(message);
@@ -156,7 +174,7 @@ pub fn loadCompilationProject(allocator: std.mem.Allocator, handle: *const anyop
     return try stageFailure(allocator, null, diagnostic);
 }
 
-fn runLibraryProof(self: *State) !Compile.Status {
+fn runLibraryProof(self: *State) !Status {
     const context = &self.context;
 
     const result = library_proof.run(self) catch |err| {
@@ -170,7 +188,7 @@ fn runLibraryProof(self: *State) !Compile.Status {
     return result;
 }
 
-fn runLibraryBuild(self: *State) !Compile.Status {
+fn runLibraryBuild(self: *State) !Status {
     const context = &self.context;
 
     const result = library_build.run(self) catch |err| {
@@ -184,7 +202,7 @@ fn runLibraryBuild(self: *State) !Compile.Status {
     return result;
 }
 
-pub fn readCompilationDependencies(allocator: std.mem.Allocator, handle: *const anyopaque, source: []const u8, cache: bool) StageError!*const Dependencies {
+pub fn readCompilationDependencies(allocator: std.mem.Allocator, handle: *const anyopaque, source: []const u8, cache: bool, generate: bool) StageError!*const Dependencies {
     const self = State.get(handle);
     const context = &self.context;
 
@@ -200,7 +218,7 @@ pub fn readCompilationDependencies(allocator: std.mem.Allocator, handle: *const 
 
         const path = self.libraries.?.failure_path orelse context.options.input;
         const message = try std.fmt.allocPrint(allocator, "source loading: {s}", .{@errorName(err)});
-        result.* = .{ .has_rx = false, .has_compiled_libraries = false, .failure = try stageFailure(allocator, path, message) };
+        result.* = .{ .has_rx = false, .has_compiled_libraries = false, .source_count = 0, .generation = null, .failure = try stageFailure(allocator, path, message) };
 
         return result;
     };
@@ -217,9 +235,19 @@ pub fn readCompilationDependencies(allocator: std.mem.Allocator, handle: *const 
         self.loaded.project.compiled_libraries = self.libraries.?.libraries.items;
     }
 
+    const generation: ?*const layouts.GenerationLocation = if (generate and !detected.has_rx) prepared: {
+        const location = try allocator.create(layouts.GenerationLocation);
+        const key = @import("cache_identity").digest();
+        location.* = .{ .root = self.loaded.project.root_dir, .digest = try allocator.dupe(u8, &key) };
+
+        break :prepared location;
+    } else null;
+
     result.* = .{
         .has_rx = detected.has_rx,
         .has_compiled_libraries = !detected.has_rx and self.loaded.project.compiled_libraries.len != 0,
+        .source_count = self.sources.len,
+        .generation = generation,
         .failure = null,
     };
 
