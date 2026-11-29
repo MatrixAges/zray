@@ -1,10 +1,12 @@
 import memory from "memory"
 
 import type { Native } from "../../genz/analysis/host/library/model"
+import type { PublishedModule } from "../resources/model"
 import type { Build } from "./model"
 
 export type Input = Build & {
-    views: string?[]
+    views: string?[],
+    modules: PublishedModule[]
 }
 
 export type Output = Native[]
@@ -20,7 +22,7 @@ export default function (in: Input): Output {
         while: state => state.row < in.views.length,
         next: state => {
             const row = state.row
-            const includes = memory.readTextListColumn(columns.includes, row, true)
+            const module = in.modules[row]
 
             state.rows = state.rows.push({
                 abi_view: in.views[row],
@@ -30,9 +32,9 @@ export default function (in: Input): Output {
                     false
                 ) ?? [],
                 header: memory.readTextColumn(columns.headers, row, true),
-                include_paths: includes ?? [],
+                include_paths: module.includes,
                 name: memory.readTextColumn(columns.names, row, false) ?? "",
-                path: memory.readTextColumn(columns.paths, row, true)
+                path: module.path
             })[0]
             state.row += 1
         },

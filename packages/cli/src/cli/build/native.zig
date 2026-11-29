@@ -83,7 +83,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
         .imports = bundle.entry.imports,
     };
 
-    const environment = try processEnvironment(scratch, context.environment);
+    const environment = try source.backend_environment.executeIn(scratch, &.{ .names = context.environment.keys(), .values = context.environment.values() });
     const configured_global = context.environment.get("ZIG_GLOBAL_CACHE_DIR");
     const toolchain_root = if (configured_global == null) try @import("toolchain_cache").root(scratch, context.environment) else null;
 
@@ -286,39 +286,9 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
         .BackendFailed => .backend_failed,
         .Retry => .retry,
         .InvalidTarget => if (target_query) |_| unreachable else |err| err,
-        .UnsupportedNodeTarget => error.UnsupportedNodeTarget,
-        .UnsupportedHostReference => error.UnsupportedHostReference,
-        .UnsupportedNodeRunner => error.UnsupportedNodeRunner,
-        .UnsupportedWasmRunner => error.UnsupportedWasmRunner,
-        .MissingApplicationSignature => error.MissingApplicationSignature,
-        .NodeImportLibraryRequired => error.NodeImportLibraryRequired,
         .IncompleteInputs => error.IncompleteBackendInputs,
-        .UnsupportedBuildArtifact => error.UnsupportedBuildArtifact,
-        .NodeAddonExtensionRequired => error.NodeAddonExtensionRequired,
-        .MissingNodeSignature => error.MissingNodeSignature,
-        .InvalidBackendProtocol => error.InvalidBackendProtocol,
-        .BackendVersionMismatch => error.BackendVersionMismatch,
-        .BackendDiagnosticsTooComplex => error.BackendDiagnosticsTooComplex,
-        .IncompleteBackendResponse => error.IncompleteBackendResponse,
-        .ConflictingOutputPaths => error.ConflictingOutputPaths,
-        .NodeBindingWouldOverwriteFile => error.NodeBindingWouldOverwriteFile,
+        inline else => |failure| @field(anyerror, @tagName(failure)),
     };
-}
-
-const EnvironmentEntry = @import("cli_abi").native.@"zig:native_build_host".EnvironmentEntry;
-
-fn processEnvironment(allocator: std.mem.Allocator, map: *const std.process.Environ.Map) ![]const EnvironmentEntry {
-    const keys = map.keys();
-    const values = map.values();
-    const entries = try allocator.alloc(layouts.EnvironmentEntry, keys.len);
-    const rows = try allocator.alloc(EnvironmentEntry, keys.len);
-
-    for (keys, values, entries, rows) |name, value, *entry_value, *row| {
-        entry_value.* = .{ .name = name, .value = value };
-        row.* = entry_value;
-    }
-
-    return rows;
 }
 
 pub fn status(result: anytype) Compile.Status {

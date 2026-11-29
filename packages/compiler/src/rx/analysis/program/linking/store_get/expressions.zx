@@ -1,36 +1,43 @@
 import integers from "std:integer"
-import readU32 from "core/column_view/u32"
+import { ExpressionKind } from "core/expression_table/kinds"
 
-import type { ExpressionRow } from "../../capture/model"
-import type { Input as Publication } from "./model"
+import type { Symbols } from "core/symbol_table/model"
+import type { ExpressionColumns as Output } from "./model"
 
-export type Input = Publication.Pick("getters", "span", "first_payload", "kind")
-
-export type Output = ExpressionRow[]
+export type Input = {
+    symbols: Symbols,
+    first_payload: u32
+}
 
 export default function (in: Input): Output {
-    const { getters, span } = in
+    const kinds: ExpressionKind[] = []
+    const payloads: u32[] = []
 
-    const empty: ExpressionRow[] = []
+    const { types, span_start, span_end } = in.symbols
 
-    return loop({
+    const headers = loop({
         row: 0,
-        rows: empty
+        kinds,
+        payloads
     }, {
-        while: state => state.row < getters.count,
+        while: state => state.row < types.length,
         next: state => {
-            state.rows = state.rows.push({
-                kind: in.kind,
-                payload: in.first_payload + integers.narrow(state.row),
-                type_id: readU32({
-                    ...getters.types,
-                    row: state.row
-                }),
-                start: span.start,
-                end: span.end
-            })[0]
+            state.kinds = state.kinds.push(ExpressionKind.StoreGet)[0]
+            state.payloads = state.payloads.push(
+                in.first_payload + integers.narrow(
+                    state.row
+                )
+            )[0]
+
             state.row += 1
-        },
-        return: state => state.rows
+        }
     })
+
+    return {
+        kinds: headers.kinds,
+        payloads: headers.payloads,
+        types,
+        span_start,
+        span_end
+    }
 }

@@ -1,19 +1,24 @@
 import integers from "std:integer"
 
 import find from "./find"
+import findScoped from "./find_scoped"
 import path from "./path"
 
-import type { Request } from "./model"
+import type { Batch, Input as Source, Selection } from "./model"
 
-export type Input = Request.Omit("eligible") & {
+export type Input = {
+    batch: Batch,
+    source: Source,
+    selection: Selection,
     eligible: u64
 }
 
 export type Output = string[]
 
 export default function (in: Input): Output {
-    const { batch, eligible, standard, scoped, internal } = in
+    const { batch, eligible, source, selection } = in
     const { paths, first, count } = batch
+    const { standard, scope, fallback, internal } = source
 
     const empty: string[] = []
 
@@ -35,9 +40,13 @@ export default function (in: Input): Output {
                 })
                 const key = match {
                     builtin != null => builtin,
-                    scoped == null => null,
-                    _ => find({
-                        registry: scoped,
+                    scope.roots.length == 0 => find({
+                        registry: fallback,
+                        name
+                    }),
+                    _ => findScoped({
+                        interfaces: scope.interfaces,
+                        selection,
                         name
                     })
                 }

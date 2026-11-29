@@ -4,71 +4,41 @@
 
     <Args in={Workspace.Input} out={Workspace.Step} />
 
-    <If on={$in.stage == Workspace.Stage.Start}>
-        <Call fn="../is_manifest" in={$in.configuration.input_path} />
+    <Loop on={$in.index < $in.plan.members.length && $in.pending == null}>
+        <Call
+            module="members"
+            in={{
+                plan: $in.plan,
+                configuration: $in.configuration,
+                index: $in.index,
+                valid: $in.valid && ($in.member_valid ?? true)
+            }}
+        />
+    </Loop>
 
-        <If on={$ctx.is_manifest}>
-            <Return
-                value={{
-                    stage: Workspace.Stage.Discover
-                }}
-            />
-        </If>
+    <If on={$ctx.members.pending != null}>
+        <Return
+            value={{
+                ...$ctx.members.pending,
+                index: $ctx.members.index,
+                valid: $ctx.members.valid
+            }}
+        />
+    </If>
 
+    <If on={$ctx.members.valid}>
         <Return
             value={{
                 stage: Workspace.Stage.Done,
-                status: Lint.WorkspaceOutcome.ManifestRequired
+                status: Lint.WorkspaceOutcome.Valid
             }}
         />
-    </If>
-
-    <If on={$in.stage == Workspace.Stage.Discover && $in.diagnostic == null}>
-        <Return
-            value={{
-                stage: Workspace.Stage.Resolve
-            }}
-        />
-    </If>
-
-    <If on={$in.plan != null}>
-        <Loop on={$in.index < $in.plan.members.length && $in.pending == null}>
-            <Call
-                module="members"
-                in={{
-                    plan: $in.plan,
-                    configuration: $in.configuration,
-                    index: $in.index,
-                    valid: $in.valid && ($in.member_valid ?? true)
-                }}
-            />
-        </Loop>
-
-        <If on={$ctx.members.pending != null}>
-            <Return
-                value={{
-                    ...$ctx.members.pending,
-                    index: $ctx.members.index,
-                    valid: $ctx.members.valid
-                }}
-            />
-        </If>
-
-        <If on={$ctx.members.valid}>
-            <Return
-                value={{
-                    stage: Workspace.Stage.Done,
-                    status: Lint.WorkspaceOutcome.Valid
-                }}
-            />
-        </If>
     </If>
 
     <Return
         value={{
             stage: Workspace.Stage.Done,
-            status: Lint.WorkspaceOutcome.Invalid,
-            diagnostic: $in.diagnostic
+            status: Lint.WorkspaceOutcome.Invalid
         }}
     />
 </Module>

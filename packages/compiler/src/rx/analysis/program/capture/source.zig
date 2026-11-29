@@ -6,67 +6,86 @@ const Writer = @import("../control/writer.zig");
 const Layout = @import("../../flow_compile.zig").Captures.Layout;
 const binding_rule = @import("generated_rx_capture_bind");
 const argument_rule = @import("generated_rx_capture_argument");
-const ExpressionKind = std.meta.Elem(@FieldType(ir.ExpressionTable, "kinds"));
-const StatementKind = std.meta.Elem(@FieldType(ir.ControlTable, "statement_kinds"));
-const Output = struct { input_type: ir.TypeId, parameters: []const ir.TypeId };
+const Error = std.mem.Allocator.Error;
 
-fn bindGenerated(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, input_type: ir.TypeId, captures: Parameters, span: zx.Span) std.mem.Allocator.Error!void {
+fn bindGenerated(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, input_type: ir.TypeId, captures: Parameters, span: zx.Span) Error!void {
     std.debug.assert(builder.symbols.count() == 0 and builder.expressions.count() == 0 and builder.bindings.items.len == 0);
 
-    const count = captures.positions.len;
     const allocator = builder.allocator;
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    var buffer: [4096]u8 = undefined;
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+    const Input = std.meta.Child(binding_rule.Input);
+
+    const result = binding_rule.executeValue(scratch.allocator(), &Input{
+        .prefix = &.{
+            .types = zx.columns.storage.view([]const u32, captures.types),
+            .span = &.{ .start = span.start, .end = span.end },
+            .input_type = @backingInt(input_type),
+            .constant = cursor.counts.constants,
+        },
+        .names = &.{ .source = captures.names, .positions = captures.positions },
+    }) catch |err| return generationError(err);
+
+    const symbols = &builder.symbols;
+    const expressions = &builder.expressions;
+    const count = captures.positions.len;
 
     errdefer {
-        builder.symbols.deinit(allocator);
-        builder.expressions.deinit(allocator);
+        symbols.deinit(allocator);
+        expressions.deinit(allocator);
         builder.bindings.deinit(allocator);
     }
 
-    try allocate(allocator, &builder.symbols, &.{"names"}, count + 1);
-    try reserve(builder, count, null);
-    try allocate(allocator, builder, &.{"bindings"}, count);
+    try zx.columns.storage.reserve(symbols, allocator, result.names.len);
 
-    try write(false, builder, &writer.columns, .{
-        .types = captures.types,
-        .input_type = input_type,
-        .span = span,
-        .statement = cursor.statement,
-        .constant = cursor.counts.constants,
-    }, captures);
+    errdefer for (symbols.names.items) |name| allocator.free(name);
+    for (result.names) |name| symbols.names.appendAssumeCapacity(try allocator.dupe(u8, name));
+    try copyColumns(symbols, allocator, result.symbols);
+    try copyColumns(expressions, allocator, result.expressions);
+    try builder.bindings.appendSlice(allocator, @ptrCast(result.control.constant_symbols));
+
+    const control = irColumns(ir.ControlTable, result.control);
+    const columns = &writer.columns;
+
+    inline for (.{ "statement_kinds", "statement_payloads" }) |field| {
+        @memcpy(@field(columns, field).items[cursor.statement..][0..count], @field(control, field));
+    }
+
+    inline for (.{ "constant_symbols", "constant_values" }) |field| {
+        @memcpy(@field(columns, field).items[cursor.counts.constants..][0..count], @field(control, field));
+    }
 
     cursor.statement += @intCast(count);
     cursor.counts.constants += @intCast(count);
 }
 
-fn argumentGenerated(allocator: std.mem.Allocator, owner: []const u8, types: ir.TypeTable, environment_type: ir.TypeId, input_type: ir.TypeId, symbol_names: []const []const u8, layout: Layout, span: zx.Span) std.mem.Allocator.Error!ir.Program {
-    const count = layout.positions.len;
-    var builder = Builder{ .allocator = allocator, .types = types, .native_modules = .{} };
-    var control: ir.ControlStorage = .{};
+fn argumentGenerated(allocator: std.mem.Allocator, owner: []const u8, types: ir.TypeTable, environment_type: ir.TypeId, input_type: ir.TypeId, symbol_names: []const []const u8, layout: Layout, span: zx.Span) Error!ir.Program {
     const body = try allocator.create(ir.ControlTable);
 
-    errdefer {
-        allocator.destroy(body);
-        builder.symbols.deinit(allocator);
-        builder.expressions.deinit(allocator);
-        control.deinit(allocator);
-    }
+    errdefer allocator.destroy(body);
 
-    try reserve(&builder, count, layout.optional_count);
-    try allocate(allocator, &control, &.{ "statement_kinds", "statement_payloads" }, count + 1);
-    try allocate(allocator, &control, &.{ "constant_symbols", "constant_values" }, count);
-    try allocate(allocator, &control, &.{ "block_first", "block_count", "results" }, 1);
+    const Input = std.meta.Child(argument_rule.Input);
 
-    try write(true, &builder, &control, .{
-        .types = layout.source_types,
-        .input_type = environment_type,
-        .span = span,
-    }, .{ .input_type = input_type, .parameters = layout.parameter_types });
+    const result = argument_rule.executeValue(allocator, &Input{
+        .prefix = &.{
+            .types = zx.columns.storage.view([]const u32, layout.source_types),
+            .span = &.{ .start = span.start, .end = span.end },
+            .input_type = @backingInt(environment_type),
+            .constant = 0,
+        },
+        .parameter_types = zx.columns.storage.view([]const u32, layout.parameter_types),
+        .result_type = @backingInt(input_type),
+    }) catch |err| return generationError(err);
 
-    body.* = control.view();
+    body.* = irColumns(ir.ControlTable, result.control);
 
-    var symbols = builder.symbols.view();
+    var symbols = irColumns(ir.SymbolTable, result.symbols);
 
-    symbols.names = symbol_names[0 .. count + 1];
+    symbols.names = symbol_names[0..symbols.types.len];
 
     return .{
         .file_name = owner,
@@ -74,194 +93,41 @@ fn argumentGenerated(allocator: std.mem.Allocator, owner: []const u8, types: ir.
         .input_type = environment_type,
         .output_type = input_type,
         .symbols = symbols,
-        .expressions = builder.expressions.view(),
+        .expressions = irColumns(ir.ExpressionTable, result.expressions),
         .body = .{ .control = body, .root = @fromBackingInt(0) },
     };
 }
 
-fn reserve(builder: *Builder, count: usize, optional_count: ?usize) std.mem.Allocator.Error!void {
-    const allocator = builder.allocator;
-    const expression_count = if (optional_count) |size| (count * 2) + size + 2 else count + 1;
+fn irColumns(comptime Table: type, source: anytype) Table {
+    const Rows = @TypeOf(source);
+    var table: Table = .{};
 
-    try allocate(allocator, &builder.symbols, &.{ "types", "span_start", "span_end", "ownership" }, count + 1);
+    inline for (@typeInfo(Rows).@"struct".field_names) |name| {
+        if (comptime std.mem.eql(u8, name, "zx_origin")) continue;
 
-    @memset(builder.symbols.ownership.items, .Copy);
-
-    try allocate(allocator, &builder.expressions, &.{ "kinds", "types", "span_start", "span_end", "payloads" }, expression_count);
-    try allocate(allocator, &builder.expressions, &.{"references"}, if (optional_count != null) count + 1 else 1);
-    try allocate(allocator, &builder.expressions, &.{ "projection_targets", "projection_indices" }, count);
-
-    if (optional_count) |size| {
-        try allocate(allocator, &builder.expressions, &.{"optional_values"}, size);
-        try allocate(allocator, &builder.expressions, &.{ "sequence_first", "sequence_count" }, 1);
-        try allocate(allocator, &builder.expressions, &.{"sequence_items"}, count);
+        @field(table, name) = zx.columns.slice(@FieldType(Table, name), @field(source, name));
     }
+
+    return table;
 }
 
-fn allocate(allocator: std.mem.Allocator, storage: anytype, comptime fields: []const []const u8, count: usize) std.mem.Allocator.Error!void {
-    inline for (fields) |name| {
+fn copyColumns(storage: anytype, allocator: std.mem.Allocator, source: anytype) Error!void {
+    const Rows = @TypeOf(source);
+
+    inline for (@typeInfo(Rows).@"struct".field_names) |name| {
+        if (comptime std.mem.eql(u8, name, "zx_origin")) continue;
+
         const column = &@field(storage, name);
-        column.items = try allocator.alloc(std.meta.Elem(@TypeOf(column.items)), count);
-        column.capacity = count;
+
+        try column.appendSlice(allocator, zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(source, name)));
     }
 }
 
-const Request = struct {
-    types: []const ir.TypeId,
-    input_type: ir.TypeId,
-    span: zx.Span,
-    statement: usize = 0,
-    constant: usize = 0,
-};
-
-fn copyPrefix(builder: *Builder, control: *ir.ControlStorage, request: Request, prefix: anytype) void {
-    const symbols = &builder.symbols;
-    const expressions = &builder.expressions;
-
-    for (prefix.symbols, 0..) |row, index| {
-        symbols.types.items[index] = row.type_id;
-        symbols.span_start.items[index] = row.start;
-        symbols.span_end.items[index] = row.end;
-    }
-
-    for (prefix.expressions, 0..) |row, index| {
-        expressions.kinds.items[index] = @fromBackingInt(@as(@typeInfo(ExpressionKind).@"enum".tag_type, @intCast(row.kind)));
-        expressions.payloads.items[index] = row.payload;
-        expressions.types.items[index] = row.type_id;
-        expressions.span_start.items[index] = row.start;
-        expressions.span_end.items[index] = row.end;
-    }
-
-    for (prefix.statements, 0..) |row, index| {
-        const statement = request.statement + index;
-        const constant = request.constant + index;
-
-        control.statement_kinds.items[statement] = @fromBackingInt(@as(@typeInfo(StatementKind).@"enum".tag_type, @intCast(row.kind)));
-        control.statement_payloads.items[statement] = row.payload;
-        control.constant_symbols.items[constant] = row.symbol;
-        control.constant_values.items[constant] = row.value;
-    }
-
-    @memcpy(expressions.references.items[0..prefix.references.len], prefix.references);
-    @memcpy(expressions.projection_targets.items[0..prefix.targets.len], prefix.targets);
-    @memcpy(expressions.projection_indices.items[0..prefix.indices.len], prefix.indices);
-
-    for (prefix.bindings, 0..) |id, index| {
-        builder.bindings.items[index] = @fromBackingInt(id);
-    }
-}
-
-fn write(comptime is_argument: bool, builder: *Builder, control: *ir.ControlStorage, request: Request, output: if (is_argument) Output else Parameters) std.mem.Allocator.Error!void {
-    var arena = std.heap.ArenaAllocator.init(builder.allocator);
-
-    defer arena.deinit();
-
-    var scratch_bytes: [4096]u8 = undefined;
-    var fallback = std.heap.BufferFirstAllocator.init(&scratch_bytes, arena.allocator());
-    const scratch = fallback.allocator();
-    const rule = if (comptime is_argument) argument_rule else binding_rule;
-    const Parameter = rule.Input;
-    const Input = if (comptime @typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
-    const Prefix = std.meta.Child(@FieldType(Input, "prefix"));
-    const Span = std.meta.Child(@FieldType(Prefix, "span"));
-    const span: Span = .{ .start = request.span.start, .end = request.span.end };
-
-    const prefix_input: Prefix = .{
-        .types = @ptrCast(request.types),
-        .span = &span,
-        .input_type = @backingInt(request.input_type),
-        .statement = request.statement,
-        .constant = request.constant,
-        .reference_kind = @backingInt(ExpressionKind.Reference),
-        .field_kind = @backingInt(ExpressionKind.TupleField),
-        .constant_kind = @backingInt(StatementKind.Constant),
-        .include_bindings = !is_argument,
+fn generationError(err: anyerror) Error {
+    return switch (err) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+        else => unreachable,
     };
-
-    if (comptime is_argument) {
-        const Tuple = std.meta.Child(@FieldType(Input, "tuple"));
-        const Result = std.meta.Child(@FieldType(Input, "result"));
-
-        const tuple_input: Tuple = .{
-            .source_types = @ptrCast(request.types),
-            .parameter_types = @ptrCast(output.parameters),
-            .span = &span,
-            .result_type = @backingInt(output.input_type),
-            .reference_kind = prefix_input.reference_kind,
-            .optional_kind = @backingInt(ExpressionKind.OptionalValue),
-            .tuple_kind = @backingInt(ExpressionKind.Tuple),
-        };
-
-        const result_input: Result = .{
-            .count = request.types.len,
-            .result_kind = @backingInt(StatementKind.Result),
-        };
-
-        const input: Input = .{
-            .prefix = &prefix_input,
-            .tuple = &tuple_input,
-            .result = &result_input,
-        };
-
-        const result = argument_rule.executeValue(scratch, if (comptime @typeInfo(Parameter) == .pointer) &input else input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-            else => unreachable,
-        };
-
-        copyPrefix(builder, control, request, result.prefix);
-
-        const expressions = &builder.expressions;
-        const base = result.prefix.expressions.len;
-
-        for (result.tuple.expressions, 0..) |row, index| {
-            expressions.kinds.items[base + index] = @fromBackingInt(@as(@typeInfo(ExpressionKind).@"enum".tag_type, @intCast(row.kind)));
-            expressions.payloads.items[base + index] = row.payload;
-            expressions.types.items[base + index] = row.type_id;
-            expressions.span_start.items[base + index] = row.start;
-            expressions.span_end.items[base + index] = row.end;
-        }
-
-        @memcpy(expressions.references.items[1 .. 1 + result.tuple.references.len], result.tuple.references);
-        @memcpy(expressions.optional_values.items[0..result.tuple.optionals.len], result.tuple.optionals);
-        @memcpy(expressions.sequence_first.items[0..result.tuple.firsts.len], result.tuple.firsts);
-        @memcpy(expressions.sequence_count.items[0..result.tuple.counts.len], result.tuple.counts);
-        @memcpy(expressions.sequence_items.items[0..result.tuple.items.len], result.tuple.items);
-
-        const count = request.types.len;
-        control.statement_kinds.items[count] = @fromBackingInt(@as(@typeInfo(StatementKind).@"enum".tag_type, @intCast(result.result.statement_kind)));
-        control.statement_payloads.items[count] = result.result.statement_payload;
-        control.results.items[0] = result.result.result_expression;
-        control.block_first.items[0] = result.result.block_first;
-        control.block_count.items[0] = result.result.block_count;
-    } else {
-        const Names = std.meta.Child(@FieldType(Input, "names"));
-
-        const names_input: Names = .{
-            .source = output.names,
-            .positions = output.positions,
-        };
-
-        const input: Input = .{
-            .prefix = &prefix_input,
-            .names = &names_input,
-        };
-
-        const result = binding_rule.executeValue(scratch, if (comptime @typeInfo(Parameter) == .pointer) &input else input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-            else => unreachable,
-        };
-
-        copyPrefix(builder, control, request, result.prefix);
-
-        var owned: usize = 0;
-
-        errdefer for (builder.symbols.names.items[0..owned]) |name| builder.allocator.free(name);
-
-        for (result.names, 0..) |name, index| {
-            builder.symbols.names.items[index] = try builder.allocator.dupe(u8, name);
-            owned += 1;
-        }
-    }
 }
 
 const generated = @import("rx_options").generated_graph;

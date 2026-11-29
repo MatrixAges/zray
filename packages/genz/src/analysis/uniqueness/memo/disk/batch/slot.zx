@@ -1,0 +1,70 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import readU64 from "core/bytes/read_u64"
+import { sha256_digest_width } from "core/const"
+import memory from "memory"
+
+import type { Insert, Placement } from "./model"
+
+export type Input = Insert.Omit("digests") & {
+    digest: u8[],
+    added: u8[][]
+}
+
+export type Output = Placement
+
+export default function (in: Input): Output {
+    const { keys, buckets, count, digest, added } = in
+
+    const mask = buckets.length - 1
+
+    const start = readU64({
+        source: digest,
+        offset: 0,
+        little_endian: true
+    })
+
+    const missing: u32? = null
+
+    const result = loop({
+        slot: integers.andBits(start, mask),
+        row: missing,
+        open: false
+    }, {
+        while: state => state.row == null && !state.open,
+        next: state => {
+            const entry = buckets[state.slot]
+
+            if (entry == 0) {
+                state.open = true
+            } else {
+                const index = integers.widen(entry - 1)
+                const key = match {
+                    index < count => memory.borrowU8Range(
+                        keys,
+                        index * sha256_digest_width,
+                        sha256_digest_width
+                    ),
+                    _ => added[index - count]
+                }
+
+                if (bytes.equals(key, digest)) {
+                    state.row = entry - 1
+                } else {
+                    state.slot = integers.andBits(state.slot + 1, mask)
+                }
+            }
+        }
+    })
+
+    if (result.row != null) {
+        return {
+            row: result.row
+        }
+    }
+
+    return {
+        row: integers.narrow(count + added.length),
+        bucket: result.slot
+    }
+}

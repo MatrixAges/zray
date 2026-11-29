@@ -1,7 +1,6 @@
 const std = @import("std");
 const Artifact = @import("../artifact.zig");
 const codec = @import("codec.zig");
-const generated = @import("parser_options").generated_parser;
 
 pub const Entry = struct {
     dirty: bool = true,
@@ -114,42 +113,26 @@ pub const Pending = struct {
     }
 };
 
-pub fn prepareSeed(slot: *Pending) std.mem.Allocator.Error!?u64 {
-    const found = slot.entries.position(slot.value.?.result.value.path);
-
-    if (found.row) |row| return row;
-
-    try slot.stage(found.slot);
-
-    return null;
-}
-
 fn install(allocator: std.mem.Allocator, entries: *Map, value: Entry) std.mem.Allocator.Error!void {
     var slot: Pending = .{ .allocator = allocator, .entries = entries, .value = value };
 
     errdefer slot.cancel();
 
-    if (comptime generated) {
-        const entry = @import("generated_semantic_cache_install_entry");
-        const input = slot.installView(std.meta.Child(entry.Input), value.result.value.path);
-        var arena = std.heap.ArenaAllocator.init(allocator);
+    const entry = @import("generated_semantic_cache_install_entry");
+    const input = slot.installView(std.meta.Child(entry.Input), value.result.value.path);
+    var arena = std.heap.ArenaAllocator.init(allocator);
 
-        defer arena.deinit();
+    defer arena.deinit();
 
-        var buffer: [128]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+    var buffer: [128]u8 = undefined;
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
-        const plan = entry.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => unreachable,
-        };
+    const plan = entry.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
 
-        if (plan.replacement == null) try slot.stage(plan.bucket);
+    if (plan.replacement == null) try slot.stage(plan.bucket);
 
-        slot.commit(plan.replacement);
-
-        return;
-    }
-
-    slot.commit(try prepareSeed(&slot));
+    slot.commit(plan.replacement);
 }

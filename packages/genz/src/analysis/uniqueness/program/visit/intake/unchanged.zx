@@ -1,8 +1,8 @@
 import integers from "std:integer"
+import readByte from "core/column_view/byte"
+import readWord from "core/column_view/u32"
 import memory from "memory"
 
-import readListByte from "../../../../../../core/column_view/list/byte"
-import readListWord from "../../../../../../core/column_view/list/u32"
 import decode from "../../../function/levels/decode"
 
 import type { Reads as Input } from "./model"
@@ -10,37 +10,31 @@ import type { Reads as Input } from "./model"
 export type Output = bool
 
 export default function (in: Input): Output {
-    const count = memory.listLength(in.kinds, 0)
-
     return loop({
         index: 0,
         same: true
     }, {
-        while: state => state.same && state.index < count,
+        while: state => state.same && state.index < in.kinds.count,
         next: state => {
             const { index } = state
-            const kind = integers.widenByte(readListByte({
+            const kind = integers.widenByte(readByte({
                 column: in.kinds,
-                row: 0,
-                member: index
+                row: index
             }))
-            const body = integers.widen(readListWord({
-                column: in.functions,
-                row: 0,
-                member: index
+            const body = integers.widen(readWord({
+                ...in.functions,
+                row: index
             }))
-            const slot = integers.widen(readListWord({
-                column: in.slots,
-                row: 0,
-                member: index
+            const slot = integers.widen(readWord({
+                ...in.slots,
+                row: index
             }))
             const current = memory.loadAtomicCell(in.tables[kind], body, slot)
 
             state.same =
-                decode(current) == decode(readListByte({
+                decode(current) == decode(readByte({
                     column: in.values,
-                    row: 0,
-                    member: index
+                    row: index
                 }))
             state.index += 1
         },

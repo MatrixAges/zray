@@ -6,6 +6,7 @@ import readBool from "../../../../../../core/column_view/bool"
 import readListByte from "../../../../../../core/column_view/list/byte"
 import readListWord from "../../../../../../core/column_view/list/u32"
 import { level_modulus } from "../../../replay/ordered/const"
+import growthRow from "../../../replay/ordered/growth_row"
 import { false_byte, true_byte } from "../const"
 
 import type { Demanded as Input } from "./model"
@@ -14,10 +15,11 @@ export type Output = u8[]
 
 export default function (in: Input): Output {
     const { table, index } = in
+    const { marks, normalized, renewed } = table
 
-    const mark_count = memory.listLength(table.marks_function, index)
-    const normalized_count = memory.listLength(table.normalized_id, index)
-    const renewed_count = memory.listLength(table.renewed_key, index)
+    const mark_count = memory.listLength(marks.functions, index)
+    const normalized_count = memory.listLength(normalized.keys, index)
+    const renewed_count = memory.listLength(renewed.keys, index)
 
     const initial: u8[][] = [
         in.digest,
@@ -31,22 +33,22 @@ export default function (in: Input): Output {
         while: state => state.member < mark_count,
         next: state => {
             const output = (readListByte({
-                column: table.marks_output,
+                column: marks.output,
                 row: index,
                 member: state.member
             }) != 0)
             const callee = readListWord({
-                column: table.marks_function,
+                column: marks.functions,
                 row: index,
                 member: state.member
             })
             const slot = readListWord({
-                column: table.marks_slot,
+                column: marks.slots,
                 row: index,
                 member: state.member
             })
             const want = readListByte({
-                column: table.marks_want,
+                column: marks.wants,
                 row: index,
                 member: state.member
             })
@@ -75,23 +77,16 @@ export default function (in: Input): Output {
     }, {
         while: state => state.member < normalized_count,
         next: state => {
-            const id = readListWord({
-                column: table.normalized_id,
+            const entry = growthRow({
+                source: normalized,
                 row: index,
-                member: state.member
-            })
-            const want = readListByte({
-                column: table.normalized_want,
-                row: index,
-                member: state.member
+                index: state.member
             })
 
-            const entry = bytes.join(bytes.fromText(""), [
-                bytes.encodeU32Le(id),
-                bytes.repeat(1, want % level_modulus)
-            ])
-
-            state.parts = state.parts.push(entry)[0]
+            state.parts = state.parts.push(bytes.join(bytes.fromText(""), [
+                bytes.encodeU32Le(integers.narrow(entry.key)),
+                bytes.repeat(1, entry.want)
+            ]))[0]
             state.member += 1
         },
         return: state => state.parts
@@ -110,19 +105,16 @@ export default function (in: Input): Output {
     }, {
         while: state => state.member < renewed_count,
         next: state => {
-            const key = memory.readListU64(table.renewed_key, index, state.member)
-            const want = readListByte({
-                column: table.renewed_want,
+            const entry = growthRow({
+                source: renewed,
                 row: index,
-                member: state.member
+                index: state.member
             })
 
-            const entry = bytes.join(bytes.fromText(""), [
-                bytes.encodeU64Le(key),
-                bytes.repeat(1, want % level_modulus)
-            ])
-
-            state.parts = state.parts.push(entry)[0]
+            state.parts = state.parts.push(bytes.join(bytes.fromText(""), [
+                bytes.encodeU64Le(entry.key),
+                bytes.repeat(1, entry.want)
+            ]))[0]
             state.member += 1
         },
         return: state => state.parts

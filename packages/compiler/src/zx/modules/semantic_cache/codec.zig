@@ -1,9 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const Artifact = @import("../artifact.zig");
-const generated = @import("parser_options").generated_parser;
-pub const marker = if (generated) @import("generated_semantic_cache_constants").@"zx.constants".marker else "zxc.module.v7\n";
-
+pub const marker = @import("generated_semantic_cache_constants").@"zx.constants".marker;
 const Payload = struct { ir_version: u32, context_digest: [32]u8, module: Artifact.Module };
 pub const Decoded = struct { result: Artifact.Result, context_digest: [32]u8 };
 pub const Error = std.mem.Allocator.Error || error{InvalidCache};
@@ -20,45 +18,30 @@ pub fn encode(allocator: std.mem.Allocator, module: Artifact.Module, context_dig
 
 pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, context_digest: [32]u8, compiler_digest: [32]u8) std.mem.Allocator.Error!void {
     const value = Payload{ .ir_version = zx.ir_version, .context_digest = context_digest, .module = module };
+    const layout = @import("generated_semantic_cache_layout");
+    const sealing = @import("generated_semantic_cache_seal");
+    var empty = std.heap.FixedBufferAllocator.init(&.{});
+    const shape = layout.executeValue(empty.allocator(), compiler_digest.len) catch unreachable;
+    const payload_start: usize = @intCast(shape.payload_start);
 
-    if (comptime generated) {
-        const layout = @import("generated_semantic_cache_layout");
-        const sealing = @import("generated_semantic_cache_seal");
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
-        const shape = layout.executeValue(empty.allocator(), compiler_digest.len) catch unreachable;
-        const payload_start: usize = @intCast(shape.payload_start);
+    try Artifact.Json.writeInto(out, value, payload_start);
 
-        try Artifact.Json.writeInto(out, value, payload_start);
+    const encoded = out.writer.buffered();
 
-        const encoded = out.writer.buffered();
+    const input: std.meta.Child(sealing.Input) = .{
+        .compiler = &compiler_digest,
+        .payload = encoded[payload_start..],
+    };
 
-        const input: std.meta.Child(sealing.Input) = .{
-            .compiler = &compiler_digest,
-            .payload = encoded[payload_start..],
-        };
+    var buffer: [1024]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        var buffer: [1024]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+    const header = sealing.executeIn(scratch.allocator(), &input) catch |err| {
+        std.debug.panic("semantic cache header could not be written: {s}", .{@errorName(err)});
+    };
 
-        const header = sealing.executeIn(scratch.allocator(), &input) catch |err| {
-            std.debug.panic("semantic cache header could not be written: {s}", .{@errorName(err)});
-        };
-
-        std.debug.assert(header.len == payload_start);
-        @memcpy(encoded[0..payload_start], header);
-    } else {
-        const compiler_hex = std.fmt.bytesToHex(compiler_digest, .lower);
-        const header_size = marker.len + compiler_hex.len + 1 + compiler_hex.len + 1;
-
-        try Artifact.Json.writeInto(out, value, header_size);
-
-        const encoded = out.writer.buffered();
-        var digest: [32]u8 = undefined;
-
-        zx.Sha256.hash(encoded[header_size..], &digest, .{});
-
-        _ = std.fmt.bufPrint(encoded[0..header_size], marker ++ "{s}\n{s}\n", .{ &compiler_hex, std.fmt.bytesToHex(digest, .lower) }) catch unreachable;
-    }
+    std.debug.assert(header.len == payload_start);
+    @memcpy(encoded[0..payload_start], header);
 }
 
 pub fn decode(allocator: std.mem.Allocator, bytes: []const u8, compiler_digest: [32]u8) Error!Decoded {
@@ -66,16 +49,6 @@ pub fn decode(allocator: std.mem.Allocator, bytes: []const u8, compiler_digest: 
 }
 
 pub fn decodeForPath(allocator: std.mem.Allocator, bytes: []const u8, compiler_digest: [32]u8, expected: ?[]const u8) Error!Decoded {
-    if (!generated) {
-        var decoded = try decodeSeed(allocator, bytes, compiler_digest);
-
-        errdefer decoded.result.deinit();
-
-        if (expected) |path| if (!std.mem.eql(u8, path, decoded.result.value.path)) return error.InvalidCache;
-
-        return decoded;
-    }
-
     const opening = @import("generated_semantic_cache_open");
 
     const input: std.meta.Child(opening.Input) = .{
@@ -119,89 +92,6 @@ pub fn decodeForPath(allocator: std.mem.Allocator, bytes: []const u8, compiler_d
     if (!try Admission.validate(allocator, &parsed.module, expected)) return error.InvalidCache;
 
     return .{ .result = .{ .arena = arena, .value = parsed.module }, .context_digest = parsed.context_digest };
-}
-
-fn decodeSeed(allocator: std.mem.Allocator, bytes: []const u8, compiler_digest: [32]u8) Error!Decoded {
-    const payload = openSeed(bytes, compiler_digest) orelse return error.InvalidCache;
-    var arena = std.heap.ArenaAllocator.init(allocator);
-
-    errdefer arena.deinit();
-
-    Artifact.Json.checkSeedDepth(arena.allocator(), payload, 2048) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => return error.InvalidCache,
-    };
-
-    const Envelope = struct { ir_version: u32 };
-
-    const envelope = std.json.parseFromSliceLeaky(Envelope, arena.allocator(), payload, .{ .ignore_unknown_fields = true }) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-
-        return error.InvalidCache;
-    };
-
-    if (envelope.ir_version != zx.ir_version) return error.InvalidCache;
-
-    const parsed = std.json.parseFromSliceLeaky(Payload, arena.allocator(), payload, .{ .allocate = .alloc_always }) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-
-        return error.InvalidCache;
-    };
-
-    try validateSeed(allocator, &parsed.module);
-
-    return .{ .result = .{ .arena = arena, .value = parsed.module }, .context_digest = parsed.context_digest };
-}
-
-fn validateSeed(allocator: std.mem.Allocator, module: *const Artifact.Module) Error!void {
-    if (!module.functions.validStructure() or !module.native_modules.validStructure() or !module.stores.validStructure() or !@import("../../ir/validate.zig").validateTypes(module.types)) return error.InvalidCache;
-
-    const constants = @import("../../analysis/constants/input.zig").nativeValid;
-
-    if (!constants(module.types, module.constant_exports)) return error.InvalidCache;
-    if (!constants(module.types, module.constant_imports)) return error.InvalidCache;
-
-    for ([_][]const @import("../function_import.zig"){ module.function_imports, module.members }) |bindings| for (bindings) |binding| {
-        if (!binding.valid()) return error.InvalidCache;
-        if (binding.intrinsic != null) continue;
-        if (@backingInt(binding.id.?) >= module.functions.count()) return error.InvalidCache;
-
-        const signature = module.functions.at(@backingInt(binding.id.?));
-
-        if (binding.input_type != signature.input_type or binding.output_type != signature.output_type) return error.InvalidCache;
-    };
-
-    if (module.function) |function| {
-        if (!function.stores.validStructure() or !try function.body.validStructure(allocator) or !function.symbols.validStructure() or !function.expressions.validStructure()) return error.InvalidCache;
-        if (!function.contracts.validStructure()) return error.InvalidCache;
-
-        for (0..function.contracts.count()) |contract_index| {
-            const contract = function.contracts.at(contract_index);
-
-            if (!contract.symbols.validStructure() or !contract.expressions.validStructure()) return error.InvalidCache;
-        }
-    }
-}
-
-fn openSeed(bytes: []const u8, compiler_digest: [32]u8) ?[]const u8 {
-    const header_len = marker.len + 65 + 65;
-
-    if (bytes.len < header_len or !std.mem.startsWith(u8, bytes, marker)) return null;
-
-    const expected_compiler = std.fmt.bytesToHex(compiler_digest, .lower);
-
-    if (!std.mem.eql(u8, bytes[marker.len..][0..64], &expected_compiler) or bytes[marker.len + 64] != '\n' or bytes[header_len - 1] != '\n') return null;
-
-    const payload = bytes[header_len..];
-    var digest: [32]u8 = undefined;
-
-    @import("zx").Sha256.hash(payload, &digest, .{});
-
-    const expected_content = std.fmt.bytesToHex(digest, .lower);
-
-    if (!std.mem.eql(u8, bytes[marker.len + 65 ..][0..64], &expected_content)) return null;
-
-    return payload;
 }
 
 const Admission = struct {

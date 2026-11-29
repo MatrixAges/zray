@@ -1,81 +1,74 @@
 import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
 
-import type { ExpressionRow, Tuple, TupleOutput } from "./model"
+import append from "./append_header"
+
+import type { ExpressionColumns, Tuple } from "./model"
 
 export type Input = Tuple
 
-export type Output = TupleOutput
+export type Output = ExpressionColumns
 
 export default function (in: Input): Output {
     const { source_types, parameter_types, span } = in
 
     const count = source_types.length
-    const expressions: ExpressionRow[] = []
-    const references: u32[] = []
-    const optionals: u32[] = []
-    const items: u32[] = []
 
-    return loop({
+    const columns = loop({
         position: 0,
-        row: count + 1,
-        optional_row: 0,
-        expressions,
-        references,
-        optionals,
-        items
+        expressions: in.prefix
     }, {
         while: state => state.position < count,
         next: state => {
             const position = state.position
             const symbol = integers.narrow(position + 1)
-            const reference = integers.narrow(state.row)
+            const reference = integers.narrow(state.expressions.kinds.length)
             const source = source_types[position]
             const target = parameter_types[position]
 
-            state.references = state.references.push(symbol)[0]
-            state.expressions = state.expressions.push({
-                kind: in.reference_kind,
+            state.expressions.references =
+                state.expressions.references.push(symbol)[0]
+            state.expressions = append({
+                columns: state.expressions,
+                kind: ExpressionKind.Reference,
                 payload: symbol,
                 type_id: source,
-                start: span.start,
-                end: span.end
-            })[0]
+                span
+            })
 
             if (source != target) {
-                state.row += 1
-                state.optionals = state.optionals.push(reference)[0]
-                state.expressions = state.expressions.push({
-                    kind: in.optional_kind,
-                    payload: integers.narrow(state.optional_row),
+                const optional =
+                    integers.narrow(state.expressions.optional_values.length)
+
+                state.expressions.optional_values =
+                    state.expressions.optional_values.push(reference)[0]
+                state.expressions = append({
+                    columns: state.expressions,
+                    kind: ExpressionKind.OptionalValue,
+                    payload: optional,
                     type_id: target,
-                    start: span.start,
-                    end: span.end
-                })[0]
-                state.optional_row += 1
+                    span
+                })
             }
 
-            state.items = state.items.push(integers.narrow(state.row))[0]
+            const item = integers.narrow(state.expressions.kinds.length - 1)
+
+            state.expressions.sequence_items =
+                state.expressions.sequence_items.push(item)[0]
             state.position += 1
-            state.row += 1
         },
-        return: state => {
-            const out_expressions = state.expressions.push({
-                kind: in.tuple_kind,
-                payload: 0,
-                type_id: in.result_type,
-                start: span.start,
-                end: span.end
-            })[0]
-
-            return {
-                expressions: out_expressions,
-                references: state.references,
-                optionals: state.optionals,
-                firsts: [0],
-                counts: [integers.narrow(count)],
-                items: state.items,
-                result_expression: integers.narrow(state.row)
-            }
-        }
+        return: state => state.expressions
     })
+
+    return {
+        ...append({
+            columns,
+            kind: ExpressionKind.Tuple,
+            payload: 0,
+            type_id: in.result_type,
+            span
+        }),
+        sequence_first: [0],
+        sequence_count: [integers.narrow(count)]
+    }
 }

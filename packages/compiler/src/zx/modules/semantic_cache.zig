@@ -3,13 +3,8 @@ const zx = @import("zx");
 const Context = @import("../analysis/analyze.zig").Context;
 const Artifact = @import("artifact.zig");
 const ParseCache = @import("parse_cache.zig");
-const generated = @import("parser_options").generated_parser;
 const interface = @import("interface.zig");
-const scopes = @import("package_scope.zig");
 const Options = @import("project.zig").Options;
-const registry = @import("project/target/registry.zig");
-const specifier = @import("project/target/host.zig").Specifier;
-const batch_size = scopes.lookup_batch_size;
 const Self = @This();
 pub const entry_store = @import("semantic_cache/entries.zig");
 const NativeCache = @import("semantic_cache/native.zig");
@@ -44,16 +39,6 @@ pub fn put(self: *Self, result: Artifact.Result, context_digest: [32]u8) std.mem
 }
 
 pub fn filePath(allocator: std.mem.Allocator, directory: []const u8, key: []const u8, native: bool) std.mem.Allocator.Error![]u8 {
-    if (comptime !@import("parser_options").generated_parser) {
-        var hash: [32]u8 = undefined;
-
-        zx.Sha256.hash(key, &hash, .{});
-
-        const digest = std.fmt.bytesToHex(hash, .lower);
-
-        return std.fmt.allocPrint(allocator, "{s}/{s}{s}.cache", .{ directory, if (native) "native/" else "", &digest });
-    }
-
     const entry = @import("generated_semantic_file_key");
     var scratch_memory: [512]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&scratch_memory);
@@ -67,18 +52,6 @@ pub fn filePath(allocator: std.mem.Allocator, directory: []const u8, key: []cons
 }
 
 pub fn contextDigest(allocator: std.mem.Allocator, context: Context) std.mem.Allocator.Error![32]u8 {
-    if (comptime !@import("parser_options").generated_parser) {
-        const encoded = try std.json.Stringify.valueAlloc(allocator, context, .{});
-
-        defer allocator.free(encoded);
-
-        var result: [32]u8 = undefined;
-
-        zx.Sha256.hash(encoded, &result, .{});
-
-        return result;
-    }
-
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -121,7 +94,6 @@ pub fn contextDigest(allocator: std.mem.Allocator, context: Context) std.mem.All
 
 pub const Publication = struct {
     const Analysis = @import("../analysis/analyze.zig");
-    const extract = Artifact.extractValidated;
 
     pub const Digests = struct {
         root: [32]u8 = undefined,
@@ -140,71 +112,66 @@ pub const Publication = struct {
             return &self.dependency;
         }
     };
-    pub const Status = enum { Stored, MissingOrigin, Invalid };
 
     pub const invalid: zx.Diagnostic = .{
         .code = .contract,
         .span = .{ .start = 0, .end = 0 },
         .message = "module artifact extraction requires valid project IR and module metadata",
     };
-
-    pub fn storeSeed(cache: *Self, scratch: *zx.Arena, result: *const Analysis.Result, index: usize, root: bool, context: *const Digests) std.mem.Allocator.Error!Status {
-        defer scratch.reset(std.math.maxInt(usize));
-
-        var artifact = extract(cache.allocator, scratch.allocator(), result, result.modules[index]) catch |err| return switch (err) {
-            error.OutOfMemory => error.OutOfMemory,
-            error.MissingNominalOrigin => .MissingOrigin,
-            error.InvalidAnalysis, error.InvalidModule, error.InvalidIr => .Invalid,
-        };
-
-        errdefer artifact.deinit();
-
-        const digest = if (root) &context.root else &context.dependency;
-
-        try cache.put(artifact, digest.*);
-
-        return .Stored;
-    }
 };
 
 pub fn prefetch(header: anytype, path: []const u8, project: *const Options, callback: anytype) !void {
-    comptime std.debug.assert(batch_size <= @bitSizeOf(u64));
-
     const Header = @TypeOf(header);
     const indexed_header = @hasField(Header, "storage");
-
-    if (comptime !generated or (!indexed_header and Header != zx.syntax.header.Native)) {
-        return discoverySeed(header, path, project, callback);
-    }
-
+    const native_header = Header == zx.syntax.header.Native;
     const total = header.importCount();
 
     if (total == 0) return;
+
+    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+
+    defer scratch.deinit();
 
     const rule = @import("generated_semantic_cache_discovery");
     const Input = std.meta.Child(rule.Input);
     const Paths = std.meta.Child(@FieldType(Input, "paths"));
     const Registry = std.meta.Child(@FieldType(Input, "standard"));
+    const Scope = std.meta.Child(@FieldType(Input, "scope"));
     const Indexed = std.meta.Child(@typeInfo(@FieldType(Paths, "indexed")).optional.child);
-    const native = if (!indexed_header) zx.memory.borrowTextColumn("path", header.program.imports) else undefined;
-    const indexed: Indexed = if (indexed_header) .{ .source = header.source, .imports = zx.columns.slice(@FieldType(Indexed, "imports"), header.storage.imports) } else undefined;
-    const paths: Paths = .{ .indexed = if (indexed_header) &indexed else null, .native = if (indexed_header) null else @ptrCast(&native) };
-    const standard = discoveryColumns("specifier", &interface.standard);
-    const internal = discoveryColumns("module", project.internal_modules);
 
-    var request: Input = .{
-        .paths = &paths,
-        .first = 0,
-        .count = total,
-        .eligible = null,
-        .standard = &discoveryRegistry(Registry, &standard),
-        .scoped = null,
-        .internal = &discoveryRegistry(Registry, &internal),
+    const native = if (comptime indexed_header) undefined else if (comptime native_header) zx.memory.borrowTextColumn("path", header.program.imports) else borrowedPaths: {
+        const spellings = try scratch.allocator().alloc([]const u8, total);
+
+        for (spellings, 0..) |*spelling, index| spelling.* = header.importAt(index).path;
+
+        break :borrowedPaths zx.memory.borrowTextSlice(spellings);
     };
 
-    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    const indexed: Indexed = if (indexed_header) .{ .source = header.source, .imports = zx.columns.slice(@FieldType(Indexed, "imports"), header.storage.imports) } else undefined;
+    const paths: Paths = .{ .indexed = if (indexed_header) &indexed else null, .native = if (indexed_header) null else @ptrCast(&native) };
+    const standard = discoveryColumns("specifier", if (indexed_header or native_header) &interface.standard else &.{});
+    const fallback = discoveryColumns("specifier", project.native_interfaces);
+    const internal = discoveryColumns("module", project.internal_modules);
+    const roots = zx.memory.borrowReadFields(.{ .items = "root" }, project.package_scopes);
+    const interfaces = zx.memory.borrowListFields(&.{"native_interfaces"}, .{ .specifiers = "specifier", .identities = "identity" }, project.package_scopes);
 
-    defer scratch.deinit();
+    var package_roots: std.meta.Child(@FieldType(Scope, "roots")) = .{ .items = undefined, .length = roots.count };
+
+    roots.fill(&package_roots);
+
+    const request: Input = .{
+        .paths = &paths,
+        .count = total,
+        .standard = &discoveryRegistry(Registry, &standard),
+        .scope = &.{
+            .roots = &package_roots,
+            .path = path,
+            .windows = @import("builtin").os.tag == .windows,
+            .interfaces = &interfaces.bind(std.meta.Child(@FieldType(Scope, "interfaces"))),
+        },
+        .fallback = &discoveryRegistry(Registry, &fallback),
+        .internal = &discoveryRegistry(Registry, &internal),
+    };
 
     const Host = struct {
         loader: @TypeOf(callback),
@@ -216,71 +183,8 @@ pub fn prefetch(header: anytype, path: []const u8, project: *const Options, call
     };
 
     var effects: Host = .{ .loader = callback };
-    const plan = try rule.executeIn(scratch.allocator(), &request, &effects);
 
-    if (plan.needs_scope) |mask| {
-        const interfaces = scopes.nativeInterfaces(project.package_scopes, path, project.native_interfaces);
-        const scoped = discoveryColumns("specifier", interfaces);
-        const view = discoveryRegistry(Registry, &scoped);
-
-        request.scoped = &view;
-        request.first = plan.first;
-        request.eligible = mask;
-        _ = scratch.reset(.retain_capacity);
-        _ = try rule.executeIn(scratch.allocator(), &request, &effects);
-    }
-}
-
-fn discoverySeed(header: anytype, path: []const u8, project: *const Options, callback: anytype) !void {
-    var paths: [batch_size][]const u8 = undefined;
-    var offset: usize = 0;
-    var scoped: ?[]const interface.Native = null;
-    const count = header.importCount();
-
-    while (offset < count) {
-        const size = @min(paths.len, count - offset);
-        const batch = paths[0..size];
-
-        for (batch, offset..) |*specifier_path, index| specifier_path.* = header.importAt(index).path;
-
-        const mask = discoveryEligible(batch);
-
-        if (mask != 0 and scoped == null) scoped = scopes.nativeInterfaces(project.package_scopes, path, project.native_interfaces);
-
-        var remaining = mask;
-
-        while (remaining != 0) {
-            const index = @ctz(remaining);
-
-            remaining &= remaining - 1;
-
-            switch (registry.native(scoped.?, batch[index], false)) {
-                .found => |entry| try callback.loadNative(entry.key()),
-                .missing => {},
-                .duplicate => unreachable,
-            }
-        }
-
-        if (project.internal_modules.len != 0) {
-            for (batch) |name| {
-                if (project.internalModule(name)) |entry| try callback.loadNative(entry.key());
-            }
-        }
-
-        offset += size;
-    }
-}
-
-fn discoveryEligible(paths: []const []const u8) u64 {
-    var mask: u64 = 0;
-
-    for (paths, 0..) |path, index| {
-        const kind = specifier.classify(path) catch continue;
-
-        if (kind != .file and kind != .package) mask |= @as(u64, 1) << @intCast(index);
-    }
-
-    return mask;
+    try rule.executeIn(scratch.allocator(), &request, &effects);
 }
 
 const DiscoveryFields = struct {

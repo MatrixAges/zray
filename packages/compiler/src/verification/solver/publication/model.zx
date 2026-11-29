@@ -8,10 +8,14 @@ export type Bindings = {
     count: u64
 }
 
-export type Input = Proof.Pick("feasibility", "correctness") & {
+export type Input = {
     diagnostic?: string,
     output?: string,
     solver?: string,
+    query?: Query
+}
+
+export type Query = Proof.Pick("feasibility", "correctness") & {
     bindings: Bindings,
     evidence: Evidence
 }

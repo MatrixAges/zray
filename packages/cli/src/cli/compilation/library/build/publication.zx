@@ -1,9 +1,22 @@
+import type {
+    Request as Review,
+    Result as Retirement
+} from "../../../library/retirement/model"
 import type { ScanResult } from "../../../observation/model"
-import type { StatusCode } from "../../../publication/library/model"
+import type {
+    Input as Publication,
+    StatusCode
+} from "../../../publication/library/model"
+
+export type Input = {
+    publication: Publication,
+    review?: Review
+}
 
 export type Output = {
     status: StatusCode,
     inventory_path?: string,
     retain: bool,
-    scan?: ScanResult
+    scan?: ScanResult,
+    retirement?: Retirement
 }

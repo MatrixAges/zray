@@ -1,18 +1,11 @@
 <Module>
     <Type from="model" as="Discovery" />
 
-    <Args in={Discovery.Input} out={Discovery.Progress} />
+    <Args in={Discovery.Input} out={void} />
 
     <Call fn="position" in={$in} />
 
-    <Loop on={$in.needs_scope == null && $in.first < $in.source.count}>
+    <Loop on={$in.first < $in.source.count}>
         <Call module="advance" />
     </Loop>
-
-    <Return
-        value={{
-            first: $ctx.advance.first,
-            needs_scope: $ctx.advance.needs_scope
-        }}
-    />
 </Module>

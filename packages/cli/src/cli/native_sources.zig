@@ -3,9 +3,7 @@ const ast = @import("native_sources/references/ast.zig");
 const rule = @import("cli_source").native_bundle;
 const watch = @import("watch_inputs");
 const Inputs = watch.Inputs;
-pub const File = struct { path: []const u8, kind: Kind, sha256: []const u8, referenced_from: ?[]const u8 };
-pub const Include = struct { source: []const u8, destination: []const u8 };
-const Kind = enum { zig, asset };
+const owned = @import("cli_source").native_bundle_output;
 
 pub const Options = struct {
     name: []const u8,
@@ -32,16 +30,7 @@ fn initEmptyStore(comptime Pointer: type) std.meta.Child(Pointer) {
     };
 }
 
-pub const Result = struct {
-    entry: ?[]const u8,
-    include_paths: []const []const u8,
-    include_relocations: []const Include,
-    files: []const File,
-    dynamic_resources: bool,
-    c_imports: bool,
-};
-
-pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, project_root: []const u8, options: Options, inputs: ?*Inputs) !Result {
+pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, project_root: []const u8, options: Options, inputs: ?*Inputs) !owned.Output {
     const observation = if (inputs) |tracking| tracking.context() else undefined;
     var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -74,7 +63,7 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
         const raw = try rule.executeIn(execution, &input, &host, io);
         const outcome = raw.*;
 
-        if (outcome.status != .ReadSource) break outcome;
+        if (outcome.status != .ReadSource) break raw;
 
         continuation = outcome.continuation.?.*;
         const pending = continuation.request.?;
@@ -113,37 +102,5 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
         },
     }
 
-    const files = try allocator.alloc(File, result.files.len);
-
-    for (result.files, files) |entry, *file| {
-        file.* = .{
-            .path = try allocator.dupe(u8, entry.path),
-            .kind = if (entry.asset) .asset else .zig,
-            .sha256 = try allocator.dupe(u8, entry.sha256),
-            .referenced_from = if (entry.referenced_from) |path| try allocator.dupe(u8, path) else null,
-        };
-    }
-
-    const layout = result.includes.?;
-    const include_paths = try allocator.alloc([]const u8, layout.paths.len);
-
-    for (layout.paths, include_paths) |path, *owned| owned.* = try allocator.dupe(u8, path);
-
-    const relocations = try allocator.alloc(Include, layout.relocations.len);
-
-    for (layout.relocations, relocations) |row, *owned| {
-        owned.* = .{
-            .source = try allocator.dupe(u8, row.source),
-            .destination = include_paths[@intCast(row.index)],
-        };
-    }
-
-    return .{
-        .entry = if (result.entry) |entry| try allocator.dupe(u8, entry) else null,
-        .include_paths = include_paths,
-        .include_relocations = relocations,
-        .files = files,
-        .dynamic_resources = result.dynamic_resources,
-        .c_imports = result.c_imports,
-    };
+    return owned.executeIn(allocator, @import("zx").columns.pointer(owned.Input, result));
 }

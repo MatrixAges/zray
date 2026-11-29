@@ -1,0 +1,75 @@
+import strings from "std:string"
+
+import type { Output as Bundle } from "./model"
+
+export enum Kind {
+    Zig,
+    Asset
+}
+
+export type File = {
+    path: string,
+    sha256: string,
+    kind: Kind,
+    referenced_from?: string
+}
+
+export type Include = {
+    source: string,
+    destination: string
+}
+
+export type Input = Bundle
+
+export type Output = {
+    entry?: string,
+    includes: string[],
+    include_relocations: Include[],
+    files: File[],
+    dynamic_resources: bool,
+    c_imports: bool
+}
+
+export default function (in: Input): Output {
+    const include = in.includes
+    const entry = in.entry
+
+    const includes = match {
+        include != null => strings.copyList(include.paths),
+        _ => []
+    }
+
+    const files: File[] = in.files.map(file => {
+        const referenced = file.referenced_from
+
+        return {
+            path: strings.copy(file.path),
+            kind: file.asset ? Kind.Asset : Kind.Zig,
+            sha256: strings.copy(file.sha256),
+            referenced_from: match {
+                referenced != null => strings.copy(referenced),
+                _ => null
+            }
+        }
+    })[0]
+
+    const include_relocations: Include[] = match {
+        include != null => include.relocations.map(row => ({
+            source: strings.copy(row.source),
+            destination: includes[row.index]
+        }))[0],
+        _ => []
+    }
+
+    return {
+        entry: match {
+            entry != null => strings.copy(entry),
+            _ => null
+        },
+        includes,
+        include_relocations,
+        files,
+        dynamic_resources: in.dynamic_resources,
+        c_imports: in.c_imports
+    }
+}

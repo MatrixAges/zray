@@ -13,10 +13,6 @@ fn LengthWords(comptime Storage: type, comptime Word: type) type {
     return [@typeInfo(Storage).@"struct".field_names.len]Word;
 }
 
-pub fn measure(storage: anytype) Lengths(@TypeOf(storage.*)) {
-    return measureAs(usize, storage);
-}
-
 pub fn measureAs(comptime Word: type, storage: anytype) LengthWords(@TypeOf(storage.*), Word) {
     var result: LengthWords(@TypeOf(storage.*), Word) = undefined;
 
@@ -37,16 +33,6 @@ pub fn bindTransfers(columns: []zx.memory.column_transfer.Column, storage: anyty
     }
 }
 
-/// Whether the rows `left` added between `left_start` and `left_end` equal those `right` added from `right_start` on.
-pub fn equal(left: anytype, left_start: anytype, left_end: @TypeOf(left_start), right: @TypeOf(left), right_start: @TypeOf(left_start), right_end: @TypeOf(left_start)) bool {
-    inline for (@typeInfo(@TypeOf(left)).@"struct".field_names, 0..) |name, index| {
-        if (left_end[index] - left_start[index] != right_end[index] - right_start[index]) return false;
-        if (!same(@field(left, name)[left_start[index]..left_end[index]], @field(right, name)[right_start[index]..right_end[index]])) return false;
-    }
-
-    return true;
-}
-
 /// Writes the selected ranges into reserved tails, sharing the payloads owned by the earlier analysis.
 pub fn transplantSeed(allocator: std.mem.Allocator, ranges: anytype) std.mem.Allocator.Error!void {
     inline for (ranges) |range| {
@@ -60,47 +46,6 @@ pub fn transplantSeed(allocator: std.mem.Allocator, ranges: anytype) std.mem.All
             @field(range.storage, name).appendSliceAssumeCapacity(@field(range.source, name)[range.start[index]..range.end[index]]);
         }
     }
-}
-
-/// Structural equality: slices and single pointers compare what they reference.
-pub fn same(left: anytype, right: @TypeOf(left)) bool {
-    const T = @TypeOf(left);
-
-    return switch (@typeInfo(T)) {
-        .int, .bool, .@"enum", .void => left == right,
-        .float => @as(@Int(.unsigned, @bitSizeOf(T)), @bitCast(left)) == @as(@Int(.unsigned, @bitSizeOf(T)), @bitCast(right)),
-        .optional => if (left) |value| if (right) |other| same(value, other) else false else right == null,
-        .array => same(left[0..], right[0..]),
-        .pointer => |pointer| switch (pointer.size) {
-            .one => left == right or same(left.*, right.*),
-            .slice => slices(left, right),
-            else => @compileError("cannot compare " ++ @typeName(T)),
-        },
-        .@"struct" => |info| {
-            inline for (info.field_names) |name| if (!same(@field(left, name), @field(right, name))) return false;
-
-            return true;
-        },
-        .@"union" => {
-            if (std.meta.activeTag(left) != std.meta.activeTag(right)) return false;
-
-            return switch (left) {
-                inline else => |value, tag| same(value, @field(right, @tagName(tag))),
-            };
-        },
-        else => @compileError("cannot compare " ++ @typeName(T)),
-    };
-}
-
-fn slices(left: anytype, right: @TypeOf(left)) bool {
-    const Element = std.meta.Elem(@TypeOf(left));
-
-    if (left.len != right.len) return false;
-    if (left.len == 0 or left.ptr == right.ptr) return true;
-    if (comptime std.meta.hasUniqueRepresentation(Element)) return std.mem.eql(Element, left, right);
-    for (left, right) |a, b| if (!same(a, b)) return false;
-
-    return true;
 }
 
 pub const SourceColumns = struct {

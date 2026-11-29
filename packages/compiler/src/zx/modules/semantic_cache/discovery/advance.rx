@@ -7,22 +7,31 @@
 
     <Call fn="window" in={$in} />
 
-    <Call module="discover" />
+    <Call fn="eligible" />
 
-    <If on={$ctx.discover.needs_scope != null}>
-        <Return
-            value={{
-                source: $in.source,
-                first: $in.first,
-                needs_scope: $ctx.discover.needs_scope
-            }}
-        />
-    </If>
+    <Call
+        fn="scope"
+        in={{
+            scope: $in.source.scope,
+            selection: $in.selection,
+            eligible: $ctx.eligible
+        }}
+    />
 
-    <If on={$ctx.discover.keys.length != 0}>
+    <Call
+        fn="scan"
+        in={{
+            batch: $ctx.window,
+            source: $in.source,
+            selection: $ctx.scope,
+            eligible: $ctx.eligible
+        }}
+    />
+
+    <If on={$ctx.scan.length != 0}>
         <Call
             fn="stage"
-            in={$ctx.discover.keys}
+            in={$ctx.scan}
             setter={[$store.prefetch.next]}
         />
     </If>
@@ -30,7 +39,8 @@
     <Return
         value={{
             source: $in.source,
-            first: $in.first + $ctx.window.batch.count
+            first: $in.first + $ctx.window.count,
+            selection: $ctx.scope
         }}
     />
 </Module>

@@ -1,10 +1,5 @@
 import type { FpgaManifest } from "compilation_host"
 
-export type ProofInput = {
-    local_required: bool,
-    function_contracts: bool[]
-}
-
 export enum Stage {
     Start,
     Verify,
@@ -20,9 +15,10 @@ export type Settings = {
     ir_version: u32
 }
 
-export type Input = Settings & ProofInput & {
+export type Input = Settings & {
     stage: Stage,
     accepted: bool,
+    proof_required: bool,
     verilog?: string,
     publication?: Publication,
     manifest_json?: string

@@ -66,23 +66,14 @@
     />
 
     <Call
-        fn="unbundled"
+        fn="inventory"
         in={{
-            rows: $in.cursor.unbundled,
-            index: $in.cursor.index,
+            modules: $in.cursor.modules,
+            dependencies: $in.cursor.dependencies,
+            bundled_files: $in.cursor.bundled_files,
+            native: $ctx.native_module,
             includes: $ctx.includes,
-            c_imports: $ctx.native_module.header != null,
-            bundled: $ctx.native_module.has_bundle
-        }}
-    />
-
-    <Call
-        fn="publish_bundle"
-        in={{
-            items: $in.cursor.bundled,
-            response: $in.cursor.response,
-            index: $in.cursor.index,
-            record_paths: $ctx.native_module.header != null
+            bundle: $in.cursor.response
         }}
     />
 
@@ -91,8 +82,7 @@
             ...$in,
             cursor: {
                 external_includes: $ctx.module,
-                unbundled: $ctx.unbundled,
-                bundled: $ctx.publish_bundle,
+                ...$ctx.inventory,
                 index: $in.cursor.index + 1
             }
         }}

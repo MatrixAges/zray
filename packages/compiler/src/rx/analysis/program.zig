@@ -313,7 +313,6 @@ pub const StoreBindings = struct {
         const count = getters.len;
         const expressions = &builder.expressions;
         const symbols = &builder.symbols;
-        const fields = @typeInfo(ir.SymbolStorage).@"struct".field_names;
 
         if (count > std.math.maxInt(u32) - symbols.count()) return error.OutOfMemory;
         try expressions.reserveColumns(builder.allocator, &.{"stores"}, count);
@@ -321,12 +320,9 @@ pub const StoreBindings = struct {
         const slots = expressions.stores.unusedCapacitySlice()[0..count];
 
         try expressions.reserveHeaders(builder.allocator, count);
-
-        inline for (fields) |name| try @field(symbols, name).ensureUnusedCapacity(builder.allocator, count);
-
+        try zx.columns.storage.reserve(symbols, builder.allocator, count);
         try builder.bindings.ensureUnusedCapacity(builder.allocator, count);
 
-        const Kind = std.meta.Elem(@FieldType(ir.ExpressionTable, "kinds"));
         var arena = std.heap.ArenaAllocator.init(builder.allocator);
 
         defer arena.deinit();
@@ -337,10 +333,9 @@ pub const StoreBindings = struct {
         const input: GetterInput = .{
             .span = &.{ .start = span.start, .end = span.end },
             .first_payload = @intCast(expressions.stores.items.len),
-            .kind = @backingInt(Kind.StoreGet),
-            .copy_tag = @backingInt(ir.SymbolTable.Ownership.Copy),
             .first_symbol = @intCast(symbols.count()),
             .first_expression = @intCast(expressions.count()),
+            .first_constant = cursor.counts.constants,
         };
 
         const paths = zx.memory.borrowTextColumn("path", getters);
@@ -349,32 +344,40 @@ pub const StoreBindings = struct {
         const empty = zx.columns.view(Slots, @as(ir.StoreTable, .{}));
         const result = (try bind(builder, fallback.allocator(), &.{ .slots = &empty, .getters = &incoming }, slots, &input)).?;
 
-        for (result.symbols) |row| {
-            const name = try builder.allocator.dupe(u8, row.name);
+        try Linker.writeText(builder.allocator, symbols.names.unusedCapacitySlice()[0..count], .{ .borrowed = false, .values = result.symbols.names });
 
-            symbols.names.appendAssumeCapacity(name);
-            symbols.types.appendAssumeCapacity(row.type_id);
-            symbols.span_start.appendAssumeCapacity(row.start);
-            symbols.span_end.appendAssumeCapacity(row.end);
-            symbols.ownership.appendAssumeCapacity(@fromBackingInt(@as(@typeInfo(ir.SymbolTable.Ownership).@"enum".tag_type, @intCast(row.ownership))));
+        symbols.names.items.len += count;
+
+        inline for (.{ "types", "span_start", "span_end", "ownership" }) |name| {
+            const column = &@field(symbols, name);
+
+            column.appendSliceAssumeCapacity(zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(result.symbols, name)));
         }
 
-        for (result.expressions) |row| {
-            _ = expressions.appendHeader(@fromBackingInt(@intCast(row.kind)), row.payload, @fromBackingInt(row.type_id), .{
-                .start = @intCast(row.start),
-                .end = @intCast(row.end),
-            });
+        inline for (@typeInfo(std.meta.Child(@TypeOf(result.expressions))).@"struct".field_names) |name| {
+            const column = &@field(expressions, name);
+
+            column.appendSliceAssumeCapacity(zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(result.expressions, name)));
         }
 
         expressions.stores.items.len += count;
 
-        for (result.constants) |row| {
-            writer.constant(cursor, @fromBackingInt(row.symbol), @fromBackingInt(row.value));
+        const constants = result.constants;
+
+        inline for (.{ "statement_kinds", "statement_payloads" }) |name| {
+            const column = &@field(writer.columns, name);
+
+            @memcpy(column.items[cursor.statement..][0..count], zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(constants, name)));
         }
 
-        for (result.bindings) |id| {
-            builder.bindings.appendAssumeCapacity(@fromBackingInt(id));
+        inline for (.{ "constant_symbols", "constant_values" }) |name| {
+            @memcpy(@field(writer.columns, name).items[cursor.counts.constants..][0..count], @field(constants, name));
         }
+
+        builder.bindings.appendSliceAssumeCapacity(@ptrCast(constants.constant_symbols));
+
+        cursor.statement += @intCast(count);
+        cursor.counts.constants += @intCast(count);
     }
 };
 

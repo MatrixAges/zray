@@ -1,13 +1,6 @@
-export type Span = {
-    start: u64,
-    end: u64
-}
-
-export type SymbolRow = {
-    type_id: u32,
-    start: u64,
-    end: u64
-}
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
 
 export type ExpressionRow = {
     kind: u8,
@@ -17,66 +10,57 @@ export type ExpressionRow = {
     end: u64
 }
 
-export type StatementRow = {
-    kind: u8,
-    payload: u32,
-    symbol: u32,
-    value: u32
+export type Span = {
+    start: u64,
+    end: u64
 }
 
 export type Prefix = {
     types: u32[],
     span: Span,
     input_type: u32,
-    statement: u64,
-    constant: u64,
-    reference_kind: u8,
-    field_kind: u8,
-    constant_kind: u8,
-    include_bindings: bool
+    constant: u64
 }
 
+export type SymbolColumns = Symbols.Omit("names")
+
+export type ExpressionColumns = Expressions.Pick(
+    "kinds",
+    "types",
+    "span_start",
+    "span_end",
+    "payloads",
+    "references",
+    "projection_targets",
+    "projection_indices",
+    "optional_values",
+    "sequence_first",
+    "sequence_count",
+    "sequence_items"
+)
+
+export type ConstantColumns = Control.Pick(
+    "statement_kinds",
+    "statement_payloads",
+    "constant_symbols",
+    "constant_values"
+)
+
+export type ControlColumns = ConstantColumns &
+    Control.Pick("results", "block_first", "block_count")
+
 export type PrefixOutput = {
-    symbols: SymbolRow[],
-    expressions: ExpressionRow[],
-    statements: StatementRow[],
-    references: u32[],
-    targets: u32[],
-    indices: u32[],
-    bindings: u32[]
+    symbols: SymbolColumns,
+    expressions: ExpressionColumns,
+    control: ConstantColumns
 }
 
 export type Tuple = {
+    prefix: ExpressionColumns,
     source_types: u32[],
     parameter_types: u32[],
     span: Span,
-    result_type: u32,
-    reference_kind: u8,
-    optional_kind: u8,
-    tuple_kind: u8
-}
-
-export type TupleOutput = {
-    expressions: ExpressionRow[],
-    references: u32[],
-    optionals: u32[],
-    firsts: u32[],
-    counts: u32[],
-    items: u32[],
-    result_expression: u32
-}
-
-export type Result = {
-    count: u64,
-    result_kind: u8
-}
-
-export type ResultOutput = {
-    statement_kind: u8,
-    statement_payload: u32,
-    result_expression?: u32,
-    block_first: u32,
-    block_count: u32
+    result_type: u32
 }
 
 export type Names = {
@@ -86,14 +70,14 @@ export type Names = {
 
 export type Argument = {
     prefix: Prefix,
-    tuple: Tuple,
-    result: Result
+    parameter_types: u32[],
+    result_type: u32
 }
 
 export type ArgumentOutput = {
-    prefix: PrefixOutput,
-    tuple: TupleOutput,
-    result: ResultOutput
+    symbols: SymbolColumns,
+    expressions: ExpressionColumns,
+    control: ControlColumns
 }
 
 export type Binding = {
@@ -101,7 +85,6 @@ export type Binding = {
     names: Names
 }
 
-export type BindingOutput = {
-    prefix: PrefixOutput,
+export type BindingOutput = PrefixOutput & {
     names: string[]
 }

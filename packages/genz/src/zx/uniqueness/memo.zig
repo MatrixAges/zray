@@ -571,7 +571,7 @@ fn readValue(comptime T: type, allocator: std.mem.Allocator, reader: *std.Io.Rea
 pub const BodyRows = struct {
     const Bodies = @import("program/bodies.zig");
     const no_identity: Digest = @splat(0);
-    identities: zx.memory.ReadColumn,
+    identities: []const u8,
     callees: []const []const u32,
     normalized_keys: zx.memory.ListColumn,
     normalized_wants: zx.memory.ListColumn,
@@ -579,7 +579,7 @@ pub const BodyRows = struct {
     renewed_wants: zx.memory.ListColumn,
     pub fn init(self: *BodyRows, bodies: *const Bodies) void {
         const units = bodies.units;
-        self.identities = zx.memory.borrowNestedColumn(Digest, &.{}, bodies.identities);
+        self.identities = std.mem.sliceAsBytes(bodies.identities);
         self.callees = bodies.callees;
         self.normalized_keys = zx.memory.borrowListPath(@FieldType(Growth.Normalized, "id"), &.{ "growth", "normalized" }, &.{"id"}, units);
         self.normalized_wants = zx.memory.borrowListPath(Level, &.{ "growth", "normalized" }, &.{"want"}, units);
@@ -599,7 +599,7 @@ pub const BodyRows = struct {
             .renewed_wants = @ptrCast(&self.renewed_wants),
         };
 
-        return .{ .identities = @ptrCast(&self.identities), .callees = self.callees, .growth = views, .empty_identity = &no_identity };
+        return .{ .identities = self.identities, .callees = self.callees, .growth = views, .empty_identity = &no_identity };
     }
 
     pub fn summaries(comptime View: type, source: *const Summaries) View {

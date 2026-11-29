@@ -2,12 +2,27 @@
     <Type from="../../../publication/library/model" as="Publication" />
     <Type from="publication" as="Plan" />
 
-    <Args in={Publication.Input} out={Plan.Output} />
+    <Args in={Plan.Input} out={Plan.Output} />
 
-    <Call module="../../../publication/library/publish" in={$in} />
+    <If on={$in.review != null}>
+        <Call module="../../../library/retirement/read" in={$in.review} />
+
+        <Return
+            value={{
+                status: Publication.StatusCode.Retirement,
+                retain: false,
+                retirement: $ctx.read
+            }}
+        />
+    </If>
+
+    <Call module="../../../publication/library/publish" in={$in.publication} />
 
     <If on={$ctx.publish.status == Publication.StatusCode.Retirement}>
-        <Call fn="../../../library/retirement/inventory_source" in={$in.destination} />
+        <Call
+            fn="../../../library/retirement/inventory_source"
+            in={$in.publication.destination}
+        />
 
         <Return
             value={{
@@ -23,7 +38,8 @@
         value={{
             status: $ctx.publish.status,
             retain:
-                $ctx.publish.status == Publication.StatusCode.Published && $in.versioned,
+                $ctx.publish.status == Publication.StatusCode.Published &&
+                $in.publication.versioned,
             scan: $ctx.publish.scan
         }}
     />

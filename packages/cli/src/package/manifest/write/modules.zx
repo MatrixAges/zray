@@ -1,20 +1,9 @@
 import strings from "std:string"
 import memory from "memory"
 
-import {
-    bundle_files_key,
-    dependencies_key,
-    header_key,
-    include_paths_key,
-    name_key,
-    native_modules_key,
-    path_key
-} from "../schema/const"
+import { native_modules_key } from "../schema/const"
 import aliasField from "./aliases"
-import { line_end, list_item } from "./const"
-import object from "./json/object"
-import stringsField from "./json/strings_field"
-import textField from "./json/text_field"
+import nativeLine from "./native_line"
 import section from "./section"
 
 import type { AbiAliases, NativeModules } from "./model"
@@ -41,78 +30,22 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < rows.count,
         next: state => {
-            const base: string[] = [textField({
-                key: name_key,
-                value: (
-                    memory.readTextColumn(rows.name, state.row, false) ?? ""
-                )
-            })]
+            const row = state.row
 
-            const path = memory.readTextColumn(rows.path, state.row, true)
-
-            const with_path: string[] = match {
-                path == null => base,
-                _ => base.push(textField({
-                    key: path_key,
-                    value: path
-                }))[0]
-            }
-
-            const header = memory.readTextColumn(rows.header, state.row, true)
-
-            const with_header: string[] = match {
-                header == null => with_path,
-                _ => with_path.push(textField({
-                    key: header_key,
-                    value: header
-                }))[0]
-            }
-
-            const with_deps = with_header.push(stringsField({
-                key: dependencies_key,
-                values: (
-                    memory.readTextListColumn(
-                        rows.dependencies,
-                        state.row,
-                        false
-                    ) ?? []
-                )
-            }))[0].push(stringsField({
-                key: bundle_files_key,
-                values: (
-                    memory.readTextListColumn(
-                        rows.bundle_files,
-                        state.row,
-                        false
-                    ) ?? []
-                )
+            state.out = state.out.push(nativeLine({
+                name: memory.readTextColumn(rows.name, row, false) ?? "",
+                path: memory.readTextColumn(rows.path, row, true),
+                header: memory.readTextColumn(rows.header, row, true),
+                dependencies:
+                    memory.readTextListColumn(rows.dependencies, row, false) ?? [],
+                bundle_files:
+                    memory.readTextListColumn(rows.bundle_files, row, false) ?? [],
+                includes: memory.readTextListColumn(rows.include_paths, row, true),
+                alias: aliasField({
+                    aliases,
+                    row
+                })
             }))[0]
-
-            const include_paths = memory.readTextListColumn(
-                rows.include_paths,
-                state.row,
-                true
-            )
-
-            const with_include: string[] = match {
-                include_paths == null => with_deps,
-                _ => with_deps.push(stringsField({
-                    key: include_paths_key,
-                    values: include_paths
-                }))[0]
-            }
-
-            const alias = aliasField({
-                aliases,
-                row: state.row
-            })
-
-            const fields: string[] = match {
-                alias == null => with_include,
-                _ => with_include.push(alias)[0]
-            }
-
-            state.out = state.out.push(`${list_item}${object(fields)}${line_end}`)[0]
             state.row += 1
         },
         return: state => state.out

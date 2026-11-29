@@ -4,22 +4,19 @@
     <Args in={StoreGet.Input} out={StoreGet.Output} />
 
     <Call
-        fn="expressions"
+        fn="symbols"
         in={$in.pick([
             "getters",
-            "span",
-            "first_payload",
-            "kind"
+            "span"
         ])}
     />
 
     <Call
-        fn="symbols"
-        in={$in.pick([
-            "getters",
-            "span",
-            "copy_tag"
-        ])}
+        fn="expressions"
+        in={{
+            symbols: $ctx.symbols,
+            first_payload: $in.first_payload
+        }}
     />
 
     <Call
@@ -27,6 +24,7 @@
         in={{
             first_symbol: $in.first_symbol,
             first_expression: $in.first_expression,
+            first_constant: $in.first_constant,
             count: $in.getters.count
         }}
     />
@@ -35,8 +33,7 @@
         value={{
             expressions: $ctx.expressions,
             symbols: $ctx.symbols,
-            constants: $ctx.constants.constants,
-            bindings: $ctx.constants.bindings
+            constants: $ctx.constants
         }}
     />
 </Module>

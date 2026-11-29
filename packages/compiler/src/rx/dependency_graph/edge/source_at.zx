@@ -1,0 +1,76 @@
+import bytes from "std:bytes"
+import { ascii_slash } from "core/ascii/const"
+import memory from "memory"
+
+import { current_directory } from "../../../const"
+
+import type { ListColumn, ReadColumn } from "memory"
+import type { ReferenceLayout } from "./model"
+import type { Source as Output } from "./scan"
+
+export type Input = {
+    nodes: ReadColumn,
+    packages: ListColumn,
+    entries?: u8[],
+    path: u8[],
+    node_width: u64,
+    attribute_value: u64,
+    references: ReferenceLayout,
+    row: u64
+}
+
+export default function (in: Input): Output {
+    const { row, entries } = in
+
+    const separator = bytes.lastIndexOfScalar(in.path, ascii_slash)
+
+    const directory = match {
+        separator == null => bytes.fromText(current_directory),
+        _ => memory.borrowU8Range(in.path, 0, separator)
+    }
+
+    const root = memory.readFixedBytes(in.nodes, row, in.node_width)
+    const packages = memory.borrowListBytes(in.packages, row)
+    const length = memory.listLength(in.packages, row)
+    const width = in.references.width
+
+    return {
+        directory,
+        root,
+        packages: {
+            items: {
+                bytes: packages,
+                count: length,
+                offset: 0,
+                stride: in.packages.stride
+            },
+            length
+        },
+        indexed: match {
+            entries == null => null,
+            _ => ({
+                count: entries.length / width,
+                values: {
+                    items: entries,
+                    count: entries.length / width,
+                    offset: in.attribute_value,
+                    pointer_offset: in.references.attribute,
+                    size: in.references.value_width,
+                    stride: width
+                },
+                graph: {
+                    bytes: entries,
+                    count: entries.length / width,
+                    offset: in.references.graph,
+                    stride: width
+                },
+                packages: {
+                    bytes: entries,
+                    count: entries.length / width,
+                    offset: in.references.packages,
+                    stride: width
+                }
+            })
+        }
+    }
+}

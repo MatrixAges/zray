@@ -1,0 +1,26 @@
+import type { Probe, Reserved } from "../../table/model"
+
+export type Index = Probe & {
+    limit: u64
+}
+
+export type Input = {
+    index: Index,
+    digests: u8[][]
+}
+
+export type Placement = {
+    row: u32,
+    bucket?: u64
+}
+
+export type Batch = {
+    placements: Placement[],
+    reserved?: Reserved
+}
+
+export type Insert = Input.Omit("index") & {
+    keys: u8[],
+    count: u64,
+    buckets: u32[]
+}

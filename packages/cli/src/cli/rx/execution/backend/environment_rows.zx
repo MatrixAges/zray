@@ -1,0 +1,15 @@
+import type { EnvironmentEntry } from "native_build_host"
+
+export type Input = {
+    names: string[],
+    values: string[]
+}
+
+export type Output = EnvironmentEntry[]
+
+export default function (in: Input): Output {
+    return in.names.map((name, row) => ({
+        name,
+        value: in.values[row]
+    }))[0]
+}

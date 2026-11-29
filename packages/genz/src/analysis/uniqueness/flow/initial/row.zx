@@ -9,8 +9,7 @@ export type Input = {
     index: u64,
     size: u32,
     text: bool,
-    external: bool,
-    bits: Output
+    external: bool
 }
 
 export default function (in: Input): Output {
@@ -41,8 +40,14 @@ export default function (in: Input): Output {
         return: state => state.outputs
     })
 
+    const held: bool[] = []
+    const text_held: bool[] = []
+    const written: bool[] = []
+
     const loop_initial = {
-        ...in.bits,
+        held,
+        text_held,
+        written,
         index: 0
     }
 

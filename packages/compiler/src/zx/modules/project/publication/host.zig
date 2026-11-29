@@ -10,28 +10,23 @@ pub const Plan = struct {
     body: @FieldType(@import("../../module_record.zig"), "body"),
     own_function: ?ir.FunctionId,
     ownership_count: ?usize,
-    publish_artifact: bool,
 };
 
 const Request = struct {
     entry: bool,
     declared: bool,
     linked: usize,
-    restored: ?*const @import("../../semantic_cache/restore.zig").Restored,
     check_ownership: bool,
-    cache: bool,
 };
 
 pub fn module(program: *const ir.Program, request: Request) std.mem.Allocator.Error!Plan {
     const entry = request.entry;
     const declared = request.declared;
     const linked = request.linked;
-    const restored = request.restored;
     const check_ownership = request.check_ownership;
-    const recovered = if (restored) |value| value.recursive else null;
-    const append = recovered == null and !program.type_only;
-    const id = recovered orelse if (append) @as(ir.FunctionId, @fromBackingInt(@as(u32, @intCast(linked)))) else null;
-    const recursive = !program.type_only and declared and if (restored != null) recovered != null else functions.calls(program.expressions, id.?);
+    const append = !program.type_only;
+    const id = if (append) @as(ir.FunctionId, @fromBackingInt(@as(u32, @intCast(linked)))) else null;
+    const recursive = !program.type_only and declared and functions.calls(program.expressions, id.?);
     const publication: Publication = if (program.type_only) .Types else if (entry) .Entry else .Dependency;
 
     return .{
@@ -39,8 +34,7 @@ pub fn module(program: *const ir.Program, request: Request) std.mem.Allocator.Er
         .append = append,
         .body = body(publication, id),
         .own_function = if (recursive) id else null,
-        .ownership_count = if (restored == null and check_ownership) linked + @intFromBool(append) - @intFromBool(!program.type_only and !recursive) else null,
-        .publish_artifact = request.cache and restored == null,
+        .ownership_count = if (check_ownership) linked + @intFromBool(append) - @intFromBool(!program.type_only and !recursive) else null,
     };
 }
 

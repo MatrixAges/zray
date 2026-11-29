@@ -11,7 +11,9 @@ export type Output = {
     name: string,
     includes?: string[],
     has_bundle: bool,
-    header?: string
+    header?: string,
+    path?: string,
+    bundle_files: string[]
 }
 
 export default function (in: Input): Output {
@@ -25,6 +27,8 @@ export default function (in: Input): Output {
         name: (memory.readTextColumn(modules.names, index, false) ?? ""),
         includes: memory.readTextListColumn(modules.includes, index, true),
         has_bundle: path != null || bundle.length != 0,
-        header
+        header,
+        path,
+        bundle_files: bundle
     }
 }

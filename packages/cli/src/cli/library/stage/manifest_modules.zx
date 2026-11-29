@@ -1,0 +1,42 @@
+import strings from "std:string"
+import memory from "memory"
+
+import { native_modules_key } from "../../package/manifest/schema/const"
+import aliasField from "../../package/manifest/write/aliases"
+import nativeLine from "../../package/manifest/write/native_line"
+import section from "../../package/manifest/write/section"
+
+import type { AbiAliases } from "../../package/manifest/write/model"
+import type { PublishedModule } from "../resources/model"
+import type { NativeColumns } from "./model"
+
+export type Input = {
+    modules: PublishedModule[],
+    native: NativeColumns,
+    aliases: AbiAliases
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { modules, native, aliases } = in
+
+    if (modules.length == 0) {
+        return ""
+    }
+
+    const heading: string[] = [section(native_modules_key)]
+
+    const lines = modules.map((module, row) => nativeLine({
+        ...module,
+        name: memory.readTextColumn(native.names, row, false) ?? "",
+        header: memory.readTextColumn(native.headers, row, true),
+        dependencies: memory.readTextListColumn(native.dependencies, row, false) ?? [],
+        alias: aliasField({
+            aliases,
+            row
+        })
+    }))[0]
+
+    return strings.join("", heading.concat(lines)[0])
+}

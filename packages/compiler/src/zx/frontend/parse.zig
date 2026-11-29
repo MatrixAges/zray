@@ -312,59 +312,44 @@ pub const NativeTree = struct {
             return .{ .start = @intCast(value.start), .end = @intCast(value.end) };
         }
     };
-    fn fillTypes(context: anytype) !void {
-        const tree = context.tables.types;
-        const order = context.tables.type_order;
-        const fields_start = tree.nodes.len;
-        const items_start = fields_start + tree.fields.len;
+    fn fillTypes(context: anytype, view: anytype) !void {
+        for (context.types, 0..) |*value, index| {
+            const ref: @TypeOf(view).Ref = .{ .node = index };
 
-        for (tree.nodes, context.types, order[0..fields_start]) |node, *value, first| {
-            value.* = switch (node.kind) {
-                .Named => .{ .named = context.name(node.name) },
-                .Optional => .{ .optional = context.typeValue(node.child) },
-                .List => .{ .list = context.typeValue(node.child) },
-                .Application => .{ .application = .{ .name = context.name(node.name), .argument = context.typeValue(node.child) } },
-                .Intersection => .{ .intersection = .{ .left = context.typeValue(node.child), .right = context.typeValue(node.head), .span = .{ .start = @intCast(node.name.start), .end = @intCast(node.name.end) } } },
-                .Selection => blk: {
-                    const keys = try context.allocator.alloc(zx.ast.Name, @intCast(node.count));
-                    var head = first;
+            value.* = switch (view.kind(ref)) {
+                .named => .{ .named = view.name(ref) },
+                .optional => .{ .optional = &context.types[view.child(ref).node] },
+                .list => .{ .list = &context.types[view.child(ref).node] },
+                .application => .{ .application = .{ .name = view.name(ref), .argument = &context.types[view.child(ref).node] } },
+                .intersection => .{ .intersection = .{ .left = &context.types[view.child(ref).node], .right = &context.types[view.right(ref).node], .span = view.name(ref).span } },
+                .selection => selection: {
+                    var terms = view.keys(ref).iterator();
+                    const keys = try context.allocator.alloc(zx.ast.Name, terms.count());
 
-                    for (keys) |*key| {
-                        const index: usize = @intCast(head - 1);
-                        const edge = tree.items[index];
-                        key.* = context.name(tree.nodes[@intCast(edge.value)].name);
-                        head = order[items_start + index];
-                    }
+                    for (keys) |*key| key.* = terms.next().?;
 
-                    break :blk .{ .selection = .{ .name = context.name(node.name), .base = context.typeValue(node.child), .keys = keys } };
+                    break :selection .{ .selection = .{ .name = view.name(ref), .base = &context.types[view.child(ref).node], .keys = keys } };
                 },
-                .Group => unreachable,
-                .Object => blk: {
-                    const fields = try context.allocator.alloc(zx.ast.TypeField, @intCast(node.count));
-                    var head = first;
+                .object => object: {
+                    var terms = view.fields(ref).iterator();
+                    const fields = try context.allocator.alloc(zx.ast.TypeField, terms.count());
 
                     for (fields) |*field| {
-                        const index: usize = @intCast(head - 1);
-                        const edge = tree.fields[index];
-                        field.* = .{ .name = context.name(edge.name), .value = context.typeValue(edge.value) };
-                        head = order[fields_start + index];
+                        const term = terms.next().?;
+                        field.* = .{ .name = term.name, .value = &context.types[term.value.node] };
                     }
 
-                    break :blk .{ .object = fields };
+                    break :object .{ .object = fields };
                 },
-                .Tuple => blk: {
-                    const items = try context.allocator.alloc(*const zx.ast.Type, @intCast(node.count));
-                    var head = first;
+                .tuple => tuple: {
+                    var terms = view.children(ref).iterator();
+                    const items = try context.allocator.alloc(*const zx.ast.Type, terms.count());
 
-                    for (items) |*item| {
-                        const index: usize = @intCast(head - 1);
-                        const edge = tree.items[index];
-                        item.* = context.typeValue(edge.value);
-                        head = order[items_start + index];
-                    }
+                    for (items) |*item| item.* = &context.types[terms.next().?.node];
 
-                    break :blk .{ .tuple = items };
+                    break :tuple .{ .tuple = items };
                 },
+                .enumeration => unreachable,
             };
         }
     }
@@ -372,8 +357,8 @@ pub const NativeTree = struct {
         const context = try Context.init(allocator, source, tables);
         const view = try @import("module_result.zig").IndexedSyntax.View(@TypeOf(tables)).init(scratch, source, tables);
 
-        try fillTypes(context);
-        try BlockAdapter.fillPatterns(context);
+        try fillTypes(context, view.types);
+        try fillPatterns(context, &view);
 
         for (context.blocks, 0..) |*target, index| {
             const block = view.block(index);
@@ -429,48 +414,40 @@ pub const NativeTree = struct {
         };
     }
 
-    const BlockAdapter = struct {
-        fn fillPatterns(context: anytype) !void {
-            const nodes = context.tables.blocks.names;
+    fn fillPatterns(context: anytype, view: anytype) !void {
+        const nodes = context.tables.blocks.names;
 
-            for (nodes, context.patterns) |node, *target| {
-                target.* = .{ .span = Context.span(node.span), .value = switch (node.kind) {
-                    .Name => .{ .name = context.name(node.span) },
-                    .Hole => .{ .name = .{ .text = "_", .span = Context.span(node.span) } },
-                    .Object => value: {
-                        const fields = try context.allocator.alloc(zx.ast.BindingField, @intCast(node.count));
-                        var remaining = fields.len;
-                        var head = node.head;
+        for (nodes, context.patterns, 0..) |node, *target, index| {
+            const span = Context.span(node.span);
+            const count: usize = @intCast(node.count);
+            const rows: []const u64 = if (count == 0) &.{} else view.order.edges[@intCast(view.order.patterns[index])..][0..count];
 
-                        while (remaining != 0) {
-                            remaining -= 1;
-                            const index: usize = @intCast(head - 1);
-                            const child = nodes[index];
-                            fields[remaining] = .{ .key = context.name(child.key), .pattern = &context.patterns[index] };
-                            head = child.previous;
-                        }
+            target.* = .{ .span = span, .value = switch (node.kind) {
+                .Name => .{ .name = context.name(node.span) },
+                .Hole => .{ .name = .{ .text = "_", .span = span } },
+                .Object => object: {
+                    const fields = try context.allocator.alloc(zx.ast.BindingField, count);
 
-                        break :value .{ .object = fields };
-                    },
-                    .Sequence => value: {
-                        const items = try context.allocator.alloc(?*const zx.ast.BindingPattern, @intCast(node.count));
-                        var remaining = items.len;
-                        var head = node.head;
+                    for (fields, rows) |*field, row| {
+                        const child: usize = @intCast(row);
+                        field.* = .{ .key = context.name(nodes[child].key), .pattern = &context.patterns[child] };
+                    }
 
-                        while (remaining != 0) {
-                            remaining -= 1;
-                            const index: usize = @intCast(head - 1);
-                            const child = nodes[index];
-                            items[remaining] = if (child.kind == .Hole) null else &context.patterns[index];
-                            head = child.previous;
-                        }
+                    break :object .{ .object = fields };
+                },
+                .Sequence => sequence: {
+                    const items = try context.allocator.alloc(?*const zx.ast.BindingPattern, count);
 
-                        break :value .{ .sequence = items };
-                    },
-                } };
-            }
+                    for (items, rows) |*item, row| {
+                        const child: usize = @intCast(row);
+                        item.* = if (nodes[child].kind == .Hole) null else &context.patterns[child];
+                    }
+
+                    break :sequence .{ .sequence = items };
+                },
+            } };
         }
-    };
+    }
 };
 
 pub const Retention = struct {

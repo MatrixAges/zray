@@ -247,58 +247,35 @@ const DependencyGraph = struct {
         const rule = @import("generated_graph_selection");
         const Request = std.meta.Child(rule.Input);
         const Input = std.meta.Child(@FieldType(Request, "sources"));
-        const SourceView = std.meta.Child(std.meta.Elem(@FieldType(Input, "sources")));
-        const Indexed = std.meta.Child(@typeInfo(@FieldType(SourceView, "indexed")).optional.child);
         const memory = @import("zx").memory;
         const layout = comptime @import("root.zig").astLayout(std.meta.Child(@FieldType(Input, "layout")));
+        const nodes = memory.borrowReadColumn(dsl.ast.Node, "node", sources);
+        const packages = memory.borrowListPath([]const u8, &.{"packages"}, &.{"specifier"}, sources);
+        const indices = try temporary.alloc(?[]const u8, sources.len);
 
-        const Frame = struct {
-            source: SourceView,
-            index: Indexed,
-            package_view: std.meta.Child(@FieldType(SourceView, "packages")),
-            packages: memory.TextColumn,
-            values: memory.IndirectTextColumn,
-            graph: memory.ReadColumn,
-            allowed: memory.ReadColumn,
-        };
+        for (sources, indices) |*source, *index| {
+            index.* = if (source.indexedGraphReferences()) |indexed|
+                std.mem.sliceAsBytes(if (indexed.count == 0) indexed.entries[0..0] else indexed.entries)
 
-        const frames = try temporary.alloc(Frame, sources.len);
-        const views = try temporary.alloc(*const SourceView, sources.len);
-
-        for (sources, entries, frames, views) |*source, normalized, *frame, *view| {
-            frame.packages = memory.borrowTextColumn("specifier", source.packages);
-            frame.package_view = .{ .items = @ptrCast(&frame.packages), .length = frame.packages.count };
-
-            frame.source = .{
-                .directory = std.fs.path.dirname(normalized) orelse ".",
-                .root = std.mem.asBytes(&source.node),
-                .packages = &frame.package_view,
-                .indexed = null,
-            };
-
-            if (source.indexedGraphReferences()) |indexed| {
-                frame.values = memory.borrowIndirectTextColumn("attribute", "value", indexed.entries);
-                frame.graph = memory.borrowReadColumn(bool, "graph", indexed.entries);
-                frame.allowed = memory.borrowReadColumn(bool, "package_allowed", indexed.entries);
-
-                frame.index = .{
-                    .values = @ptrCast(&frame.values),
-                    .graph = @ptrCast(&frame.graph),
-                    .packages = @ptrCast(&frame.allowed),
-                    .count = if (indexed.count == 0) 0 else indexed.entries.len,
-                };
-
-                frame.source.indexed = &frame.index;
-            }
-
-            view.* = &frame.source;
+            else
+                null;
         }
 
+        const Reference = References.Entry;
         const entry = if (selection) |request| requestedEntry(registry, sources, request.path) else null;
 
         const result = rule.executeValue(temporary, &.{
             .sources = &.{
-                .sources = views,
+                .nodes = @ptrCast(&nodes),
+                .packages = @ptrCast(&packages),
+                .indices = indices,
+                .reference_layout = &.{
+                    .width = @sizeOf(Reference),
+                    .attribute = @offsetOf(Reference, "attribute"),
+                    .value_width = @sizeOf([]const u8),
+                    .graph = @offsetOf(Reference, "graph"),
+                    .packages = @offsetOf(Reference, "package_allowed"),
+                },
                 .registry = &.{ .keys = registry.keys, .buckets = @ptrCast(&registry.buckets), .capacity = registry.buckets.len },
                 .layout = &layout,
             },

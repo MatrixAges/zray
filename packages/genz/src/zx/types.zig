@@ -209,7 +209,7 @@ fn allocateTypeTable(comptime entry: type, allocator: std.mem.Allocator, count: 
     // Nonempty results are newly allocated by the generated initializer.
     std.debug.assert(result.items.len == 0 or result.storage == .exclusive);
 
-    return @ptrCast(@constCast(result.items));
+    return adoptIds(result.items);
 }
 
 fn abi(self: *Lower, index: usize) Lower.Error!void {
@@ -368,13 +368,8 @@ const TypeDefinitions = struct {
 
         if (!output.valid) return error.OutOfMemory;
 
-        for (output.values, self.types) |value, *slot| {
-            slot.* = @fromBackingInt(value);
-        }
-
-        for (output.layouts, self.layouts) |layout, *slot| {
-            slot.* = @fromBackingInt(layout);
-        }
+        @memcpy(std.mem.sliceAsBytes(self.types), std.mem.sliceAsBytes(output.values));
+        @memcpy(std.mem.sliceAsBytes(self.layouts), std.mem.sliceAsBytes(output.layouts));
 
         try appendTypeRows(self, declarations, Output, output, result.fields, if (self.type_names != null) .text else .owned);
 
@@ -644,11 +639,12 @@ fn buildStateTypes(self: *Lower, declarations: ?*@import("../node/blocks.zig").D
     if (!output.valid) return error.OutOfMemory;
     try appendTypeRows(self, declarations, Output, output, result.fields, .borrowed);
 
-    self.state_types = try copyIds(allocator, output.values);
-    self.state_layouts = try copyIds(allocator, output.layouts);
-    self.view_types = try copyIds(allocator, output.views);
+    self.state_types = adoptIds(output.values);
+    self.state_layouts = adoptIds(output.layouts);
+    self.view_types = adoptIds(output.views);
 }
 
-fn copyIds(allocator: std.mem.Allocator, source: []const u32) std.mem.Allocator.Error![]node.ExpressionId {
-    return allocator.dupe(node.ExpressionId, @as([]const node.ExpressionId, @ptrCast(source)));
+/// Takes a table allocated by the generated type builder.
+fn adoptIds(source: []const u32) []node.ExpressionId {
+    return @ptrCast(@constCast(source));
 }

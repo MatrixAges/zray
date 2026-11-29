@@ -1,0 +1,25 @@
+import type { ExpressionKind } from "core/expression_table/kinds"
+import type { ExpressionColumns, Span } from "./model"
+
+export type Input = {
+    columns: ExpressionColumns,
+    kind: ExpressionKind,
+    payload: u32,
+    type_id: u32,
+    span: Span
+}
+
+export type Output = ExpressionColumns
+
+export default function (in: Input): Output {
+    const { columns, kind, payload, type_id, span } = in
+
+    return {
+        ...columns,
+        kinds: columns.kinds.push(kind)[0],
+        payloads: columns.payloads.push(payload)[0],
+        types: columns.types.push(type_id)[0],
+        span_start: columns.span_start.push(span.start)[0],
+        span_end: columns.span_end.push(span.end)[0]
+    }
+}

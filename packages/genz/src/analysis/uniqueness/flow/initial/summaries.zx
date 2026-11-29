@@ -1,55 +1,41 @@
+import integers from "std:integer"
+
 import row from "./row"
 
-import type { Input as Program, Plan as Output, Rows } from "./model"
-
-export type Input = {
-    program: Program,
-    rows: Rows
-}
+import type { Input, Plan as Output } from "./model"
 
 export default function (in: Input): Output {
-    const held: bool[] = []
-    const text_held: bool[] = []
-    const written: bool[] = []
-    const ends: u64[] = []
-    const text_ends: u64[] = []
+    const held: bool[][] = []
+    const text_held: bool[][] = []
+    const written: bool[][] = []
 
     return loop({
         held,
         text_held,
         written,
-        ends,
-        text_ends,
         index: 0
     }, {
-        while: state => state.index < in.rows.sizes.length,
+        while: state => state.index < in.input_types.length,
         next: state => {
+            const input = integers.widen(in.input_types[state.index])
+            const output = integers.widen(in.output_types[state.index])
             const value = row({
-                program: in.program,
+                program: in,
                 index: state.index,
-                size: in.rows.sizes[state.index],
-                text: in.rows.texts[state.index],
-                external: in.rows.external[state.index],
-                bits: state.pick([
-                    "held",
-                    "text_held",
-                    "written"
-                ])
+                size: in.counts[input],
+                text: in.texts[output],
+                external: in.native_modules[state.index] != null
             })
 
-            state.held = value.held
-            state.text_held = value.text_held
-            state.written = value.written
-            state.ends = state.ends.push(value.held.length)[0]
-            state.text_ends = state.text_ends.push(value.text_held.length)[0]
+            state.held = state.held.push(value.held)[0]
+            state.text_held = state.text_held.push(value.text_held)[0]
+            state.written = state.written.push(value.written)[0]
             state.index += 1
         },
         return: state => state.pick([
             "held",
             "text_held",
-            "written",
-            "ends",
-            "text_ends"
+            "written"
         ])
     })
 }

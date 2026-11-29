@@ -62,34 +62,12 @@ pub const Checkpoint = extern struct {
         .initializers = 0,
         .libraries = 0,
     };
-    pub fn eql(self: Checkpoint, other: Checkpoint) bool {
-        return std.meta.eql(self, other);
-    }
 };
 
 /// Owned SHA-256 data, indexed by source graph row.
 pub const SourceDigests = struct {
-    const DigestBytes = [32]u8;
-    const width = @sizeOf(DigestBytes);
-
-    data: if (generated) []const u8 else []u8 = &.{},
-    present: if (generated) []const bool else []bool = &.{},
-    pub fn init(allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error!SourceDigests {
-        const size = std.math.mul(usize, count, width + @sizeOf(bool)) catch return error.OutOfMemory;
-        const storage = try allocator.alloc(u8, size);
-        const end = count * width;
-
-        return .{ .data = storage[0..end], .present = @ptrCast(storage[end..]) };
-    }
-    pub fn set(self: SourceDigests, index: usize, digest: ?*const DigestBytes) void {
-        self.present[index] = digest != null;
-
-        if (digest) |value| @memcpy(self.data[index * width ..][0..width], value);
-    }
-
-    pub fn at(self: SourceDigests, index: usize) ?*const DigestBytes {
-        return if (self.present[index]) self.data[index * width ..][0..width] else null;
-    }
+    data: []const u8 = &.{},
+    present: []const bool = &.{},
 };
 
 /// One finished analysis: its tables and, for each source graph module, where its rows start and end.
@@ -168,19 +146,11 @@ pub const History = struct {
     /// changed one identical up to and including its body's opening brace. Nothing may follow a body, so the rest of
     /// such a file is that body.
     pub fn bodiesOnly(self: *const History, sources: []const frontend.project.Source, cache: *frontend.project.ParseCache) std.mem.Allocator.Error!bool {
+        if (comptime !generated) return false;
+
         const earlier = if (self.previous) |*value| value else return false;
 
-        if (comptime generated) return checkBodyEdits(self, earlier, sources, cache);
-        if (!sameInputsSeed(&earlier.frame, &self.frame, earlier.sources.len, sources.len)) return false;
-
-        const paths = earlier.derived.dependencies.modules.items(.path)[0..sources.len];
-
-        for (earlier.sources, sources, paths) |*before, *after, path| {
-            if (!zx.bytes.equal(before.path, after.path)) return false;
-            if (!zx.bytes.equal(before.source, after.source) and !try sameBodyHeader(cache, path, before.source, after.source)) return false;
-        }
-
-        return true;
+        return checkBodyEdits(self, earlier, sources, cache);
     }
 
     /// The earlier analysis's signatures when they hold again: the same shape, the same ZX sources, and `entries`, the
@@ -190,24 +160,7 @@ pub const History = struct {
 
         return if (sameSignatures(self, earlier, sources, graph, entries)) earlier.derived.signatures else null;
     }
-    /// The digest of the RX source at `path`.
-    pub fn rxDigest(self: *const History, path: []const u8) ?[32]u8 {
-        const index = std.sort.binarySearch(Digest, self.rx_digests, path, order) orelse return null;
-
-        return self.rx_digests[index].digest;
-    }
-    fn order(path: []const u8, item: Digest) std.math.Order {
-        return std.mem.order(u8, path, item.path);
-    }
 };
-
-fn sameBodyHeader(cache: *frontend.project.ParseCache, path: []const u8, earlier: []const u8, current: []const u8) std.mem.Allocator.Error!bool {
-    const parsed = try cache.getModule(current, path);
-    const body = parsed.bodyStart() orelse return false;
-    const shared = std.mem.indexOfDiff(u8, earlier, current) orelse return false;
-
-    return shared > body;
-}
 
 fn checkBodyEdits(history: *const History, earlier: *const Retained, current: []const frontend.project.Source, cache: *frontend.project.ParseCache) std.mem.Allocator.Error!bool {
     const rule = @import("generated_rx_history_body_edits");
@@ -271,89 +224,46 @@ fn checkBodyEdits(history: *const History, earlier: *const Retained, current: []
     };
 }
 
-pub fn sameInputsSeed(earlier: *const [32]u8, current: *const [32]u8, earlier_count: usize, current_count: usize) bool {
-    return earlier_count == current_count and std.mem.eql(u8, earlier, current);
-}
-
 fn sameSignatures(history: *const History, earlier: *const Retained, sources: []const frontend.project.Source, after: *const Graph, rows: []const u64) bool {
     const before = &earlier.derived.dependencies;
     const earlier_paths = before.modules.items(.path)[0..before.sources.zx_count];
     const current_paths = after.modules.items(.path)[0..after.sources.zx_count];
-    const wide_order = @sizeOf(usize) == @sizeOf(u64) and @alignOf(usize) >= @alignOf(u64);
-    const narrow_order = @sizeOf(usize) == @sizeOf(u32) and @alignOf(usize) >= @alignOf(u32);
+    const rule = @import("generated_rx_history_signatures");
+    const Input = std.meta.Child(rule.Input);
+    const Pair = std.meta.Child(@FieldType(Input, "sources"));
+    const View = std.meta.Child(@FieldType(Pair, "earlier"));
+    const order = columns.words(std.mem.sliceAsBytes(before.order));
+    const old_sources = columns.SourceColumns.init(earlier.sources);
+    const new_sources = columns.SourceColumns.init(sources);
+    var buffer: [512]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    if (comptime generated and (wide_order or narrow_order)) {
-        const rule = @import("generated_rx_history_signatures");
-        const Input = std.meta.Child(rule.Input);
-        const Pair = std.meta.Child(@FieldType(Input, "sources"));
-        const View = std.meta.Child(@FieldType(Pair, "earlier"));
-        const old_sources = columns.SourceColumns.init(earlier.sources);
-        const new_sources = columns.SourceColumns.init(sources);
-        var buffer: [512]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-
-        return rule.executeIn(scratch.allocator(), &.{
-            .inputs = &.{
-                .earlier = &earlier.shape,
-                .current = &history.shape,
-                .earlier_count = earlier_paths.len,
-                .current_count = current_paths.len,
-            },
-            .entries = &.{
-                .earlier_order = if (wide_order) @ptrCast(before.order) else &.{},
-                .earlier_order32 = if (narrow_order) @ptrCast(before.order) else &.{},
-                .earlier_paths = earlier_paths,
-                .current_paths = current_paths,
-                .current_rows = rows,
-            },
-            .sources = &.{
-                .earlier = &old_sources.view(View),
-                .current = &new_sources.view(View),
-                .earlier_count = earlier.sources.len,
-                .current_count = sources.len,
-            },
-        }) catch unreachable;
-    }
-
-    if (!sameInputsSeed(&earlier.shape, &history.shape, earlier_paths.len, current_paths.len)) return false;
-
-    var selected: usize = 0;
-
-    for (before.order) |row| {
-        if (row >= earlier_paths.len) continue;
-        if (selected == rows.len or !zx.bytes.equal(earlier_paths[row], current_paths[@intCast(rows[selected])])) return false;
-
-        selected += 1;
-    }
-
-    if (selected != rows.len or earlier.sources.len != sources.len) return false;
-
-    for (earlier.sources, sources) |*old, *new| {
-        if (!zx.bytes.equal(old.path, new.path) or !zx.bytes.equal(old.source, new.source)) return false;
-    }
-
-    return true;
+    return rule.executeIn(scratch.allocator(), &.{
+        .inputs = &.{
+            .earlier = &earlier.shape,
+            .current = &history.shape,
+            .earlier_count = earlier_paths.len,
+            .current_count = current_paths.len,
+        },
+        .entries = &.{
+            .earlier_order = @ptrCast(&order),
+            .earlier_paths = earlier_paths,
+            .current_paths = current_paths,
+            .current_rows = rows,
+        },
+        .sources = &.{
+            .earlier = &old_sources.view(View),
+            .current = &new_sources.view(View),
+            .earlier_count = earlier.sources.len,
+            .current_count = sources.len,
+        },
+    }) catch unreachable;
 }
 
 pub const DigestPublication = struct {
     const memory = @import("zx").memory;
     const project = @import("frontend").project;
 
-    pub fn publishSourceSeed(cache: *const project.ParseCache, paths: []const []const u8, sources: []const project.Source, retained: ?*const Retained, target: SourceDigests) void {
-        for (paths, sources, 0..) |path, source, index| {
-            if (retained) |previous| {
-                if (zx.bytes.equal(previous.sources[index].source, source.source)) {
-                    target.set(index, previous.digests.at(index));
-
-                    continue;
-                }
-            }
-
-            const digest = cache.sourceDigest(path);
-
-            target.set(index, if (digest != null) &digest.? else null);
-        }
-    }
     pub fn collect(allocator: std.mem.Allocator, cache: *const project.ParseCache, graph: *const Graph, sources: []const project.Source, rx_digests: []const Digest, retained: ?*const Retained) std.mem.Allocator.Error!SourceDigests {
         const rule = @import("generated_rx_history_digest_source");
         const Input = std.meta.Child(rule.Input);

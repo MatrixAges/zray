@@ -211,26 +211,9 @@ fn seed(state: *Entry) std.mem.Allocator.Error!void {
     const project = state.project;
     const unit = &project.units[state.root];
     const published = try publication.publishSeedEntry(project.allocator, &state.result.value.ir, unit.function, project.functions.view());
-
     state.result.entry_function = published.recursive;
     project.verified.functions = @min(published.visible_count, project.verified.functions);
-
-    if (!try validate(state)) return;
-
-    for (project.cache_records.items) |index| {
-        const cache = project.semantic_cache.?;
-        const status = try cache_publication.storeSeed(cache, &state.scratch, &state.result, index, project.cache_root == index, &project.cache_context);
-
-        switch (status) {
-            .Stored => {},
-            .MissingOrigin => cache.uncacheable += 1,
-            .Invalid => {
-                rejectArtifact(state);
-
-                return;
-            },
-        }
-    }
+    _ = try validate(state);
 }
 
 fn prepare(entry: *Entry) void {

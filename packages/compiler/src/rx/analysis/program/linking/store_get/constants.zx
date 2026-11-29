@@ -1,39 +1,44 @@
 import integers from "std:integer"
+import { StatementKind } from "core/control_table/model"
 
-import type { ConstantRow, ConstantsOutput } from "./model"
+import type { ConstantColumns as Output } from "../../capture/model"
+import type { Input as Publication } from "./model"
 
-export type Input = {
-    first_symbol: u32,
-    first_expression: u32,
+export type Input = Publication.Pick(
+    "first_symbol",
+    "first_expression",
+    "first_constant"
+) & {
     count: u64
 }
 
-export type Output = ConstantsOutput
-
 export default function (in: Input): Output {
-    const empty_constants: ConstantRow[] = []
-    const empty_bindings: u32[] = []
+    const columns: Output = {
+        statement_kinds: [],
+        statement_payloads: [],
+        constant_symbols: [],
+        constant_values: []
+    }
 
     return loop({
         row: 0,
-        constants: empty_constants,
-        bindings: empty_bindings
+        columns
     }, {
         while: state => state.row < in.count,
         next: state => {
             const offset = integers.narrow(state.row)
-            const symbol = in.first_symbol + offset
 
-            state.constants = state.constants.push({
-                symbol,
-                value: in.first_expression + offset
-            })[0]
-            state.bindings = state.bindings.push(symbol)[0]
+            state.columns.statement_kinds =
+                state.columns.statement_kinds.push(StatementKind.Constant)[0]
+            state.columns.statement_payloads =
+                state.columns.statement_payloads.push(in.first_constant + offset)[0]
+            state.columns.constant_symbols =
+                state.columns.constant_symbols.push(in.first_symbol + offset)[0]
+            state.columns.constant_values =
+                state.columns.constant_values.push(in.first_expression + offset)[0]
+
             state.row += 1
         },
-        return: state => ({
-            constants: state.constants,
-            bindings: state.bindings
-        })
+        return: state => state.columns
     })
 }

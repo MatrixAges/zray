@@ -1,0 +1,46 @@
+import memory from "memory"
+
+import type { ScopeInterfaces, Selection } from "./model"
+
+export type Input = {
+    interfaces: ScopeInterfaces,
+    selection: Selection,
+    name: string
+}
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const { interfaces, selection, name } = in
+    const { index, count } = selection
+
+    if (index == null) {
+        return null
+    }
+
+    const key: string? = null
+
+    return loop({
+        row: 0,
+        key
+    }, {
+        while: state => state.row < count && state.key == null,
+        next: state => {
+            const specifier =
+                memory.readListText(interfaces.specifiers, index, state.row)
+
+            if (specifier == name) {
+                state.key =
+                    memory.readListOptionalText(
+                        interfaces.identities,
+                        index,
+                        state.row
+                    ) ??
+                    specifier
+            }
+
+            state.row += 1
+        },
+        return: state => state.key
+    })
+}

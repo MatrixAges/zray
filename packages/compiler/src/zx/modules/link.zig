@@ -1,14 +1,12 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const generated = @import("parser_options").generated_parser;
 const model = @import("artifact.zig");
 const Origins = @import("nominal_origins.zig");
 const Types = @import("link/types.zig");
 const Builder = @import("link/build.zig");
-const seed_graph = @import("link/graph/seed.zig");
 const result = model.LinkedProgram;
-pub const Error = Types.Error || Builder.Error || seed_graph.Error;
+pub const Error = Types.Error || Builder.Error || error{ MissingModule, CyclicDependency };
 
 pub const Result = struct {
     arena: std.heap.ArenaAllocator,
@@ -34,7 +32,7 @@ pub const Plan = struct {
     }
 };
 
-const Binding = if (generated) @import("link/artifact/binding/host.zig").Window else void;
+const Binding = @import("link/artifact/binding/host.zig").Window;
 
 const Frame = struct {
     owned: std.heap.ArenaAllocator,
@@ -49,7 +47,7 @@ const Frame = struct {
     program: ir.Program = undefined,
 };
 
-const Rule = if (generated) @import("generated_artifact_link_execute") else void;
+const Rule = @import("generated_artifact_link_execute");
 
 fn stateType(comptime slot: []const u8) type {
     return std.meta.Child(@FieldType(Rule.zx_pending, slot));
@@ -63,8 +61,8 @@ fn slotWith(comptime marker: []const u8) []const u8 {
     @compileError("missing artifact link store for " ++ marker);
 }
 
-const stage_slot = if (generated) slotWith("action") else "";
-const rows_slot = if (generated) slotWith("mapping") else "";
+const stage_slot = slotWith("action");
+const rows_slot = slotWith("mapping");
 
 const Host = struct {
     const Stage = stateType(stage_slot);
@@ -187,7 +185,7 @@ pub fn link(allocator: std.mem.Allocator, modules: []const model.Module, entry: 
     defer frame.temporary.deinit();
     defer frame.workspace.deinit();
 
-    const program = if (comptime generated) try execute(&frame) else try seed(&frame);
+    const program = try execute(&frame);
 
     return .{ .arena = frame.owned, .program = program, .nominal_types = frame.types.origins.items.view() };
 }
@@ -252,7 +250,6 @@ fn execute(frame: *Frame) Error!ir.Program {
 
 fn initBuilder(frame: *Frame) Types.Error!void {
     const owned = frame.owned.allocator();
-    const workspace = frame.workspace.allocator();
     const scratch = frame.temporary.allocator();
     const mappings = try scratch.alloc([]const ir.TypeId, frame.modules.len);
     const ids = try scratch.alloc(?ir.FunctionId, frame.modules.len);
@@ -263,7 +260,6 @@ fn initBuilder(frame: *Frame) Types.Error!void {
 
     frame.builder = .{
         .allocator = owned,
-        .temporary = workspace,
         .modules = frame.modules,
         .plan = frame.plan,
         .type_mappings = mappings,
@@ -283,70 +279,6 @@ fn publish(frame: *Frame) model.Error!ir.Program {
         .{ .types = frame.types.items.view(), .functions = &builder.functions, .native_modules = builder.native_modules.view() },
         builder.type_mappings[frame.plan.entry],
     );
-}
-
-fn seed(frame: *Frame) Error!ir.Program {
-    const order = try seed_graph.order(frame.temporary.allocator(), frame.modules, frame.entry);
-
-    frame.plan = .{
-        .registration = order,
-        .entry = @intCast(order[order.len - 1]),
-        .dependencies = order[0 .. order.len - 1],
-    };
-
-    try initBuilder(frame);
-
-    const scratch = frame.temporary.allocator();
-    const workspace = frame.workspace.allocator();
-
-    for (frame.plan.registration) |row| {
-        const index: usize = @intCast(row);
-
-        frame.builder.type_mappings[index] = try frame.types.appendTemporary(scratch, workspace, &frame.modules[index]);
-
-        if (!frame.workspace.reset(.retain_capacity)) return error.OutOfMemory;
-    }
-
-    const builder = &frame.builder;
-
-    for (frame.plan.dependencies) |index| try linkDependencySeed(builder, @intCast(index), &frame.workspace);
-
-    const function = try builder.moduleSeed(frame.plan.entry, true);
-
-    _ = frame.workspace.reset(.free_all);
-
-    const retained = if (function) |*found| found else null;
-    const body = if (retained) |value| &value.body else null;
-    const recursive = if (retained) |value| value.recursive else null;
-    const owned = frame.owned.allocator();
-
-    if (recursive != null) try builder.functions.append(owned, body.?.*);
-
-    const tables: result.Tables = .{
-        .types = frame.types.items.view(),
-        .functions = builder.functions.view(),
-        .native_modules = builder.native_modules.view(),
-    };
-
-    var program = try result.assembleSeed(owned, &frame.modules[frame.plan.entry], body, tables, builder.type_mappings[frame.plan.entry]);
-
-    if (recursive) |id| try @import("function_body.zig").entry(owned, &program, id);
-    if (try @import("../ir/validate.zig").validate(frame.temporary.allocator(), program) != null) return error.InvalidIr;
-
-    return program;
-}
-
-fn linkDependencySeed(builder: *Builder, index: usize, scratch: *std.heap.ArenaAllocator) Error!void {
-    const function = try builder.moduleSeed(index, false);
-
-    if (!scratch.reset(.retain_capacity)) return error.OutOfMemory;
-    if (builder.modules[index].stores.count() != 0) return error.InvalidModule;
-
-    if (function) |body| {
-        builder.module_functions[index] = @fromBackingInt(@intCast(builder.functions.count()));
-
-        try builder.functions.append(builder.allocator, body.body);
-    }
 }
 
 const EntryPublication = struct {

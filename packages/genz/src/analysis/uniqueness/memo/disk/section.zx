@@ -1,4 +1,5 @@
 import { sha256_digest_width } from "core/const"
+import memory from "memory"
 
 import { word_width } from "../encoding/const"
 import { byte_width } from "./const"
@@ -9,7 +10,7 @@ import { Kind } from "./model"
 import planned from "./planned"
 import settled from "./settled"
 
-import type { Scan as Input, Span as Output } from "./model"
+import type { Scan as Input, Section as Output } from "./model"
 
 export default function (in: Input): Output {
     const shortest = sha256_digest_width + word_width + byte_width
@@ -21,18 +22,25 @@ export default function (in: Input): Output {
     })
 
     if (records.end == 0) {
-        return records
+        return {
+            ...records,
+            digests: []
+        }
     }
 
-    const end = loop({
+    const digests: u8[][] = []
+
+    const scan = loop({
         offset: records.start,
-        remaining: records.count
+        remaining: records.count,
+        digests
     }, {
         while: state => state.offset != 0 && state.remaining != 0,
         next: state => {
+            const start = state.offset
             const record = {
                 source: in.source,
-                start: state.offset + sha256_digest_width,
+                start: start + sha256_digest_width,
                 trusted: false
             }
 
@@ -53,14 +61,25 @@ export default function (in: Input): Output {
 
                 state.offset = decoded == null ? 0 : decoded.end
             }
+
+            if (state.offset != 0) {
+                state.digests = state.digests.push(
+                    memory.borrowU8Range(
+                        in.source,
+                        start,
+                        sha256_digest_width
+                    )
+                )[0]
+            }
+
             state.remaining -= 1
-        },
-        return: state => state.offset
+        }
     })
 
     return {
         start: records.start,
-        end,
-        count: records.count
+        end: scan.offset,
+        count: records.count,
+        digests: scan.digests
     }
 }

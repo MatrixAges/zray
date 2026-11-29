@@ -167,12 +167,10 @@ const InferencePhase = struct {
                 return self.runInference(&derivation, previous, bodies_only, stores);
             }
 
-            const retained = previous and bodies_only;
-
             try self.normalize();
-            if (retained) self.restore() else try derivation.runSeed(previous and stores == 0);
+            try derivation.runSeed();
             try self.compile();
-            try self.publishStores(retained);
+            try self.publishStores(false);
         }
         fn runInference(self: *State, derivation: *Derivation, previous: bool, bodies_only: bool, stores: usize) Error!void {
             const Solver = @import("project/constraints.zig").Solver;
@@ -338,7 +336,7 @@ pub const Derivation = struct {
 
         if (self.entries.len != 0) self.backing.free(self.entries);
     }
-    fn runSeed(self: *Derivation, check_signatures: bool) zx.Error!void {
+    fn runSeed(self: *Derivation) zx.Error!void {
         const paths = try self.modules();
         const is_zx = std.mem.endsWith(u8, self.options.entry, ".zx");
 
@@ -354,7 +352,7 @@ pub const Derivation = struct {
 
         try self.graph();
         try self.orderSignatures();
-        if (!check_signatures or !self.restoreSignatures()) try self.analyzeSignatures();
+        try self.analyzeSignatures();
         try self.index();
         try self.stores();
         try self.prepare();
@@ -463,7 +461,7 @@ pub const Derivation = struct {
             .prefetched = &self.prefetched,
             .scratch_allocator = self.backing,
             .registered_paths = &self.paths,
-            .retain_source_dependencies = options.history != null,
+            .retain_source_dependencies = generated and options.history != null,
         }, options.exports);
 
         if (result.value == .diagnostic) return self.fail(result.value.diagnostic);

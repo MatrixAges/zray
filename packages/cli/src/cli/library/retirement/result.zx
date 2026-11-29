@@ -1,0 +1,17 @@
+import { Status } from "../inventory/read/status"
+
+import type { Kept, Result, Status as PlanStatus } from "./model"
+
+export type Input = [Kept, PlanStatus]
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const [kept, status] = in
+
+    return {
+        status,
+        parse_status: Status.Ready,
+        paths: kept.paths
+    }
+}

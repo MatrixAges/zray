@@ -18,33 +18,11 @@ pub const File = struct {
 };
 
 pub const StoreInitializer = struct { identity: []const u8, schema_version: u32, module_name: []const u8, type_name: []const u8 };
+const initializer_fields = .{ .keys = "identity", .modules = "module_name", .types = "type_name" };
 
-pub const InitializerView = struct {
-    const memory = @import("zx").memory;
-    const Self = @This();
-
-    keys: memory.TextColumn,
-    modules: memory.TextColumn,
-    types: memory.TextColumn,
-    count: usize,
-    pub fn init(rows: []const StoreInitializer) Self {
-        return .{
-            .keys = memory.borrowTextColumn("identity", rows),
-            .modules = memory.borrowTextColumn("module_name", rows),
-            .types = memory.borrowTextColumn("type_name", rows),
-            .count = rows.len,
-        };
-    }
-
-    pub fn input(self: *const Self, comptime Target: type) Target {
-        return .{
-            .keys = @ptrCast(&self.keys),
-            .modules = @ptrCast(&self.modules),
-            .types = @ptrCast(&self.types),
-            .count = self.count,
-        };
-    }
-};
+pub fn borrowInitializers(rows: []const StoreInitializer) @import("zx").memory.ReadFields(initializer_fields) {
+    return @import("zx").memory.borrowReadFields(initializer_fields, rows);
+}
 
 pub const Signature = struct { types: @import("zx").ir.TypeTable, input: @import("zx").ir.TypeId, output: @import("zx").ir.TypeId };
 
@@ -180,9 +158,7 @@ fn registerFunctionFiles(owned: std.mem.Allocator, batch: *const Batch, units: [
     const Input = std.meta.Child(registration.Input);
     const Functions = std.meta.Child(@FieldType(Input, "functions"));
     const ids = zx.memory.borrowReadColumn(zx.ir.FunctionId, "id", units);
-    const initializer_names = zx.memory.borrowTextColumn("name", initializers);
-    const initializer_sources = zx.memory.borrowTextColumn("source", initializers);
-    const initializer_imports = zx.memory.borrowReadColumn([]const []const u8, "imports", initializers);
+    const init_columns = zx.memory.borrowReadFields(.{ .names = "name", .sources = "source", .imports = "imports" }, initializers);
 
     const input: Input = .{
         .registry = &.{ .keys = function_names, .ids = @ptrCast(&ids), .sources = sources },
@@ -191,7 +167,7 @@ fn registerFunctionFiles(owned: std.mem.Allocator, batch: *const Batch, units: [
             .contracts = zx.columns.slice(@FieldType(Functions, "contracts"), functions.contracts),
         },
         .names = function_names,
-        .initializers = &.{ .names = @ptrCast(&initializer_names), .sources = @ptrCast(&initializer_sources), .imports = @ptrCast(&initializer_imports), .count = initializers.len },
+        .initializers = &init_columns.bind(std.meta.Child(@FieldType(Input, "initializers"))),
         .native_ids = functions.native_modules,
         .native_names = native_names,
     };
@@ -1211,12 +1187,12 @@ pub const state = struct {
         const Stores = std.meta.Child(@FieldType(Input, "stores"));
         const Initializers = std.meta.Child(@FieldType(Input, "initializers"));
         const stores = zx.columns.borrow(Stores, &program.stores);
-        const initializers = InitializerView.init(bundle.store_initializers);
+        const initializers = borrowInitializers(bundle.store_initializers);
 
         const input: Input = .{
             .stores = &stores,
             .type_names = shared.types,
-            .initializers = &initializers.input(Initializers),
+            .initializers = &initializers.bind(Initializers),
             .has_requirements = bundle.requirements != null,
         };
 

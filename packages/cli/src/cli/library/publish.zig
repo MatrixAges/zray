@@ -5,13 +5,11 @@ const constants = @import("cli_source").library_publication_constants.@"zx.const
 const bundle_abi = @import("../abi/input.zig");
 const project = @import("../project.zig");
 const native_sources = @import("native_resource_host");
-const memory = @import("zx").memory;
+const zx = @import("zx");
+const memory = zx.memory;
 const Input = std.meta.Child(rule.Input);
 const LayoutInput = std.meta.Child(@FieldType(Input, "layout"));
 const Modules = std.meta.Child(@FieldType(LayoutInput, "generated"));
-const stage_abi = @import("cli_abi").layouts.@"zig:library_stage_host";
-const Layout = stage_abi.PublicationLayout;
-const Export = @import("../../package/manifest/model.zig").Export;
 const InventoryState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
 
 pub const Request = struct {
@@ -23,16 +21,6 @@ pub const Request = struct {
     bundle: *const compiler.zig.LibraryBundle,
     loaded: *const project.Loaded,
     inputs: ?*@import("watch_inputs").Inputs,
-};
-
-pub const Stage = struct {
-    request: Request,
-    native_modules: []project.NativeModule,
-    bundles: []native_sources.Result,
-    dependencies: []Dependency,
-    bundled_files: std.ArrayList(native_sources.File) = .empty,
-    directory: std.Io.Dir,
-    config: project.Config = undefined,
 };
 
 const ModuleColumns = struct {
@@ -69,15 +57,6 @@ pub fn write(request: Request) ![]const []const u8 {
     defer directory.close(request.io);
 
     const modules = request.loaded.config.native_modules;
-
-    var state: Stage = .{
-        .request = request,
-        .directory = directory,
-        .native_modules = try request.allocator.dupe(project.NativeModule, modules),
-        .bundles = try request.allocator.alloc(native_sources.Result, modules.len),
-        .dependencies = try request.allocator.alloc(Dependency, modules.len),
-    };
-
     var native_input: @import("../project.zig").NativeInput = undefined;
 
     native_input.init(request.loaded);
@@ -113,17 +92,20 @@ pub fn write(request: Request) ![]const []const u8 {
 
     var cursor: std.meta.Child(@FieldType(Input, "cursor")) = .{
         .external_includes = &.{},
-        .unbundled = &.{},
-        .bundled = &.{},
+        .modules = &.{},
+        .dependencies = &.{},
+        .bundled_files = &.{},
         .index = 0,
         .pending = null,
         .response = null,
     };
 
-    const native_fields = .{ .names = "name", .paths = "path", .headers = "header", .dependencies = "dependencies", .includes = "include_paths" };
-    const native_columns = memory.borrowReadFields(native_fields, state.native_modules);
+    const native_columns = memory.borrowReadFields(.{ .names = "name", .headers = "header", .dependencies = "dependencies" }, modules);
+    const alias_names = memory.borrowOptionalListColumn("abi_aliases", "name", modules);
+    const specifiers = memory.borrowOptionalListColumn("abi_aliases", "specifier", modules);
     const Build = std.meta.Child(@FieldType(Input, "build"));
     const build_native = native_columns.bind(std.meta.Child(@FieldType(Build, "native")));
+    const AliasColumns = std.meta.Child(@FieldType(Input, "aliases"));
 
     var input: Input = .{
         .phase = .Start,
@@ -132,6 +114,10 @@ pub fn write(request: Request) ![]const []const u8 {
         .files = &.{
             .abi_path = constants.abi_file,
             .build_path = constants.build_file,
+            .library_path = constants.library_file,
+            .manifest_path = constants.package_file,
+            .inventory_path = constants.inventory_name,
+            .inventory_limit = constants.inventory_limit,
             .generated = @ptrCast(&generated_sources),
             .public = @ptrCast(&public_sources),
         },
@@ -145,15 +131,19 @@ pub fn write(request: Request) ![]const []const u8 {
         .cursor = &cursor,
         .plan = null,
         .library_paths = &.{},
-        .views = &.{},
         .build = &.{ .native = &build_native, .libraries = config.libraries },
+        .private = config.private,
+        .aliases = &.{
+            .name = zx.columns.pointer(@FieldType(AliasColumns, "name"), &alias_names),
+            .specifier = zx.columns.pointer(@FieldType(AliasColumns, "specifier"), &specifiers),
+        },
+        .ir_version = zx.ir_version,
+        .initializers = try zx.columns.bridge(@FieldType(Input, "initializers"), request.allocator, bundle.store_initializers),
         .invalid_dependency = false,
-        .inventory = null,
+        .managed_paths = null,
+        .inventory_too_large = false,
         .invalid_layout = false,
     };
-
-    var paths_column: memory.TextColumn = undefined;
-    var response: std.meta.Child(std.meta.Child(@FieldType(@TypeOf(cursor), "response"))) = undefined;
 
     while (true) {
         const step = try rule.executeIn(request.allocator, &input, &inventory_host, request.io);
@@ -165,9 +155,12 @@ pub fn write(request: Request) ![]const []const u8 {
             .Bundle => {
                 const bundle_request = input.cursor.pending.?;
                 const row: usize = @intCast(bundle_request.index);
-                const native = state.native_modules[row];
+                const native = modules[row];
 
-                const result = try native_sources.write(request.io, request.allocator, request.directory, bundle_request.root, .{
+                cursor = input.cursor.*;
+                cursor.pending = null;
+
+                cursor.response = try native_sources.write(request.io, request.allocator, request.directory, bundle_request.root, .{
                     .name = native.name,
                     .path = native.path,
                     .header = native.header,
@@ -175,157 +168,29 @@ pub fn write(request: Request) ![]const []const u8 {
                     .include_paths = bundle_request.includes,
                 }, request.inputs);
 
-                state.bundles[row] = result;
-                paths_column = memory.borrowTextColumn("path", result.files);
-                response = .{ .includes = result.include_paths, .paths = @ptrCast(&paths_column), .count = result.files.len };
-                cursor = input.cursor.*;
-                cursor.pending = null;
-                cursor.response = &response;
                 input.cursor = &cursor;
                 input.phase = .Resources;
             },
-            .Artifact => try writeStageArtifact(&state),
-            .Manifest => try writeStageManifest(&state, input.plan.?, input.library_paths, input.cursor.unbundled, input.cursor.bundled),
-            .Inventory => {
-                const inventory = input.inventory.?;
-
-                try writeStageInventory(&state, input.plan.?, input.cursor.external_includes, inventory.paths, inventory.digests);
-            },
+            .Artifact => try writeStageArtifact(directory, request),
             .Done => {
                 try bundle_abi.requireValid(input.rendered.?.status);
 
                 if (input.invalid_layout) return error.ConflictingModuleName;
                 if (input.invalid_dependency) return error.UnknownModuleDependency;
+                if (input.inventory_too_large) return error.StreamTooLong;
 
-                return if (input.inventory) |inventory| inventory.paths else error.InvalidLibraryInventory;
+                return input.managed_paths orelse error.InvalidLibraryInventory;
             },
             .Start => unreachable,
         }
     }
 }
 
-const Dependency = struct {
-    name: []const u8,
-    header: ?[]const u8,
-    c_imports: bool = false,
-    dynamic_resources: bool = false,
-    include_relocations: []const native_sources.Include = &.{},
-};
-
-fn writeStageArtifact(self: *Stage) !void {
-    const request = self.request;
-    var file = try self.directory.createFileAtomic(request.io, constants.library_file, .{ .make_path = true, .replace = true });
+fn writeStageArtifact(directory: std.Io.Dir, request: Request) !void {
+    var file = try directory.createFileAtomic(request.io, constants.library_file, .{ .make_path = true, .replace = true });
 
     defer file.deinit(request.io);
 
     try compiler.library.codec.writeFile(request.io, file.file, request.backing, request.library);
     try file.replace(request.io);
-}
-
-fn writeStageManifest(self: *Stage, plan: *const Layout, library_paths: []const []const u8, unbundled: []const *const stage_abi.UnbundledModule, bundled: []const *const stage_abi.PreparedBundle) !void {
-    try bindManifest(self, plan, library_paths, unbundled, bundled);
-
-    const request = self.request;
-    var file = try self.directory.createFileAtomic(request.io, constants.package_file, .{ .make_path = true, .replace = true });
-
-    defer file.deinit(request.io);
-
-    var buffer: [4096]u8 = undefined;
-    var writer = file.file.writerStreaming(request.io, &buffer);
-
-    @import("../../package/manifest/write.zig").write(request.backing, &writer.interface, self.config) catch |err| return switch (err) {
-        error.WriteFailed => writer.err.?,
-        else => err,
-    };
-
-    writer.interface.flush() catch return writer.err.?;
-
-    try file.replace(request.io);
-}
-
-fn bindManifest(self: *Stage, plan: *const Layout, library_paths: []const []const u8, unbundled: []const *const stage_abi.UnbundledModule, bundled: []const *const stage_abi.PreparedBundle) !void {
-    const request = self.request;
-    const config = request.loaded.config;
-    const exports = try request.allocator.alloc(Export, plan.exports.len);
-
-    for (plan.exports, exports) |item, *slot| {
-        slot.* = .{ .path = item.path, .module = item.module, .source = item.source };
-    }
-
-    for (bundled) |item| {
-        const row: usize = @intCast(item.index);
-        const module = &self.native_modules[row];
-        const result = self.bundles[row];
-        module.path = result.entry;
-        module.include_paths = result.include_paths;
-
-        if (item.files) |files| module.bundle_files = files;
-
-        self.dependencies[row] = .{
-            .name = module.name,
-            .header = module.header,
-            .c_imports = result.c_imports,
-            .dynamic_resources = result.dynamic_resources,
-            .include_relocations = result.include_relocations,
-        };
-
-        try self.bundled_files.appendSlice(request.allocator, result.files);
-    }
-
-    for (unbundled) |item| {
-        const row: usize = @intCast(item.index);
-        const module = &self.native_modules[row];
-
-        module.include_paths = item.includes;
-        self.dependencies[row] = .{ .name = module.name, .header = module.header, .c_imports = item.c_imports };
-    }
-
-    self.config = .{
-        .name = plan.package.name,
-        .version = plan.package.version,
-        .library = constants.library_file,
-        .exports = exports,
-        .private = config.private,
-        .native_modules = self.native_modules,
-        .libraries = config.libraries,
-        .library_paths = library_paths,
-    };
-}
-
-fn writeStageInventory(self: *Stage, plan: *const Layout, external_includes: []const []const u8, paths: []const []const u8, digests: []const []const u8) !void {
-    const request = self.request;
-    const zx = @import("zx");
-    const workflow = @import("cli_source").write_library_inventory;
-    const Definition = std.meta.Child(workflow.Input);
-    var arena = std.heap.ArenaAllocator.init(request.backing);
-
-    defer arena.deinit();
-
-    const allocator = arena.allocator();
-
-    const document = try zx.columns.bridge(@FieldType(Definition, "document"), allocator, .{
-        .library = self.config.library,
-        .ir_version = zx.ir_version,
-        .public_modules = plan.public,
-        .store_initializers = request.bundle.store_initializers,
-        .bundled_files = self.bundled_files.items,
-        .managed_paths = paths,
-        .managed_digests = digests,
-        .native_dependencies = self.dependencies,
-        .generated_modules = plan.generated,
-        .requirements = .{
-            .libraries = self.config.libraries,
-            .include_paths = external_includes,
-            .library_paths = self.config.library_paths,
-        },
-    });
-
-    const written = try workflow.executeIn(allocator, &.{
-        .directory = request.directory,
-        .path = constants.inventory_name,
-        .limit = constants.inventory_limit,
-        .document = document,
-    }, request.io);
-
-    if (!written) return error.StreamTooLong;
 }

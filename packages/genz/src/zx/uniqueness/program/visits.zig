@@ -280,7 +280,6 @@ const DemandVisit = struct {
 
 const Intake = struct {
     const zx = @import("zx");
-    const Level = @import("../summaries.zig").Level;
     const Trace = @import("../trace.zig");
     const RecordedVisit = Trace.ReplayControl.Visit;
     const BodyRows = @import("../memo.zig").BodyRows;
@@ -368,30 +367,24 @@ const Intake = struct {
     const Table = std.meta.Elem(@FieldType(Reads, "tables"));
 
     const ReadColumns = struct {
-        kinds: memory.ListColumn,
-        functions: memory.ListColumn,
-        slots: memory.ListColumn,
-        values: memory.ListColumn,
+        const fields = .{ .kinds = "table", .functions = "function", .slots = "slot", .values = "value" };
+
+        columns: memory.ReadFields(fields),
         tables: [table_info.field_names.len]Table,
         fn bind(self: *@This(), slot: anytype, ctx: *const Context) Reads {
-            const Row = std.meta.Child(@TypeOf(slot));
-            const records: []const Row = @as(*const [1]Row, @ptrCast(slot));
-            self.kinds = memory.borrowListPath(Function.Table, &.{"reads"}, &.{"table"}, records);
-            self.functions = memory.borrowListPath(u32, &.{"reads"}, &.{"function"}, records);
-            self.slots = memory.borrowListPath(u32, &.{"reads"}, &.{"slot"}, records);
-            self.values = memory.borrowListPath(Level, &.{"reads"}, &.{"value"}, records);
+            self.columns = memory.borrowReadFields(fields, slot.reads);
 
             inline for (table_info.field_names, table_info.field_values) |name, value| {
                 self.tables[value] = @ptrCast(&@field(ctx.summaries, name));
             }
 
-            return .{
-                .tables = &self.tables,
-                .kinds = @ptrCast(&self.kinds),
-                .functions = @ptrCast(&self.functions),
-                .slots = @ptrCast(&self.slots),
-                .values = @ptrCast(&self.values),
-            };
+            var input: Reads = undefined;
+
+            self.columns.fill(&input);
+
+            input.tables = &self.tables;
+
+            return input;
         }
     };
 };

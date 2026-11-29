@@ -7,12 +7,10 @@
 //! module appends different types, or a different number of rows, every later module is analyzed.
 const std = @import("std");
 const zx = @import("zx");
-const ir = zx.ir;
 const State = @import("state.zig");
 const history = @import("../history.zig");
 const columns = @import("../history/columns.zig");
 const project = @import("frontend").project;
-const Graph = @FieldType(State, "graph");
 const generated = @import("rx_options").generated_graph;
 const Self = @This();
 pub const Prefix = if (generated) HistoryReplay.Borrowed else void;
@@ -28,54 +26,30 @@ digests: history.SourceDigests = .{},
 boundaries: []history.Checkpoint = &.{},
 pub fn begin(state: *State, cache: *const project.ParseCache, record: ?*history.History, derived: history.Frame, sources: []const project.Source, prefix: *Prefix) std.mem.Allocator.Error!Self {
     const owner = record orelse return .{ .record = null, .derived = derived };
+
+    if (comptime !generated) return .{ .record = owner, .derived = derived };
+
     const count = state.graph.modules.len;
     const retained = if (owner.bodies_only) &owner.previous.? else null;
-    const Publication = history.DigestPublication;
+    const previous = if (owner.previous) |*value| value else null;
 
     var self = Self{
         .record = record,
+        .previous = previous,
         .derived = derived,
         .redone = try state.allocator.alloc(bool, count),
-        .digests = if (comptime generated)
-            try Publication.collect(state.allocator, cache, &state.graph, sources, owner.rx_digests, retained)
-        else
-            try .init(state.allocator, count),
+        .digests = try history.DigestPublication.collect(state.allocator, cache, &state.graph, sources, owner.rx_digests, retained),
         .boundaries = try state.allocator.alloc(history.Checkpoint, state.graph.order.len + 1),
     };
 
     @memset(self.redone, false);
 
-    if (comptime !generated) {
-        writeSeed(state, &self.boundaries[0]);
+    self.aligned = try @import("history/record.zig").begin(state, previous, &owner.shape, &self.boundaries[0]);
 
-        const paths = state.graph.modules.items(.path);
-        const ranges = state.graph.sources;
+    if (self.aligned) {
+        prefix.init(state, &derived, previous.?, self.digests, self.redone);
 
-        Publication.publishSourceSeed(cache, paths[0..ranges.zx_count], sources, retained, self.digests);
-
-        for (paths[ranges.zx_count..ranges.rx_end], ranges.zx_count..) |path, index| {
-            const digest = owner.rxDigest(path);
-
-            self.digests.set(index, if (digest != null) &digest.? else null);
-        }
-
-        @memset(self.digests.present[ranges.rx_end..], false);
-    }
-
-    const previous = if (owner.previous) |*value| value else null;
-
-    self.previous = previous;
-
-    if (comptime generated) {
-        self.aligned = try @import("history/record.zig").begin(state, previous, &owner.shape, &self.boundaries[0]);
-
-        if (self.aligned) {
-            prefix.init(state, &derived, previous.?, self.digests, self.redone);
-
-            self.prefix = prefix;
-        }
-    } else if (previous) |retained_history| {
-        self.aligned = matchesSeed(state, retained_history, &owner.shape, &self.boundaries[0]);
+        self.prefix = prefix;
     }
 
     return self;
@@ -86,115 +60,15 @@ pub fn reuse(self: *Self, state: *State, first: usize, limit: usize) std.mem.All
     const previous = self.previous orelse return first;
 
     if (!self.aligned or first >= limit) return first;
-    if (comptime generated) return self.prefix.?.replay(state, previous, self.boundaries, first, limit, &self.record.?.reused);
 
-    const order = state.graph.order;
-    var position = first;
-
-    while (position < limit and self.reusableSeed(state, order[position], position)) : (position += 1) {}
-
-    if (position == first) return first;
-
-    const start = &previous.boundaries[first];
-    const end = &previous.boundaries[position];
-
-    try columns.transplantSeed(state.allocator, .{
-        .{ .storage = &state.types.items, .source = previous.types, .start = start.types, .end = end.types },
-        .{ .storage = &state.types.origins.items, .source = previous.origins, .start = start.origins, .end = end.origins },
-        .{
-            .storage = &state.functions,
-            .source = previous.functions,
-            .start = @as(columns.Lengths(ir.FunctionStorage), @splat(start.functions)),
-            .end = @as(columns.Lengths(ir.FunctionStorage), @splat(end.functions)),
-        },
-    });
-
-    for (order[first..position]) |index| state.finished.retain(previous.finished, index);
-
-    @memcpy(self.boundaries[first + 1 .. position + 1], previous.boundaries[first + 1 .. position + 1]);
-
-    state.verified = end.functions;
-    self.record.?.reused += position - first;
-
-    return position;
+    return self.prefix.?.replay(state, previous, self.boundaries, first, limit, &self.record.?.reused);
 }
 
-/// Whether `reuse` can copy `index`'s rows while the tables stay aligned until its turn.
-pub fn reusableSeed(self: *const Self, state: *const State, index: usize, position: usize) bool {
-    const previous = self.previous orelse return false;
-
-    if (!self.aligned or index == state.graph.entry) return false;
-    if (!self.unchanged(state, index)) return false;
-
-    const start = &previous.boundaries[position];
-    const end = &previous.boundaries[position + 1];
-
-    return start.native_modules == end.native_modules and start.initializers == end.initializers and start.libraries == end.libraries;
-}
-
-/// Records that `index` was analyzed, and whether the tables still match the earlier analysis after it.
+/// Records the new module and whether its tables still align with the earlier analysis.
 pub fn analyzed(self: *Self, state: *State, index: usize, position: usize) std.mem.Allocator.Error!void {
     const owner = self.record orelse return;
 
-    if (comptime generated) return @import("history/record.zig").analyzed(self, state, owner, index, position);
-
-    const start = &self.boundaries[position];
-    const end = &self.boundaries[position + 1];
-
-    self.redone[index] = true;
-
-    writeSeed(state, end);
-
-    owner.analyzed += 1;
-
-    const previous = self.previous orelse return;
-
-    if (!self.aligned) return;
-
-    const earlier = previous.boundaries[position..][0..2];
-
-    self.aligned = alignmentMatchesSeed(state, previous, start, &earlier[1], end);
-
-    if (!self.aligned or self.reaches(state, index)) return;
-
-    if (state.graph.sources.at(index) == .store or
-        (earlier[0].functions == start.functions and repeated(state, previous, index, start.functions, end.functions)))
-    {
-        self.redone[index] = false;
-    }
-}
-
-/// Whether a dependency of `index` changed.
-fn reaches(self: *const Self, state: *const State, index: usize) bool {
-    if (state.graph.modules.items(.compiled_dependency)[index]) return true;
-
-    const dependencies = state.graph.source_dependencies.?.at(index);
-
-    for (dependencies) |dependency| if (self.redone[@intCast(dependency)]) return true;
-
-    return false;
-}
-
-/// Whether `index`, analyzed again into tables still aligned, appended the very function rows and produced the very
-/// link it had before, down to the bodies they point to.
-fn repeated(state: *const State, previous: *const history.Retained, index: usize, start: usize, end: usize) bool {
-    const current = state.finished.get(index) orelse return false;
-    const earlier = previous.finished.get(index) orelse return false;
-    const left = previous.functions;
-    const right = state.functions.view();
-
-    if (state.finished.functions[index] != previous.finished.functions[index] or !columns.same(current.*, earlier.*)) return false;
-
-    inline for (@typeInfo(ir.FunctionTable).@"struct".field_names) |name| {
-        const Element = std.meta.Elem(@FieldType(ir.FunctionTable, name));
-        const shared = comptime @typeInfo(Element) == .pointer and @typeInfo(Element).pointer.size == .one;
-
-        if (shared) {
-            for (@field(left, name)[start..end], @field(right, name)[start..end]) |a, b| if (!columns.same(a.*, b.*)) return false;
-        } else if (!columns.same(@field(left, name)[start..end], @field(right, name)[start..end])) return false;
-    }
-
-    return true;
+    return @import("history/record.zig").analyzed(self, state, owner, index, position);
 }
 
 /// Leaves this analysis for the next one.
@@ -214,87 +88,6 @@ pub fn finish(self: *const Self, state: *const State, selected: []const @import(
         .origins = state.types.origins.items.view(),
         .functions = state.functions.view(),
     };
-}
-
-/// A module is unchanged when its source is and so are its dependencies; aligned tables imply an unchanged shape. An RX
-/// module's signature is resolved over every RX module at once, so it must also have resolved as before.
-fn unchanged(self: *const Self, state: *const State, index: usize) bool {
-    const source = state.graph.sources.at(index);
-    const previous = self.previous.?;
-
-    if (source == .store) {
-        const before = previous.derived.dependencies.sources.at(index);
-
-        return before == .store and columns.same(previous.derived.stores[before.store].node, self.derived.stores[source.store].node) and !self.reaches(state, index);
-    }
-
-    const earlier = previous.digests.at(index) orelse return false;
-    const current = self.digests.at(index) orelse return false;
-
-    if (!std.mem.eql(u8, earlier, current)) return false;
-
-    if (source == .rx) {
-        const before = previous.derived.dependencies.sources.at(index);
-
-        if (before != .rx or !columns.same(previous.derived.resolved.at(before.rx), self.derived.resolved.at(source.rx))) return false;
-    }
-
-    return !self.reaches(state, index);
-}
-
-/// Whether this analysis starts from the tables the earlier one started from, over the same modules in the same order.
-fn matchesSeed(state: *const State, previous: *const history.Retained, shape: *const [32]u8, initial: *const history.Checkpoint) bool {
-    const earlier = previous.derived.dependencies;
-    const current = state.graph;
-
-    if (!matchesGraph(earlier, current, &previous.shape, shape, &previous.boundaries[0], initial)) return false;
-    if (!alignmentMatchesSeed(state, previous, &history.Checkpoint.zero, initial, initial)) return false;
-
-    return signatures(previous.functions, state.functions.view(), initial.functions);
-}
-
-fn matchesGraph(earlier: Graph, current: Graph, earlier_shape: *const [32]u8, current_shape: *const [32]u8, earlier_boundary: *const history.Checkpoint, current_boundary: *const history.Checkpoint) bool {
-    const earlier_paths = earlier.modules.items(.path);
-    const current_paths = current.modules.items(.path);
-
-    if (!history.sameInputsSeed(earlier_shape, current_shape, earlier_paths.len, current_paths.len)) return false;
-    if (!earlier_boundary.eql(current_boundary.*)) return false;
-    if (!std.mem.eql(usize, earlier.order, current.order)) return false;
-    if (earlier_paths.ptr == current_paths.ptr) return true;
-    for (earlier_paths, current_paths) |before, after| if (!zx.bytes.equal(before, after)) return false;
-
-    return true;
-}
-
-/// Compares the function rows' signature columns; the tables each row points to belong to one analysis.
-fn signatures(left: ir.FunctionTable, right: ir.FunctionTable, count: usize) bool {
-    inline for (@typeInfo(ir.FunctionTable).@"struct".field_names) |name| {
-        const Element = std.meta.Elem(@FieldType(ir.FunctionTable, name));
-        const shared = comptime @typeInfo(Element) == .pointer and @typeInfo(Element).pointer.size == .one;
-
-        if (!shared and !columns.same(@field(left, name)[0..count], @field(right, name)[0..count])) return false;
-    }
-
-    return true;
-}
-
-fn writeSeed(state: *const State, target: *history.Checkpoint) void {
-    target.* = .{
-        .types = columns.measure(&state.types.items),
-        .origins = columns.measure(&state.types.origins.items),
-        .functions = state.functions.count(),
-        .native_modules = state.native_modules.count(),
-        .initializers = state.initializers.items.len,
-        .libraries = state.libraries.count(),
-    };
-}
-
-fn alignmentMatchesSeed(state: *const State, previous: *const history.Retained, start: *const history.Checkpoint, earlier: *const history.Checkpoint, current: *const history.Checkpoint) bool {
-    return earlier.functions == current.functions and earlier.native_modules == current.native_modules and
-        earlier.initializers == current.initializers and earlier.libraries == current.libraries and
-
-        columns.equal(previous.types, start.types, earlier.types, state.types.items.view(), start.types, current.types) and
-        columns.equal(previous.origins, start.origins, earlier.origins, state.types.origins.items.view(), start.origins, current.origins);
 }
 
 const HistoryReplay = struct {

@@ -27,8 +27,7 @@ pub fn entries(allocator: std.mem.Allocator, source: anytype, roots: [][]const u
     }
 
     const memory = zx.memory;
-    const paths = memory.borrowTextColumn("path", source);
-    const names = memory.borrowTextColumn("name", source);
+    const columns = memory.borrowReadFields(.{ .paths = "path", .names = "name" }, source);
     const rule = @import("generated_generation_entries");
     var buffer: [2048]u8 = undefined;
     var arena = std.heap.ArenaAllocator.init(allocator);
@@ -36,13 +35,7 @@ pub fn entries(allocator: std.mem.Allocator, source: anytype, roots: [][]const u
     defer arena.deinit();
 
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-    const input: std.meta.Child(rule.Input) = .{
-        .paths = @ptrCast(&paths),
-        .names = @ptrCast(&names),
-        .count = source.len,
-    };
-
+    const input = columns.bind(std.meta.Child(rule.Input));
     const rows = rule.executeIn(scratch.allocator(), &input) catch unreachable;
 
     for (rows, roots, exports) |row, *root, *exported| {
@@ -72,7 +65,6 @@ pub fn report(allocator: std.mem.Allocator, counts: Counts, durations: Durations
 
     const rule = @import("generated_generation_report");
     const Input = std.meta.Child(rule.Input);
-    const values = zx.columns.view(std.meta.Child(@FieldType(Input, "counts")), &counts);
     var buffer: [1024]u8 = undefined;
     var backing = std.heap.BufferFirstAllocator.init(&buffer, allocator);
     var arena = std.heap.ArenaAllocator.init(backing.allocator());
@@ -80,8 +72,8 @@ pub fn report(allocator: std.mem.Allocator, counts: Counts, durations: Durations
     defer arena.deinit();
 
     const input: Input = .{
-        .counts = &values,
-        .durations = &.{ .infer = durations.infer, .emit = durations.emit, .write = durations.write },
+        .counts = &zx.columns.view(std.meta.Child(@FieldType(Input, "counts")), &counts),
+        .durations = &zx.columns.view(std.meta.Child(@FieldType(Input, "durations")), &durations),
     };
 
     const summary = try rule.executeIn(arena.allocator(), &input);

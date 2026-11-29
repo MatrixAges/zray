@@ -1,9 +1,8 @@
 import strings from "std:string"
 import memory from "memory"
 
-import { exports_key, module_key } from "../schema/const"
-import { indent, nested_indent, section_end } from "./const"
-import field from "./field"
+import { exports_key } from "../schema/const"
+import exportLine from "./export_line"
 import section from "./section"
 
 import type { Exports } from "./model"
@@ -25,23 +24,13 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < in.count,
         next: state => {
-            const path = (memory.readTextColumn(in.path, state.row, false) ?? "")
-            const module = memory.readTextColumn(in.module, state.row, true)
+            const row = state.row
 
-            const line = match {
-                module != null =>
-                    `${indent}${path}${section_end}${nested_indent}${field({
-                        key: module_key,
-                        text: module
-                    })}`,
-                _ =>
-                    `${indent}${field({
-                    key: path,
-                    text: (memory.readTextColumn(in.source, state.row, false) ?? "")
-                })}`
-            }
-
-            state.out = state.out.push(line)[0]
+            state.out = state.out.push(exportLine({
+                path: memory.readTextColumn(in.path, row, false) ?? "",
+                source: memory.readTextColumn(in.source, row, false) ?? "",
+                module: memory.readTextColumn(in.module, row, true)
+            }))[0]
             state.row += 1
         },
         return: state => state.out

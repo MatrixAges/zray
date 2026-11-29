@@ -1,17 +1,19 @@
 <Module>
     <Type from="model" as="Unit" />
+    <Type from="../model" as="Fingerprint" />
 
     <Args
         in={{
-            leading: Unit.Leading?
+            header: Fingerprint.Header,
+            plan: Fingerprint.Plan?
         }}
         out={Unit.LeadingParts}
     />
 
-    <If on={$in.leading != null}>
-        <Call fn="../header" in={$in.leading.header} />
+    <If on={$in.plan != null}>
+        <Call fn="../header" in={$in.header} />
 
-        <Call module="../plan" in={$in.leading.plan} />
+        <Call module="../plan" in={$in.plan} />
 
         <Return
             value={{

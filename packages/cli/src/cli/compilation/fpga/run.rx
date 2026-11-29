@@ -5,15 +5,7 @@
 
     <Switch on={$in.stage}>
         <Case value={Fpga.Stage.Start}>
-            <Call
-                fn="proof_required"
-                in={$in.pick([
-                    "local_required",
-                    "function_contracts"
-                ])}
-            />
-
-            <If on={$ctx.proof_required}>
+            <If on={$in.proof_required}>
                 <Return
                     value={{
                         stage: Fpga.Stage.Verify

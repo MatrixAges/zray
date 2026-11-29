@@ -1,6 +1,8 @@
-import type { PreparedBundle, UnbundledModule } from "library_stage_host"
-import type { TextColumn } from "memory"
 import type { NativeModules, Setup } from "../../command/scope/model"
+import type { Output as BundleResponse } from "../../native_sources/bundle/owned"
+import type { Dependency, File } from "../inventory/write/model"
+
+export type { Output as BundleResponse } from "../../native_sources/bundle/owned"
 
 export type Preparation = {
     directory: string,
@@ -11,8 +13,9 @@ export type Preparation = {
 
 export type Cursor = {
     external_includes: string[],
-    unbundled: UnbundledModule[],
-    bundled: PreparedBundle[],
+    modules: PublishedModule[],
+    dependencies: Dependency[],
+    bundled_files: File[],
     index: u64,
     pending?: BundleRequest,
     response?: BundleResponse
@@ -28,10 +31,10 @@ export type BundleRequest = {
     includes: string[]
 }
 
-export type BundleResponse = {
+export type PublishedModule = {
+    path?: string,
     includes: string[],
-    paths: TextColumn,
-    count: u64
+    bundle_files: string[]
 }
 
 export type ModuleInput = {

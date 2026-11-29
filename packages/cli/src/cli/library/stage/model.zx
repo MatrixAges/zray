@@ -1,7 +1,8 @@
 import type { PublicationLayout, StageAbiFile, StageModule } from "library_stage_host"
 import type { ReadColumn, TextColumn } from "memory"
 import type { Input as Abi, Output as RenderedAbi } from "../../abi/workflow"
-import type { Output as Inventory } from "../inventory/model"
+import type { AbiAliases } from "../../package/manifest/write/model"
+import type { Initializer } from "../inventory/write/model"
 import type { Input as LayoutInput } from "../publication/layout/model"
 import type { Cursor, Preparation } from "../resources/model"
 
@@ -10,8 +11,6 @@ export enum Phase {
     Resources,
     Bundle,
     Artifact,
-    Manifest,
-    Inventory,
     Done
 }
 
@@ -25,16 +24,24 @@ export type Input = {
     cursor: Cursor,
     plan?: PublicationLayout,
     library_paths: string[],
-    views: string?[],
     build: Build,
+    private: bool,
+    aliases: AbiAliases,
+    ir_version: u32,
+    initializers: Initializer[],
     invalid_dependency: bool,
-    inventory?: Inventory,
+    managed_paths?: string[],
+    inventory_too_large: bool,
     invalid_layout: bool
 }
 
 export type StageFiles = {
     abi_path: string,
     build_path: string,
+    library_path: string,
+    manifest_path: string,
+    inventory_path: string,
+    inventory_limit: u64,
     generated: TextColumn,
     public: TextColumn
 }
@@ -76,8 +83,6 @@ export type Build = {
 
 export type NativeColumns = {
     names: TextColumn,
-    paths: ReadColumn,
     headers: ReadColumn,
-    dependencies: ReadColumn,
-    includes: ReadColumn
+    dependencies: ReadColumn
 }

@@ -1,0 +1,48 @@
+<Module>
+    <Type from="model" as="Workspace" />
+
+    <Args in={Workspace.Prepare} out={Workspace.Prepared} />
+
+    <Call fn="../../workspace_files/index.fromText" in={$in.path} />
+
+    <Call fn="../is_manifest" />
+
+    <If on={!$ctx.is_manifest}>
+        <Return
+            value={{
+                manifest_required: true
+            }}
+        />
+    </If>
+
+    <Call
+        module="../../package/workspace/collection/run"
+        in={{
+            path: $in.path
+        }}
+    />
+
+    <If on={$ctx.run.snapshot != null}>
+        <Call
+            module="resolve"
+            in={{
+                ...$in,
+                snapshot: $ctx.run.snapshot
+            }}
+        />
+
+        <Return
+            value={{
+                ...$ctx.resolve,
+                manifest_required: false
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            diagnostic: $ctx.run.diagnostic,
+            manifest_required: false
+        }}
+    />
+</Module>

@@ -343,14 +343,4 @@ pub const Finished = struct {
             .present = &self.present[index],
         };
     }
-    pub fn retain(self: Rows, earlier: Rows, index: usize) void {
-        const present = earlier.present[index];
-
-        if (present) {
-            self.surfaces[index] = earlier.surfaces[index];
-            self.functions[index] = earlier.functions[index];
-        }
-
-        self.present[index] = present;
-    }
 };

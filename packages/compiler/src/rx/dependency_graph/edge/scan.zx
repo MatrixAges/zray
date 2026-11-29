@@ -5,10 +5,12 @@ import columns from "memory/columns"
 import next from "../reference/tree/next"
 import resolve from "./resolve"
 
+import type { ListColumn, ReadColumn } from "memory"
 import type { Layout } from "../../syntax/tree/layout"
 import type { Issue } from "../model"
 import type { Reference } from "../reference/tree/model"
 import type { Output as TreeStep } from "../reference/tree/next"
+import type { ReferenceLayout } from "./model"
 import type { Indexed, Input as Edge, Registry } from "./model"
 
 export type Source = Edge.Pick("directory", "packages") & {
@@ -17,7 +19,10 @@ export type Source = Edge.Pick("directory", "packages") & {
 }
 
 export type Sources = {
-    sources: Source[],
+    nodes: ReadColumn,
+    packages: ListColumn,
+    indices: u8[]?[],
+    reference_layout: ReferenceLayout,
     registry: Registry,
     layout: Layout
 }

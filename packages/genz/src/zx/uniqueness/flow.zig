@@ -17,7 +17,7 @@ const Walk = if (generated_analysis) GeneratedWalk else Seed.Walk;
 held: []const []const bool,
 text_held: []const []const bool,
 written: []const []const bool,
-mutable: struct { held: [][]bool, text_held: [][]bool, written: [][]bool },
+mutable: if (generated_analysis) void else struct { held: [][]bool, text_held: [][]bool, written: [][]bool },
 /// `memo` keeps the summaries of each body by its `contents` and its callees' summaries, so a later program walks only
 /// the bodies whose content or callees changed.
 pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, slots: Slots, texts: []const bool, contents: []const [32]u8, types: [32]u8, memo: ?*Memo) std.mem.Allocator.Error!Self {
@@ -374,40 +374,17 @@ pub const InitialFacts = struct {
             .layout = &layout,
         };
 
-        var scratch = std.heap.ArenaAllocator.init(allocator);
-
-        defer scratch.deinit();
-
-        const output = generated.executeIn(scratch.allocator(), &input) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
+        const output = generated.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };
 
-        const held = try bindRows(allocator, output.held, output.ends);
-        const text_held = try bindRows(allocator, output.text_held, output.text_ends);
-        const written = try bindRows(allocator, output.written, output.ends);
-
         return .{
-            .held = held.views,
-            .text_held = text_held.views,
-            .written = written.views,
-            .mutable = .{ .held = held.rows, .text_held = text_held.rows, .written = written.rows },
+            .held = output.held,
+            .text_held = output.text_held,
+            .written = output.written,
+            .mutable = {},
         };
-    }
-    fn bindRows(allocator: std.mem.Allocator, source: []const bool, ends: []const u64) std.mem.Allocator.Error!struct { rows: [][]bool, views: [][]const bool } {
-        const bits = try allocator.dupe(bool, source);
-        const rows = try allocator.alloc([]bool, ends.len);
-        const views = try allocator.alloc([]const bool, ends.len);
-        var first: usize = 0;
-
-        for (ends, rows, views) |limit, *row, *view| {
-            const end: usize = @intCast(limit);
-            row.* = bits[first..end];
-            view.* = row.*;
-            first = end;
-        }
-
-        return .{ .rows = rows, .views = views };
     }
     fn seed(allocator: std.mem.Allocator, program: ir.Program, slots: Slots, texts: []const bool) std.mem.Allocator.Error!Self {
         const count = program.functions.count();
@@ -494,9 +471,7 @@ pub const GeneratedWalk = struct {
         const ok = zx.columns.invoke(entry.executeValue, empty.allocator(), &input) catch unreachable;
 
         if (ok) {
-            copyRow(self.flow.mutable.held[index], cached.held);
-            copyRow(self.flow.mutable.text_held[index], cached.text_held);
-            copyRow(self.flow.mutable.written[index], cached.written);
+            self.install(index, cached);
         }
 
         return ok;
@@ -544,11 +519,16 @@ pub const GeneratedWalk = struct {
             else => unreachable,
         };
 
-        copyRow(self.flow.mutable.held[index], res.held);
-        copyRow(self.flow.mutable.text_held[index], res.text_held);
-        copyRow(self.flow.mutable.written[index], res.written);
+        self.install(index, res);
 
         return res.changed;
+    }
+
+    // The generated initializer allocates the rows in the flow's arena.
+    fn install(self: *const GeneratedWalk, index: u32, rows: anytype) void {
+        copyRow(@constCast(self.flow.held[index]), rows.held);
+        copyRow(@constCast(self.flow.text_held[index]), rows.text_held);
+        copyRow(@constCast(self.flow.written[index]), rows.written);
     }
 };
 

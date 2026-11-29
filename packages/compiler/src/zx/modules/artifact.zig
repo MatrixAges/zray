@@ -28,20 +28,7 @@ pub fn extractValidated(allocator: std.mem.Allocator, scratch: std.mem.Allocator
 
     errdefer arena.deinit();
 
-    if (comptime @import("parser_options").generated_parser) {
-        const value = try @import("artifact/prepared/run.zig").extract(arena.allocator(), scratch, analysis, record);
-
-        return .{ .arena = arena, .value = value };
-    }
-
-    const constants = @import("../analysis/constants/input.zig").nativeValid;
-    const types = analysis.value.ir.types;
-
-    if (!constants(types, record.constant_exports)) return error.InvalidModule;
-    if (!constants(types, record.constant_imports)) return error.InvalidModule;
-
-    var builder = try @import("artifact/build.zig").init(arena.allocator(), scratch, analysis);
-    const value = try builder.extract(record);
+    const value = try @import("artifact/prepared/run.zig").extract(arena.allocator(), scratch, analysis, record);
 
     return .{ .arena = arena, .value = value };
 }
@@ -301,33 +288,6 @@ pub const LinkedProgram = struct {
         };
 
         return assemble(path, tables, exports, constants, zx.columns.view(ir.StoreTable, published.stores), function, published.type_only);
-    }
-    pub fn assembleSeed(allocator: std.mem.Allocator, module: *const Module, body: ?*const ir.Function, tables: Tables, mapping: []const ir.TypeId) Error!ir.Program {
-        const Nodes = @import("artifact/nodes.zig");
-        var nodes: Nodes = .{ .allocator = allocator, .types = .{ .mapped = mapping }, .functions = .{ .indexed = &.{} }, .native_modules = .{ .indexed = &.{} } };
-        const stores = try nodes.stores(module.stores);
-        const exports = try allocator.alloc(ir.Export, module.exports.len);
-
-        for (exports, module.exports) |*item, source| {
-            item.* = .{ .name = try allocator.dupe(u8, source.name), .type_id = try nodes.types.include(source.type_id) };
-        }
-
-        const constants = try nodes.constants(module.constant_exports);
-        const path = try allocator.dupe(u8, module.path);
-        const unit: ir.TypeId = @fromBackingInt(@as(u32, @backingInt(ir.Scalar.void)));
-
-        const function = if (body) |value| value.* else ir.Function{
-            .file_name = path,
-            .input_type = unit,
-            .output_type = unit,
-            .output_ownership = .borrowed,
-            .store_mode = .transaction,
-            .symbols = .{},
-            .expressions = .{},
-            .body = .{},
-        };
-
-        return assemble(path, tables, exports, constants, stores, function, body == null);
     }
     fn assemble(path: []const u8, tables: Tables, exports: []const ir.Export, constants: []const ir.Constant, stores: ir.StoreTable, function: ir.Function, type_only: bool) ir.Program {
         return .{

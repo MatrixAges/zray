@@ -1,0 +1,59 @@
+import type { Dependency } from "../inventory/write/model"
+import type { BundleResponse, Cursor } from "./model"
+import type { Output as NativeModule } from "./native_module"
+
+export type Output = Cursor.Pick("modules", "dependencies", "bundled_files")
+
+export type Input = Output & {
+    native: NativeModule,
+    includes: string[],
+    bundle?: BundleResponse
+}
+
+export default function (in: Input): Output {
+    const { native, includes, bundle, modules, dependencies, bundled_files } = in
+    const { name, header } = native
+
+    if (bundle == null) {
+        const dependency: Dependency = {
+            name,
+            header,
+            c_imports: header != null,
+            dynamic_resources: false,
+            include_relocations: []
+        }
+
+        return {
+            modules: modules.push({
+                path: native.path,
+                includes,
+                bundle_files: native.bundle_files
+            })[0],
+            dependencies: dependencies.push(dependency)[0],
+            bundled_files
+        }
+    }
+
+    const dependency: Dependency = {
+        name,
+        header,
+        c_imports: bundle.c_imports,
+        dynamic_resources: bundle.dynamic_resources,
+        include_relocations: bundle.include_relocations
+    }
+
+    const files = match {
+        header != null => bundle.files.map(file => file.path)[0],
+        _ => native.bundle_files
+    }
+
+    return {
+        modules: modules.push({
+            path: bundle.entry,
+            includes: bundle.includes,
+            bundle_files: files
+        })[0],
+        dependencies: dependencies.push(dependency)[0],
+        bundled_files: bundled_files.concat(bundle.files)[0]
+    }
+}

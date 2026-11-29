@@ -10,7 +10,6 @@ const Ahead = @import("mixed/ahead.zig");
 const Rx = @import("mixed/rx.zig");
 const Zx = @import("mixed/zx.zig");
 const Reuse = @import("mixed/reuse.zig");
-const Dispatch = Ahead.Dispatch;
 const Export = @import("../project.zig").Export;
 const generated = @import("rx_options").generated_graph;
 
@@ -43,7 +42,7 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, derived
         .output = &output,
     };
 
-    defer transaction.ahead.deinit();
+    defer if (comptime generated) transaction.ahead.deinit();
 
     transaction.execute() catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
@@ -191,40 +190,18 @@ const Transaction = struct {
     fn executeSeed(self: *Transaction) Error!void {
         const state = self.state;
         const dependencies = &self.derived.dependencies;
-        var window: Ahead.Window = .{ .first = 0, .end = 0 };
-        var batch: usize = 0;
-        var position: usize = 0;
 
-        while (position < dependencies.order.len) {
-            if (window.first == position) {
-                if (window.first == window.end) {
-                    window.end = dependencies.batch_ends[batch];
-                    batch += 1;
-                }
+        for (dependencies.order) |index| {
+            state.owner = index;
 
-                window.first += try self.prefetch(window);
-            }
-
-            position = try self.reuse.reuse(state, position, window.first);
-
-            const next = self.ahead.nextSeed(state, position, window.first) orelse {
-                position = window.first;
-
-                continue;
-            };
-
-            state.owner = next.index;
-
-            switch (next.action) {
+            switch (Body.admitSeed(state, index)) {
                 .Skip => {},
-                .MissingSignature => return self.reject(next.index),
-                .AnalyzeZX => if (!try self.linkPreparedZX(next)) try self.analyzeAtTurn(next.index),
-                .LowerRX => if (!try self.linkPreparedRX(next)) try self.lowerAtTurn(next.index),
+                .MissingSignature => return self.reject(index),
+                .AnalyzeZX => try self.analyzeAtTurn(index),
+                .LowerRX => try self.lowerAtTurn(index),
             }
 
-            try self.reuse.analyzed(state, next.index, next.position);
-
-            position = next.following;
+            if (self.reuse.record) |record| record.analyzed += 1;
         }
 
         try state.openEntry(self.output).installSeed(self.exports.len != 0);
@@ -294,31 +271,10 @@ const Transaction = struct {
 
         return error.InvalidSourceGraph;
     }
-    fn linkPreparedZX(self: *Transaction, next: Dispatch) Error!bool {
-        const row = self.ahead.zxRow(next.prepared_row) orelse return false;
-
-        if (!self.ahead.acceptsZX(self.state, row)) {
-            self.ahead.retireZX(row);
-
-            return false;
-        }
-
-        try self.ahead.linkZX(self.state, row, next.index);
-
-        return true;
-    }
     fn analyzeAtTurn(self: *Transaction, index: usize) Error!void {
         const state = self.state;
 
         try Zx.compile(state, self.cache, self.sources, index, null, state.finished.destination(index));
-    }
-
-    fn linkPreparedRX(self: *Transaction, next: Dispatch) Error!bool {
-        const row = self.ahead.acceptedRX(self.state, next.prepared_row) orelse return false;
-
-        if (try self.ahead.linkRX(self.state, row)) |metadata| self.entry = metadata;
-
-        return true;
     }
     fn lowerAtTurn(self: *Transaction, index: usize) Error!void {
         const derived = self.derived;
@@ -415,7 +371,6 @@ fn materialize(state: *const State, exported: Export, function: ?@import("zx").i
 pub const Body = struct {
     const zx = @import("zx");
     const Finished = @import("mixed/state.zig").Finished;
-    const Source = enum { ZX, RX, Store };
     pub const Action = enum { Skip, MissingSignature, AnalyzeZX, LowerRX };
 
     pub fn run(comptime rule: type, backing: std.mem.Allocator, input: *const std.meta.Child(rule.Input), host: anytype) State.Error!void {
@@ -447,42 +402,32 @@ pub const Body = struct {
     }
 
     pub fn admitSeed(state: *const State, index: usize) Action {
-        const source: Source = switch (state.graph.sources.at(index)) {
-            .zx => .ZX,
-            .rx => .RX,
-            .store => .Store,
-        };
-
-        const signature = if (source == .ZX) state.signature_indices[index] else 0;
-
-        return switch (source) {
-            .ZX => if (signature == 0) .MissingSignature else if (signature < 0) .Skip else .AnalyzeZX,
-            .RX => .LowerRX,
-            .Store => .Skip,
+        return switch (state.graph.sources.at(index)) {
+            .zx => |row| switch (std.math.order(state.signature_indices[row], 0)) {
+                .eq => .MissingSignature,
+                .lt => .Skip,
+                .gt => .AnalyzeZX,
+            },
+            .rx => .LowerRX,
+            .store => .Skip,
         };
     }
 
     pub fn accept(state: *const State, original_native_modules: usize, original_initializers: usize, original_functions: usize, lowered_functions: ?usize) bool {
-        if (comptime generated) {
-            const rule = @import("generated_rx_mixed_body_accept");
-            var empty = std.heap.FixedBufferAllocator.init(&.{});
+        const rule = @import("generated_rx_mixed_body_accept");
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
 
-            const input: std.meta.Child(rule.Input) = .{
-                .native_modules = state.native_modules.count(),
-                .original_native_modules = original_native_modules,
-                .initializers = state.initializers.items.len,
-                .original_initializers = original_initializers,
-                .functions = if (lowered_functions != null) state.functions.count() else original_functions,
-                .original_functions = original_functions,
-                .lowered_functions = if (lowered_functions) |count| count else null,
-            };
+        const input: std.meta.Child(rule.Input) = .{
+            .native_modules = state.native_modules.count(),
+            .original_native_modules = original_native_modules,
+            .initializers = state.initializers.items.len,
+            .original_initializers = original_initializers,
+            .functions = if (lowered_functions != null) state.functions.count() else original_functions,
+            .original_functions = original_functions,
+            .lowered_functions = if (lowered_functions) |count| count else null,
+        };
 
-            return @import("zx").columns.invoke(rule.executeValue, empty.allocator(), &input) catch unreachable;
-        }
-
-        if (state.native_modules.count() != original_native_modules or state.initializers.items.len != original_initializers) return false;
-
-        return if (lowered_functions) |count| count == original_functions or state.functions.count() == original_functions else true;
+        return @import("zx").columns.invoke(rule.executeValue, empty.allocator(), &input) catch unreachable;
     }
 
     const SourceLink = frontend.project.artifact.source_link;

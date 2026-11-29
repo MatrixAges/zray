@@ -1,0 +1,66 @@
+<Module>
+    <Type from="model" as="Stage" />
+
+    <Args in={Stage.Input} out={void} />
+
+    <If on={$in.plan != null}>
+        <Call
+            fn="../../package/manifest/write/identity"
+            in={{
+                ...$in.plan.package,
+                library: $in.files.library_path
+            }}
+        />
+
+        <Call fn="manifest_exports" in={$in.plan.exports} />
+
+        <Call
+            fn="../../package/manifest/write/visibility"
+            in={{
+                private: $in.private,
+                has_exports: $in.plan.exports.length != 0
+            }}
+        />
+
+        <Call
+            fn="manifest_modules"
+            in={{
+                modules: $in.cursor.modules,
+                native: $in.build.native,
+                aliases: $in.aliases
+            }}
+        />
+
+        <Call
+            fn="../../package/manifest/write/paths"
+            in={{
+                libraries: $in.build.libraries,
+                include_paths: [],
+                library_paths: $in.library_paths
+            }}
+        />
+
+        <Call
+            fn="../../package/manifest/write/text.join"
+            in={[
+                "",
+                [
+                    $ctx.identity,
+                    $ctx.manifest_exports,
+                    $ctx.visibility,
+                    $ctx.manifest_modules,
+                    $ctx.paths
+                ]
+            ]}
+        />
+
+        <Call
+            module="write_file"
+            in={{
+                directory: $in.resources.directory,
+                path: $in.files.manifest_path,
+                source: $ctx.join
+            }}
+        />
+    </If>
+</Module>

@@ -1,0 +1,27 @@
+import { module_key } from "../schema/const"
+import { indent, nested_indent, section_end } from "./const"
+import field from "./field"
+
+export type Input = {
+    path: string,
+    source: string,
+    module?: string
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { path, source, module } = in
+
+    if (module != null) {
+        return `${indent}${path}${section_end}${nested_indent}${field({
+            key: module_key,
+            text: module
+        })}`
+    }
+
+    return `${indent}${field({
+        key: path,
+        text: source
+    })}`
+}

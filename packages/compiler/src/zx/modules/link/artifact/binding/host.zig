@@ -10,6 +10,8 @@ const Body = std.meta.Child(@FieldType(Binding, "body"));
 const Control = std.meta.Child(@typeInfo(@FieldType(Body, "control")).optional.child);
 const Header = std.meta.Child(@typeInfo(@FieldType(Body, "body")).optional.child);
 const Input = std.meta.Child(@typeInfo(@FieldType(Binding, "signatures")).optional.child);
+const SignatureBody = std.meta.Child(@FieldType(Input, "empty"));
+const signature_body = function_destination.emptyBody(SignatureBody);
 const Providers = std.meta.Child(@FieldType(Input, "providers"));
 const Modules = std.meta.Child(@FieldType(Input, "modules"));
 const Linked = std.meta.Child(@FieldType(Input, "linked"));
@@ -255,6 +257,7 @@ const SignatureView = struct {
 
         self.input = .{
             .signatures = view.admission_view.layout.signatures,
+            .empty = &signature_body,
             .registry = &self.registry,
             .modules = &self.modules,
             .linked = &self.linked,
@@ -280,8 +283,8 @@ const Host = struct {
             if (@field(pending, name)) |publication| {
                 if (comptime function_rows.pendingType(@TypeOf(publication))) {
                     try function_rows.commit(&self.builder.functions, self.builder.allocator, publication);
-                } else if (comptime @hasField(std.meta.Child(@TypeOf(publication)), "row")) {
-                    try publishSignature(self.builder, publication.row.?);
+                } else if (comptime @hasField(std.meta.Child(@TypeOf(publication)), "function_row")) {
+                    try self.publishSignature(publication.function_row.?);
 
                     self.view.signatures.refreshLinked(&self.builder.functions);
                     self.view.dependency_view.refreshLinked(&self.builder.functions);
@@ -293,45 +296,36 @@ const Host = struct {
             }
         }
     }
+    fn publishSignature(self: *Host, row: anytype) Builder.Error!void {
+        const allocator = self.builder.allocator;
+        const module: ir.NativeModuleId = @fromBackingInt(row.native_modules.?);
+        const file = try allocator.dupe(u8, row.files);
+
+        errdefer allocator.free(file);
+
+        const copied = try function_destination.ownExternal(allocator, .{
+            .module = module,
+            .member = row.native_members,
+            .errors = row.native_errors,
+            .export_name = row.native_exports,
+            .input = if (row.native_inputs) |names| .{ .names = names } else null,
+        }, module);
+
+        var owned = row.*;
+
+        inline for (@typeInfo(SignatureBody).@"struct".field_names) |field| {
+            @field(owned, field) = zx.columns.pointer(@FieldType(@TypeOf(owned), field), @field(signature_body, field));
+        }
+
+        owned.files = file;
+        owned.native_members = copied.member;
+        owned.native_errors = copied.errors;
+        owned.native_exports = copied.export_name;
+        owned.native_inputs = if (copied.input) |input| input.names else null;
+
+        self.builder.functions.publishColumns(&owned, null);
+    }
 };
-
-fn publishSignature(builder: *Builder, row: anytype) Builder.Error!void {
-    const allocator = builder.allocator;
-    const signature = row.function;
-    const flags = row.flags;
-    const portable = signature.external.?;
-    const module: ir.NativeModuleId = @fromBackingInt(signature.ports.native_module.?);
-
-    const external: ir.External = .{
-        .input = if (portable.parameters) |names| .{ .names = names } else null,
-        .module = module,
-        .member = portable.members,
-        .export_name = portable.export_name,
-        .allocator_argument = flags.allocator_argument,
-        .io_argument = flags.io_argument,
-        .process_argument = flags.process_argument,
-        .expand_tuple = flags.expand_tuple,
-        .fallible = flags.fallible,
-        .errors = portable.errors,
-        .concurrent = flags.concurrent,
-    };
-
-    try builder.functions.reserve(allocator, 1);
-
-    const file = try allocator.dupe(u8, signature.file);
-
-    errdefer allocator.free(file);
-
-    const owned = try @import("../../../artifact.zig").FunctionPublication.Descriptors.ownExternal(allocator, external, module);
-
-    builder.functions.appendSignatureAssumeCapacity(.{
-        .file_name = file,
-        .input_type = @fromBackingInt(signature.ports.input),
-        .output_type = @fromBackingInt(signature.ports.output),
-        .output_ownership = @fromBackingInt(@intCast(@backingInt(flags.ownership))),
-        .external = owned,
-    });
-}
 
 const ConstantRows = @import("../../../../analysis/constants/input.zig").Rows;
 const member_fields = @import("../../../function_import.zig").member_fields;

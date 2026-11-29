@@ -1080,7 +1080,7 @@ pub const Fingerprint = struct {
 
             return execute(rule, allocator, input);
         }
-        fn planView(comptime Target: type, value: Uniqueness.Plan) Target {
+        fn planView(comptime Optional: type, value: Uniqueness.Plan) std.meta.Child(@typeInfo(Optional).optional.child) {
             return .{
                 .flags = std.mem.sliceAsBytes(value.flags),
                 .transfers = std.mem.sliceAsBytes(value.transfers),
@@ -1110,19 +1110,6 @@ pub const Fingerprint = struct {
                 .value_function = value,
             };
         }
-        fn UnitPrefix(comptime Input: type) type {
-            const Leading = std.meta.Child(@typeInfo(@FieldType(Input, "leading")).optional.child);
-
-            return struct {
-                const Borrowed = @This();
-
-                head: std.meta.Child(@FieldType(Leading, "header")),
-                plan: std.meta.Child(@FieldType(Leading, "plan")),
-                fn view(self: *const Borrowed) Leading {
-                    return .{ .header = &self.head, .plan = &self.plan };
-                }
-            };
-        }
         pub fn function(allocator: std.mem.Allocator, state: *Fingerprint, unit: generating.Unit, index: usize) std.mem.Allocator.Error!void {
             const rule = @import("generated_generation_key_function");
             const Input = std.meta.Child(rule.Input);
@@ -1131,15 +1118,11 @@ pub const Fingerprint = struct {
             const context = facts.borrow();
             const program: *const zx.ir.Program = &state.program;
             const functions = zx.columns.columns(std.meta.Child(@FieldType(Input, "functions")), program.functions);
-            const Leading = UnitPrefix(Input);
-
-            const leading: Leading = if (generated_plans) .{
-                .head = headerView(@FieldType(Leading, "head"), unit, program.version, &.{}, state.value_functions[index]),
-                .plan = planView(@FieldType(Leading, "plan"), state.uniqueness.functions[index]),
-            } else undefined;
 
             try stream(rule, allocator, &state.hash, .{
-                .leading = if (generated_plans) &leading.view() else null,
+                .plan = if (generated_plans) &planView(@FieldType(Input, "plan"), state.uniqueness.functions[index]) else null,
+                .version = program.version,
+                .unit = @fromBackingInt(@backingInt(std.meta.activeTag(unit))),
                 .context = &context,
                 .functions = &functions,
                 .modules = zx.columns.pointer(@FieldType(Input, "modules"), &program.native_modules),
@@ -1166,16 +1149,12 @@ pub const Fingerprint = struct {
             };
 
             const exported: Exported = .{ .prefix = context.prefix, .rows = zx.columns.pointer(@FieldType(Exported, "rows"), &view), .count = view.count };
-            const Leading = UnitPrefix(Input);
             const encoded = flagBytes(state.entry_flags);
 
-            const leading: Leading = if (generated_plans) .{
-                .head = headerView(@FieldType(Leading, "head"), .entry, program.version, &encoded, null),
-                .plan = planView(@FieldType(Leading, "plan"), state.uniqueness.entry),
-            } else undefined;
-
             try stream(rule, allocator, &state.hash, .{
-                .leading = if (generated_plans) &leading.view() else null,
+                .plan = if (generated_plans) &planView(@FieldType(Input, "plan"), state.uniqueness.entry) else null,
+                .version = program.version,
+                .entry_flags = &encoded,
                 .context = &context,
                 .ports = &ports,
                 .exported = &exported,

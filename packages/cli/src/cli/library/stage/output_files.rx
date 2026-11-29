@@ -46,12 +46,10 @@
             }}
         />
 
-        <Return
-            value={{
-                ...$in,
-                phase: Stage.Phase.Manifest
-            }}
-        />
+        <Call module="manifest" in={$in} />
+        <Call module="inventory" in={$in} />
+
+        <Return value={$ctx.inventory} />
     </If>
 
     <Return

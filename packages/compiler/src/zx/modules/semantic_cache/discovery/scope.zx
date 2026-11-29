@@ -1,0 +1,35 @@
+import memory from "memory"
+
+import owner from "../../project/target/scope/owner"
+
+import type { Scope, Selection as Output } from "./model"
+
+export type Input = {
+    scope: Scope,
+    selection: Output,
+    eligible: u64
+}
+
+export default function (in: Input): Output {
+    if (in.eligible == 0 || in.selection.checked) {
+        return in.selection
+    }
+
+    const { scope } = in
+    const { roots, path, windows } = scope
+
+    const { index } = owner({
+        roots,
+        path,
+        windows
+    })
+
+    return {
+        checked: true,
+        index,
+        count: match {
+            index == null => 0,
+            _ => memory.listLength(scope.interfaces.specifiers, index)
+        }
+    }
+}

@@ -2,9 +2,9 @@
     <Type from="model" as="Disk" />
     <Type from="load/section/model" as="Cache" />
 
-    <Args in={Disk.Input} out={Cache.Loaded?} />
+    <Args in={Disk.Load} out={Cache.Loaded?} />
 
-    <Call fn="header" in={$in} />
+    <Call fn="header" in={$in.pick(["source"])} />
 
     <If on={$ctx.header == 0}>
         <Return value={null} />
@@ -114,12 +114,56 @@
         <Return value={null} />
     </If>
 
+    <Task name="settled_index" out={$ctx.prepare}>
+        <Call
+            module="batch/prepare"
+            in={{
+                index: $in.settled,
+                digests: $ctx.task.settled.digests
+            }}
+        />
+    </Task>
+
+    <Task name="demanded_index" out={$ctx.prepare}>
+        <Call
+            module="batch/prepare"
+            in={{
+                index: $in.demanded,
+                digests: $ctx.task.demanded.digests
+            }}
+        />
+    </Task>
+
+    <Task name="planned_index" out={$ctx.prepare}>
+        <Call
+            module="batch/prepare"
+            in={{
+                index: $in.planned,
+                digests: $ctx.task.planned.digests
+            }}
+        />
+    </Task>
+
+    <Task name="flowed_index" out={$ctx.prepare}>
+        <Call
+            module="batch/prepare"
+            in={{
+                index: $in.flowed,
+                digests: $ctx.task.flowed.digests
+            }}
+        />
+    </Task>
+
     <Return
         value={{
             settled: $ctx.settled.records,
             demanded: $ctx.demanded.records,
             planned: $ctx.planned.records,
-            flowed: $ctx.flowed.records
+            flowed: $ctx.flowed.records,
+            settled_index: $ctx.task.settled_index,
+            demanded_index: $ctx.task.demanded_index,
+            planned_index: $ctx.task.planned_index,
+            flowed_index: $ctx.task.flowed_index
         }}
     />
 </Module>

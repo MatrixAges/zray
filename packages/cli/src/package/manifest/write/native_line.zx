@@ -1,0 +1,71 @@
+import {
+    bundle_files_key,
+    dependencies_key,
+    header_key,
+    include_paths_key,
+    name_key,
+    path_key
+} from "../schema/const"
+import { line_end, list_item } from "./const"
+import object from "./json/object"
+import stringsField from "./json/strings_field"
+import textField from "./json/text_field"
+
+export type Input = {
+    name: string,
+    path?: string,
+    header?: string,
+    dependencies: string[],
+    bundle_files: string[],
+    includes?: string[],
+    alias?: string
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { name, path, header, dependencies, bundle_files, includes, alias } = in
+
+    const name_field = textField({
+        key: name_key,
+        value: name
+    })
+
+    const base: string[] = [name_field]
+
+    const with_path = match {
+        path == null => base,
+        _ => base.push(textField({
+            key: path_key,
+            value: path
+        }))[0]
+    }
+
+    const with_header = match {
+        header == null => with_path,
+        _ => with_path.push(textField({
+            key: header_key,
+            value: header
+        }))[0]
+    }
+
+    const with_lists = with_header.push(stringsField({
+        key: dependencies_key,
+        values: dependencies
+    }))[0].push(stringsField({
+        key: bundle_files_key,
+        values: bundle_files
+    }))[0]
+
+    const with_includes = match {
+        includes == null => with_lists,
+        _ => with_lists.push(stringsField({
+            key: include_paths_key,
+            values: includes
+        }))[0]
+    }
+
+    const fields = alias == null ? with_includes : with_includes.push(alias)[0]
+
+    return `${list_item}${object(fields)}${line_end}`
+}

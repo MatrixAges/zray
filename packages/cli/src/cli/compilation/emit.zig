@@ -192,17 +192,7 @@ pub fn reportGeneration(cache: ?*Cache, context: *const @import("state.zig").Con
 
     defer arena.deinit();
 
-    const notices = try rules.generation_cache_report.executeIn(arena.allocator(), &.{
-        .enabled = stats.enabled,
-        .show_stats = stats.show_stats,
-        .error_name = stats.error_name,
-        .generated = stats.generated,
-        .reused = stats.reused,
-        .loaded = stats.loaded,
-        .written = stats.written,
-        .discarded = stats.discarded,
-        .io_errors = stats.io_errors,
-    });
+    const notices = try rules.generation_cache_report.executeIn(arena.allocator(), &stats);
 
     if (notices.io_notice) |message| try context.stderr.writeAll(message);
     if (notices.stats) |message| try context.stderr.writeAll(message);
@@ -234,17 +224,11 @@ pub fn runFpga(context: @import("state.zig").Context, program: *const compiler.i
 
     const rule = rules.run_fpga_program;
     const allocator = arena.allocator();
-    const function_contracts = try allocator.alloc(bool, program.functions.count());
-
-    for (function_contracts, 0..) |*required, index| {
-        required.* = program.functions.at(index).contracts.count() != 0;
-    }
 
     var input: std.meta.Child(rule.Input) = .{
         .stage = .Start,
         .accepted = false,
-        .local_required = program.contracts.count() != 0 or context.options.solver != null,
-        .function_contracts = function_contracts,
+        .proof_required = compiler.verification.hasContracts(program) or context.options.solver != null,
         .output = context.options.output.?,
         .clocked = context.options.clocked,
         .ir_version = program.version,
@@ -304,6 +288,16 @@ pub fn runFpga(context: @import("state.zig").Context, program: *const compiler.i
     }
 }
 
+const publication = rules.library_publish_step;
+const PublicationStore = std.meta.Child(@FieldType(publication.zx_pending, "store_0"));
+
+const PublicationHost = struct {
+    store_0: *PublicationStore,
+    pub fn commit(self: *@This(), pending: publication.zx_pending) error{}!void {
+        if (pending.store_0) |paths| self.store_0.* = paths;
+    }
+};
+
 pub fn publishLibrary(self: *State) !bool {
     const context = &self.context;
     const build = &self.library_build.?;
@@ -323,11 +317,12 @@ pub fn publishLibrary(self: *State) !bool {
 
     defer if (!retained) snapshot.deinit();
 
-    const publish_entry = rules.library_publish_step;
-    const Request = std.meta.Child(publish_entry.Input);
+    const Request = std.meta.Child(publication.Input);
+    var kept: PublicationStore = &.{ .paths = &.{} };
+    var effects: PublicationHost = .{ .store_0 = &kept };
     const paths = try @import("watch_inputs").Inputs.collectPaths(allocator, inputs);
 
-    var request: Request = .{
+    var request: std.meta.Child(@FieldType(Request, "publication")) = .{
         .destination = destination,
         .staged = null,
         .snapshot = &.{ .rows = snapshot.entries, .consistent = snapshot.consistent },
@@ -336,7 +331,7 @@ pub fn publishLibrary(self: *State) !bool {
         .separator = std.fs.path.sep,
     };
 
-    var result = try publish_entry.executeIn(allocator, &request, io);
+    var result = try publication.executeIn(allocator, &.{ .publication = &request, .review = null }, &effects, io);
 
     if (result.scan) |scan| {
         if (scan.failure) |err| return observation.read.failure(err);
@@ -345,13 +340,28 @@ pub fn publishLibrary(self: *State) !bool {
     }
 
     if (result.inventory_path) |inventory_path| {
-        const retired = try retirementPaths(io, allocator, inventory_path, destination, build.managed_paths, request.inputs);
+        const constants = rules.library_publication_constants.@"zx.constants";
+
+        const bytes = std.Io.Dir.cwd().readFileAlloc(io, inventory_path, allocator, .limited(constants.inventory_limit)) catch |err| switch (err) {
+            error.FileNotFound => null,
+            else => return err,
+        };
+
+        const planned = try publication.executeIn(allocator, &.{ .publication = &request, .review = &.{
+            .directory = destination,
+            .managed = build.managed_paths,
+            .bytes = bytes,
+            .observed = &.{ .cwd = inputs.cwd, .logical = paths.logical, .physical = paths.physical },
+            .separator = request.separator,
+        } }, &effects, io);
+
+        const retired = try retirementPaths(planned.retirement.?);
         const staged = try std.Io.Dir.cwd().openDir(io, build.staging.?, .{ .iterate = true });
 
         defer staged.close(io);
 
         request.staged = &.{ .directory = host.handleValue(staged), .retired = retired };
-        result = try publish_entry.executeIn(allocator, &request, io);
+        result = try publication.executeIn(allocator, &.{ .publication = &request, .review = null }, &effects, io);
     }
 
     if (result.retain) {
@@ -371,49 +381,14 @@ pub fn publishLibrary(self: *State) !bool {
     };
 }
 
-const PublicationInput = std.meta.Child(rules.library_publish_step.Input);
-const RetirementInputs = @FieldType(PublicationInput, "inputs");
-
-fn retirementPaths(io: std.Io, allocator: std.mem.Allocator, path: []const u8, directory: []const u8, managed: []const []const u8, inputs: RetirementInputs) ![]const []const u8 {
-    const constants = rules.library_publication_constants.@"zx.constants";
-
-    const bytes = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(constants.inventory_limit)) catch |err| switch (err) {
-        error.FileNotFound => return &.{},
-        else => return err,
-    };
-
-    const workflow = rules.library_retirement_plan;
-    const Store = std.meta.Child(@FieldType(workflow.zx_pending, "store_0"));
-
-    const Host = struct {
-        store_0: *Store,
-        pub fn commit(self: *@This(), pending: anytype) error{}!void {
-            if (pending.store_0) |next| self.store_0.* = next;
-        }
-    };
-
-    var kept: Store = &.{ .paths = &.{} };
-    var host: Host = .{ .store_0 = &kept };
-
-    const result = try workflow.executeIn(allocator, &.{
-        .directory = directory,
-        .managed = managed,
-        .bytes = bytes,
-        .observed = &.{
-            .cwd = inputs.cwd,
-            .logical = inputs.logical_inputs,
-            .physical = inputs.physical_inputs,
-        },
-        .separator = std.fs.path.sep,
-    }, &host, io);
-
+fn retirementPaths(result: anytype) ![]const []const u8 {
     switch (result.parse_status) {
         .Ready => {},
         inline else => |failure| return @field(anyerror, @tagName(failure)),
     }
 
     return switch (result.status) {
-        .Ready => kept.paths,
+        .Ready => result.paths,
         .InvalidInventory => error.InvalidLibraryInventory,
         .Modified => error.LibraryResourceModified,
         .OutsideOutput => error.LibraryResourceOutsideOutput,

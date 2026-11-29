@@ -4,21 +4,12 @@ import classify from "../../specifier/check"
 import { Kind } from "../../specifier/model"
 import path from "./path"
 
-import type { Batch } from "./model"
-
-export type Input = {
-    batch: Batch,
-    known?: u64
-}
+import type { Batch as Input } from "./model"
 
 export type Output = u64
 
 export default function (in: Input): Output {
-    if (in.known != null) {
-        return in.known
-    }
-
-    const { paths, first, count } = in.batch
+    const { paths, first, count } = in
 
     const mask: u64 = 0
 

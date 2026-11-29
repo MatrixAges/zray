@@ -1,0 +1,20 @@
+import integers from "std:integer"
+import { sha256_digest_width } from "core/const"
+
+import type { Input } from "./model"
+
+export type Output = {
+    count: u64,
+    additional: u32,
+    grow: bool
+}
+
+export default function (in: Input): Output {
+    const count = in.index.keys.length / sha256_digest_width
+
+    return {
+        count,
+        additional: integers.narrow(in.digests.length),
+        grow: in.digests.length > in.index.limit - count
+    }
+}

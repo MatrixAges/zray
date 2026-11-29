@@ -1,3 +1,4 @@
+import { sha256_digest_width } from "core/const"
 import memory from "memory"
 
 import select from "../../../../../../core/list_column/select"
@@ -31,8 +32,12 @@ export default function (in: Input): Output {
     }
 
     const identity = match {
-        index < identities.count =>
-            memory.readFixedBytes(identities, index, empty_identity.length),
+        index < identities.length / sha256_digest_width =>
+            memory.borrowU8Range(
+                identities,
+                index * sha256_digest_width,
+                sha256_digest_width
+            ),
         _ => empty_identity
     }
 

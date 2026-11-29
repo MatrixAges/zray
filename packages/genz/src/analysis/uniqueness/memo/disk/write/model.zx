@@ -1,4 +1,6 @@
 import type { ListColumn, ReadColumn } from "memory"
+import type { Demand, Settlement } from "../../../replay/ordered/columns"
+import type { PlanReads } from "../../../replay/shortcut/model"
 
 export type Rows = {
     used: ReadColumn,
@@ -26,35 +28,25 @@ export type Selection = {
 
 export type Settlements = {
     rows: Rows,
-    callees: ListColumn,
-    levels: ListColumn,
-    output: ListColumn
+    values: Settlement
 }
 
 export type Demands = {
     rows: Rows,
-    marks_output: ListColumn,
-    marks_function: ListColumn,
-    marks_slot: ListColumn,
-    marks_want: ListColumn,
-    normalized_id: ListColumn,
-    normalized_want: ListColumn,
-    renewed_key: ListColumn,
-    renewed_want: ListColumn,
-    grew: ReadColumn
+    values: Demand
 }
 
 export type Plans = {
     rows: Rows,
-    flags: ListColumn,
-    keys: ReadColumn,
-    paths: ReadColumn,
-    transfers: ReadColumn,
-    slot_first: ReadColumn
+    values: PlanReads
 }
 
 export type Flows = {
     rows: Rows,
+    values: FlowColumns
+}
+
+export type FlowColumns = {
     held: ListColumn,
     text_held: ListColumn,
     written: ListColumn
@@ -66,17 +58,17 @@ export type Record = {
 }
 
 export type Settled = Record & {
-    table: Settlements
+    table: Settlement
 }
 
 export type Demanded = Record & {
-    table: Demands
+    table: Demand
 }
 
 export type Planned = Record & {
-    table: Plans
+    table: PlanReads
 }
 
 export type Flowed = Record & {
-    table: Flows
+    table: FlowColumns
 }

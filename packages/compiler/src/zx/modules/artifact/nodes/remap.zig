@@ -135,7 +135,6 @@ pub fn functionColumns(comptime Columns: type, value: *const ir.Function) Column
 
 pub fn typeMapping(comptime Target: type, mapping: Nodes.TypeMap) Target {
     return switch (mapping) {
-        .collect => unreachable,
         .mapped => |ids| .{ .kind = .Dense, .dense = @ptrCast(ids), .sparse = &.{}, .planned = &.{}, .first = 0, .prefix = 0, .count = 0 },
         .planned => |ids| .{ .kind = .Planned, .dense = &.{}, .sparse = &.{}, .planned = ids, .first = 0, .prefix = 0, .count = 0 },
         .identity => |count| .{ .kind = .Range, .dense = &.{}, .sparse = &.{}, .planned = &.{}, .first = 0, .prefix = 0, .count = count },

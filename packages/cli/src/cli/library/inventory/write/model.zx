@@ -1,9 +1,7 @@
 import type { StageModule } from "library_stage_host"
+import type { File, Include } from "../../../native_sources/bundle/owned"
 
-export type Include = {
-    source: string,
-    destination: string
-}
+export type { File } from "../../../native_sources/bundle/owned"
 
 export type Dependency = {
     name: string,
@@ -11,18 +9,6 @@ export type Dependency = {
     c_imports: bool,
     dynamic_resources: bool,
     include_relocations: Include[]
-}
-
-export enum Kind {
-    Zig,
-    Asset
-}
-
-export type File = {
-    path: string,
-    sha256: string,
-    kind: Kind,
-    referenced_from?: string
 }
 
 export type Initializer = {

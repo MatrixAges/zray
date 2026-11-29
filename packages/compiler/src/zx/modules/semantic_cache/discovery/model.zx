@@ -1,5 +1,6 @@
-import type { TextColumn } from "memory"
+import type { ListColumn, TextColumn } from "memory"
 import type { Import } from "../../../frontend/parser/imports/model"
+import type { Rows } from "../../project/target/select"
 import type { Registry } from "./find"
 
 export type IndexedPaths = {
@@ -18,30 +19,35 @@ export type Batch = {
     count: u64
 }
 
-export type Request = {
-    batch: Batch,
-    eligible?: u64,
-    standard: Registry,
-    scoped?: Registry,
-    internal: Registry
+export type ScopeInterfaces = {
+    specifiers: ListColumn,
+    identities: ListColumn
 }
 
-export type Output = {
-    keys: string[],
-    needs_scope?: u64
+export type Scope = {
+    roots: Rows,
+    path: string,
+    windows: bool,
+    interfaces: ScopeInterfaces
 }
 
-export type Input = Request.Omit("batch") & {
-    paths: Paths,
-    first: u64,
+export type Selection = {
+    checked: bool,
+    index?: u64,
     count: u64
+}
+
+export type Input = {
+    paths: Paths,
+    count: u64,
+    standard: Registry,
+    scope: Scope,
+    fallback: Registry,
+    internal: Registry
 }
 
 export type Cursor = {
     source: Input,
     first: u64,
-    eligible?: u64,
-    needs_scope?: u64
+    selection: Selection
 }
-
-export type Progress = Cursor.Pick("first", "needs_scope")

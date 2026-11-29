@@ -1,12 +1,18 @@
 <Module>
     <Type from="model" as="Unit" />
+    <Type from="../model" as="Fingerprint" />
 
     <Args in={Unit.Entry} out={u8[][]} />
 
     <Call
         module="leading"
         in={{
-            leading: $in.leading
+            plan: $in.plan,
+            header: {
+                unit: Fingerprint.Unit.Entry,
+                version: $in.version,
+                entry_flags: $in.entry_flags
+            }
         }}
     />
 

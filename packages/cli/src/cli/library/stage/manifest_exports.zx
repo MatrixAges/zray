@@ -1,0 +1,22 @@
+import strings from "std:string"
+
+import { exports_key } from "../../package/manifest/schema/const"
+import exportLine from "../../package/manifest/write/export_line"
+import section from "../../package/manifest/write/section"
+
+import type { StageExport } from "library_stage_host"
+
+export type Input = StageExport[]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (in.length == 0) {
+        return ""
+    }
+
+    const heading: string[] = [section(exports_key)]
+    const lines = in.map(line => exportLine(line))[0]
+
+    return strings.join("", heading.concat(lines)[0])
+}

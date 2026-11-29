@@ -4,29 +4,45 @@
 
     <Args in={Retirement.Request} out={Retirement.Result} />
 
-    <Call fn="../inventory/read/retirement" in={$in.bytes} />
+    <Store from="kept" as="kept" />
 
-    <If on={$ctx.retirement.status != Parse.Status.Ready}>
-        <Return
-            value={{
-                parse_status: $ctx.retirement.status,
-                status: Retirement.Status.InvalidInventory
+    <If on={$in.bytes != null}>
+        <Call fn="../inventory/read/retirement" in={$in.bytes} />
+
+        <If on={$ctx.retirement.status != Parse.Status.Ready}>
+            <Return
+                value={{
+                    parse_status: $ctx.retirement.status,
+                    status: Retirement.Status.InvalidInventory,
+                    paths: []
+                }}
+            />
+        </If>
+
+        <Call
+            module="plan"
+            in={{
+                ...$in.omit(["bytes"]),
+                ...$ctx.retirement.omit(["status"])
             }}
         />
-    </If>
 
-    <Call
-        module="plan"
-        in={{
-            ...$in.omit(["bytes"]),
-            ...$ctx.retirement.omit(["status"])
-        }}
-    />
+        <Call
+            fn="result"
+            in={[
+                $store.kept.kept,
+                $ctx.plan
+            ]}
+        />
+
+        <Return value={$ctx.result} />
+    </If>
 
     <Return
         value={{
-            status: $ctx.plan,
-            parse_status: Parse.Status.Ready
+            parse_status: Parse.Status.Ready,
+            status: Retirement.Status.Ready,
+            paths: []
         }}
     />
 </Module>

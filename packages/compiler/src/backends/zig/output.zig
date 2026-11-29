@@ -252,7 +252,6 @@ pub const assembly = struct {
         const output = try entry.executeIn(allocator, &input);
         const sections = sectionFields(Sections, output.sections);
         const files = try allocator.alloc(File, sections.length);
-        const modules = try allocator.alloc(Module, public_count);
 
         for (output.placements) |placement| {
             for (placement.files, files[@intCast(placement.first)..][0..placement.files.len]) |item, *slot| {
@@ -260,11 +259,7 @@ pub const assembly = struct {
             }
         }
 
-        for (output.modules, modules) |item, *slot| {
-            slot.* = .{ .name = item.name, .file = item.file };
-        }
-
-        return .{ .files = files, .modules = modules, .sections = sections };
+        return .{ .files = files, .modules = try zx.columns.bridge([]Module, allocator, output.modules), .sections = sections };
     }
     fn sectionFields(comptime Target: type, source: anytype) Target {
         var result: Target = undefined;

@@ -541,7 +541,6 @@ pub const InitializerPublication = struct {
 pub const Gateway = struct {
     const generating = @import("genz");
     const File = modules.File;
-    const InitializerView = modules.InitializerView;
     pub const Options = struct { routes: []const Route, listen: []const u8, max_header_bytes: u32, max_body_bytes: u32 };
     pub const Route = generating.gateway.Route;
     const RouteError = std.mem.Allocator.Error || error{MissingGatewayService};
@@ -781,7 +780,7 @@ pub const Gateway = struct {
         const Types = std.meta.Child(@FieldType(Input, "types"));
         const Functions = std.meta.Child(@FieldType(Input, "functions"));
         const Initializers = std.meta.Child(@FieldType(Input, "initializers"));
-        const initializers = InitializerView.init(bundle.store_initializers);
+        const initializers = modules.borrowInitializers(bundle.store_initializers);
         const types = zx.ir.TypeTable.borrow(Types, library.program.types);
         const functions = zx.columns.borrow(Functions, &library.program.functions);
         const export_names = memory.borrowTextColumn("name", library.exports);
@@ -804,7 +803,7 @@ pub const Gateway = struct {
             .type_names = identities.types,
             .functions = &functions,
             .members = &members,
-            .initializers = &initializers.input(Initializers),
+            .initializers = &initializers.bind(Initializers),
             .independent = independent,
         };
 

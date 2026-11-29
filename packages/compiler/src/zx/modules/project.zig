@@ -449,12 +449,7 @@ pub const Project = struct {
 
         const unit = self.native_units.get(entry.key()) orelse blk: {
             const module_id = try self.nativeModuleSeed(entry.specifier, entry.identity, entry.module, item.span);
-
-            const loaded = if (self.semantic_cache != null)
-                try self.loadCachedNative(&entry, module_id, item.span)
-            else
-                try @import("native.zig").loadSeed(self.arena, entry, module_id, .{ .types = &self.types, .origins = &self.nominal_origins }, self.reporter, item.span);
-
+            const loaded = try @import("native.zig").loadSeed(self.arena, entry, module_id, .{ .types = &self.types, .origins = &self.nominal_origins }, self.reporter, item.span);
             const native_index = @backingInt(module_id);
 
             const members = seed: {
@@ -619,7 +614,7 @@ pub fn analyzeWithCache(allocator: std.mem.Allocator, sources: []const Source, o
 }
 
 pub fn analyzeIncremental(allocator: std.mem.Allocator, sources: []const Source, options: Options, cache: *SemanticCache) std.mem.Allocator.Error!Analysis.Result {
-    return analyzeWithCaches(allocator, sources, options, &cache.parse_cache, cache);
+    return analyzeWithCaches(allocator, sources, options, &cache.parse_cache, if (generated_parser) cache else null);
 }
 
 pub fn analyzeSignatures(allocator: std.mem.Allocator, sources: []const Source, entries: []const []const u8, options: Options) std.mem.Allocator.Error!signature_project.Result {

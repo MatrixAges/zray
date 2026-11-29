@@ -1,3 +1,5 @@
+import type { Index } from "./batch/model"
+
 export enum Kind {
     Settled,
     Demanded,
@@ -7,6 +9,13 @@ export enum Kind {
 
 export type Input = {
     source: u8[]
+}
+
+export type Load = Input & {
+    settled: Index,
+    demanded: Index,
+    planned: Index,
+    flowed: Index
 }
 
 export type Scan = {
@@ -19,6 +28,10 @@ export type Span = {
     start: u64,
     end: u64,
     count: u32
+}
+
+export type Section = Span & {
+    digests: u8[][]
 }
 
 export type Record = {

@@ -4,21 +4,31 @@
     <Args in={Capture.Argument} out={Capture.ArgumentOutput} />
 
     <Call fn="prefix" in={$in.prefix} />
-    <Call fn="tuple" in={$in.tuple} />
+
+    <Call
+        fn="tuple"
+        in={{
+            prefix: $ctx.prefix.expressions,
+            source_types: $in.prefix.types,
+            parameter_types: $in.parameter_types,
+            span: $in.prefix.span,
+            result_type: $in.result_type
+        }}
+    />
 
     <Call
         fn="result"
         in={{
-            ...$in.result,
-            expression: $ctx.tuple.result_expression
+            control: $ctx.prefix.control,
+            expressions: $ctx.tuple.kinds.length
         }}
     />
 
     <Return
         value={{
-            prefix: $ctx.prefix,
-            tuple: $ctx.tuple,
-            result: $ctx.result
+            symbols: $ctx.prefix.symbols,
+            expressions: $ctx.tuple,
+            control: $ctx.result
         }}
     />
 </Module>

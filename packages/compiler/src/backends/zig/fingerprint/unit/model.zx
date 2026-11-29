@@ -6,7 +6,7 @@ import type { Stores } from "core/store_table/model"
 import type { Ownership } from "core/symbol_table/model"
 import type { NamedRows } from "memory"
 import type { Body, Context } from "../body/model"
-import type { Header, Plan, TypePrefix } from "../model"
+import type { Plan, TypePrefix, Unit } from "../model"
 
 export type Ports = {
     prefix: TypePrefix,
@@ -36,18 +36,15 @@ export type FunctionState = State & {
     ownership: Ownership
 }
 
-export type Leading = {
-    header: Header,
-    plan: Plan
-}
-
 export type LeadingParts = {
     header: u8[],
     plan: u8[]
 }
 
 export type Function = {
-    leading?: Leading,
+    plan?: Plan,
+    version: u32,
+    unit: Unit,
     context: Context,
     modules: Modules,
     functions: Complete,
@@ -55,7 +52,9 @@ export type Function = {
 }
 
 export type Entry = Body & {
-    leading?: Leading,
+    plan?: Plan,
+    version: u32,
+    entry_flags: u8[],
     ports: Ports,
     exported: Exported,
     contracts: Contracts,

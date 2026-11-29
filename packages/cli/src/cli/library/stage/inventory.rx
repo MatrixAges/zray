@@ -18,7 +18,8 @@
             fn="build_native"
             in={{
                 ...$in.build,
-                views: $ctx.native_views
+                views: $ctx.native_views,
+                modules: $in.cursor.modules
             }}
         />
 
@@ -63,11 +64,37 @@
         />
 
         <If on={$ctx.collect.valid}>
+            <Call
+                module="../inventory/write/run"
+                in={{
+                    directory: $in.resources.directory,
+                    path: $in.files.inventory_path,
+                    limit: $in.files.inventory_limit,
+                    document: {
+                        library: $in.files.library_path,
+                        ir_version: $in.ir_version,
+                        public_modules: $in.plan.public,
+                        store_initializers: $in.initializers,
+                        bundled_files: $in.cursor.bundled_files,
+                        managed_paths: $ctx.collect.paths,
+                        managed_digests: $ctx.collect.digests,
+                        native_dependencies: $in.cursor.dependencies,
+                        generated_modules: $in.plan.generated,
+                        requirements: {
+                            libraries: $in.build.libraries,
+                            include_paths: $in.cursor.external_includes,
+                            library_paths: $in.library_paths
+                        }
+                    }
+                }}
+            />
+
             <Return
                 value={{
                     ...$in,
-                    phase: Stage.Phase.Inventory,
-                    inventory: $ctx.collect
+                    phase: Stage.Phase.Done,
+                    managed_paths: $ctx.collect.paths,
+                    inventory_too_large: !$ctx.run
                 }}
             />
         </If>

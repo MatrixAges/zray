@@ -192,33 +192,14 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
 
 fn seed(body: *Body, input: anytype) zx.Error!void {
     const project = body.project;
-    var restored = false;
 
-    if (project.semantic_cache) |cache| {
-        const context = &project.cache_context;
-
-        const digest = if (!body.entry and context.dependency_ready)
-            &context.dependency
-
-        else
-            try context.compute(project.allocator, if (body.entry) project.options.context else null);
-
-        if (cache_entries.find(&cache.entries, body.unit.path, &body.frame.parsed.digest, digest)) |candidate| {
-            restored = try restoreBody(body, candidate);
-        }
-
-        if (restored) cache.reused += 1 else cache.analyzed += 1;
-    }
-
-    if (!restored) try analyze(body, input);
+    try analyze(body, input);
 
     const plan = try publication.module(&body.program, .{
         .entry = body.entry,
         .declared = body.declared,
         .linked = project.functions.count(),
-        .restored = if (body.restored) |*value| value else null,
         .check_ownership = body.check_ownership,
-        .cache = project.semantic_cache != null,
     });
 
     body.unit.function = plan.id;
@@ -226,14 +207,6 @@ fn seed(body: *Body, input: anytype) zx.Error!void {
     if (plan.append) try project.functions.append(project.allocator, @import("../../function_body.zig").value(body.program));
     if (plan.ownership_count) |count| try checkOwnership(body, count, if (plan.id) |id| @backingInt(id) else null);
     try publishSeedExports(body);
-
-    if (plan.publish_artifact) {
-        const index = project.modules.items.len;
-
-        try project.cache_records.append(project.arena.child_allocator, index);
-        if (body.entry) project.cache_root = index;
-    }
-
     try project.modules.append(project.allocator, record(body, plan.body, plan.own_function));
     if (body.entry) retainEntry(body);
 }

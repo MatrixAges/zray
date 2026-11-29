@@ -94,30 +94,20 @@ pub fn check(io: std.Io, backing_allocator: std.mem.Allocator, program: zx.ir.Pr
     defer generated.deinit();
 
     const proof = ProofWriter.rule;
-
-    const query = switch (generated.value) {
-        .query => |query| query,
-        .diagnostic => Conditions.Query{ .feasibility = "", .correctness = "", .inputs = &.{} },
-    };
-
-    const symbols = zx.memory.borrowTextColumn("symbol", query.inputs);
-    const paths = zx.memory.borrowTextColumn("path", query.inputs);
     const Request = std.meta.Child(proof.Input);
-    const EvidenceInput = std.meta.Child(@FieldType(Request, "evidence"));
-
-    const evidence = if (generated.value == .query)
-        try encodeEvidence(EvidenceInput, allocator, sources, entry, query.inputs, &program)
-    else
-        EvidenceInput{ .sources = "", .entry = "", .version = "", .types = "", .inputs = "", .program = "" };
+    const Query = std.meta.Child(@typeInfo(@FieldType(Request, "query")).optional.child);
+    const bindings = zx.memory.borrowReadFields(.{ .symbols = "symbol", .paths = "path" }, if (generated.value == .query) generated.value.query.inputs else &.{});
 
     const input: Request = .{
         .diagnostic = if (generated.value == .diagnostic) generated.value.diagnostic.message else null,
         .output = options.output,
         .solver = options.solver,
-        .feasibility = query.feasibility,
-        .correctness = query.correctness,
-        .bindings = &.{ .symbols = @ptrCast(&symbols), .paths = @ptrCast(&paths), .count = query.inputs.len },
-        .evidence = &evidence,
+        .query = if (generated.value == .query) &.{
+            .feasibility = generated.value.query.feasibility,
+            .correctness = generated.value.query.correctness,
+            .bindings = &bindings.bind(std.meta.Child(@FieldType(Query, "bindings"))),
+            .evidence = &try encodeEvidence(std.meta.Child(@FieldType(Query, "evidence")), allocator, sources, entry, generated.value.query.inputs, &program),
+        } else null,
     };
 
     var fragment: ProofWriter.Store = &.{ .bytes = &.{} };

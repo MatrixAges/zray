@@ -1,0 +1,59 @@
+<Module>
+    <Type from="model" as="Batch" />
+
+    <Args in={Batch.Input} out={Batch.Batch} />
+
+    <If on={$in.digests.length == 0}>
+        <Return
+            value={{
+                placements: []
+            }}
+        />
+    </If>
+
+    <Call fn="size" in={$in} />
+
+    <If on={$ctx.size.grow}>
+        <Call
+            module="../../table/reserve"
+            in={{
+                keys: $in.index.keys,
+                current: $ctx.size.count,
+                additional: $ctx.size.additional
+            }}
+        />
+
+        <Call
+            fn="place"
+            in={{
+                keys: $in.index.keys,
+                count: $ctx.size.count,
+                buckets: $ctx.reserve.buckets,
+                digests: $in.digests
+            }}
+        />
+
+        <Return
+            value={{
+                placements: $ctx.place,
+                reserved: $ctx.reserve
+            }}
+        />
+    </If>
+
+    <Call
+        fn="place"
+        in={{
+            keys: $in.index.keys,
+            count: $ctx.size.count,
+            buckets: $in.index.buckets,
+            digests: $in.digests
+        }}
+    />
+
+    <Return
+        value={{
+            placements: $ctx.place
+        }}
+    />
+</Module>
