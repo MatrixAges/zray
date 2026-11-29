@@ -3,13 +3,14 @@ name: codex-executor
 description: >-
     Delegate implementation, refactoring, debugging, or verification tasks to the
     local OpenAI codex-cli executor (running non-interactively with --yolo,
-    gpt-6.2-sol, high reasoning effort, and fast service tier by default; or
+    gpt-6.2-sol, high reasoning effort, and default service tier by default; or
     gpt-6.2-astra with high effort strictly for high-order thinking/research
     tasks) while Antigravity acts as the
-    orchestrator. Supports up to 6 concurrent executor sessions and automatic
-    same-topic session reuse. Use when the user asks to invoke local Codex as an
-    executor, run codex-cli tasks, schedule up to 6 parallel workers, or iterate
-    on Codex sessions via resume.
+    orchestrator. Supports up to 4 concurrent executor sessions and limited
+    same-topic session reuse (at most 1 resume per session, auto-rotating after
+    that to avoid long-context token bloat). Use when the user asks to invoke
+    local Codex as an executor, run codex-cli tasks, schedule up to 4 parallel
+    workers, or iterate on Codex sessions via bounded resume.
 ---
 
 # Codex Executor (Orchestrator Mode)
@@ -21,7 +22,7 @@ independent verification, and completion accounting.
 ## Outcome & Role Boundary
 
 - **Orchestrator (Antigravity)**: sets high-level direction, plans task waves,
-  enforces disjoint file ownership, dispatches up to 6 concurrent workers (or a
+  enforces disjoint file ownership, dispatches up to 4 concurrent workers (or a
   single uncontended serial worker for full-wave verification), monitors
   layered liveness (`<= 15m` checkpoints), performs independent acceptance
   (inspecting `git diff`, SHA-256 receipts, benchmarks, test results, and
@@ -35,15 +36,25 @@ independent verification, and completion accounting.
   reports an explicit structured outcome. Workers must set
   `export ZXC_RESIDENT_GENERATOR=0` on compiler/build commands and must never
   leave persistent daemons, watchers, or orphaned background jobs running.
-- **Done gate**: end your turn only when every dispatched task has an explicit
-  outcome (`succeeded` / `failed` / `blocked`), independent verification
-  evidence, and any unresolved blockers named per task.
+- **Done gate & Self-Hosting Compliance Audit**: end your turn only when
+  every dispatched task has an explicit outcome (`succeeded` / `failed` /
+  `blocked`), independent verification evidence, and an explicit
+  **self-hosting compliance audit** passed. **Never trust a worker's prose
+  `OUTCOME`**: after every wave, inspect `git diff --numstat` and sample
+  `.zig`/`.rx`/`.zx` diffs to verify `MAX_SINGLE_ZIG_NET_ADD <= 50` (per
+  retained non-test `.zig`), `SEED_ZIG_NET <= 0`, significant negative
+  `TOTAL_ZIG_NET`, zero Zig→Zig copy-paste merging, zero bidirectional Zig Store
+  interpreter bloat, zero fake RX-wrapping-giant-ZX patterns, and zero new
+  governance escapes. Whenever any violation is found, reject merging and send
+  a concrete **corrected prompt** naming the violating files/metrics/root
+  fixes back to the Codex worker (respecting max `1` reuse per session,
+  rotating when capped) until re-audit passes 100%.
 
 ## Defaults & Hard Constraints
 
-- **Default command**: `codex exec --yolo -m gpt-6.2-sol -c 'model_reasoning_effort="high"' -c 'service_tier="fast"' --disable sleep_tool --disable goals --disable multi_agent --disable multi_agent_v2`
+- **Default command**: `codex exec --yolo -m gpt-6.2-sol -c 'model_reasoning_effort="high"' -c 'service_tier="default"' --disable sleep_tool --disable goals --disable multi_agent --disable multi_agent_v2`
 - **Model tiering & token budget**:
-    - **Default (`gpt-6.2-sol`, `high`, `fast`)**: mandatory default for all
+    - **Default (`gpt-6.2-sol`, `high`, `default`)**: mandatory default for all
       routine implementation, bulk refactoring, migration, debugging, builds,
       tests, cleanup, and wave docs.
     - **High-order research only (`gpt-6.2-astra`, `high`, `service_tier="default"`,
@@ -56,7 +67,7 @@ independent verification, and completion accounting.
       standard verification because it consumes significantly more tokens; always
       reuse its `-t <topic>` session and keep briefs tightly scoped.
 - **Wrapper & shared rulebook**: [run_codex.sh](./scripts/run_codex.sh) and [RULES.md](./RULES.md). Always keep task briefs concise: reference `skills/codex-executor/RULES.md` by path instead of repeating shared boilerplate (parallel/solo gates, `ZXC_RESIDENT_GENERATOR=0`, repo gotchas, 7-step closeout checklist, `OUTCOME` format) in every prompt.
-- **Concurrency cap**: max **6 concurrent executor sessions** (`MAX_CONCURRENT=6`),
+- **Concurrency cap**: max **4 concurrent executor sessions** (`MAX_CONCURRENT=4`),
   enforced via slot/topic/session/ownership `flock` locks.
 - **Full-delegation safety redlines (no leaked daemons / infinite waits / no concurrent heavy runs)**:
   Codex workers are authorized to run `zig build`, full test suites
@@ -65,7 +76,7 @@ independent verification, and completion accounting.
   probes cleanly, and never leave persistent daemons, dev servers, file
   watchers, `&`/`nohup` orphan jobs, infinite `sleep`/polling loops, or nested
   background subagents running. **No concurrent full builds/tests**: during a
-  parallel coding wave (2–6 concurrent workers), workers MUST NOT run full builds
+  parallel coding wave (2–4 concurrent workers), workers MUST NOT run full builds
   (`zig build`, `bootstrap-stage`), full test suites (`zig build test`,
   `test-verification`), 3-stage bootstraps, or benchmarks simultaneously—concurrent
   workers only edit code and run fast narrow static checks (`zig ast-check`,
@@ -84,19 +95,17 @@ independent verification, and completion accounting.
 
 ## Session Reuse & Quota Conservation
 
-**Always reuse the same session (`-t <topic>`) for same-topic work** (follow-up
-steps, review fixes, failing-test repairs) to preserve prompt cache
-(`cached_input_tokens`) and context:
+**Use bounded same-topic session reuse (`-t <topic>`, max `1` resume per session)** to balance prompt-cache (`cached_input_tokens`) savings against long-context token bloat:
 
 1. Check `--list-sessions -C <workdir>` before creating a new topic.
-2. Pass `-t <slug>` on every call; `run_codex.sh` stores `(workdir, topic) -> session_id`
-   in `~/.cache/codex-executor/sessions.json` and auto-resumes (`SESSION_MODE=resumed`).
-3. Verify cache savings via `USAGE=in=... cached=... out=...` and `RECEIPT_FILE`.
-4. Send concise **delta prompts** on resume—do not repeat prior background.
-5. Never use `--ephemeral` for normal tasks (cannot be resumed).
-6. **Post-settlement accounting** (choose one when a workstream settles):
-    - **Reuse** the same `-t <topic>` for immediate follow-up work.
-    - **Retain** the mapping for later continuation in the same project.
+2. Pass `-t <slug>` on every call; `run_codex.sh` stores `(workdir, topic) -> {session_id, reuse_count}` in `~/.cache/codex-executor/sessions.json`.
+3. **Max 1 reuse per session (`MAX_SESSION_REUSE=1`, overridable via `CODEX_EXECUTOR_MAX_REUSE`)**: each fresh session allows at most **1** `resume` (2 turns total per session). Once `reuse_count >= MAX_SESSION_REUSE`, the next `-t <slug>` call automatically rotates to a brand-new session (`SESSION_ROTATED=yes`, resetting `reuse_count` to `0`) so context never grows unboundedly across multi-pass waves; pass `--new-session` or `--forget-topic <slug>` anytime to rotate earlier.
+4. Send concise **delta prompts** on resume (`reuse_count == 0`), and when rotating to a fresh session (Pass 3+ or multi-retry closeout), pass a short fresh-start summary of remaining targets rather than repeating stale history.
+5. Verify cache & rotation via `SESSION_MODE`, `SESSION_ROTATED`, `USAGE=in=... cached=... out=...`, and `RECEIPT_FILE`.
+6. Never use `--ephemeral` for normal tasks (cannot be resumed).
+7. **Post-settlement accounting** (choose one when a workstream settles):
+    - **Reuse** the same `-t <topic>` for 1 immediate follow-up step (`reuse_count` `0 -> 1`).
+    - **Rotate** cleanly via automatic rotation, `--new-session`, or `--forget-topic` once a session has already been resumed once.
     - **Forget** via `--forget-topic <topic>` once the workstream is completely done.
 
 ## Task-Spec & Worker-Outcome Contracts
@@ -110,10 +119,10 @@ Every initial task brief references [RULES.md](./RULES.md) by path and passes on
 
 Standard `OUTCOME / SUMMARY / FILES_MODIFIED / VERIFICATION / BLOCKERS` return formatting is defined in [RULES.md](./RULES.md).
 
-## Canonical Wave Loop (Up to 6 Concurrent Sessions)
+## Canonical Wave Loop (Up to 4 Concurrent Sessions)
 
 1. **Pre-flight**: inspect `--list-sessions -C <workdir>` and `--list-active`.
-2. **Dispatch independent wave**: launch up to 6 independent tasks in parallel
+2. **Dispatch independent wave**: launch up to 4 independent tasks in parallel
    with distinct `-t <topic>` and strictly disjoint `--owns <path>` flags
    (`WaitMsBeforeAsync: 5000`, `NotificationTimeoutSeconds: 600`):
     ```bash
@@ -125,9 +134,7 @@ Standard `OUTCOME / SUMMARY / FILES_MODIFIED / VERIFICATION / BLOCKERS` return f
    Inspect `manage_task(status)` + `run_codex.sh --list-active` +
    `run_codex.sh --inspect <slot>` before deciding to wait, kill, or resume.
    Never launch a duplicate editor on the same files while a slot is active.
-4. **Verify & advance wave**: inspect `git status`, `git diff`, `RECEIPT_FILE`,
-   and run verification yourself; feed failures back to the owning `-t <topic>`,
-   then dispatch the next ready wave tasks into freed slots.
+4. **Self-Hosting Compliance Audit & Prompt Correction**: inspect `git diff --numstat` (asserting `MAX_SINGLE_ZIG_NET_ADD <= 50`, `SEED_ZIG_NET <= 0`, genuine `TOTAL_ZIG_NET < 0`) and sample `.zig`/`.rx`/`.zx` diffs, `RECEIPT_FILE`, and checks yourself; if any self-hosting rule is violated, send a concrete **corrected prompt** naming offending files/lines back to the owning `-t <topic>` (max 1 reuse per session; rotate when capped) until compliant, then advance wave.
 
 ## Quick Command Reference
 
@@ -138,7 +145,7 @@ S=skills/codex-executor/scripts/run_codex.sh
 "$S" --list-sessions -C /path/to/repo
 "$S" --list-active [--json]
 
-# Run or auto-resume a topic with ownership guard (default gpt-6.2-sol, high, fast)
+# Run or auto-resume a topic with ownership guard (default gpt-6.2-sol, high, default)
 "$S" -C /path/to/repo -t auth-fix --owns src/auth -p /tmp/brief.md
 
 # High-order thinking / deep research ONLY (gpt-6.2-astra, high, default tier — high token cost)
@@ -149,7 +156,7 @@ S=skills/codex-executor/scripts/run_codex.sh
 Test foo_test failed with <error>. Fix and re-run pytest tests/test_auth.py.
 EOF
 
-# Inspect live slot (1-6) or completed RUN_DIR
+# Inspect live slot (1-4) or completed RUN_DIR
 "$S" --inspect 1
 "$S" --inspect /tmp/codex-executor-runs/20261127-120000-12345 [--json]
 

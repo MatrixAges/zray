@@ -7,10 +7,10 @@ Shared operational, architecture, governance, verification, and response rules f
 ## 1. Execution Mode & Anti-Hang Safety Redlines
 
 - **Full-Delegation Mode**: You are authorized and expected to execute tasks end-to-end autonomously — code edits, debugging/reproducers, `zig build`, `bootstrap-stage`, single/full package tests (`zig build test`, `test-verification`), 3-stage self-compilation, cold benchmarks, governance audits, artifact cleanup, and wave documentation updates.
-- **Bold Enumerated Mega-Batch Discipline (No Early Stop)**: You are dispatched with concrete enumerated mega-batches (dozens of files / complete subsystems per slot). Migrate ALL unblocked targets in your enumerated checklist end-to-end BEFORE running narrow checks once at the end — NEVER stop after 2–5 files or 5–11 decls, and NEVER waste minutes re-running narrow generation after every 1–2 file edits. Leave only genuine cross-owner blockers (if any) untouched and report exact checklist progress so the Orchestrator can resume `-t <topic>` immediately if more unblocked items remain.
+- **Bold End-to-End Subsystem Batching (No Merging, No Early Stop)**: Migrate ALL unblocked logic/state/orchestration in your enumerated subsystem targets **end-to-end into RX/ZX/`<Store>`** to achieve **genuine net Zig line reduction** BEFORE running narrow checks once at the end — NEVER chase "deleted `.zig` file count" by merging Zig into Zig, NEVER stop after shallow stubs, and NEVER re-run narrow generation after every 1–2 edits. Leave genuine cross-owner blockers untouched and report exact progress.
 - **Multi-Pass Parallel Accumulation Gate**: Do not run solo closeout after partial parallel passes; the Orchestrator resumes unfinished `-t <topic>` parallel slots across 2–3 passes until mega-batch volume lands before solo serial integration/verification.
 - **Parallel vs. Solo Heavy-Build Gate**:
-    - **During parallel waves (2–6 concurrent slots)**: ONLY edit code inside your `--owns` scope and run fast narrow static checks (`zig ast-check`, per-file `zxc fmt "$f" --check`, per-file `zxc lint "$f"`, `git diff --check`). **NEVER** run full `zig build`, `bootstrap-stage`, `zig build test`, `test-verification`, 3-stage bootstraps, or benchmarks concurrently while other workers are active.
+    - **During parallel waves (2–4 concurrent slots)**: ONLY edit code inside your `--owns` scope and run fast narrow static checks (`zig ast-check`, per-file `zxc fmt "$f" --check`, per-file `zxc lint "$f"`, `git diff --check`). **NEVER** run full `zig build`, `bootstrap-stage`, `zig build test`, `test-verification`, 3-stage bootstraps, or benchmarks concurrently while other workers are active.
     - **Solo (single active slot, after all parallel workers finish)**: Full builds, full test suites, 3-stage bootstraps, cold benchmarks, and full-wave closeouts are allowed ONLY when running solo in an uncontended slot.
 - **Always Non-Resident (`ZXC_RESIDENT_GENERATOR=0`)**:
     - Set `export ZXC_RESIDENT_GENERATOR=0` before running any `zig`, `zxc`, or `zxc-bootstrap` command so no `--serve` daemon leaks.
@@ -24,7 +24,10 @@ Shared operational, architecture, governance, verification, and response rules f
 
 ## 2. Repo Architecture & Governance Redlines (`AGENTS.md`)
 
-- **Positive Self-Hosting Only**: Migrate hand-written Zig algorithms, orchestration, and state **into RX/ZX/`<Store>`** and delete the replaced Zig/bridges. NEVER shrink `.d.zx` counts, entries, or `@ptrCast` by reverting RX/ZX logic or state back to hand-written Zig.
+- **Positive Self-Hosting & Anti-File-Merging Gate (STRICT)**:
+    - Migrate hand-written Zig algorithms, orchestration, and state **end-to-end into RX/ZX/`<Store>`** so total Zig lines genuinely drop. **NEVER merge, inline, or copy-paste code from one `.zig` file into another `.zig` file (or `*_seed.zig`) to inflate "deleted `.zig` files" counts**.
+    - **Single-file net Zig cap (`<= +50` lines) & Seed freeze (`<= 0`)**: Every retained non-test `.zig` file you modify MUST have **net Zig line delta `<= +50` lines** (`*_seed.zig` net delta `<= 0`). Do NOT build two-way Zig Store-opcode interpreter glue around tiny RX slices; migrate whole end-to-end loops and state into RX (`<Loop>`/`<Store>`)/ZX. The Orchestrator audits per-file `git diff --numstat` and diffs after every run and rejects violations back for rework.
+    - NEVER shrink `.d.zx` counts, entries, or `@ptrCast` by reverting RX/ZX logic or state back to hand-written Zig.
 - **Zero New Escapes** (must stay `0` / net-decreasing):
     - No `memory.write*`, `memory.copyBytes`, `memory.fill*`, atomics (`*Relaxed`/`Acquire`/`Release`/`Sequential`, `compareExchange*`, `waitU32`/`wake*`, `fetchAdd*`, `bytes.loadAtomic`), or manual arena/allocator ops (`selectAllocator`, `resetArena*`, `releaseArena`, `rewindScratchArena`); no `<Call fn="memory.*">` in RX.
     - No `mutable_opaque` or atomic concurrency primitives exported by user-facing `packages/std`.
@@ -51,8 +54,8 @@ When assigned a full-wave closeout verification task (running solo, with baselin
     - `git diff --check`
     - `zig ast-check` on all modified/new `.zig` files under `packages/`
     - Per-file `zxc fmt "$f" --check` and `zxc lint "$f"` on all modified/new `.rx`/`.zx` files outside `docs/` (confirm zero new lint errors; verify any `rc=134` panics are pre-existing at `<BASE_SHA>`).
-2. **Exact Apples-to-Apples Governance Audit (`<BASE_SHA>` vs working tree)**:
-    - Measure across `packages/{cli,compiler,genz,core,pkgs,std}`: `mutable_opaque` (total & per-package), `opaque` (total & per-package), business `.d.zx` `export declare function` decls (excl. `packages/std`), RX `fn="host.*"`, `.store.rx` (total & non-cli), `.zx` `U32Buffer` (total & per-package), `void` ZX (authorized `$store` setters vs non-setter), zeroed invariants, and empty diff on protected directories. Fail immediately with `OUTCOME: failed` on any regression.
+2. **Exact Apples-to-Apples Governance & Anti-Merge Audit (`<BASE_SHA>` vs working tree)**:
+    - Measure across `packages/{cli,compiler,genz,core,pkgs,std}`: `TOTAL_ZIG_NET` (non-test & seed `.zig` net line delta vs `<BASE_SHA>`), `MAX_SINGLE_ZIG_NET_ADD` (per retained non-test `.zig` file — must be `<= +50`), `SEED_ZIG_NET` (`<= 0`), `mutable_opaque` (total & per-package), `opaque` (total & per-package), business `.d.zx` `export declare function` decls (excl. `packages/std`), RX `fn="host.*"`, `.store.rx` (total & non-cli), `.zx` `U32Buffer` (total & per-package), `void` ZX (authorized `$store` setters vs non-setter), zeroed invariants, and empty diff on protected directories. Fail immediately with `OUTCOME: failed` on any regression or single-file Zig bloat violation.
 3. **3-Stage Self-Compilation (`ReleaseSmall -Dgenerated-partitions=4`)**:
     - Clean stale `.zig-cache/verification-tmp/waveNNN/{stage1,stage2,stage3}`.
     - Build `stage1` from previous pinned `stage2`; run a 30s-bounded `packages/compiler/build/manifests/main.json` smoke probe on `waveNNN/stage1` BEFORE starting `stage2`.

@@ -3,9 +3,11 @@ set -euo pipefail
 
 MODEL="gpt-6.2-sol"
 EFFORT="high"
-SERVICE_TIER="fast"
+SERVICE_TIER="default"
 SERVICE_TIER_EXPLICIT=0
-MAX_CONCURRENT=6
+MAX_CONCURRENT=4
+MAX_SESSION_REUSE="${CODEX_EXECUTOR_MAX_REUSE:-1}"
+SESSION_ROTATED=0
 WORKDIR="$(pwd)"
 WORKDIR_EXPLICIT=0
 PROMPT_FILE=""
@@ -34,8 +36,9 @@ usage() {
 Usage: run_codex.sh [OPTIONS]
 
 Run local codex-cli non-interactively with --yolo as an orchestrator executor.
-Supports up to 6 concurrent executor sessions (slot/topic/session/ownership locks),
-automatic same-topic session reuse via ~/.cache/codex-executor/sessions.json,
+Supports up to 4 concurrent executor sessions (slot/topic/session/ownership locks),
+bounded same-topic session reuse via ~/.cache/codex-executor/sessions.json
+(default max 1 resume per session via CODEX_EXECUTOR_MAX_REUSE; rotates automatically),
 layered liveness inspection, structured run receipts, supports full-delegation
 execution (builds, tests, 3-stage bootstraps, benchmarks, docs, cleanup) while
 disabling sleep_tool/goals/multi_agent/multi_agent_v2 (all models) and forbidding --worktree.
@@ -49,14 +52,14 @@ Options:
       --owns <PATH>           Declare exclusive file/dir ownership in workdir (repeatable)
       --new-session           Force a fresh session even if --topic has a saved session
       --list-sessions         List saved topic -> session mappings (filtered by -C if given)
-      --list-active           List currently running concurrent executor slots (max 6)
-      --inspect <SLOT|DIR>    Inspect active slot (1-6) or past RUN_DIR (events/receipt/stderr)
+      --list-active           List currently running concurrent executor slots (max 4)
+      --inspect <SLOT|DIR>    Inspect active slot (1-4) or past RUN_DIR (events/receipt/stderr)
       --json                  Emit JSON for --list-active or --inspect
       --json-summary          Emit receipt.json to stdout instead of key=value summary
       --forget-topic <SLUG>   Remove saved session mapping for (workdir, slug)
   -m, --model <MODEL>         Codex model (default: gpt-6.2-sol)
   -e, --effort <EFFORT>       Reasoning effort (default: high)
-      --service-tier <TIER>   Service tier (default: fast; default for *-astra*)
+      --service-tier <TIER>   Service tier (default: default)
       --research              High-order thinking/research preset (gpt-6.2-astra, high, default tier)
   -o, --output-file <FILE>    Path to save last agent message
       --events-file <FILE>    Path to save JSONL event stream
@@ -473,13 +476,17 @@ if [[ "$LIST_SESSIONS" -eq 1 ]]; then
   if [[ "$WORKDIR_EXPLICIT" -eq 1 ]]; then
     FILTER_WORKDIR="$WORKDIR"
   fi
-  python3 - "$SESSION_STORE" "$FILTER_WORKDIR" <<'PY'
+  python3 - "$SESSION_STORE" "$FILTER_WORKDIR" "$MAX_SESSION_REUSE" <<'PY'
 import fcntl
 import json
 import os
 import sys
 
-store_path, filter_workdir = sys.argv[1], sys.argv[2]
+store_path, filter_workdir, max_reuse_s = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    max_reuse = max(0, int(max_reuse_s))
+except ValueError:
+    max_reuse = 1
 if not os.path.exists(store_path):
     print("(no saved sessions)")
     sys.exit(0)
@@ -504,9 +511,14 @@ for wd, topics in sorted(sessions.items()):
     for topic, meta in sorted(topics.items()):
         if not isinstance(meta, dict):
             continue
+        try:
+            reuse_count = max(0, int(meta.get("reuse_count", 0)))
+        except Exception:
+            reuse_count = 0
         rows.append((
             topic,
             meta.get("session_id", ""),
+            f"{reuse_count}/{max_reuse}",
             meta.get("model", ""),
             meta.get("effort", ""),
             meta.get("updated_at", ""),
@@ -517,7 +529,7 @@ if not rows:
     print("(no saved sessions)")
     sys.exit(0)
 
-print("TOPIC\tSESSION_ID\tMODEL\tEFFORT\tUPDATED_AT\tWORKDIR")
+print("TOPIC\tSESSION_ID\tREUSE\tMODEL\tEFFORT\tUPDATED_AT\tWORKDIR")
 for r in rows:
     print("\t".join(r))
 PY
@@ -587,13 +599,17 @@ if [[ -n "$SCHEMA_FILE" && ! -f "$SCHEMA_FILE" ]]; then
 fi
 
 if [[ -z "$RESUME_ID" && -n "$TOPIC" && "$NEW_SESSION" -eq 0 ]]; then
-  RESUME_ID="$(python3 - "$SESSION_STORE" "$WORKDIR" "$TOPIC" <<'PY'
+  LOOKUP_RESULT="$(python3 - "$SESSION_STORE" "$WORKDIR" "$TOPIC" "$MAX_SESSION_REUSE" <<'PY'
 import fcntl
 import json
 import os
 import sys
 
-store_path, workdir, topic = sys.argv[1], sys.argv[2], sys.argv[3]
+store_path, workdir, topic, max_reuse_s = sys.argv[1:5]
+try:
+    max_reuse = max(0, int(max_reuse_s))
+except ValueError:
+    max_reuse = 1
 if not os.path.exists(store_path):
     sys.exit(0)
 lock_path = store_path + ".lock"
@@ -605,13 +621,27 @@ try:
             sys.exit(0)
         with open(store_path, "r", encoding="utf-8") as f:
             data = json.load(f)
-    sid = data.get("sessions", {}).get(workdir, {}).get(topic, {}).get("session_id", "")
+    meta = data.get("sessions", {}).get(workdir, {}).get(topic, {})
+    sid = meta.get("session_id", "") if isinstance(meta, dict) else ""
+    try:
+        reuse_count = max(0, int(meta.get("reuse_count", 0))) if isinstance(meta, dict) else 0
+    except Exception:
+        reuse_count = 0
     if sid:
-        print(sid)
+        if reuse_count >= max_reuse:
+            print("ROTATE")
+        else:
+            print(sid)
 except Exception:
     pass
 PY
 )"
+  if [[ "$LOOKUP_RESULT" == "ROTATE" ]]; then
+    RESUME_ID=""
+    SESSION_ROTATED=1
+  else
+    RESUME_ID="$LOOKUP_RESULT"
+  fi
 fi
 
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
@@ -1097,7 +1127,7 @@ USAGE_STR="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("usa
 DURATION_SEC="$(python3 -c 'import json,sys; v=json.loads(sys.argv[1]).get("duration_sec"); print("" if v is None else v)' "$PARSED_INFO")"
 
 if [[ -n "$TOPIC" && -n "$PARSED_SESSION_ID" && "$RC" -eq 0 ]]; then
-  python3 - "$SESSION_STORE" "$WORKDIR" "$TOPIC" "$PARSED_SESSION_ID" "$MODEL" "$EFFORT" "$SERVICE_TIER" <<'PY'
+  python3 - "$SESSION_STORE" "$WORKDIR" "$TOPIC" "$PARSED_SESSION_ID" "$MODEL" "$EFFORT" "$SERVICE_TIER" "$SESSION_MODE" <<'PY'
 import datetime
 import fcntl
 import json
@@ -1105,7 +1135,7 @@ import os
 import sys
 import tempfile
 
-store_path, workdir, topic, sid, model, effort, service_tier = sys.argv[1:8]
+store_path, workdir, topic, sid, model, effort, service_tier, session_mode = sys.argv[1:9]
 lock_path = store_path + ".lock"
 os.makedirs(os.path.dirname(store_path), exist_ok=True)
 
@@ -1123,8 +1153,18 @@ with open(lock_path, "a+", encoding="utf-8") as lf:
 
     sessions = data.setdefault("sessions", {})
     wd_map = sessions.setdefault(workdir, {})
+    prev = wd_map.get(topic, {})
+    if session_mode == "resumed" and isinstance(prev, dict) and prev.get("session_id") == sid:
+        try:
+            reuse_count = max(0, int(prev.get("reuse_count", 0))) + 1
+        except Exception:
+            reuse_count = 1
+    else:
+        reuse_count = 0
+
     wd_map[topic] = {
         "session_id": sid,
+        "reuse_count": reuse_count,
         "model": model,
         "effort": effort,
         "service_tier": service_tier,
@@ -1157,6 +1197,9 @@ if [[ -n "$SLOT_NUM" ]]; then
   echo "SLOT=$SLOT_NUM"
 fi
 echo "SESSION_MODE=$SESSION_MODE"
+if [[ "$SESSION_ROTATED" -eq 1 ]]; then
+  echo "SESSION_ROTATED=yes"
+fi
 if [[ -n "$TOPIC" ]]; then
   echo "TOPIC=$TOPIC"
 fi
