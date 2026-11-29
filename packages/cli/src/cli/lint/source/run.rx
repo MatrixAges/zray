@@ -4,12 +4,20 @@
     <Args in={Lint.SourceInput} out={Lint.SourceStep} />
 
     <If on={$in.issue != null}>
+        <Call
+            fn="issue_text"
+            in={{
+                path: $in.input_path,
+                issue: $in.issue
+            }}
+        />
+
         <Return
             value={{
                 stage: Lint.SourceStage.Done,
                 result: {
                     status: Lint.SourceOutcome.Invalid,
-                    issue: $in.issue
+                    diagnostic: $ctx.issue_text
                 }
             }}
         />

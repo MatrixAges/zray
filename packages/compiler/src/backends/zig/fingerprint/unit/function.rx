@@ -1,19 +1,21 @@
 <Module>
     <Type from="model" as="Unit" />
 
-    <Args in={Unit.Function} out={u8[][]} />
+    <Args in={Unit.Function} out={u8[]} />
 
     <Call
-        module="leading"
+        fn="../header"
         in={{
-            plan: $in.plan,
-            header: {
-                unit: $in.unit,
-                version: $in.version,
-                entry_flags: [],
-                value_function: $in.context.calls.value[$in.index]
-            }
+            unit: $in.unit,
+            version: $in.version,
+            entry_flags: [],
+            value_function: $in.context.calls.value[$in.index]
         }}
+    />
+
+    <Call
+        module="../plan"
+        in={$in.plan}
     />
 
     <Call
@@ -64,10 +66,11 @@
         }}
     />
 
-    <Return
-        value={[
-            $ctx.leading.header,
-            $ctx.leading.plan,
+    <Call
+        fn="../index.digest"
+        in={[
+            $ctx.header,
+            $ctx.plan,
             $ctx.function_state,
             $ctx.contracts,
             $ctx.external,
@@ -75,4 +78,6 @@
             $ctx.build
         ]}
     />
+
+    <Return value={$ctx.digest} />
 </Module>

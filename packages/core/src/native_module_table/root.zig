@@ -151,10 +151,6 @@ pub const Storage = struct {
         try column_storage.reserve(self, allocator, additional);
     }
 
-    pub fn commitTail(self: *Storage, len: usize) void {
-        inline for (@typeInfo(Storage).@"struct".field_names) |name| _ = @field(self, name).addManyAsSliceAssumeCapacity(len);
-    }
-
     pub fn view(self: *const Storage) Table {
         return column_storage.items(Table, self);
     }

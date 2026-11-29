@@ -1,4 +1,3 @@
-import { marked } from "./const"
 import { Wave } from "./model"
 
 import type { Selection as Input, Selected as Output } from "./model"
@@ -16,7 +15,7 @@ export default function (in: Input): Output {
             const position = in.pending[current.read]
             const group = in.groups[position]
 
-            if (in.wanted[group] == marked) {
+            if (in.wanted[group]) {
                 current.ready = current.ready.push(position)[0]
             } else {
                 current.pending = current.pending.push(position)[0]

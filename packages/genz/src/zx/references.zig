@@ -77,21 +77,6 @@ pub fn imports(allocator: std.mem.Allocator, workspace: std.mem.Allocator, expre
     return importsBorrowed(allocator, workspace, &expressions, &contracts, names, members, null);
 }
 
-/// The import names are owned by the same bundle as the returned slice.
-pub fn fileImports(allocator: std.mem.Allocator, workspace: std.mem.Allocator, functions: *const ir.FunctionTable, index: usize, names: []const []const u8, native_names: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
-    const native = if (functions.native_modules[index]) |id| native_names[id] else null;
-    const expressions = functions.expressions[index];
-    const contracts = functions.contracts[index];
-
-    if (comptime !@import("genz_options").generated_analysis) {
-        if (native) |name| return allocator.dupe([]const u8, &.{name});
-
-        return seed.importsWithMembers(allocator, expressions.*, contracts.*, names, &.{});
-    }
-
-    return importsBorrowed(allocator, workspace, expressions, contracts, names, &.{}, native);
-}
-
 fn importsBorrowed(allocator: std.mem.Allocator, workspace: std.mem.Allocator, expressions: *const ir.ExpressionTable, contracts: *const ir.ContractTable, names: []const []const u8, members: []const ir.FunctionId, native: ?[]const u8) std.mem.Allocator.Error![]const []const u8 {
     const generated = @import("generated_reference_imports");
     const Input = std.meta.Child(generated.Input);

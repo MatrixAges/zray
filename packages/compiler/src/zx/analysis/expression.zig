@@ -75,62 +75,7 @@ pub const Result = struct {
 };
 
 pub fn analyze(allocator: std.mem.Allocator, parsed: Parsed, options: Options) std.mem.Allocator.Error!Result {
-    if (@import("../frontend/parse_expression.zig").ExpressionInput.indexed_enabled) return Generated.analyze(allocator, parsed, options);
-
-    var arena = std.heap.ArenaAllocator.init(allocator);
-
-    errdefer arena.deinit();
-
-    var reporter: zx.Reporter = .{};
-
-    const expression = analyzeIn(arena.allocator(), parsed, options, &reporter) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-
-        return .{ .arena = arena, .value = .{ .diagnostic = reporter.diagnostic.? } };
-    };
-
-    return .{ .arena = arena, .value = .{ .expression = expression } };
-}
-
-fn analyzeIn(allocator: std.mem.Allocator, parsed: Parsed, options: Options, reporter: *zx.Reporter) zx.Error!Expression {
-    if (options.types.count() != 0 and !@import("../ir/validate.zig").validateTypes(options.types)) return reporter.fail(.contract, parsed.expression.span, "invalid shared type table");
-
-    const aliases = try options.aliasRows(allocator);
-
-    defer if (options.alias_columns != null) allocator.free(aliases);
-
-    var analyzer = Analyzer{
-        .allocator = allocator,
-        .reporter = reporter,
-        .constants = options.constants,
-        .types = .{ .allocator = allocator, .reporter = reporter, .declarations = &.{}, .aliases = aliases },
-    };
-
-    try analyzer.types.items.appendDelta(allocator, try @import("semantic/merging/commit.zig").copy(allocator, options.types));
-    try analyzer.types.initialize();
-    if (!@import("constants/input.zig").nativeValid(analyzer.types.items.view(), options.constants)) return reporter.fail(.contract, parsed.expression.span, "invalid typed constant bindings");
-    try checkAliases(aliases, analyzer.types.items.count(), reporter, parsed.expression.span);
-    for (options.unit_bindings) |name| try @import("analyzer.zig").ExpressionBindings.bindUnit(&analyzer, .{ .text = name, .span = parsed.expression.span });
-
-    for (0..options.bindingCount()) |index| {
-        const binding = options.bindingAt(index);
-
-        if (@backingInt(binding.type_id) >= analyzer.types.items.count()) return reporter.fail(.contract, parsed.expression.span, "expression binding type is missing from the shared type table");
-        try @import("analyzer.zig").ExpressionBindings.bind(&analyzer, .{ .text = binding.name, .span = parsed.expression.span }, binding.type_id);
-    }
-
-    if (options.expected) |expected| {
-        if (@backingInt(expected) >= analyzer.types.items.count()) return reporter.fail(.contract, parsed.expression.span, "expected type is missing from the shared type table");
-    }
-
-    const value = try analyzer.expression(parsed.expression, options.expected);
-
-    return .{
-        .types = try analyzer.types.items.finish(allocator),
-        .symbols = try analyzer.symbols.finish(allocator),
-        .expressions = try analyzer.nodes.finish(allocator),
-        .value = value,
-    };
+    return Generated.analyze(allocator, parsed, options);
 }
 
 pub fn checkAliases(aliases: []const ir.Export, count: usize, reporter: *zx.Reporter, span: zx.Span) zx.Error!void {

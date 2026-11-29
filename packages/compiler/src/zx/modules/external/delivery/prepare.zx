@@ -1,9 +1,13 @@
 import encoding from "std:encoding"
 import { Ownership } from "core/symbol_table/model"
 
-import type { Prepared as Output, Record as Input } from "./model"
+import complete from "../../link/signature/publication/function_row"
+import signature from "../../link/signature/publication/signature_row"
 
-export type { Prepared as Output } from "./model"
+import type { FunctionRow } from "memory/columns"
+import type { Record as Input } from "./model"
+
+export type Output = FunctionRow
 
 export default function (in: Input): Output {
     const { implementation, members: spans } = in
@@ -26,8 +30,8 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    return {
-        function: {
+    const row = signature({
+        signature: {
             file: implementation.specifier,
             ports: {
                 input: in.input_type,
@@ -51,5 +55,10 @@ export default function (in: Input): Output {
             ]),
             ownership: Ownership.Borrowed
         }
-    }
+    })
+
+    return complete({
+        signature: row,
+        empty: in.empty
+    })
 }

@@ -2,14 +2,24 @@ import crypto from "std:crypto"
 
 import touch from "../table/touch"
 
-import type { Match as Output, Target } from "./model"
+import type { Match as Output, State, Target } from "./model"
 
 export type Input = Target & {
-    chunks: u8[][]
+    state: State
 }
 
 export default function (in: Input): Output {
-    const digest = crypto.sha256Parts(in.chunks)
+    const { identity, index, summary, normalized, renewed, demand, suffix } = in.state
+
+    const digest = crypto.sha256Parts([
+        identity,
+        index,
+        summary,
+        normalized,
+        renewed,
+        demand,
+        suffix
+    ])
 
     const row = touch({
         ...in.table,

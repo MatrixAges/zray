@@ -28,13 +28,6 @@ native_modules: IdMap(ir.NativeModuleId),
 pub fn constants(self: *Self, values: []const ir.Constant) Error![]const ir.Constant {
     if (values.len == 0) return &.{};
 
-    if (comptime generated) {
-        const surface = @import("surface.zig");
-        const types = remap.typeMapping(surface.Mapping, self.types);
-
-        return surface.copyConstants(self.allocator, values, &types);
-    }
-
     const result = try self.allocator.alloc(ir.Constant, values.len);
 
     for (values, result) |value, *owned| {
@@ -47,10 +40,6 @@ pub fn constants(self: *Self, values: []const ir.Constant) Error![]const ir.Cons
 
 pub fn functionId(self: *Self, id: ir.FunctionId) Error!ir.FunctionId {
     return self.functions.get(id);
-}
-
-pub fn function(self: *Self, value: ir.Function) Error!ir.Function {
-    return (try self.functionEntry(value, null, .unchecked)).body;
 }
 
 pub fn appendFunctions(self: *Self, storage: *ir.FunctionStorage, table: ir.FunctionTable, _: std.mem.Allocator) Error!void {
@@ -72,34 +61,8 @@ pub fn appendProgram(self: *Self, storage: *ir.FunctionStorage, program: *const 
 
 pub const Structure = enum { unchecked, validated };
 
-pub const FunctionEntry = struct {
-    body: ir.Function,
-    recursive: ?ir.FunctionId = null,
-    descriptors: ?ir.FunctionStorage.Descriptors = null,
-    pub fn fromLinked(body: ir.Function, linked: anytype) FunctionEntry {
-        return .{
-            .body = body,
-            .recursive = if (linked.recursive) |id| @fromBackingInt(id) else null,
-            .descriptors = if (linked.recursive != null) .{
-                .symbols = zx.columns.pointer(*const ir.SymbolTable, linked.symbols),
-                .expressions = zx.columns.pointer(*const ir.ExpressionTable, linked.expressions),
-                .stores = if (linked.store_table) |store_table| zx.columns.pointer(*const ir.StoreTable, store_table) else null,
-                .contracts = zx.columns.pointer(*const ir.ContractTable, linked.contracts),
-            } else null,
-        };
-    }
-};
-
-pub fn functionEntry(self: *Self, value: ir.Function, candidate: ?ir.FunctionId, structure: Structure) Error!FunctionEntry {
-    if (comptime generated) {
-        const source = ir.FunctionView.borrow(&value);
-        const linked = try remap.function(self, &source, candidate, structure);
-
-        return FunctionEntry.fromLinked(@import("../artifact.zig").FunctionPublication.Descriptors.function(linked), linked);
-    }
-
+pub fn function(self: *Self, value: ir.Function) Error!ir.Function {
     var result = value;
-
     result.file_name = try self.allocator.dupe(u8, value.file_name);
     result.input_type = try self.types.include(value.input_type);
     result.output_type = try self.types.include(value.output_type);
@@ -110,13 +73,10 @@ pub fn functionEntry(self: *Self, value: ir.Function, candidate: ?ir.FunctionId,
     result.contracts = try self.contractsSeed(value.contracts);
     result.external = if (value.external) |entry| try self.external(entry) else null;
 
-    const recursive = if (candidate) |id| if (@import("../function_body.zig").calls(result.expressions, id)) id else null else null;
-
-    return .{ .body = result, .recursive = recursive };
+    return result;
 }
 
-pub fn stores(self: *Self, values: ir.StoreTable) Error!ir.StoreTable {
-    if (comptime generated) return remap.stores(self, &values);
+fn stores(self: *Self, values: ir.StoreTable) Error!ir.StoreTable {
     if (!values.validStructure()) return error.InvalidModule;
 
     var storage: ir.StoreStorage = .{};
@@ -215,10 +175,7 @@ pub fn external(self: *Self, value: ir.External) Error!ir.External {
 }
 
 pub fn externalMapped(self: *Self, value: ir.External, module: ir.NativeModuleId) Error!ir.External {
-    if (comptime generated) return @import("../artifact.zig").FunctionPublication.Descriptors.ownExternal(self.allocator, value, module);
-
     var result = value;
-
     result.module = module;
     result.member = try self.strings(value.member);
     result.errors = if (value.errors) |errors| try self.strings(errors) else null;

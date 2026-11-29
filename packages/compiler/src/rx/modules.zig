@@ -140,11 +140,14 @@ fn validateAs(comptime Item: type, allocator: std.mem.Allocator, sources: []cons
 fn decode(comptime Item: type, data: []Item, normalized: [][]const u8, allocator: std.mem.Allocator, temporary: std.mem.Allocator, schemas: std.mem.Allocator, registry: *Registry, sources: []const Source, selection: ?*Selection, source_index: *usize, reporter: *dsl.Reporter) dsl.Error![]const usize {
     if (comptime generated_graph) {
         try registerGenerated(allocator, schemas, if (Item == Module) data else null, sources, registry, source_index, reporter);
-    } else {
-        try registerSeed(Item, data, normalized, allocator, schemas, sources, source_index, reporter);
+
+        return DependencyGraph.validateGraph(allocator, temporary, registry, sources, selection, source_index, reporter);
     }
 
-    return DependencyGraph.validateGraph(allocator, temporary, registry, sources, normalized, selection, source_index, reporter);
+    // The initial generator schedules and checks dependencies in the mixed source graph.
+    try registerSeed(Item, data, normalized, allocator, schemas, sources, source_index, reporter);
+
+    return &.{};
 }
 
 fn registerSeed(comptime Item: type, data: []Item, normalized: [][]const u8, allocator: std.mem.Allocator, schemas: std.mem.Allocator, sources: []const Source, source_index: *usize, reporter: *dsl.Reporter) dsl.Error!void {
@@ -236,9 +239,7 @@ const DependencyGraph = struct {
         marks: ?[]const u32 = null,
         count: usize = 0,
     };
-    pub fn validateGraph(allocator: std.mem.Allocator, backing: std.mem.Allocator, registry: *const ModuleSet.Registry, sources: []const ModuleSet.Source, entries: []const []const u8, selection: ?*SelectedModules, source_index: *usize, reporter: *dsl.Reporter) dsl.Error![]const usize {
-        if (!@import("rx_options").generated_graph) return @import("dependency_graph/seed.zig").validate(allocator, sources, entries, selection, source_index, reporter);
-
+    pub fn validateGraph(allocator: std.mem.Allocator, backing: std.mem.Allocator, registry: *const ModuleSet.Registry, sources: []const ModuleSet.Source, selection: ?*SelectedModules, source_index: *usize, reporter: *dsl.Reporter) dsl.Error![]const usize {
         var arena = std.heap.ArenaAllocator.init(backing);
 
         defer arena.deinit();

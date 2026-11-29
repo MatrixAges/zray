@@ -88,6 +88,7 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
         .project = null,
         .items = null,
         .maximum_lines = context.options.max_lines,
+        .formatting_notice = @import("lint").source.formatting_required,
         .configuration = &.{
             .path = context.options.input,
             .input_path = context.options.input,
@@ -166,8 +167,8 @@ fn report(context: Compile.Context, step: anytype) !Compile.Status {
     if (step.failure) |failure| {
         if (failure.error_name) |name| {
             try context.stderr.print("{s}: semantic lint: {s}\n", .{ context.options.input, name });
-        } else {
-            _ = try @import("source.zig").report(context.stderr, failure.path, failure.result.?);
+        } else if (failure.diagnostic) |message| {
+            try context.stderr.writeAll(message);
         }
     }
 

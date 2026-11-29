@@ -35,7 +35,7 @@ export type Scan = {
 export type Selection = {
     pending: u64[],
     groups: u64[],
-    wanted: u8[]
+    wanted: bool[]
 }
 
 export enum Wave {
@@ -55,18 +55,19 @@ export type Cursor = {
     table: Lookup,
     groups: u64[],
     pending: u64[],
-    first: bool
+    first: bool,
+    wanted: bool[]
 }
 
 export type ScanWork = {
     sources: Sources,
     ranges: Ranges,
-    table: Lookup
+    table: Lookup,
+    wanted: bool[],
+    position: u64
 }
 
 export type Operation = {
-    scan?: ScanWork,
     ready: u64[],
-    wanted: u8[],
     generated: string[]
 }

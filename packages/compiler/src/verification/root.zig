@@ -907,16 +907,14 @@ pub const Expression = struct {
         }
     };
     fn executeCallee(evaluator: *Evaluator, target: u32, argument: Value) zx.Error!Evaluation {
-        const function = evaluator.program.functions.at(target);
         var program = evaluator.program;
-        program.input_type = function.input_type;
-        program.output_type = function.output_type;
-        program.symbols = function.symbols;
-        program.expressions = function.expressions;
-        program.body = function.body;
-        program.contracts = function.contracts;
+
+        @import("../library/root.zig").applyEntry(&program, @fromBackingInt(target), false);
+
         program.stores = .{};
-        program.file_name = function.file_name;
+        program.store_mode = evaluator.program.store_mode;
+        program.output_ownership = evaluator.program.output_ownership;
+        program.type_only = evaluator.program.type_only;
 
         var conditions = Conditions{
             .allocator = evaluator.allocator,

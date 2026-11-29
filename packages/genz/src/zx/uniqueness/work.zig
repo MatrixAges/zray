@@ -254,10 +254,6 @@ const Dispatch = struct {
                     else => std.debug.panic("ownership work probe failed: {s}", .{@errorName(err)}),
                 };
 
-                try memo.encoding.capture(found.state);
-
-                @memcpy(&memo.key, found.digest);
-
                 if (found.row != null) {
                     _ = Schedule.transition(ahead.states, index, .Hold);
 

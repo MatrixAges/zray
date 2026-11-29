@@ -364,24 +364,9 @@ pub const Batch = struct {
             .entry, .types => try std.fmt.allocPrint(scratch, "{s}:{s}", .{ @tagName(unit), self.program.file_name }),
         };
 
-        var key = try fingerprint.createAnalyzed(scratch, self.program, self.names, unit, self.analysis.value);
+        var key = try fingerprint.createAnalyzed(scratch, self.program, self.names, unit, self.analysis.value, self.public_members);
 
-        if (unit == .entry and self.public_members.len != 0) {
-            if (comptime @import("parser_options").generated_parser) {
-                var pending: [2048]u8 = undefined;
-                var arena = std.heap.ArenaAllocator.init(scratch);
-
-                defer arena.deinit();
-
-                var local = std.heap.BufferFirstAllocator.init(&pending, arena.allocator());
-
-                return .{
-                    .name = name,
-                    .key = try fingerprint.Source.members(local.allocator(), &key, self.public_members, self.names.functions),
-                    .source = null,
-                };
-            }
-
+        if (!@import("parser_options").generated_parser and unit == .entry and self.public_members.len != 0) {
             const Hash = @import("zx").Sha256;
             var hash = Hash.init(.{});
 
@@ -885,12 +870,7 @@ pub const Sources = struct {
     }
 
     const indexing = @import("generated_regular_calls_index");
-    const scanning = @import("generated_regular_calls_scan");
     const BuildInput = std.meta.Child(indexing.Input);
-    const ScanInput = std.meta.Child(scanning.Input);
-    const ScanSources = std.meta.Child(@FieldType(ScanInput, "sources"));
-    const ScanRanges = std.meta.Child(@FieldType(ScanInput, "ranges"));
-    const ScanTable = std.meta.Child(@FieldType(ScanInput, "table"));
 
     pub fn completeRegularCalls(owned: std.mem.Allocator, batch: *const Batch, roots: []const []const u8, initializers: []const File, units: []generating.FunctionUnit, sources: [][]const u8) generating.Error!void {
         if (comptime !generated) return @import("regular_calls_seed.zig").complete(owned, batch, roots, initializers, units, sources);
@@ -918,7 +898,7 @@ pub const Sources = struct {
             },
         };
 
-        var operation: RegularCalls.Store = &.{ .scan = null, .ready = &.{}, .wanted = &.{}, .generated = &.{} };
+        var operation: RegularCalls.Store = &.{ .ready = &.{}, .generated = &.{} };
 
         var host: RegularCalls = .{
             .owned = owned,
@@ -941,101 +921,26 @@ pub const Sources = struct {
         units: []generating.FunctionUnit,
         sources: [][]const u8,
         store_0: *Store,
-        wanted: []u8 = &.{},
         pub fn commit(self: *RegularCalls, pending: indexing.zx_pending) generating.Error!void {
             const request = pending.store_0 orelse return;
             const reply = try self.temporary.create(Operation);
+
             reply.* = request.*;
 
-            if (request.scan) |work| {
-                if (self.wanted.len == 0) {
-                    self.wanted = try self.temporary.alloc(u8, self.batch.analysis.value.value.values.len);
+            for (request.ready) |position| self.units[@intCast(position)].regular = true;
 
-                    @memset(self.wanted, 0);
-                }
+            const regenerated = try createJobs(self.owned, .{
+                .batch = self.batch,
+                .functions = self.units,
+                .positions = request.ready,
+            });
 
-                var scan: DemandScan = .{
-                    .sources = zx.columns.pointer(*const ScanSources, work.sources),
-                    .ranges = zx.columns.view(ScanRanges, work.ranges),
-                    .table = zx.columns.pointer(*const ScanTable, work.table),
-                    .wanted = self.wanted,
-                };
+            for (request.ready, regenerated) |position, source| self.sources[@intCast(position)] = source;
 
-                try scan.run();
-
-                reply.wanted = self.wanted;
-            } else {
-                for (request.ready) |position| self.units[@intCast(position)].regular = true;
-
-                const regenerated = try createJobs(self.owned, .{
-                    .batch = self.batch,
-                    .functions = self.units,
-                    .positions = request.ready,
-                });
-
-                for (request.ready, regenerated) |position, source| self.sources[@intCast(position)] = source;
-
-                reply.generated = regenerated;
-            }
-
+            reply.generated = regenerated;
             self.store_0.* = reply;
         }
     };
-
-    const DemandScan = struct {
-        sources: *const ScanSources,
-        ranges: ScanRanges,
-        table: *const ScanTable,
-        wanted: []u8,
-        next: std.atomic.Value(usize) = .init(0),
-        error_code: std.atomic.Value(u16) = .init(0),
-        fn run(self: *DemandScan) std.mem.Allocator.Error!void {
-            const count: usize = @intCast(self.ranges.end);
-
-            if (count == 0) return;
-
-            zx.parallel.spread(DemandScan, self, DemandScan.work, @min(zx.parallel.width(), count));
-
-            const code = self.error_code.load(.monotonic);
-
-            if (code != 0) return @errorCast(@errorFromInt(code));
-        }
-        fn work(self: *DemandScan, _: usize) void {
-            var arena = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
-
-            defer arena.deinit();
-
-            var buffer: [1024]u8 = undefined;
-            const count: usize = @intCast(self.ranges.end);
-
-            while (self.error_code.load(.monotonic) == 0) {
-                const position = self.next.fetchAdd(1, .monotonic);
-
-                if (position >= count) return;
-
-                defer _ = arena.reset(.retain_capacity);
-                var buffered = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-                const input: ScanInput = .{ .sources = self.sources, .ranges = &self.ranges, .position = position, .table = self.table };
-
-                const hits = scanning.executeIn(buffered.allocator(), &input) catch |err| {
-                    const problem = demandFailure(err);
-
-                    _ = self.error_code.cmpxchgStrong(0, @intFromError(problem), .monotonic, .monotonic);
-
-                    return;
-                };
-
-                for (hits) |hit| @atomicStore(u8, &self.wanted[@intCast(hit)], 1, .monotonic);
-            }
-        }
-    };
-
-    fn demandFailure(err: anyerror) std.mem.Allocator.Error {
-        return switch (err) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-            else => @panic("invalid regular call demand"),
-        };
-    }
     const Publication = struct {
         const copying = @import("generated_function_sources_copy_worker");
         const Copy = std.meta.Child(copying.Input);

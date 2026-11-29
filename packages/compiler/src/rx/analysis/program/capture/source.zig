@@ -8,7 +8,7 @@ const binding_rule = @import("generated_rx_capture_bind");
 const argument_rule = @import("generated_rx_capture_argument");
 const Error = std.mem.Allocator.Error;
 
-fn bindGenerated(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, input_type: ir.TypeId, captures: Parameters, span: zx.Span) Error!void {
+pub fn bind(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, input_type: ir.TypeId, captures: Parameters, span: zx.Span) Error!void {
     std.debug.assert(builder.symbols.count() == 0 and builder.expressions.count() == 0 and builder.bindings.items.len == 0);
 
     const allocator = builder.allocator;
@@ -63,7 +63,7 @@ fn bindGenerated(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, inp
     cursor.counts.constants += @intCast(count);
 }
 
-fn argumentGenerated(allocator: std.mem.Allocator, owner: []const u8, types: ir.TypeTable, environment_type: ir.TypeId, input_type: ir.TypeId, symbol_names: []const []const u8, layout: Layout, span: zx.Span) Error!ir.Program {
+pub fn argument(allocator: std.mem.Allocator, owner: []const u8, types: ir.TypeTable, environment_type: ir.TypeId, input_type: ir.TypeId, symbol_names: []const []const u8, layout: Layout, span: zx.Span) Error!ir.Program {
     const body = try allocator.create(ir.ControlTable);
 
     errdefer allocator.destroy(body);
@@ -130,22 +130,8 @@ fn generationError(err: anyerror) Error {
     };
 }
 
-const generated = @import("rx_options").generated_graph;
-
 pub const Parameters = struct {
     names: []const []const u8,
     positions: []const u32,
     types: []const ir.TypeId,
 };
-
-pub fn bind(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, input_type: ir.TypeId, captures: Parameters, span: zx.Span) std.mem.Allocator.Error!void {
-    if (comptime generated) return bindGenerated(builder, writer, cursor, input_type, captures, span);
-
-    return @import("../control/seed.zig").bindCaptures(builder, writer, cursor, input_type, captures, span);
-}
-
-pub fn argument(allocator: std.mem.Allocator, owner: []const u8, types: ir.TypeTable, environment_type: ir.TypeId, input_type: ir.TypeId, symbol_names: []const []const u8, layout: Layout, span: zx.Span) std.mem.Allocator.Error!ir.Program {
-    if (comptime generated) return argumentGenerated(allocator, owner, types, environment_type, input_type, symbol_names, layout, span);
-
-    return @import("../control/seed.zig").captureArgument(allocator, owner, types, environment_type, input_type, symbol_names, layout, span);
-}

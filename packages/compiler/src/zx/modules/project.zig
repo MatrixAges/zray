@@ -277,18 +277,17 @@ pub const Project = struct {
         }, self.reporter, aliases, imports, constants);
     }
 
-    pub fn bindBody(self: *Project, frame: *LoadFrame, item: anytype, imported: Imported, target: ModuleRecord.Target.Wire) zx.Error!void {
+    pub fn bindBody(self: *Project, frame: *LoadFrame, item: anytype, imported: Imported) zx.Error!void {
         const aliases = if (item.exported) &frame.export_aliases else &frame.aliases;
         const imports = if (item.exported) &frame.export_functions else &frame.imports;
         const constants = if (item.exported) &frame.export_constants else &frame.constant_imports;
 
         try import_binding.applySeed(self.allocator, self.bindingAllocator(), item, .{
-            .target = if (target == .source) .source else .compiled,
+            .target = .source,
             .types = self.types.view(),
             .exports = imported.exports,
             .constant_exports = imported.constant_exports,
             .members = imported.members,
-            .default_member = imported.default_member,
         }, self.reporter, aliases, imports, constants);
     }
 
@@ -308,7 +307,7 @@ pub const Project = struct {
     }
     pub fn bindSignature(self: *Project, frame: *LoadFrame, item: anytype, imported: Imported) zx.Error!void {
         const temporary = self.bindingAllocator();
-        const members: import_binding.Members = .{ .default = if (imported.default_member) |*member| member else null, .named = imported.members };
+        const members: import_binding.Members = .{ .named = imported.members };
 
         const names: import_binding.Members.Names = if (item.kind == .type_only)
             .{}
@@ -491,52 +490,8 @@ pub const Project = struct {
             .members = unit.members,
         }, self.reporter, aliases, imports, constants);
     }
-    pub fn importExternalSeed(self: *Project, registry: []const External, first: usize, item: anytype, imports: *std.ArrayList(FunctionImport)) zx.Error!void {
-        const local = item.nameAt(0).text;
-        var namespace: ?[]const u8 = null;
-        const allocator = self.arena.child_allocator;
-        var names: std.StringHashMapUnmanaged(void) = .empty;
-        var previous_default = false;
-
-        defer names.deinit(allocator);
-
-        for (registry[first..]) |entry| {
-            if (!std.mem.eql(u8, entry.specifier, item.path)) continue;
-
-            const count = names.count();
-            const export_name = entry.export_name;
-            const claimed = try names.getOrPut(allocator, export_name orelse "");
-
-            if (claimed.found_existing or (count != 0 and (previous_default or export_name == null))) return self.externalCollision(item.span);
-
-            previous_default = export_name == null;
-
-            const id = try self.nativeModuleSeed(entry.specifier, entry.identity, entry.implementation.module, item.span);
-            var imported = try self.loadExternalSeed(entry, id, item.span);
-
-            if (namespace == null and export_name != null) namespace = try self.allocator.dupe(u8, local);
-
-            imported.namespace = namespace;
-            imported.name = try self.allocator.dupe(u8, export_name orelse local);
-
-            try imports.append(self.allocator, imported);
-        }
-    }
     pub fn externalCollision(self: *Project, span: zx.Span) zx.Error {
         return self.reporter.fail(.module, span, "external modules require unique members or one default function");
-    }
-    fn loadExternalSeed(self: *Project, entry: External, module: ir.NativeModuleId, span: zx.Span) zx.Error!FunctionImport {
-        const shared = @import("../analysis/types.zig").Shared{ .origins = &self.nominal_origins, .origin = .{ .external = .{
-            .module = entry.key(),
-            .member = entry.exportName(),
-        } } };
-
-        const imported = try @import("external.zig").load(self.allocator, entry, module, span, &self.types, shared, self.reporter);
-        const id: ir.FunctionId = @fromBackingInt(@intCast(self.functions.count()));
-
-        try self.functions.append(self.allocator, imported.function);
-
-        return .{ .name = "", .id = id, .input_type = imported.function.input_type, .output_type = imported.function.output_type };
     }
 };
 

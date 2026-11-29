@@ -5,9 +5,9 @@ const Index = ExportIndex;
 const Destination = @import("../compiled.zig").Loading.Destination;
 const Project = @import("../project.zig").Options;
 const generated = @import("parser_options").generated_parser;
-const Rule = if (generated) @import("generated_compiled_import_execute") else void;
-const Input = if (generated) std.meta.Child(Rule.Input) else void;
-const Result = if (generated) @typeInfo(@TypeOf(Rule.executeIn(undefined, undefined))).error_union.payload else void;
+const Rule = @import("generated_compiled_import_execute");
+const Input = std.meta.Child(Rule.Input);
+const Result = @typeInfo(@TypeOf(Rule.executeIn(undefined, undefined))).error_union.payload;
 pub const Initializers = std.ArrayList(compiled.StoreInitializer);
 pub const Error = std.mem.Allocator.Error || error{ MissingLibrary, ConflictingArtifact, InvalidLibrary, MissingPublicModule };
 const ResolutionError = std.mem.Allocator.Error || error{ MissingLibrary, ConflictingArtifact };
@@ -30,7 +30,7 @@ pub const Cache = struct {
 };
 
 pub fn load(allocator: std.mem.Allocator, project: *const Project, target: compiled.Target, destination: Destination, cache: *Cache, initializers: *Initializers) Error!*const compiled.Export {
-    if (comptime !generated) return @import("imports/seed.zig").load(allocator, project, target, destination, cache, initializers);
+    if (comptime !generated) return error.MissingLibrary;
 
     const index = try resolve(allocator, project, target);
     const inherited = cache.inherited.getPtr(index);
@@ -128,31 +128,25 @@ pub fn message(err: Error) []const u8 {
 pub const ExportIndex = struct {
     const zx = @import("zx");
     const Export = @import("../compiled.zig").Export;
-    const Names = @import("../source_index.zig").Map;
+    const Names = @import("../source_index.zig").Fixed;
     const Self = @This();
 
-    storage: if (generated) []u64 else Names = if (generated) &.{} else .empty,
+    storage: []u64 = &.{},
     pub fn init(allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error!Self {
         const size = if (count > 1) count else 0;
 
-        return .{ .storage = if (comptime generated) try Names.bucketsFor(allocator, size) else try Names.init(allocator, size) };
+        return .{ .storage = try Names.bucketsFor(allocator, size) };
     }
+
     pub fn deinit(self: Self, allocator: std.mem.Allocator) void {
-        if (comptime generated) allocator.free(self.storage) else self.storage.deinit(allocator);
+        allocator.free(self.storage);
     }
+
     pub fn buckets(self: Self) ?[]u64 {
-        return if (generated) self.storage else null;
+        return self.storage;
     }
 
-    pub fn finish(self: *Self, exports: []const Export) error{InvalidLibrary}!void {
-        if (comptime !generated) {
-            if (exports.len < 2) return;
-
-            for (exports, 0..) |*exported, row| {
-                if (!self.storage.claim(row, exported.name)) return error.InvalidLibrary;
-            }
-        }
-    }
+    pub fn finish(_: *Self, _: []const Export) error{InvalidLibrary}!void {}
 
     pub fn borrow(self: *const Self, comptime Lookup: type, names: *const zx.memory.TextColumn, name: []const u8) Lookup {
         const storage = &self.storage;
@@ -160,19 +154,15 @@ pub const ExportIndex = struct {
         return .{ .names = @ptrCast(names), .buckets = @ptrCast(storage), .capacity = storage.len, .count = names.count, .name = name };
     }
     pub fn find(self: *const Self, exports: []const Export, name: []const u8) ?usize {
-        if (comptime generated) {
-            const rule = @import("generated_compiled_import_find");
-            const names = zx.memory.borrowTextColumn("name", exports);
-            const input = self.borrow(std.meta.Child(rule.Input), &names, name);
-            var buffer: [512]u8 = undefined;
-            var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-            const row = rule.executeIn(scratch.allocator(), &input) catch unreachable;
+        if (comptime !generated) return null;
 
-            return if (row) |index| @intCast(index) else null;
-        }
+        const rule = @import("generated_compiled_import_find");
+        const names = zx.memory.borrowTextColumn("name", exports);
+        const input = self.borrow(std.meta.Child(rule.Input), &names, name);
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const row = rule.executeIn(scratch.allocator(), &input) catch unreachable;
 
-        if (exports.len == 1) return if (zx.bytes.equal(exports[0].name, name)) 0 else null;
-
-        return self.storage.get(name);
+        return if (row) |index| @intCast(index) else null;
     }
 };

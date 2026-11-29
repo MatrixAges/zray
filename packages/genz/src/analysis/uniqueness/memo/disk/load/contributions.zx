@@ -3,15 +3,16 @@ import integers from "std:integer"
 
 import contribution from "../rows/contribution"
 
-import type { ContributionRow, Rows as Input } from "./model"
+import type { Contribution } from "../../../function/summary/model"
+import type { Rows as Input } from "./model"
 
-export type Output = ContributionRow[]
+export type Output = Contribution[]
 
 export default function (in: Input): Output {
     const { source, start } = in
 
     const count = integers.widen(in.count)
-    const empty: ContributionRow[] = []
+    const empty: Contribution[] = []
 
     return loop({
         offset: start,
@@ -24,11 +25,11 @@ export default function (in: Input): Output {
                 source,
                 start: state.offset
             })
-            const levels = bytes.readU8s(source, row.start, row.end)
+            const guarantees = bytes.readU8s(source, row.start, row.end)
 
             state.items = state.items.push({
                 callee: row.callee,
-                levels
+                guarantees
             })[0]
             state.offset = row.end
             state.index += 1

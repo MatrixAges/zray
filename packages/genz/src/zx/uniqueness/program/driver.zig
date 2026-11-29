@@ -20,7 +20,6 @@ pub const Preparation = struct {
     program: *const ir.Program,
     basis: *const Analysis.Basis,
     return_allocations: []const bool,
-    summary_allocator: std.mem.Allocator,
 };
 
 ctx: *Context,
@@ -139,7 +138,7 @@ fn close(self: *Self) void {
 fn prepareStorage(self: *Self) Error!void {
     const input = &self.preparation;
     const ctx = self.ctx;
-    const prepared = try @import("../summaries.zig").Storage.prepare(ctx.temporary, input.summary_allocator, input.program, input.basis);
+    const prepared = try @import("../summaries.zig").Storage.prepare(ctx.temporary, input.program, input.basis);
 
     ctx.calls = prepared.calls;
     ctx.summaries.* = prepared.summaries;

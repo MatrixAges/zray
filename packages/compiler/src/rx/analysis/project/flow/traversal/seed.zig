@@ -5,7 +5,7 @@ const Flow = @import("../../flow.zig");
 pub const Region = enum { Root, Task, ParallelTask, Parallel, Selection, Case };
 
 const Event = struct {
-    action: enum { Done, Return, OpenTask, OpenParallelTask, OpenParallel, OpenSelection, OpenCase, CloseTask, CloseParallelTask, CloseParallel, CloseSelection, CloseCase },
+    action: enum { Done, Return, OpenTask, OpenSelection, OpenCase, CloseTask, CloseSelection, CloseCase },
     next: usize,
     position: usize,
     item: u32 = 0,
@@ -25,12 +25,10 @@ pub fn run(state: anytype, plan: *const Flow.Plan) @TypeOf(state.closeCase()) {
         switch (batch.action) {
             .Done => return,
             .Return => try state.result(current, batch.position, batch.item),
-            .OpenTask, .OpenParallelTask => try state.task(current, batch.position, batch.item, batch.action == .OpenParallelTask),
-            .OpenParallel => try state.parallel(current, batch.position, batch.item),
+            .OpenTask => try state.task(current, batch.position, batch.item, false),
             .OpenSelection => try state.selection(current, batch.position, batch.item),
             .OpenCase => try state.openCase(current, batch.position),
-            .CloseTask, .CloseParallelTask => try state.closeTask(batch.action == .CloseParallelTask),
-            .CloseParallel => try state.closeParallel(),
+            .CloseTask => try state.closeTask(),
             .CloseSelection => try state.closeSelection(),
             .CloseCase => try state.closeCase(),
         }
@@ -50,8 +48,7 @@ fn advance(plan: *const Flow.Plan, region: Region, first: usize, end: usize) Eve
         .action = switch (region) {
             .Root => .Done,
             .Task => .CloseTask,
-            .ParallelTask => .CloseParallelTask,
-            .Parallel => .CloseParallel,
+            .ParallelTask, .Parallel => unreachable,
             .Selection => .CloseSelection,
             .Case => .CloseCase,
         },
@@ -67,8 +64,7 @@ fn advance(plan: *const Flow.Plan, region: Region, first: usize, end: usize) Eve
             .Call => unreachable,
             .Result => .Return,
             .Task => .OpenTask,
-            .ParallelTask => .OpenParallelTask,
-            .Parallel => .OpenParallel,
+            .ParallelTask, .Parallel => unreachable,
             .Selection => .OpenSelection,
         },
         .position = row,

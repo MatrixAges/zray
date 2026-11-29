@@ -64,40 +64,6 @@ pub fn restoreBindings(self: *const Self, count: usize) void {
     self.builder.bindings.shrinkRetainingCapacity(count);
 }
 
-pub fn parallel(self: *const Self, cursor: *Writer.Cursor, branches: []const Module.Call) Error!void {
-    const first = cursor.counts.invocations;
-    var published: usize = 0;
-
-    for (branches, @as(usize, first)..) |*invocation, position| {
-        const value = try self.invoke(cursor, invocation);
-
-        published += @intFromBool(try self.writeParallelBranch(position, invocation, value));
-    }
-
-    try self.publishParallel(cursor, branches.len, published);
-}
-
-pub fn writeParallelBranch(self: *const Self, position: usize, invocation: *const Module.Call, value: ir.ExprId) Error!bool {
-    const builder = self.builder;
-    const symbol = if (invocation.out) |name| try builder.symbol(name, builder.expressionType(value), builder.expressionSpan(value)) else null;
-
-    self.writer.parallelBranch(position, symbol, value);
-
-    return symbol != null;
-}
-
-pub fn publishParallel(self: *const Self, cursor: *Writer.Cursor, count: usize, published: usize) Error!void {
-    const builder = self.builder;
-
-    try builder.bindings.ensureUnusedCapacity(builder.allocator, published);
-
-    const tail = builder.bindings.unusedCapacitySlice()[0..published];
-
-    self.writer.parallel(cursor, count, tail);
-
-    builder.bindings.items.len += tail.len;
-}
-
 pub fn call(self: *const Self, cursor: *Writer.Cursor, invocation: *const Module.Call) Error!void {
     try self.publishCall(cursor, invocation, try self.invoke(cursor, invocation));
 }

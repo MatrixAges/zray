@@ -1,0 +1,44 @@
+import scan from "./scan"
+import source from "./source"
+
+import type { ScanWork as Input } from "./model"
+
+export type Output = Input
+
+export default function (in: Input): Output {
+    const { sources, ranges, table, position } = in
+
+    const contents = source({
+        sources,
+        ranges,
+        position
+    })
+
+    const hits = scan({
+        source: contents,
+        table
+    })
+
+    const wanted = loop({
+        index: 0,
+        wanted: in.wanted
+    }, {
+        while: hit => hit.index < hits.length,
+        next: hit => {
+            const group = hits[hit.index]
+
+            if (!hit.wanted[group]) {
+                hit.wanted = hit.wanted.with(group, true)
+            }
+
+            hit.index += 1
+        },
+        return: hit => hit.wanted
+    })
+
+    return {
+        ...in,
+        wanted,
+        position: position + 1
+    }
+}

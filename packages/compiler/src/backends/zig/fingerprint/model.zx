@@ -1,4 +1,4 @@
-import type { NamedRows } from "memory"
+import type { NamedRows, ReadColumn } from "memory"
 
 export enum Unit {
     Entry,
@@ -14,12 +14,19 @@ export type Header = {
     value_function?: bool
 }
 
+export type RenewalRows = {
+    owner: ReadColumn,
+    path: ReadColumn,
+    value: ReadColumn
+}
+
 export type Plan = {
     flags: u8[],
     transfers: u8[],
     slot_first: u8[],
     keys: u64[],
-    paths: u32[][]
+    paths: u32[][],
+    rows?: RenewalRows
 }
 
 export type TypePrefix = {
@@ -35,11 +42,14 @@ export type Native = {
     namespace: string[]
 }
 
-export type PublicMembers = {
-    digest: u8[],
+export type MemberRows = {
     count: u64,
     members: NamedRows,
     names: string[],
     word_width: u64,
     little_endian: bool
+}
+
+export type PublicMembers = MemberRows & {
+    digest: u8[]
 }

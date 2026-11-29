@@ -23,7 +23,9 @@ export type Input = {
     native?: Native,
     signatures?: Batch
     dependencies: Dependencies.Omit("functions"),
-    body: Body.Omit("first"),
+    body: Body.Pick("entry", "stores") & {
+        path: string
+    },
     source?: PrepareBody.Omit("first", "append", "functions", "natives")
 }
 

@@ -77,7 +77,7 @@ pub const Replay = struct {
     /// body that met another result than recorded ends the replay.
     pub fn met(self: *Replay, comptime kind: Kind, index: usize, value: Memo.Result(kind), memo: *const Memo) std.mem.Allocator.Error!void {
         const recording = if (self.recording) |*arena| arena.allocator() else return;
-        const source = self.recalled orelse memo.lastState();
+        const source = self.recalled orelse if (generated) unreachable else memo.lastState();
         const trace = self.trace;
         const history = if (trace) |previous| @field(previous, @tagName(kind)) else null;
         const log = &@field(self, @tagName(kind));
@@ -204,7 +204,7 @@ pub const OrderedRows = struct {
 
             return .{
                 .callees = memory.borrowListPath(u32, passed, &.{"callee"}, rows),
-                .levels = memory.borrowListPath([]const Level, passed, &.{"levels"}, rows),
+                .levels = memory.borrowListPath([]const u8, passed, &.{"guarantees"}, rows),
                 .output = memory.borrowSliceColumn(prefix ++ [_][]const u8{"output"}, rows),
             };
         }
@@ -224,9 +224,9 @@ pub const OrderedRows = struct {
             return .{
                 .marks = .{
                     .output = memory.borrowListPath(bool, marks, &.{"output"}, rows),
-                    .functions = memory.borrowListPath(u32, marks, &.{"function"}, rows),
+                    .functions = memory.borrowListPath(u32, marks, &.{"function_index"}, rows),
                     .slots = memory.borrowListPath(u32, marks, &.{"slot"}, rows),
-                    .wants = memory.borrowListPath(Level, marks, &.{"want"}, rows),
+                    .wants = memory.borrowListPath(u8, marks, &.{"want"}, rows),
                 },
                 .normalized = Growth.init(@FieldType(Normalized, "id"), "id", prefix ++ [_][]const u8{"normalized"}, rows),
                 .renewed = Growth.init(u64, "key", prefix ++ [_][]const u8{"renewed"}, rows),

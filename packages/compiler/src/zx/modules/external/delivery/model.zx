@@ -1,8 +1,10 @@
+import type { FunctionRow } from "memory/columns"
 import type { Plan, Target } from "../../../analysis/semantic/merging/publication/model"
 import type { Diagnostic } from "../../../analysis/semantic/resolving/model"
 import type { Span } from "../../../frontend/lexer/token_model"
-import type { Flags, Signature } from "../../artifact/materializing/publication/model"
-import type { ExternalInput, Result } from "../model"
+import type { Flags } from "../../artifact/materializing/publication/model"
+import type { BodyColumns } from "../../link/signature/publication/model"
+import type { ExternalInput } from "../model"
 
 export type Implementation = Flags.Omit("ownership") & {
     specifier: string,
@@ -16,12 +18,8 @@ export type Record = {
     implementation: Implementation,
     members: Span[],
     input_type: u32,
-    output_type: u32
-}
-
-export type Prepared = {
-    function: Signature,
-    flags: Flags
+    output_type: u32,
+    empty: BodyColumns
 }
 
 export type Input = {
@@ -29,11 +27,12 @@ export type Input = {
         ExternalInput.Omit("nominal_origin", "expand_tuple", "fallible", "errors"),
     identity?: string,
     types: Target,
-    implementation: Implementation
+    implementation: Implementation,
+    empty: BodyColumns
 }
 
-export type Output = Result.Pick("input_type", "output_type") & {
+export type Output = {
     diagnostic: Diagnostic,
-    prepared?: Prepared,
+    prepared?: FunctionRow,
     publication?: Plan
 }

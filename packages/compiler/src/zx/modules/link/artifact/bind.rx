@@ -96,12 +96,15 @@
     </If>
 
     <Call
-        module="body/prepare"
+        fn="body/admission"
         in={{
             ...$in.body,
+            source: $in.source == null ? null : $in.source.source,
             first: $in.dependencies.walk.checks.linked.files.length
         }}
     />
+
+    <Call module="body/prepare" />
 
     <If on={$ctx.prepare == Body.Placement.Absent}>
         <Return

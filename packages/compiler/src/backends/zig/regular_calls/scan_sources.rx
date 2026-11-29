@@ -1,17 +1,11 @@
 <Module>
-    <Type from="source" as="Job" />
+    <Type from="model" as="Calls" />
 
-    <Args in={Job.Input} out={u64[]} />
+    <Args in={Calls.ScanWork} out={bool[]} />
 
-    <Call fn="source" in={$in} />
+    <Loop on={$in.position < $in.ranges.end}>
+        <Call fn="scan_work" in={$in} />
+    </Loop>
 
-    <Call
-        fn="scan"
-        in={{
-            table: $in.table,
-            source: $ctx.source
-        }}
-    />
-
-    <Return value={$ctx.scan} />
+    <Return value={$ctx.scan_work.wanted} />
 </Module>

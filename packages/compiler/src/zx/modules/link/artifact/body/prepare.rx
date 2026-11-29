@@ -3,15 +3,9 @@
 
     <Args in={Body.Preparation} out={Body.Placement} />
 
-    <Call
-        module="place"
-        in={$in.omit([
-            "control",
-            "destination"
-        ])}
-    />
+    <Call module="place" in={$in.omit(["control"])} />
 
-    <If on={$ctx.place == Body.Placement.Append && $in.destination != null}>
+    <If on={$ctx.place == Body.Placement.Append}>
         <Call
             module="../../signature/publication/reserve_columns"
             in={{

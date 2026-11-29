@@ -5,6 +5,13 @@ import type { Plan as Input } from "./model"
 export type Output = u8[]
 
 export default function (in: Input): Output {
+    const { rows, keys } = in
+
+    const count = match {
+        rows != null => rows.owner.count,
+        _ => keys.length
+    }
+
     return bytes.join(
         bytes.fromText(""),
         [
@@ -13,7 +20,7 @@ export default function (in: Input): Output {
             in.transfers,
             bytes.encodeU64Le(in.slot_first.length),
             in.slot_first,
-            bytes.encodeU64Le(in.keys.length)
+            bytes.encodeU64Le(count)
         ]
     )
 }

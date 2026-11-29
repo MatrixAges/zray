@@ -1036,25 +1036,13 @@ pub const store_initializers = struct {
         };
     }
     fn linked(application: *const zx.ir.Program, initial: frontend.project.compiled.StoreInitializer) Initializer {
-        const function = application.functions.at(@backingInt(initial.function));
+        var program = model.program(application.types, application.functions, .{});
 
-        return .{
-            .identity = initial.identity,
-            .schema_version = initial.schema_version,
-            .program = .{
-                .file_name = function.file_name,
-                .types = application.types,
-                .input_type = function.input_type,
-                .output_type = function.output_type,
-                .output_ownership = function.output_ownership,
-                .symbols = function.symbols,
-                .expressions = function.expressions,
-                .body = function.body,
-                .contracts = function.contracts,
-                .stores = function.stores,
-                .store_mode = function.store_mode,
-            },
-        };
+        model.applyEntry(&program, initial.function, false);
+
+        program.functions = .{};
+
+        return .{ .identity = initial.identity, .schema_version = initial.schema_version, .program = program };
     }
 
     const SelectionResult = @import("generated_store_initializer_selection").Output;

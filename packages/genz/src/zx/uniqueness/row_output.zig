@@ -12,7 +12,7 @@ pub const ContributionRows = struct {
     pub fn init(values: []const Function.Contribution) ContributionRows {
         return .{
             .callees = memory.borrowReadColumn(u32, "callee", values),
-            .levels = memory.borrowSliceColumn(&.{"levels"}, values),
+            .levels = memory.borrowSliceColumn(&.{"guarantees"}, values),
         };
     }
 
@@ -32,51 +32,25 @@ pub fn settlement(owner: std.mem.Allocator, value: anytype) std.mem.Allocator.Er
     var initialized: usize = 0;
 
     errdefer {
-        for (passed[0..initialized]) |row| owner.free(row.levels);
+        for (passed[0..initialized]) |row| owner.free(row.guarantees);
 
         owner.free(passed);
     }
 
     for (passed, value.passed) |*row, source| {
-        row.* = .{
-            .callee = source.callee,
-            .levels = try owner.dupe(Level, @ptrCast(source.guarantees)),
-        };
-
+        row.* = .{ .callee = source.callee, .guarantees = try owner.dupe(u8, source.guarantees) };
         initialized += 1;
     }
 
-    return .{ .passed = passed, .output = try owner.dupe(Level, @ptrCast(value.levels)) };
+    return .{ .passed = passed, .output = try owner.dupe(Level, std.mem.bytesAsSlice(Level, value.levels)) };
 }
 
-pub fn marks(owner: std.mem.Allocator, values: anytype) std.mem.Allocator.Error![]const Function.Mark {
-    const result = try owner.alloc(Function.Mark, values.len);
+pub fn retainRows(comptime Row: type, owner: std.mem.Allocator, source: []const *const Row) std.mem.Allocator.Error![]const Row {
+    const retained = try owner.alloc(Row, source.len);
 
-    for (result, values) |*row, value| {
-        row.* = .{
-            .output = value.output,
-            .function = value.function_index,
-            .slot = value.slot,
-            .want = @bitCast(@as(u3, @intCast(value.want))),
-        };
-    }
+    for (retained, source) |*target, row| target.* = row.*;
 
-    return result;
-}
-
-pub fn reads(owner: std.mem.Allocator, values: anytype) std.mem.Allocator.Error![]const Function.Read {
-    const result = try owner.alloc(Function.Read, values.len);
-
-    for (result, values) |*row, value| {
-        row.* = .{
-            .table = @fromBackingInt(@intCast(value.table)),
-            .function = value.function_index,
-            .slot = value.slot,
-            .value = @bitCast(@as(u3, @intCast(value.value))),
-        };
-    }
-
-    return result;
+    return retained;
 }
 
 pub fn growth(owner: std.mem.Allocator, snapshot: anytype) std.mem.Allocator.Error!Growth.Rows {

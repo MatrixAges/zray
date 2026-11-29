@@ -129,12 +129,7 @@ pub const Validation = struct {
         return validateIndexed(allocator, library, null);
     }
     pub fn validateIndexed(allocator: std.mem.Allocator, library: model.Graph, names: ?*model.ExportIndex) Error!void {
-        if (comptime !@import("parser_options").generated_parser) {
-            try @import("../seed_validate.zig").validate(allocator, library);
-            if (names) |index| try index.finish(library.exports);
-
-            return;
-        }
+        if (comptime !@import("parser_options").generated_parser) return error.InvalidLibrary;
 
         var scratch = std.heap.ArenaAllocator.init(allocator);
 
@@ -159,8 +154,6 @@ pub const Validation = struct {
         if (buckets.len != 0) @memcpy(buckets, accepted.export_index);
     }
     pub fn validateLinked(allocator: std.mem.Allocator, library: model.Graph) LinkError!void {
-        if (comptime !@import("parser_options").generated_parser) return @import("../seed_validate.zig").validateLinked(allocator, library);
-
         var scratch = std.heap.ArenaAllocator.init(allocator);
 
         defer scratch.deinit();

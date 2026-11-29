@@ -310,26 +310,10 @@ pub fn invokeBuffered(self: *Lower, comptime entry: type, input: entry.Input, co
     return @fromBackingInt(entry.executeIn(memory.allocator(), input) catch |err| return executionFailure(err));
 }
 
-pub fn invokeOptional(comptime entry: type, input: entry.Input) Lower.Error!?node.ExpressionId {
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
-    const output = entry.executeIn(empty.allocator(), input) catch |err| return executionFailure(err);
-
-    return if (output) |id| @fromBackingInt(id) else null;
-}
-
 pub fn execute(comptime entry: type, input: entry.Input) Lower.Error!void {
     var empty = std.heap.FixedBufferAllocator.init(&.{});
 
     entry.executeIn(empty.allocator(), input) catch |err| return executionFailure(err);
-}
-
-pub fn executeWith(self: *Lower, comptime entry: type, input: entry.Input) Lower.Error!void {
-    var scratch = std.heap.ArenaAllocator.init(self.workspace);
-    var buffer: [512]u8 = undefined;
-    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-    defer scratch.deinit();
-    entry.executeIn(memory.allocator(), input) catch |err| return executionFailure(err);
 }
 
 fn executionFailure(err: anyerror) Lower.Error {

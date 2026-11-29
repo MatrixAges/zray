@@ -1,5 +1,6 @@
 import type { Snapshot } from "../../../function/demand/snapshot/model"
 import type { EncodedMark } from "../../../function/result/columns"
+import type { SettlementRecord } from "../../../function/result/model"
 import type { Planned } from "../../../replay/ordered/model"
 import type { Input as Cursor } from "../rows/model"
 
@@ -9,20 +10,12 @@ export type Rows = Input & {
     count: u32
 }
 
-export type ContributionRow = {
-    callee: u32,
-    levels: u8[]
-}
-
 export type Record = {
     digest: u8[],
     end: u64
 }
 
-export type SettlementResult = Record & {
-    passed: ContributionRow[],
-    output: u8[]
-}
+export type SettlementResult = Record & SettlementRecord
 
 export type DemandResult = Record & {
     marks: EncodedMark[],

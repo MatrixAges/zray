@@ -29,13 +29,9 @@ pub fn Table(comptime Value: type) type {
 
             return self.values.items[row];
         }
-        pub fn use(self: *Self, key: Digest) ?Value {
-            const row = self.touch(key) orelse return null;
 
-            return self.values.items[row];
-        }
         pub fn keep(self: *Self, key: Digest) void {
-            _ = self.touch(key);
+            if (self.rowFor(&key)) |row| self.values.items[row].used = true;
         }
         pub fn put(self: *Self, allocator: std.mem.Allocator, key: Digest, value: Value, changed: *bool) Error!u32 {
             return Publication.put(self, allocator, &key, &value, changed);
@@ -56,13 +52,6 @@ pub fn Table(comptime Value: type) type {
             var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
             return unused.executeIn(scratch.allocator(), &input) catch unreachable;
-        }
-        fn touch(self: *Self, key: Digest) ?u32 {
-            const row = self.rowFor(&key) orelse return null;
-
-            self.values.items[row].used = true;
-
-            return row;
         }
         pub fn probe(self: *const Self, comptime View: type) View {
             return .{
@@ -108,33 +97,11 @@ pub const Publication = struct {
     const entry = @import("generated_uniqueness_memo_store");
     const Input = std.meta.Child(entry.Input);
 
-    pub fn StoreHost(comptime Entry: type) type {
-        const State = std.meta.Child(@FieldType(Entry.zx_pending, "store_0"));
-        const Value = std.meta.Child(State);
-
-        return struct {
-            const Self = @This();
-
-            value: Value = .{ .row = 0, .bucket = null, .buckets = &.{}, .used = 0, .limit = 0, .changed = false },
-            state: State = undefined,
-            store_0: *State = undefined,
-            pub fn init(self: *Self, used: u32, limit: u64, changed: bool) void {
-                self.value = .{ .row = 0, .bucket = null, .buckets = &.{}, .used = used, .limit = limit, .changed = changed };
-                self.state = &self.value;
-                self.store_0 = &self.state;
-            }
-            pub fn commit(self: *Self, pending: anytype) error{}!void {
-                if (pending.store_0) |next| self.store_0.* = next;
-            }
-        };
-    }
-
     pub fn Write(comptime TableType: type) type {
         return struct {
             const Self = @This();
             table: *TableType,
             allocator: std.mem.Allocator,
-            initial_used: u32,
             changed: *bool,
             key: []const u8,
             value: []const u8,
@@ -142,7 +109,6 @@ pub const Publication = struct {
                 self.* = .{
                     .table = table,
                     .allocator = allocator,
-                    .initial_used = @intCast(table.keys.items.len),
                     .changed = changed,
                     .key = key,
                     .value = value,
@@ -152,14 +118,12 @@ pub const Publication = struct {
                 return .{
                     .keys = std.mem.sliceAsBytes(self.table.keys.items),
                     .buckets = self.table.buckets,
-                    .current = self.initial_used,
+                    .current = self.table.keys.items.len,
                     .limit = self.table.limit,
                     .digest = self.key,
                 };
             }
             pub fn finish(self: *Self, state: anytype) std.mem.Allocator.Error!void {
-                if (!state.changed) return;
-
                 const table = self.table;
                 const limit: usize = @intCast(state.limit);
 
@@ -193,10 +157,8 @@ pub const Publication = struct {
     }
     pub fn put(table: anytype, allocator: std.mem.Allocator, key: anytype, value: anytype, changed: *bool) std.mem.Allocator.Error!u32 {
         var frame: Write(@TypeOf(table.*)) = undefined;
-        var host: StoreHost(entry) = .{};
 
         frame.open(table, allocator, changed, key, std.mem.asBytes(value));
-        host.init(frame.initial_used, 0, false);
 
         const input = frame.view(Input);
         var scratch_buf: [256]u8 = undefined;
@@ -206,14 +168,14 @@ pub const Publication = struct {
 
         var scratch = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
 
-        const row = entry.executeIn(scratch.allocator(), &input, &host) catch |err| switch (@as(anyerror, err)) {
+        const publication = entry.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => std.debug.panic("memo publication failed: {s}", .{@errorName(err)}),
         };
 
-        try frame.finish(host.state.*);
+        try frame.finish(publication);
 
-        return @intCast(row);
+        return @intCast(publication.row);
     }
 };
 

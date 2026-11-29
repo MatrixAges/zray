@@ -38,17 +38,14 @@
                 implementation: $in.implementation,
                 members: $ctx.load.members,
                 input_type: $ctx.load.input_type,
-                output_type: $ctx.load.output_type
+                output_type: $ctx.load.output_type,
+                empty: $in.empty
             }}
         />
 
         <Return
             value={{
-                ...$ctx.load.pick([
-                    "diagnostic",
-                    "input_type",
-                    "output_type"
-                ]),
+                diagnostic: $ctx.load.diagnostic,
                 prepared: $ctx.prepare,
                 publication: $ctx.publication
             }}
@@ -57,11 +54,7 @@
 
     <Return
         value={{
-            ...$ctx.load.pick([
-                "diagnostic",
-                "input_type",
-                "output_type"
-            ]),
+            diagnostic: $ctx.load.diagnostic,
             prepared: null,
             publication: $ctx.publication
         }}

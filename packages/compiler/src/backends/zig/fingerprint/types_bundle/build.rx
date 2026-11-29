@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Bundle" />
 
-    <Args in={Bundle.Input} out={u8[][]} />
+    <Args in={Bundle.Input} out={u8[]} />
 
     <Call fn="../header" in={$in.header} />
     <Call fn="../types" in={$in.prefix} />
@@ -24,8 +24,9 @@
         ])}
     />
 
-    <Return
-        value={[
+    <Call
+        fn="../index.digest"
+        in={[
             $ctx.header,
             $ctx.types,
             $ctx.columns,
@@ -33,4 +34,6 @@
             $ctx.signatures
         ]}
     />
+
+    <Return value={$ctx.digest} />
 </Module>

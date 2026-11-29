@@ -21,6 +21,7 @@ pub fn check(context: Compile.Context, source: []const u8) !Compile.Status {
         .input_path = path,
         .source = source,
         .maximum_lines = context.options.max_lines,
+        .formatting_notice = lint.source.formatting_required,
         .stage = .Start,
         .issue = null,
         .formatted = null,
@@ -33,17 +34,14 @@ pub fn check(context: Compile.Context, source: []const u8) !Compile.Status {
     while (true) {
         const step = try rule.executeIn(allocator, &input);
 
-        if (step.result) |outcome| return report(context.stderr, path, outcome);
+        if (step.result) |outcome| {
+            if (outcome.diagnostic) |message| try context.stderr.writeAll(message);
+
+            return if (outcome.status == .Valid) .success else .failed;
+        }
+
         try syntax.apply(allocator, &input, step.stage);
     }
-}
-
-pub fn report(writer: *std.Io.Writer, path: []const u8, outcome: anytype) !Compile.Status {
-    if (outcome.status == .Unformatted) try writer.print("{s}: {s}\n", .{ path, lint.source.formatting_required });
-    if (outcome.diagnostic) |message| try writer.print("{s}: {s}", .{ path, message });
-    if (outcome.issue) |issue| try writer.print("{s}:{d}:{d}: {s}: {s}\n", .{ path, issue.line, issue.column, issue.code, issue.message });
-
-    return if (outcome.status == .Valid) .success else .failed;
 }
 
 fn issueRow(allocator: std.mem.Allocator, line: usize, column: usize, code: []const u8, message: []const u8) Error!*const Issue {

@@ -3,9 +3,7 @@ const zx = @import("zx");
 const owner = @import("../../project.zig");
 const Project = owner.Project;
 const LoadFrame = owner.LoadFrame;
-const Imported = owner.Imported;
 const ParseCache = owner.ParseCache;
-const ModuleRecord = @import("../../module_record.zig");
 const Target = @import("../target/host.zig");
 const Loading = @import("host.zig");
 const registry = @import("../target/registry.zig");
@@ -81,15 +79,15 @@ fn resumeImport(self: *Project, frame: *LoadFrame, header: anytype, row: usize, 
 
     std.debug.assert(self.load_states[child] == .Done);
 
-    try bindResolved(self, frame, item, phase, Project.importedSource(loaded, phase), .{ .source = loaded.path });
+    try bindResolved(self, frame, item, phase, loaded);
 }
 
 fn visitImport(self: *Project, frame: *LoadFrame, header: anytype, import_row: usize, phase: Loading.Phase, paths: *std.heap.ArenaAllocator) zx.Error!?usize {
     const unit = &self.units[frame.index];
     const item = owner.import_view.get(header, import_row);
     const scope = frame.packageScope(self.options.package_scopes, unit.path);
+    // The initial generator's manifest registers source packages and declaration files.
     const scoped = scope.nativeInterfaces(self.options.native_interfaces);
-    const externals = scope.externals(self.options.externals);
 
     if (try frame.imported_names.claim(self.arena.child_allocator, item)) |name| {
         return self.reporter.fail(.name, name.span, "duplicate import binding");
@@ -111,10 +109,6 @@ fn visitImport(self: *Project, frame: *LoadFrame, header: anytype, import_row: u
         switch (registry.native(scoped, item.path, true)) {
             .duplicate => return self.reporter.fail(.module, item.span, "duplicate native interface module"),
             .found => |entry| {
-                if (registry.select(externals, "specifier", item.path, false).first != null) {
-                    return self.reporter.fail(.module, item.span, "native declarations conflict with legacy external signatures");
-                }
-
                 try self.importNativeSeed(frame, entry.*, item);
                 if (phase == .body) try self.rememberImport(frame, item, .native, entry.key());
 
@@ -127,14 +121,7 @@ fn visitImport(self: *Project, frame: *LoadFrame, header: anytype, import_row: u
             return self.reporter.fail(.module, item.span, "external interfaces require a default function import");
         }
 
-        const first = registry.select(externals, "specifier", item.path, false).first orelse {
-            return self.reporter.fail(.capability, item.span, "this module has no registered pure interfaces");
-        };
-
-        try self.importExternalSeed(externals, first, item, &frame.imports);
-        if (phase == .body) try self.rememberImport(frame, item, .external, null);
-
-        return null;
+        return self.reporter.fail(.capability, item.span, "this module has no registered pure interfaces");
     }
 
     var path_buffer: [512]u8 = undefined;
@@ -188,24 +175,22 @@ fn visitImport(self: *Project, frame: *LoadFrame, header: anytype, import_row: u
                 .Bind => {
                     const loaded = &self.units[source_plan.index.?];
 
-                    try bindResolved(self, frame, item, phase, Project.importedSource(loaded, phase), .{ .source = loaded.path });
+                    try bindResolved(self, frame, item, phase, loaded);
                 },
             }
         },
-        .compiled => |value| {
-            const imported = try self.loadCompiled(unit.path, value, item.span);
-
-            try bindResolved(self, frame, item, phase, imported, .{ .compiled = value });
-        },
+        .compiled => unreachable,
     }
 
     return null;
 }
 
-fn bindResolved(self: *Project, frame: *LoadFrame, item: anytype, phase: Loading.Phase, imported: Imported, target: ModuleRecord.Target.Wire) zx.Error!void {
+fn bindResolved(self: *Project, frame: *LoadFrame, item: anytype, phase: Loading.Phase, loaded: *const owner.Unit) zx.Error!void {
     self.current_source = frame.index;
 
+    const imported = Project.importedSource(loaded, phase);
+
     if (phase == .signature) return self.bindSignature(frame, item, imported);
-    try self.bindBody(frame, item, imported, target);
-    try self.rememberImport(frame, item, target, null);
+    try self.bindBody(frame, item, imported);
+    try self.rememberImport(frame, item, .{ .source = loaded.path }, null);
 }

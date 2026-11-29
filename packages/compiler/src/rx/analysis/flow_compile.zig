@@ -147,7 +147,7 @@ fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, att
 
     self.types = program.types;
 
-    if (loop_state == null) {
+    if (generated and loop_state == null) {
         if (self.captures) |captures| captures.observeMapped(program.expressions.references, scope.positions);
     }
 
@@ -358,53 +358,25 @@ pub const Call = struct {
     }
 };
 
-pub const Captures = struct {
+pub const Captures = if (generated) struct {
     const CaptureState = @This();
-    const mark = if (generated) @import("generated_rx_task_capture_mark") else void;
-    const Marked = if (generated) @FieldType(@typeInfo(@TypeOf(mark.executeState)).@"fn".param_types[1].?, "marked") else []bool;
+    const mark = @import("generated_rx_task_capture_mark");
+    const Marked = @FieldType(@typeInfo(@TypeOf(mark.executeState)).@"fn".param_types[1].?, "marked");
 
     marked: Marked,
     remaining: usize,
     pub fn init(allocator: std.mem.Allocator, types: []const zx.ir.TypeId) std.mem.Allocator.Error!CaptureState {
-        if (comptime generated) {
-            const rule = @import("generated_rx_task_capture_init");
+        const rule = @import("generated_rx_task_capture_init");
 
-            const marked = rule.executeState(allocator, .{ .items = @ptrCast(types), .storage = .plain }) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-                else => unreachable,
-            };
-
-            return .{ .marked = marked, .remaining = types.len };
-        }
-
-        const marked = try allocator.alloc(bool, types.len);
-
-        @memset(marked, false);
+        const marked = rule.executeState(allocator, .{ .items = @ptrCast(types), .storage = .plain }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
+        };
 
         return .{ .marked = marked, .remaining = types.len };
     }
     pub fn observeMapped(self: *CaptureState, references: []const u32, mapping: ?[]const u32) void {
         if (self.remaining == 0 or references.len == 0) return;
-
-        if (comptime !generated) {
-            for (references) |symbol| {
-                if (symbol == 0) continue;
-
-                const index = symbol - 1;
-                const position = if (mapping) |mapped| if (index < mapped.len) mapped[index] else continue else index;
-
-                if (position >= self.marked.len) continue;
-
-                if (!self.marked[position]) {
-                    self.marked[position] = true;
-                    self.remaining -= 1;
-                }
-
-                if (self.remaining == 0) break;
-            }
-
-            return;
-        }
 
         var empty = std.heap.FixedBufferAllocator.init(&.{});
 
@@ -421,39 +393,13 @@ pub const Captures = struct {
         self.marked = result.marked;
         self.remaining = @intCast(result.remaining);
     }
-    pub fn seedPositions(self: CaptureState, allocator: std.mem.Allocator) std.mem.Allocator.Error![]const u32 {
-        const count = self.marked.len - self.remaining;
-        const selected = try allocator.alloc(u32, count);
-        var written: usize = 0;
-
-        for (self.marked, 0..) |marked, index| {
-            if (!marked) continue;
-
-            selected[written] = @intCast(index);
-            written += 1;
-        }
-
-        return selected;
-    }
     pub const Layout = struct {
         const Expressions = @import("frontend").expressions;
-        const LayoutType = @This();
 
         positions: []const u32 = &.{},
         source_types: []const ir.TypeId = &.{},
         parameter_types: []const ir.TypeId = &.{},
-        elements: []const ir.ExprId = &.{},
         optional_count: usize = 0,
-        fn seedPlan(allocator: std.mem.Allocator, types: []const ir.TypeId, captures: *const CaptureState, parameters: []const ir.TypeId) std.mem.Allocator.Error!LayoutType {
-            const count = types.len - captures.remaining;
-
-            if (count == 0) return .{};
-            if (count > (std.math.maxInt(u32) - 1) / 3) return error.OutOfMemory;
-
-            const positions = try captures.seedPositions(allocator);
-
-            return @import("task_captures/layout/seed.zig").plan(allocator, types, positions, parameters);
-        }
         pub fn scope(allocator: std.mem.Allocator, types: ir.TypeTable, bindings: Expressions.BindingColumns, facts: []const []const u8) std.mem.Allocator.Error!Expressions.BindingStorage {
             var selected: Expressions.BindingStorage = .empty;
 
@@ -465,12 +411,6 @@ pub const Captures = struct {
 
             if (facts.len == 0 or bindings.names.len == 0) {
                 @memcpy(selected_types, bindings.types);
-
-                return selected;
-            }
-
-            if (comptime !generated) {
-                @import("task_captures/layout/seed.zig").narrow(types, bindings, facts, selected_types);
 
                 return selected;
             }
@@ -502,7 +442,7 @@ pub const Captures = struct {
             return selected;
         }
     };
-};
+} else void;
 
 pub const ParallelTask = struct {
     const Branch = @import("project/flow.zig").Task;
@@ -703,25 +643,7 @@ pub const ParallelTask = struct {
             };
         }
 
-        for (work.environment.types) |id| {
-            if (parent.types.at(@backingInt(id)) == .task) return work.rejectCapture();
-        }
-
-        try work.bind();
-        try compileBody(&work);
-        try checkCalls(&work);
-
-        work.types.items = try work.nested.takeTypeStorage();
-        const layout = try Layout.seedPlan(work.temporary, work.environment.types, &work.captures, work.nested.bindings.items(.type_id));
-
-        try resolveCaptures(&work, layout);
-        try lowerProgram(&work);
-        try checkProgram(&work);
-        try analyzeOwnership(&work);
-        try validateProgram(&work);
-        try buildArgument(&work);
-
-        return work.publish(parent.seedResult());
+        unreachable;
     }
     fn compileBody(work: *Work) Error!void {
         _ = work.nested.root(work.branch.body) catch |err| {

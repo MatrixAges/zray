@@ -59,7 +59,6 @@ pub const validateTypes = @import("ir/validate.zig").validateTypes;
 pub const validateNominalTypes = @import("modules/nominal_origins.zig").valid;
 pub const binding_path = @import("analysis/binding_path.zig");
 pub const native_context = @import("modules/native.zig").Context;
-pub const native_link = @import("modules/link/native.zig");
 pub const ArtifactNodes = @import("modules/artifact/nodes.zig");
 pub const applyFunctionBody = @import("modules/function_body.zig").applyBody;
 pub const applyForwardedBody = @import("modules/function_body.zig").applyForward;

@@ -6,13 +6,21 @@
     <If on={$in.memo != null}>
         <Call module="../../../memo/encoding/body/probe" in={$in.memo} />
 
+        <Call
+            fn="trace_state"
+            in={{
+                state: $ctx.probe.state,
+                recording: $in.recording
+            }}
+        />
+
         <Return
             value={{
                 trace_row: null,
                 next: null,
                 memo_row: $ctx.probe.row,
                 following: $in.following,
-                encoded: $ctx.probe.state,
+                encoded: $ctx.trace_state,
                 digest: $ctx.probe.digest
             }}
         />

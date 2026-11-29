@@ -12,12 +12,11 @@ const checking_abi = @import("cli_abi").layouts.@"zig:rx_checking_host";
 const checking_native = @import("cli_abi").native.@"zig:rx_checking_host";
 const CheckRows = checking_abi.CheckRows;
 const SelectedCall = checking_native.SelectedCall;
-const SignatureCheck = checking_abi.SignatureCheck;
-const CallEdgeLayout = checking_abi.CallEdge;
-const CallEdge = checking_native.CallEdge;
-const CallReferenceLayout = checking_abi.CallReference;
-const CallReference = checking_native.CallReference;
-const ModuleCalls = checking_abi.ModuleCalls;
+const rule = @import("cli_source").check_rx_project;
+const Input = std.meta.Child(rule.Input);
+const SignatureCheck = std.meta.Child(std.meta.Child(@FieldType(Input, "signatures")));
+const ModuleCalls = std.meta.Child(std.meta.Child(@FieldType(Input, "calls")));
+const call_edge_fields = .{ .kinds = "reference", .named = "named" };
 
 pub const State = struct {
     io: std.Io,
@@ -37,34 +36,23 @@ pub const State = struct {
     sources: []compiler.project.Source = &.{},
     roots: [][]const u8 = &.{},
     graph_result: ?graph.Result = null,
-    call_edges: []CallEdgeLayout = &.{},
-    call_edge_ptrs: []CallEdge = &.{},
-    call_references: []CallReferenceLayout = &.{},
-    call_reference_ptrs: []CallReference = &.{},
+    call_edges: zx.memory.ReadFields(call_edge_fields) = undefined,
+    call_sources: []u64 = &.{},
+    call_view: std.meta.Child(@FieldType(ModuleCalls, "edges")) = undefined,
+    call_references: std.meta.Child(@FieldType(ModuleCalls, "references")) = undefined,
     module_calls: ModuleCalls = undefined,
     function: ?Function = null,
-    fn freeCallScratch(self: *State) void {
-        self.allocator.free(self.call_reference_ptrs);
-        self.allocator.free(self.call_references);
-        self.allocator.free(self.call_edge_ptrs);
-        self.allocator.free(self.call_edges);
-
-        self.call_reference_ptrs = &.{};
-        self.call_references = &.{};
-        self.call_edge_ptrs = &.{};
-        self.call_edges = &.{};
-    }
     fn closeGraph(self: *State) void {
         if (self.graph_result) |*result| result.deinit();
 
         self.graph_result = null;
 
-        self.freeCallScratch();
+        self.allocator.free(self.call_sources);
         self.allocator.free(self.sources);
 
+        self.call_sources = &.{};
         self.sources = &.{};
     }
-
     fn closeFunctions(self: *State) void {
         if (self.function) |*function| function.deinit();
         if (self.scratch) |*scratch| scratch.deinit();
@@ -99,9 +87,7 @@ pub fn check(io: std.Io, allocator: std.mem.Allocator, result_allocator: std.mem
 }
 
 fn execute(state: *State) !bool {
-    const rule = @import("cli_source").check_rx_project;
-
-    var input: std.meta.Child(rule.Input) = .{
+    var input: Input = .{
         .phase = .Start,
         .check = null,
         .buckets = &.{},
@@ -254,53 +240,43 @@ fn readCheckCallModule(self: *State, index: u64) !*const ModuleCalls {
     const graph_value = &self.graph_result.?.value.graph;
     const raw_edges = graph_value.modules.items(.dependencies)[graph_value.sources.zx_count + row];
     const raw_references = self.loaded.?.data.modules[row].indexedReferences() orelse unreachable;
+    const Reference = std.meta.Elem(@TypeOf(raw_references));
+    const Attribute = std.meta.Child(@typeInfo(@FieldType(Reference, "attribute")).optional.child);
+    const Location = @FieldType(Attribute, "value_location");
+    const call_sources = try self.allocator.realloc(self.call_sources, raw_edges.len);
 
-    self.freeCallScratch();
+    self.call_sources = call_sources;
 
-    self.call_edges = try self.allocator.alloc(CallEdgeLayout, raw_edges.len);
-    self.call_edge_ptrs = try self.allocator.alloc(CallEdge, raw_edges.len);
-    self.call_references = try self.allocator.alloc(CallReferenceLayout, raw_references.len);
-    self.call_reference_ptrs = try self.allocator.alloc(CallReference, raw_references.len);
-
-    for (raw_edges, self.call_edges, self.call_edge_ptrs) |edge, *slot, *ptr| {
-        const target_source: u64 = if (edge.reference == .call) switch (edge.target) {
+    for (raw_edges, call_sources) |edge, *target| {
+        target.* = switch (edge.target) {
             .source => |source| source,
             else => 0,
-        } else 0;
-
-        slot.* = .{
-            .is_call = edge.reference == .call,
-            .named = edge.named,
-            .target_source = target_source,
         };
-
-        ptr.* = slot;
     }
 
-    for (raw_references, self.call_references, self.call_reference_ptrs) |reference, *slot, *ptr| {
-        const is_call = reference.role == .Call;
-        const is_function = is_call and reference.target == .Function;
+    self.call_edges = zx.memory.borrowReadFields(call_edge_fields, raw_edges);
+    self.call_view = self.call_edges.bind(@TypeOf(self.call_view));
 
-        slot.* = if (is_function) .{
-            .is_call = true,
-            .is_function = true,
-            .value = reference.attribute.?.value,
-            .line = reference.attribute.?.value_location.line,
-            .column = reference.attribute.?.value_location.column,
-        } else .{
-            .is_call = is_call,
-            .is_function = false,
-            .value = "",
-            .line = 0,
-            .column = 0,
-        };
-
-        ptr.* = slot;
-    }
+    self.call_references = .{
+        .bytes = std.mem.sliceAsBytes(raw_references),
+        .count = raw_references.len,
+        .stride = @sizeOf(Reference),
+        .role = @offsetOf(Reference, "role"),
+        .target = @offsetOf(Reference, "target"),
+        .call_role = @backingInt(@as(@FieldType(Reference, "role"), .Call)),
+        .function_target = @backingInt(@as(@FieldType(Reference, "target"), .Function)),
+        .attribute = @offsetOf(Reference, "attribute"),
+        .attribute_size = @sizeOf(Attribute),
+        .value = @offsetOf(Attribute, "value"),
+        .line = @offsetOf(Attribute, "value_location") + @offsetOf(Location, "line"),
+        .column = @offsetOf(Attribute, "value_location") + @offsetOf(Location, "column"),
+    };
 
     self.module_calls = .{
-        .edges = self.call_edge_ptrs,
-        .references = self.call_reference_ptrs,
+        .edges = &self.call_view,
+        .sources = call_sources,
+        .call_kind = @backingInt(@as(graph.Reference, .call)),
+        .references = &self.call_references,
     };
 
     return &self.module_calls;
@@ -374,7 +350,9 @@ const Function = struct {
     libraries: Libraries,
     detected: project_sources.Detected = undefined,
     signed: ?compiler.project.signature_project.Result = null,
-    deferred_buffer: [1][]const u8 = undefined,
+    deferred_flags: zx.memory.ReadColumn = undefined,
+    deferred_paths: zx.memory.TextColumn = undefined,
+    deferred_view: std.meta.Child(std.meta.Child(@FieldType(SignatureCheck, "deferred"))) = undefined,
     signature_check: SignatureCheck = undefined,
     fn closeSignatures(self: *Function) void {
         if (self.signed) |*result| result.deinit();
@@ -442,7 +420,7 @@ fn analyzeFunctionSignatures(state: *State) !*const SignatureCheck {
 
     if (result.* == .diagnostic) {
         _ = try report(state.writer, inputs, result.diagnostic);
-        self.signature_check = .{ .valid = false, .default_call = false, .deferred_sources = &.{} };
+        self.signature_check = .{ .valid = false, .default_call = false, .deferred = null };
 
         return &self.signature_check;
     }
@@ -451,28 +429,25 @@ fn analyzeFunctionSignatures(state: *State) !*const SignatureCheck {
 
     if (checked.rejected) |index| {
         _ = try rejectNamed(state.writer, self.calls[@intCast(index)]);
-        self.signature_check = .{ .valid = false, .default_call = false, .deferred_sources = &.{} };
+        self.signature_check = .{ .valid = false, .default_call = false, .deferred = null };
 
         return &self.signature_check;
     }
 
-    var found = false;
+    const modules = result.data.modules;
 
-    if (checked.default_call) {
-        for (result.data.modules) |module| {
-            if (module.signature.has_deferred_source) {
-                self.deferred_buffer[0] = module.signature.deferred_source;
-                found = true;
+    self.deferred_flags = zx.memory.borrowNestedColumn(bool, &.{ "signature", "has_deferred_source" }, modules);
+    self.deferred_paths = zx.memory.borrowNestedColumn([]const u8, &.{ "signature", "deferred_source" }, modules);
 
-                break;
-            }
-        }
-    }
+    self.deferred_view = .{
+        .flags = zx.columns.pointer(@FieldType(@TypeOf(self.deferred_view), "flags"), @as(*const zx.memory.ReadColumn, &self.deferred_flags)),
+        .paths = zx.columns.pointer(@FieldType(@TypeOf(self.deferred_view), "paths"), @as(*const zx.memory.TextColumn, &self.deferred_paths)),
+    };
 
     self.signature_check = .{
         .valid = true,
         .default_call = checked.default_call,
-        .deferred_sources = if (found) &self.deferred_buffer else &.{},
+        .deferred = if (checked.default_call) &self.deferred_view else null,
     };
 
     return &self.signature_check;

@@ -50,12 +50,14 @@
             />
         </If>
 
-        <If on={$in.signatures.deferred_sources.length != 0}>
+        <Call fn="deferred_source" in={$in.signatures.deferred} />
+
+        <If on={$ctx.deferred_source != null}>
             <If on={$in.root != null && $in.path != null && $in.check != null}>
                 <Call
                     fn="has_delegate"
                     in={{
-                        delegate: $in.signatures.deferred_sources[0],
+                        delegate: $ctx.deferred_source,
                         root: $in.root,
                         module_paths: $in.check.roots
                     }}

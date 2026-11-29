@@ -5,12 +5,18 @@ import sparse from "../../../artifact/remapping/sparse"
 import reuse from "../../signature/reuse"
 
 import type {
+    Attributes,
     Input as Materialize
 } from "../../../artifact/materializing/function_model"
 import type { Root } from "../../../artifact/materializing/publication/source_model"
 
+export type Source = Root.Omit("external", "native_module", "attributes") &
+    Attributes.Pick("ownership", "store_mode", "root") & {
+        external: bool
+    }
+
 export type Input = {
-    source: Root.Omit("external", "native_module"),
+    source: Source,
     types: u32[],
     functions: u32?[],
     natives: u32?[],
@@ -26,7 +32,21 @@ export type Output = {
 
 export default function (in: Input): Output {
     const { source, first, append, max_offset, functions, natives, types } = in
-    const { attributes, control, stores } = source
+    const { root, control, stores } = source
+
+    const attributes: Attributes = {
+        ...source.pick([
+            "ownership",
+            "store_mode",
+            "root"
+        ]),
+        allocator_argument: false,
+        io_argument: false,
+        process_argument: false,
+        expand_tuple: false,
+        fallible: false,
+        concurrent: false
+    }
 
     return {
         append: append ? first : null,
@@ -62,7 +82,7 @@ export default function (in: Input): Output {
                 checked: false,
                 max_offset
             },
-            control: attributes.root == null ? null : control,
+            control: root == null ? null : control,
             attributes,
             metadata: {
                 file: source.file,

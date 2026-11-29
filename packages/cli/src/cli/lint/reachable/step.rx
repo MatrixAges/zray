@@ -19,19 +19,13 @@
         <Call module="../source/run" in={$ctx.check.pending} />
 
         <If on={$ctx.run.result != null}>
-            <Call
-                fn="failure"
-                in={{
-                    path: $ctx.check.pending.input_path,
-                    result: $ctx.run.result
-                }}
-            />
-
-            <If on={$ctx.failure != null}>
+            <If on={$ctx.run.result.diagnostic != null}>
                 <Return
                     value={{
                         ...$in,
-                        failure: $ctx.failure,
+                        failure: {
+                            diagnostic: $ctx.run.result.diagnostic
+                        },
                         running: false
                     }}
                 />

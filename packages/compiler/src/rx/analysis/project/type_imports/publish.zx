@@ -18,12 +18,14 @@ export default function (in: Input): Output {
     }
 
     const qualified: Row[] = []
-    const visible: Row[] = []
+    const names: string[] = []
+    const types: u32[] = []
 
     return loop({
         next: 0,
         qualified,
-        visible
+        names,
+        types
     }, {
         while: state => state.next < length,
         next: state => {
@@ -54,26 +56,19 @@ export default function (in: Input): Output {
                     }),
                     _ => ""
                 }
-                const name = match {
-                    alias != null => qualify({
-                        alias,
-                        member: original
-                    }),
-                    _ => original
-                }
 
                 if (alias != null) {
                     state.qualified = state.qualified.push({
-                        name,
-                        id
+                        name: qualify({
+                            alias,
+                            member: original
+                        }),
+                        id,
+                        visible
                     })[0]
-                }
-
-                if (visible) {
-                    state.visible = state.visible.push({
-                        name,
-                        id
-                    })[0]
+                } else {
+                    state.names = state.names.push(original)[0]
+                    state.types = state.types.push(id)[0]
                 }
             }
 
@@ -81,7 +76,8 @@ export default function (in: Input): Output {
         },
         return: state => ({
             qualified: state.qualified,
-            visible: state.visible
+            names: state.names,
+            types: state.types
         })
     })
 }

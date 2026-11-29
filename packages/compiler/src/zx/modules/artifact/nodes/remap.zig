@@ -2,10 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const extract = @import("generated_artifact_extract");
-const functions = @import("generated_artifact_linked_function");
-const remapped = @import("generated_artifact_remap_stores");
 const Nodes = @import("../nodes.zig");
-const Error = @import("../../artifact.zig").Error;
 const external_host = @import("../../artifact.zig").FunctionPublication.Descriptors;
 const Views = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(extract.Input), "materialization")).optional.child);
 const Content = std.meta.Child(@FieldType(Views, "content"));
@@ -17,17 +14,6 @@ const External = std.meta.Child(@typeInfo(@FieldType(Metadata, "external")).opti
 const Control = @typeInfo(@FieldType(Link, "control")).optional.child;
 const ValidationControl = @typeInfo(@FieldType(Link, "validate_control")).optional.child;
 const Attributes = std.meta.Child(@FieldType(Link, "attributes"));
-const FunctionOutput = @typeInfo(@typeInfo(@TypeOf(functions.executeValue(undefined, undefined))).error_union.payload).optional.child;
-
-pub fn function(nodes: *const Nodes, source: *const ir.FunctionView, candidate: ?ir.FunctionId, structure: Nodes.Structure) Error!FunctionOutput {
-    var request: FunctionRequest = undefined;
-
-    request.init(nodes, source, candidate, structure);
-
-    const mapped = zx.columns.invoke(functions.executeValue, nodes.allocator, &request.input) catch |err| return failure(err);
-
-    return mapped orelse error.InvalidModule;
-}
 
 pub const FunctionRequest = struct {
     view: FunctionView(FunctionInput),
@@ -147,22 +133,4 @@ pub fn idMapping(comptime Target: type, mapping: anytype) Target {
         .planned => |ids| .{ .kind = .Planned, .dense = &.{}, .sparse = &.{}, .planned = ids, .first = 0, .prefix = 0, .count = 0 },
         .range => |range| .{ .kind = .Range, .dense = &.{}, .sparse = &.{}, .planned = &.{}, .first = range.first, .prefix = range.prefix, .count = range.count },
     };
-}
-
-fn failure(err: anyerror) Error {
-    return switch (err) {
-        error.OutOfMemory => error.OutOfMemory,
-        else => error.InvalidModule,
-    };
-}
-
-pub fn stores(nodes: *const Nodes, source: *const ir.StoreTable) Error!ir.StoreTable {
-    const StoreInput = std.meta.Child(remapped.Input);
-    const Source = @FieldType(StoreInput, "source");
-    const StoreMapping = std.meta.Child(@FieldType(StoreInput, "mapping"));
-    const mapping = typeMapping(StoreMapping, nodes.types);
-    const input: StoreInput = .{ .source = zx.columns.pointer(Source, source), .mapping = &mapping };
-    const result = zx.columns.invoke(remapped.executeValue, nodes.allocator, &input) catch |err| return failure(err);
-
-    return zx.columns.view(ir.StoreTable, result orelse return error.InvalidModule);
 }

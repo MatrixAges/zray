@@ -13,12 +13,26 @@
     </If>
 
     <If on={$in.settings.native && $in.dependencies != null}>
-        <Call module="cache/generation_location" in={$in.dependencies.generation} />
+        <If on={$in.settings.cache && !$in.dependencies.has_rx}>
+            <Call
+                fn="cache/generation_path"
+                in={{
+                    root: $in.dependencies.project_root,
+                    digest: $in.cache_digest
+                }}
+            />
+
+            <Return
+                value={{
+                    status: IO.Status.EmitModules,
+                    generation_path: $ctx.generation_path
+                }}
+            />
+        </If>
 
         <Return
             value={{
-                status: IO.Status.EmitModules,
-                generation_path: $ctx.generation_location
+                status: IO.Status.EmitModules
             }}
         />
     </If>

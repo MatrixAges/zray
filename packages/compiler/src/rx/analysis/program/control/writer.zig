@@ -84,28 +84,6 @@ pub fn parallelBranch(self: *Self, position: usize, symbol: ?ir.SymbolId, value:
     member(position, &self.columns.parallel_symbols.items, &self.columns.parallel_values.items, if (symbol) |id| @backingInt(id) else null, @backingInt(value));
 }
 
-pub fn parallel(self: *Self, cursor: *Cursor, count: usize, bindings: []ir.SymbolId) void {
-    const symbols = self.columns.parallel_symbols.items[cursor.counts.invocations..][0..count];
-    const row = cursor.counts.parallels;
-
-    self.columns.parallel_first.items[row] = cursor.counts.invocations;
-    self.columns.parallel_count.items[row] = @intCast(count);
-
-    self.seedHeader(cursor.statement, .Parallel, row);
-
-    cursor.counts.invocations += @intCast(count);
-    cursor.counts.parallels += 1;
-    cursor.statement += 1;
-    var published: usize = 0;
-
-    for (symbols) |symbol| {
-        if (symbol) |id| {
-            bindings[published] = @fromBackingInt(id);
-            published += 1;
-        }
-    }
-}
-
 pub fn finishCase(self: *Self, cursor: *const Cursor, block: u32, end: *const StatementCounts, position: u32, label: ?ir.ExprId) Error!void {
     const value = if (label) |id| @backingInt(id) else null;
     const body = try self.finishBlock(cursor, block, end);
@@ -227,7 +205,7 @@ pub const Plan = struct {
     pub fn make(allocator: std.mem.Allocator, shape: *const Shape, blocks: Blocks, capture_count: usize, void_output: bool) Error!Layout {
         const rows = try allocator.alloc(Row, shape.units.len);
 
-        if (comptime !enabled) return @import("seed.zig").plan(shape, rows, blocks, capture_count, void_output);
+        if (comptime !enabled) return @import("seed.zig").plan(shape, rows, blocks, void_output);
 
         const rule = @import("generated_rx_control_layout");
         const Parameter = rule.Input;

@@ -118,10 +118,6 @@ fn analyzeWithConcurrency(allocator: std.mem.Allocator, workspace: std.mem.Alloc
 
     const memo = persistent orelse &local;
     const temporary = scratch.allocator();
-    var summary_memory = std.heap.ArenaAllocator.init(workspace);
-
-    defer summary_memory.deinit();
-
     var replay = Trace.Replay{ .allocator = temporary };
     var summaries: Summaries = undefined;
     var bodies: Bodies = undefined;
@@ -147,12 +143,11 @@ fn analyzeWithConcurrency(allocator: std.mem.Allocator, workspace: std.mem.Alloc
         .program = &program,
         .basis = basis,
         .return_allocations = return_allocations,
-        .summary_allocator = summary_memory.allocator(),
     });
 
     const topology = try @import("topology/seed.zig").collect(temporary, program);
 
-    summaries = try Summaries.createSeed(summary_memory.allocator(), &program, basis, topology.active);
+    summaries = try Summaries.createSeed(temporary, &program, basis, topology.active);
     summaries.return_allocations = return_allocations;
 
     const identities = if (memo.persistent) hashed: {

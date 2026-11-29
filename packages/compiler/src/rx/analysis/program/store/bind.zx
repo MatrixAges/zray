@@ -3,12 +3,11 @@ import integers from "std:integer"
 import merge from "./merge"
 import slot from "./slot"
 
-import type { Output, Request as Input, Slot } from "./model"
+import type { Output, Request as Input } from "./model"
 
 export default function (in: Input): Output {
     const { registered } = in
 
-    const empty_slots: Slot[] = []
     const empty_mapping: u32[] = []
 
     return loop({
@@ -18,7 +17,6 @@ export default function (in: Input): Output {
         types: registered.types,
         readable: registered.readable,
         writable: registered.writable,
-        appended: empty_slots,
         mapping: empty_mapping
     }, {
         while: state => state.compatible && state.index < in.count,
@@ -46,7 +44,6 @@ export default function (in: Input): Output {
                 state.types = state.types.push(current_slot.type_id)[0]
                 state.readable = state.readable.push(current_slot.readable)[0]
                 state.writable = state.writable.push(current_slot.writable)[0]
-                state.appended = state.appended.push(current_slot)[0]
                 state.mapping = state.mapping.push(id)[0]
             } else if (!resolved.compatible) {
                 state.compatible = false
@@ -62,9 +59,12 @@ export default function (in: Input): Output {
         },
         return: state => ({
             compatible: state.compatible,
-            readable: state.readable,
-            writable: state.writable,
-            appended: state.appended,
+            slots: {
+                paths: state.paths,
+                types: state.types,
+                readable: state.readable,
+                writable: state.writable
+            },
             mapping: state.mapping,
             getters: null
         })

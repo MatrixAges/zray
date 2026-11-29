@@ -59,6 +59,16 @@ export default function (in: Input): Output {
         }
     })
 
+    const empty_wanted: bool[] = []
+    const wanted_count = index.pending.length == 0 ? 0 : values.length
+
+    const wanted = loop(empty_wanted, {
+        while: flags => flags.length < wanted_count,
+        next: flags => {
+            flags = flags.push(false)[0]
+        }
+    })
+
     return {
         sources: in.sources,
         table: {
@@ -68,6 +78,7 @@ export default function (in: Input): Output {
         },
         groups: index.groups,
         pending: index.pending,
-        first: true
+        first: true,
+        wanted
     }
 }

@@ -1,9 +1,7 @@
 <Module>
     <Type from="../model" as="Schedule" />
 
-    <Args in={Schedule.Input} out={void} />
-
-    <Store from="writer" as="writer" />
+    <Args in={Schedule.Input} out={Schedule.Plan} />
 
     <Call
         fn="../complete"
@@ -13,17 +11,6 @@
         ]}
     />
 
-    <If on={$ctx.complete != Schedule.Action.Idle}>
-        <Call
-            fn="submit"
-            in={{
-                action: $ctx.complete,
-                finishing: true
-            }}
-            setter={[$store.writer.operation]}
-        />
-    </If>
-
     <Call
         fn="../start"
         in={$in.pick([
@@ -32,14 +19,10 @@
         ])}
     />
 
-    <If on={$ctx.start != Schedule.Action.Idle}>
-        <Call
-            fn="submit"
-            in={{
-                action: $ctx.start,
-                finishing: false
-            }}
-            setter={[$store.writer.operation]}
-        />
-    </If>
+    <Return
+        value={{
+            finish: $ctx.complete,
+            start: $ctx.start
+        }}
+    />
 </Module>

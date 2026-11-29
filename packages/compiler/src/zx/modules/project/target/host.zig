@@ -29,7 +29,6 @@ const SeedFilePlan = struct {
 };
 
 const ResolvedFile = struct { path: []const u8, fallback: bool };
-const SeedShape = enum { Source, Compiled, InvalidSource, InvalidCompiled, Duplicate };
 
 pub fn classify(path: []const u8) Route {
     if (comptime enabled) return Specifier.lookup(path).route;
@@ -240,35 +239,12 @@ fn dependency(memory: Memory, root: []const u8, packages: []const scopes.Package
     const index = selected.first orelse return reporter.fail(.module, span, "ZX package is not declared in the project dependencies");
     const package = &packages[index];
 
-    if (package.compiled == null) try checkImportDirection(allow_rx, package.entry, reporter, span);
+    if (package.compiled != null) return reporter.fail(.module, span, "compiled library is missing from the input set");
+    try checkImportDirection(allow_rx, package.entry, reporter, span);
+    if (!std.mem.endsWith(u8, package.entry, ".zx") and !std.mem.endsWith(u8, package.entry, ".rx")) return reporter.fail(.module, span, "package entry must be a .zx or .rx source file");
+    if (selected.duplicate) return reporter.fail(.module, span, "duplicate ZX package specifier");
 
-    const allocator = if (package.compiled != null) memory.compiled else memory.source;
-    const artifact = if (package.compiled) |target| target.artifact else null;
-
-    try reportPackage(seedPackageShape(package, selected.duplicate), reporter, span);
-
-    const resolved = try std.fs.path.resolve(allocator, &.{ root, artifact orelse package.entry });
-
-    errdefer allocator.free(resolved);
-
-    if (package.compiled) |target| {
-        const instance = try allocator.dupe(u8, target.instance);
-
-        errdefer allocator.free(instance);
-
-        return .{ .compiled = .{ .instance = instance, .artifact = resolved, .name = try allocator.dupe(u8, target.name) } };
-    }
-
-    return .{ .source = resolved };
-}
-
-fn reportPackage(kind: anytype, reporter: *zx.Reporter, span: zx.Span) zx.Error!void {
-    switch (kind) {
-        .InvalidSource => return reporter.fail(.module, span, "package entry must be a .zx or .rx source file"),
-        .InvalidCompiled => return reporter.fail(.module, span, "compiled package target must identify one instance, artifact and public module"),
-        .Duplicate => return reporter.fail(.module, span, "duplicate ZX package specifier"),
-        .Source, .Compiled => {},
-    }
+    return .{ .source = try std.fs.path.resolve(memory.source, &.{ root, package.entry }) };
 }
 
 fn resolvePackage(memory: Memory, root: []const u8, package: ?*const scopes.Package, duplicate: bool, allow_rx: bool, reporter: *zx.Reporter, span: zx.Span) zx.Error!Target {
@@ -305,18 +281,6 @@ fn resolvePackage(memory: Memory, root: []const u8, package: ?*const scopes.Pack
     errdefer allocator.free(instance);
 
     return .{ .compiled = .{ .artifact = result.path, .instance = instance, .name = try allocator.dupe(u8, result.export_name) } };
-}
-
-fn seedPackageShape(package: *const scopes.Package, duplicate: bool) SeedShape {
-    if (package.compiled) |value| {
-        if (package.entry.len != 0 or value.instance.len == 0 or value.artifact.len == 0 or value.name.len == 0) return .InvalidCompiled;
-
-        return if (duplicate) .Duplicate else .Compiled;
-    }
-
-    if (!std.mem.endsWith(u8, package.entry, ".zx") and !std.mem.endsWith(u8, package.entry, ".rx")) return .InvalidSource;
-
-    return if (duplicate) .Duplicate else .Source;
 }
 
 pub fn select(allocator: std.mem.Allocator, candidate: []const u8, index: ?*const source_index.Map) std.mem.Allocator.Error![]const u8 {

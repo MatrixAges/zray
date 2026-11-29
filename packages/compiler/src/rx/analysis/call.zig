@@ -115,7 +115,7 @@ pub const SeedAdmission = struct {
 
         return switch (input.target) {
             .Source => if (input.setter) .AuthorizedSource else .Source,
-            .Compiled => if (input.declared_setter == input.setter and !input.ambient_store) .Compiled else .Denied,
+            .Compiled => unreachable,
             .Native => .Native,
         };
     }

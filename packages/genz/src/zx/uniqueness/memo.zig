@@ -59,7 +59,6 @@ key: Digest = undefined,
 order: if (generated_encoding) void else std.ArrayList(Record) = if (generated_encoding) {} else .empty,
 /// The bytes the next key digests, gathered so they are hashed in one call.
 encoded: std.ArrayList(u8) = .empty,
-encoding: if (generated_encoding) Encoding else void,
 /// Where the state ends in `encoded`, before the kind of record.
 state_end: usize = 0,
 /// Whether bodies carry content identities, as records that outlive this program need.
@@ -71,7 +70,7 @@ changed: bool = false,
 /// The visits of the last analysis, which the next analysis of the same program follows; it is not saved.
 trace: ?Trace = null,
 pub fn init(backing: std.mem.Allocator, persistent: bool) Self {
-    return .{ .arena = .init(backing), .persistent = persistent, .record_trace = persistent, .encoding = if (generated_encoding) Encoding.init(backing) else {} };
+    return .{ .arena = .init(backing), .persistent = persistent, .record_trace = persistent };
 }
 
 pub fn deinit(self: *Self) void {
@@ -80,7 +79,6 @@ pub fn deinit(self: *Self) void {
     if (generated_encoding) {
         const owner = self.arena.child_allocator;
 
-        self.encoding.deinit();
         inline for (.{ &self.settled, &self.demanded, &self.planned, &self.flowed }) |table| table.deinit(owner);
     }
 
@@ -119,9 +117,7 @@ pub fn findReplay(self: *Self, comptime kind: Kind, identity: *const Digest, sta
 
 /// The state from the last ordinary lookup, without the body identity.
 pub fn lastState(self: *const Self) []const u8 {
-    const end = if (generated_encoding) self.encoding.stateEnd() else self.state_end;
-
-    return self.encodedBytes()[@sizeOf(Digest)..end];
+    return self.encoded.items[@sizeOf(Digest)..self.state_end];
 }
 
 pub fn getSettled(self: *Self, summaries: *const Summaries, state: State) std.mem.Allocator.Error!?Settled {
@@ -148,7 +144,7 @@ fn lookup(self: *Self, comptime kind: Kind, summaries: *const Summaries, state: 
 fn keyedSeed(self: *Self, comptime kind: Kind, summaries: *const Summaries, state: State) std.mem.Allocator.Error!void {
     try self.encodeSeed(kind, summaries, state);
 
-    Hash.hash(self.encodedBytes(), &self.key, .{});
+    Hash.hash(self.encoded.items, &self.key, .{});
 }
 
 /// Records the analysis of the state `getSettled` digested into `key`.
@@ -244,8 +240,6 @@ fn store(self: *Self, table: anytype, key: Digest, value: anytype) std.mem.Alloc
 }
 
 fn use(comptime Value: type, map: *Table(Value), key: Digest) ?Value {
-    if (generated_encoding) return map.use(key);
-
     const entry = map.getPtr(key) orelse return null;
 
     entry.used = true;
@@ -330,10 +324,6 @@ fn int(self: *Self, comptime T: type, value: T) std.mem.Allocator.Error!void {
     std.mem.writeInt(T, &bytes, value, .little);
 
     try self.encoded.appendSlice(self.arena.allocator(), &bytes);
-}
-
-fn encodedBytes(self: *const Self) []const u8 {
-    return if (generated_encoding) self.encoding.bytes() else self.encoded.items;
 }
 
 /// Writes a state `lastState` returned for a lookup of `kind` back into the summaries and growth copies of body `index`,
@@ -609,33 +599,5 @@ pub const BodyRows = struct {
             .output_wants = @as([]const []const u8, @ptrCast(source.outputs)),
             .called_input_wants = @as([]const []const u8, @ptrCast(source.inputs)),
         });
-    }
-};
-
-const Encoding = struct {
-    allocator: std.mem.Allocator,
-    buffer: std.ArrayList(u8) = .empty,
-    state_end: usize = 0,
-    pub fn init(backing: std.mem.Allocator) Encoding {
-        return .{ .allocator = backing };
-    }
-    pub fn deinit(self: *Encoding) void {
-        self.buffer.deinit(self.allocator);
-    }
-    pub fn capture(self: *Encoding, encoded: anytype) std.mem.Allocator.Error!void {
-        try self.buffer.ensureTotalCapacity(self.allocator, @intCast(encoded.size));
-
-        self.buffer.clearRetainingCapacity();
-
-        for (encoded.chunks) |chunk| self.buffer.appendSliceAssumeCapacity(chunk);
-
-        self.state_end = @intCast(encoded.state_end);
-    }
-
-    pub fn stateEnd(self: *const Encoding) usize {
-        return self.state_end;
-    }
-    pub fn bytes(self: *const Encoding) []const u8 {
-        return self.buffer.items;
     }
 };

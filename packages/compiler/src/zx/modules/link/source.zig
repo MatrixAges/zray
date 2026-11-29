@@ -115,12 +115,14 @@ fn finish(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTable, type_
     if (comptime generated) {
         try @import("source/surface/host.zig").publish(body, nodes, tail, type_prefix, values);
     } else {
+        if (values.len != 0) return error.InvalidModule;
+
         const own = function_body.ownTail(program.*, tail.*, body.prefix);
         const entry = try publishSeedEntry(program, functions, nodes, own);
         const result = output.surface;
 
         result.exports, result.constant_exports = try publishSeedDeclarations(nodes, program);
-        result.store_initializers = try SeedInitializers.link(nodes, values, body.shared_initializers);
+        result.store_initializers = &.{};
         const surface = try SeedMembers.link(nodes, input.members, entry);
         result.members = surface.members;
         output.function.* = if (surface.entry) |id| @backingInt(id) else null;
@@ -158,45 +160,6 @@ fn publishSeedDeclarations(nodes: *Nodes, program: *const ir.Program) program_li
 
     return .{ aliases, try nodes.constants(program.constant_exports) };
 }
-
-const SeedInitializers = struct {
-    const Error = @import("../artifact.zig").Error;
-
-    pub fn link(nodes: *Nodes, values: []const Initializer, shared: []const Initializer) Error![]const Initializer {
-        if (values.len == 0) return &.{};
-
-        const borrowed = if (nodes.functions == .range) reuse(values, shared, nodes.functions.range.prefix) else 0;
-
-        if (borrowed == values.len) return shared[0..borrowed];
-
-        const initializers = try nodes.allocator.alloc(Initializer, values.len);
-
-        @memcpy(initializers[0..borrowed], shared[0..borrowed]);
-
-        for (values[borrowed..], initializers[borrowed..]) |source, *initializer| {
-            initializer.* = .{
-                .identity = try nodes.allocator.dupe(u8, source.identity),
-                .schema_version = source.schema_version,
-                .function = try nodes.functionId(source.function),
-            };
-        }
-
-        return initializers;
-    }
-    fn reuse(values: []const Initializer, shared: []const Initializer, prefix: u32) usize {
-        const count = @min(values.len, shared.len);
-
-        if (count == 0) return 0;
-
-        const same_rows = values.ptr == shared.ptr;
-
-        for (values[0..count], shared[0..count], 0..) |source, owned, index| {
-            if (@backingInt(source.function) >= prefix or (!same_rows and !std.meta.eql(source, owned))) return index;
-        }
-
-        return count;
-    }
-};
 
 const SeedMembers = struct {
     const Binding = @import("../function_import.zig");
@@ -301,8 +264,6 @@ pub const Initializers = struct {
         }
     };
     pub fn publish(types: *Types, scratch: std.mem.Allocator, functions: *ir.FunctionStorage, registry: *Registry, initial: SourceInitializer.Borrowed, origins: Origins.Table) Error!void {
-        if (comptime !generated) return publishSeed(types, scratch, functions, registry, initial, origins);
-
         var arena = std.heap.ArenaAllocator.init(scratch);
 
         defer arena.deinit();
@@ -379,42 +340,5 @@ pub const Initializers = struct {
             .Exhausted => error.OutOfMemory,
             .Invalid => error.InvalidModule,
         };
-    }
-    fn publishSeed(types: *Types, scratch: std.mem.Allocator, functions: *ir.FunctionStorage, registry: *Registry, initial: SourceInitializer.Borrowed, origins: Origins.Table) Error!void {
-        const program = initial.program;
-
-        if (program.type_only or program.functions.count() != 0 or program.native_modules.count() != 0 or
-            program.stores.count() != 0 or program.contracts.count() != 0) return error.InvalidInitializer;
-
-        if (try @import("../../ir/validate.zig").validate(scratch, program.*) != null) return error.InvalidInitializer;
-
-        if (program.typeOf(program.input_type) != .scalar or program.typeOf(program.input_type).scalar != .void or
-            program.typeOf(program.output_type) != .object) return error.InvalidInitializer;
-
-        const mapping = try types.appendFrom(scratch, program.types, origins, 0);
-
-        const candidate: ir.Function = .{
-            .file_name = initial.identity,
-            .input_type = program.input_type,
-            .output_type = program.output_type,
-            .output_ownership = program.output_ownership,
-            .symbols = program.symbols,
-            .expressions = program.expressions,
-            .body = program.body,
-        };
-
-        if (registry.find(initial.identity)) |previous| {
-            const linked = functions.at(@backingInt(previous.function));
-
-            if (!comparison.matches(&linked, &candidate, previous.schema_version, initial.schema_version, mapping)) return error.ConflictingInitializer;
-
-            return;
-        }
-
-        var nodes: Nodes = .{ .allocator = types.allocator, .types = .{ .mapped = mapping }, .functions = .{ .indexed = &.{} }, .native_modules = .{ .indexed = &.{} } };
-        const id: ir.FunctionId = @fromBackingInt(@intCast(functions.count()));
-
-        try functions.append(types.allocator, try nodes.function(candidate));
-        try registry.merge(types.allocator, &.{.{ .identity = initial.identity, .schema_version = initial.schema_version, .function = id }}, .{ .count = functions.count() }, &.{ .local = functions }, true);
     }
 };

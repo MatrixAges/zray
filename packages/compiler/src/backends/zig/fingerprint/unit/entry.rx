@@ -2,18 +2,20 @@
     <Type from="model" as="Unit" />
     <Type from="../model" as="Fingerprint" />
 
-    <Args in={Unit.Entry} out={u8[][]} />
+    <Args in={Unit.Entry} out={u8[]} />
 
     <Call
-        module="leading"
+        fn="../header"
         in={{
-            plan: $in.plan,
-            header: {
-                unit: Fingerprint.Unit.Entry,
-                version: $in.version,
-                entry_flags: $in.entry_flags
-            }
+            unit: Fingerprint.Unit.Entry,
+            version: $in.version,
+            entry_flags: $in.entry_flags
         }}
+    />
+
+    <Call
+        module="../plan"
+        in={$in.plan}
     />
 
     <Call fn="ports" in={$in.ports} />
@@ -54,8 +56,8 @@
             prefix: $in.context.prefix,
             constants: $in.constants,
             parts: [
-                $ctx.leading.header,
-                $ctx.leading.plan,
+                $ctx.header,
+                $ctx.plan,
                 $ctx.ports,
                 $ctx.build,
                 $ctx.exports,
@@ -65,5 +67,19 @@
         }}
     />
 
-    <Return value={$ctx.constants} />
+    <Call fn="../index.digest" />
+
+    <If on={$in.members != null}>
+        <Call
+            fn="../members"
+            in={{
+                ...$in.members,
+                digest: $ctx.digest
+            }}
+        />
+
+        <Return value={$ctx.members} />
+    </If>
+
+    <Return value={$ctx.digest} />
 </Module>

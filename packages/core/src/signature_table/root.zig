@@ -72,10 +72,6 @@ pub fn validStructure(self: Self) bool {
     return true;
 }
 
-pub fn fromFunctions(functions: ir.FunctionTable) Self {
-    return borrow(Self, &functions);
-}
-
 pub fn borrow(comptime Target: type, source: anytype) Target {
     var result: Target = undefined;
 

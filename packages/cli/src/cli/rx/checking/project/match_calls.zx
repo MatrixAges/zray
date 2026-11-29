@@ -1,24 +1,36 @@
-import callMember from "./call_member"
+import readBool from "core/column_view/bool"
+import readByte from "core/column_view/byte"
 
-import type { MatchedCall, ModuleCalls } from "rx_checking_host"
+import callMember from "./call_member"
+import readReference from "./read_reference"
+
+import type { MatchedCall } from "rx_checking_host"
+import type { ModuleCalls } from "./model"
 
 export type Input = ModuleCalls
 
 export type Output = MatchedCall[]
 
 export default function (in: Input): Output {
+    const { edges, references, sources, call_kind } = in
+
     const empty: MatchedCall[] = []
 
     return loop({
         edge: 0,
-        ref_end: in.references.length,
+        ref_end: references.count,
         matched: empty
     }, {
-        while: state => state.edge < in.edges.length,
+        while: state => state.edge < edges.count,
         next: state => {
-            const current = in.edges[state.edge]
+            const row = state.edge
 
-            if (current.is_call) {
+            const call = readByte({
+                column: edges.kinds,
+                row
+            }) == call_kind
+
+            if (call) {
                 const picked = loop({
                     cursor: state.ref_end,
                     found: false,
@@ -29,7 +41,11 @@ export default function (in: Input): Output {
                         const last = step.cursor - 1
                         step.cursor = last
 
-                        if (in.references[last].is_call) {
+                        const role =
+                            references
+                            .bytes[last * references.stride + references.role]
+
+                        if (role == references.call_role) {
                             step.found = true
                             step.pos = last
                         }
@@ -39,13 +55,20 @@ export default function (in: Input): Output {
                 state.ref_end = picked.cursor
 
                 if (picked.found) {
-                    const ref = in.references[picked.pos]
+                    const ref = readReference({
+                        references,
+                        index: picked.pos
+                    })
 
-                    if (ref.is_function) {
-                        const member = current.named ? callMember(ref.value) : null
+                    if (ref != null) {
+                        const named = readBool({
+                            column: edges.named,
+                            row
+                        })
+                        const member = named ? callMember(ref.value) : null
 
                         state.matched = state.matched.push({
-                            target_source: current.target_source,
+                            target_source: sources[row],
                             line: ref.line,
                             column: ref.column,
                             member

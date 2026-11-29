@@ -83,16 +83,10 @@ pub const Host = struct {
     }
 
     pub fn calls(self: *Host, current: *Frame, first: usize, items: []const u32) Compiler.Error!void {
-        const outputs = self.callOutputs(current);
-
         for (items, first..) |item, row| {
-            const id = try self.compiler.call(item, outputs);
+            const id = try self.compiler.call(item, &self.compiler.bindings);
 
-            if (current.payload == .Parallel) {
-                try self.compiler.checkParallelCall(item, id);
-            } else {
-                self.compiler.compiled.steps.set(current.row(row), .{ .kind = .Call, .first = id });
-            }
+            self.compiler.compiled.steps.set(current.row(row), .{ .kind = .Call, .first = id });
         }
     }
 
@@ -120,6 +114,8 @@ pub const Host = struct {
         const plan = compiler.plan;
 
         if (parallel_task) {
+            if (comptime !@import("rx_options").generated_graph) unreachable;
+
             _ = try Compiler.ParallelTask.compile(compiler, &plan.tasks[item], &current.payload.Parallel);
 
             return;
@@ -217,9 +213,7 @@ pub const Host = struct {
         } };
     }
 
-    pub fn closeTask(self: *Host, parallel_task: bool) Compiler.Error!void {
-        if (parallel_task) unreachable;
-
+    pub fn closeTask(self: *Host) Compiler.Error!void {
         var output: Compiler.TaskOutput = undefined;
         const bindings = self.frame().payload.Task.bindings;
 
@@ -257,15 +251,6 @@ pub const Host = struct {
         const compiler = self.compiler;
 
         try zx.columns.appendRows(&compiler.bindings, compiler.binding_allocator, self.frame().payload.Parallel.slice(), 0);
-    }
-
-    pub fn closeParallel(self: *Host) Compiler.Error!void {
-        const compiler = self.compiler;
-        const current = self.frame();
-
-        try self.mergeParallelBindings();
-
-        compiler.compiled.steps.set(current.destination, .{ .kind = .Parallel, .first = current.body.first, .count = current.body.count });
     }
 
     pub fn closeSelection(self: *Host) Compiler.Error!void {

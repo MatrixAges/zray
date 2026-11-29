@@ -1,0 +1,33 @@
+import readBool from "core/column_view/bool"
+import memory from "memory"
+
+import type { DeferredSignatures } from "./model"
+
+export type Input = DeferredSignatures?
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    if (in == null) {
+        return null
+    }
+
+    const { flags, paths } = in
+
+    const row = loop(0, {
+        while: index =>
+            index < flags.count &&
+            !readBool({
+                column: flags,
+                row: index
+            }),
+        next: index => {
+            index += 1
+        }
+    })
+
+    return match {
+        row < flags.count => memory.readTextColumn(paths, row, false),
+        _ => null
+    }
+}

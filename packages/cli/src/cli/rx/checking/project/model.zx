@@ -1,10 +1,37 @@
+import type { ReadColumn } from "memory"
 import type {
     CheckRows,
-    ModuleCalls,
-    SelectedCall,
-    SignatureCheck
+    SelectedCall
 } from "rx_checking_host"
-import type { Result } from "../function/model"
+import type { Result, SignatureCheck } from "../function/model"
+
+export type CallEdges = {
+    kinds: ReadColumn,
+    named: ReadColumn,
+    count: u64
+}
+
+export type CallReferences = {
+    bytes: u8[],
+    count: u64,
+    stride: u64,
+    role: u64,
+    target: u64,
+    call_role: u8,
+    function_target: u8,
+    attribute: u64,
+    attribute_size: u64,
+    value: u64,
+    line: u64,
+    column: u64
+}
+
+export type ModuleCalls = {
+    edges: CallEdges,
+    sources: u64[],
+    call_kind: u8,
+    references: CallReferences
+}
 
 export enum Phase {
     Start,

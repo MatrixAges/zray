@@ -96,6 +96,7 @@ pub fn run(context: Context) !Status {
     var state: State = .{ .context = context };
     const settings = try rules.compile_settings.executeIn(context.allocator, &context.options);
     const emit = @import("emit.zig");
+    const cache_digest = @import("cache_identity").digest();
     var arena = std.heap.ArenaAllocator.init(context.allocator);
 
     defer arena.deinit();
@@ -108,6 +109,7 @@ pub fn run(context: Context) !Status {
     var request: Request = .{
         .formatted = null,
         .settings = settings,
+        .cache_digest = &cache_digest,
         .watching = context.watch != null,
         .input = context.options.input,
         .explicit_config = context.options.config_kind != null,
@@ -144,7 +146,7 @@ pub fn run(context: Context) !Status {
             .LoadProject => request.project_failure = try loadProject(allocator, &state),
             .ReadDependencies => {
                 request.source = step.source;
-                request.dependencies = try readDependencies(allocator, &state, step.source.?, settings.cache, settings.cache and settings.native);
+                request.dependencies = try readDependencies(allocator, &state, step.source.?, settings.cache);
             },
             .LoadCache => request.cache_error = (try walkCache(&arena, &state, &cache_host, step.source_count.?)).error_name,
             .Analyze => request.analysis_diagnostic = try emit.analyzeCompilation(&state, settings.cache),
@@ -485,7 +487,7 @@ fn executeLibraryProof(self: *State) !Status {
     return if (valid) .success else .failed;
 }
 
-fn readDependencies(allocator: std.mem.Allocator, self: *State, source: []const u8, cache: bool, generate: bool) !*const Dependencies {
+fn readDependencies(allocator: std.mem.Allocator, self: *State, source: []const u8, cache: bool) !*const Dependencies {
     const context = &self.context;
 
     self.semantic = compiler.project.SemanticCache.init(context.backing);
@@ -499,7 +501,7 @@ fn readDependencies(allocator: std.mem.Allocator, self: *State, source: []const 
         if (err == error.OutOfMemory) return error.OutOfMemory;
 
         const path = self.libraries.?.failure_path orelse context.options.input;
-        result.* = .{ .has_rx = false, .has_compiled_libraries = false, .source_count = 0, .generation = null, .failure = try stageFailure(allocator, path, @errorName(err)) };
+        result.* = .{ .has_rx = false, .has_compiled_libraries = false, .source_count = 0, .project_root = self.loaded.project.root_dir, .failure = try stageFailure(allocator, path, @errorName(err)) };
 
         return result;
     };
@@ -516,19 +518,11 @@ fn readDependencies(allocator: std.mem.Allocator, self: *State, source: []const 
         self.loaded.project.compiled_libraries = self.libraries.?.libraries.items;
     }
 
-    const generation: ?*const layouts.GenerationLocation = if (generate and !detected.has_rx) prepared: {
-        const location = try allocator.create(layouts.GenerationLocation);
-        const key = @import("cache_identity").digest();
-        location.* = .{ .root = self.loaded.project.root_dir, .digest = try allocator.dupe(u8, &key) };
-
-        break :prepared location;
-    } else null;
-
     result.* = .{
         .has_rx = detected.has_rx,
         .has_compiled_libraries = !detected.has_rx and self.loaded.project.compiled_libraries.len != 0,
         .source_count = self.sources.len,
-        .generation = generation,
+        .project_root = self.loaded.project.root_dir,
         .failure = null,
     };
 

@@ -7,18 +7,14 @@ const native = @import("../../../native.zig").Publication;
 const function_destination = @import("../../../artifact.zig").FunctionPublication.Descriptors;
 const function_rows = @import("../../../artifact.zig").FunctionPublication;
 const Body = std.meta.Child(@FieldType(Binding, "body"));
-const Control = std.meta.Child(@typeInfo(@FieldType(Body, "control")).optional.child);
-const Header = std.meta.Child(@typeInfo(@FieldType(Body, "body")).optional.child);
 const Input = std.meta.Child(@typeInfo(@FieldType(Binding, "signatures")).optional.child);
 const SignatureBody = std.meta.Child(@FieldType(Input, "empty"));
 const signature_body = function_destination.emptyBody(SignatureBody);
 const Providers = std.meta.Child(@FieldType(Input, "providers"));
 const Modules = std.meta.Child(@FieldType(Input, "modules"));
 const Linked = std.meta.Child(@FieldType(Input, "linked"));
-const Destination = std.meta.Child(@typeInfo(@FieldType(Body, "destination")).optional.child);
 const Request = std.meta.Child(@typeInfo(@FieldType(Binding, "source")).optional.child);
 const Source = std.meta.Child(@FieldType(Request, "source"));
-const Attributes = std.meta.Child(@FieldType(Source, "attributes"));
 const binding_entry = @import("generated_artifact_binding");
 const publication_entry = @import("generated_artifact_body_publish");
 pub const Binding = std.meta.Child(binding_entry.Input);
@@ -35,7 +31,6 @@ const empty = function_destination.emptyBody(Empty);
 
 pub const Window = struct {
     providers: DependencyTables,
-    target: Destination,
     scratch: *std.heap.ArenaAllocator,
     owned: *std.heap.ArenaAllocator,
     view: View,
@@ -49,9 +44,7 @@ pub const Window = struct {
     }
 
     pub fn bind(self: *Window, builder: *Builder, index: u64) Builder.Error!void {
-        self.target = .{ .current = builder.functions.count() };
-
-        self.view.borrow(builder, @intCast(index), &self.providers, &self.target);
+        self.view.borrow(builder, @intCast(index), &self.providers);
 
         var host: Host = .{ .view = &self.view, .builder = builder };
 
@@ -142,13 +135,10 @@ const View = struct {
     native_binding: NativeBinding,
     dependency_view: DependencyView,
     signatures: SignatureView,
-    header: Header,
-    control: Control,
     body: Body,
     request: Request,
     source: Source,
-    attributes: Attributes,
-    fn borrow(self: *View, builder: *Builder, index: usize, providers: *const DependencyTables, target: *const Destination) void {
+    fn borrow(self: *View, builder: *Builder, index: usize, providers: *const DependencyTables) void {
         const module = &builder.modules[index];
         const types: []const u32 = @ptrCast(builder.type_mappings[index]);
         const entry = index == builder.plan.entry;
@@ -171,33 +161,15 @@ const View = struct {
             self.native_binding = .{ .plan = &self.native_plan, .publication = &self.native_publication };
         }
 
-        const linked = module.function != null or module.functions.count() != 0;
-
         if (module.function) |*value| {
-            self.header = .{ .path = module.path, .file_name = value.file_name, .external = value.external != null };
-
-            self.control = .{
-                .control = zx.columns.pointer(@FieldType(Control, "control"), value.body.control),
-                .root = if (value.body.root) |id| @backingInt(id) else null,
-            };
-
-            self.attributes = .{
-                .ownership = @fromBackingInt(@intCast(@backingInt(value.output_ownership))),
-                .store_mode = @fromBackingInt(@intCast(@backingInt(value.store_mode))),
-                .root = self.control.root,
-                .allocator_argument = false,
-                .io_argument = false,
-                .process_argument = false,
-                .expand_tuple = false,
-                .fallible = false,
-                .concurrent = false,
-            };
-
             self.source = .{
                 .file = value.file_name,
                 .input_type = @backingInt(value.input_type),
                 .output_type = @backingInt(value.output_type),
-                .attributes = &self.attributes,
+                .external = value.external != null,
+                .ownership = @fromBackingInt(@intCast(@backingInt(value.output_ownership))),
+                .store_mode = @fromBackingInt(@intCast(@backingInt(value.store_mode))),
+                .root = if (value.body.root) |id| @backingInt(id) else null,
                 .stores = zx.columns.pointer(@FieldType(Source, "stores"), &value.stores),
                 .symbols = zx.columns.pointer(@FieldType(Source, "symbols"), &value.symbols),
                 .expressions = zx.columns.pointer(@FieldType(Source, "expressions"), &value.expressions),
@@ -213,11 +185,9 @@ const View = struct {
         }
 
         self.body = .{
-            .body = if (module.function != null) &self.header else null,
+            .path = module.path,
             .entry = entry,
             .stores = module.stores.count(),
-            .destination = if (linked) target else null,
-            .control = if (module.function != null) &self.control else null,
         };
 
         if (module.functions.count() != 0) self.signatures.init(builder, index, self, providers);

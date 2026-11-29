@@ -61,7 +61,7 @@ pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
         };
     }
 
-    const built = try Slots.init(allocator, program.types);
+    const built = try Slots.initSeed(allocator, program.types);
     const contents = if (kept != null) try identity.contents(allocator, &program) else &.{};
     const types: [32]u8 = if (kept != null) identity.types(program.types) else @splat(0);
 

@@ -2,7 +2,6 @@ const std = @import("std");
 const Memo = @import("../memo.zig");
 const Function = @import("../function.zig");
 const row_output = @import("../row_output.zig");
-const Level = @import("../summaries.zig").Level;
 const Error = std.mem.Allocator.Error;
 const zx = @import("zx");
 const memory = zx.memory;
@@ -53,23 +52,15 @@ pub fn load(memo: *Memo, source: []const u8) Error!void {
     }
 }
 
-fn levels(bytes: []const u8) []const Level {
-    return std.mem.bytesAsSlice(Level, bytes);
-}
-
 fn materialize(comptime Record: type, payload: std.mem.Allocator, record: anytype) Error!Record {
     if (Record == Memo.Settled) {
-        const passed = try payload.alloc(Function.Contribution, record.passed.len);
+        const passed = try row_output.retainRows(Function.Contribution, payload, record.passed);
 
-        for (passed, record.passed) |*target, item| {
-            target.* = .{ .callee = item.callee, .levels = levels(item.levels) };
-        }
-
-        return .{ .passed = passed, .output = levels(record.output), .used = false };
+        return .{ .passed = passed, .output = std.mem.bytesAsSlice(@import("../summaries.zig").Level, record.levels), .used = false };
     }
 
     if (Record == Memo.Demanded) {
-        const marks = try row_output.marks(payload, record.marks);
+        const marks = try row_output.retainRows(Function.Mark, payload, record.marks);
         const growth = try row_output.growth(payload, record.growth);
 
         return .{ .marks = marks, .normalized = growth.normalized, .renewed = growth.renewed, .grew = record.grew, .used = false };

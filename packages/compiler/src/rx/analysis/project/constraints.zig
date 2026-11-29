@@ -69,21 +69,6 @@ pub const Walker = struct {
         self.returned = false;
     }
 
-    pub fn finishTask(self: *Walker, entry: *const Flow.Task, parallel_task: bool, bindings: usize, parent_output: Graph.Id, parent_returned: bool, outputs: *Scope.Storage) zx.Error!void {
-        const output = if (parallel_task) try self.parallelTaskOutput(entry) else try self.taskOutput(entry);
-
-        if (parallel_task) {
-            try self.requestTaskOutput(entry);
-
-            self.output = parent_output;
-            self.returned = parent_returned;
-        }
-
-        self.expression.bindings.shrinkRetainingCapacity(bindings);
-
-        if (output) |value| try self.bindTaskOutput(entry, value, outputs);
-    }
-
     pub fn taskOutput(self: *Walker, entry: *const Flow.Task) zx.Error!?Graph.Id {
         const attribute = entry.output orelse return null;
 
@@ -397,14 +382,16 @@ pub const Traversal = struct {
             const child = try self.stack.addOne(self.memory);
             child.* = .{ .cursor = Cursor.body(unit), .payload = .{ .Case = .{ .bindings = bindings, .facts = facts } } };
         }
-
-        pub fn closeTask(self: *Host, parallel_task: bool) zx.Error!void {
+        pub fn closeTask(self: *Host) zx.Error!void {
             const walker = self.walker;
-            const current = self.frame();
-            const saved = if (parallel_task) current.payload.ParallelTask else current.payload.Task;
-            const outputs = if (parallel_task) &self.stack.items[self.stack.items.len - 2].payload.Parallel else &walker.expression.bindings;
+            const saved = self.frame().payload.Task;
+            const entry = &walker.module.plan.tasks[saved.item];
+            const output = try walker.taskOutput(entry);
+            const bindings = &walker.expression.bindings;
 
-            try walker.finishTask(&walker.module.plan.tasks[saved.item], parallel_task, saved.bindings, saved.output, saved.returned, outputs);
+            bindings.shrinkRetainingCapacity(saved.bindings);
+
+            if (output) |value| try walker.bindTaskOutput(entry, value, bindings);
         }
         pub fn closeParallel(self: *Host) zx.Error!void {
             const expression = self.walker.expression;

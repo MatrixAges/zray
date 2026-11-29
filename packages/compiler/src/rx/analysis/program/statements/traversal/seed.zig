@@ -8,7 +8,6 @@ pub const Region = enum { Root, Task, Selection, Case };
 
 const Action = enum {
     Done,
-    Parallel,
     Return,
     ReturnBorrowed,
     OpenTask,
@@ -74,7 +73,7 @@ pub fn advance(flow: *const Flow, in: Input) Event {
 
     return switch (kinds[row]) {
         .Call => unreachable,
-        .Parallel => .{ .action = .Parallel, .next = next, .position = row, .first = steps.items(.first)[row], .count = steps.items(.count)[row] },
+        .Parallel => unreachable,
         .Return => .{ .action = if (in.region == .Root and in.borrow_root) .ReturnBorrowed else .Return, .next = next, .position = row },
         .Task => task: {
             const unit = flow.units.get(steps.items(.first)[row]);
@@ -163,7 +162,6 @@ pub fn lower(self: *const Statements, allocator: std.mem.Allocator, root_writer:
 
         switch (event.action) {
             .Done => return,
-            .Parallel => try self.parallel(writer, self.calls[event.first.?..][0..event.count.?]),
             .Return, .ReturnBorrowed => {
                 const program = steps.items(.value)[position].?;
 

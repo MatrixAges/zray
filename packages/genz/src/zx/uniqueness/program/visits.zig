@@ -145,7 +145,6 @@ fn Visit(comptime kind: Memo.Kind) type {
 pub const AdoptPlan = struct {
     const zx = @import("zx");
     const record = @import("../memo/table.zig").Record;
-    const publication = @import("../memo/table.zig").Publication;
     const rows = @import("../row_output.zig");
     const entry = @import("generated_uniqueness_visit_adopt_plan");
     const Input = std.meta.Child(entry.Input);
@@ -153,11 +152,8 @@ pub const AdoptPlan = struct {
 
     pub fn adopt(owner: std.mem.Allocator, source_plan: *const Function.Plan, memo: ?*Memo) std.mem.Allocator.Error!Adopted {
         var stored: record.Frame(.planned, rows.Target(Input, "memo")) = undefined;
-        var host: publication.StoreHost(entry) = .{};
 
         if (memo) |cache| stored.open(cache);
-
-        host.init(if (memo != null) stored.table.initial_used else 0, 0, false);
 
         const Source = rows.Target(Input, "source");
 
@@ -170,22 +166,22 @@ pub const AdoptPlan = struct {
 
         const input: Input = .{ .source = &source, .memo = if (memo != null) &stored.target else null };
 
-        const retained = entry.executeIn(owner, &input, &host) catch |err| switch (@as(anyerror, err)) {
+        const retained = entry.executeIn(owner, &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => std.debug.panic("plan adoption failed: {s}", .{@errorName(err)}),
         };
 
         const value = Memo.Planned.fromPlan(Function.Plan.fromColumns(retained.plan));
 
-        if (memo != null) {
+        if (retained.publication) |published| {
             stored.value = value;
 
-            try stored.table.finish(host.state.*);
+            try stored.table.finish(published);
         }
 
         return .{
             .record = value,
-            .row = if (retained.row) |row| @intCast(row) else null,
+            .row = if (retained.publication) |published| @intCast(published.row) else null,
         };
     }
     pub fn run(owner: std.mem.Allocator, source_plan: *const Function.Plan, memo: ?*Memo) std.mem.Allocator.Error!Memo.Planned {
@@ -198,11 +194,9 @@ const DemandVisit = struct {
     const zx = @import("zx");
     const Growth = @import("../row_output.zig").Growth;
     const Summaries = @import("../summaries.zig");
-    const Level = @import("../summaries.zig").Level;
     const retention = @import("../row_output.zig").Retain;
     const rows = @import("../row_output.zig");
     const record = @import("../memo/table.zig").Record;
-    const publication = @import("../memo/table.zig").Publication;
     const entry = @import("generated_uniqueness_visit_demand");
     const Input = std.meta.Child(entry.Input);
     const Origin = @FieldType(Input, "origin");
@@ -211,26 +205,14 @@ const DemandVisit = struct {
 
     pub fn apply(allocator: std.mem.Allocator, owner: std.mem.Allocator, summaries: *Summaries, target: *Growth.Store, growth: Growth.Rows, marks: []const Function.Mark, comptime origin: Origin, grew: bool, memo: ?*Memo) std.mem.Allocator.Error!Adopted {
         var stored: record.Frame(.demanded, rows.Target(Save, "memo")) = undefined;
-        var host: publication.StoreHost(entry) = .{};
-        const output = zx.memory.borrowReadColumn(bool, "output", marks);
-        const functions = zx.memory.borrowReadColumn(u32, "function", marks);
-        const slots = zx.memory.borrowReadColumn(u32, "slot", marks);
-        const wants = zx.memory.borrowReadColumn(Level, "want", marks);
+        const columns = zx.memory.borrowReadFields(.{ .output = "output", .functions = "function_index", .slots = "slot", .wants = "want" }, marks);
 
         if (memo) |cache| stored.open(cache);
-
-        host.init(if (memo != null) stored.table.initial_used else 0, 0, false);
 
         const input: Input = .{
             .inputs = @ptrCast(&summaries.inputs),
             .outputs = @ptrCast(&summaries.outputs),
-            .marks = &.{
-                .output = @ptrCast(&output),
-                .functions = @ptrCast(&functions),
-                .slots = @ptrCast(&slots),
-                .wants = @ptrCast(&wants),
-                .count = marks.len,
-            },
+            .marks = &columns.bind(rows.Target(Input, "marks")),
             .origin = origin,
             .grew = grew,
             .save = if (memo != null) &.{
@@ -239,7 +221,7 @@ const DemandVisit = struct {
             } else null,
         };
 
-        const result = entry.executeIn(allocator, &input, &host) catch |err| switch (@as(anyerror, err)) {
+        const result = entry.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => std.debug.panic("demand visitation failed: {s}", .{@errorName(err)}),
         };
@@ -267,7 +249,7 @@ const DemandVisit = struct {
                 .grew = grew,
             };
 
-            try stored.table.finish(host.state.*);
+            try stored.table.finish(result.publication.?);
         }
 
         target.* = next_growth;
@@ -318,12 +300,12 @@ const Intake = struct {
         const ahead_ready = if (worker) try @import("../ahead.zig").Schedule.take(ahead.states, ahead.dirty, index) else false;
         const slot = if (ahead_ready) ahead.resultSlot(kind, index) else null;
         var reads: ReadColumns = undefined;
-
-        if (kind != .planned) _ = scratch.reset(.retain_capacity);
+        _ = scratch.reset(.retain_capacity);
 
         const input: Input = .{
             .memo = if (persistent) &probe else null,
             .history = if (history != null) &selection else null,
+            .recording = ctx.replay.recording != null,
             .ahead_ready = ahead_ready,
             .ahead_reads = if (ahead_ready and kind != .planned) &reads.bind(slot.?, ctx) else null,
         };
@@ -333,7 +315,8 @@ const Intake = struct {
             else => std.debug.panic("ownership visit intake failed: {s}", .{@errorName(err)}),
         };
 
-        if (result.encoded) |encoded| try memo.encoding.capture(encoded);
+        ctx.replay.recalled = result.encoded;
+
         if (result.digest) |digest| @memcpy(&memo.key, digest);
         if (result.memo_row) |row| table.values.items[row].used = true;
         if (history != null) try visit.advance(temporary, result.next);
@@ -351,15 +334,11 @@ const Intake = struct {
             break :lookup if (result.memo_row) |row| table.values.items[row] else null;
         } else null;
 
-        const decision: Decision(kind) = .{
+        return .{
             .origin = result.origin,
             .cached = cached,
             .ahead = if (result.origin == .Ahead) slot.?.* else null,
         };
-
-        if (kind == .planned and decision.origin == .Analyze) _ = scratch.reset(.retain_capacity);
-
-        return decision;
     }
 
     const memory = zx.memory;
@@ -367,7 +346,7 @@ const Intake = struct {
     const Table = std.meta.Elem(@FieldType(Reads, "tables"));
 
     const ReadColumns = struct {
-        const fields = .{ .kinds = "table", .functions = "function", .slots = "slot", .values = "value" };
+        const fields = .{ .kinds = "table", .functions = "function_index", .slots = "slot", .values = "value" };
 
         columns: memory.ReadFields(fields),
         tables: [table_info.field_names.len]Table,
@@ -394,7 +373,6 @@ const SettlementVisit = struct {
     const Summaries = @import("../summaries.zig");
     const rows = @import("../row_output.zig");
     const record = @import("../memo/table.zig").Record;
-    const publication = @import("../memo/table.zig").Publication;
     const entry = @import("generated_uniqueness_visit_settlement");
     const Input = std.meta.Child(entry.Input);
     const Save = rows.Target(Input, "save");
@@ -402,11 +380,8 @@ const SettlementVisit = struct {
 
     pub fn apply(scratch: std.mem.Allocator, summaries: *Summaries, value: *const Memo.Settled, memo: ?*Memo) std.mem.Allocator.Error!Adopted {
         var stored: record.Frame(.settled, rows.Target(Save, "memo")) = undefined;
-        var host: publication.StoreHost(entry) = .{};
 
         if (memo) |cache| stored.open(cache);
-
-        host.init(if (memo != null) stored.table.initial_used else 0, 0, false);
 
         const source = rows.ContributionRows.init(value.passed);
         const contributions = source.view(rows.Target(Input, "contributions"));
@@ -424,7 +399,7 @@ const SettlementVisit = struct {
             } else null,
         };
 
-        const result = entry.executeIn(scratch, &input, &host) catch |err| switch (@as(anyerror, err)) {
+        const result = entry.executeIn(scratch, &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => std.debug.panic("settlement adoption failed: {s}", .{@errorName(err)}),
         };
@@ -432,7 +407,7 @@ const SettlementVisit = struct {
         if (memo) |cache| {
             stored.value = try rows.settlement(cache.arena.allocator(), result.retained.?);
 
-            try stored.table.finish(host.state.*);
+            try stored.table.finish(result.publication.?);
         }
 
         updates.commit(summaries.input, &.{}, result.updates);
@@ -450,10 +425,13 @@ pub const Analysis = struct {
     const Summaries = @import("../summaries.zig");
     const rows = @import("../row_output.zig");
     const record = @import("../memo/table.zig").Record;
-    const publication = @import("../memo/table.zig").Publication;
     const generated = @import("generated_uniqueness_function_visit");
     const Input = std.meta.Child(generated.Input);
     const Body = rows.Target(Input, "body");
+
+    pub fn Row(comptime field: []const u8) type {
+        return std.meta.Child(std.meta.Elem(@FieldType(std.meta.Child(generated.Output), field)));
+    }
 
     const Frame = struct {
         body: Bodies.View,
@@ -534,12 +512,9 @@ pub const Analysis = struct {
         };
 
         var stored: record.Frame(kind, rows.Target(Input, "memo")) = undefined;
-        var host: publication.StoreHost(generated) = .{};
         const inline_memo = kind != .planned and frame.memo != null;
 
         if (inline_memo) stored.open(frame.memo.?);
-
-        host.init(if (inline_memo) stored.table.initial_used else 0, 0, false);
 
         const demand_input_lengths = zx.memory.borrowSliceLengths(metadata.inputs);
         const demand_output_lengths = zx.memory.borrowSliceLengths(metadata.outputs);
@@ -566,7 +541,7 @@ pub const Analysis = struct {
             } else null,
         };
 
-        const value = generated.executeIn(frame.scratch, &input, &host) catch |err| switch (@as(anyerror, err)) {
+        const value = generated.executeIn(frame.scratch, &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => std.debug.panic("ownership visit failed: {s}", .{@errorName(err)}),
         };
@@ -583,7 +558,7 @@ pub const Analysis = struct {
             };
         }
 
-        const retained_reads = if (deferred) try rows.reads(frame.owner, value.reads) else {};
+        const retained_reads = if (deferred) try rows.retainRows(Function.Read, frame.owner, value.reads) else {};
 
         errdefer if (deferred) frame.owner.free(retained_reads);
 
@@ -592,7 +567,7 @@ pub const Analysis = struct {
         const published: Memo.Result(kind) = switch (kind) {
             .settled => try rows.settlement(frame.owner, value),
             .demanded => demand: {
-                const marks = try rows.marks(frame.owner, value.marks);
+                const marks = try rows.retainRows(Function.Mark, frame.owner, value.marks);
 
                 errdefer frame.owner.free(marks);
 
@@ -610,10 +585,10 @@ pub const Analysis = struct {
             .planned => unreachable,
         };
 
-        if (inline_memo) {
+        if (value.publication) |published_row| {
             stored.value = published;
 
-            try stored.table.finish(host.state.*);
+            try stored.table.finish(published_row);
         }
 
         if (next_growth) |updated| growth.* = updated;
@@ -630,7 +605,7 @@ pub const Analysis = struct {
             .record = published,
             .changed = if (deferred) {} else value.changed,
             .reads = retained_reads,
-            .row = if (value.row) |row| @intCast(row) else null,
+            .row = if (value.publication) |published_row| @intCast(published_row.row) else null,
         };
     }
     const GrowthView = struct {

@@ -40,14 +40,12 @@ export type CommandInput = {
 
 export enum SourceOutcome {
     Valid,
-    Invalid,
-    Unformatted
+    Invalid
 }
 
 export type SourceResult = {
     status: SourceOutcome,
-    diagnostic?: string,
-    issue?: SourceIssue
+    diagnostic?: string
 }
 
 export type SourceDocument = {
@@ -69,6 +67,7 @@ export enum SourceStage {
 export type SourceInput = SourceDocument & {
     stage: SourceStage,
     maximum_lines?: u64,
+    formatting_notice: string,
     issue?: SourceIssue,
     formatted?: u8[]
 }
@@ -79,13 +78,13 @@ export type SourceStep = {
 }
 
 export type ReachableFailure = {
-    path: string,
-    result?: SourceResult,
+    diagnostic?: string,
     error_name?: string
 }
 
 export type SourceOptions = {
-    maximum_lines?: u64
+    maximum_lines?: u64,
+    formatting_notice: string
 }
 
 export type SemanticConfiguration = {

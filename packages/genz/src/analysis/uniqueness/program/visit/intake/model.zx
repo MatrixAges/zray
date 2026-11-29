@@ -1,6 +1,5 @@
 import type { AtomicRows, ReadColumn } from "memory"
 import type { Probe } from "../../../memo/encoding/body/model"
-import type { State as Encoding } from "../../../memo/encoding/model"
 import type { Step } from "../../../replay/model"
 import type { Origin } from "../model"
 
@@ -14,7 +13,8 @@ export type Reads = {
 
 export type Cache = {
     memo?: Probe,
-    history?: Step
+    history?: Step,
+    recording: bool
 }
 
 export type ProbeInput = Cache.Omit("history") & {
@@ -26,7 +26,7 @@ export type Found = {
     next?: u32,
     memo_row?: u32,
     following: bool,
-    encoded?: Encoding,
+    encoded?: u8[],
     digest?: u8[]
 }
 

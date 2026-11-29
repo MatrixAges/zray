@@ -6,7 +6,7 @@ const writer_rule = if (generated_parser) @import("generated_run_generation_cach
 const WriterMode = if (generated_parser) @FieldType(std.meta.Child(writer_rule.Input), "mode") else enum { Wait, Synchronous, Background };
 
 const WriterAction = if (generated_parser)
-    @FieldType(std.meta.Child(WriterEffects.Store), "action")
+    @FieldType(std.meta.Child(writer_rule.Output), "finish")
 
 else
     enum { Idle, Join, Drain, Spawn };
@@ -205,7 +205,7 @@ fn runWriter(self: *Self, mode: WriterMode) void {
 
     if (!active and (mode == .Wait or !waiting)) return;
 
-    if (comptime generated_parser) {
+    const plan = if (comptime generated_parser) schedule: {
         const input: std.meta.Child(writer_rule.Input) = .{
             .mode = mode,
             .active = active,
@@ -215,34 +215,14 @@ fn runWriter(self: *Self, mode: WriterMode) void {
 
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        var operation: WriterEffects.Store = &.{ .action = .Idle, .finishing = false };
-        var effects: WriterEffects = .{ .cache = self, .store_0 = &operation };
+        const schedule = writer_rule.executeIn(scratch.allocator(), &input) catch unreachable;
 
-        return writer_rule.executeIn(scratch.allocator(), &input, &effects) catch unreachable;
-    }
-
-    const plan = seedSchedule(mode, active, self.writer != null, waiting);
+        break :schedule WriterPlan{ .finish = schedule.finish, .start = schedule.start };
+    } else seedSchedule(mode, active, self.writer != null, waiting);
 
     self.completeWrites(plan.finish);
     self.startWriter(plan.start);
 }
-
-const WriterEffects = struct {
-    const Store = std.meta.Child(@FieldType(writer_rule.zx_pending, "store_0"));
-    cache: *Self,
-    store_0: *Store,
-    pub fn commit(self: *WriterEffects, pending: writer_rule.zx_pending) error{}!void {
-        const operation = pending.store_0 orelse return;
-
-        if (operation.finishing) {
-            self.cache.completeWrites(operation.action);
-        } else {
-            self.cache.startWriter(operation.action);
-        }
-
-        self.store_0.* = operation;
-    }
-};
 
 fn startWriter(self: *Self, action: WriterAction) void {
     switch (action) {
@@ -819,7 +799,8 @@ pub const Fingerprint = struct {
     fresh_outputs: []const bool,
     constructed_outputs: []const bool,
     state_plan: @import("genz").zx.state_value.Analysis,
-    pub fn createAnalyzed(scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis) std.mem.Allocator.Error![32]u8 {
+    public_members: []const @import("genz").zx.modules.PublicMember,
+    pub fn createAnalyzed(scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember) std.mem.Allocator.Error![32]u8 {
         var self = Fingerprint{
             .hash = Hash.init(.{}),
             .program = program,
@@ -837,6 +818,7 @@ pub const Fingerprint = struct {
             .fresh_outputs = facts.fresh_outputs,
             .constructed_outputs = facts.constructed_outputs,
             .state_plan = facts.value.state,
+            .public_members = public_members,
         };
 
         return self.finish(scratch, unit);
@@ -852,16 +834,7 @@ pub const Fingerprint = struct {
         const program = &self.program;
         const value_functions = self.value_functions;
 
-        if (comptime generated) {
-            const value_function: ?bool = switch (unit) {
-                .function, .regular => |id| value_functions[@backingInt(id)],
-                else => null,
-            };
-
-            if (comptime !generated_plans) {
-                if (unit != .types) self.update(try Source.header(allocator, unit, program.version, self.entry_flags, value_function));
-            }
-        } else {
+        if (comptime !generated) {
             self.bytes("zxc.zig.input.v88");
             self.bytes(@tagName(unit));
             self.write(program.version);
@@ -874,19 +847,19 @@ pub const Fingerprint = struct {
                 self.current_function = id;
 
                 if (comptime !generated) self.write(value_functions[@backingInt(id)]);
-                if (comptime !generated_plans) self.plan(self.uniqueness.functions[@backingInt(id)]);
+                if (comptime !generated) self.plan(self.uniqueness.functions[@backingInt(id)]);
 
                 if (comptime generated) {
-                    try Source.function(allocator, self, unit, @backingInt(id));
+                    return Source.function(allocator, self, unit, @backingInt(id));
                 } else {
                     self.write(program.functions.at(@backingInt(id)));
                 }
             },
             .entry => {
-                if (comptime !generated_plans) self.plan(self.uniqueness.entry);
+                if (comptime !generated) self.plan(self.uniqueness.entry);
 
                 if (comptime generated) {
-                    try Source.entry(allocator, self);
+                    return Source.entry(allocator, self);
                 } else {
                     self.write(.{
                         .file_name = program.file_name,
@@ -907,7 +880,7 @@ pub const Fingerprint = struct {
             },
             .types => {
                 if (comptime generated) {
-                    try Source.types(allocator, self);
+                    return Source.types(allocator, self);
                 } else {
                     self.typesSeed();
                 }
@@ -1073,20 +1046,27 @@ pub const Fingerprint = struct {
     pub const Source = struct {
         const generating = @import("genz").zx.modules;
 
-        pub fn header(allocator: std.mem.Allocator, unit: generating.Unit, version: u32, flags: Flags, value_function: ?bool) std.mem.Allocator.Error![]const u8 {
-            const rule = @import("generated_generation_key_header");
-            const encoded = flagBytes(flags);
-            const input = headerView(std.meta.Child(rule.Input), unit, version, if (unit == .entry) &encoded else &.{}, value_function);
+        fn PlanColumns(comptime Target: type) type {
+            return struct {
+                const fields = .{ .owner = "owner", .path = "path", .value = "value" };
 
-            return execute(rule, allocator, input);
-        }
-        fn planView(comptime Optional: type, value: Uniqueness.Plan) std.meta.Child(@typeInfo(Optional).optional.child) {
-            return .{
-                .flags = std.mem.sliceAsBytes(value.flags),
-                .transfers = std.mem.sliceAsBytes(value.transfers),
-                .slot_first = std.mem.sliceAsBytes(value.slot_first),
-                .keys = value.renewals.keys,
-                .paths = value.renewals.paths,
+                columns: if (generated_plans) void else zx.memory.ReadFields(fields),
+                rows: if (generated_plans) void else std.meta.Child(@typeInfo(@FieldType(Target, "rows")).optional.child),
+                fn init(self: *@This(), value: Uniqueness.Plan) Target {
+                    if (!generated_plans) {
+                        self.columns = zx.memory.borrowReadFields(fields, value.renewals);
+                        self.rows = self.columns.bind(@TypeOf(self.rows));
+                    }
+
+                    return .{
+                        .flags = std.mem.sliceAsBytes(value.flags),
+                        .transfers = std.mem.sliceAsBytes(value.transfers),
+                        .slot_first = std.mem.sliceAsBytes(value.slot_first),
+                        .keys = if (generated_plans) value.renewals.keys else &.{},
+                        .paths = if (generated_plans) value.renewals.paths else &.{},
+                        .rows = if (generated_plans) null else &self.rows,
+                    };
+                }
             };
         }
 
@@ -1110,7 +1090,7 @@ pub const Fingerprint = struct {
                 .value_function = value,
             };
         }
-        pub fn function(allocator: std.mem.Allocator, state: *Fingerprint, unit: generating.Unit, index: usize) std.mem.Allocator.Error!void {
+        pub fn function(allocator: std.mem.Allocator, state: *const Fingerprint, unit: generating.Unit, index: usize) std.mem.Allocator.Error![32]u8 {
             const rule = @import("generated_generation_key_function");
             const Input = std.meta.Child(rule.Input);
             const Context = std.meta.Child(@FieldType(Input, "context"));
@@ -1118,9 +1098,10 @@ pub const Fingerprint = struct {
             const context = facts.borrow();
             const program: *const zx.ir.Program = &state.program;
             const functions = zx.columns.columns(std.meta.Child(@FieldType(Input, "functions")), program.functions);
+            var borrowed_plan: PlanColumns(std.meta.Child(@FieldType(Input, "plan"))) = undefined;
 
-            try stream(rule, allocator, &state.hash, .{
-                .plan = if (generated_plans) &planView(@FieldType(Input, "plan"), state.uniqueness.functions[index]) else null,
+            return digest(rule, allocator, .{
+                .plan = &borrowed_plan.init(state.uniqueness.functions[index]),
                 .version = program.version,
                 .unit = @fromBackingInt(@backingInt(std.meta.activeTag(unit))),
                 .context = &context,
@@ -1129,7 +1110,7 @@ pub const Fingerprint = struct {
                 .index = index,
             });
         }
-        pub fn entry(allocator: std.mem.Allocator, state: *Fingerprint) std.mem.Allocator.Error!void {
+        pub fn entry(allocator: std.mem.Allocator, state: *const Fingerprint) std.mem.Allocator.Error![32]u8 {
             const rule = @import("generated_generation_key_entry");
             const Input = std.meta.Child(rule.Input);
             const Context = std.meta.Child(@FieldType(Input, "context"));
@@ -1150,11 +1131,21 @@ pub const Fingerprint = struct {
 
             const exported: Exported = .{ .prefix = context.prefix, .rows = zx.columns.pointer(@FieldType(Exported, "rows"), &view), .count = view.count };
             const encoded = flagBytes(state.entry_flags);
+            const Members = std.meta.Child(@typeInfo(@FieldType(Input, "members")).optional.child);
+            const members = zx.memory.borrowNamedRows("function", state.public_members);
+            var borrowed_plan: PlanColumns(std.meta.Child(@FieldType(Input, "plan"))) = undefined;
 
-            try stream(rule, allocator, &state.hash, .{
-                .plan = if (generated_plans) &planView(@FieldType(Input, "plan"), state.uniqueness.entry) else null,
+            return digest(rule, allocator, .{
+                .plan = &borrowed_plan.init(state.uniqueness.entry),
                 .version = program.version,
                 .entry_flags = &encoded,
+                .members = if (members.count == 0) null else &.{
+                    .count = members.count,
+                    .members = zx.columns.pointer(@FieldType(Members, "members"), &members),
+                    .names = state.names.functions,
+                    .word_width = @sizeOf(usize),
+                    .little_endian = @import("builtin").cpu.arch.endian() == .little,
+                },
                 .context = &context,
                 .ports = &ports,
                 .exported = &exported,
@@ -1209,7 +1200,7 @@ pub const Fingerprint = struct {
                 }
             };
         }
-        pub fn types(allocator: std.mem.Allocator, state: *Fingerprint) std.mem.Allocator.Error!void {
+        pub fn types(allocator: std.mem.Allocator, state: *const Fingerprint) std.mem.Allocator.Error![32]u8 {
             const rule = @import("generated_generation_key_types");
             const Input = std.meta.Child(rule.Input);
             const Prefix = std.meta.Child(@FieldType(Input, "prefix"));
@@ -1221,7 +1212,7 @@ pub const Fingerprint = struct {
             const table = zx.ir.TypeTable.borrow(Table, program.types);
             const functions = zx.columns.columns(std.meta.Child(@FieldType(Input, "functions")), program.functions);
 
-            try stream(rule, allocator, &state.hash, .{
+            return digest(rule, allocator, .{
                 .header = &header_input,
                 .prefix = &prefix,
                 .table = &table,
@@ -1229,30 +1220,10 @@ pub const Fingerprint = struct {
                 .functions = &functions,
             });
         }
-        pub fn members(allocator: std.mem.Allocator, digest: *const [32]u8, rows: []const generating.PublicMember, names: []const []const u8) std.mem.Allocator.Error![32]u8 {
-            const rule = @import("generated_generation_key_members");
-            const view = zx.memory.borrowNamedRows("function", rows);
+        fn digest(comptime rule: type, allocator: std.mem.Allocator, input: std.meta.Child(rule.Input)) std.mem.Allocator.Error![32]u8 {
+            const digest_bytes = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| return fingerprintFailure(err);
 
-            const out = try execute(rule, allocator, .{
-                .digest = digest,
-                .count = rows.len,
-                .members = @ptrCast(&view),
-                .names = names,
-                .word_width = @sizeOf(usize),
-                .little_endian = @import("builtin").cpu.arch.endian() == .little,
-            });
-
-            std.debug.assert(out.len == 32);
-
-            return out[0..32].*;
-        }
-        fn stream(comptime rule: type, allocator: std.mem.Allocator, hash: *Hash, input: std.meta.Child(rule.Input)) std.mem.Allocator.Error!void {
-            const parts = rule.executeIn(allocator, &input) catch |err| return fingerprintFailure(err);
-
-            for (parts) |part| hash.update(part);
-        }
-        fn execute(comptime rule: type, allocator: std.mem.Allocator, input: std.meta.Child(rule.Input)) std.mem.Allocator.Error![]const u8 {
-            return zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| return fingerprintFailure(err);
+            return digest_bytes[0..32].*;
         }
         fn fingerprintFailure(err: anyerror) std.mem.Allocator.Error {
             return switch (err) {

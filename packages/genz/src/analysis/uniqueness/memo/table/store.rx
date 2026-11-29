@@ -1,9 +1,7 @@
 <Module>
     <Type from="model" as="Table" />
 
-    <Args in={Table.Store} out={u64} />
-
-    <Store from="state" as="memo" />
+    <Args in={Table.Store} out={Table.Write} />
 
     <If on={$in.current == $in.limit}>
         <Call
@@ -29,17 +27,12 @@
             }}
         />
 
-        <Call
-            fn="set_state"
-            in={{
+        <Return
+            value={{
                 ...$ctx.publish,
-                ...$ctx.reserve,
-                changed: true
+                ...$ctx.reserve
             }}
-            setter={[$store.memo.state]}
         />
-
-        <Return value={$ctx.publish.row} />
     </If>
 
     <Call
@@ -52,16 +45,11 @@
         ])}
     />
 
-    <Call
-        fn="set_state"
-        in={{
+    <Return
+        value={{
             ...$ctx.publish,
             buckets: [],
-            limit: $in.limit,
-            changed: true
+            limit: $in.limit
         }}
-        setter={[$store.memo.state]}
     />
-
-    <Return value={$ctx.publish.row} />
 </Module>

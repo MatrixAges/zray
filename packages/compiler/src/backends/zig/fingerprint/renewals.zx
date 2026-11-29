@@ -1,5 +1,9 @@
 import bytes from "std:bytes"
+import integer from "std:integer"
+import readBool from "core/column_view/bool"
+import readU32 from "core/column_view/u32"
 import words from "core/ir/fingerprint/words"
+import memory from "memory"
 
 import { slot_stride } from "./const"
 
@@ -8,6 +12,13 @@ import type { Plan as Input } from "./model"
 export type Output = u8[]
 
 export default function (in: Input): Output {
+    const rows = in.rows
+
+    const count = match {
+        rows != null => rows.owner.count,
+        _ => in.keys.length
+    }
+
     const start_index: u64 = 0
     const empty_parts: u8[][] = []
 
@@ -17,13 +28,39 @@ export default function (in: Input): Output {
             parts: empty_parts
         },
         {
-            while: state => state.index < in.keys.length,
+            while: state => state.index < count,
             next: state => {
-                const group = in.keys[state.index] / slot_stride
-                const path = in.paths[state.index]
-                const tail: u8 = group % 2 == 0 ? 0 : 1
+                const row = state.index
 
-                state.parts = state.parts.push(bytes.encodeU64Le(group / 2))[0]
+                const group = match {
+                    rows != null => 0,
+                    _ => in.keys[row] / slot_stride
+                }
+
+                const owner = match {
+                    rows != null => integer.widen(readU32({
+                        ...rows.owner,
+                        row
+                    })),
+                    _ => group / 2
+                }
+
+                const path = match {
+                    rows != null => memory.readColumnU32List(rows.path, row),
+                    _ => in.paths[row]
+                }
+
+                const value = match {
+                    rows != null => readBool({
+                        column: rows.value,
+                        row
+                    }),
+                    _ => group % 2 != 0
+                }
+
+                const tail: u8 = value ? 1 : 0
+
+                state.parts = state.parts.push(bytes.encodeU64Le(owner))[0]
                 state.parts = state.parts.push(words(path))[0]
                 state.parts = state.parts.push([
                     tail

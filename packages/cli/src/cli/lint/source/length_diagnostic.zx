@@ -5,6 +5,7 @@ import { default_maximum_lines } from "../const"
 
 export type Input = {
     source: u8[],
+    path: string,
     maximum?: u64
 }
 
@@ -27,5 +28,5 @@ export default function (in: Input): Output {
         return null
     }
 
-    return `length: ${count} lines exceed the lint limit of ${maximum}; split by responsibility or pass --max-lines\n`
+    return `${in.path}: length: ${count} lines exceed the lint limit of ${maximum}; split by responsibility or pass --max-lines\n`
 }

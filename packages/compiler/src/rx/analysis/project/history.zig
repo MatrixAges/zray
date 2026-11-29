@@ -139,7 +139,7 @@ pub const History = struct {
             }) catch unreachable;
         }
 
-        return self.reused != 0 or self.bodies_only or self.signatures_reused;
+        return false;
     }
 
     /// Whether `sources` differ from the earlier analysis's only inside ZX function bodies: the same files, and each
@@ -344,7 +344,13 @@ pub const Resident = struct {
     }
     pub fn select(epochs: anytype, frame: *const [32]u8, shape: *const [32]u8, digests: []const Digest, sources: []const Source) Selection {
         if (epochs.len == 0) return .{};
-        if (comptime !generated) return @import("history/resident/seed.zig").select(Selection, epochs, frame, shape, digests, sources);
+
+        if (comptime !generated) {
+            const latest = &epochs[epochs.len - 1];
+            const same = @import("history/resident/seed.zig").sameInput(latest, frame, shape, digests, sources);
+
+            return .{ .parent_count = epochs.len, .same_input = same };
+        }
 
         const Request = std.meta.Child(std.meta.Child(@FieldType(Input, "select")));
         const Pair = std.meta.Child(@FieldType(Request, "sources"));
@@ -389,18 +395,13 @@ pub const Resident = struct {
         return .{ .parent_count = @intCast(found.parent_count), .rx_only = found.rx_only, .same_input = found.same_input };
     }
     pub fn publication(allocator: std.mem.Allocator, selected: Selection, borrowed: bool, previous: []const Digest, current: []const Digest) Error!Publication {
-        if (comptime !generated) {
-            const parents = if (selected.same_input or borrowed) selected.parent_count else 0;
-            const capture = !selected.same_input and borrowed and selected.rx_only;
-
-            return .{
-                .restore = selected.same_input,
-                .parent_count = parents,
-                .release_history = !selected.same_input and !borrowed,
-                .slots = parents + @as(usize, @intFromBool(!selected.same_input)),
-                .edits = if (capture) try @import("history/resident/seed.zig").changes(allocator, previous, current) else null,
-            };
-        }
+        if (comptime !generated) return .{
+            .restore = selected.same_input,
+            .parent_count = if (selected.same_input) selected.parent_count else 0,
+            .release_history = !selected.same_input,
+            .slots = if (selected.same_input) selected.parent_count else 1,
+            .edits = null,
+        };
 
         const earlier = memory.borrowReadColumn(@FieldType(Digest, "digest"), "digest", previous);
         const after = memory.borrowReadColumn(@FieldType(Digest, "digest"), "digest", current);

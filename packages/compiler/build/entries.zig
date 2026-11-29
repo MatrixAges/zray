@@ -343,7 +343,6 @@ pub const main = [_]Entry{
     .{ .path = "genz/analysis/uniqueness/work/round/advance.rx", .name = "uniqueness_work_dispatch", .owner = .genz },
     .{ .path = "genz/analysis/uniqueness/memo/encoding/body/probe.rx", .name = "uniqueness_memo_probe", .owner = .genz },
     .{ .path = "genz/analysis/uniqueness/program/open.rx", .name = "uniqueness_open_program", .owner = .genz },
-    .{ .path = "genz/analysis/uniqueness/summaries/lifecycle.rx", .name = "uniqueness_summaries_lifecycle", .owner = .genz },
     .{ .path = "genz/analysis/uniqueness/function/visit/execute.rx", .name = "uniqueness_function_visit", .owner = .genz },
     .{ .path = "genz/analysis/uniqueness/function/result/retain.zx", .name = "uniqueness_result_retain", .owner = .genz },
     .{ .path = "genz/analysis/uniqueness/retain/rows.zx", .name = "uniqueness_retain_rows", .owner = .genz },

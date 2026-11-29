@@ -333,16 +333,6 @@ pub const Callees = struct {
 
         return exported.function;
     }
-    fn loadLibrary(state: *State, owner: usize, edge: usize, location: rx.ast.Location, setter: bool) State.Error!ir.FunctionId {
-        const function = try importLibrary(state, owner, edge, location);
-
-        return switch (@import("../../call/library_bindings.zig").check(function, &state.functions, setter)) {
-            .Ready => function.?,
-            .MissingFunction => state.fail(location, "Call.module requires an executable public module"),
-            .Setter, .Transaction => state.fail(location, "compiled Store transactions require an explicit authorized RX module"),
-            else => unreachable,
-        };
-    }
     fn compileSetter(state: *State, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, owner: usize, index: usize, setter: @import("../../call/target.zig").Setter, location: rx.ast.Location) State.Error!ir.FunctionId {
         const function = try compileAuthorized(state, cache, sources, index, setter);
 
@@ -362,13 +352,6 @@ pub const Callees = struct {
 
         for (calls.items(.target_kind), calls.items(.target), calls.items(.node), calls.items(.setter), calls.items(.name_source), ids) |kind, target, node, setter, name, *id| {
             const location = node.location;
-
-            if (kind == .Compiled) {
-                id.* = try loadLibrary(state, owner, target, location, setter != null);
-
-                continue;
-            }
-
             const is_rx = state.graph.sources.at(target) == .rx;
 
             if (kind == .AuthorizedSource and !is_rx) {

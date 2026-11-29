@@ -1,0 +1,23 @@
+import memory from "memory"
+
+export type Input = {
+    cells: u8[],
+    first: u64[],
+    base: u64,
+    count: u64
+}
+
+export type Output = u8[][]
+
+export default function (in: Input): Output {
+    const { cells, first, base, count } = in
+
+    return first.map(
+        (start, index) => {
+            const next = index + 1
+            const end = next == first.length ? count : first[next]
+
+            return memory.borrowU8Range(cells, base + start, end - start)
+        }
+    )[0]
+}

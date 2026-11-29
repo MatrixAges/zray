@@ -1,0 +1,40 @@
+import rows from "./summary_rows/windows"
+
+import type { Cells } from "../summaries/model"
+import type { SummaryRows } from "./model"
+
+export type Input = Cells
+
+export type Output = SummaryRows
+
+export default function (in: Input): Output {
+    const { layout, guarantees, demands } = in
+    const { input_first, output_first, input_count, output_count } = layout
+
+    return {
+        input: rows({
+            cells: guarantees,
+            first: input_first,
+            base: 0,
+            count: input_count
+        }),
+        output: rows({
+            cells: guarantees,
+            first: output_first,
+            base: input_count,
+            count: output_count
+        }),
+        inputs: rows({
+            cells: demands,
+            first: input_first,
+            base: 0,
+            count: input_count
+        }),
+        outputs: rows({
+            cells: demands,
+            first: output_first,
+            base: input_count,
+            count: output_count
+        })
+    }
+}

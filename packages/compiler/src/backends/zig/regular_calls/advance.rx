@@ -14,18 +14,14 @@
     />
 
     <Call
-        fn="submit"
+        module="scan_sources"
         in={{
-            scan: {
-                sources: $in.sources,
-                ranges: $ctx.ranges,
-                table: $in.table
-            },
-            ready: [],
-            wanted: [],
-            generated: []
+            sources: $in.sources,
+            ranges: $ctx.ranges,
+            table: $in.table,
+            wanted: $in.wanted,
+            position: 0
         }}
-        setter={[$store.calls.operation]}
     />
 
     <Call
@@ -33,7 +29,7 @@
         in={{
             pending: $in.pending,
             groups: $in.groups,
-            wanted: $store.calls.operation.wanted
+            wanted: $ctx.scan_sources
         }}
     />
 
@@ -50,7 +46,6 @@
         fn="submit"
         in={{
             ready: $ctx.select.ready,
-            wanted: [],
             generated: []
         }}
         setter={[$store.calls.operation]}
@@ -66,7 +61,8 @@
                 functions: $ctx.rendered_sources
             },
             pending: $ctx.select.pending,
-            first: false
+            first: false,
+            wanted: $ctx.scan_sources
         }}
     />
 </Module>

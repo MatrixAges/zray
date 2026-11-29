@@ -4,14 +4,10 @@ const ir = zx.ir;
 const Binding = @import("../function_import.zig");
 const Nodes = @import("nodes.zig");
 const remap = @import("nodes/remap.zig");
-const Error = @import("../artifact.zig").Error;
 const names = ir.Export;
-const constants = @import("generated_artifact_surface_constants");
 const memory = zx.memory;
 const constant_value = @import("../../analysis/constants/input.zig");
 const ConstantRows = @import("../../analysis/constants/input.zig").Rows;
-const ConstantInput = std.meta.Child(constants.Input);
-pub const Mapping = std.meta.Child(@FieldType(ConstantInput, "types"));
 
 pub const Surface = struct {
     exports: []const ir.Export = &.{},
@@ -21,26 +17,6 @@ pub const Surface = struct {
     function_imports: []const Binding = &.{},
     members: []const Binding = &.{},
 };
-
-pub fn copyConstants(allocator: std.mem.Allocator, source: []const ir.Constant, types: *const Mapping) Error![]const ir.Constant {
-    if (source.len == 0) return &.{};
-
-    var arena = std.heap.ArenaAllocator.init(allocator);
-
-    defer arena.deinit();
-
-    const rows = ConstantRows.borrow(source);
-
-    const input: ConstantInput = .{
-        .source = &rows.view(std.meta.Child(@FieldType(ConstantInput, "source"))),
-        .types = types,
-        .own_text = false,
-    };
-
-    const plan = constants.executeIn(arena.allocator(), &input) catch |err| return failure(err);
-
-    return ownConstants(allocator, plan);
-}
 
 pub fn ownConstants(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]ir.Constant {
     const result = try allocator.alloc(ir.Constant, rows.len);
@@ -186,8 +162,4 @@ pub fn BindingPublication(comptime Input: type) type {
             };
         }
     };
-}
-
-fn failure(err: anyerror) Error {
-    return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidModule;
 }

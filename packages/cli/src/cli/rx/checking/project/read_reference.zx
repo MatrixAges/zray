@@ -1,0 +1,60 @@
+import readReferencedBytes from "core/column_view/referenced_bytes"
+import memory from "memory"
+import columns from "memory/columns"
+
+import type { CallReferences } from "./model"
+
+export type Input = {
+    references: CallReferences,
+    index: u64
+}
+
+export type Reference = {
+    value: string,
+    line: u64,
+    column: u64
+}
+
+export type Output = Reference?
+
+export default function (in: Input): Output {
+    const { references, index } = in
+
+    const target = references.bytes[index * references.stride + references.target]
+
+    if (target != references.function_target) {
+        return null
+    }
+
+    const row = readReferencedBytes({
+        column: {
+            items: references.bytes,
+            count: references.count,
+            offset: 0,
+            pointer_offset: references.attribute,
+            size: references.attribute_size,
+            stride: references.stride
+        },
+        index
+    })
+
+    const width = references.attribute_size
+
+    const field = {
+        bytes: row,
+        count: 1,
+        stride: width
+    }
+
+    return {
+        value: columns.readBorrowedRowText(row, references.value, false) ?? "",
+        line: memory.readColumnIndex({
+            ...field,
+            offset: references.line
+        }, 0),
+        column: memory.readColumnIndex({
+            ...field,
+            offset: references.column
+        }, 0)
+    }
+}

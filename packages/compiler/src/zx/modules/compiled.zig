@@ -30,46 +30,6 @@ pub const Library = struct {
 
 pub const Loaded = struct { types: ir.TypeTable, nominal_types: Origins.Table, exports: []const Export, store_initializers: []const StoreInitializer = &.{} };
 
-pub const identity = struct {
-    pub fn scope(allocator: std.mem.Allocator, instance: []const u8, value: []const u8) std.mem.Allocator.Error![]const u8 {
-        if (comptime generated) {
-            const entry = @import("generated_compiled_scope_identity");
-            const input: std.meta.Child(entry.Input) = .{ .instance = instance, .value = value };
-
-            return zx.columns.invoke(entry.executeValue, allocator, &input) catch return error.OutOfMemory;
-        }
-
-        return std.fmt.allocPrint(allocator, "library:{d}:{s}:{s}", .{ instance.len, instance, value });
-    }
-    pub fn store(allocator: std.mem.Allocator, instance: []const u8, path: []const u8) std.mem.Allocator.Error![]const u8 {
-        return std.fmt.allocPrint(allocator, "$store.library:{d}:{s}:{s}", .{ instance.len, instance, path["$store.".len..] });
-    }
-
-    pub fn nativeKey(allocator: std.mem.Allocator, library: Library, key: []const u8) std.mem.Allocator.Error![]const u8 {
-        for (0..library.program.native_modules.count()) |module_row| {
-            const module = library.program.native_modules.at(module_row);
-
-            if (std.mem.eql(u8, module.key(), key) and std.mem.startsWith(u8, module.specifier, "std:")) return key;
-        }
-
-        return scope(allocator, library.instance, key);
-    }
-    pub fn nativeName(allocator: std.mem.Allocator, instance: []const u8, name: []const u8) std.mem.Allocator.Error![]const u8 {
-        const key = try scope(allocator, instance, name);
-
-        defer allocator.free(key);
-
-        var digest: [32]u8 = undefined;
-
-        zx.Sha256.hash(key, &digest, .{});
-
-        const prefix = if (generated) @import("generated_compiled_identity_constants").@"zx.constants".library_native_prefix else "library_native_";
-        const encoded = std.fmt.bytesToHex(digest, .lower);
-
-        return std.mem.concat(allocator, u8, &.{ prefix, &encoded });
-    }
-};
-
 pub const resolve = struct {
     pub const Result = union(enum) { found: usize, missing, conflict };
 
@@ -115,16 +75,7 @@ pub const resolve = struct {
             return .{ .found = @intCast(row) };
         }
 
-        const registry = @import("project/target/registry.zig");
-        const match = registry.select(libraries, "instance", target.instance, root != null);
-        const index = match.first orelse return .missing;
-
-        if (match.duplicate) return .conflict;
-
-        const registered = libraries[index].artifact;
-        const path = if (root) |base| try std.fs.path.resolve(allocator, &.{ base, registered }) else registered;
-
-        return if (zx.bytes.equal(path, target.artifact)) .{ .found = index } else .conflict;
+        return .missing;
     }
 };
 
@@ -140,25 +91,18 @@ pub const CallWorkspace = struct {
     natives: ir.NativeModuleStorage,
     checked: bool = false,
     pub fn init(allocator: std.mem.Allocator, context: *const Context) !CallWorkspace {
+        if (comptime !generated) return error.InvalidLibrary;
+
         const types = try @import("../analysis/semantic/merging/commit.zig").storage(allocator, context.types);
-
-        var origins: Origins = if (comptime generated)
-            try Origins.copy(allocator, context.nominal_types)
-        else
-            .{ .allocator = allocator };
-
-        if (comptime !generated) try origins.seed(types.view(), context.nominal_types);
+        const origins = try Origins.copy(allocator, context.nominal_types);
 
         return .{ .types = types, .origins = origins, .natives = try @import("native.zig").Context.storage(allocator, context.native_modules) };
     }
     pub fn link(self: *CallWorkspace, allocator: std.mem.Allocator, library: Library, functions: *ir.FunctionStorage, scratch: loader.CallScratch) !void {
         const destination: loader.Destination = .{ .types = &self.types, .origins = &self.origins, .functions = functions, .native_modules = &self.natives };
 
-        if (comptime generated) {
-            try @import("compiled/host/root.zig").loadCalls(allocator, library, destination, scratch, !self.checked);
-        } else {
-            _ = try loader.loadInto(allocator, library, destination);
-        }
+        if (comptime !generated) return error.InvalidLibrary;
+        try @import("compiled/host/root.zig").loadCalls(allocator, library, destination, scratch, !self.checked);
     }
 
     pub fn publish(self: *CallWorkspace, context: *Context) void {
@@ -206,43 +150,12 @@ pub const Loading = struct {
         export_buckets: ?[]u64 = null,
     };
     pub fn load(allocator: std.mem.Allocator, options: Options) !model.Loaded {
-        if (comptime !@import("parser_options").generated_parser) {
-            var result = try @import("compiled/seed_load.zig").load(allocator, .{
-                .library = options.library,
-                .types = options.types,
-                .nominal_types = options.nominal_types,
-                .functions = options.functions,
-                .native_modules = options.native_modules,
-            });
-
-            if (options.selected) |selected| result.exports = try selectSeed(allocator, result.exports, selected);
-
-            return result;
-        }
+        if (comptime !generated) return error.InvalidLibrary;
 
         return @import("compiled/host/root.zig").loadOptions(allocator, options);
     }
-    fn selectSeed(allocator: std.mem.Allocator, exports: []const model.Export, selected: []const model.PublicReference) ![]const model.Export {
-        const result = try allocator.alloc(model.Export, selected.len);
-
-        for (selected, result) |selection, *exported| {
-            exported.* = for (exports) |candidate| {
-                if (std.mem.eql(u8, candidate.name, selection.module)) break candidate;
-            } else return error.MissingPublicModule;
-
-            exported.name = try allocator.dupe(u8, selection.name);
-        }
-
-        return result;
-    }
-
     pub fn loadInto(allocator: std.mem.Allocator, library: model.Library, destination: Destination) !model.Loaded {
-        if (comptime !@import("parser_options").generated_parser) return @import("compiled/seed_load.zig").loadInto(allocator, library, .{
-            .types = destination.types,
-            .origins = destination.origins,
-            .functions = destination.functions,
-            .native_modules = destination.native_modules,
-        });
+        if (comptime !generated) return error.InvalidLibrary;
 
         return @import("compiled/host/root.zig").load(allocator, library, destination, .{});
     }

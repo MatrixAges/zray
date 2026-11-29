@@ -15,7 +15,7 @@ const generated = @import("rx_options").generated_graph;
 pub const Callee = union(enum) { module: usize, signature: frontend.project.signature_project.Ports };
 const CalleeInput = if (generated) std.meta.Child(@import("generated_rx_mixed_callees").Input) else void;
 const CalleeTargets = if (generated) std.meta.Child(@FieldType(CalleeInput, "calls")) else void;
-pub const CalleeKind = if (generated) std.meta.Child(@FieldType(CalleeTargets, "kinds")) else enum(u8) { Source, AuthorizedSource, Compiled, NamedSource };
+pub const CalleeKind = if (generated) std.meta.Child(@FieldType(CalleeTargets, "kinds")) else enum(u8) { Source, AuthorizedSource, NamedSource };
 
 pub const Call = struct {
     setter: ?target.Setter = null,
@@ -103,7 +103,6 @@ pub const Loader = struct {
     calls: Calls = .empty,
     local_calls: bool = true,
     plan: Flow.Builder = .{},
-    task_count: usize = 0,
     deferred_shortcut: bool = false,
     issue: ?target.Diagnostic = null,
     pub const Error = std.mem.Allocator.Error || error{InvalidFlow};
@@ -171,13 +170,13 @@ pub const Loader = struct {
                 .call => .{ .Call = try self.call(node.*, if (cursor > region.first) cursor else 0) },
                 .task => task: {
                     const output = target.borrowAttribute(node.*, "out");
-                    const body = try self.taskBody(node, output, false);
+                    const body = try self.taskBody(node, output);
 
                     exits = body.exits;
 
                     break :task .{ .Task = .{ .node = node, .body = body.unit, .output = output } };
                 },
-                .parallel => .{ .Parallel = try self.parallel(node) },
+                .parallel => return self.fail(node.location, "unsupported", "Parallel requires the self-hosted compiler"),
                 .switch_flow, .if_flow => selection: {
                     const subject = target.borrowAttribute(node.*, "on").?;
                     var branches: Flow.BranchExits = .{};
@@ -236,52 +235,10 @@ pub const Loader = struct {
 
         return .{ .label = label, .body = body.unit };
     }
-    fn parallel(self: *Loader, node: *const rx.ast.Node) Error!Flow.Unit {
-        const branches = try self.unit(node.children.len);
+    fn taskBody(self: *Loader, node: *const rx.ast.Node, output: ?*const rx.ast.Attribute) Error!Flow.Sequence {
+        const body = try self.steps(node.children, try self.unit(node.children.len));
 
-        for (node.children, 0..) |*child, position| {
-            const row = branches.first + @as(u32, @intCast(position));
-            const action = seedAction(child.name);
-
-            if (action == .call) {
-                const call_index = try self.call(child.*, 0);
-
-                try self.plan.write(self.allocator, row, .{ .Call = call_index });
-
-                continue;
-            }
-
-            const id = try self.nextTaskId();
-            const body = try self.taskBody(child, target.borrowAttribute(child.*, "out"), true);
-
-            try self.plan.write(self.allocator, row, .{ .ParallelTask = .{ .id = id, .node = child, .body = body.unit } });
-        }
-
-        return .{ .first = branches.first, .count = @intCast(node.children.len) };
-    }
-    fn nextTaskId(self: *Loader) Error!u32 {
-        const id = std.math.cast(u32, self.task_count) orelse return error.OutOfMemory;
-
-        self.task_count += 1;
-
-        return id;
-    }
-    fn taskBody(self: *Loader, node: *const rx.ast.Node, output: ?*const rx.ast.Attribute, parallel_task: bool) Error!Flow.Sequence {
-        const has_implicit_result = parallel_task and output != null;
-        const count = node.children.len + @intFromBool(has_implicit_result);
-        const region = try self.unit(count);
-        var body = try self.steps(node.children, region);
-        const attribute = output orelse return body;
-
-        if (body.exits.returns) return self.fail(attribute.value_location, "return_path", "Task.out and Return cannot both define the same task output");
-
-        if (parallel_task) {
-            try self.plan.write(self.allocator, body.unit.first + body.unit.count, .{ .Result = attribute.* });
-
-            body.unit.count += 1;
-
-            body.exits.advance(Flow.Exits.returned);
-        }
+        if (output != null and body.exits.returns) return self.fail(output.?.value_location, "return_path", "Task.out and Return cannot both define the same task output");
 
         return body;
     }
@@ -431,7 +388,6 @@ const ModulePreparation = struct {
         loader.local_calls = true;
         loader.arguments = .empty;
         loader.plan = .{};
-        loader.task_count = 0;
         loader.deferred_shortcut = false;
     }
 
@@ -789,9 +745,6 @@ const InvocationPreparation = struct {
             const row = loader.references.seedRow(.call);
             const facts = admission(&state, &loader.references.edges[row]);
             const route = availability.seed(facts);
-
-            if (route == .Compiled) try prepareLibrarySeed(&state, row);
-
             const name = if (route == .NamedSource) @import("../call.zig").result_name.resolveCall(state.attributes.function.?.*).name else "";
             const callee = availability.seedCallee(loader.signatures, route, facts, name);
             const accepts_previous = try publishCall(&state, row, route, callee.callee, callee.module, callee.signature, callee.member, route == .Source or route == .NamedSource);
@@ -898,36 +851,7 @@ const InvocationPreparation = struct {
             return loader.fail(location, @tagName(issue.code), issue.message);
         }
     }
-    fn prepareLibrarySeed(state: *Invocation, row: u64) Error!void {
-        const index = try resolveLibrary(state, row);
 
-        if (!findLibrary(state, index)) try linkLibrary(state, index);
-
-        const loader = state.loader;
-        const name = loader.references.edges[@intCast(row)].target.compiled.name;
-        const exports = loader.project.compiled_libraries[@intCast(index)].exports;
-        const member = state.compiled.binding.exports.find(exports, name) orelse return libraryError(state, .MissingExport);
-
-        selectLibraryMember(state, index, member);
-
-        const selected = state.compiled;
-
-        if (wrapper.reject(selected.export_row.function, &selected.binding.functions, state.setter != null)) |issue| {
-            return state.loader.fail(state.attributes.module.?.value_location, issue.code, issue.message);
-        }
-
-        const words = selected.binding.checked;
-        const bit = @as(u64, @backingInt(selected.export_row.function.?)) + 1;
-        const word = bit / @bitSizeOf(u64);
-        const mask = @as(u64, 1) << @as(u6, @truncate(bit));
-
-        if (words[word] & mask != 0) return;
-
-        try validateLibrary(state, words[0] & 1 != 0);
-
-        words[word] |= mask;
-        words[0] |= 1;
-    }
     fn admission(state: *const Invocation, edge: *const Graph.Edge) Admission {
         return .{
             .target = switch (edge.target) {
@@ -952,11 +876,11 @@ const InvocationPreparation = struct {
 
         const callee: Callee = switch (route) {
             .Source, .AuthorizedSource, .NamedSource => try loadSource(state, edge.location, route == .NamedSource, kind, module_row, signature, member),
-            .Compiled => .{ .signature = state.compiled.ports() },
+            .Compiled => if (comptime generated) .{ .signature = state.compiled.ports() } else unreachable,
             .NamedSetter => if (comptime generated) unreachable else return loader.fail(attributes.function.?.value_location, "capability", "a named Call cannot grant a Store setter"),
             .NamedTarget => if (comptime generated) unreachable else return loader.fail(attributes.function.?.value_location, "module", "a qualified Call.fn requires a ZX source module"),
             .Native => if (comptime generated) unreachable else return loader.fail(edge.location, "module", "native and standard imports must use the interface registry"),
-            .Denied => if (comptime generated) unreachable else return loader.fail(state.node.location, "capability", "Store calls require explicit per-call authorization from module declarations"),
+            .Denied => unreachable,
         };
 
         try loader.calls.append(loader.allocator, .{
@@ -967,7 +891,8 @@ const InvocationPreparation = struct {
             .loop_condition = state.loop_condition,
             .name_source = attributes.function orelse attributes.module.?,
             .target_kind = switch (route) {
-                inline .Source, .NamedSource, .AuthorizedSource, .Compiled => |target_kind| @field(CalleeKind, @tagName(target_kind)),
+                inline .Source, .NamedSource, .AuthorizedSource => |target_kind| @field(CalleeKind, @tagName(target_kind)),
+                .Compiled => if (comptime generated) .Compiled else unreachable,
                 else => unreachable,
             },
             .target = if (edge.target == .source) edge.target.source else selected.row,
@@ -1137,12 +1062,14 @@ const InvocationPreparation = struct {
     }
     const SeedStoreAccess = struct {
         const syntax = zx.syntax.borrow;
+        const paths = @import("frontend").binding_path;
+        const expression_scope = @import("../expression_scope/seed.zig");
         const Scope = @import("../store/references.zig").Scope;
 
         fn reads(allocator: std.mem.Allocator, expression: anytype, scope: Scope) std.mem.Allocator.Error![]const Store.Binding {
             var bindings: std.ArrayList(Store.Binding) = .empty;
 
-            for (scope.names, 0..) |name, index| if (contains(expression, name)) {
+            for (scope.names, 0..) |name, index| if (expression_scope.includes(expression, &.{}, name)) {
                 try bindings.append(allocator, scope.at(index));
             };
 
@@ -1155,7 +1082,7 @@ const InvocationPreparation = struct {
 
             const path = syntax.item(value.list, 0);
 
-            for (scope.names, 0..) |name, index| if (matches(path, name)) {
+            for (scope.names, 0..) |name, index| if (paths.matches(path, name)) {
                 return selectedSetter(scope.at(index));
             };
 
@@ -1176,73 +1103,6 @@ const InvocationPreparation = struct {
             setter: target.Setter,
             invalid: struct { offset: usize, message: []const u8 },
         };
-        fn matches(expression: anytype, name: []const u8) bool {
-            const node = syntax.value(expression);
-
-            if (node == .identifier) return std.mem.eql(u8, node.identifier.text, name);
-            if (node != .field) return false;
-
-            const separator = std.mem.lastIndexOfScalar(u8, name, '.') orelse return false;
-            const field = node.field;
-
-            return std.mem.eql(u8, field.name.text, name[separator + 1 ..]) and matches(field.target, name[0..separator]);
-        }
-        fn contains(expression: anytype, name: []const u8) bool {
-            if (matches(expression, name)) return true;
-
-            return switch (syntax.value(expression)) {
-                .field => |field| contains(field.target, name),
-                .index => |item| contains(item.target, name) or contains(item.index, name),
-                .list => |items| sequence(items, name),
-                .call => |call| contains(call.callee, name) or sequence(call.arguments, name),
-                .template => |parts| block: {
-                    for (0..parts.len) |index| {
-                        const part = syntax.item(parts, index);
-
-                        if (part == .expression and contains(part.expression, name)) {
-                            break :block true;
-                        }
-                    }
-
-                    break :block false;
-                },
-                .capture, .task, .await_task, .cancel_task => |child| contains(child, name),
-                .unary => |unary| contains(unary.operand, name),
-                .binary => |binary| contains(binary.left, name) or contains(binary.right, name),
-                .pipeline => |pipe| contains(pipe.input, name) or contains(pipe.stage, name),
-                .conditional => |branch| contains(branch.condition, name) or contains(branch.yes, name) or contains(branch.no, name),
-                .match_expr => |selection| block: {
-                    if (selection.subject) |subject| if (contains(subject, name)) {
-                        break :block true;
-                    };
-
-                    for (0..selection.arms.len) |index| {
-                        const arm = syntax.item(selection.arms, index);
-
-                        if (contains(arm.condition, name) or contains(arm.result, name)) {
-                            break :block true;
-                        }
-                    }
-
-                    break :block contains(selection.fallback, name);
-                },
-                .object => |fields| block: {
-                    for (0..fields.len) |index| if (contains(syntax.item(fields, index).value, name)) {
-                        break :block true;
-                    };
-
-                    break :block false;
-                },
-                .number, .string, .boolean, .null_value, .identifier, .lambda, .state_block => false,
-            };
-        }
-        fn sequence(expressions: anytype, name: []const u8) bool {
-            for (0..expressions.len) |index| if (contains(syntax.item(expressions, index), name)) {
-                return true;
-            };
-
-            return false;
-        }
     };
 };
 
@@ -1392,16 +1252,15 @@ pub const TypeImports = struct {
         types: []const zx.ir.Export = &.{},
         values: expressions.BindingColumns = .{},
     };
+
     pub fn values(allocator: std.mem.Allocator, types: zx.ir.TypeTable, imports: []const zx.ir.Export) std.mem.Allocator.Error!expressions.BindingColumns {
+        if (comptime generated) return generatedValues(allocator, imports, types.kinds);
+
         var result: expressions.BindingStorage = .empty;
 
-        if (comptime generated) {
-            try appendGenerated(allocator, imports, types.kinds, &result);
-        } else {
-            for (imports) |alias| {
-                if (valueKind(types.kinds[@backingInt(alias.type_id)])) {
-                    try result.append(allocator, .{ .name = alias.name, .type_id = alias.type_id });
-                }
+        for (imports) |alias| {
+            if (valueKind(types.kinds[@backingInt(alias.type_id)])) {
+                try result.append(allocator, .{ .name = alias.name, .type_id = alias.type_id });
             }
         }
 
@@ -1472,17 +1331,15 @@ pub const TypeImports = struct {
         }
         pub fn publishPlanned(self: *Work, result: anytype) std.mem.Allocator.Error!void {
             try self.types.ensureUnusedCapacity(self.allocator, result.qualified.len);
-            try self.visible.ensureUnusedCapacity(self.value_allocator, result.visible.len);
 
-            for (result.qualified) |row| self.types.appendAssumeCapacity(.{
-                .name = try self.allocator.dupe(u8, row.name),
-                .type_id = @fromBackingInt(row.id),
-            });
+            for (result.qualified) |row| {
+                const name = try self.allocator.dupe(u8, row.name);
+                const type_id: zx.ir.TypeId = @fromBackingInt(row.id);
 
-            for (result.visible) |row| self.visible.appendAssumeCapacity(.{
-                .name = try self.value_allocator.dupe(u8, row.name),
-                .type_id = @fromBackingInt(row.id),
-            });
+                self.types.appendAssumeCapacity(.{ .name = name, .type_id = type_id });
+
+                if (row.visible) try self.visible.append(self.value_allocator, .{ .name = name, .type_id = type_id });
+            }
         }
 
         pub fn fail(self: *Work, from: *const rx.ast.Attribute, message: []const u8) Declarations.Error {
@@ -1504,18 +1361,12 @@ pub const TypeImports = struct {
     const entry = @import("generated_rx_publish_type_imports");
     const Export = zx.ir.Export;
 
-    fn appendGenerated(allocator: std.mem.Allocator, exports: []const Export, kinds: []const u8, visible: *expressions.BindingStorage) std.mem.Allocator.Error!void {
-        if (exports.len == 0) return;
+    fn generatedValues(allocator: std.mem.Allocator, exports: []const Export, kinds: []const u8) std.mem.Allocator.Error!expressions.BindingColumns {
+        if (exports.len == 0) return .{};
 
         const rows = memory.borrowNamedRows("type_id", exports);
-        var arena = std.heap.ArenaAllocator.init(allocator);
 
-        defer arena.deinit();
-
-        var buffer: [4096]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-        const result = entry.executeIn(scratch.allocator(), &.{
+        const result = entry.executeIn(allocator, &.{
             .rows = @ptrCast(&rows),
             .length = rows.count,
             .kinds = kinds,
@@ -1526,13 +1377,6 @@ pub const TypeImports = struct {
             else => unreachable,
         };
 
-        try visible.ensureUnusedCapacity(allocator, result.visible.len);
-
-        for (result.visible) |row| {
-            visible.appendAssumeCapacity(.{
-                .name = row.name,
-                .type_id = @fromBackingInt(row.id),
-            });
-        }
+        return .{ .names = result.names, .types = @ptrCast(result.types) };
     }
 };

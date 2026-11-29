@@ -3,7 +3,7 @@ import type { Input as RetainSettlement } from "../../function/result/retain"
 import type { Input as Contributions } from "../../function/updates/contributions"
 import type { Input as Marks } from "../../function/updates/marks"
 import type { Batch } from "../../function/updates/model"
-import type { Store as MemoTarget } from "../../memo/table/model"
+import type { Store as MemoTarget, Write } from "../../memo/table/model"
 import type { Planned } from "../../replay/ordered/model"
 import type { Input as RetainRows } from "../../retain/rows"
 
@@ -31,6 +31,7 @@ export type DemandSave = {
 
 export type AdoptedDemand = Batch & {
     marks?: u8[],
+    publication?: Write,
     retain_growth: bool,
     install_growth: bool
 }
@@ -40,7 +41,8 @@ export type Settlement = Contributions & {
 }
 
 export type AdoptedSettlement = Batch & {
-    retained?: SettlementRecord
+    retained?: SettlementRecord,
+    publication?: Write
 }
 
 export type SettlementSave = {
@@ -55,5 +57,5 @@ export type PlanAdoption = {
 
 export type PlanAdopted = {
     plan: Planned,
-    row?: u64
+    publication?: Write
 }

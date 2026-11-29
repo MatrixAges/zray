@@ -1,0 +1,26 @@
+import bytes from "std:bytes"
+
+import type { State } from "../../../memo/encoding/model"
+
+export type Input = {
+    state: State,
+    recording: bool
+}
+
+export type Output = u8[]?
+
+export default function (in: Input): Output {
+    if (!in.recording) {
+        return null
+    }
+
+    const { index, summary, normalized, renewed, demand } = in.state
+
+    return bytes.join([], [
+        index,
+        summary,
+        normalized,
+        renewed,
+        demand
+    ])
+}

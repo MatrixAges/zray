@@ -1,0 +1,38 @@
+import type { Preparation as Output } from "./model"
+import type { Source } from "./request"
+
+export type Input = Output.Pick("entry", "stores", "first") & {
+    path: string,
+    source?: Source
+}
+
+export default function (in: Input): Output {
+    const { source, path } = in
+
+    const owner = in.pick([
+        "entry",
+        "stores",
+        "first"
+    ])
+
+    if (source == null) {
+        return {
+            ...owner,
+            body: null,
+            control: null
+        }
+    }
+
+    return {
+        ...owner,
+        body: {
+            path,
+            file_name: source.file,
+            external: source.external
+        },
+        control: {
+            control: source.control,
+            root: source.root
+        }
+    }
+}

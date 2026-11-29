@@ -80,8 +80,6 @@ pub fn link(self: *Self, project: *frontend.project.Options, index: usize) !*Bou
         @memset(binding.checked, 0);
     }
 
-    try binding.exports.finish(library.exports);
-
     workspace.publish(context);
 
     try self.bound.put(temporary, index, binding);
@@ -131,61 +129,27 @@ pub fn build(allocator: std.mem.Allocator, input: Input) std.mem.Allocator.Error
 }
 
 pub const Rejection = struct { code: []const u8, message: []const u8 };
-const generated = @import("rx_options").generated_graph;
-const rule = if (generated) @import("generated_rx_compiled_admission") else void;
-const Admission = if (generated) @typeInfo(@TypeOf(rule.executeValue(undefined, undefined))).error_union.payload else void;
+const rule = @import("generated_rx_compiled_admission");
+const Admission = @typeInfo(@TypeOf(rule.executeValue(undefined, undefined))).error_union.payload;
 
-pub const Status = if (generated)
-    @FieldType(Admission, "status")
-else
-    enum { Ready, Missing, Conflict, Unlinked, MissingExport, MissingFunction, Setter, Transaction };
+pub const Status = @FieldType(Admission, "status");
 
 pub fn reject(function: ?ir.FunctionId, functions: *const ir.FunctionStorage, setter: bool) ?Rejection {
-    if (comptime generated) {
-        const inspected = admit(facts(std.meta.Child(rule.Input), function, functions, setter));
+    const inspected = admit(facts(std.meta.Child(rule.Input), function, functions, setter));
 
-        return if (inspected.message) |message| .{ .code = inspected.code, .message = message } else null;
-    }
-
-    const status = check(function, functions, setter);
-
-    return if (status == .Ready) null else rejection(status);
+    return if (inspected.message) |message| .{ .code = inspected.code, .message = message } else null;
 }
 
 pub fn rejection(kind: Status) Rejection {
-    if (comptime generated) {
-        const inspected = admit(.{
-            .failure = kind,
-            .executable = false,
-            .setter = false,
-            .has_stores = false,
-            .orchestration = false,
-        });
+    const inspected = admit(.{
+        .failure = kind,
+        .executable = false,
+        .setter = false,
+        .has_stores = false,
+        .orchestration = false,
+    });
 
-        return .{ .code = inspected.code, .message = inspected.message.? };
-    }
-
-    return switch (kind) {
-        .Missing => .{ .code = "module", .message = "compiled library is missing from the input set" },
-        .Conflict => .{ .code = "module", .message = "compiled package instance has conflicting artifacts" },
-        .Unlinked => .{ .code = "module", .message = "compiled library cannot be linked to the shared type table" },
-        .MissingExport => .{ .code = "module", .message = "compiled package does not export the requested public module" },
-        .MissingFunction => .{ .code = "module", .message = "Call.module requires an executable public module" },
-        .Setter => .{ .code = "capability", .message = "Call.module cannot grant a setter; Store authorization belongs inside the published RX module" },
-        .Transaction => .{ .code = "capability", .message = "compiled Store transactions require an explicit authorized RX module" },
-        .Ready => unreachable,
-    };
-}
-
-pub fn check(function: ?zx.ir.FunctionId, functions: *const zx.ir.FunctionStorage, setter: bool) Status {
-    if (comptime generated) return admit(facts(std.meta.Child(rule.Input), function, functions, setter)).status;
-
-    const row = @backingInt(function orelse return .MissingFunction);
-
-    if (setter) return .Setter;
-    if (functions.stores.items[row].count() != 0 and functions.store_modes.items[row] != .orchestration) return .Transaction;
-
-    return .Ready;
+    return .{ .code = inspected.code, .message = inspected.message.? };
 }
 
 pub fn facts(comptime Facts: type, function: ?ir.FunctionId, functions: *const ir.FunctionStorage, setter: bool) Facts {

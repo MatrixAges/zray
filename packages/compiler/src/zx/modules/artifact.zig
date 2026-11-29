@@ -5,7 +5,6 @@ pub const program_link = @import("link/program.zig");
 pub const source_initializer = source_link.Initializers;
 pub const function_table = @import("link/function_table.zig");
 pub const source_link = @import("link/source.zig");
-pub const native_link = @import("link/native.zig");
 pub const linker = @import("link.zig");
 
 pub fn extract(allocator: std.mem.Allocator, analysis: *const Analysis.Result, module_index: usize) Error!Result {
@@ -212,37 +211,20 @@ pub const FunctionPublication = struct {
 };
 
 pub const Json = struct {
-    const generated = @import("parser_options").generated_parser;
     const Parser = std.json.Scanner;
     pub const DepthError = error{JsonDepthExceeded};
 
     pub fn parse(comptime T: type, allocator: std.mem.Allocator, bytes: []const u8, maximum_depth: usize, options: std.json.ParseOptions) (std.json.ParseError(Parser) || DepthError)!T {
-        if (comptime generated) {
-            const depth = @import("generated_artifact_json_depth");
-            const input: std.meta.Child(depth.Input) = .{ .source = bytes, .maximum = maximum_depth };
-            var scratch = std.heap.FixedBufferAllocator.init(&.{});
+        const depth = @import("generated_artifact_json_depth");
+        const input: std.meta.Child(depth.Input) = .{ .source = bytes, .maximum = maximum_depth };
+        var scratch = std.heap.FixedBufferAllocator.init(&.{});
 
-            if (!(zx.columns.invoke(depth.executeValue, scratch.allocator(), &input) catch unreachable)) return error.JsonDepthExceeded;
-        } else {
-            try checkSeedDepth(allocator, bytes, maximum_depth);
-        }
+        if (!(zx.columns.invoke(depth.executeValue, scratch.allocator(), &input) catch unreachable)) return error.JsonDepthExceeded;
 
         var resolved = options;
         resolved.max_value_len = bytes.len;
 
         return std.json.parseFromSliceLeaky(T, allocator, bytes, resolved);
-    }
-    pub fn checkSeedDepth(allocator: std.mem.Allocator, bytes: []const u8, maximum_depth: usize) (Parser.NextError || DepthError)!void {
-        var scanner = Parser.initCompleteInput(allocator, bytes);
-
-        defer scanner.deinit();
-
-        while (true) {
-            const token = try scanner.next();
-
-            if (scanner.stackHeight() > maximum_depth) return error.JsonDepthExceeded;
-            if (token == .end_of_document) return;
-        }
     }
     pub fn write(allocator: std.mem.Allocator, payload: anytype, header_size: usize) std.mem.Allocator.Error!std.Io.Writer.Allocating {
         var out: std.Io.Writer.Allocating = .init(allocator);

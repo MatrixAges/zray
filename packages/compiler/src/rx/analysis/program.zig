@@ -73,7 +73,8 @@ fn lowerBody(builder: *Builder, contract: Options) Builder.Error!ir.ControlBody 
 
     errdefer writer.columns.deinit(builder.allocator);
 
-    const capture_count = if (contract.captures) |captures| captures.types.len else 0;
+    const captures = if (comptime @import("rx_options").generated_graph) contract.captures else null;
+    const capture_count = if (captures) |input| input.types.len else 0;
 
     const blocks = Plan.Blocks{
         .firsts = writer.columns.block_first.items,
@@ -89,8 +90,8 @@ fn lowerBody(builder: *Builder, contract: Options) Builder.Error!ir.ControlBody 
 
     const start = zx.Span{ .start = 0, .end = 0 };
 
-    if (contract.captures) |captures| {
-        try Capture.bind(builder, &writer, &cursor, contract.input_type, captures, start);
+    if (captures) |input| {
+        try Capture.bind(builder, &writer, &cursor, contract.input_type, input, start);
     } else {
         const input = try builder.symbol("$in", contract.input_type, start);
 
@@ -271,37 +272,24 @@ pub const StoreBindings = struct {
         };
 
         if (!result.compatible) return error.InvalidModule;
-        if (existing + result.appended.len > std.math.maxInt(u32)) return error.OutOfMemory;
 
-        @memcpy(storage.readable.items, result.readable[0..existing]);
-        @memcpy(storage.writable.items, result.writable[0..existing]);
+        const slots = result.slots;
+        const total = slots.paths.len;
 
-        if (result.appended.len != 0) {
-            const total = existing + result.appended.len;
+        if (total > std.math.maxInt(u32)) return error.OutOfMemory;
+        try zx.columns.storage.reserve(storage, builder.allocator, total - existing);
+        try Linker.writeText(builder.allocator, storage.paths.unusedCapacitySlice()[0 .. total - existing], .{ .borrowed = false, .values = slots.paths[existing..] });
 
-            inline for (@typeInfo(ir.StoreStorage).@"struct".field_names) |name| {
-                try @field(storage, name).ensureTotalCapacity(builder.allocator, total);
-            }
+        storage.paths.items.len = total;
 
-            errdefer {
-                for (storage.paths.items[existing..]) |path| builder.allocator.free(path);
+        storage.types.appendSliceAssumeCapacity(slots.types[existing..]);
+        storage.handles.appendNTimesAssumeCapacity("", total - existing);
 
-                inline for (@typeInfo(ir.StoreStorage).@"struct".field_names) |name| {
-                    @field(storage, name).items.len = existing;
-                }
-            }
+        storage.readable.items.len = total;
+        storage.writable.items.len = total;
 
-            for (result.appended) |item| {
-                const path = if (item.path.len == 0) "" else try builder.allocator.dupe(u8, item.path);
-
-                storage.paths.appendAssumeCapacity(path);
-                storage.types.appendAssumeCapacity(item.type_id);
-                storage.handles.appendAssumeCapacity("");
-                storage.readable.appendAssumeCapacity(item.readable);
-                storage.writable.appendAssumeCapacity(item.writable);
-            }
-        }
-
+        @memcpy(storage.readable.items, slots.readable);
+        @memcpy(storage.writable.items, slots.writable);
         @memcpy(target, result.mapping);
 
         return result.getters;
