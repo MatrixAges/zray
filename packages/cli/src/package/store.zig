@@ -174,9 +174,9 @@ fn renameStaging(io: std.Io, staging: []const u8, destination: []const u8) !Rena
 
 const receipt_abi = abi.@"zig:package_receipt_host";
 
-pub fn loadReceipt(allocator: std.mem.Allocator, io: std.Io, root: []const u8, allow_missing: bool) !*const receipt_abi.ReceiptLoad {
+pub fn readReceiptContent(allocator: std.mem.Allocator, io: std.Io, root: []const u8, allow_missing: bool) !*const receipt_abi.ReceiptContent {
     const directory = std.Io.Dir.cwd().openDir(io, root, .{ .follow_symlinks = false }) catch |err| {
-        if (allow_missing and err == error.FileNotFound) return &.{ .root_missing = true, .receipt = null };
+        if (allow_missing and err == error.FileNotFound) return &.{ .state = .Missing, .bytes = null };
 
         return err;
     };
@@ -185,7 +185,7 @@ pub fn loadReceipt(allocator: std.mem.Allocator, io: std.Io, root: []const u8, a
 
     const stat = try directory.statFile(io, constants.receipt_file, .{ .follow_symlinks = false });
 
-    if (stat.kind != .file) return &.{ .root_missing = false, .receipt = null };
+    if (stat.kind != .file) return &.{ .state = .Invalid, .bytes = null };
 
     const file = try directory.openFile(io, constants.receipt_file, .{ .follow_symlinks = false });
 
@@ -194,24 +194,11 @@ pub fn loadReceipt(allocator: std.mem.Allocator, io: std.Io, root: []const u8, a
     var buffer: [4096]u8 = undefined;
     var reader = file.reader(io, &buffer);
     const bytes = try reader.interface.allocRemaining(allocator, .limited(archive.maximum_unpacked));
+    const result = try allocator.create(receipt_abi.ReceiptContent);
 
-    const content = try std.json.parseFromSliceLeaky(struct {
-        format_version: u32 = constants.receipt_version,
-        archive_sha256: []const u8,
-        files: []const receipt_abi.ReceiptFile,
-    }, allocator, bytes, .{});
+    result.* = .{ .state = .Ready, .bytes = bytes };
 
-    const entries = try @import("zx").columns.pointers(@FieldType(receipt_abi.LoadedReceipt, "entries"), allocator, content.files);
-
-    const view = try allocator.create(struct {
-        result: receipt_abi.ReceiptLoad,
-        receipt: receipt_abi.LoadedReceipt,
-    });
-
-    view.receipt = .{ .format_version = content.format_version, .archive_hash = content.archive_sha256, .entries = entries };
-    view.result = .{ .root_missing = false, .receipt = &view.receipt };
-
-    return &view.result;
+    return result;
 }
 
 pub fn listReceiptTree(allocator: std.mem.Allocator, io: std.Io, root: []const u8) !*const receipt_abi.Tree {

@@ -1,3 +1,5 @@
+import readBool from "core/column_view/bool"
+import readByte from "core/column_view/byte"
 import memory from "memory"
 
 import type { ReadColumn, TextColumn } from "memory"
@@ -40,7 +42,10 @@ export default function (in: Input): Output {
             const read: Read? = match {
                 cached == null => {
                     relative: (memory.readTextColumn(in.relatives, row, false) ?? ""),
-                    retain: memory.readColumnBool(in.retained, row)
+                    retain: readBool({
+                        column: in.retained,
+                        row
+                    })
                 },
                 _ => null
             }
@@ -49,7 +54,10 @@ export default function (in: Input): Output {
                 path: (memory.readTextColumn(in.paths, row, false) ?? ""),
                 text: cached ?? "",
                 read,
-                kind: memory.readColumnU8(in.kinds, row)
+                kind: readByte({
+                    column: in.kinds,
+                    row
+                })
             })[0]
 
             state.row += 1

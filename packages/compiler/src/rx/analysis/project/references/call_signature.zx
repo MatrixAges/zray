@@ -1,5 +1,5 @@
+import readBool from "core/column_view/bool"
 import { i64_positive_magnitude, max_u64 } from "core/const"
-import memory from "memory"
 
 import { CallCallee, CallRoute } from "../../call/admission_model"
 import namedSurface from "../../call/named/surface"
@@ -123,7 +123,10 @@ export default function (in: Input): Output {
     const has_store = signatures.indices[owner] > i64_positive_magnitude
 
     return match {
-        memory.readColumnBool(signatures.type_only, signature) => {
+        readBool({
+            column: signatures.type_only,
+            row: signature
+        }) => {
             callee: CallCallee.TypeOnly
         },
         admission.setter && !has_store => {

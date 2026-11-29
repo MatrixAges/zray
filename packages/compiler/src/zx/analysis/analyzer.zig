@@ -38,13 +38,7 @@ pub fn run(self: *Self, program: zx.ast.Program, file_name: []const u8) zx.Error
     return self.runInitialized(program, @import("type_views").Native{ .items = program.declarations }, file_name);
 }
 
-pub fn runView(self: *Self, program: anytype, view: anytype, file_name: []const u8) zx.Error!ir.Program {
-    try @import("types/resolve.zig").initialize(&self.types, view);
-
-    return self.runInitialized(program, view, file_name);
-}
-
-fn runInitialized(self: *Self, program: anytype, view: anytype, file_name: []const u8) zx.Error!ir.Program {
+fn runInitialized(self: *Self, program: zx.ast.Program, view: @import("type_views").Native, file_name: []const u8) zx.Error!ir.Program {
     const contract_span = if (program.body) |body| body.span else zx.Span{ .start = 0, .end = 0 };
     const signature = try @import("../modules/source_signature.zig").ports(&self.types, program);
     const input_type = signature.input_type;
@@ -119,12 +113,6 @@ pub fn expression(self: *Self, value: anytype, expected: ?ir.TypeId) zx.Error!ir
     const result = try expressions.analyze(self, source, expected);
 
     return if (expected) |type_id| self.coerce(result, type_id, value.span) else result;
-}
-
-pub fn resolveType(self: *Self, value: anytype) zx.Error!ir.TypeId {
-    if (@TypeOf(value) == *const zx.ast.Type or @TypeOf(value) == *zx.ast.Type) return self.types.resolve(value);
-
-    return @import("types/resolve.zig").node(&self.types, value.view.*, value.ref);
 }
 
 pub fn coerce(self: *Self, id: ir.ExprId, expected: ir.TypeId, span: zx.Span) zx.Error!ir.ExprId {
@@ -1751,7 +1739,7 @@ pub const Statements = struct {
                 .constant => |binding| {
                     try bindingName(self, binding.name);
 
-                    const annotation = if (binding.annotation) |type_node| try self.resolveType(type_node) else null;
+                    const annotation = if (binding.annotation) |type_node| try self.types.resolve(type_node) else null;
                     const initializer = try self.expression(binding.value, annotation);
 
                     if (self.types.get(self.node(initializer).type_id) == .task and self.node(initializer).value != .task) return self.reporter.fail(.ownership, binding.name.span, "a task binding must create its own task; task handles cannot be copied");
@@ -2769,7 +2757,7 @@ const IterationBlock = struct {
             .constant => |binding| {
                 try self.bindingName(binding.name);
 
-                const annotation = if (binding.annotation) |value| try analyzer.resolveType(value) else null;
+                const annotation = if (binding.annotation) |value| try analyzer.types.resolve(value) else null;
                 const value = try analyzer.expression(binding.value, annotation);
                 _ = try self.bind(binding.name, value, self.scope_start);
             },

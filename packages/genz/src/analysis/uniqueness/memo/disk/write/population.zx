@@ -1,5 +1,6 @@
 import { sha256_digest_width } from "core/const"
-import memory from "memory"
+
+import readBool from "../../../../../../core/column_view/bool"
 
 import type { Rows as Input } from "./model"
 
@@ -16,7 +17,10 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < keys.length / sha256_digest_width,
         next: state => {
-            if (memory.readColumnBool(used, state.index)) {
+            if (readBool({
+                column: used,
+                row: state.index
+            })) {
                 state.count += 1
             }
 

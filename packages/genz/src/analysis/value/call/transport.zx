@@ -1,5 +1,7 @@
+import { StateValueMode } from "ast_rows"
+
 import { Variant } from "../../functions/requests/model"
-import { InputMode, Result, ReturnMode } from "./model"
+import { Result } from "./model"
 
 import type { Boundary, Transport as Output } from "./model"
 
@@ -14,28 +16,26 @@ export default function (in: Input): Output {
 
     if (boundary.legacy) {
         return {
-            input_mode: InputMode.Keep,
-            return_mode: ReturnMode.Keep,
             variant: Variant.Regular
         }
     }
 
-    const input_mode = match {
-        !boundary.transition => InputMode.Keep,
-        boundary.input_value => InputMode.Value,
-        _ => InputMode.Borrow
+    const adapt: StateValueMode? = match {
+        !boundary.transition => null,
+        boundary.input_value => StateValueMode.Value,
+        _ => StateValueMode.Borrow
     }
 
-    const return_mode = match in.result {
-        Result.Borrow => ReturnMode.Borrow,
-        Result.Convert => in.pointer ? ReturnMode.Pointer : ReturnMode.Layout,
-        Result.Construct => ReturnMode.Construct,
-        _ => ReturnMode.Keep
+    const convert: StateValueMode? = match in.result {
+        Result.Borrow => StateValueMode.Borrow,
+        Result.Convert => in.pointer ? StateValueMode.Pointer : StateValueMode.Layout,
+        Result.Construct => StateValueMode.Construct,
+        _ => null
     }
 
     return {
-        input_mode,
-        return_mode,
+        adapt,
+        convert,
         variant: Variant.Value
     }
 }

@@ -1,4 +1,4 @@
-import memory from "memory"
+import readByte from "core/column_view/byte"
 
 import decode from "../decode"
 import key from "./key"
@@ -15,6 +15,9 @@ export default function (in: Input): Output {
 
     return {
         key: key(in),
-        value: decode(memory.readColumnU8(rows.stored.wants, index))
+        value: decode(readByte({
+            column: rows.stored.wants,
+            row: index
+        }))
     }
 }

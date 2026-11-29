@@ -30,7 +30,16 @@
             <Return value={$ctx.complete} />
         </If>
 
-        <Call fn="escape_diagnostic" in={$in.physical.relative} />
+        <Call
+            fn="../index.relative"
+            in={{
+                cwd: $in.physical_root,
+                from: $in.physical_root,
+                to: $in.physical.real
+            }}
+        />
+
+        <Call fn="escape_diagnostic" />
 
         <If on={$ctx.escape_diagnostic != null}>
             <Call

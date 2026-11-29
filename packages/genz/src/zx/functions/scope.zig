@@ -7,78 +7,56 @@ const entry = @import("generated_function_context_scope");
 const Rule = @typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload;
 
 pub inline fn inherit(parent: *Lower, comptime form: entry.Input) Lower {
+    @setEvalBranchQuota(10_000);
+
     const scope = comptime rule(form);
 
-    return .{
+    var child: Lower = .{
         .allocator = parent.allocator,
         .workspace = parent.workspace,
         .program = parent.program,
         .entry_flags = parent.entry_flags,
-        .self_function = parent.self_function,
         .builder = parent.builder,
         .types = parent.types,
         .layouts = parent.layouts,
-        .abi_types = parent.abi_types,
-        .abi_layouts = parent.abi_layouts,
-        .state_types = parent.state_types,
-        .state_layouts = parent.state_layouts,
-        .view_types = parent.view_types,
-        .type_scratch = parent.type_scratch,
         .state_plan = parent.state_plan,
-        .state_active = scope.representation and parent.state_active,
-        .deferred_lists = parent.deferred_lists,
         .state_symbols = switch (scope.members) {
             .Empty => .empty,
             .Borrow => parent.state_symbols.inherit(),
             .Keep => parent.state_symbols,
         },
-        .names = if (scope.names == .Borrow) parent.names else &.{},
-        .native_names = parent.native_names,
-        .used = parent.used,
-        .cache_reads = parent.cache_reads,
-        .cache = if (scope.cache) parent.cache else .empty,
-        .plans = parent.plans,
-        .plan = parent.plan,
-        .serial = if (scope.serial) parent.serial else 0,
-        .capture = if (scope.locals) parent.capture else null,
-        .uses_allocator = scope.local_effects and parent.uses_allocator,
-        .allows_allocation = parent.allows_allocation,
-        .uses_io = scope.local_effects and parent.uses_io,
-        .uses_process = scope.process and parent.uses_process,
-        .io_functions = parent.io_functions,
-        .process_functions = parent.process_functions,
         .task_functions = parent.task_functions,
-        .value_functions = parent.value_functions,
-        .function_errors = parent.function_errors,
-        .error_cache = parent.error_cache,
-        .pure_functions = parent.pure_functions,
-        .identity_free_functions = parent.identity_free_functions,
-        .local_functions = parent.local_functions,
-        .fresh_outputs = parent.fresh_outputs,
-        .constructed_outputs = parent.constructed_outputs,
-        .value_output = scope.representation and parent.value_output,
-        .public_value_output = scope.representation and parent.public_value_output,
-        .stack_symbols = if (scope.cache) parent.stack_symbols else .empty,
-        .reference_storage = if (scope.references) parent.reference_storage else .empty,
-        .projected_symbols = parent.projected_symbols,
-        .input_aliases = parent.input_aliases,
-        .iteration_value = if (scope.locals) parent.iteration_value else null,
-        .loop_fields = if (scope.loop_fields) parent.loop_fields else null,
-        .layout_types = parent.layout_types,
-        .slot_counts = parent.slot_counts,
-        .growth_functions = parent.growth_functions,
-        .may_grow = parent.may_grow,
-        .uses_context = parent.uses_context,
-        .uses_parallel = parent.uses_parallel,
-        .shared_types = parent.shared_types,
-        .pending_name = parent.pending_name,
-        .type_names = parent.type_names,
-        .function_modules = parent.function_modules,
-        .local_regular_function = parent.local_regular_function,
-        .function_requests = parent.function_requests,
-        .comparisons = parent.comparisons,
-        .task_declarations = parent.task_declarations,
     };
+
+    inline for (.{
+        scope.type_views,
+        scope.type_storage,
+        scope.body_storage,
+        scope.function_effects,
+        scope.function_facts,
+        scope.value_facts,
+        scope.loop_facts,
+        scope.module_scope,
+        scope.module_names,
+        scope.publication,
+        scope.cached,
+        scope.represented,
+        scope.locals,
+        scope.loop_fields,
+        scope.references,
+        scope.serial,
+        scope.effects,
+        scope.process,
+        scope.borrowed_names,
+    }) |names| {
+        comptime var fields = std.mem.tokenizeScalar(u8, names, ' ');
+
+        inline while (comptime fields.next()) |field| {
+            @field(child, field) = @field(parent.*, field);
+        }
+    }
+
+    return child;
 }
 
 pub fn reserve(self: *Lower, allocator: std.mem.Allocator, comptime form: entry.Input) Lower.Error!void {

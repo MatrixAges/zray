@@ -1,4 +1,4 @@
-import memory from "memory"
+import readByte from "core/column_view/byte"
 
 import type { Kinds, Plan } from "./model"
 
@@ -23,7 +23,10 @@ export default function (in: Input): Output {
         while: state => state.cursor < ordered.length,
         next: state => {
             const row = ordered[state.cursor]
-            const kind = memory.readColumnU8(kinds.rows, row)
+            const kind = readByte({
+                column: kinds.rows,
+                row
+            })
 
             if (kind == kinds.zx) {
                 state.sources = state.sources.push(row)[0]

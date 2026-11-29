@@ -1,9 +1,18 @@
 <Module>
     <Type from="workflow" as="Linking" />
+    <Type from="open" as="Opening" />
 
-    <Args in={Linking.Cursor} out={void} />
+    <Args in={Opening.Input} out={Linking.Linked?} />
+
+    <Call fn="open" in={$in} />
 
     <Loop on={$in.first != null}>
-        <Call module="advance" in={$in} />
+        <Call module="advance" />
     </Loop>
+
+    <If on={$ctx.advance.valid}>
+        <Return value={$ctx.advance.destination} />
+    </If>
+
+    <Return value={null} />
 </Module>

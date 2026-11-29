@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
-import columns from "memory"
+import readBool from "core/column_view/bool"
+import readU64 from "core/column_view/u64"
 
 import binary from "../../../ast/context/binary"
 import builtin from "../../../ast/context/builtin"
@@ -28,7 +29,10 @@ export default function (in: Input): Output {
         while: current => current.index < slots.count,
         next: current => {
             const row = slots.first + current.index
-            const index = columns.readColumnU64(slots.indices, row)
+            const index = readU64({
+                ...slots.indices,
+                row
+            })
             const local = slotName(current.index)
             const global = slotName(index)
             const change = field({
@@ -81,7 +85,10 @@ export default function (in: Input): Output {
                 pending
             }
 
-            if (!columns.readColumnBool(slots.writable, row)) {
+            if (!readBool({
+                column: slots.writable,
+                row
+            })) {
                 const condition = binary({
                     state: current.state.context,
                     operator: B.NotEqual,

@@ -1,0 +1,15 @@
+import columns from "memory/columns"
+
+import byte from "./byte"
+
+import type { Input as ByteInput } from "./byte"
+
+export type Input = ByteInput
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    columns.requireColumnBounds(in.row < in.column.count)
+
+    return byte(in) != 0
+}

@@ -1,3 +1,4 @@
+import readListBool from "core/column_view/list/bool"
 import memory from "memory"
 
 import type { Output as Header } from "./header"
@@ -46,7 +47,11 @@ export default function (in: Input): Output {
                 const wanted = memory.readListText(specs, member, index)
                 const requirement =
                     memory.readListText(requirements, package, position)
-                const same_kind = memory.readListBool(kinds, package, position) == dev
+                const same_kind = readListBool({
+                    column: kinds,
+                    row: package,
+                    member: position
+                }) == dev
                 s.valid = requirement == wanted && same_kind
             }
 

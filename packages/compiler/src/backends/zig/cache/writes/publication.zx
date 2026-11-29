@@ -1,4 +1,4 @@
-import memory from "memory"
+import readBool from "core/column_view/bool"
 
 import type { ReadColumn } from "memory"
 
@@ -19,7 +19,10 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < in.count && state.retired == null,
         next: state => {
-            if (memory.readColumnBool(in.flags, state.row)) {
+            if (readBool({
+                column: in.flags,
+                row: state.row
+            })) {
                 state.retired = state.row
             }
 

@@ -28,8 +28,7 @@
         fn="../lint/index.readInput"
         in={[
             $in.path,
-            $ctx.maximum_bytes,
-            true
+            $ctx.maximum_bytes
         ]}
     />
 
@@ -81,18 +80,18 @@
             </If>
 
             <Call
-                fn="../lint/index.checkConfigurationJson"
+                fn="../lint/index.validateConfiguration"
                 in={[
                     $ctx.readInput.bytes,
                     $ctx.resolve_layout == IO.Layout.Lock
                 ]}
             />
 
-            <If on={$ctx.checkConfigurationJson.error_name != null}>
+            <If on={$ctx.validateConfiguration != null}>
                 <Return
                     value={{
                         valid: false,
-                        error_name: $ctx.checkConfigurationJson.error_name
+                        error_name: $ctx.validateConfiguration
                     }}
                 />
             </If>
@@ -115,7 +114,13 @@
                 />
             </If>
 
-            <Call fn="format_index" in={$ctx.checkConfigurationJson.tokens} />
+            <Call
+                fn="../lint/index.decodeUtf8"
+                in={$ctx.readInput.bytes}
+            />
+
+            <Call fn="index_tokens" />
+            <Call fn="format_index" />
 
             <Call
                 module="finalize"

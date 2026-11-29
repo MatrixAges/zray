@@ -49,7 +49,7 @@ export type Partition = {
 }
 
 export type PublicOutput = {
-    adapters: string[],
+    adapters: File[],
     public_files: File[],
     modules: Module[]
 }
@@ -63,14 +63,13 @@ export type Input = {
     signatures: string
 }
 
+export type Placement = {
+    first: u64,
+    files: File[]
+}
+
 export type Output = {
     sections: Sections,
-    types_file: File,
-    root_path: string,
-    adapters: string[],
-    public_files: File[],
-    modules: Module[],
-    support: File[],
-    signatures_file?: File,
-    original_root_path?: string
+    placements: Placement[],
+    modules: Module[]
 }

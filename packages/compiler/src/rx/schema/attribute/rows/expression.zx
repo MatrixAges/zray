@@ -1,4 +1,4 @@
-import memory from "memory"
+import readBool from "core/column_view/bool"
 
 import type { Input } from "./model"
 
@@ -8,7 +8,10 @@ export default function (in: Input): Output {
     const kinds = in.rows.kinds
 
     if (kinds != null) {
-        return memory.readColumnBool(kinds, in.row)
+        return readBool({
+            column: kinds,
+            row: in.row
+        })
     }
 
     return in.rows.indexed[in.row].expression

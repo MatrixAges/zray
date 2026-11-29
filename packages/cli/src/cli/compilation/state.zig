@@ -409,6 +409,36 @@ fn executeLibraryBuild(self: *State, manifest: bool) !Status {
     }
 }
 
+const LibraryProof = struct {
+    const rule = rules.library_public_proof;
+    const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
+
+    context: *const Context,
+    library: *const compiler.library.Result,
+    sources: []const compiler.project.Source,
+    store_0: *Store,
+    reply: std.meta.Child(Store) = undefined,
+    pub fn commit(self: *LibraryProof, pending: rule.zx_pending) !void {
+        const work = (pending.store_0 orelse return).work.?;
+        const context = self.context;
+        const index: usize = @intCast(work.index);
+
+        try context.stderr.writeAll(work.notice);
+
+        self.reply = .{ .work = null, .accepted = !work.executable or try compiler.verification.check(
+            context.io,
+            std.heap.page_allocator,
+            try self.library.module(index),
+            self.sources,
+            self.library.exports[index].path,
+            .{ .solver = context.options.solver, .output = work.output },
+            context.stderr,
+        ) };
+
+        self.store_0.* = &self.reply;
+    }
+};
+
 fn executeLibraryProof(self: *State) !Status {
     const context = &self.context;
     const allocator = context.allocator;
@@ -435,54 +465,24 @@ fn executeLibraryProof(self: *State) !Status {
 
     defer arena.deinit();
 
-    const rule = rules.library_public_proof;
-    const Input = std.meta.Child(rule.Input);
-    const Slot = std.meta.Elem(@FieldType(Input, "exports"));
-    const Item = if (@typeInfo(Slot) == .pointer) std.meta.Child(Slot) else Slot;
-    const scratch = arena.allocator();
-    const exports = try scratch.alloc(Slot, library.exports.len);
+    const memory = @import("zx").memory;
+    const names = memory.borrowTextColumn("name", library.exports);
+    const functions = memory.borrowOptionalU32Column("function", library.exports);
+    var effect: LibraryProof.Store = &.{ .work = null, .accepted = true };
 
-    for (library.exports, exports) |item, *slot| {
-        const row: Item = .{ .name = item.name, .executable = item.function != null };
-
-        if (Slot == Item) {
-            slot.* = row;
-        } else {
-            const view = try scratch.create(Item);
-
-            view.* = row;
-            slot.* = view;
-        }
-    }
-
-    var input: Input = .{
-        .exports = exports,
-        .output_base = context.options.output,
-        .index = 0,
-        .valid = true,
-        .accepted = true,
+    var host: LibraryProof = .{
+        .context = context,
+        .library = &library,
+        .sources = source_files.items,
+        .store_0 = &effect,
     };
 
-    while (true) {
-        const step = try rule.executeIn(scratch, &input);
-        const work = step.work orelse return if (step.valid) .success else .failed;
+    const valid = try LibraryProof.rule.executeIn(arena.allocator(), &.{
+        .exports = &.{ .names = @ptrCast(&names), .functions = @ptrCast(&functions), .count = library.exports.len },
+        .output_base = context.options.output,
+    }, &host);
 
-        try context.stderr.writeAll(work.notice);
-
-        input.index = step.index;
-        input.valid = step.valid;
-        input.accepted = true;
-
-        if (work.executable) {
-            const index: usize = @intCast(work.index);
-            const program = try library.module(index);
-
-            input.accepted = try compiler.verification.check(context.io, std.heap.page_allocator, program, source_files.items, library.exports[index].path, .{
-                .solver = context.options.solver,
-                .output = work.output,
-            }, context.stderr);
-        }
-    }
+    return if (valid) .success else .failed;
 }
 
 fn readDependencies(allocator: std.mem.Allocator, self: *State, source: []const u8, cache: bool, generate: bool) !*const Dependencies {

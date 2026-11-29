@@ -1,7 +1,7 @@
 import integers from "std:integer"
+import readBool from "core/column_view/bool"
 import readU16 from "core/column_view/u16"
 import readU32 from "core/column_view/u32"
-import memory from "memory"
 
 import fromCode from "../binary/from_code"
 import { Result } from "../binary/model"
@@ -69,7 +69,10 @@ export default function (in: Input): Output {
         row: first
     })
 
-    const left_bool = memory.readColumnBool(sorts.booleans, first)
+    const left_bool = readBool({
+        column: sorts.booleans,
+        row: first
+    })
 
     if (kind == Kind.Extend) {
         const extra = node.extra
@@ -98,7 +101,10 @@ export default function (in: Input): Output {
         row: second
     })
 
-    const right_bool = memory.readColumnBool(sorts.booleans, second)
+    const right_bool = readBool({
+        column: sorts.booleans,
+        row: second
+    })
 
     if (kind == Kind.Select) {
         const third = integers.widen(node.third)

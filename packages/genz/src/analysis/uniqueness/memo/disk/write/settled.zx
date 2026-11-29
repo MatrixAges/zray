@@ -2,6 +2,7 @@ import bytes from "std:bytes"
 import integers from "std:integer"
 import memory from "memory"
 
+import readListWord from "../../../../../../core/column_view/list/u32"
 import { level_modulus } from "../../../replay/ordered/const"
 import { true_byte } from "../const"
 
@@ -27,7 +28,11 @@ export default function (in: Input): Output {
     }, {
         while: state => state.member < count,
         next: state => {
-            const callee = memory.readListU32(callees, index, state.member)
+            const callee = readListWord({
+                column: callees,
+                row: index,
+                member: state.member
+            })
             const payload =
                 bytes.fromText(memory.readListText(levels, index, state.member))
 

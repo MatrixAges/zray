@@ -1,0 +1,18 @@
+import find from "../../known/find"
+
+import type { Cursor as Input } from "./workflow"
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const { repeated, known, targets } = in.request
+
+    return match {
+        repeated != null => repeated,
+        known != null => find({
+            known,
+            type_id: targets[in.next]
+        }),
+        _ => targets[in.next]
+    }
+}

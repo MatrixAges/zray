@@ -1,6 +1,6 @@
 import integers from "std:integer"
+import readBool from "core/column_view/bool"
 import readU32 from "core/column_view/u32"
-import memory from "memory"
 import { FunctionSourceKind as Kind } from "output_host"
 
 import type { View } from "../function_units/model"
@@ -46,7 +46,11 @@ export default function (in: Input): Output {
     const { selected } = jobs
 
     const index = selected == null ? row : selected[row]
-    const regular = memory.readColumnBool(jobs.functions.regular, index)
+
+    const regular = readBool({
+        column: jobs.functions.regular,
+        row: index
+    })
 
     const id = readU32({
         ...jobs.functions.ids,

@@ -143,17 +143,24 @@ pub fn expectMany(self: *Self, values: []const Id, spans: []const zx.Span, targe
 
     const Rows = AssignmentRows;
     const rule = Rows.rule;
-    const initial = @import("../project.zig").execution.snapshot(std.meta.Child(Rows.Store), .{ .registration_step = .Append });
+    const initial: std.meta.Child(Rows.Store) = .{ .type_id = 0, .span_index = 0 };
     var store: Rows.Store = &initial;
-    var rows: Rows = .{ .graph = self, .spans = spans, .store_0 = &store };
 
-    rows.bindRows();
+    var rows: Rows = .{
+        .graph = self,
+        .spans = spans,
+        .store_0 = &store,
+        .storage = .{
+            .keys = self.pending.assignments.items(.key),
+            .parents = self.parents(),
+            .buckets = self.pending.assignment_keys,
+        },
+    };
 
     if (targets == .declared) rows.bindKnown();
 
     const input: Rows.Input = .{
         .storage = &rows.storage,
-        .position = self.pending.assignments.len,
         .values = @ptrCast(values),
         .targets = members,
         .repeated = if (targets == .repeated) @backingInt(targets.repeated) else null,
@@ -167,10 +174,37 @@ pub fn expectMany(self: *Self, values: []const Id, spans: []const zx.Span, targe
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
-    return rule.executeIn(scratch.allocator(), &input, &rows) catch |err| switch (@as(anyerror, err)) {
+    const result = rule.executeIn(scratch.allocator(), &input, &rows) catch |err| return switch (@as(anyerror, err)) {
         error.Overflow, error.IntegerOverflow => error.OutOfMemory,
         else => @import("frontend").project.executionError(err),
     };
+
+    if (result.overflow) return error.OutOfMemory;
+
+    const pending = &self.pending;
+
+    try pending.assignments.ensureUnusedCapacity(pending.allocator, @intCast(result.rows.len));
+
+    if (result.buckets) |buckets| {
+        const index = try pending.allocator.dupe(u32, buckets);
+
+        pending.allocator.free(pending.assignment_keys);
+
+        pending.assignment_keys = index;
+    }
+
+    for (result.rows) |row| {
+        if (result.buckets == null) pending.assignment_keys[@intCast(row.slot)] = @intCast(pending.assignments.len);
+
+        pending.assignments.appendAssumeCapacity(.{
+            .value = @fromBackingInt(row.left),
+            .expected = @fromBackingInt(row.right),
+            .span = spans[@intCast(row.span_index)],
+            .key = row.key,
+        });
+    }
+
+    self.revision += result.rows.len;
 }
 
 const AssignmentRows = struct {
@@ -182,69 +216,19 @@ const AssignmentRows = struct {
 
     graph: *Self,
     spans: []const zx.Span,
-    store_0: *Store = undefined,
+    store_0: *Store,
     known_types: KnownTypes = undefined,
-    storage: Storage = undefined,
-    fn bindRows(self: *AssignmentRows) void {
-        const pending = &self.graph.pending.assignments;
-        var reserved = pending.slice();
-        reserved.len = reserved.capacity;
-        const keys = reserved.items(.key);
-
-        self.storage = .{
-            .keys = keys,
-            .parents = self.graph.parents(),
-            .buckets = self.graph.pending.assignment_keys,
-            .capacity = keys.len,
-        };
-    }
+    storage: Storage,
     fn bindKnown(self: *AssignmentRows) void {
         self.storage.parents = self.graph.parents();
         self.known_types = self.graph.pending.known_types.borrow(KnownTypes);
     }
     pub fn commit(self: *AssignmentRows, pending: rule.zx_pending) zx.Error!void {
-        const effect = pending.store_0 orelse return;
-        const graph = self.graph;
-        const constraints = &graph.pending;
+        const target = pending.store_0 orelse return;
 
-        switch (effect.registration_step) {
-            .Overflow => return error.OutOfMemory,
-            .Grow => {
-                try constraints.assignments.ensureUnusedCapacity(constraints.allocator, 1);
+        _ = try self.graph.known(@fromBackingInt(target.type_id), self.spans[@intCast(target.span_index)]);
 
-                self.bindRows();
-            },
-            .ReplaceIndex => {
-                const fresh = try constraints.allocator.dupe(u32, effect.buckets.?);
-
-                constraints.allocator.free(constraints.assignment_keys);
-
-                constraints.assignment_keys = fresh;
-                self.storage.buckets = fresh;
-            },
-            .Append => {
-                const row = effect.row.?;
-                const index: u32 = @intCast(constraints.assignments.len);
-
-                constraints.assignments.appendAssumeCapacity(.{
-                    .value = @fromBackingInt(row.left),
-                    .expected = @fromBackingInt(row.right),
-                    .span = self.spans[@intCast(row.span_index)],
-                    .key = row.key,
-                });
-
-                constraints.assignment_keys[@intCast(row.slot)] = index;
-
-                graph.revision += 1;
-
-                self.bindRows();
-            },
-            .RegisterTarget => {
-                _ = try graph.known(@fromBackingInt(effect.type_id.?), self.spans[@intCast(effect.span_index.?)]);
-
-                self.bindKnown();
-            },
-        }
+        self.bindKnown();
     }
 };
 

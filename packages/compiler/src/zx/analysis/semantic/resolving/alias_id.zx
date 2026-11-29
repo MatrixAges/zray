@@ -1,5 +1,5 @@
+import readListU32 from "core/column_view/list/u32"
 import readRowId from "core/named_rows/id"
-import memory from "memory"
 
 import type { Aliases } from "./model"
 
@@ -15,7 +15,11 @@ export default function (in: Input): Output {
     const { group, rows, row_count } = aliases
 
     if (group != null && row < row_count) {
-        return memory.readListU32(group.ids, group.owner, row)
+        return readListU32({
+            column: group.ids,
+            row: group.owner,
+            member: row
+        })
     }
 
     if (rows != null && row < row_count) {

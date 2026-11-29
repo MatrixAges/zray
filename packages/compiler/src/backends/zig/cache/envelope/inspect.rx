@@ -1,21 +1,33 @@
 <Module>
     <Type from="model" as="Envelope" />
 
-    <Args in={Envelope.Recorded} out={bool} />
+    <Args in={Envelope.Recorded} out={u64?} />
 
-    <Call fn="identity" in={$in.omit(["payload_size"])} />
+    <Call
+        fn="layout"
+        in={{
+            size: $in.size,
+            reading: true
+        }}
+    />
+
+    <If on={!$ctx.layout.accepted}>
+        <Return value={null} />
+    </If>
+
+    <Call fn="identity" in={$in.omit(["size"])} />
 
     <If on={!$ctx.identity}>
-        <Return value={false} />
+        <Return value={null} />
     </If>
 
     <Call
         fn="matches_length"
-        in={$in.pick([
-            "header",
-            "payload_size"
-        ])}
+        in={{
+            header: $in.header,
+            payload_size: $ctx.layout.payload_size
+        }}
     />
 
-    <Return value={$ctx.matches_length} />
+    <Return value={$ctx.matches_length ? $ctx.layout.payload_size : null} />
 </Module>

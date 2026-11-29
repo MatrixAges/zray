@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
-import { parsePackageManifest } from "package_workspace_host"
+
+import parseBytes from "./parse_bytes"
 
 import type { ParsedManifest } from "package_workspace_host"
 
@@ -8,5 +9,5 @@ export type Input = string
 export type Output = ParsedManifest
 
 export default function (in: Input): Output {
-    return parsePackageManifest(bytes.fromText(in), false)
+    return parseBytes(bytes.fromText(in))
 }

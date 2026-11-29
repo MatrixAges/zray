@@ -1,5 +1,5 @@
 import bytes from "std:bytes"
-import memory from "memory"
+import readBool from "core/column_view/bool"
 
 import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
@@ -22,7 +22,10 @@ export type Output = State
 
 export default function (in: Input): Output {
     const owned = in.state.policy == Policy.Independent &&
-        memory.readColumnBool(in.state.source.objects.writable, in.index)
+        readBool({
+            column: in.state.source.objects.writable,
+            row: in.index
+        })
 
     const declarations = match {
         owned => declaration({

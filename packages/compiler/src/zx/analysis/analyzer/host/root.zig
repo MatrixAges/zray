@@ -44,26 +44,16 @@ const diagnostic = @import("../../../frontend/parse.zig").Diagnostics;
 pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_name: []const u8) zx.Error!zx.ir.Program {
     const view = borrow.pointer(@FieldType(model.Input, "syntax"), syntax);
 
-    if (analyzer.body_scratch) |scratch| return run(analyzer, scratch, source, view, null, file_name);
+    if (analyzer.body_scratch) |scratch| return run(analyzer, scratch, source, view, file_name);
 
     var arena = zx.Arena.init(analyzer.allocator);
 
     defer arena.deinit();
 
-    return run(analyzer, &arena, source, view, null, file_name);
+    return run(analyzer, &arena, source, view, file_name);
 }
 
-pub fn analyzeNative(analyzer: *Context, source: []const u8, program: zx.ast.Program, file_name: []const u8) zx.Error!zx.ir.Program {
-    var arena = zx.Arena.init(analyzer.allocator);
-
-    defer arena.deinit();
-
-    const input = try @import("native/root.zig").convert(.full, arena.allocator(), program);
-
-    return run(analyzer, &arena, source, input.syntax, input.native, file_name);
-}
-
-fn run(analyzer: *Context, arena: *zx.Arena, source: []const u8, syntax: @FieldType(model.Input, "syntax"), native: @FieldType(model.Input, "native"), file_name: []const u8) zx.Error!zx.ir.Program {
+fn run(analyzer: *Context, arena: *zx.Arena, source: []const u8, syntax: @FieldType(model.Input, "syntax"), file_name: []const u8) zx.Error!zx.ir.Program {
     const prepared = PreparedInput.init(analyzer);
     const aliases = type_batch.viewAliasRows(model.Aliases, &prepared.aliases);
     const constants = prepared.constants.view(model.Constants);
@@ -77,7 +67,7 @@ fn run(analyzer: *Context, arena: *zx.Arena, source: []const u8, syntax: @FieldT
         .source_text = source,
         .file_name = file_name,
         .syntax = syntax,
-        .native = native,
+        .native = null,
         .context = &context,
     };
 

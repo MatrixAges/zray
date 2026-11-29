@@ -1,0 +1,38 @@
+import copySpan from "./span"
+
+import type { ExprTree } from "../../../expressions/state/model"
+
+export type Input = ExprTree
+
+export type Output = ExprTree
+
+export default function (in: Input): Output {
+    return {
+        nodes: in.nodes.map(node => ({
+            ...node,
+            span: copySpan(node.span),
+            name: copySpan(node.name)
+        }))[0],
+        items: in.items.map(item => ({
+            value: item.value,
+            previous: item.previous
+        }))[0],
+        fields: in.fields.map(field => ({
+            ...field,
+            name: copySpan(field.name)
+        }))[0],
+        parameters: in.parameters.map(parameter => ({
+            ...parameter,
+            name: copySpan(parameter.name)
+        }))[0],
+        parts: in.parts.map(part => ({
+            ...part,
+            span: copySpan(part.span)
+        }))[0],
+        arms: in.arms.map(arm => ({
+            condition: arm.condition,
+            result: arm.result,
+            previous: arm.previous
+        }))[0]
+    }
+}

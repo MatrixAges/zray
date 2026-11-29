@@ -1,0 +1,64 @@
+import { Operator } from "../../frontend/parser/expressions/prepare/model"
+import { ExprKind } from "../../frontend/parser/expressions/state/model"
+
+import type { Expression } from "../../frontend/parser/syntax/model"
+import type { HostInput } from "./input"
+
+export type Input = HostInput.Pick("bytes", "syntax", "literal_end")
+
+export type Output = Expression
+
+export default function (in: Input): Output {
+    if (in.syntax != null) {
+        return in.syntax
+    }
+
+    return {
+        types: {
+            nodes: [],
+            fields: [],
+            items: []
+        },
+        type_order: [],
+        expressions: {
+            nodes: [{
+                kind: ExprKind.String,
+                span: {
+                    start: 0,
+                    end: in.literal_end
+                },
+                name: {
+                    start: 0,
+                    end: in.bytes.length
+                },
+                depth: 1,
+                condition_list: false,
+                condition_terms: 0,
+                flag: false,
+                operator: Operator.None,
+                first: 0,
+                second: 0,
+                third: 0,
+                head: 0,
+                count: 0,
+                type_argument: 0
+            }],
+            items: [],
+            fields: [],
+            parameters: [],
+            parts: [],
+            arms: []
+        },
+        blocks: {
+            statements: [],
+            blocks: [],
+            items: [],
+            names: [],
+            cases: []
+        },
+        tokens: [],
+        comments: [],
+        result: 0,
+        diagnostic: null
+    }
+}

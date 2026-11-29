@@ -1,9 +1,6 @@
 export enum Step {
     Prepare,
-    Evaluate,
-    Record,
-    Link,
-    Release,
+    Compile,
     Resolve,
     InvalidLink,
     Finish,
@@ -16,11 +13,17 @@ export type Command = {
     index?: u64,
     name?: u8[],
     value?: u8[],
-    positions?: u32[]
+    position?: u64,
+    link?: bool,
+    positions?: u32[],
+    evaluation?: u32[]
 }
 
 export type Effect = Command & {
     valid: bool,
+    expression?: u32,
     source: string[],
     canonical: string[]
 }
+
+export type Field = Effect.Pick("valid", "expression")

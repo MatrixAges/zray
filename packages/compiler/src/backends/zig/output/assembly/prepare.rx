@@ -20,26 +20,41 @@
     <If on={$in.partitioned}>
         <Call fn="partition" in={$in.signatures} />
 
-        <Return
-            value={{
+        <Call
+            fn="placements"
+            in={{
                 ...$ctx.headers,
                 ...$ctx.public_files,
                 sections: $ctx.sections,
                 support: $ctx.support,
-                signatures_file: $ctx.partition.signatures_file,
-                original_root_path: $ctx.partition.original_root_path
+                partition: $ctx.partition
+            }}
+        />
+
+        <Return
+            value={{
+                modules: $ctx.public_files.modules,
+                sections: $ctx.sections,
+                placements: $ctx.placements
             }}
         />
     </If>
 
-    <Return
-        value={{
+    <Call
+        fn="placements"
+        in={{
             ...$ctx.headers,
             ...$ctx.public_files,
             sections: $ctx.sections,
-            support: $ctx.support,
-            signatures_file: null,
-            original_root_path: null
+            support: $ctx.support
+        }}
+    />
+
+    <Return
+        value={{
+            modules: $ctx.public_files.modules,
+            sections: $ctx.sections,
+            placements: $ctx.placements
         }}
     />
 </Module>

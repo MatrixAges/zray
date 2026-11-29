@@ -1,3 +1,4 @@
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import objectName from "./object_name"
@@ -51,7 +52,10 @@ export default function (in: Input): Output {
             } else {
                 const identity =
                     (memory.readTextColumn(objects.identities, row, false) ?? "")
-                const id = memory.readColumnU32(objects.ids, row)
+                const id = readU32({
+                    ...objects.ids,
+                    row
+                })
 
                 state.rows = state.rows.push({
                     name,

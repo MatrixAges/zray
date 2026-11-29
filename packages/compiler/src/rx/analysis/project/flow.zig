@@ -199,48 +199,46 @@ pub fn traverse(state: anytype, plan: *const Plan) @TypeOf(state.closeCase()) {
     return seed.run(state, plan);
 }
 
-pub const Cursors = [5]u32;
+pub fn retain(allocator: std.mem.Allocator, plan: anytype) std.mem.Allocator.Error!Plan {
+    const results = try allocator.alloc(rx.ast.Attribute, plan.results.len);
+    const tasks = try allocator.alloc(Task, plan.tasks.len);
+    const groups = try allocator.alloc(Unit, plan.groups.len);
+    const selections = try allocator.alloc(Selection, plan.selections.len);
 
-pub fn install(plan: *Builder, cursors: *Cursors, header: anytype, implicit_header: anytype, payload: anytype, allocator: std.mem.Allocator) std.mem.Allocator.Error!void {
-    storeHeader(plan, cursors, header);
+    for (results, plan.results) |*target, attribute| target.* = borrow(rx.ast.Attribute, attribute).*;
 
-    if (implicit_header) |row| storeHeader(plan, cursors, row);
+    for (tasks, plan.tasks) |*target, task| target.* = .{
+        .id = task.id,
+        .node = borrow(rx.ast.Node, task.node),
+        .output = if (task.output) |attribute| borrow(rx.ast.Attribute, attribute) else null,
+        .body = rowUnit(task),
+    };
 
-    if (payload.result) |row| {
-        plan.results.items[row.row] = borrow(rx.ast.Attribute, row.attribute).*;
-    }
+    for (groups, plan.groups) |*target, group| target.* = rowUnit(group);
 
-    if (payload.task) |row| {
-        plan.tasks.items[row.row] = .{
-            .id = row.id,
-            .node = borrow(rx.ast.Node, row.node),
-            .output = if (row.output) |attribute| borrow(rx.ast.Attribute, attribute) else null,
-            .body = rowUnit(row),
+    for (selections, plan.selections) |*target, selection| {
+        const cases = try allocator.alloc(Case, selection.cases.len);
+
+        for (cases, selection.cases) |*branch, item| branch.* = .{
+            .label = .{
+                .kind = @fromBackingInt(item.kind),
+                .source = if (item.source) |attribute| borrow(rx.ast.Attribute, attribute) else null,
+            },
+            .body = rowUnit(item),
         };
+
+        target.* = .{ .subject = borrow(rx.ast.Attribute, selection.subject), .cases = cases };
     }
 
-    if (payload.group) |row| plan.groups.items[row.row] = rowUnit(row);
-
-    if (payload.selection) |row| {
-        const cases = try allocator.alloc(Case, row.cases.len);
-
-        for (cases, row.cases) |*target, branch| {
-            target.* = .{
-                .label = .{
-                    .kind = @fromBackingInt(branch.kind),
-                    .source = if (branch.source) |attribute| borrow(rx.ast.Attribute, attribute) else null,
-                },
-                .body = rowUnit(branch),
-            };
-        }
-
-        plan.selections.items[row.row] = .{ .subject = borrow(rx.ast.Attribute, row.subject), .cases = cases };
-    }
-}
-
-fn storeHeader(plan: *Builder, cursors: *Cursors, row: anytype) void {
-    plan.rows.set(row.position, .{ .kind = @fromBackingInt(@intCast(row.code)), .item = row.item });
-    cursors[@intCast(row.lane)] = row.next;
+    return .{
+        .root = rowUnit(plan),
+        .kinds = try allocator.dupe(Kind, @ptrCast(plan.kinds)),
+        .items = try allocator.dupe(u32, plan.items),
+        .results = results,
+        .tasks = tasks,
+        .groups = groups,
+        .selections = selections,
+    };
 }
 
 fn rowUnit(row: anytype) Unit {

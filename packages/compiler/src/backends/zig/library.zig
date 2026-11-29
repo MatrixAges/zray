@@ -90,7 +90,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     const owned = arena.allocator();
     const workspace = publication_arena.allocator();
     const program = try @import("genz").zx.prepareWithWorkspace(owned, allocator, library.program);
-    const publication = try planPublication(workspace, library.exports, program.functions.count());
+    const publication = try planPublication(workspace, library.exports, program.functions.count(), program.type_only);
     const keeps_memo = if (cache) |store| store.keeps_memo else false;
     var loaded = if (keeps_memo) null else try Cache.loadMemo(cache, allocator);
 
@@ -131,7 +131,15 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     const units = try modules.publishFunctionUnits(workspace, graph, publication.regular);
     const generated = try @import("modules.zig").Sources.createJobs(owned, .{ .batch = &batch, .entries = public_batches, .types = true, .functions = units });
 
-    try completePublication(workspace, library.exports, program.type_only, public_modules, generated[0..public_batches.len]);
+    for (public_modules, library.exports, generated[0..public_batches.len], 0..) |*facade, exported, source, row| {
+        facade.file.source = source;
+
+        facade.constant_only = if (comptime @import("parser_options").generated_parser)
+            publication.constant_only[row]
+
+        else
+            program.type_only and exported.function == null and exported.constants.len != 0 and exported.types.len == 0 and exported.members.len == 0;
+    }
 
     const type_source = generated[public_batches.len];
     const initializers = try InitializerPublication.publishBacked(owned, allocator, library, identities, cache);
@@ -157,9 +165,10 @@ pub const PublicationPlan = struct {
     members: []PublicMember,
     ends: []u64,
     regular: []const u8,
+    constant_only: []const bool = &.{},
 };
 
-fn planPublication(workspace: std.mem.Allocator, exports: []const Export, function_count: usize) std.mem.Allocator.Error!PublicationPlan {
+fn planPublication(workspace: std.mem.Allocator, exports: []const Export, function_count: usize, type_only: bool) std.mem.Allocator.Error!PublicationPlan {
     const ids = memory.borrowListColumn(?u32, "members", "id", exports);
 
     if (comptime !@import("parser_options").generated_parser) {
@@ -182,9 +191,14 @@ fn planPublication(workspace: std.mem.Allocator, exports: []const Export, functi
     const Source = std.meta.Child(@FieldType(Input, "source"));
     const defaults = memory.borrowOptionalU32Column("function", exports);
     const names = memory.borrowListColumn([]const u8, "members", "name", exports);
+    const types = memory.borrowListColumn([]const u8, "types", "name", exports);
+    const constants = memory.borrowListColumn([]const u8, "constants", "name", exports);
 
     const input: Input = .{
         .function_count = function_count,
+        .types = @ptrCast(&types),
+        .constants = @ptrCast(&constants),
+        .type_only = type_only,
         .source = &Source{
             .count = exports.len,
             .defaults = @ptrCast(&defaults),
@@ -211,6 +225,7 @@ fn planPublication(workspace: std.mem.Allocator, exports: []const Export, functi
         .members = members,
         .ends = try workspace.dupe(u64, collected.ends),
         .regular = collected.regular,
+        .constant_only = collected.constant_only,
     };
 }
 
@@ -222,40 +237,6 @@ fn seedCapacity(exports: []const Export) std.mem.Allocator.Error!Capacity {
     for (exports) |*exported| members = std.math.add(usize, members, exported.members.len) catch return error.OutOfMemory;
 
     return .{ .roots = std.math.add(usize, members, exports.len) catch return error.OutOfMemory, .members = members };
-}
-
-fn completePublication(allocator: std.mem.Allocator, exports: []const Export, type_only: bool, facades: []PublicModule, sources: []const []const u8) std.mem.Allocator.Error!void {
-    for (facades, sources) |*module, source| module.file.source = source;
-
-    if (comptime !@import("parser_options").generated_parser) {
-        for (exports, facades) |*exported, *module| {
-            module.constant_only = type_only and exported.function == null and exported.constants.len != 0 and exported.types.len == 0 and exported.members.len == 0;
-        }
-
-        return;
-    }
-
-    const rule = @import("generated_library_publication_complete");
-    const members = memory.borrowListColumn(?u32, "members", "id", exports);
-    const types = memory.borrowListColumn([]const u8, "types", "name", exports);
-    const constants = memory.borrowListColumn([]const u8, "constants", "name", exports);
-    const defaults = memory.borrowOptionalU32Column("function", exports);
-
-    const input: std.meta.Child(rule.Input) = .{
-        .count = exports.len,
-        .member_ids = @ptrCast(&members),
-        .types = @ptrCast(&types),
-        .constants = @ptrCast(&constants),
-        .defaults = @ptrCast(&defaults),
-        .type_only = type_only,
-    };
-
-    const flags = rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow => return error.OutOfMemory,
-        else => unreachable,
-    };
-
-    for (facades, flags) |*module, flag| module.constant_only = flag;
 }
 
 fn functionFileNames(allocator: std.mem.Allocator, names: []const []const u8) std.mem.Allocator.Error![]const []const u8 {

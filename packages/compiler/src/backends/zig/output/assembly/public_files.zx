@@ -9,7 +9,7 @@ export type Input = Public
 export type Output = PublicOutput
 
 export default function (in: Input): Output {
-    const empty_adapters: string[] = []
+    const empty_adapters: File[] = []
     const empty_files: File[] = []
     const empty_modules: Module[] = []
 
@@ -28,7 +28,10 @@ export default function (in: Input): Output {
             const path = `${stem}${zig_suffix}`
             const adapter = `${name}${zig_suffix}`
 
-            state.adapters = state.adapters.push(adapter)[0]
+            state.adapters = state.adapters.push({
+                path: adapter,
+                source: ""
+            })[0]
             state.public_files = state.public_files.push({
                 path,
                 source

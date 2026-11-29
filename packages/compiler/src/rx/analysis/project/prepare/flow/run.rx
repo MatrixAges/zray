@@ -1,9 +1,9 @@
 <Module>
     <Type from="model" as="Flow" />
 
-    <Args in={Flow.Run} out={void} />
+    <Args in={Flow.Run} out={Flow.Plan?} />
 
-    <If on={$in.raw != null && $in.assembly != null}>
+    <If on={$in.raw != null && $in.labels != null}>
         <Call module="raw/run" in={$in.raw} />
 
         <Call
@@ -11,7 +11,6 @@
             in={{
                 invocation: $in.invocation,
                 capacity: $ctx.run.capacity,
-                remaining: $ctx.run.events.length,
                 body: {
                     index: $ctx.run.pick([
                         "facts",
@@ -21,25 +20,33 @@
                         "step_rows",
                         "parallel_tasks"
                     ]),
-                    rows: $in.assembly.rows,
                     tree: {
                         nodes: [],
                         borrowed: $ctx.run.nodes,
                         layout: $in.raw.layout
                     },
-                    labels: $in.assembly.labels
+                    labels: $in.labels
                 }
             }}
         />
 
-        <Else>
-            <If on={$in.body == null}>
-                <Call module="../invocation/run" in={$in.invocation} />
-
-                <Else>
-                    <Call module="visit" in={$in} />
-                </Else>
-            </If>
-        </Else>
+        <Return value={$ctx.visit} />
     </If>
+
+    <If on={$in.body != null && $in.capacity != null}>
+        <Call
+            module="visit"
+            in={{
+                invocation: $in.invocation,
+                body: $in.body,
+                capacity: $in.capacity
+            }}
+        />
+
+        <Return value={$ctx.visit} />
+    </If>
+
+    <Call module="../invocation/run" in={$in.invocation} />
+
+    <Return value={null} />
 </Module>

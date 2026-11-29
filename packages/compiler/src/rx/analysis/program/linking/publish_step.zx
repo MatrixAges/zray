@@ -3,17 +3,45 @@ import type { Cursor as Output } from "./workflow"
 
 export type Input = [Output, Step?]
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
     const [cursor, step] = in
 
-    $store.publication.effect = {
-        step
+    if (step == null) {
+        return {
+            ...cursor,
+            valid: false,
+            first: null
+        }
+    }
+
+    const operand = step.operand
+    const writes = step.writes
+
+    const payloads = loop({
+        row: 0,
+        payloads: cursor.destination.payloads
+    }, {
+        while: state => state.row < writes.length,
+        next: state => {
+            const write = writes[state.row]
+
+            state.payloads[write.index] = write.value
+            state.row += 1
+        },
+        return: state => state.payloads
+    })
+
+    const output = match {
+        operand == null => payloads,
+        _ => payloads.with(operand.index, operand.value)
     }
 
     return {
         ...cursor,
-        first: step == null ? null : step.next
+        first: step.next,
+        destination: {
+            columns: cursor.destination.columns,
+            payloads: output
+        }
     }
 }

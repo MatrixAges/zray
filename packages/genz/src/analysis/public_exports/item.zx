@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import constant from "../../ast/declarations/builder/constant"
@@ -15,7 +16,10 @@ export default function (in: Input): Output {
     const source = in.state.source
 
     const function_id = integers.widen(
-        memory.readColumnU32(source.functions, in.index)
+        readU32({
+            ...source.functions,
+            row: in.index
+        })
     )
 
     const file = named({

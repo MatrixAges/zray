@@ -383,29 +383,31 @@ pub const InitialFacts = struct {
             else => unreachable,
         };
 
-        const count = output.held.len;
-        const held = try allocator.alloc([]bool, count);
-        const text_held = try allocator.alloc([]bool, count);
-        const written = try allocator.alloc([]bool, count);
-        const held_views = try allocator.alloc([]const bool, count);
-        const text_held_views = try allocator.alloc([]const bool, count);
-        const written_views = try allocator.alloc([]const bool, count);
-
-        for (0..count) |index| {
-            held[index] = try allocator.dupe(bool, output.held[index]);
-            text_held[index] = try allocator.dupe(bool, output.text_held[index]);
-            written[index] = try allocator.dupe(bool, output.written[index]);
-            held_views[index] = held[index];
-            text_held_views[index] = text_held[index];
-            written_views[index] = written[index];
-        }
+        const held = try bindRows(allocator, output.held, output.ends);
+        const text_held = try bindRows(allocator, output.text_held, output.text_ends);
+        const written = try bindRows(allocator, output.written, output.ends);
 
         return .{
-            .held = held_views,
-            .text_held = text_held_views,
-            .written = written_views,
-            .mutable = .{ .held = held, .text_held = text_held, .written = written },
+            .held = held.views,
+            .text_held = text_held.views,
+            .written = written.views,
+            .mutable = .{ .held = held.rows, .text_held = text_held.rows, .written = written.rows },
         };
+    }
+    fn bindRows(allocator: std.mem.Allocator, source: []const bool, ends: []const u64) std.mem.Allocator.Error!struct { rows: [][]bool, views: [][]const bool } {
+        const bits = try allocator.dupe(bool, source);
+        const rows = try allocator.alloc([]bool, ends.len);
+        const views = try allocator.alloc([]const bool, ends.len);
+        var first: usize = 0;
+
+        for (ends, rows, views) |limit, *row, *view| {
+            const end: usize = @intCast(limit);
+            row.* = bits[first..end];
+            view.* = row.*;
+            first = end;
+        }
+
+        return .{ .rows = rows, .views = views };
     }
     fn seed(allocator: std.mem.Allocator, program: ir.Program, slots: Slots, texts: []const bool) std.mem.Allocator.Error!Self {
         const count = program.functions.count();

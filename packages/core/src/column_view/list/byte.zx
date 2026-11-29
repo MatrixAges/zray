@@ -1,0 +1,16 @@
+import memory from "memory"
+
+import list from "../list"
+
+import type { Member } from "../list"
+
+export type Input = Member
+
+export type Output = u8
+
+export default function (in: Input): Output {
+    const position = list(in)
+    const bytes = memory.borrowListBytes(in.column, in.row)
+
+    return bytes[position]
+}

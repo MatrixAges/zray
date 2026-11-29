@@ -2,14 +2,19 @@ import type { Output as Admission } from "./admission"
 import type { Output as Headers } from "./headers"
 import type { Input as Literals } from "./literals/model"
 import type { Input as Plan } from "./model"
-import type { Source as Operands } from "./operands/workflow"
+import type { Column, Source as Operands } from "./operands/workflow"
 import type { Columns } from "./payload/model"
-import type { Input as Symbols, Output as SymbolRows } from "./symbols/model"
+import type { Output as SymbolRows } from "./symbols/model"
+import type { Source as Symbols } from "./symbols/suffix"
+
+export type Source = {
+    symbols: Symbols,
+    literals: Literals
+}
 
 export type Request = {
     plan?: Plan,
-    symbols?: Symbols,
-    literals?: Literals,
+    source?: Source,
     payload?: Columns,
     operands?: Operands,
     first?: u64
@@ -26,17 +31,25 @@ export type Initial = {
 
 export type Publication = {
     symbols?: SymbolRows,
-    literals?: Literals
+    literals: Literals
 }
 
 export type Output = {
     rejected?: Admission,
     initial?: Initial,
-    publication?: Publication
+    publication?: Publication,
+    linked?: Linked
+}
+
+export type Linked = {
+    columns: Column[],
+    payloads: u32[]
 }
 
 export type Cursor = {
     columns: Columns,
     operands: Operands,
-    first?: u64
+    first?: u64,
+    destination: Linked,
+    valid: bool
 }

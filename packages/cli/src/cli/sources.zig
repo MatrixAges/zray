@@ -337,30 +337,6 @@ fn templateFiles(allocator: std.mem.Allocator, files: []const TemplateFile) std.
     return templates;
 }
 
-pub fn readSourceFile(allocator: std.mem.Allocator, io: std.Io, path: []const u8, limit: u64, mode: @import("cli_abi").native.@"zig:source_loader_host".FileReadMode) !*const template_abi.SourceFileRead {
-    const content = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited64(limit)) catch |err| {
-        if (mode == .Optional) {
-            if (err == error.FileNotFound) return &.{ .content = null, .error_name = "" };
-
-            return err;
-        }
-
-        if (err == error.OutOfMemory or (err == error.Canceled and mode == .ReportExceptCancel)) return err;
-
-        const result = try allocator.create(template_abi.SourceFileRead);
-
-        result.* = .{ .content = null, .error_name = @errorName(err) };
-
-        return result;
-    };
-
-    const result = try allocator.create(template_abi.SourceFileRead);
-
-    result.* = .{ .content = content, .error_name = "" };
-
-    return result;
-}
-
 pub fn modulePath(io: std.Io, allocator: std.mem.Allocator, path: []const u8, entry: bool, member: ?[]const u8, inputs: ?*Inputs) ![]const u8 {
     const selection = @import("cli_source").select_source_path;
     const context = if (inputs) |tracking| tracking.context() else undefined;

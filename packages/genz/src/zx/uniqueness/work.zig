@@ -1,7 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const Summaries = @import("summaries.zig");
-const SummaryState = @import("summaries.zig").Lifecycle;
 const TopologyPlan = @import("root.zig").TopologyPlan;
 const Ahead = @import("ahead.zig");
 const Memo = @import("memo.zig");
@@ -66,15 +65,17 @@ fn queueCursor(self: *const Self) QueueCursor {
 }
 
 pub fn prepare(self: *Self, summaries: *const Summaries, active: []const bool, known: []const bool, phase: Round.Phase, exhausted: bool) std.mem.Allocator.Error!void {
-    const state = SummaryState.Borrowed.init(summaries);
+    const storage = summaries.storage.?;
+    const Facts = std.meta.Child(@FieldType(std.meta.Child(preparing.Input), "facts"));
+    const layout = zx.columns.view(std.meta.Child(@FieldType(Facts, "layout")), storage.layout);
 
     const fill_view: std.meta.Child(@FieldType(std.meta.Child(preparing.Input), "queue")) = .{
         .capacity = self.slots.len,
         .active = active,
     };
 
-    const facts: std.meta.Child(@FieldType(std.meta.Child(preparing.Input), "facts")) = .{
-        .layout = &state.layout,
+    const facts: Facts = .{
+        .layout = &layout,
         .active = active,
         .known = known,
     };
@@ -105,7 +106,7 @@ pub fn prepare(self: *Self, summaries: *const Summaries, active: []const bool, k
         .grew = prepared.cursor.grew,
     };
 
-    if (prepared.guarantees) |guarantees| @memcpy(state.guarantees, guarantees);
+    if (prepared.guarantees) |guarantees| @memcpy(storage.guarantees, guarantees);
 }
 
 pub fn advance(self: *Self, comptime kind: Memo.Kind, phase: Round.Phase, frame: *Round.Frame, previous: ?Round.Feedback, following: bool, ahead: *Ahead, memo: *Memo) std.mem.Allocator.Error!Round.Claim {

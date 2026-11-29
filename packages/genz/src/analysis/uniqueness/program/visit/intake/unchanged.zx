@@ -1,6 +1,8 @@
 import integers from "std:integer"
 import memory from "memory"
 
+import readListByte from "../../../../../../core/column_view/list/byte"
+import readListWord from "../../../../../../core/column_view/list/u32"
 import decode from "../../../function/levels/decode"
 
 import type { Reads as Input } from "./model"
@@ -17,13 +19,29 @@ export default function (in: Input): Output {
         while: state => state.same && state.index < count,
         next: state => {
             const { index } = state
-            const kind = integers.widenByte(memory.readListU8(in.kinds, 0, index))
-            const body = integers.widen(memory.readListU32(in.functions, 0, index))
-            const slot = integers.widen(memory.readListU32(in.slots, 0, index))
+            const kind = integers.widenByte(readListByte({
+                column: in.kinds,
+                row: 0,
+                member: index
+            }))
+            const body = integers.widen(readListWord({
+                column: in.functions,
+                row: 0,
+                member: index
+            }))
+            const slot = integers.widen(readListWord({
+                column: in.slots,
+                row: 0,
+                member: index
+            }))
             const current = memory.loadAtomicCell(in.tables[kind], body, slot)
 
             state.same =
-                decode(current) == decode(memory.readListU8(in.values, 0, index))
+                decode(current) == decode(readListByte({
+                    column: in.values,
+                    row: 0,
+                    member: index
+                }))
             state.index += 1
         },
         return: state => state.same

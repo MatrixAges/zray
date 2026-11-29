@@ -324,20 +324,22 @@ const Generated = struct {
             @import("types/resolve.zig").Batch.viewAliasRows(Aliases, &rows);
 
         const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "type_base")), options.types);
+        const Syntax = @typeInfo(@FieldType(Input, "syntax")).optional.child;
 
-        const source = if (@TypeOf(parsed) == Parsed)
-            try @import("analyzer/host/native/root.zig").convertExpression(scratch.allocator(), parsed.expression)
+        const syntax = if (@TypeOf(parsed) == Parsed)
+            if (parsed.analysis == .indexed) borrow.pointer(Syntax, parsed.analysis.indexed) else null
         else
-            .{ .syntax = borrow.pointer(@FieldType(Input, "syntax"), parsed.output), .native = @as(@FieldType(Input, "native"), null) };
+            borrow.pointer(Syntax, parsed.output);
 
+        const literal = if (comptime @TypeOf(parsed) == Parsed) parsed.analysis == .literal else false;
         const ConstantTable = std.meta.Child(@FieldType(Input, "constant_rows"));
         const constant_rows = @import("constants/input.zig").Rows.borrow(options.constants);
         const constants = constant_rows.view(ConstantTable);
 
         const input = Input{
-            .bytes = parsed.source,
-            .syntax = source.syntax,
-            .native = source.native,
+            .bytes = if (literal) parsed.analysis.literal else parsed.source,
+            .syntax = syntax,
+            .literal_end = if (literal) parsed.source.len else 0,
             .type_base = &types,
             .constant_rows = &constants,
             .binding_names = bindings.names,

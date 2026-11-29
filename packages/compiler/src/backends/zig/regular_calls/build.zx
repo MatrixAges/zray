@@ -1,8 +1,8 @@
 import integers from "std:integer"
 import capacityFor from "core/bytes/index/fixed_capacity"
+import readBool from "core/column_view/bool"
 import readU32 from "core/column_view/u32"
 import { max_u64 } from "core/const"
-import memory from "memory"
 
 import insert from "./insert"
 import zeroBuckets from "./zero_buckets"
@@ -29,7 +29,10 @@ export default function (in: Input): Output {
         while: current => current.position < units.count,
         next: current => {
             const row = current.position
-            const regular = memory.readColumnBool(units.regular, row)
+            const regular = readBool({
+                column: units.regular,
+                row
+            })
             const index = integers.widen(readU32({
                 ...units.ids,
                 row

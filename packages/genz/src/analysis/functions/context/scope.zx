@@ -30,16 +30,27 @@ export type Publication = {
 export type Input = Form
 
 export type Output = {
+    type_views: string,
+    type_storage: string,
+    body_storage: string,
+    function_effects: string,
+    function_facts: string,
+    value_facts: string,
+    loop_facts: string,
+    module_scope: string,
+    module_names: string,
+    publication: string,
     names: Names,
     members: Members,
-    cache: bool,
-    representation: bool,
-    locals: bool,
-    loop_fields: bool,
-    references: bool,
-    serial: bool,
-    local_effects: bool,
-    process: bool,
+    cached: string,
+    represented: string,
+    locals: string,
+    loop_fields: string,
+    references: string,
+    serial: string,
+    effects: string,
+    process: string,
+    borrowed_names: string,
     publish: Publication
 }
 
@@ -50,6 +61,16 @@ export default function (in: Input): Output {
     const worker = in == Form.Task || in == Form.Sort
 
     return {
+        type_views: "self_function abi_types abi_layouts state_types state_layouts",
+        type_storage: "view_types type_scratch deferred_lists native_names used",
+        body_storage: "cache_reads plans plan allows_allocation io_functions",
+        function_effects: "process_functions value_functions function_errors error_cache",
+        function_facts: "pure_functions identity_free_functions local_functions",
+        value_facts: "fresh_outputs constructed_outputs projected_symbols input_aliases",
+        loop_facts: "layout_types slot_counts growth_functions may_grow uses_context",
+        module_scope: "uses_parallel shared_types pending_name type_names",
+        module_names: "function_modules local_regular_function function_requests",
+        publication: "comparisons task_declarations",
         names: match in {
             Form.Function => Names.Own,
             Form.Predicate => Names.Input,
@@ -61,14 +82,15 @@ export default function (in: Input): Output {
             Form.Predicate => Members.Borrow,
             _ => Members.Empty
         },
-        cache: signature,
-        representation: !new_function,
-        locals: signature || predicate,
-        loop_fields: !new_function,
-        references: !worker,
-        serial: !new_function,
-        local_effects: new_function || signature,
-        process: !worker,
+        cached: signature ? "cache stack_symbols" : "",
+        represented: !new_function ? "state_active value_output public_value_output" : "",
+        locals: signature || predicate ? "capture iteration_value" : "",
+        loop_fields: !new_function ? "loop_fields" : "",
+        references: !worker ? "reference_storage" : "",
+        serial: !new_function ? "serial" : "",
+        effects: new_function || signature ? "uses_allocator uses_io" : "",
+        process: !worker ? "uses_process" : "",
+        borrowed_names: !new_function && !predicate ? "names" : "",
         publish: {
             input: predicate,
             uses_allocator: predicate,

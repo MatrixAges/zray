@@ -1,0 +1,33 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import integers from "std:integer"
+
+import type { Cursor as Input } from "./model"
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const { source, offset } = in
+
+    if (source.length - offset < 4) {
+        return null
+    }
+
+    const part = encoding.sliceBytes(source, offset, offset + 4)
+
+    const valid = bytes.fromText(part).every(
+        byte => {
+            const number = byte >= 48 && byte <= 57
+            const lower = byte >= 97 && byte <= 102
+            const upper = byte >= 65 && byte <= 70
+
+            return number || lower || upper
+        }
+    )
+
+    if (valid) {
+        return integers.parseHex(part)
+    }
+
+    return null
+}

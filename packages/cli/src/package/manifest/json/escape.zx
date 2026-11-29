@@ -1,0 +1,45 @@
+import unicode from "./unicode_escape"
+
+import type { Cursor as Input, Escape as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { source, offset } = in
+
+    if (offset == source.length) {
+        return {
+            after: offset
+        }
+    }
+
+    const escaped = source[offset]
+
+    if (escaped == 117) {
+        return unicode({
+            source,
+            offset: offset + 1
+        })
+    }
+
+    const value: u8? = match escaped {
+        34 => 34,
+        47 => 47,
+        92 => 92,
+        98 => 8,
+        102 => 12,
+        110 => 10,
+        114 => 13,
+        116 => 9,
+        _ => null
+    }
+
+    if (value == null) {
+        return {
+            after: offset
+        }
+    }
+
+    return {
+        after: offset + 1,
+        value: [value]
+    }
+}

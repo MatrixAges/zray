@@ -1,3 +1,4 @@
+import readByte from "core/column_view/byte"
 import memory from "memory"
 
 import type { Input, Output } from "./model"
@@ -41,7 +42,10 @@ export default function (in: Input): Output {
             }
 
             if (disk != null) {
-                const kind = memory.readColumnU8(disk.kinds, index)
+                const kind = readByte({
+                    column: disk.kinds,
+                    row: index
+                })
 
                 if (kind == disk.stored && collect_lookup) {
                     state.stored = state.stored.push(index)[0]

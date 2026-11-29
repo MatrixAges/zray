@@ -1,0 +1,34 @@
+export enum Kind {
+    OpenObject,
+    CloseObject,
+    OpenArray,
+    CloseArray,
+    Text,
+    Number,
+    True,
+    False,
+    Null,
+    Colon,
+    Comma,
+    End,
+    Invalid
+}
+
+export type Cursor = {
+    source: string,
+    offset: u64
+}
+
+export type Token = {
+    kind: Kind,
+    text: string
+}
+
+export type Read = Token & {
+    after: u64
+}
+
+export type Escape = {
+    after: u64,
+    value?: u8[]
+}

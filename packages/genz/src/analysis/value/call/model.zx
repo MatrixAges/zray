@@ -1,8 +1,10 @@
+import type { StateValueMode } from "ast_rows"
 import type { ExpressionKind } from "core/expression_table/kinds"
 import type { Key, Lookup } from "core/integer/map/model"
 import type { Table } from "core/type_table/model"
 import type { Probe } from "../../expressions/cache/model"
 import type { Variant } from "../../functions/requests/model"
+import type { CallArgument } from "../../invocation/model"
 import type { Query } from "../../state/queries/model"
 
 export enum Expression {
@@ -33,12 +35,6 @@ export type Dispatch = {
 export type DispatchResult = {
     route: Expression,
     probe: Probe
-}
-
-export enum Argument {
-    Value,
-    BorrowObject,
-    StackObject
 }
 
 export enum Result {
@@ -83,28 +79,14 @@ export type Returned = {
     pointer: bool
 }
 
-export enum InputMode {
-    Keep,
-    Borrow,
-    Value
-}
-
-export enum ReturnMode {
-    Keep,
-    Borrow,
-    Layout,
-    Pointer,
-    Construct
-}
-
 export type Transport = {
-    input_mode: InputMode,
-    return_mode: ReturnMode,
+    adapt?: StateValueMode,
+    convert?: StateValueMode,
     variant: Variant
 }
 
 export type Output = {
-    argument: Argument,
+    argument: CallArgument,
     legacy: bool,
     legacy_deref: bool,
     clip: bool,

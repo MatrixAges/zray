@@ -61,13 +61,8 @@ export type JsonToken = {
     text: string
 }
 
-export type ConfigurationJson = {
-    error_name?: string,
-    tokens: JsonToken[]
-}
-
-export declare function checkConfigurationJson(
+export declare function validateConfiguration(
     allocator,
     input: u8[],
     lock: bool
-): ConfigurationJson throws { OutOfMemory, Canceled }
+): string? throws { OutOfMemory, Canceled }

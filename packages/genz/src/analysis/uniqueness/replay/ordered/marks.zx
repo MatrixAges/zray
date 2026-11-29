@@ -1,5 +1,8 @@
 import memory from "memory"
 
+import readBool from "../../../../../core/column_view/bool"
+import readListByte from "../../../../../core/column_view/list/byte"
+import readListWord from "../../../../../core/column_view/list/u32"
 import { level_modulus } from "./const"
 
 import type { DemandPair as Input } from "./columns"
@@ -10,8 +13,14 @@ export default function (in: Input): Output {
     const { previous, current } = in
 
     if (
-        memory.readColumnBool(in.left.grew, previous) !=
-            memory.readColumnBool(in.right.grew, current)
+        readBool({
+            column: in.left.grew,
+            row: previous
+        }) !=
+            readBool({
+                column: in.right.grew,
+                row: current
+            })
     ) {
         return false
     }
@@ -31,14 +40,46 @@ export default function (in: Input): Output {
         while: state => state.equal && state.index < count,
         next: state => {
             const { index } = state
-            const out_before = memory.readListBool(left.output, previous, index)
-            const out_after = memory.readListBool(right.output, current, index)
-            const fn_before = memory.readListU32(left.functions, previous, index)
-            const fn_after = memory.readListU32(right.functions, current, index)
-            const slot_before = memory.readListU32(left.slots, previous, index)
-            const slot_after = memory.readListU32(right.slots, current, index)
-            const want_before = memory.readListU8(left.wants, previous, index)
-            const want_after = memory.readListU8(right.wants, current, index)
+            const out_before = (readListByte({
+                column: left.output,
+                row: previous,
+                member: index
+            }) != 0)
+            const out_after = (readListByte({
+                column: right.output,
+                row: current,
+                member: index
+            }) != 0)
+            const fn_before = readListWord({
+                column: left.functions,
+                row: previous,
+                member: index
+            })
+            const fn_after = readListWord({
+                column: right.functions,
+                row: current,
+                member: index
+            })
+            const slot_before = readListWord({
+                column: left.slots,
+                row: previous,
+                member: index
+            })
+            const slot_after = readListWord({
+                column: right.slots,
+                row: current,
+                member: index
+            })
+            const want_before = readListByte({
+                column: left.wants,
+                row: previous,
+                member: index
+            })
+            const want_after = readListByte({
+                column: right.wants,
+                row: current,
+                member: index
+            })
             const level_before = want_before % level_modulus
             const level_after = want_after % level_modulus
 

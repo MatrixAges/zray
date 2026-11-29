@@ -1,0 +1,130 @@
+import byteValue from "../../package/manifest/json/byte_value"
+import member from "../../package/manifest/json/member"
+import { Kind } from "../../package/manifest/json/model"
+import stringValue from "../../package/manifest/json/string_value"
+import token from "../../package/manifest/json/token"
+
+import type { ReceiptFile } from "package_receipt_host"
+import type { Cursor as Input } from "../../package/manifest/json/model"
+
+export type Output = {
+    after: u64,
+    value?: ReceiptFile,
+    error_name?: string
+}
+
+export type Fields = {
+    path?: u8[],
+    sha256?: string,
+    executable?: bool
+}
+
+export default function (in: Input): Output {
+    const first = token(in)
+
+    if (first.kind != Kind.OpenObject) {
+        return {
+            after: first.after,
+            error_name: "UnexpectedToken"
+        }
+    }
+
+    const fields: Fields = {}
+    const initial_error: string? = null
+
+    const result = loop({
+        offset: first.after,
+        first: true,
+        done: false,
+        fields,
+        error_name: initial_error
+    }, {
+        while: state => !state.done && state.error_name == null,
+        next: state => {
+            const field = member({
+                source: in.source,
+                offset: state.offset,
+                first: state.first,
+                closing: Kind.CloseObject
+            })
+
+            state.first = false
+            state.done = field.done
+            state.error_name = field.error_name
+            state.offset = field.offset
+
+            if (!field.done) {
+                const item = {
+                    source: in.source,
+                    offset: field.offset
+                }
+
+                switch (field.name ?? "") {
+                    case "path":
+                        const parsed = byteValue(item)
+
+                        state.offset = parsed.after
+                        state.error_name = match {
+                            state.fields.path != null => "DuplicateField",
+                            _ => parsed.error_name
+                        }
+                        state.fields.path = parsed.value
+                    case "sha256":
+                        const parsed = stringValue(item)
+
+                        state.offset = parsed.after
+                        state.error_name = match {
+                            state.fields.sha256 != null => "DuplicateField",
+                            _ => parsed.error_name
+                        }
+                        state.fields.sha256 = parsed.value
+                    case "executable":
+                        const parsed = token(item)
+
+                        const value: bool? = match parsed.kind {
+                            Kind.True => true,
+                            Kind.False => false,
+                            _ => null
+                        }
+
+                        state.offset = parsed.after
+                        state.error_name = match {
+                            state.fields.executable != null => "DuplicateField",
+                            value == null => "UnexpectedToken",
+                            _ => null
+                        }
+                        state.fields.executable = value
+                    default:
+                        state.error_name = "UnknownField"
+                }
+            }
+        }
+    })
+
+    if (result.error_name != null) {
+        return {
+            after: result.offset,
+            error_name: result.error_name
+        }
+    }
+
+    const { path, sha256, executable } = result.fields
+
+    const missing = path == null || sha256 == null || executable == null
+
+    if (missing) {
+        return {
+            after: result.offset,
+            error_name: "MissingField"
+        }
+    }
+
+    return {
+        after: result.offset,
+        value: {
+            path: path ?? [],
+            sha256: sha256 ?? "",
+            executable: executable ?? false
+        }
+    }
+}

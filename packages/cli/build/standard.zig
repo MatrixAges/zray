@@ -5,9 +5,23 @@ const FileSystem = @import("cli_abi").native.@"std:fs";
 pub const bytes = shared.bytes;
 pub const crypto = shared.crypto;
 pub const encoding = shared.encoding;
+pub const float = shared.float;
 pub const integer = shared.integer;
 pub const os = shared.os;
-pub const path = shared.path;
+
+pub const path = struct {
+    pub const basename = shared.path.basename;
+    pub const dirname = shared.path.dirname;
+    pub const extname = shared.path.extname;
+    pub const isAbsolute = shared.path.isAbsolute;
+    pub const join = shared.path.join;
+
+    pub fn relative(allocator: std.mem.Allocator, input: @import("cli_abi").native.@"std:path".relative.Input) ![]const u8 {
+        const Input = @typeInfo(@TypeOf(shared.path.relative)).@"fn".param_types[1].?;
+
+        return shared.path.relative(allocator, columns.pointer(Input, input));
+    }
+};
 
 pub const fs = struct {
     pub const readFile = shared.fs.readFile;

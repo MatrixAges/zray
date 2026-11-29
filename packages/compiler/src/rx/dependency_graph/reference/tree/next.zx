@@ -1,4 +1,4 @@
-import memory from "memory"
+import readBool from "core/column_view/bool"
 
 import nextNode from "./node"
 import select from "./select"
@@ -30,7 +30,10 @@ export default function (in: Input): Output {
     if (indexed != null) {
         const end = loop(indexed.count, {
             while: end => graph_only && end != 0 &&
-                !memory.readColumnBool(indexed.graph, end - 1),
+                !readBool({
+                    column: indexed.graph,
+                    row: end - 1
+                }),
             next: end => {
                 end -= 1
             }

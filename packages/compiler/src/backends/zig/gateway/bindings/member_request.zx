@@ -1,3 +1,5 @@
+import readBool from "core/column_view/bool"
+import readByte from "core/column_view/byte"
 import memory from "memory"
 
 import { io_enabled, io_unknown } from "./const"
@@ -9,7 +11,10 @@ export default function (in: Input): Output {
 
     const { position } = in
 
-    const io = memory.readColumnU8(members.io_requirement, position)
+    const io = readByte({
+        column: members.io_requirement,
+        row: position
+    })
 
     return {
         state: in.state,
@@ -24,10 +29,10 @@ export default function (in: Input): Output {
                 _ => io == io_enabled
             },
             requires_process:
-                memory.readColumnBool(
-                    members.requires_process,
-                    position
-                )
+                readBool({
+                    column: members.requires_process,
+                    row: position
+                })
         },
         position
     }

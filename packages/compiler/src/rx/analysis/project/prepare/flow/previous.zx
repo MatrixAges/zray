@@ -1,0 +1,40 @@
+import integers from "std:integer"
+
+import { Kind } from "../../flow/traversal/model"
+
+import type { Previous } from "../invocation/model"
+import type { Plan } from "./model"
+
+export type Input = [Plan, u32]
+
+export type Output = Previous?
+
+export default function (in: Input): Output {
+    const [plan, previous_end] = in
+
+    if (previous_end == 0) {
+        return null
+    }
+
+    const row = integers.widen(previous_end - 1)
+    const item = plan.items[row]
+    const kind = plan.kinds[row]
+
+    if (kind == Kind.Call) {
+        return {
+            call: item
+        }
+    }
+
+    if (kind == Kind.Task) {
+        const task = plan.tasks[integers.widen(item)]
+
+        if (task.output != null) {
+            return {
+                task: task.node
+            }
+        }
+    }
+
+    return null
+}

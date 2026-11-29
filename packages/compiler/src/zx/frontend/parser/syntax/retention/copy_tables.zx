@@ -1,0 +1,18 @@
+import copyBlocks from "./copy/blocks"
+import copyExpressions from "./copy/expressions"
+import copyTypes from "./copy/types"
+
+import type { Tables } from "../model"
+
+export type Input = Tables
+
+export type Output = Tables
+
+export default function (in: Input): Output {
+    return {
+        types: copyTypes(in.types),
+        expressions: copyExpressions(in.expressions),
+        blocks: copyBlocks(in.blocks),
+        type_order: in.type_order.slice()
+    }
+}

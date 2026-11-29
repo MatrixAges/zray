@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import readListU32 from "core/column_view/list/u32"
 import memory from "memory"
 
 import { Kind } from "./publication"
@@ -10,7 +11,11 @@ export type Input = TypeStep.Omit("count")
 export default function (in: Input): Output {
     const { names, ids, row, index, mapping } = in
 
-    const id = memory.readListU32(ids, row, index)
+    const id = readListU32({
+        column: ids,
+        row,
+        member: index
+    })
 
     return {
         kind: Kind.Type,

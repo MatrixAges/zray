@@ -1,0 +1,25 @@
+import type { Batch, Sources } from "./scan"
+
+export type State = Sources & Batch & {
+    owner: u64,
+    offsets: u64[]
+}
+
+export type Input = [State, Batch]
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const [state, edges] = in
+
+    const targets = state.targets.concat(edges.targets)[0]
+
+    return {
+        ...state,
+        owner: state.owner + 1,
+        offsets: state.offsets.push(targets.length)[0],
+        targets,
+        issues: state.issues.concat(edges.issues)[0],
+        references: state.references.concat(edges.references)[0]
+    }
+}

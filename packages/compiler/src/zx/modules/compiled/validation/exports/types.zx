@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import readListU32 from "core/column_view/list/u32"
 import memory from "memory"
 
 import text from "../../../../ir/canonical/native/text"
@@ -28,7 +29,11 @@ export default function (in: Input): Output {
         while: current => current.valid && current.index < current.input.length,
         next: current => {
             const name = memory.readListText(in.names, in.row, current.index)
-            const id = memory.readListU32(in.ids, in.row, current.index)
+            const id = readListU32({
+                column: in.ids,
+                row: in.row,
+                member: current.index
+            })
             const function_id = current.input.function_id
 
             current.valid = text(name) && integers.widen(id) < current.input.count

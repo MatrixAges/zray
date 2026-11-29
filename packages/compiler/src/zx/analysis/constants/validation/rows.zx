@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import valid from "./borrowed"
@@ -22,7 +23,10 @@ export default function (in: Input): Output {
         next: state => {
             const { row } = state
             const name = (memory.readTextColumn(constants.names, row, false) ?? "")
-            const type_id = memory.readColumnU32(constants.types, row)
+            const type_id = readU32({
+                ...constants.types,
+                row
+            })
 
             if (name == "" || integers.widen(type_id) >= count) {
                 state.valid = false

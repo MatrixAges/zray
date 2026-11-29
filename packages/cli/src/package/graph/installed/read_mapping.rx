@@ -18,23 +18,45 @@
 
     <Call module="../../manifest/input/observed_file" />
 
-    <If on={$ctx.observed_file == null}>
+    <If on={$ctx.observed_file.bytes == null}>
+        <If on={$ctx.observed_file.error_name == "FileNotFound"}>
+            <Return
+                value={{
+                    status: Project.Status.PackagesNotInstalled
+                }}
+            />
+        </If>
+
         <Return
             value={{
-                status: Project.Status.PackagesNotInstalled
+                status: Project.Status.InvalidPackageInstallation,
+                error_name: $ctx.observed_file.error_name
             }}
         />
     </If>
 
-    <Call fn="../effects.parseGraphMapping" in={$ctx.observed_file ?? ""} />
+    <Call fn="../effects.decodeUtf8" in={$ctx.observed_file.bytes ?? []} />
 
-    <Call
-        module="loaded"
-        in={{
-            ...$in.omit(["path"]),
-            mapping: $ctx.parseGraphMapping
-        }}
-    />
+    <Call fn="decode_mapping" />
 
-    <Return value={$ctx.loaded} />
+    <If on={$ctx.decode_mapping.mapping == null}>
+        <Return
+            value={{
+                status: Project.Status.InvalidPackageInstallation,
+                error_name: $ctx.decode_mapping.error_name
+            }}
+        />
+
+        <Else>
+            <Call
+                module="loaded"
+                in={{
+                    ...$in.omit(["path"]),
+                    mapping: $ctx.decode_mapping.mapping
+                }}
+            />
+
+            <Return value={$ctx.loaded} />
+        </Else>
+    </If>
 </Module>

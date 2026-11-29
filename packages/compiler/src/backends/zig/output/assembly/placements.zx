@@ -1,0 +1,54 @@
+import type { File, Headers, Partition, Placement, PublicOutput, Sections } from "./model"
+
+export type Input = Headers & PublicOutput & {
+    sections: Sections,
+    support: File[],
+    partition?: Partition
+}
+
+export type Output = Placement[]
+
+export default function (in: Input): Output {
+    const { sections, partition } = in
+
+    const base: Placement[] = [
+        {
+            first: 0,
+            files: [in.types_file]
+        },
+        {
+            first: sections.adapters,
+            files: in.adapters
+        },
+        {
+            first: sections.support,
+            files: in.support
+        },
+        {
+            first: sections.public_files,
+            files: in.public_files
+        },
+        {
+            first: sections.root,
+            files: [{
+                path: in.root_path,
+                source: ""
+            }]
+        }
+    ]
+
+    if (partition == null) {
+        return base
+    }
+
+    return base.push({
+        first: sections.signatures,
+        files: [partition.signatures_file]
+    })[0].push({
+        first: sections.original_root,
+        files: [{
+            path: partition.original_root_path,
+            source: ""
+        }]
+    })[0]
+}

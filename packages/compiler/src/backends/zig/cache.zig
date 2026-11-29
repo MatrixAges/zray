@@ -668,31 +668,24 @@ const Storage = struct {
 
         if (comptime generated_parser) {
             const constants = @import("generated_generation_cache_constants").@"zx.constants";
-            const layout = @import("generated_generation_cache_layout");
             const inspect = @import("generated_generation_cache_inspect");
 
             comptime std.debug.assert(constants.marker.len == constants.marker_width);
-
-            var empty = std.heap.FixedBufferAllocator.init(&.{});
-            const fixed = empty.allocator();
-            const checked = layout.executeValue(fixed, .{ .size = total, .reading = true }) catch unreachable;
-
-            if (!checked.accepted) return error.InvalidCache;
 
             var recorded: [constants.header_width]u8 = undefined;
 
             if (try file.readPositionalAll(self.io, &recorded, 0) != recorded.len) return error.InvalidCache;
 
-            const valid = inspect.executeValue(fixed, &.{
+            var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+            const checked = (inspect.executeValue(empty.allocator(), &.{
                 .header = &recorded,
                 .compiler = &self.compiler_hex,
                 .key = &key_hex,
-                .payload_size = checked.payload_size,
-            }) catch unreachable;
+                .size = total,
+            }) catch unreachable) orelse return error.InvalidCache;
 
-            if (!valid) return error.InvalidCache;
-
-            return try self.readPayload(allocator, file, @intCast(checked.payload_size), recorded.len);
+            return try self.readPayload(allocator, file, @intCast(checked), recorded.len);
         }
 
         var buffer: [stack_capacity]u8 = undefined;

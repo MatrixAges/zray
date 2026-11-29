@@ -13,10 +13,23 @@
         }}
     />
 
+    <Call
+        fn="complete"
+        in={{
+            count: $in.source.count,
+            member_ids: $in.source.member_ids,
+            defaults: $in.source.defaults,
+            types: $in.types,
+            constants: $in.constants,
+            type_only: $in.type_only
+        }}
+    />
+
     <Return
         value={{
             ...$ctx.collect,
-            regular: $ctx.regular
+            regular: $ctx.regular,
+            constant_only: $ctx.complete
         }}
     />
 </Module>

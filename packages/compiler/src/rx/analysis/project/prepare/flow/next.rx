@@ -3,7 +3,13 @@
 
     <Args in={Flow.Next} out={Flow.Output} />
 
-    <Call fn="read" in={$in} />
+    <Call
+        fn="read"
+        in={[
+            $in[0],
+            $in[2]
+        ]}
+    />
 
     <Call
         fn="layout"
@@ -16,7 +22,7 @@
     <Call
         fn="publish"
         in={[
-            $in[0].rows,
+            $in[1],
             $ctx.layout
         ]}
     />

@@ -1,0 +1,91 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import member from "./member"
+import { Kind } from "./model"
+import token from "./token"
+import version from "./version"
+
+import type { Cursor as Input } from "./model"
+
+export type Output = {
+    after: u64,
+    value?: u8[],
+    error_name?: string
+}
+
+export default function (in: Input): Output {
+    const next = token(in)
+
+    if (next.kind == Kind.Text) {
+        return {
+            after: next.after,
+            value: bytes.fromText(next.text)
+        }
+    }
+
+    if (next.kind != Kind.OpenArray) {
+        return {
+            after: next.after,
+            error_name: "UnexpectedToken"
+        }
+    }
+
+    const empty: u8[] = []
+    const initial_error: string? = null
+
+    const decoded = loop({
+        after: next.after,
+        first: true,
+        done: false,
+        bytes: empty,
+        error_name: initial_error
+    }, {
+        while: state => !state.done,
+        next: state => {
+            const item = member({
+                source: in.source,
+                offset: state.after,
+                first: state.first,
+                closing: Kind.CloseArray
+            })
+
+            state.done = item.done
+            state.first = false
+            state.after = item.offset
+            state.error_name = item.error_name
+
+            if (!item.done) {
+                const byte = token({
+                    source: in.source,
+                    offset: item.offset
+                })
+                const value = version({
+                    kind: byte.kind,
+                    text: byte.text
+                })
+
+                state.after = byte.after
+
+                if (value != null && value <= 255) {
+                    state.bytes = state.bytes.push(
+                        integers.narrowByte(
+                            integers.widen(
+                                value
+                            )
+                        )
+                    )[0]
+                } else {
+                    state.error_name = "InvalidNumber"
+                    state.done = true
+                }
+            }
+        }
+    })
+
+    return {
+        after: decoded.after,
+        value: decoded.error_name == null ? decoded.bytes : null,
+        error_name: decoded.error_name
+    }
+}

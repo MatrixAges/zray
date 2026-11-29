@@ -17,6 +17,10 @@ export default function (in: Input): Output {
         return result.diagnostic
     }
 
+    if (result.error_name != null) {
+        return `${path}: ${result.error_name}`
+    }
+
     const receipt = result.receipt
 
     if (receipt != null) {

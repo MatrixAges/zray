@@ -3,8 +3,6 @@
 
     <Args in={Linking.Cursor} out={Linking.Cursor} />
 
-    <Store from="publication" as="publication" />
-
     <If on={$in.first == null}>
         <Return value={$in} />
     </If>
@@ -21,12 +19,19 @@
     <Call module="payload/step" />
 
     <Call
-        fn="publish_step"
+        fn="operands/append_batch"
         in={[
             $in,
+            $ctx.step == null ? null : $ctx.step.patch
+        ]}
+    />
+
+    <Call
+        fn="publish_step"
+        in={[
+            $ctx.append_batch,
             $ctx.step
         ]}
-        setter={[$store.publication.effect]}
     />
 
     <Return value={$ctx.publish_step} />

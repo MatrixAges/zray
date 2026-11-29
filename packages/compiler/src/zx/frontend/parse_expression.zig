@@ -4,12 +4,17 @@ const Parser = @import("parser.zig");
 const lex = @import("lexer").lex;
 const diagnostic = @import("parse.zig").Diagnostics;
 const retention = @import("parse.zig").Retention;
+const generated_parser = @import("parser_options").generated_parser;
 
 pub const Parsed = struct {
     source: []const u8,
     file_name: []const u8,
     lexed: zx.syntax.Lexed,
     expression: *const zx.ast.Expression,
+    analysis: if (generated_parser) union(enum) {
+        indexed: @import("generated_expression").Output,
+        literal: []const u8,
+    } else void,
 };
 
 pub const Result = struct {
@@ -39,6 +44,7 @@ pub fn string(allocator: std.mem.Allocator, value: []const u8, file_name: []cons
         .file_name = owned_name,
         .lexed = .{ .tokens = &.{}, .comments = &.{} },
         .expression = node,
+        .analysis = if (generated_parser) .{ .literal = node.value.string } else {},
     } } };
 }
 
@@ -46,7 +52,7 @@ const NativeResult = Result;
 
 pub const ExpressionInput = struct {
     const program = @import("module_result.zig").IndexedSyntax;
-    pub const indexed_enabled = @import("parser_options").generated_parser;
+    pub const indexed_enabled = generated_parser;
     pub const View = if (indexed_enabled) program.View(@import("generated_expression").Output) else void;
 
     pub const Indexed = if (indexed_enabled) struct {
@@ -118,7 +124,7 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
     const owned_source = if (copy_input) try temporary.dupe(u8, source) else source;
     const owned_name = if (copy_input) try temporary.dupe(u8, file_name) else file_name;
 
-    if (@import("parser_options").generated_parser) {
+    if (generated_parser) {
         const generated = @import("generated_expression");
         const adapter = @import("parse.zig").NativeTree;
         var scratch = zx.Arena.init(retention.scratch_backing);
@@ -142,7 +148,7 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
         }
 
         if (indexed) {
-            const retained = try retention.retain(@import("generated_expression_retention_size"), allocator, output);
+            const retained = try retention.retain(@import("generated_expression_retention"), allocator, output);
 
             return .{ .indexed = .{
                 .arena = arena,
@@ -155,8 +161,15 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
 
         const expression = try adapter.expression(temporary, owned_source, output);
         const tokens = try adapter.lexed(temporary, output);
+        const retained = try retention.copyInto(@import("generated_expression_retention"), temporary, output, false);
 
-        return .{ .native = .{ .arena = arena, .value = .{ .parsed = .{ .source = owned_source, .file_name = owned_name, .lexed = tokens, .expression = expression } } } };
+        return .{ .native = .{ .arena = arena, .value = .{ .parsed = .{
+            .source = owned_source,
+            .file_name = owned_name,
+            .lexed = tokens,
+            .expression = expression,
+            .analysis = .{ .indexed = retained },
+        } } } };
     }
 
     const lexed = lex(temporary, owned_source, &reporter) catch |err| {
@@ -179,7 +192,13 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
         .message = "expected the end of the expression",
     } } } };
 
-    return .{ .native = .{ .arena = arena, .value = .{ .parsed = .{ .source = owned_source, .file_name = owned_name, .lexed = lexed, .expression = expression } } } };
+    return .{ .native = .{ .arena = arena, .value = .{ .parsed = .{
+        .source = owned_source,
+        .file_name = owned_name,
+        .lexed = lexed,
+        .expression = expression,
+        .analysis = {},
+    } } } };
 }
 
 pub fn parseInteger(allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!?u64 {

@@ -1,0 +1,83 @@
+import { Kind } from "./model"
+import token from "./token"
+
+import type { Cursor } from "./model"
+
+export type Input = Cursor & {
+    first: bool,
+    closing: Kind
+}
+
+export type Output = {
+    done: bool,
+    offset: u64,
+    name?: string,
+    error_name?: string
+}
+
+export default function (in: Input): Output {
+    const next = token({
+        source: in.source,
+        offset: in.offset
+    })
+
+    if (next.kind == in.closing) {
+        return {
+            done: true,
+            offset: next.after
+        }
+    }
+
+    const entry = match {
+        in.first => next,
+        next.kind == Kind.Comma => token({
+            source: in.source,
+            offset: next.after
+        }),
+        _ => next
+    }
+
+    const valid = in.first || next.kind == Kind.Comma
+    const named = in.closing == Kind.CloseObject
+
+    const invalid_name = named && entry.kind != Kind.Text
+
+    if (!valid || invalid_name) {
+        return {
+            done: true,
+            offset: entry.after,
+            error_name: entry.kind == Kind.End ? "UnexpectedEndOfInput" : "SyntaxError"
+        }
+    }
+
+    if (named) {
+        const colon = token({
+            source: in.source,
+            offset: entry.after
+        })
+
+        if (colon.kind != Kind.Colon) {
+            const error_name = match colon.kind {
+                Kind.End => "UnexpectedEndOfInput",
+                _ => "SyntaxError"
+            }
+
+            return {
+                done: true,
+                offset: colon.after,
+                error_name
+            }
+        }
+
+        return {
+            done: false,
+            offset: colon.after,
+            name: entry.text
+        }
+    }
+
+    return {
+        done: false,
+        offset: in.first ? in.offset : next.after
+    }
+}

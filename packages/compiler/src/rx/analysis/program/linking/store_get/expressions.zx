@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import memory from "memory"
+import readU32 from "core/column_view/u32"
 
 import type { ExpressionRow } from "../../capture/model"
 import type { Input as Publication } from "./model"
@@ -22,7 +22,10 @@ export default function (in: Input): Output {
             state.rows = state.rows.push({
                 kind: in.kind,
                 payload: in.first_payload + integers.narrow(state.row),
-                type_id: memory.readColumnU32(getters.types, state.row),
+                type_id: readU32({
+                    ...getters.types,
+                    row: state.row
+                }),
                 start: span.start,
                 end: span.end
             })[0]

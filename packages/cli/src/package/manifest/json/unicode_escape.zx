@@ -1,0 +1,75 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import hex from "./hex_quad"
+
+import type { Cursor as Input, Escape as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { source, offset } = in
+
+    const point = hex(in)
+    const end = offset + 4
+
+    const invalid = point != null && point >= 56320 && point < 57344
+
+    if (point == null || invalid) {
+        return {
+            after: offset
+        }
+    }
+
+    const supplementary = point >= 55296 && point < 56320
+
+    if (supplementary) {
+        if (!bytes.startsWithText(bytes.fromText(source), end, "\\u")) {
+            return {
+                after: end
+            }
+        }
+
+        const low = hex({
+            source,
+            offset: end + 2
+        })
+
+        const paired = low != null && low >= 56320 && low < 57344
+
+        if (low == null || !paired) {
+            return {
+                after: end
+            }
+        }
+
+        const value = 65536 + (point - 55296) * 1024 + low - 56320
+
+        return {
+            value: [
+                integers.narrowByte(240 + value / 262144),
+                integers.narrowByte(128 + (value / 4096) % 64),
+                integers.narrowByte(128 + (value / 64) % 64),
+                integers.narrowByte(128 + value % 64)
+            ],
+            after: end + 6
+        }
+    }
+
+    const value: u8[] = match {
+        point < 128 => [integers.narrowByte(point)],
+        point < 2048 => [
+            integers.narrowByte(192 + point / 64),
+            integers.narrowByte(128 + point % 64)
+        ],
+        _ => [
+            integers.narrowByte(224 + point / 4096),
+            integers.narrowByte(128 + (point / 64) % 64),
+            integers.narrowByte(128 + point % 64)
+        ]
+    }
+
+    return {
+        after: end,
+        value
+    }
+}
+

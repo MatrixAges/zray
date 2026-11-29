@@ -1,5 +1,6 @@
 <Store name="rx_invocation_preparation" version={1}>
     <Type from="effect" as="Invocation" />
+    <Type from="model" as="Input" />
     <Type from="../../../call/admission_model" as="Admission" />
     <Type from="../../../call/compiled_issue" as="LibraryIssue" />
     <Type from="../../../call/issue" as="CallIssue" />
@@ -9,8 +10,8 @@
 
     <Object name="effect">
         <Field name="step" type={Invocation.Step} value={Invocation.Step.ReadCall} />
-        <Field name="plan" type={Invocation.Plan?} value={null} />
-        <Field name="begin" type={Invocation.Begin?} value={null} />
+        <Field name="count" type={u64?} value={null} />
+        <Field name="begin" type={u8[]?} value={null} />
         <Field name="issue" type={Invocation.FlowIssue?} value={null} />
         <Field name="call_issue" type={CallIssue.Issue?} value={null} />
         <Field name="slots" type={Attributes.Slots?} value={null} />
@@ -20,7 +21,7 @@
         <Field name="library_issue" type={LibraryIssue.Rejection?} value={null} />
         <Field name="verification" type={Invocation.Verification?} value={null} />
         <Field name="publication" type={Admission.Publication?} value={null} />
-        <Field name="previous" type={Invocation.Previous?} value={null} />
+        <Field name="previous" type={Input.Previous?} value={null} />
         <Field name="previous_type" type={u32?} value={null} />
         <Field name="name" type={string?} value={null} />
         <Field name="flag" type={bool?} value={null} />

@@ -1,0 +1,68 @@
+import member from "./member"
+import { Kind } from "./model"
+import stringValue from "./string_value"
+import token from "./token"
+
+import type { Cursor as Input } from "./model"
+
+export type Output = {
+    after: u64,
+    values: string[],
+    error_name?: string
+}
+
+export default function (in: Input): Output {
+    const start = token(in)
+    const values: string[] = []
+
+    if (start.kind != Kind.OpenArray) {
+        return {
+            after: start.after,
+            values,
+            error_name: "UnexpectedToken"
+        }
+    }
+
+    const result: Output = {
+        after: start.after,
+        values
+    }
+
+    return loop({
+        result,
+        first: true,
+        done: false
+    }, {
+        while: state => !state.done,
+        next: state => {
+            const next = member({
+                source: in.source,
+                offset: state.result.after,
+                first: state.first,
+                closing: Kind.CloseArray
+            })
+
+            state.first = false
+            state.done = next.done
+            state.result.after = next.offset
+            state.result.error_name = next.error_name
+
+            if (!next.done) {
+                const item = stringValue({
+                    source: in.source,
+                    offset: next.offset
+                })
+
+                state.result.after = item.after
+                state.result.error_name = item.error_name
+
+                if (item.value != null) {
+                    state.result.values = state.result.values.push(item.value)[0]
+                } else {
+                    state.done = true
+                }
+            }
+        },
+        return: state => state.result
+    })
+}

@@ -8,12 +8,29 @@
 
     <Call fn="index.readPackageFile" />
 
-    <If on={$ctx.readPackageFile.content != null}>
-        <Call fn="index.fromText" in={$ctx.readPackageFile.content} />
-
+    <If on={$ctx.readPackageFile.bytes != null}>
         <Return
             value={{
-                bytes: $ctx.fromText,
+                bytes: $ctx.readPackageFile.bytes,
+                too_large: false,
+                downloaded: false
+            }}
+        />
+    </If>
+
+    <If on={$ctx.readPackageFile.error_name == "StreamTooLong"}>
+        <Return
+            value={{
+                too_large: true,
+                downloaded: false
+            }}
+        />
+    </If>
+
+    <If on={$ctx.readPackageFile.error_name != "FileNotFound"}>
+        <Return
+            value={{
+                unreadable: true,
                 too_large: false,
                 downloaded: false
             }}

@@ -2,7 +2,6 @@ import type { Values } from "core/constant/model"
 import type { Rows } from "core/constant/rows"
 import type { Table } from "core/type_table/model"
 import type { Expression } from "../../frontend/parser/syntax/model"
-import type { NativeModule } from "../analyzer/source/model"
 import type { Aliases } from "../semantic/resolving/model"
 
 export enum Mode {
@@ -14,7 +13,6 @@ export enum Mode {
 export type CompileInput = {
     bytes: u8[]
     syntax: Expression
-    native?: NativeModule
     type_base: Table
     constant_values?: Values
     binding_names: string[]
@@ -28,6 +26,8 @@ export type CompileInput = {
     maximum_type_count: u64
 }
 
-export type HostInput = CompileInput.Omit("constant_values") & {
+export type HostInput = CompileInput.Omit("constant_values", "syntax") & {
+    syntax?: Expression
+    literal_end: u64
     constant_rows: Rows
 }

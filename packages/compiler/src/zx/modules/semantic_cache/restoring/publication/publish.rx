@@ -19,9 +19,17 @@
     </If>
 
     <Call
+        fn="bind"
+        in={{
+            views: $in.views,
+            mappings: $in.mappings
+        }}
+    />
+
+    <Call
         module="../../../artifact/remapping/optional_body"
         in={{
-            source: $in.views.body
+            source: $ctx.bind.body
         }}
     />
 
@@ -29,7 +37,7 @@
         module="stores"
         in={{
             source: $in.views.stores,
-            mapping: $in.views.surface.types,
+            mapping: $ctx.bind.surface.types,
             body: $ctx.optional_body,
             reuse: $in.views.reuse_store_types
         }}
@@ -40,7 +48,7 @@
         in={$in.views.control}
     />
 
-    <Call module="../../../artifact/surface/own" in={$in.views.surface} />
+    <Call module="../../../artifact/surface/own" in={$ctx.bind.surface} />
 
     <Call
         fn="entry"

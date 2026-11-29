@@ -1,17 +1,18 @@
 <Module>
     <Type from="model" as="Proof" />
 
-    <Args in={Proof.Input} out={Proof.Walk} />
+    <Args in={Proof.Input} out={bool} />
 
-    <Loop on={$in.index < $in.exports.length && $in.work == null}>
+    <Loop on={$in.index < $in.exports.count}>
         <Call
             module="entry"
             in={{
                 ...$in,
-                valid: $in.valid && $in.accepted
+                index: 0,
+                valid: true
             }}
         />
     </Loop>
 
-    <Return value={$ctx.entry} />
+    <Return value={$ctx.entry.valid} />
 </Module>

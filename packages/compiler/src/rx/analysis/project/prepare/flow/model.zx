@@ -1,6 +1,8 @@
+import type { Kind } from "../../flow/traversal/model"
 import type { Run as Invocation } from "../invocation/model"
 import type { Labels } from "../selection/model"
-import type { Header } from "./payload/shape"
+import type { Selection } from "../selection/rows"
+import type { Header, Task, Unit } from "./payload/shape"
 import type { Counts, Input as RawTree } from "./raw/model"
 import type { Tree } from "./tree"
 
@@ -25,20 +27,6 @@ export enum Route {
     Parallel,
     Switch,
     If
-}
-
-export type Codes = {
-    call: u8,
-    result: u8,
-    task: u8,
-    parallel_task: u8,
-    parallel: u8,
-    selection: u8
-}
-
-export type Rows = {
-    cursors: u32[],
-    codes: Codes
 }
 
 export type Event = {
@@ -70,27 +58,45 @@ export type Output = Layout & {
 
 export type Body = {
     index: Index,
-    rows: Rows,
     tree: Tree,
     labels: Labels
 }
 
-export type Next = [Body, u64]
-
-export type Assembly = {
-    rows: Rows,
-    labels: Labels
-}
+export type Next = [Body, u32[], u64]
 
 export type Run = {
     invocation: Invocation,
     body?: Body,
     capacity?: Counts,
     raw?: RawTree,
-    assembly?: Assembly,
-    remaining: u64
+    labels?: Labels
 }
 
-export type Apply = Body.Omit("rows") & Run.Pick("invocation") & {
+export type Visit = {
+    invocation: Invocation,
+    body: Body,
+    capacity: Counts
+}
+
+export type Plan = {
+    first: u32,
+    count: u32,
+    kinds: Kind[],
+    items: u32[],
+    results: u8[][],
+    tasks: Task[],
+    groups: Unit[],
+    selections: Selection[]
+}
+
+export type Cursor = {
+    invocation: Invocation,
+    body: Body,
+    remaining: u64,
+    cursors: u32[],
+    plan: Plan
+}
+
+export type Apply = Body & {
     event: Output
 }

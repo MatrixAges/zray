@@ -54,34 +54,30 @@
 
             <Call fn="read_request" in={$ctx.resolve_reference.path} />
 
-            <Call fn="index.readPackageFile" />
+            <Call fn="index.readFile" />
 
-            <If on={$ctx.readPackageFile.content != null}>
-                <Call fn="index.fromText" in={$ctx.readPackageFile.content} />
-
-                <If on={$in.registration != null}>
-                    <Call
-                        module="../../observation/register_file"
-                        in={{
-                            registration: $in.registration,
-                            path: $ctx.resolve_reference.path,
-                            bytes: $ctx.fromText
-                        }}
-                    />
-                </If>
-
+            <If on={$in.registration != null}>
                 <Call
-                    fn="record_file"
+                    module="../../observation/register_file"
                     in={{
-                        loaded: $store.seen.loaded,
-                        file: {
-                            path: $ctx.resolve_reference.path,
-                            source: $ctx.fromText
-                        }
+                        registration: $in.registration,
+                        path: $ctx.resolve_reference.path,
+                        bytes: $ctx.readFile
                     }}
-                    setter={[$store.seen.loaded]}
                 />
             </If>
+
+            <Call
+                fn="record_file"
+                in={{
+                    loaded: $store.seen.loaded,
+                    file: {
+                        path: $ctx.resolve_reference.path,
+                        source: $ctx.readFile
+                    }
+                }}
+                setter={[$store.seen.loaded]}
+            />
         </If>
     </If>
 

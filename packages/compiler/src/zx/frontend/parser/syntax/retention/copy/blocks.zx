@@ -1,0 +1,34 @@
+import copySpan from "./span"
+
+import type { BlockTree } from "../../../body/model"
+
+export type Input = BlockTree
+
+export type Output = BlockTree
+
+export default function (in: Input): Output {
+    return {
+        statements: in.statements.map(statement => ({
+            ...statement,
+            span: copySpan(statement.span),
+            name: copySpan(statement.name)
+        }))[0],
+        blocks: in.blocks.map(block => ({
+            ...block,
+            span: copySpan(block.span)
+        }))[0],
+        items: in.items.map(item => ({
+            value: item.value,
+            previous: item.previous
+        }))[0],
+        names: in.names.map(name => ({
+            ...name,
+            span: copySpan(name.span),
+            key: copySpan(name.key)
+        }))[0],
+        cases: in.cases.map(item => ({
+            ...item,
+            span: copySpan(item.span)
+        }))[0]
+    }
+}

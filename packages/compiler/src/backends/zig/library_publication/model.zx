@@ -9,7 +9,10 @@ export type Exports = {
 
 export type Input = {
     source: Exports,
-    function_count: u64
+    function_count: u64,
+    types: ListColumn,
+    constants: ListColumn,
+    type_only: bool
 }
 
 export type Member = {
@@ -25,7 +28,8 @@ export type Collected = {
 }
 
 export type Output = Collected & {
-    regular: u8[]
+    regular: u8[],
+    constant_only: bool[]
 }
 
 export type CapacityInput = Exports.Pick("count", "member_ids")

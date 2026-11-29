@@ -1,3 +1,4 @@
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import type { Input as Publication, SymbolRow } from "./model"
@@ -19,7 +20,10 @@ export default function (in: Input): Output {
         next: state => {
             const name =
                 (memory.readTextColumn(getters.names, state.row, false) ?? "")
-            const type_id = memory.readColumnU32(getters.types, state.row)
+            const type_id = readU32({
+                ...getters.types,
+                row: state.row
+            })
 
             state.rows = state.rows.push({
                 name,

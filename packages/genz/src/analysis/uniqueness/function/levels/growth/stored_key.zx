@@ -1,5 +1,7 @@
 import integers from "std:integer"
-import memory from "memory"
+import readU32 from "core/column_view/u32"
+
+import readWide from "../../../../../../core/column_view/u64"
 
 import type { GrowthColumns } from "../model"
 
@@ -13,7 +15,13 @@ export default function (in: Input): Output {
     const { keys, wide, index } = in
 
     return match {
-        wide => memory.readColumnU64(keys, index),
-        _ => integers.widen(memory.readColumnU32(keys, index))
+        wide => readWide({
+            ...keys,
+            row: index
+        }),
+        _ => integers.widen(readU32({
+            ...keys,
+            row: index
+        }))
     }
 }

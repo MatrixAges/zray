@@ -1,0 +1,71 @@
+import fs from "std:fs"
+
+export type Input = [string, u64]
+
+export type Output = {
+    bytes?: u8[],
+    error_name: string
+}
+
+export default function (in: Input): Output {
+    const [path, limit] = in
+
+    if (limit == 0) {
+        return {
+            error_name: "StreamTooLong"
+        }
+    }
+
+    const [failure, content] = try fs.readFile({
+        path,
+        max_bytes: limit - 1
+    })
+
+    if (failure != null) {
+        const name = match failure {
+            error.AccessDenied => "AccessDenied",
+            error.AntivirusInterference => "AntivirusInterference",
+            error.BadPathName => "BadPathName",
+            error.Canceled => "Canceled",
+            error.ConnectionResetByPeer => "ConnectionResetByPeer",
+            error.DeviceBusy => "DeviceBusy",
+            error.FileBusy => "FileBusy",
+            error.FileLocksUnsupported => "FileLocksUnsupported",
+            error.FileNotFound => "FileNotFound",
+            error.FileTooBig => "FileTooBig",
+            error.InputOutput => "InputOutput",
+            error.InvalidPath => "InvalidPath",
+            error.InvalidUtf8 => "InvalidUtf8",
+            error.IsDir => "IsDir",
+            error.LockViolation => "LockViolation",
+            error.NameTooLong => "NameTooLong",
+            error.NetworkNotFound => "NetworkNotFound",
+            error.NoDevice => "NoDevice",
+            error.NoSpaceLeft => "NoSpaceLeft",
+            error.NotDir => "NotDir",
+            error.NotOpenForReading => "NotOpenForReading",
+            error.OutOfMemory => "OutOfMemory",
+            error.PathAlreadyExists => "PathAlreadyExists",
+            error.PermissionDenied => "PermissionDenied",
+            error.PipeBusy => "PipeBusy",
+            error.ProcessFdQuotaExceeded => "ProcessFdQuotaExceeded",
+            error.ReadOnlyFileSystem => "ReadOnlyFileSystem",
+            error.SocketUnconnected => "SocketUnconnected",
+            error.StreamTooLong => "StreamTooLong",
+            error.SymLinkLoop => "SymLinkLoop",
+            error.SystemFdQuotaExceeded => "SystemFdQuotaExceeded",
+            error.SystemResources => "SystemResources",
+            error.WouldBlock => "WouldBlock",
+            _ => "Unexpected"
+        }
+
+        return {
+            error_name: name
+        }
+    }
+
+    return {
+        bytes: content,
+        error_name: ""
+    }
+}

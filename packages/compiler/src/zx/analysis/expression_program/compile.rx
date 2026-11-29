@@ -7,9 +7,23 @@
     <Call fn="../constants/borrowed_values" in={$in.constant_rows} />
 
     <Call
+        fn="syntax"
+        in={$in.pick([
+            "bytes",
+            "syntax",
+            "literal_end"
+        ])}
+    />
+
+    <Call
         module="compile_program"
         in={{
-            ...$in.omit(["constant_rows"]),
+            ...$in.omit([
+                "constant_rows",
+                "syntax",
+                "literal_end"
+            ]),
+            syntax: $ctx.syntax,
             constant_values: $ctx.borrowed_values
         }}
     />

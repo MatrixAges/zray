@@ -13,6 +13,14 @@
         }}
     />
 
+    <If on={$ctx.read.unreadable == true}>
+        <Return
+            value={{
+                status: Installation.Status.LockFileUnreadable
+            }}
+        />
+    </If>
+
     <If on={$ctx.read.reuse != null}>
         <Call
             fn="locked/begin"

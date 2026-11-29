@@ -1,0 +1,90 @@
+import bytes from "std:bytes"
+
+import { Kind } from "./model"
+import number from "./number"
+import text from "./text"
+
+import type { Cursor as Input, Read as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { source } = in
+
+    const offset = loop(in.offset, {
+        while: cursor => {
+            const byte = cursor < source.length ? source[cursor] : 0
+
+            return match byte {
+                32 => true,
+                9 => true,
+                10 => true,
+                13 => true,
+                _ => false
+            }
+        },
+        next: cursor => {
+            cursor += 1
+        }
+    })
+
+    if (offset == source.length) {
+        return {
+            kind: Kind.End,
+            text: "",
+            after: offset
+        }
+    }
+
+    const byte = source[offset]
+
+    const cursor: Input = {
+        source,
+        offset
+    }
+
+    if (byte == 34) {
+        return text(cursor)
+    }
+
+    const digit = byte >= 48 && byte <= 57
+
+    if (byte == 45 || digit) {
+        return number(cursor)
+    }
+
+    const literal = match byte {
+        116 => "true",
+        102 => "false",
+        110 => "null",
+        _ => ""
+    }
+
+    if (literal != "") {
+        const kind = match byte {
+            116 => Kind.True,
+            102 => Kind.False,
+            _ => Kind.Null
+        }
+
+        if (bytes.startsWithText(bytes.fromText(source), offset, literal)) {
+            return {
+                kind,
+                text: literal,
+                after: offset + literal.length
+            }
+        }
+    }
+
+    return {
+        kind: match byte {
+            123 => Kind.OpenObject,
+            125 => Kind.CloseObject,
+            91 => Kind.OpenArray,
+            93 => Kind.CloseArray,
+            58 => Kind.Colon,
+            44 => Kind.Comma,
+            _ => Kind.Invalid
+        },
+        text: "",
+        after: offset + 1
+    }
+}

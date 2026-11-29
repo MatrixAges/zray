@@ -38,8 +38,12 @@ export type Types = {
     valid: bool
 }
 
+export type Published = Types.Omit("expressions", "definitions") & {
+    expressions: Expressions & Definitions
+}
+
 export type Output = {
-    types: Types,
+    types: Published,
     fields: FieldColumns
 }
 

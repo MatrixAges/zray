@@ -41,11 +41,7 @@ pub const Context = struct { types: zx.ir.TypeTable = .{}, nominal_types: Origin
 pub fn analyzeBody(input: anytype, context: *HostContext, file_name: []const u8) zx.Error!zx.ir.Program {
     const host = @import("analyzer/host/root.zig");
 
-    if (comptime ModuleResult.indexed_enabled) {
-        if (comptime @TypeOf(input) == Parsed) return host.analyzeNative(context, input.source, input.ast, file_name);
-
-        return host.analyze(context, input.source, input.output, file_name);
-    }
+    if (comptime ModuleResult.indexed_enabled) return host.analyze(context, input.source, input.output, file_name);
 
     const parsed: Parsed = input;
 

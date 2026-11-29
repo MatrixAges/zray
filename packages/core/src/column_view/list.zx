@@ -1,0 +1,22 @@
+import memory from "memory"
+import columns from "memory/columns"
+
+import type { ListColumn } from "memory"
+
+export type Member = {
+    column: ListColumn,
+    row: u64,
+    member: u64
+}
+
+export type Input = Member
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const { column, row, member } = in
+
+    columns.requireColumnBounds(member < memory.listLength(column, row))
+
+    return member * column.stride
+}

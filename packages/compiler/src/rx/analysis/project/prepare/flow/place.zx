@@ -1,0 +1,39 @@
+import integers from "std:integer"
+
+import type { Cursor, Output as Event } from "./model"
+import type { Header } from "./payload/shape"
+
+export type Input = [Cursor, Event]
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const [cursor, event] = in
+    const { header, implicit_header } = event
+
+    const headers: Header[] = match {
+        header == null => [],
+        implicit_header == null => [header],
+        _ => [
+            header,
+            implicit_header
+        ]
+    }
+
+    return loop({
+        row: 0,
+        cursor
+    }, {
+        while: state => state.row < headers.length,
+        next: state => {
+            const header = headers[state.row]
+            const row = integers.widen(header.position)
+
+            state.cursor.plan.kinds[row] = header.kind
+            state.cursor.plan.items[row] = header.item
+            state.cursor.cursors[header.lane] = header.next
+            state.row += 1
+        },
+        return: state => state.cursor
+    })
+}

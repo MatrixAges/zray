@@ -67,8 +67,7 @@ pub fn exports(types: *Types, view: anytype) zx.Error![]const ir.Export {
 pub fn resolveParsed(types: *Types, input: anytype, constants: []const ir.Constant) zx.Error!Result {
     const Parsed = @import("../frontend/parse.zig").Parsed;
 
-    if (comptime @TypeOf(input) != Parsed) return Generated.analyze(types, input.source, input.output, constants);
-    if (comptime @import("parser_options").generated_parser) return Generated.analyzeNative(types, input.source, input.ast, constants);
+    if (comptime @TypeOf(input) != Parsed or @import("parser_options").generated_parser) return Generated.analyze(types, input.source, input.output, constants);
 
     types.declarations = input.ast.declarations;
 
@@ -242,19 +241,9 @@ pub const Generated = struct {
 
         defer arena.deinit();
 
-        return run(types, &arena, source, borrow.pointer(@FieldType(Declarations, "syntax"), syntax), null, constants);
+        return run(types, &arena, source, borrow.pointer(@FieldType(Declarations, "syntax"), syntax), constants);
     }
-    pub fn analyzeNative(types: *Types, source: []const u8, program: zx.ast.Program, constants: []const zx.ir.Constant) zx.Error!Result {
-        var arena = zx.Arena.init(types.allocator);
-
-        defer arena.deinit();
-
-        const input = try @import("../analysis/analyzer/host/native/root.zig").convert(.header, arena.allocator(), program);
-
-        return run(types, &arena, source, borrow.pointer(@FieldType(Declarations, "syntax"), input.syntax), borrow.pointer(@typeInfo(@FieldType(Declarations, "native")).optional.child, input.native), constants);
-    }
-
-    fn run(types: *Types, arena: *zx.Arena, source: []const u8, syntax: @FieldType(Declarations, "syntax"), native: @FieldType(Declarations, "native"), constants: []const zx.ir.Constant) zx.Error!Result {
+    fn run(types: *Types, arena: *zx.Arena, source: []const u8, syntax: @FieldType(Declarations, "syntax"), constants: []const zx.ir.Constant) zx.Error!Result {
         const allocator = arena.allocator();
         const type_base = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Declarations, "type_base")), types.items.view());
         const nominal_base = Origins.Table.borrow(std.meta.Child(@FieldType(Declarations, "nominal_base")), if (types.shared) |shared| shared.origins.items.view() else .{});
@@ -279,7 +268,7 @@ pub const Generated = struct {
         const declarations = Declarations{
             .bytes = source,
             .syntax = syntax,
-            .native = native,
+            .native = null,
             .type_base = &type_base,
             .aliases = &alias_view,
             .nominal_base = &nominal_base,

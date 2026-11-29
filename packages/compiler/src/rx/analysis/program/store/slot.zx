@@ -1,3 +1,4 @@
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import type { Slot, Source } from "./model"
@@ -17,7 +18,10 @@ export default function (in: Input): Output {
     if (getters != null) {
         return {
             path: (memory.readTextColumn(getters.paths, index, false) ?? ""),
-            type_id: memory.readColumnU32(getters.types, index),
+            type_id: readU32({
+                ...getters.types,
+                row: index
+            }),
             readable: true,
             writable: false
         }

@@ -1,31 +1,34 @@
-import type { Endpoints, Series } from "./model"
+import type { State as KnownTypes } from "core/integer/map/model"
+import type { Index } from "core/integer/wide_index/model"
+import type { Insertion } from "./model"
 
 export type Storage = {
     keys: u64[],
     buckets: u32[],
-    capacity: u64,
     parents: u32[]
 }
 
 export type Request = {
     storage: Storage,
-    position: u64
+    values: u32[],
+    targets: u32[],
+    repeated?: u32,
+    known?: KnownTypes
 }
 
-export type Single = Request & {
-    endpoints: Endpoints
+export type Target = {
+    type_id: u32,
+    span_index: u64
 }
 
-export type SingleCursor = {
-    request: Single,
-    retry: bool
+export type Publication = {
+    rows: Insertion[],
+    buckets?: u32[],
+    overflow: bool
 }
 
-export type Batch =
-    Request & Series.Pick("values", "targets", "repeated", "known")
-
-export type BatchCursor = {
-    request: Batch,
+export type Cursor = Publication & {
+    request: Request,
     next: u64,
-    position: u64
+    slots: Index
 }

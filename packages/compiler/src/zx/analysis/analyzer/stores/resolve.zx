@@ -1,3 +1,4 @@
+import readBool from "core/column_view/bool"
 import memory from "memory"
 
 import binding from "./binding"
@@ -57,8 +58,14 @@ export default function (in: Input): Output {
                     (memory.readTextColumn(bindings.paths, index, false) ?? "")
                 const handle =
                     (memory.readTextColumn(bindings.handles, index, false) ?? "")
-                const readable = memory.readColumnBool(bindings.readable, index)
-                const writable = memory.readColumnBool(bindings.writable, index)
+                const readable = readBool({
+                    column: bindings.readable,
+                    row: index
+                })
+                const writable = readBool({
+                    column: bindings.writable,
+                    row: index
+                })
 
                 current.stores = {
                     paths: current.stores.paths.push(path)[0],

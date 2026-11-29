@@ -1,3 +1,4 @@
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import find from "../../inference/known/find"
@@ -34,7 +35,10 @@ export default function (in: Input): Output {
         while: state => state.next < getters.count && !state.missing,
         next: state => {
             const row = state.next
-            const type_id = memory.readColumnU32(getters.types, row)
+            const type_id = readU32({
+                ...getters.types,
+                row
+            })
             const value: u32? = match {
                 known == null => type_id,
                 _ => find({

@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import readU32 from "core/column_view/u32"
 import {
     scalar_boolean,
     scalar_enumeration,
@@ -36,7 +37,10 @@ export default function (in: Input): Output {
         while: current => current.row < in.count,
         next: current => {
             const row = current.row
-            const type_id = memory.readColumnU32(in.types, row)
+            const type_id = readU32({
+                ...in.types,
+                row
+            })
             const name = (memory.readTextColumn(in.names, row, false) ?? "")
             const source = in.values
             const tag = memory.readScalarKind(source, row)

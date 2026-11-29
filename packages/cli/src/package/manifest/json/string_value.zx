@@ -1,0 +1,30 @@
+import encoding from "std:encoding"
+
+import readBytes from "./byte_value"
+
+import type { Cursor as Input } from "./model"
+
+export type Output = {
+    after: u64,
+    value?: string,
+    error_name?: string
+}
+
+export default function (in: Input): Output {
+    const decoded = readBytes(in)
+
+    if (decoded.value == null) {
+        return {
+            after: decoded.after,
+            error_name: decoded.error_name
+        }
+    }
+
+    const [failure, value] = try encoding.decodeUtf8(decoded.value)
+
+    return {
+        after: decoded.after,
+        value,
+        error_name: failure == null ? null : "InvalidUtf8"
+    }
+}

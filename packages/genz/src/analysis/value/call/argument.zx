@@ -1,11 +1,13 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 import lookup from "core/integer/map/lookup"
 
+import { CallArgument } from "../../invocation/model"
 import descendant from "../../types/descendant"
 import shared from "../shares_aggregate"
-import { Argument } from "./model"
 
-import type { Input, Argument as Output } from "./model"
+import type { Input } from "./model"
+
+export type Output = CallArgument
 
 export default function (in: Input): Output {
     const can_stack = !descendant({
@@ -24,11 +26,11 @@ export default function (in: Input): Output {
     )
 
     if (!eligible) {
-        return Argument.Value
+        return CallArgument.Value
     }
 
     if (lookup(in.cache) != null) {
-        return Argument.Value
+        return CallArgument.Value
     }
 
     const shares = shared(in.pick([
@@ -38,12 +40,12 @@ export default function (in: Input): Output {
     ]))
 
     if (in.pointer && shares) {
-        return Argument.Value
+        return CallArgument.Value
     }
 
     if (in.borrowed || !shares) {
-        return Argument.BorrowObject
+        return CallArgument.Borrow
     }
 
-    return Argument.StackObject
+    return CallArgument.Stack
 }

@@ -1,5 +1,5 @@
+import readBool from "core/column_view/bool"
 import readU16 from "core/column_view/u16"
-import memory from "memory"
 
 import type { Sorts } from "./model"
 
@@ -17,5 +17,8 @@ export default function (in: Input): Output {
         ...in.sorts.widths,
         row: in.index
     }) == in.width &&
-        memory.readColumnBool(in.sorts.booleans, in.index) == in.boolean
+        readBool({
+            column: in.sorts.booleans,
+            row: in.index
+        }) == in.boolean
 }

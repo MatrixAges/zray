@@ -1,15 +1,23 @@
 import bytes from "std:bytes"
 import crypto from "std:crypto"
 import encoding from "std:encoding"
+import memory from "memory"
 
 import { proof_extension } from "../../../library/proof/const"
 
-import type { Entry as Input, Work as Output } from "./model"
+import type { Walk, Work as Output } from "./model"
+
+export type Input = Walk.Omit("valid")
 
 export default function (in: Input): Output {
-    const heading = `public module ${in.item.name}:`
+    const name = memory.readTextColumn(in.exports.names, in.index, false) ?? ""
 
-    if (!in.item.executable) {
+    const executable =
+        memory.readColumnOptionalU32(in.exports.functions, in.index) != null
+
+    const heading = `public module ${name}:`
+
+    if (!executable) {
         return {
             index: in.index,
             notice:
@@ -18,11 +26,11 @@ export default function (in: Input): Output {
         }
     }
 
-    const name = bytes.fromText(in.item.name)
+    const name_bytes = bytes.fromText(name)
 
     const output: string? = match {
         in.output_base != null =>
-            `${in.output_base}.${encoding.encodeHex(crypto.sha256(name))}.${proof_extension}`,
+            `${in.output_base}.${encoding.encodeHex(crypto.sha256(name_bytes))}.${proof_extension}`,
         _ => null
     }
 

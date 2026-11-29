@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import capacityFor from "core/bytes/map/capacity"
+import readListBool from "core/column_view/list/bool"
 import memory from "memory"
 
 import { workspace_root } from "../../graph/const"
@@ -76,7 +77,11 @@ export default function (in: Input): Output {
             if (s.status == Status.Valid) {
                 if (target >= packages.count) {
                     s.status = Status.InvalidLockTarget
-                } else if (!local && memory.readListBool(development, row, edge)) {
+                } else if (!local && readListBool({
+                    column: development,
+                    row,
+                    member: edge
+                })) {
                     s.status = Status.ArchiveHasDevelopmentDependency
                 } else {
                     s.status = checkTarget({

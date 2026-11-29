@@ -1,3 +1,4 @@
+import readBool from "core/column_view/bool"
 import memory from "memory"
 
 import {
@@ -41,23 +42,38 @@ export default function (in: Input): Output {
         }),
         boolField({
             key: allocator_argument_key,
-            value: memory.readColumnBool(rows.allocator_argument, row)
+            value: readBool({
+                column: rows.allocator_argument,
+                row
+            })
         }),
         boolField({
             key: io_argument_key,
-            value: memory.readColumnBool(rows.io_argument, row)
+            value: readBool({
+                column: rows.io_argument,
+                row
+            })
         }),
         boolField({
             key: process_argument_key,
-            value: memory.readColumnBool(rows.process_argument, row)
+            value: readBool({
+                column: rows.process_argument,
+                row
+            })
         }),
         boolField({
             key: expand_tuple_key,
-            value: memory.readColumnBool(rows.expand_tuple, row)
+            value: readBool({
+                column: rows.expand_tuple,
+                row
+            })
         }),
         boolField({
             key: fallible_key,
-            value: memory.readColumnBool(rows.fallible, row)
+            value: readBool({
+                column: rows.fallible,
+                row
+            })
         })
     ]
 
@@ -73,7 +89,10 @@ export default function (in: Input): Output {
 
     const fields = with_errors.push(boolField({
         key: concurrent_key,
-        value: memory.readColumnBool(rows.concurrent, row)
+        value: readBool({
+            column: rows.concurrent,
+            row
+        })
     }))[0]
 
     return `${quote(implementation_key)}:${object(fields)}`

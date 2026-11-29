@@ -1,0 +1,24 @@
+import copySpan from "./span"
+
+import type { TypeTree } from "../../../types/model"
+
+export type Input = TypeTree
+
+export type Output = TypeTree
+
+export default function (in: Input): Output {
+    return {
+        nodes: in.nodes.map(node => ({
+            ...node,
+            name: copySpan(node.name)
+        }))[0],
+        fields: in.fields.map(field => ({
+            ...field,
+            name: copySpan(field.name)
+        }))[0],
+        items: in.items.map(item => ({
+            value: item.value,
+            previous: item.previous
+        }))[0]
+    }
+}

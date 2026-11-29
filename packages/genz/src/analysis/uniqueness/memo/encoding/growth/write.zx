@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
-import memory from "memory"
+import readByte from "core/column_view/byte"
 
 import storedKey from "../../../function/levels/growth/stored_key"
 import { renewal_key_width, word_width } from "../const"
@@ -36,7 +36,10 @@ export default function (in: Input): Output {
                     index: offset
                 }),
                 width,
-                want: memory.readColumnU8(wants, offset)
+                want: readByte({
+                    column: wants,
+                    row: offset
+                })
             })
 
             state.index += 1

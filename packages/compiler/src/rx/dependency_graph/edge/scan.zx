@@ -1,0 +1,137 @@
+import readBool from "core/column_view/bool"
+import readIndirectText from "core/column_view/indirect_text"
+import columns from "memory/columns"
+
+import next from "../reference/tree/next"
+import resolve from "./resolve"
+
+import type { Layout } from "../../syntax/tree/layout"
+import type { Issue } from "../model"
+import type { Reference } from "../reference/tree/model"
+import type { Output as TreeStep } from "../reference/tree/next"
+import type { Indexed, Input as Edge, Registry } from "./model"
+
+export type Source = Edge.Pick("directory", "packages") & {
+    root: u8[],
+    indexed?: Indexed
+}
+
+export type Sources = {
+    sources: Source[],
+    registry: Registry,
+    layout: Layout
+}
+
+export type Batch = {
+    targets: u64[],
+    issues: Issue[],
+    references: u64[]
+}
+
+export type Input = {
+    source: Source,
+    registry: Registry,
+    layout: Layout
+}
+
+export type Candidate = {
+    value: string,
+    allowed: bool,
+    row: u64
+}
+
+export type Output = Batch
+
+export default function (in: Input): Output {
+    const { source, layout, registry } = in
+
+    const index = source.indexed
+
+    const pending: u8[][] = match {
+        index == null => [source.root],
+        _ => []
+    }
+
+    const count = index == null ? 0 : index.count
+
+    const empty: Batch = {
+        targets: [],
+        issues: [],
+        references: []
+    }
+
+    return loop({
+        pending,
+        row: 0,
+        batch: empty
+    }, {
+        while: state => state.pending.length != 0 || state.row < count,
+        next: state => {
+            const row = index == null ? state.row : count - state.row - 1
+            const step: TreeStep? = match {
+                index != null => null,
+                _ => next({
+                    cursor: {
+                        pending: state.pending,
+                        layout
+                    },
+                    graph_only: true,
+                    skip: 0
+                })
+            }
+
+            if (step != null) {
+                state.pending = step.pending
+            }
+
+            const reference: Reference? = step == null ? null : step.reference
+
+            const candidate: Candidate? = match {
+                index != null && readBool({
+                    column: index.graph,
+                    row
+                }) => ({
+                    value: readIndirectText({
+                        column: index.values,
+                        index: row
+                    }),
+                    allowed: readBool({
+                        column: index.packages,
+                        row
+                    }),
+                    row
+                }),
+                reference != null => ({
+                    value: columns.readBorrowedRowText(
+                        reference.attribute ?? [],
+                        layout.attribute_value,
+                        false
+                    ) ?? "",
+                    allowed: reference.package_allowed,
+                    row
+                }),
+                _ => null
+            }
+
+            if (candidate != null) {
+                const edge = resolve({
+                    directory: source.directory,
+                    reference: candidate.value,
+                    package_allowed: candidate.allowed,
+                    packages: source.packages,
+                    registry
+                })
+
+                if (edge.included) {
+                    state.batch.targets = state.batch.targets.push(edge.target)[0]
+                    state.batch.issues = state.batch.issues.push(edge.issue)[0]
+                    state.batch.references =
+                        state.batch.references.push(candidate.row)[0]
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.batch
+    })
+}

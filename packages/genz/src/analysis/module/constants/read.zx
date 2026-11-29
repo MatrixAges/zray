@@ -1,6 +1,7 @@
 import bytes from "std:bytes"
 import floats from "std:float"
 import integers from "std:integer"
+import readU32 from "core/column_view/u32"
 import {
     scalar_boolean,
     scalar_enumeration,
@@ -21,7 +22,11 @@ export default function (in: Input): Output {
     const { row, source } = in
     const { rows, types } = source
 
-    const type_id = memory.readColumnU32(rows.types, row)
+    const type_id = readU32({
+        ...rows.types,
+        row
+    })
+
     const kind = memory.readScalarKind(rows.values, row)
     const payload = memory.borrowScalarPayload(rows.values, row)
 

@@ -15,18 +15,29 @@
 
     <Call module="../../manifest/input/observed_file" />
 
-    <If on={$ctx.observed_file == null}>
+    <If on={$ctx.observed_file.bytes == null}>
+        <If on={$ctx.observed_file.error_name == "FileNotFound"}>
+            <Return
+                value={{
+                    status: Project.Status.PackagesNotInstalled
+                }}
+            />
+        </If>
+
         <Return
             value={{
-                status: Project.Status.PackagesNotInstalled
+                status: Project.Status.InvalidPackageInstallation,
+                error_name: $ctx.observed_file.error_name
             }}
         />
     </If>
 
+    <Call fn="../effects.decodeUtf8" in={$ctx.observed_file.bytes ?? []} />
+
     <Call
         fn="../effects.parseGraphLock"
         in={[
-            $ctx.observed_file ?? "",
+            $ctx.decodeUtf8,
             true
         ]}
     />
@@ -53,7 +64,7 @@
         />
     </If>
 
-    <Call fn="lock_digest" in={$ctx.observed_file ?? ""} />
+    <Call fn="lock_digest" in={$ctx.decodeUtf8} />
 
     <Call
         fn="mapping_path"

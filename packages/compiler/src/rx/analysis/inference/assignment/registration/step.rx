@@ -1,0 +1,32 @@
+<Module>
+    <Type from="workflow" as="Registration" />
+
+    <Args in={Registration.Cursor} out={Registration.Cursor} />
+
+    <Store from="publication" as="publication" />
+
+    <Call fn="right" in={$in} />
+
+    <If on={$ctx.right != null}>
+        <Call
+            fn="insert"
+            in={[
+                $in,
+                $ctx.right
+            ]}
+        />
+
+        <Return value={$ctx.insert} />
+    </If>
+
+    <Call
+        fn="stage"
+        in={{
+            type_id: $in.request.targets[$in.next],
+            span_index: $in.next
+        }}
+        setter={[$store.publication.target]}
+    />
+
+    <Return value={$in} />
+</Module>

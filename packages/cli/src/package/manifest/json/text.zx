@@ -1,0 +1,74 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import escape from "./escape"
+import { Kind } from "./model"
+
+import type { Cursor as Input, Read as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { source } = in
+
+    const first = in.offset + 1
+    const empty: u8[][] = []
+
+    const scanned = loop({
+        offset: first,
+        start: first,
+        parts: empty,
+        valid: true
+    }, {
+        while: state =>
+            state.valid && state.offset < source.length && source[state.offset] != 34,
+        next: state => {
+            const byte = source[state.offset]
+
+            if (byte < 32) {
+                state.valid = false
+            } else if (byte == 92) {
+                const decoded = escape({
+                    source,
+                    offset: state.offset + 1
+                })
+
+                if (decoded.value == null) {
+                    state.offset = decoded.after
+                    state.valid = false
+                } else {
+                    const segment =
+                        encoding.sliceBytes(source, state.start, state.offset)
+
+                    state.parts = state.parts.push(bytes.fromText(segment))[0]
+                    state.parts = state.parts.push(decoded.value)[0]
+                    state.offset = decoded.after
+                    state.start = decoded.after
+                }
+            } else {
+                state.offset += 1
+            }
+        }
+    })
+
+    if (!scanned.valid || scanned.offset == source.length) {
+        return {
+            kind: Kind.Invalid,
+            text: "",
+            after: scanned.offset
+        }
+    }
+
+    const tail = encoding.sliceBytes(source, scanned.start, scanned.offset)
+
+    const raw = match {
+        scanned.parts.length == 0 => bytes.fromText(tail),
+        _ => bytes.join([], scanned.parts.push(bytes.fromText(tail))[0])
+    }
+
+    const [failure, decoded] = try encoding.decodeUtf8(raw)
+
+    return {
+        kind: failure == null ? Kind.Text : Kind.Invalid,
+        text: decoded ?? "",
+        after: scanned.offset + 1
+    }
+}

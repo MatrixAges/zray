@@ -1,0 +1,50 @@
+import { JsonKind } from "lint_workflow_host"
+
+import { Kind } from "../package/manifest/json/model"
+import token from "../package/manifest/json/token"
+
+import type { JsonToken } from "lint_workflow_host"
+
+export type Input = string
+
+export type Output = JsonToken[]
+
+export default function (in: Input): Output {
+    const tokens: JsonToken[] = []
+
+    return loop({
+        offset: 0,
+        tokens,
+        done: false
+    }, {
+        while: state => !state.done,
+        next: state => {
+            const item = token({
+                source: in,
+                offset: state.offset
+            })
+
+            state.offset = item.after
+
+            state.done = item.kind == Kind.End || item.kind == Kind.Invalid
+            const delimiter = item.kind == Kind.Colon || item.kind == Kind.Comma
+
+            if (!state.done && !delimiter) {
+                const kind = match item.kind {
+                    Kind.OpenObject => JsonKind.OpenObject,
+                    Kind.CloseObject => JsonKind.CloseObject,
+                    Kind.OpenArray => JsonKind.OpenArray,
+                    Kind.CloseArray => JsonKind.CloseArray,
+                    Kind.Text => JsonKind.Text,
+                    _ => JsonKind.Scalar
+                }
+
+                state.tokens = state.tokens.push({
+                    kind,
+                    text: item.text
+                })[0]
+            }
+        },
+        return: state => state.tokens
+    })
+}

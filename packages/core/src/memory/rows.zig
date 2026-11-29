@@ -261,22 +261,6 @@ pub inline fn readTextList(source: *const anyopaque, index: u64, nullable: bool)
     return if (nullable) try readColumn(?[]const []const u8, source, index) else try readColumn([]const []const u8, source, index);
 }
 
-pub inline fn readColumnU8(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!u8 {
-    return readColumn(u8, source, index);
-}
-
-pub inline fn readColumnBool(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!bool {
-    return readColumn(bool, source, index);
-}
-
-pub inline fn readColumnU32(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!u32 {
-    return readColumn(u32, source, index);
-}
-
-pub inline fn readColumnU64(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!u64 {
-    return readColumn(u64, source, index);
-}
-
 pub inline fn readColumnIndex(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!u64 {
     return try readColumn(usize, source, index);
 }
@@ -313,12 +297,6 @@ pub inline fn readColumnOptionalU8(source: *const anyopaque, index: u64) error{I
 
 pub inline fn requireColumnBounds(valid: bool) error{IndexOutOfBounds}!void {
     if (!valid) return error.IndexOutOfBounds;
-}
-
-pub inline fn columnLength(source: *const anyopaque) u64 {
-    const column: *const ReadColumn = @ptrCast(@alignCast(source));
-
-    return column.count;
 }
 
 pub inline fn listLength(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!u64 {
@@ -388,18 +366,6 @@ pub inline fn readListIndex(source: *const anyopaque, index: u64, member: u64) e
     const column = try listColumn(source, index);
 
     return try readColumn(usize, &column, member);
-}
-
-pub inline fn readListU32(source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}!u32 {
-    const column = try listColumn(source, index);
-
-    return readColumn(u32, &column, member);
-}
-
-pub inline fn readListU8(source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}!u8 {
-    const column = try listColumn(source, index);
-
-    return readColumn(u8, &column, member);
 }
 
 pub inline fn readListU64(source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}!u64 {

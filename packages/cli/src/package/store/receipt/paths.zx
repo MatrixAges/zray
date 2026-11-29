@@ -1,9 +1,9 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import get from "../../core/bytes/index/get"
 import insert from "../../core/bytes/index/insert"
-import normalize from "../../package/archive/path/normalize"
+import bounds from "../../package/archive/path/bounds"
+import components from "../../package/archive/path/components"
 import { digest_width } from "../const"
 import { Status } from "./model"
 
@@ -32,25 +32,29 @@ export default function (in: Input): Output {
             const row = state.row
             const { path, sha256 } = in[row]
 
-            const normal = normalize({
+            const input = {
                 name: path,
                 directory: false
+            }
+
+            const range = bounds(input)
+            const valid = components({
+                ...input,
+                ...range
             })
 
-            if (normal == null) {
+            if (!valid) {
                 state.status = Status.InvalidPackageArchivePath
             } else {
-                const matching = normal == path
+                const matching = range.start == 0 && range.end == path.length
                 const sized = sha256.length == digest_width
 
                 if (!matching || !sized) {
                     state.status = Status.InvalidPackageReceipt
                 } else {
-                    const wanted = bytes.fromText(path)
-
                     const duplicate = get({
                         index: state.index,
-                        key: wanted
+                        key: path
                     })
 
                     if (duplicate != null) {
@@ -58,7 +62,7 @@ export default function (in: Input): Output {
                     } else {
                         state.index = insert({
                             index: state.index,
-                            key: wanted,
+                            key: path,
                             value: integers.narrow(row)
                         })
                     }

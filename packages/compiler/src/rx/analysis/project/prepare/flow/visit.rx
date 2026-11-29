@@ -2,26 +2,24 @@
     <Type from="model" as="Flow" />
     <Type from="../invocation/effect" as="Effect" />
 
-    <Args in={Flow.Run} out={void} />
+    <Args in={Flow.Visit} out={Flow.Plan} />
 
     <Store from="../invocation/invocation" as="invocation" />
 
-    <If on={$in.body != null && $in.capacity != null}>
-        <Call
-            fn="../invocation/stage"
-            in={{
-                step: Effect.Step.ReserveBody,
-                plan: {
-                    capacity: $in.capacity,
-                    first: $in.body.index.unit_firsts[0],
-                    count: $in.body.index.unit_counts[0]
-                }
-            }}
-            setter={[$store.invocation.effect]}
-        />
+    <Call
+        fn="../invocation/stage"
+        in={{
+            step: Effect.Step.ReserveCalls,
+            count: $in.capacity.calls
+        }}
+        setter={[$store.invocation.effect]}
+    />
 
-        <Loop on={$in.remaining != 0}>
-            <Call module="step" in={$in} />
-        </Loop>
-    </If>
+    <Call fn="open" in={$in} />
+
+    <Loop on={$in.remaining != 0}>
+        <Call module="step" />
+    </Loop>
+
+    <Return value={$ctx.step.plan} />
 </Module>

@@ -1,4 +1,4 @@
-import memory from "memory"
+import readBool from "core/column_view/bool"
 
 import { Policy } from "./model"
 
@@ -21,10 +21,16 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < objects.count && !current.complete,
         next: current => {
-            if (memory.readColumnBool(objects.writable, current.index)) {
+            if (readBool({
+                column: objects.writable,
+                row: current.index
+            })) {
                 const independent = match {
                     individual == null => objects.uniform_independent,
-                    _ => memory.readColumnBool(individual, current.index)
+                    _ => readBool({
+                        column: individual,
+                        row: current.index
+                    })
                 }
 
                 current.policy = independent ? Policy.Independent : Policy.Shared

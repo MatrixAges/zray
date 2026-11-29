@@ -1,6 +1,9 @@
 import integers from "std:integer"
+import readByte from "core/column_view/byte"
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
+import readBool from "../../../../../core/column_view/bool"
 import cell from "./cell"
 import load from "./pending/load"
 
@@ -35,10 +38,19 @@ export default function (in: Input): Output {
         while: state => state.index < marks.count,
         next: state => {
             const index = state.index
-            const output = memory.readColumnBool(marks.output, index)
+            const output = readBool({
+                column: marks.output,
+                row: index
+            })
             const rows = output ? outputs : inputs
-            const row = integers.widen(memory.readColumnU32(marks.functions, index))
-            const slot = integers.widen(memory.readColumnU32(marks.slots, index))
+            const row = integers.widen(readU32({
+                ...marks.functions,
+                row: index
+            }))
+            const slot = integers.widen(readU32({
+                ...marks.slots,
+                row: index
+            }))
 
             const before = match {
                 state.updates.length == 0 => memory.loadAtomicCell(rows, row, slot),
@@ -53,7 +65,10 @@ export default function (in: Input): Output {
 
             const updated = cell({
                 before,
-                level: memory.readColumnU8(marks.wants, index),
+                level: readByte({
+                    column: marks.wants,
+                    row: index
+                }),
                 joining: true
             })
 

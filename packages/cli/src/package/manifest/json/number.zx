@@ -1,0 +1,79 @@
+import encoding from "std:encoding"
+
+import digits from "./digits"
+import { Kind } from "./model"
+
+import type { Cursor as Input, Read as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { source, offset } = in
+
+    const first = source[offset] == 45 ? offset + 1 : offset
+
+    const end = first == source.length
+    const byte = end ? 0 : source[first]
+    const invalid = byte < 48 || byte > 57
+
+    if (end || invalid) {
+        return {
+            kind: Kind.Invalid,
+            text: "",
+            after: first
+        }
+    }
+
+    const whole = match {
+        source[first] == 48 => first + 1,
+        _ => digits({
+            source,
+            offset: first
+        })
+    }
+
+    const has_fraction = whole < source.length && source[whole] == 46
+
+    const fraction = match {
+        has_fraction => digits({
+            source,
+            offset: whole + 1
+        }),
+        _ => whole
+    }
+
+    if (has_fraction && fraction == whole + 1) {
+        return {
+            kind: Kind.Invalid,
+            text: "",
+            after: fraction
+        }
+    }
+
+    const current = fraction == source.length ? 0 : source[fraction]
+    const has_exponent = current == 69 || current == 101
+    const mark = has_exponent ? fraction + 1 : fraction
+    const sign = mark == source.length ? 0 : source[mark]
+    const signed = has_exponent && (sign == 43 || sign == 45)
+    const exponent = signed ? mark + 1 : mark
+
+    const after = match {
+        has_exponent => digits({
+            source,
+            offset: exponent
+        }),
+        _ => fraction
+    }
+
+    if (has_exponent && after == exponent) {
+        return {
+            kind: Kind.Invalid,
+            text: "",
+            after
+        }
+    }
+
+    return {
+        kind: Kind.Number,
+        text: encoding.sliceBytes(source, offset, after),
+        after
+    }
+}

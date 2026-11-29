@@ -1,6 +1,9 @@
-export type Export = {
-    name: string,
-    executable: bool
+import type { ReadColumn, TextColumn } from "memory"
+
+export type Exports = {
+    names: TextColumn,
+    functions: ReadColumn,
+    count: u64
 }
 
 export type Work = {
@@ -11,19 +14,16 @@ export type Work = {
 }
 
 export type Input = {
-    exports: Export[],
-    output_base?: string,
-    index: u64,
-    valid: bool,
-    accepted: bool
+    exports: Exports,
+    output_base?: string
 }
 
 export type Walk = Input & {
-    work?: Work
+    index: u64,
+    valid: bool
 }
 
-export type Entry = {
-    index: u64,
-    item: Export,
-    output_base?: string
+export type Effect = {
+    work?: Work,
+    accepted: bool
 }

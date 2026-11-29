@@ -1,0 +1,72 @@
+import bytes from "std:bytes"
+import floats from "std:float"
+import integers from "std:integer"
+
+import { Kind } from "./model"
+import {
+    ieee_exponent_bias,
+    ieee_fraction_width,
+    ieee_sign,
+    ieee_significand,
+    u32_significand_width
+} from "./number_format"
+
+import type { Token as Input } from "./model"
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    if (in.kind != Kind.Number && in.kind != Kind.Text) {
+        return null
+    }
+
+    const decimal = integers.parseDecimalU32(in.text)
+
+    if (decimal != null) {
+        return decimal
+    }
+
+    const raw = bytes.fromText(in.text)
+    const fraction = bytes.indexOfScalar(raw, 0, 46) != null
+    const exponent = bytes.indexOfScalar(raw, 0, 69) != null
+    const lowercase_exponent = bytes.indexOfScalar(raw, 0, 101) != null
+    const floating = fraction || exponent || lowercase_exponent
+
+    if (!floating) {
+        return null
+    }
+
+    const parsed = floats.parse64(raw)
+
+    if (parsed == null) {
+        return null
+    }
+
+    if (parsed == 0) {
+        return 0
+    }
+
+    const bits = floats.bits(parsed)
+
+    if (bits >= ieee_sign) {
+        return null
+    }
+
+    const magnitude = bits / ieee_significand
+    const below = magnitude < ieee_exponent_bias
+    const above = magnitude >= ieee_exponent_bias + u32_significand_width
+
+    if (below || above) {
+        return null
+    }
+
+    const fraction_bits = ieee_exponent_bias + ieee_fraction_width - magnitude
+    const divisor = integers.bitMask(fraction_bits)
+    const significand = ieee_significand + bits % ieee_significand
+
+    if (significand % divisor != 0) {
+        return null
+    }
+
+    return integers.narrow(significand / divisor)
+}

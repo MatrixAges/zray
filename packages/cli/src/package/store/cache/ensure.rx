@@ -42,6 +42,14 @@
         }}
     />
 
+    <If on={$ctx.acquire.unreadable == true}>
+        <Return
+            value={{
+                status: Cache.Status.CorruptPackageStore
+            }}
+        />
+    </If>
+
     <If on={$ctx.acquire.remote == true}>
         <Return
             value={{

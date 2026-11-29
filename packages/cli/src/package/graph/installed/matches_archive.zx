@@ -1,3 +1,4 @@
+import readListBool from "core/column_view/list/bool"
 import memory from "memory"
 
 import type { Locked } from "package_graph_host"
@@ -65,7 +66,11 @@ export default function (in: Input): Output {
             } else {
                 const requirement =
                     memory.readListText(locked.requirements, row, position)
-                const development = memory.readListBool(locked.kinds, row, position)
+                const development = readListBool({
+                    column: locked.kinds,
+                    row,
+                    member: position
+                })
 
                 state.valid = requirement == item.requirement && !development
             }

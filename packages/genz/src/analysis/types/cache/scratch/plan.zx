@@ -1,14 +1,16 @@
 import { max_u64 } from "core/const"
 
+import bind from "./bind"
 import { column_count, touched_column } from "./const"
+
+import type { Output as Columns } from "./bind"
 
 export type Input = {
     length: u64,
     count: u64
 }
 
-export type Plan = {
-    stride: u64,
+export type Plan = Columns & {
     cells: u64,
     fill: u64
 }
@@ -17,22 +19,20 @@ export type Output = Plan?
 
 export default function (in: Input): Output {
     const capacity = in.length / column_count
+    const grow = in.count > capacity
 
-    if (in.count > capacity) {
+    if (grow) {
         if (in.count > max_u64 / column_count) {
             return null
         }
-
-        return {
-            stride: in.count,
-            cells: in.count * column_count,
-            fill: in.count * touched_column
-        }
     }
 
+    const stride = grow ? in.count : capacity
+    const columns = bind(stride)
+
     return {
-        stride: capacity,
-        cells: 0,
-        fill: 0
+        ...columns,
+        cells: grow ? stride * column_count : 0,
+        fill: grow ? stride * touched_column : 0
     }
 }

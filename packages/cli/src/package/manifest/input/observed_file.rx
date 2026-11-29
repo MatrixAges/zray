@@ -1,7 +1,8 @@
 <Module>
     <Type from="model" as="Input" />
+    <Type from="../../../sources/read_file" as="File" />
 
-    <Args in={Input.Observed} out={string?} />
+    <Args in={Input.Observed} out={File.Output} />
 
     <If on={$in.registration != null}>
         <Call
@@ -25,21 +26,16 @@
 
     <Call fn="index.readPackageFile" />
 
-    <If on={$in.registration != null && $ctx.readPackageFile.content != null}>
-        <Call
-            fn="index.fromText"
-            in={$ctx.readPackageFile.content ?? ""}
-        />
-
+    <If on={$in.registration != null && $ctx.readPackageFile.bytes != null}>
         <Call
             module="../../../observation/register_file"
             in={{
                 registration: $in.registration,
                 path: $in.path,
-                bytes: $ctx.fromText
+                bytes: $ctx.readPackageFile.bytes ?? []
             }}
         />
     </If>
 
-    <Return value={$ctx.readPackageFile.content} />
+    <Return value={$ctx.readPackageFile} />
 </Module>

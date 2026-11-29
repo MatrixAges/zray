@@ -495,11 +495,9 @@ const InvocationPreparation = struct {
     const MembersView = if (generated) std.meta.Child(@FieldType(SignatureView, "members")) else void;
     const Member = std.meta.Elem(@FieldType(@FieldType(frontend.project.signature_project.Module, "signature"), "members"));
     const MemberColumns = struct { names: memory.ListColumn, kinds: memory.ListColumn, stores: memory.ListColumn };
+
     pub const Invocation = struct {
         loader: *Loader,
-        cursors: Flow.Cursors = @splat(0),
-        root: Flow.Unit = .{},
-        capacity: FlowCapacity = undefined,
         node: rx.ast.Node = undefined,
         loop_condition: ?*const rx.ast.Attribute = null,
         attributes: Attributes = undefined,
@@ -529,7 +527,7 @@ const InvocationPreparation = struct {
         snapshot: Effect = if (generated) .{
             .step = .ReadCall,
             .begin = null,
-            .plan = null,
+            .count = null,
             .issue = null,
             .call_issue = null,
             .slots = null,
@@ -553,12 +551,11 @@ const InvocationPreparation = struct {
             const effect = pending.store_0 orelse return;
 
             switch (effect.step) {
-                .ReserveBody => try state.reserveBody(effect.plan.?),
-                .Begin => {
-                    const begin = effect.begin.?;
-
-                    try beginCall(state, begin.header, begin.implicit_header, begin.payload, begin.previous_end);
-                },
+                .ReserveCalls => try state.loader.calls.setCapacity(
+                    state.loader.allocator,
+                    std.math.cast(u32, effect.count.?) orelse return error.OutOfMemory,
+                ),
+                .Begin => state.open(borrowNode(effect.begin.?).*),
                 .RejectFlow => {
                     const issue = effect.issue.?;
 
@@ -634,29 +631,21 @@ const InvocationPreparation = struct {
                     const source = effect.previous.?;
                     state.snapshot = effect.*;
 
-                    const prior = previousResult(state.loader, source.row, source.task);
+                    const prior: PreviousResult = if (source.task) |node|
+                        .{ .name = result_names.resolve(borrowNode(node).*).name }
+
+                    else if (source.call) |row|
+                        previousCall(state.loader, row)
+                    else
+                        .{ .name = null };
+
                     state.snapshot.name = prior.name;
                     state.snapshot.previous_type = prior.output_type;
                 },
                 .PublishPrevious => try publishPrevious(state, effect.name.?),
             }
         }
-        fn reserveBody(self: *Invocation, plan: anytype) std.mem.Allocator.Error!void {
-            var capacity: FlowCapacity = undefined;
 
-            inline for (@typeInfo(FlowCapacity).@"struct".field_names) |name| {
-                @field(capacity, name) = std.math.cast(u32, @field(plan.capacity, name)) orelse return error.OutOfMemory;
-            }
-
-            const loader = self.loader;
-
-            loader.plan = try Flow.Builder.init(loader.allocator, capacity);
-
-            try loader.calls.setCapacity(loader.allocator, capacity.calls);
-
-            self.root = .{ .first = plan.first, .count = plan.count };
-            self.capacity = capacity;
-        }
         pub fn view(self: *Invocation) *const Input {
             self.store = &self.snapshot;
             self.store_0 = &self.store;
@@ -701,8 +690,7 @@ const InvocationPreparation = struct {
                 .admission = &self.admission,
                 .compiled = &self.compiled_view,
                 .signatures = &self.signature_view,
-                .previous_end = 0,
-                .previous_kind = null,
+                .previous = null,
             };
 
             return &self.input;
@@ -747,7 +735,7 @@ const InvocationPreparation = struct {
 
             return self.loader.fail(rx.attributeLocation(attribute.*, offset) orelse attribute.value_location, "capability", message);
         }
-        pub fn open(self: *Invocation, source: rx.ast.Node, previous_end: u32) void {
+        pub fn open(self: *Invocation, source: rx.ast.Node) void {
             const loop = std.mem.eql(u8, source.name, "Loop");
             self.node = if (loop) source.children[0] else source;
             self.loop_condition = if (loop) target.borrowAttribute(source, "on") else null;
@@ -759,8 +747,6 @@ const InvocationPreparation = struct {
                 self.names = memory.borrowTextColumn("name", self.node.attributes);
                 self.attribute_view.count = self.names.count;
                 self.edges.edge = self.loader.references.position;
-                self.input.previous_end = previous_end;
-                self.input.previous_kind = if (previous_end != 0) self.loader.plan.rows.items(.kind)[previous_end - 1] else null;
             }
         }
     };
@@ -770,13 +756,14 @@ const InvocationPreparation = struct {
         const view = if (comptime generated) state.view() else {};
 
         defer state.closeSetter();
-        state.open(source, previous_end);
+        state.open(source);
 
         if (comptime generated) {
             var scratch = std.heap.ArenaAllocator.init(loader.backing);
 
             defer scratch.deinit();
-            entry.executeIn(scratch.allocator(), &.{ .invocation = view, .body = null, .raw = null, .assembly = null, .capacity = null, .remaining = 0 }, &state) catch |err| return loadError(err);
+
+            _ = entry.executeIn(scratch.allocator(), &.{ .invocation = view, .body = null, .raw = null, .labels = null, .capacity = null }, &state) catch |err| return loadError(err);
         } else {
             state.attributes = Attributes.seed(state.node.attributes);
 
@@ -815,14 +802,6 @@ const InvocationPreparation = struct {
         }
 
         return index;
-    }
-    fn beginCall(state: *Invocation, header: anytype, implicit_header: anytype, payload: anytype, previous_end: u32) std.mem.Allocator.Error!void {
-        try Flow.install(&state.loader.plan, &state.cursors, header, implicit_header, payload, state.loader.allocator);
-
-        if (payload.node) |bytes| {
-            std.debug.assert(state.loader.calls.len == header.item);
-            state.open(borrowNode(bytes).*, previous_end);
-        }
     }
     fn rejectFlow(state: *Invocation, bytes: []const u8, at_output: bool, code: []const u8, message: []const u8) Error!void {
         const node = borrowNode(bytes);
@@ -1026,15 +1005,10 @@ const InvocationPreparation = struct {
 
         try installPrevious(state.loader, state.loader.calls.len - 1, owned);
     }
-    fn previousResult(loader: *const Loader, row: u32, task_output: bool) struct { name: ?[]const u8, output_type: ?u32 = null } {
-        const item = loader.plan.rows.items(.item)[row];
 
-        if (task_output) {
-            const task = &loader.plan.tasks.items[item];
+    const PreviousResult = struct { name: ?[]const u8, output_type: ?u32 = null };
 
-            return .{ .name = if (task.output != null) result_names.resolve(task.node.*).name else null };
-        }
-
+    fn previousCall(loader: *const Loader, item: u32) PreviousResult {
         const producer = loader.calls.items(.callee)[item];
 
         return .{
@@ -1043,18 +1017,23 @@ const InvocationPreparation = struct {
         };
     }
     fn seedPrevious(loader: *Loader, index: usize, row: u32) std.mem.Allocator.Error!void {
-        const task = switch (loader.plan.rows.items(.kind)[row]) {
-            .Call => false,
-            .Task => true,
+        const kind = loader.plan.rows.items(.kind)[row];
+        const item = loader.plan.rows.items(.item)[row];
+
+        const prior: PreviousResult = switch (kind) {
+            .Call => previousCall(loader, item),
+            .Task => task: {
+                const task = &loader.plan.tasks.items[item];
+
+                break :task .{ .name = if (task.output != null) result_names.resolve(task.node.*).name else null };
+            },
             else => return,
         };
-
-        const prior = previousResult(loader, row, task);
 
         if (prior.output_type == @backingInt(void_type)) return;
 
         const name = prior.name orelse return;
-        const value = try std.mem.concat(loader.allocator, u8, &.{ if (task) "$ctx.task." else "$ctx.", name });
+        const value = try std.mem.concat(loader.allocator, u8, &.{ if (kind == .Task) "$ctx.task." else "$ctx.", name });
 
         try installPrevious(loader, index, value);
     }
@@ -1098,10 +1077,8 @@ const InvocationPreparation = struct {
     const FlowIndex = std.meta.Child(@FieldType(FlowInput, "index"));
     const FlowTree = std.meta.Child(@FieldType(FlowInput, "tree"));
     const FlowLayout = std.meta.Child(@FieldType(FlowTree, "layout"));
-    const FlowCapacity = @FieldType(rx.IndexedFlow, "capacity");
     const Capacity = std.meta.Child(std.meta.Child(@FieldType(FlowRun, "capacity")));
     const RawTree = std.meta.Child(std.meta.Child(@FieldType(FlowRun, "raw")));
-    const Assembly = std.meta.Child(std.meta.Child(@FieldType(FlowRun, "assembly")));
 
     fn prepareBody(loader: *Loader, source: *const rx.ModuleSource) Loader.Error!Flow.Plan {
         if (source.node.children.len == 0) return .{};
@@ -1111,21 +1088,7 @@ const InvocationPreparation = struct {
         defer invocation.closeSetter();
 
         const view = invocation.view();
-        const Rows = std.meta.Child(@FieldType(Assembly, "rows"));
-
-        const rows: Rows = .{
-            .cursors = &invocation.cursors,
-            .codes = &.{
-                .call = @backingInt(Flow.Kind.Call),
-                .result = @backingInt(Flow.Kind.Result),
-                .task = @backingInt(Flow.Kind.Task),
-                .parallel_task = @backingInt(Flow.Kind.ParallelTask),
-                .parallel = @backingInt(Flow.Kind.Parallel),
-                .selection = @backingInt(Flow.Kind.Selection),
-            },
-        };
-
-        const Labels = std.meta.Child(@FieldType(Assembly, "labels"));
+        const Labels = std.meta.Child(@FieldType(FlowInput, "labels"));
 
         const labels: Labels = .{
             .ordinary = @backingInt(Flow.Case.Label.Kind.Case),
@@ -1138,7 +1101,6 @@ const InvocationPreparation = struct {
         var tree: FlowTree = undefined;
         var capacity: Capacity = undefined;
         var raw: RawTree = undefined;
-        const assembly: Assembly = .{ .rows = &rows, .labels = &labels };
 
         const input: FlowRun = if (source.indexedFlow()) |layout| indexed: {
             index = .{
@@ -1156,31 +1118,22 @@ const InvocationPreparation = struct {
                 @field(capacity, name) = @field(layout.capacity, name);
             }
 
-            block = .{ .index = &index, .rows = &rows, .tree = &tree, .labels = &labels };
+            block = .{ .index = &index, .tree = &tree, .labels = &labels };
 
-            break :indexed .{ .invocation = view, .body = &block, .capacity = &capacity, .raw = null, .assembly = null, .remaining = index.events.len };
+            break :indexed .{ .invocation = view, .body = &block, .capacity = &capacity, .raw = null, .labels = null };
         } else borrowed: {
             raw = .{ .root = std.mem.asBytes(&source.node), .layout = &comptime rx.astLayout(FlowLayout) };
 
-            break :borrowed .{ .invocation = view, .body = null, .capacity = null, .raw = &raw, .assembly = &assembly, .remaining = 0 };
+            break :borrowed .{ .invocation = view, .body = null, .capacity = null, .raw = &raw, .labels = &labels };
         };
 
         var scratch = std.heap.ArenaAllocator.init(loader.backing);
 
         defer scratch.deinit();
-        entry.executeIn(scratch.allocator(), &input, &invocation) catch |err| return loadError(err);
 
-        const expected = invocation.capacity;
+        const plan = entry.executeIn(scratch.allocator(), &input, &invocation) catch |err| return loadError(err);
 
-        std.debug.assert(std.mem.eql(u32, &invocation.cursors, &.{
-            expected.calls,
-            expected.results,
-            expected.tasks,
-            expected.groups,
-            expected.selections,
-        }));
-
-        return loader.plan.finish(invocation.root);
+        return Flow.retain(loader.allocator, plan.?);
     }
     const SeedStoreAccess = struct {
         const syntax = zx.syntax.borrow;

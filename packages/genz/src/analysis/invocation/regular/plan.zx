@@ -1,4 +1,9 @@
-import type { Argument, Input as Source, Output, Route } from "./model"
+import { StateValueMode } from "ast_rows"
+
+import { CallArgument } from "../model"
+import { Argument } from "./model"
+
+import type { Input as Source, Output, Route } from "./model"
 
 export type Input = {
     source: Source,
@@ -10,10 +15,21 @@ export type Input = {
 export default function (in: Input): Output {
     const { argument, represented, route, source } = in
 
+    const adapt: StateValueMode? = match argument {
+        Argument.StateBorrow => StateValueMode.Borrow,
+        Argument.StatePointer => StateValueMode.Pointer,
+        _ => null
+    }
+
+    const convert_output = source.active && represented
+    const call_argument = argument == Argument.ScalarBorrow
+
     return {
         route,
-        argument,
-        convert_output: source.active && represented,
+        argument: call_argument ? CallArgument.Borrow : CallArgument.Value,
+        tuple: argument == Argument.ExternalTuple,
+        adapt,
+        convert: convert_output ? StateValueMode.Value : null,
         stores: source.stores > 0,
         io: source.io_functions[source.function],
         process: source.process_functions[source.function]

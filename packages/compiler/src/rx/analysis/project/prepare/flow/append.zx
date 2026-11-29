@@ -1,0 +1,43 @@
+import type { Cursor } from "./model"
+import type { Payload } from "./payload/shape"
+
+export type Input = [Cursor, Payload]
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const [cursor, payload] = in
+    const { result, task, group, selection } = payload
+    const { plan } = cursor
+
+    const results = match {
+        result == null => plan.results,
+        _ => plan.results.push(result.attribute)[0]
+    }
+
+    const tasks = match {
+        task == null => plan.tasks,
+        _ => plan.tasks.push(task)[0]
+    }
+
+    const groups = match {
+        group == null => plan.groups,
+        _ => plan.groups.push(group)[0]
+    }
+
+    const selections = match {
+        selection == null => plan.selections,
+        _ => plan.selections.push(selection)[0]
+    }
+
+    return {
+        ...cursor,
+        plan: {
+            ...plan,
+            results,
+            tasks,
+            groups,
+            selections
+        }
+    }
+}

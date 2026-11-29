@@ -2,7 +2,6 @@ const std = @import("std");
 const Compile = @import("../compilation/state.zig");
 const pkgs = @import("pkgs");
 const Error = error{ OutOfMemory, Canceled };
-const layouts = @import("cli_abi").layouts.@"zig:lint_workflow_host";
 const Layout = @import("cli_abi").native.@"zig:lint_workflow_host".Layout;
 
 pub fn toLayout(kind: @FieldType(Compile.Options, "config_kind")) Layout {
@@ -60,64 +59,16 @@ fn errorName(err: anyerror) Error![]const u8 {
     };
 }
 
-const Token = layouts.JsonToken;
-const Json = layouts.ConfigurationJson;
-
-pub fn checkConfigurationJson(allocator: std.mem.Allocator, input: []const u8, lock: bool) Error!*const Json {
-    const result = try allocator.create(Json);
-    result.* = .{ .error_name = null, .tokens = &.{} };
-
-    result.tokens = validateJson(allocator, input, lock) catch |err| {
-        result.error_name = try errorName(err);
-
-        return result;
-    };
-
-    return result;
-}
-
-fn validateJson(allocator: std.mem.Allocator, input: []const u8, lock: bool) ![]const *const Token {
+pub fn validateConfiguration(allocator: std.mem.Allocator, input: []const u8, lock: bool) Error!?[]const u8 {
     if (lock) {
-        const checked = try pkgs.Lock.parse(allocator, input);
+        const checked = pkgs.Lock.parse(allocator, input) catch |err| return try errorName(err);
 
         checked.deinit();
+    } else {
+        const checked = pkgs.Index.parse(allocator, input) catch |err| return try errorName(err);
 
-        return &.{};
+        checked.deinit();
     }
 
-    const checked = try pkgs.Index.parse(allocator, input);
-
-    checked.deinit();
-
-    var scanner = std.json.Scanner.initCompleteInput(allocator, input);
-
-    defer scanner.deinit();
-
-    var tokens: std.ArrayList(*const Token) = .empty;
-
-    while (true) {
-        const value = try scanner.nextAlloc(allocator, .alloc_if_needed);
-
-        const token: Token = switch (value) {
-            .object_begin => .{ .kind = .OpenObject, .text = "" },
-            .object_end => .{ .kind = .CloseObject, .text = "" },
-            .array_begin => .{ .kind = .OpenArray, .text = "" },
-            .array_end => .{ .kind = .CloseArray, .text = "" },
-            .true => .{ .kind = .Scalar, .text = "true" },
-            .false => .{ .kind = .Scalar, .text = "false" },
-            .null => .{ .kind = .Scalar, .text = "null" },
-            inline .number, .allocated_number => |text| .{ .kind = .Scalar, .text = text },
-            inline .string, .allocated_string => |text| .{ .kind = .Text, .text = text },
-            .end_of_document => break,
-            else => unreachable,
-        };
-
-        const item = try allocator.create(Token);
-
-        item.* = token;
-
-        try tokens.append(allocator, item);
-    }
-
-    return tokens.toOwnedSlice(allocator);
+    return null;
 }

@@ -1,0 +1,53 @@
+import { Kind } from "../../flow/traversal/model"
+
+import type { Selection } from "../selection/rows"
+import type { Cursor, Visit } from "./model"
+import type { Task, Unit } from "./payload/shape"
+
+export type Input = Visit
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const { body, capacity } = in
+
+    const kinds: Kind[] = []
+    const items: u32[] = []
+    const tasks: Task[] = []
+    const groups: Unit[] = []
+    const selections: Selection[] = []
+    const zero: u32 = 0
+
+    const headers = loop({
+        kinds,
+        items
+    }, {
+        while: state => state.items.length < capacity.steps,
+        next: state => {
+            state.kinds = state.kinds.push(Kind.Result)[0]
+            state.items = state.items.push(zero)[0]
+        }
+    })
+
+    return {
+        body,
+        invocation: in.invocation,
+        remaining: body.index.events.length,
+        cursors: [
+            zero,
+            zero,
+            zero,
+            zero,
+            zero
+        ],
+        plan: {
+            first: body.index.unit_firsts[0],
+            count: body.index.unit_counts[0],
+            ...headers,
+            results: [],
+            tasks,
+            groups,
+            selections
+        }
+    }
+}

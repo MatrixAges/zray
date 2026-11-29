@@ -1,4 +1,4 @@
-import memory from "memory"
+import readBool from "core/column_view/bool"
 
 import evaluate from "../../../ast/statements/builder/evaluate"
 import item from "./apply_item"
@@ -46,7 +46,10 @@ export default function (in: Input): Output {
             current.index < objects.count && current.context.valid &&
             current.statements.valid,
         next: current => {
-            if (memory.readColumnBool(objects.writable, current.index)) {
+            if (readBool({
+                column: objects.writable,
+                row: current.index
+            })) {
                 current = item({
                     work: current,
                     self,

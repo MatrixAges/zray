@@ -196,7 +196,6 @@ fn typeExpression(self: *Lower, id: zx.ir.TypeId, representation: anytype) Lower
 }
 
 pub const Prelude = struct {
-    const view = @import("../../node/view.zig");
     pub const Flags = struct { exported: bool, io: bool, process: bool };
 
     pub fn emit(self: *Lower, flags: Flags) Lower.Error!node.Block {
@@ -252,18 +251,16 @@ pub const Prelude = struct {
 
         if (!result.valid) return error.OutOfMemory;
 
-        const expressions = view.join(result.expressions.*, result.forms.*);
-        const statements = view.join(result.statements.*, result.variables.*);
-        @import("../../node/import_payloads.zig").Dense.appendBorrowingText(self.allocator, &self.builder.nodes.expressions, &expressions) catch |err| return publication.failure(err);
+        @import("../../node/import_payloads.zig").Dense.appendBorrowingText(self.allocator, &self.builder.nodes.expressions, result.expressions) catch |err| return publication.failure(err);
         _ = @import("../../node/import_payloads.zig").Plain.appendFields(self.allocator, &self.builder.nodes.field_columns, result.fields, true) catch |err| return publication.failure(err);
 
         const statement_rows = &self.builder.nodes.statements;
         const start: u32 = @intCast(statement_rows.tags.items.len);
-        @import("../../node/import_payloads.zig").Dense.appendBorrowingText(self.allocator, statement_rows, &statements) catch |err| return publication.failure(err);
+        @import("../../node/import_payloads.zig").Dense.appendBorrowingText(self.allocator, statement_rows, result.statements) catch |err| return publication.failure(err);
         _ = try self.task_declarations.appendConstants(self.allocator, result.declarations, true);
         self.uses_io = result.uses_io;
 
-        return .{ .start = start, .len = @intCast(statements.tags.len) };
+        return .{ .start = start, .len = @intCast(result.statements.tags.len) };
     }
 };
 

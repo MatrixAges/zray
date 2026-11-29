@@ -1,39 +1,46 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
-import probe from "core/integer/wide_index/probe"
 
-import type { Storage } from "./workflow"
+import type { Cursor } from "./workflow"
 
-export type Input = [Storage, u64, u64]
+export type Input = [Cursor, u64]
 
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    const [storage, count, capacity] = in
+    const [cursor, capacity] = in
 
+    const keys = cursor.request.storage.keys
+    const count = keys.length + cursor.rows.length
     const empty: u32[] = []
 
-    const initial = loop(empty, {
+    const buckets = loop(empty, {
         while: buckets => buckets.length < capacity,
         next: buckets => {
             buckets = buckets.push(max_u32)[0]
-        },
-        return: buckets => buckets
+        }
     })
 
     return loop({
-        buckets: initial,
+        buckets,
         position: 0
     }, {
         while: state => state.position < count,
         next: state => {
-            const slot = probe({
-                keys: storage.keys,
-                buckets: state.buckets,
-                key: storage.keys[state.position]
+            const position = state.position
+            const key = match {
+                position < keys.length => keys[position],
+                _ => cursor.rows[position - keys.length].key
+            }
+
+            const slot = loop(integers.hash(key) % capacity, {
+                while: slot => state.buckets[slot] != max_u32,
+                next: slot => {
+                    slot = (slot + 1) % capacity
+                }
             })
 
-            state.buckets[slot] = integers.narrow(state.position)
+            state.buckets[slot] = integers.narrow(position)
             state.position += 1
         },
         return: state => state.buckets

@@ -765,14 +765,6 @@ pub const IndexedSyntax = struct {
                 .None, .Pipeline => unreachable,
             };
         }
-        pub fn fromNative(comptime Target: type, value: zx.syntax.Operator) Target {
-            inline for (std.enums.values(Target)) |candidate| {
-                if (comptime candidate == .None or candidate == .Pipeline) continue;
-                if (value == comptime get(candidate)) return candidate;
-            }
-
-            unreachable;
-        }
     };
 };
 

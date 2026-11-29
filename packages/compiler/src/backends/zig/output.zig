@@ -264,30 +264,14 @@ pub const assembly = struct {
         const files = try allocator.alloc(File, sections.length);
         const modules = try allocator.alloc(Module, public_count);
 
-        files[0] = .{ .path = output.types_file.path, .source = output.types_file.source };
-        files[sections.root].path = output.root_path;
-
-        for (output.adapters, files[sections.adapters..][0..output.adapters.len]) |path, *slot| {
-            slot.path = path;
-        }
-
-        for (output.public_files, files[sections.public_files..][0..output.public_files.len]) |item, *slot| {
-            slot.* = .{ .path = item.path, .source = item.source };
+        for (output.placements) |placement| {
+            for (placement.files, files[@intCast(placement.first)..][0..placement.files.len]) |item, *slot| {
+                slot.* = .{ .path = item.path, .source = item.source };
+            }
         }
 
         for (output.modules, modules) |item, *slot| {
             slot.* = .{ .name = item.name, .file = item.file };
-        }
-
-        for (output.support, files[sections.support..][0..output.support.len]) |item, *slot| {
-            slot.* = .{ .path = item.path, .source = item.source };
-        }
-
-        if (partitioned) {
-            const signatures_file = output.signatures_file.?;
-
-            files[sections.signatures] = .{ .path = signatures_file.path, .source = signatures_file.source };
-            files[sections.original_root].path = output.original_root_path.?;
         }
 
         return .{ .files = files, .modules = modules, .sections = sections };

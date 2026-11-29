@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import readBool from "core/column_view/bool"
 import readU16 from "core/column_view/u16"
 import readU32 from "core/column_view/u32"
 import memory from "memory"
@@ -20,8 +21,14 @@ export default function (in: Input): Output {
         while: state => state.valid && state.index < ports.count,
         next: state => {
             const index = state.index
-            const boolean = memory.readColumnBool(ports.booleans, index)
-            const signed = memory.readColumnBool(ports.signed, index)
+            const boolean = readBool({
+                column: ports.booleans,
+                row: index
+            })
+            const signed = readBool({
+                column: ports.signed,
+                row: index
+            })
             const name = (memory.readTextColumn(ports.names, index, false) ?? "")
 
             state.valid = !(signed && boolean) && matches({

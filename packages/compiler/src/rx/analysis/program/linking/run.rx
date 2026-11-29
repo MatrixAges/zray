@@ -14,10 +14,14 @@
             }}
         />
 
-        <Return value={{}} />
+        <Return
+            value={{
+                linked: $ctx.drive
+            }}
+        />
     </If>
 
-    <If on={$in.plan != null}>
+    <If on={$in.plan != null && $in.source != null}>
         <Call fn="admission" in={$in.plan} />
 
         <If on={$ctx.admission != Admission.Output.Ready}>
@@ -32,30 +36,41 @@
 
         <Call fn="initial_result" />
 
+        <If on={$ctx.initial_result.initial != null}>
+            <Call
+                fn="symbols/suffix"
+                in={[
+                    $in.source.symbols,
+                    $ctx.initial_result.initial.bindings.length + 1
+                ]}
+            />
+
+            <If on={$ctx.suffix != null}>
+                <Call module="symbols/publish" in={$ctx.suffix} />
+
+                <Return
+                    value={{
+                        ...$ctx.initial_result,
+                        publication: {
+                            symbols: $ctx.publish,
+                            literals: $in.source.literals
+                        }
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    ...$ctx.initial_result,
+                    publication: {
+                        literals: $in.source.literals
+                    }
+                }}
+            />
+        </If>
+
         <Return value={$ctx.initial_result} />
     </If>
 
-    <If on={$in.symbols != null}>
-        <Call module="symbols/publish" in={$in.symbols} />
-
-        <Call
-            fn="publication"
-            in={[
-                $ctx.publish,
-                $in.literals
-            ]}
-        />
-
-        <Return value={$ctx.publication} />
-    </If>
-
-    <Call
-        fn="publication"
-        in={[
-            null,
-            $in.literals
-        ]}
-    />
-
-    <Return value={$ctx.publication} />
+    <Return value={{}} />
 </Module>

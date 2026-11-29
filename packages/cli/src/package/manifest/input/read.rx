@@ -12,34 +12,45 @@
 
     <Call fn="index.readPackageFile" />
 
-    <If on={$ctx.readPackageFile.content == null}>
-        <Return value={{}} />
+    <If on={$ctx.readPackageFile.bytes == null}>
+        <If on={$ctx.readPackageFile.error_name == "FileNotFound"}>
+            <Return value={{}} />
+        </If>
+
+        <Call
+            fn="read_diagnostic"
+            in={[
+                $in.logical,
+                $ctx.readPackageFile.error_name
+            ]}
+        />
+
+        <Return
+            value={{
+                diagnostic: $ctx.read_diagnostic
+            }}
+        />
     </If>
 
     <If on={$in.registration != null}>
-        <Call
-            fn="index.fromText"
-            in={$ctx.readPackageFile.content ?? ""}
-        />
-
         <Call
             module="../../../observation/register_file"
             in={{
                 registration: $in.registration,
                 path: $in.logical,
-                bytes: $ctx.fromText
+                bytes: $ctx.readPackageFile.bytes ?? []
             }}
         />
     </If>
 
-    <Call fn="index.parsePackageManifest" in={$ctx.readPackageFile.content ?? ""} />
+    <Call fn="index.parseBytes" in={$ctx.readPackageFile.bytes ?? []} />
 
-    <If on={$ctx.parsePackageManifest.diagnostic != null}>
+    <If on={$ctx.parseBytes.diagnostic != null}>
         <Call
             fn="diagnostic"
             in={{
                 path: $in.logical,
-                detail: $ctx.parsePackageManifest.diagnostic
+                detail: $ctx.parseBytes.diagnostic
             }}
         />
 
@@ -52,7 +63,7 @@
 
     <Return
         value={{
-            data: $ctx.parsePackageManifest.data
+            data: $ctx.parseBytes.data
         }}
     />
 </Module>

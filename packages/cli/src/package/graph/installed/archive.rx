@@ -66,20 +66,28 @@
         }}
     />
 
-    <If on={$ctx.observed_file == null}>
+    <If on={$ctx.observed_file.bytes == null}>
+        <If on={$ctx.observed_file.error_name == "FileNotFound"}>
+            <Return
+                value={{
+                    status: Project.Status.InstalledManifestMissing
+                }}
+            />
+        </If>
+
         <Return
             value={{
-                status: Project.Status.InstalledManifestMissing
+                status: Project.Status.InvalidInstalledManifest
             }}
         />
     </If>
 
     <Call
-        fn="../../manifest/input/index.parsePackageManifest"
-        in={$ctx.observed_file ?? ""}
+        fn="../../manifest/input/index.parseBytes"
+        in={$ctx.observed_file.bytes ?? []}
     />
 
-    <If on={$ctx.parsePackageManifest.data == null}>
+    <If on={$ctx.parseBytes.data == null}>
         <Return
             value={{
                 status: Project.Status.InvalidInstalledManifest
@@ -90,7 +98,7 @@
     <Call
         fn="matches_archive"
         in={{
-            manifest: $ctx.parsePackageManifest.data,
+            manifest: $ctx.parseBytes.data,
             locked: $in.locked,
             row: $in.index
         }}
@@ -109,7 +117,7 @@
             status: Project.Status.Valid,
             row: {
                 path: $ctx.realpath,
-                manifest: $ctx.parsePackageManifest.data
+                manifest: $ctx.parseBytes.data
             }
         }}
     />

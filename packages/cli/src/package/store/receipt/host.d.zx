@@ -10,7 +10,7 @@ export type TreeEntry = {
 }
 
 export type ReceiptFile = {
-    path: string,
+    path: u8[],
     sha256: string,
     executable: bool
 }
@@ -31,17 +31,23 @@ export type Tree = {
     entries: TreeEntry[]
 }
 
-export type ReceiptLoad = {
-    root_missing: bool,
-    receipt?: LoadedReceipt
+export enum ContentState {
+    Missing,
+    Invalid,
+    Ready
 }
 
-export declare function loadReceipt(
+export type ReceiptContent = {
+    state: ContentState,
+    bytes?: string
+}
+
+export declare function readReceiptContent(
     allocator,
     io,
     root: string,
     allow_missing: bool
-): ReceiptLoad throws
+): ReceiptContent throws
 export declare function listReceiptTree(allocator, io, root: string): Tree throws
 export declare function hashTreeFile(
     allocator,

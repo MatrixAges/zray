@@ -1,0 +1,24 @@
+<Module>
+    <Type from="state" as="Collection" />
+
+    <Args in={Collection.State} out={Collection.State} />
+
+    <Call
+        fn="scan"
+        in={{
+            source: $in.sources[$in.owner],
+            registry: $in.registry,
+            layout: $in.layout
+        }}
+    />
+
+    <Call
+        fn="state"
+        in={[
+            $in,
+            $ctx.scan
+        ]}
+    />
+
+    <Return value={$ctx.state} />
+</Module>

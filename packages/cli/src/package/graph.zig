@@ -192,10 +192,3 @@ fn projectLock(allocator: std.mem.Allocator, lock: pkgs.Lock) !*const native_gra
 
     return &projection.view;
 }
-
-pub fn parseGraphMapping(allocator: std.mem.Allocator, source: []const u8) !*const native_graph.Mapping {
-    const result = try allocator.create(native_graph.Mapping);
-    result.* = try std.json.parseFromSliceLeaky(native_graph.Mapping, allocator, source, .{});
-
-    return result;
-}

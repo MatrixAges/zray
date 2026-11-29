@@ -500,7 +500,6 @@ pub const TypeScratch = struct {
         if (!generated) return @import("types/scratch_seed.zig").prepare(self, count);
 
         const plan_entry = @import("generated_type_scratch_plan");
-        const bind_entry = @import("generated_type_scratch_bind");
         const PlanInput = std.meta.Child(plan_entry.Input);
         var fixed = std.heap.FixedBufferAllocator.init(&.{});
 
@@ -521,17 +520,16 @@ pub const TypeScratch = struct {
             self.items = next;
         }
 
-        const starts = bind_entry.executeValue(fixed.allocator(), plan.stride) catch unreachable;
         const words = self.items;
         const ids: []Id = @ptrCast(words);
 
         self.columns = .{
-            .abi_types = ids[@intCast(starts.abi_types)..][0..count],
-            .abi_layouts = ids[@intCast(starts.abi_layouts)..][0..count],
-            .state_types = ids[@intCast(starts.state_types)..][0..count],
-            .state_layouts = ids[@intCast(starts.state_layouts)..][0..count],
-            .views = ids[@intCast(starts.views)..][0..count],
-            .touched = words[@intCast(starts.touched)..][0..count],
+            .abi_types = ids[@intCast(plan.abi_types)..][0..count],
+            .abi_layouts = ids[@intCast(plan.abi_layouts)..][0..count],
+            .state_types = ids[@intCast(plan.state_types)..][0..count],
+            .state_layouts = ids[@intCast(plan.state_layouts)..][0..count],
+            .views = ids[@intCast(plan.views)..][0..count],
+            .touched = words[@intCast(plan.touched)..][0..count],
         };
 
         return self.columns;
@@ -589,21 +587,15 @@ pub fn materializeType(frame: *anyopaque, id: u32, representation: @import("expr
 }
 
 fn appendTypeRows(self: *Lower, declarations: ?*@import("../node/blocks.zig").DeclarationSequence.Output, comptime Output: type, output: anytype, fields: anytype, mode: module.Mode) Lower.Error!void {
-    const zx = @import("zx");
-    const node_view = @import("../node/view.zig");
-    const Expressions = std.meta.Child(@FieldType(Output, "expressions"));
-    const Definitions = std.meta.Child(@FieldType(Output, "definitions"));
-    const expressions = zx.columns.view(Expressions, output.expressions);
-    const definitions = zx.columns.view(Definitions, output.definitions);
-    const combined = node_view.join(expressions, definitions);
-    const Constants = std.meta.Child(@FieldType(Output, "declarations"));
-    const constants = zx.columns.view(Constants, output.declarations);
+    const columns = @import("zx").columns;
+    const expressions = columns.view(std.meta.Child(@FieldType(Output, "expressions")), output.expressions);
+    const constants = columns.view(std.meta.Child(@FieldType(Output, "declarations")), output.declarations);
     const nodes = self.builder.nodes;
     const start = nodes.declaration_rows.tags.items.len;
 
     switch (mode) {
         inline else => |selected| module.appendColumns(self.allocator, nodes, .{
-            .expressions = combined,
+            .expressions = expressions,
             .statements = {},
             .fields = fields,
             .declarations = constants,

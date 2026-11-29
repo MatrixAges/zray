@@ -1,4 +1,4 @@
-import memory from "memory"
+import readByte from "core/column_view/byte"
 
 import type { ReadColumn } from "memory"
 
@@ -9,5 +9,8 @@ export type Output = bool
 export default function (in: Input): Output {
     const [labels, position, fallback] = in
 
-    return memory.readColumnU8(labels, position) == fallback
+    return readByte({
+        column: labels,
+        row: position
+    }) == fallback
 }

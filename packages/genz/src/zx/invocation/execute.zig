@@ -6,13 +6,13 @@ const Lower = @import("../lower.zig");
 const Sequence = @import("../../node/blocks.zig").Sequence;
 const publication = @import("../construction/publication.zig");
 const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
-const evaluation = @import("../expressions/evaluate.zig");
 const Operation = @FieldType(@FieldType(ir.ExpressionRow, "value"), "call");
 const entry = @import("generated_lower_invocation");
 const Input = std.meta.Child(entry.Input);
+const regular_planner = @import("generated_lower_planned_call");
+const Regular = @typeInfo(@typeInfo(@TypeOf(regular_planner.executeValue)).@"fn".return_type.?).error_union.payload;
 const value_planner = @import("generated_value_call_plan");
 const Error = Lower.Error;
-const Api = evaluation.Api;
 const Target = std.meta.Child(@FieldType(Input, "target"));
 const Reference = @FieldType(Target, "reference");
 const requests = @import("../functions/requests.zig");
@@ -20,14 +20,6 @@ const Store = std.meta.Child(std.meta.Child(@FieldType(Input, "store")));
 const Tuple = std.meta.Child(std.meta.Child(@FieldType(Input, "tuple")));
 
 fn regular(lowering: *Lower, operation: Operation, plan: Regular) Error!node.ExpressionId {
-    const tuple_argument = plan.argument == .ExternalTuple;
-
-    const argument: Api.CallArgument = switch (plan.argument) {
-        .ExternalTuple => .Value,
-        .ScalarBorrow => .Borrow,
-        .StateBorrow, .StatePointer, .Value => .Value,
-    };
-
     const function_id = @backingInt(operation.function);
     const function = requests.referenceSource(lowering, operation.function, .regular);
 
@@ -50,13 +42,13 @@ fn regular(lowering: *Lower, operation: Operation, plan: Regular) Error!node.Exp
         .pending_name = lowering.pending_name,
     } else undefined;
 
-    const tuple_expressions = if (tuple_argument)
+    const tuple_expressions = if (plan.tuple)
         zx.columns.borrow(std.meta.Child(@FieldType(Tuple, "expressions")), @as(*const ir.ExpressionTable, &lowering.program.expressions))
 
     else
         undefined;
 
-    const tuple_types = if (tuple_argument)
+    const tuple_types = if (plan.tuple)
         ir.TypeTable.borrow(std.meta.Child(@FieldType(Tuple, "types")), lowering.program.types)
 
     else
@@ -77,16 +69,12 @@ fn regular(lowering: *Lower, operation: Operation, plan: Regular) Error!node.Exp
         .operand_type = @backingInt(lowering.program.expression(operation.argument).type_id),
         .input_type = lowering.program.functions.input_types[function_id],
         .output_type = lowering.program.functions.output_types[function_id],
-        .argument = argument,
-        .tuple = if (tuple_argument) &tuple else null,
-        .adapt = switch (plan.argument) {
-            .StateBorrow => .Borrow,
-            .StatePointer => .Pointer,
-            else => null,
-        },
+        .argument = zx.columns.view(@FieldType(Input, "argument"), plan.argument),
+        .tuple = if (plan.tuple) &tuple else null,
+        .adapt = zx.columns.view(@FieldType(Input, "adapt"), plan.adapt),
         .clip = false,
         .store = if (plan.stores) &store else null,
-        .convert = if (plan.convert_output) .Value else null,
+        .convert = zx.columns.view(@FieldType(Input, "convert"), plan.convert),
         .finish = true,
         .unwrap_empty = true,
     };
@@ -130,12 +118,6 @@ fn runValue(lowering: *Lower, allocator: std.mem.Allocator, operation: Operation
     const function_id = @backingInt(operation.function);
     const function = requests.referenceSource(lowering, operation.function, if (plan.variant == .Regular) .regular else .value);
 
-    const argument: Api.CallArgument = switch (plan.argument) {
-        .BorrowObject => .Borrow,
-        .StackObject => .Stack,
-        .Value => .Value,
-    };
-
     const target: Target = .{
         .reference = zx.columns.pointer(Reference, &function),
         .io = false,
@@ -158,22 +140,12 @@ fn runValue(lowering: *Lower, allocator: std.mem.Allocator, operation: Operation
         .operand_type = @backingInt(lowering.program.expression(operation.argument).type_id),
         .input_type = lowering.program.functions.input_types[function_id],
         .output_type = lowering.program.functions.output_types[function_id],
-        .argument = argument,
+        .argument = zx.columns.view(@FieldType(Input, "argument"), plan.argument),
         .tuple = null,
-        .adapt = switch (plan.input_mode) {
-            .Keep => null,
-            .Borrow => .Borrow,
-            .Value => .Value,
-        },
+        .adapt = zx.columns.view(@FieldType(Input, "adapt"), plan.adapt),
         .clip = plan.clip,
         .store = null,
-        .convert = switch (plan.return_mode) {
-            .Keep => null,
-            .Borrow => .Borrow,
-            .Layout => .Layout,
-            .Pointer => .Pointer,
-            .Construct => .Construct,
-        },
+        .convert = zx.columns.view(@FieldType(Input, "convert"), plan.convert),
         .finish = !borrowed_argument,
         .unwrap_empty = false,
     };
@@ -195,37 +167,15 @@ fn run(lowering: *Lower, allocator: std.mem.Allocator, input: entry.Input) Error
     return output;
 }
 
-const RegularArgument = if (@import("genz_options").generated_analysis)
-    @FieldType(std.meta.Child(@import("generated_lower_planned_call").Output), "argument")
-
-else
-    enum { Value, ExternalTuple, ScalarBorrow, StateBorrow, StatePointer };
-
-const Regular = struct {
-    argument: RegularArgument,
-    convert_output: bool,
-    stores: bool,
-    io: bool,
-    process: bool,
-};
-
 pub fn planned(self: *Lower, invocation: Operation) Error!node.ExpressionId {
-    const planner = @import("generated_lower_planned_call");
-    const PlanInput = std.meta.Child(planner.Input);
+    const PlanInput = std.meta.Child(regular_planner.Input);
     const Types = std.meta.Child(@FieldType(PlanInput, "types"));
-    const Cache = std.meta.Child(@FieldType(PlanInput, "cache"));
     const index = @backingInt(invocation.function);
     const functions = &self.program.functions;
     const input_type = functions.input_types[index];
     const output_type = functions.output_types[index];
     const types: Types = .{ .kinds = self.program.types.kinds, .first = self.program.types.first };
-
-    const cache: Cache = .{
-        .count = self.cache.state.count,
-        .metadata = self.cache.state.metadata.items,
-        .keys = self.cache.state.keys.items,
-        .key = @backingInt(invocation.argument),
-    };
+    const cache = argumentCache(self, std.meta.Child(@FieldType(PlanInput, "cache")), invocation.argument);
 
     const source: PlanInput = .{
         .types = &types,
@@ -255,7 +205,7 @@ pub fn planned(self: *Lower, invocation: Operation) Error!node.ExpressionId {
 
     defer scratch.deinit();
 
-    const decision = planner.executeValue(memory.allocator(), &source) catch |err| return switch (@as(anyerror, err)) {
+    const decision = regular_planner.executeValue(memory.allocator(), &source) catch |err| return switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
         else => unreachable,
     };
@@ -263,13 +213,7 @@ pub fn planned(self: *Lower, invocation: Operation) Error!node.ExpressionId {
     return switch (decision.route) {
         .Value => Value.invocation(self, invocation),
         .Pointer => Value.pointerInvocation(self, invocation),
-        .Regular, .RegularRepresented => regular(self, invocation, .{
-            .argument = decision.argument,
-            .convert_output = decision.convert_output,
-            .stores = decision.stores,
-            .io = decision.io,
-            .process = decision.process,
-        }),
+        .Regular, .RegularRepresented => regular(self, invocation, decision),
     };
 }
 

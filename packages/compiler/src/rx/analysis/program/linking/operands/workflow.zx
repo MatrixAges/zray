@@ -25,11 +25,21 @@ export type Source = {
     symbols: Symbols,
     mapping: u32[],
     headers: OperandColumn[][],
+    header_columns: u64[][],
+    member_columns: u64[][],
+    evaluation_column: u64,
     lengths: u64[],
     length_slots: u64[]
 }
 
-export type Work = Source.Omit("lengths", "length_slots", "headers") & {
+export type Work = Source.Omit(
+    "lengths",
+    "length_slots",
+    "headers",
+    "header_columns",
+    "member_columns",
+    "evaluation_column"
+) & {
     index: u64,
     slots: OperandColumn[],
     row: u64,

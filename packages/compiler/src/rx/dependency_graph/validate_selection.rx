@@ -1,24 +1,43 @@
 <Module>
-    <Type from="model" as="Graph" />
     <Type from="reachable" as="Reachability" />
+    <Type from="edge/scan" as="Edges" />
+    <Type from="selection_result" as="Selection" />
 
     <Args
         in={{
-            graph: Graph.ValidationInput,
-            selection: Reachability.Selection
+            sources: Edges.Sources,
+            selection: Reachability.Selection?
         }}
-        out={
-        Graph.Validation & Reachability.Output
-        }
+        out={Selection.Result}
     />
 
-    <Call module="validate" in={$in.graph} />
+    <Call module="edge/collect" in={$in.sources} />
 
-    <If on={$ctx.validate.message == null}>
+    <Call
+        module="validate"
+        in={$ctx.collect.pick([
+            "offsets",
+            "targets",
+            "issues"
+        ])}
+    />
+
+    <If on={$ctx.validate.message != null}>
+        <Return
+            value={{
+                ...$ctx.validate,
+                marks: [],
+                reachable_count: 0,
+                reference: $ctx.collect.references[$ctx.validate.edge]
+            }}
+        />
+    </If>
+
+    <If on={$in.selection != null}>
         <Call
             fn="reachable"
             in={{
-                ...$in.graph.pick([
+                ...$ctx.collect.pick([
                     "offsets",
                     "targets"
                 ]),
@@ -31,7 +50,8 @@
         <Return
             value={{
                 ...$ctx.validate,
-                ...$ctx.reachable
+                ...$ctx.reachable,
+                reference: null
             }}
         />
     </If>
@@ -40,7 +60,8 @@
         value={{
             ...$ctx.validate,
             marks: [],
-            reachable_count: 0
+            reachable_count: 0,
+            reference: null
         }}
     />
 </Module>

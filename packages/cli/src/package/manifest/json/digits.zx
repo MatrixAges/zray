@@ -1,0 +1,15 @@
+import type { Cursor as Input } from "./model"
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const { source } = in
+
+    return loop(in.offset, {
+        while: offset =>
+            offset < source.length && source[offset] >= 48 && source[offset] <= 57,
+        next: offset => {
+            offset += 1
+        }
+    })
+}

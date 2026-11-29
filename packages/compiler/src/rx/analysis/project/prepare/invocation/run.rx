@@ -138,13 +138,7 @@
 
     <Call fn="read_flag" in={$store.invocation.effect} />
 
-    <If on={$ctx.read_flag && $in.previous_kind != null}>
-        <Call
-            module="previous"
-            in={$in.pick([
-                "previous_end",
-                "previous_kind"
-            ])}
-        />
+    <If on={$ctx.read_flag && $in.previous != null}>
+        <Call module="previous" in={$in.previous} />
     </If>
 </Module>

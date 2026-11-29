@@ -15,18 +15,21 @@
 
     <Call module="../../manifest/input/observed_file" />
 
-    <If on={$ctx.observed_file == null}>
+    <If on={$ctx.observed_file.bytes == null}>
         <Return
             value={{
-                has_lock: false
+                has_lock: false,
+                unreadable: $ctx.observed_file.error_name != "FileNotFound"
             }}
         />
     </If>
 
+    <Call fn="../../graph/effects/index.decodeUtf8" in={$ctx.observed_file.bytes ?? []} />
+
     <Call
         fn="../../graph/effects/index.parseGraphLock"
         in={[
-            $ctx.observed_file ?? "",
+            $ctx.decodeUtf8,
             true
         ]}
     />
@@ -57,7 +60,7 @@
         fn="view"
         in={{
             origins: $ctx.parseGraphLock,
-            source: $ctx.observed_file ?? ""
+            source: $ctx.decodeUtf8
         }}
     />
 

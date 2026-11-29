@@ -139,32 +139,11 @@ pub const Lifecycle = struct {
     const Input = std.meta.Child(applying.Input);
     const Layout = std.meta.Child(@FieldType(Input, "layout"));
     pub const Mode = @FieldType(Input, "mode");
-    pub const Borrowed = struct {
-        layout: Layout,
-        guarantees: []u8,
-        demands: []u8,
-        pub fn init(summaries: *const Summaries) Borrowed {
-            const storage = summaries.storage.?;
-
-            return .{
-                .layout = zx.columns.view(Layout, storage.layout),
-                .guarantees = storage.guarantees,
-                .demands = storage.demands,
-            };
-        }
-        pub fn input(self: *const Borrowed, mode: Mode, active: []const bool, known: []const bool) Input {
-            return .{
-                .mode = mode,
-                .layout = &self.layout,
-                .active = active,
-                .known = known,
-            };
-        }
-    };
 
     pub fn apply(summaries: Summaries, mode: Mode, active: []const bool, known: []const bool) void {
-        const state = Borrowed.init(&summaries);
-        const input = state.input(mode, active, known);
+        const storage = summaries.storage.?;
+        const layout = zx.columns.view(Layout, storage.layout);
+        const input: Input = .{ .mode = mode, .layout = &layout, .active = active, .known = known };
         var scratch_buf: [4096]u8 = undefined;
         var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
@@ -176,7 +155,7 @@ pub const Lifecycle = struct {
             std.debug.panic("summary lifecycle failed: {s}", .{@errorName(err)});
         };
 
-        const target = if (mode == .ClearWants) state.demands else state.guarantees;
+        const target = if (mode == .ClearWants) storage.demands else storage.guarantees;
 
         @memcpy(target, cells);
     }
@@ -258,8 +237,6 @@ pub const Storage = struct {
         };
 
         const topology = prepared.topology;
-
-        Lifecycle.apply(result, .Initialize, topology.active, &.{});
 
         return .{
             .calls = .{ .active = topology.active, .callees = topology.callees, .recursive = topology.recursive },

@@ -1,0 +1,14 @@
+import copySpan from "./span"
+
+import type { Token } from "../../../../lexer/token_model"
+
+export type Input = Token[]
+
+export type Output = Token[]
+
+export default function (in: Input): Output {
+    return in.map(token => ({
+        ...token,
+        span: copySpan(token.span)
+    }))[0]
+}

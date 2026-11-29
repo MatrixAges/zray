@@ -39,21 +39,30 @@
 
         <Call fn="../../manifest/input/index.readPackageFile" />
 
-        <If on={$ctx.readPackageFile.content == null}>
+        <If on={$ctx.readPackageFile.bytes == null}>
+            <If on={$ctx.readPackageFile.error_name == "FileNotFound"}>
+                <Return
+                    value={{
+                        ...$in,
+                        status: Model.Status.InstalledManifestMissing
+                    }}
+                />
+            </If>
+
             <Return
                 value={{
                     ...$in,
-                    status: Model.Status.InstalledManifestMissing
+                    status: Model.Status.InvalidInstalledManifest
                 }}
             />
         </If>
 
         <Call
-            fn="../../manifest/input/index.parsePackageManifest"
-            in={$ctx.readPackageFile.content ?? ""}
+            fn="../../manifest/input/index.parseBytes"
+            in={$ctx.readPackageFile.bytes ?? []}
         />
 
-        <If on={$ctx.parsePackageManifest.data == null}>
+        <If on={$ctx.parseBytes.data == null}>
             <Return
                 value={{
                     ...$in,
@@ -65,7 +74,7 @@
         <Call
             fn="../../graph/installed/matches_archive"
             in={{
-                manifest: $ctx.parsePackageManifest.data,
+                manifest: $ctx.parseBytes.data,
                 locked: $in.locked_declarations,
                 row: $in.index
             }}

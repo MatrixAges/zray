@@ -1,36 +1,77 @@
+import copySpan from "./copy/span"
+import copyTokens from "./copy/tokens"
+import copyTables from "./copy_tables"
 import rows from "./rows"
 import tableSize from "./tables"
 
+import type { Span, Token } from "../../../lexer/token_model"
 import type { Expression } from "../model"
 import type { ExpressionLayout } from "./model"
 
 export type Input = {
     syntax: Expression,
-    layout: ExpressionLayout
+    layout?: ExpressionLayout,
+    keep_lexical: bool
 }
 
-export type Output = u64
+export type Output = {
+    capacity: u64
+    retained?: Expression
+}
 
 export default function (in: Input): Output {
-    const { syntax, layout } = in
+    const { syntax, layout, keep_lexical } = in
 
-    const tables = tableSize({
-        syntax: syntax.pick([
-            "types",
-            "type_order",
-            "expressions",
-            "blocks"
-        ]),
-        layout: layout.tables
-    })
+    if (layout != null) {
+        const tables = tableSize({
+            syntax: syntax.pick([
+                "types",
+                "type_order",
+                "expressions",
+                "blocks"
+            ]),
+            layout: layout.tables
+        })
 
-    return layout.base + tables +
-        rows([
-            syntax.tokens.length,
-            layout.tokens
-        ]) +
-        rows([
-            syntax.comments.length,
-            layout.comments
-        ])
+        const capacity = layout.base + tables +
+            rows([
+                syntax.tokens.length,
+                layout.tokens
+            ]) +
+            rows([
+                syntax.comments.length,
+                layout.comments
+            ])
+
+        return {
+            capacity,
+            retained: null
+        }
+    }
+
+    const tokens: Token[] = match {
+        keep_lexical => copyTokens(syntax.tokens),
+        _ => []
+    }
+
+    const comments: Span[] = match {
+        keep_lexical => syntax.comments.map(span => copySpan(span))[0],
+        _ => []
+    }
+
+    return {
+        capacity: 0,
+        retained: {
+            ...copyTables(syntax.pick([
+                "types",
+                "type_order",
+                "expressions",
+                "blocks"
+            ])),
+            tokens,
+            comments,
+            result: syntax.result,
+            diagnostic: null
+        }
+    }
 }

@@ -1,4 +1,4 @@
-import memory from "memory"
+import readBool from "core/column_view/bool"
 
 import { Policy } from "../../lifecycle/model"
 import owner from "./owner"
@@ -19,7 +19,10 @@ export default function (in: Input): Output {
         while: current =>
             current.index < objects.count && current.work.state.context.valid,
         next: current => {
-            if (memory.readColumnBool(objects.writable, current.index)) {
+            if (readBool({
+                column: objects.writable,
+                row: current.index
+            })) {
                 current.work = owner({
                     work: current.work,
                     index: current.index

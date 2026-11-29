@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import merge from "./merge"
@@ -25,7 +26,10 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < contributions.count,
         next: state => {
-            const callee = memory.readColumnU32(contributions.callees, state.index)
+            const callee = readU32({
+                ...contributions.callees,
+                row: state.index
+            })
             const levels = memory.borrowListBytes(contributions.levels, state.index)
             const previous_count = state.updates.length
 

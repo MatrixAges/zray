@@ -2,12 +2,15 @@ const std = @import("std");
 const zx = @import("zx");
 const Parser = @import("parser.zig");
 const lex = @import("lexer").lex;
+const indexed_enabled = @import("parser_options").generated_parser;
 
 pub const Parsed = struct {
     source: []const u8,
     file_name: []const u8,
     lexed: zx.syntax.Lexed,
     ast: zx.ast.Program,
+    /// The generated analyzer borrows the original syntax for the lifetime of this result.
+    output: if (indexed_enabled) @import("generated_parser").Output else void,
     pub fn header(self: Parsed) zx.syntax.header.Native {
         return .{ .program = self.ast };
     }
@@ -69,7 +72,7 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, scratch: *zx
     const owned_source = try arena.allocator().dupe(u8, source);
     const owned_name = try arena.allocator().dupe(u8, file_name);
 
-    if (@import("parser_options").generated_parser) {
+    if (indexed_enabled) {
         const generated = @import("generated_parser");
 
         defer scratch.reset(scratch_limit);
@@ -91,7 +94,7 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, scratch: *zx
         }
 
         if (mode != .native) {
-            const retained = try Retention.retain(@import("generated_program_retention_size"), allocator, output);
+            const retained = try Retention.retain(@import("generated_program_retention"), allocator, output);
 
             return .{ .indexed = .{
                 .arena = arena,
@@ -104,8 +107,15 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, scratch: *zx
 
         const tree = try NativeTree.convert(arena.allocator(), owned_source, output);
         const tokens = try NativeTree.lexed(arena.allocator(), output);
+        const retained = try Retention.copyInto(@import("generated_program_retention"), arena.allocator(), output, false);
 
-        return .{ .native = .{ .arena = arena, .value = .{ .parsed = .{ .source = owned_source, .file_name = owned_name, .lexed = tokens, .ast = tree } } } };
+        return .{ .native = .{ .arena = arena, .value = .{ .parsed = .{
+            .source = owned_source,
+            .file_name = owned_name,
+            .lexed = tokens,
+            .ast = tree,
+            .output = retained,
+        } } } };
     }
 
     const lexed = lex(arena.allocator(), owned_source, &reporter) catch |err| {
@@ -122,7 +132,13 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, scratch: *zx
         return .{ .native = .{ .arena = arena, .value = .{ .diagnostic = reporter.diagnostic.? } } };
     };
 
-    return .{ .native = .{ .arena = arena, .value = .{ .parsed = .{ .source = owned_source, .file_name = owned_name, .lexed = lexed, .ast = tree } } } };
+    return .{ .native = .{ .arena = arena, .value = .{ .parsed = .{
+        .source = owned_source,
+        .file_name = owned_name,
+        .lexed = lexed,
+        .ast = tree,
+        .output = {},
+    } } } };
 }
 
 pub const Diagnostics = struct {
@@ -579,161 +595,45 @@ pub const NativeTree = struct {
 pub const Retention = struct {
     pub fn retain(comptime rule: type, allocator: std.mem.Allocator, syntax: anytype) std.mem.Allocator.Error!struct { arena: zx.Arena, output: @TypeOf(syntax) } {
         const Input = std.meta.Child(rule.Input);
-        const Layout = std.meta.Child(@FieldType(Input, "layout"));
+        const Layout = std.meta.Child(@typeInfo(@FieldType(Input, "layout")).optional.child);
         const shape = comptime RetentionLayout.of(Layout, std.meta.Child(@TypeOf(syntax)));
-        const input: Input = .{ .syntax = syntax, .layout = &shape };
+        const source = zx.columns.pointer(@FieldType(Input, "syntax"), syntax);
         var empty = std.heap.FixedBufferAllocator.init(&.{});
-
-        const capacity = rule.executeIn(empty.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
-            else => unreachable,
-        };
-
-        var arena = try zx.Arena.initCapacity(allocator, @intCast(capacity));
+        const sizing: Input = .{ .syntax = source, .layout = &shape, .keep_lexical = true };
+        const measure = zx.columns.invoke(rule.executeValue, empty.allocator(), &sizing) catch |err| return retentionError(err);
+        var arena = try zx.Arena.initCapacity(allocator, @intCast(measure.capacity));
 
         errdefer arena.deinit();
 
-        const output = try retainSyntax(arena.allocator(), syntax);
-
-        std.debug.assert(arena.queryCapacity() == capacity);
+        const output = try copyInto(rule, arena.allocator(), syntax, true);
 
         return .{ .arena = arena, .output = output };
+    }
+    pub fn copyInto(comptime rule: type, allocator: std.mem.Allocator, syntax: anytype, keep_lexical: bool) std.mem.Allocator.Error!@TypeOf(syntax) {
+        const Input = std.meta.Child(rule.Input);
+
+        const input: Input = .{
+            .syntax = zx.columns.pointer(@FieldType(Input, "syntax"), syntax),
+            .layout = null,
+            .keep_lexical = keep_lexical,
+        };
+
+        const result = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| return retentionError(err);
+        const Syntax = std.meta.Child(@TypeOf(syntax));
+        const output = try allocator.create(Syntax);
+        output.* = zx.columns.view(Syntax, result.retained.?);
+
+        return output;
     }
 
     /// Scratch backing for generated parser runs. Releasing the arena returns its memory to the heap.
     pub const scratch_backing = std.heap.smp_allocator;
-    const Error = std.mem.Allocator.Error;
 
-    fn retainSyntax(allocator: std.mem.Allocator, input: anytype) Error!@TypeOf(input) {
-        std.debug.assert(input.diagnostic == null);
-
-        const Syntax = std.meta.Child(@TypeOf(input));
-        const output = try allocator.create(Syntax);
-
-        output.* = input.*;
-
-        try retainTables(allocator, output);
-        try retainIndices(allocator, output, .{ "tokens", "comments" });
-
-        if (@hasField(Syntax, "constants")) {
-            if (input.function_name) |name| output.function_name = try cloneOne(allocator, name);
-
-            try retainIndices(allocator, output, .{
-                "imports", "import_names", "import_sources", "declarations", "members", "contracts",
-            });
-
-            output.constants = try retainConstants(allocator, input.constants);
-        }
-
-        return output;
-    }
-    fn retainTables(allocator: std.mem.Allocator, syntax: anytype) Error!void {
-        inline for (.{ "types", "expressions", "blocks" }) |name| {
-            const source = @field(syntax.*, name);
-            const Table = std.meta.Child(@TypeOf(source));
-            const target = try allocator.create(Table);
-            target.* = source.*;
-
-            try retainIndices(allocator, target, @typeInfo(Table).@"struct".field_names);
-
-            @field(syntax.*, name) = target;
-        }
-
-        syntax.type_order = try retainRowSlice(allocator, syntax.type_order);
-    }
-
-    fn retainIndices(allocator: std.mem.Allocator, target: anytype, comptime fields: anytype) Error!void {
-        inline for (fields) |name| {
-            @field(target.*, name) = try retainRowSlice(allocator, @field(target.*, name));
-        }
-    }
-
-    fn retainConstants(allocator: std.mem.Allocator, source: anytype) Error!@TypeOf(source) {
-        if (source.len == 0) return &.{};
-
-        const Element = std.meta.Child(@TypeOf(source));
-        const Constant = std.meta.Child(Element);
-        const pointers = try allocator.alloc(Element, source.len);
-        const storage = try allocator.alloc(Constant, source.len);
-
-        for (source, pointers, storage) |item, *pointer, *constant| {
-            constant.* = item.*;
-            constant.name = try cloneOne(allocator, item.name);
-            constant.span = try cloneOne(allocator, item.span);
-
-            try retainTables(allocator, constant);
-
-            pointer.* = constant;
-        }
-
-        return pointers;
-    }
-    fn retainRowSlice(allocator: std.mem.Allocator, list: anytype) Error!@TypeOf(list) {
-        if (list.len == 0) return &.{};
-
-        const Element = std.meta.Child(@TypeOf(list));
-
-        if (comptime @typeInfo(Element) != .pointer) return allocator.dupe(Element, list);
-
-        const Row = std.meta.Child(Element);
-        const pointers = try allocator.alloc(Element, list.len);
-        const storage = try allocator.alloc(Row, list.len);
-
-        for (list, pointers, storage) |source, *pointer, *row| {
-            row.* = source.*;
-            pointer.* = row;
-        }
-
-        inline for (@typeInfo(Row).@"struct".field_names) |field_name| {
-            const Field = @FieldType(Row, field_name);
-
-            comptime assertFlatOrSinglePointer(Field);
-
-            if (comptime @typeInfo(Field) == .pointer) {
-                const Sub = std.meta.Child(Field);
-
-                comptime assertPlainValue(Sub);
-
-                const nested = try allocator.alloc(Sub, list.len);
-
-                for (storage, nested) |*row, *copy| {
-                    copy.* = @field(row.*, field_name).*;
-
-                    @field(row.*, field_name) = copy;
-                }
-            }
-        }
-
-        return pointers;
-    }
-
-    fn cloneOne(allocator: std.mem.Allocator, pointer: anytype) Error!@TypeOf(pointer) {
-        const copy = try allocator.create(std.meta.Child(@TypeOf(pointer)));
-
-        copy.* = pointer.*;
-
-        return copy;
-    }
-
-    fn assertFlatOrSinglePointer(comptime Field: type) void {
-        switch (@typeInfo(Field)) {
-            .pointer => |info| {
-                if (info.size != .one) @compileError("retained row field cannot be a slice or many-pointer");
-            },
-            .optional => |info| {
-                if (@typeInfo(info.child) == .pointer) @compileError("retained row field cannot be an optional pointer");
-            },
-            else => {},
-        }
-    }
-
-    fn assertPlainValue(comptime Value: type) void {
-        inline for (@typeInfo(Value).@"struct".field_names) |field_name| {
-            switch (@typeInfo(@FieldType(Value, field_name))) {
-                .pointer, .optional => @compileError("retained sub-row cannot contain pointers or optionals"),
-                else => {},
-            }
-        }
+    fn retentionError(err: anyerror) std.mem.Allocator.Error {
+        return switch (err) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+            else => unreachable,
+        };
     }
 
     const RetentionLayout = struct {

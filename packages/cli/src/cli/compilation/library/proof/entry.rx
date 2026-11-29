@@ -3,20 +3,19 @@
 
     <Args in={Proof.Walk} out={Proof.Walk} />
 
-    <Call
-        fn="work"
-        in={{
-            index: $in.index,
-            item: $in.exports[$in.index],
-            output_base: $in.output_base
-        }}
-    />
+    <Store from="effect" as="proof" />
+
+    <Call fn="work" in={$in.omit(["valid"])} />
+
+    <Call fn="submit" setter={[$store.proof.effect]} />
+
+    <Call fn="accepted" in={$store.proof.effect} />
 
     <Return
         value={{
             ...$in,
             index: $in.index + 1,
-            work: $ctx.work
+            valid: $in.valid && $ctx.accepted
         }}
     />
 </Module>

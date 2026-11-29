@@ -1,49 +1,58 @@
 <Module>
     <Type from="model" as="Receipt" />
+    <Type from="index" as="IO" />
 
     <Args in={Receipt.Input} out={Receipt.Output} />
 
     <Call
-        fn="index.loadReceipt"
+        fn="index.readReceiptContent"
         in={[
             $in.root,
             $in.allow_missing
         ]}
     />
 
-    <If on={$ctx.loadReceipt.root_missing}>
+    <If on={$ctx.readReceiptContent.state == IO.ContentState.Missing}>
         <Return value={Receipt.Status.Missing} />
     </If>
 
-    <If on={$ctx.loadReceipt.receipt != null}>
-        <Call
-            fn="header"
-            in={{
-                loaded: $ctx.loadReceipt.receipt,
-                expected: $in.expected
-            }}
-        />
+    <If on={$ctx.readReceiptContent.bytes != null}>
+        <Call fn="decode" in={$ctx.readReceiptContent.bytes} />
 
-        <If on={!$ctx.header}>
+        <If on={$ctx.decode.receipt == null}>
             <Return value={Receipt.Status.InvalidPackageReceipt} />
+
+            <Else>
+                <Call
+                    fn="header"
+                    in={{
+                        loaded: $ctx.decode.receipt,
+                        expected: $in.expected
+                    }}
+                />
+
+                <If on={!$ctx.header}>
+                    <Return value={Receipt.Status.InvalidPackageReceipt} />
+                </If>
+
+                <Call fn="paths" in={$ctx.decode.receipt.entries} />
+
+                <If on={$ctx.paths.status != Receipt.Status.Valid}>
+                    <Return value={$ctx.paths.status} />
+                </If>
+
+                <Call
+                    module="scan"
+                    in={{
+                        root: $in.root,
+                        entries: $ctx.decode.receipt.entries,
+                        paths: $ctx.paths.index
+                    }}
+                />
+
+                <Return value={$ctx.scan} />
+            </Else>
         </If>
-
-        <Call fn="paths" in={$ctx.loadReceipt.receipt.entries} />
-
-        <If on={$ctx.paths.status != Receipt.Status.Valid}>
-            <Return value={$ctx.paths.status} />
-        </If>
-
-        <Call
-            module="scan"
-            in={{
-                root: $in.root,
-                entries: $ctx.loadReceipt.receipt.entries,
-                paths: $ctx.paths.index
-            }}
-        />
-
-        <Return value={$ctx.scan} />
     </If>
 
     <Return value={Receipt.Status.InvalidPackageReceipt} />

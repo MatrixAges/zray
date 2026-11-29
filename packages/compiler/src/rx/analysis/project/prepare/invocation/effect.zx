@@ -4,12 +4,11 @@ import type { Rejection } from "../../../call/compiled_issue"
 import type { Issue } from "../../../call/issue"
 import type { Binding, Expression } from "../../../store/access/model"
 import type { Output as SetterResult } from "../../../store/access/setter"
-import type { Header, Payload } from "../flow/payload/shape"
-import type { Counts } from "../flow/raw/model"
+import type { Previous } from "./model"
 
 export enum Step {
     Begin,
-    ReserveBody,
+    ReserveCalls,
     RejectFlow,
     ReadCall,
     ReadArgument,
@@ -30,19 +29,6 @@ export enum Step {
     PublishPrevious
 }
 
-export type Plan = {
-    capacity: Counts,
-    first: u32,
-    count: u32
-}
-
-export type Begin = {
-    header: Header,
-    implicit_header?: Header,
-    payload: Payload,
-    previous_end: u32
-}
-
 export type FlowIssue = {
     node: u8[],
     at_output: bool,
@@ -57,15 +43,10 @@ export type Verification = {
     first?: u64
 }
 
-export type Previous = {
-    row: u32,
-    task: bool
-}
-
 export type Effect = {
     step: Step,
-    begin?: Begin,
-    plan?: Plan,
+    begin?: u8[],
+    count?: u64,
     issue?: FlowIssue,
     call_issue?: Issue,
     slots?: Slots,

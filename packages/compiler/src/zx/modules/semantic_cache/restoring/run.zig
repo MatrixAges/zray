@@ -65,11 +65,10 @@ pub const Frame = struct {
             current.payloads.rewind(payload_position);
         }
 
-        self.publication.map(restored.mappings);
-
         const publish_input: PublishInput = .{
             .views = &self.publication.input,
             .plan = try zx.columns.bridge(@FieldType(PublishInput, "plan"), self.workspace, &restored.plan),
+            .mappings = zx.columns.pointer(@FieldType(PublishInput, "mappings"), restored.mappings),
         };
 
         var host = self.publication.surface.host(self.payload, current.functions, current.allocator);
@@ -166,8 +165,6 @@ pub const PublicationView = struct {
 
             self.body.init(&empty_nodes, value, null);
 
-            self.body.input.types = &self.surface.mapping;
-
             if (value.body.root != null) control_source = zx.columns.pointer(Control, value.body.control);
 
             self.attributes = .{
@@ -205,17 +202,6 @@ pub const PublicationView = struct {
             .path = target.path,
         };
     }
-
-    pub fn map(self: *Self, mappings: anytype) void {
-        self.surface.mapping.dense = mappings.types;
-
-        if (self.input.body != null) {
-            self.body.input.candidate = mappings.candidate;
-            self.body.functions.sparse = mappings.functions;
-            self.body.natives.sparse = mappings.modules;
-        }
-    }
-
     pub fn result(self: *const Self, target: *const Current, plan: anytype, types: ir.TypeTable) Restored {
         const tables: linked.Tables = .{
             .types = types,

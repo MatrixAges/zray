@@ -1,4 +1,4 @@
-import memory from "memory"
+import readBool from "../../../../../core/column_view/bool"
 
 import type { Usage as Input } from "./model"
 
@@ -13,7 +13,10 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.unused && state.index < count,
         next: state => {
-            state.unused = !memory.readColumnBool(used, state.index)
+            state.unused = !readBool({
+                column: used,
+                row: state.index
+            })
             state.index += 1
         },
         return: state => state.unused

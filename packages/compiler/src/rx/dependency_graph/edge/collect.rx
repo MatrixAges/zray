@@ -1,0 +1,22 @@
+<Module>
+    <Type from="scan" as="Edges" />
+    <Type from="state" as="Collection" />
+
+    <Args in={Edges.Sources} out={Collection.State} />
+
+    <Loop on={$in.owner < $in.sources.length}>
+        <Call
+            module="advance"
+            in={{
+                ...$in,
+                owner: 0,
+                offsets: [0],
+                targets: [],
+                issues: [],
+                references: []
+            }}
+        />
+    </Loop>
+
+    <Return value={$ctx.advance} />
+</Module>

@@ -20,27 +20,35 @@
 
         <Call fn="../../manifest/input/index.readPackageFile" />
 
-        <If on={$ctx.readPackageFile.content == null}>
+        <If on={$ctx.readPackageFile.bytes == null}>
+            <If on={$ctx.readPackageFile.error_name == "FileNotFound"}>
+                <Return
+                    value={{
+                        status: Installation.Status.InstalledManifestMissing
+                    }}
+                />
+            </If>
+
             <Return
                 value={{
-                    status: Installation.Status.InstalledManifestMissing
+                    status: Installation.Status.InvalidInstalledManifest
                 }}
             />
         </If>
 
         <Call
-            fn="../../manifest/input/index.parsePackageManifest"
-            in={$ctx.readPackageFile.content ?? ""}
+            fn="../../manifest/input/index.parseBytes"
+            in={$ctx.readPackageFile.bytes ?? []}
         />
 
-        <If on={$ctx.parsePackageManifest.data != null}>
+        <If on={$ctx.parseBytes.data != null}>
             <Call
                 module="accept_archive"
                 in={{
                     source: $in.source,
                     release: $in.release,
                     directory: $in.fetched,
-                    manifest: $ctx.parsePackageManifest.data
+                    manifest: $ctx.parseBytes.data
                 }}
             />
 

@@ -1,6 +1,8 @@
 import integers from "std:integer"
 import memory from "memory"
 
+import readListByte from "../../../../../core/column_view/list/byte"
+import readListWord from "../../../../../core/column_view/list/u32"
 import { level_modulus } from "./const"
 
 import type { Growth } from "./columns"
@@ -21,11 +23,19 @@ export default function (in: Input): Output {
 
     const key = match source.wide {
         true => memory.readListU64(source.keys, row, index),
-        _ => integers.widen(memory.readListU32(source.keys, row, index))
+        _ => integers.widen(readListWord({
+            column: source.keys,
+            row: row,
+            member: index
+        }))
     }
 
     return {
         key,
-        want: memory.readListU8(source.wants, row, index) % level_modulus
+        want: readListByte({
+            column: source.wants,
+            row: row,
+            member: index
+        }) % level_modulus
     }
 }

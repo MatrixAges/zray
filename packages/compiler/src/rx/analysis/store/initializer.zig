@@ -46,20 +46,21 @@ const Frame = struct {
 
         switch (effect.step) {
             .Prepare => try state.prepare(@intCast(effect.index.?), false),
-            .Evaluate => {
+            .Compile => {
+                defer state.releaseField();
+
                 try state.openField(@intCast(effect.index.?), Declarations.attribute(effect.name.?), Declarations.attribute(effect.value.?));
 
                 frame.snapshot.* = effect.*;
                 frame.snapshot.valid = try state.compileField();
+
+                if (frame.snapshot.valid) {
+                    try state.recordField(@intCast(effect.position.?), false);
+                    if (effect.link.?) frame.snapshot.expression = try state.linkExpression();
+                }
+
                 frame.store_0.* = frame.snapshot;
             },
-            .Record => try state.recordField(@intCast(effect.index.?), false),
-            .Link => {
-                frame.snapshot.* = effect.*;
-                frame.snapshot.valid = try state.linkField(@intCast(effect.index.?));
-                frame.store_0.* = frame.snapshot;
-            },
-            .Release => state.releaseField(),
             .Resolve => {
                 try state.resolveType();
 
@@ -69,7 +70,7 @@ const Frame = struct {
                 frame.store_0.* = frame.snapshot;
             },
             .InvalidLink => return state.invalidLink(),
-            .Finish => try state.finishObject(effect.positions.?),
+            .Finish => try state.finishObject(effect.positions.?, effect.evaluation.?),
             .AnalyzeOwnership => try state.analyzeOwnership(),
             .Verify => try state.verifyProgram(),
         }
@@ -80,17 +81,14 @@ fn run(state: *State) Error!Value {
     const options = state.options;
     const Fields = std.meta.Child(@FieldType(Request, "fields"));
     const FieldLayout = std.meta.Child(@FieldType(Fields, "layout"));
+    const Execution = @import("../project.zig").execution;
 
-    var snapshot: std.meta.Child(StoreState) = .{
+    var snapshot = Execution.snapshot(std.meta.Child(StoreState), .{
         .step = .Prepare,
-        .index = null,
-        .name = null,
-        .value = null,
-        .positions = null,
         .valid = false,
-        .source = &.{},
-        .canonical = &.{},
-    };
+        .source = @as([]const []const u8, &.{}),
+        .canonical = @as([]const []const u8, &.{}),
+    });
 
     var store: StoreState = &snapshot;
     var frame: Frame = .{ .state = state, .store_0 = &store, .snapshot = &snapshot };
@@ -241,10 +239,11 @@ pub const State = struct {
 
     pub fn prepare(self: *Self, count: usize, comptime seed: bool) std.mem.Allocator.Error!void {
         self.fields = try frontend.types.Fields.init(self.builder.allocator, count);
-
         // The native constructor sorts its input in place.
         self.names = if (seed) try self.temporary.alloc([]const u8, count) else self.fields.names;
-        self.evaluation = try self.temporary.alloc(u32, count);
+
+        if (seed) self.evaluation = try self.temporary.alloc(u32, count);
+
         _ = try self.builder.symbol("in", input_type, span);
     }
 
@@ -287,18 +286,21 @@ pub const State = struct {
 
         self.fields.set(position, name, self.field.type_id);
     }
+
     pub fn linkField(self: *Self, position: usize) std.mem.Allocator.Error!bool {
-        const linked = @import("../program.zig").inlineValue(&self.builder, self.field.initial.?.value.ir, false) catch |err| {
-            if (err == error.OutOfMemory) return error.OutOfMemory;
-
-            return false;
-        };
-
-        self.evaluation[position] = @backingInt(linked);
+        self.evaluation[position] = (try self.linkExpression()) orelse return false;
 
         return true;
     }
+    fn linkExpression(self: *Self) std.mem.Allocator.Error!?u32 {
+        const linked = @import("../program.zig").inlineValue(&self.builder, self.field.initial.?.value.ir, false) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
 
+            return null;
+        };
+
+        return @backingInt(linked);
+    }
     pub fn releaseField(self: *Self) void {
         if (self.field.initial) |*initial| initial.deinit();
         if (self.field.parsed) |*parsed| parsed.deinit();
@@ -321,7 +323,7 @@ pub const State = struct {
     pub fn invalidLink(self: *Self) zx.Error {
         return self.reporter.fail(.contract, span, "Store initializer expression cannot be linked");
     }
-    pub fn finishObject(self: *Self, positions: []const u32) std.mem.Allocator.Error!void {
+    pub fn finishObject(self: *Self, positions: []const u32, evaluation: []const u32) std.mem.Allocator.Error!void {
         const storage = &self.builder.expressions;
         const count = positions.len;
 
@@ -330,8 +332,8 @@ pub const State = struct {
         const payload = zx.ir.ExpressionStorage.aggregate_payload.objectHeader(storage, count, count);
 
         storage.object_field_indices.appendSliceAssumeCapacity(positions);
-        storage.object_field_values.appendSliceAssumeCapacity(self.evaluation);
-        storage.object_evaluation_values.appendSliceAssumeCapacity(self.evaluation);
+        storage.object_field_values.appendSliceAssumeCapacity(evaluation);
+        storage.object_evaluation_values.appendSliceAssumeCapacity(evaluation);
         try self.finishProgram(@fromBackingInt(storage.appendHeader(.Object, payload, self.output, span)));
     }
     pub fn finishProgram(self: *Self, root: zx.ir.ExprId) std.mem.Allocator.Error!void {

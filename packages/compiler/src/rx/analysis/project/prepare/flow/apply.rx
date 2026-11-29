@@ -2,18 +2,18 @@
     <Type from="model" as="Flow" />
     <Type from="../invocation/effect" as="Effect" />
 
-    <Args in={Flow.Apply} out={void} />
+    <Args in={[Flow.Cursor, Flow.Output]} out={Flow.Cursor} />
 
     <Store from="../invocation/invocation" as="invocation" />
 
-    <If on={$in.event.header == null}>
-        <Call fn="diagnostic" in={$in.event.route} />
+    <If on={$in[1].header == null}>
+        <Call fn="diagnostic" in={$in[1].route} />
 
         <Call
             fn="tree"
             in={[
-                $in.tree,
-                $in.event.slot
+                $in[0].body.tree,
+                $in[1].slot
             ]}
         />
 
@@ -31,26 +31,56 @@
             setter={[$store.invocation.effect]}
         />
 
-        <Else>
-            <Call module="payload/plan" in={$in} />
-
-            <Call
-                fn="../invocation/stage"
-                in={{
-                    step: Effect.Step.Begin,
-                    begin: {
-                        header: $in.event.header,
-                        implicit_header: $in.event.implicit_header,
-                        payload: $ctx.plan,
-                        previous_end: $in.event.previous_end
-                    }
-                }}
-                setter={[$store.invocation.effect]}
-            />
-
-            <If on={$in.event.route == Flow.Route.Call}>
-                <Call module="../invocation/run" in={$in.invocation} />
-            </If>
-        </Else>
+        <Return value={$in[0]} />
     </If>
+
+    <Call
+        fn="place"
+        in={$in}
+    />
+
+    <Call
+        module="payload/plan"
+        in={{
+            ...$in[0].body,
+            event: $in[1]
+        }}
+    />
+
+    <If on={$ctx.plan.node != null}>
+        <Call
+            fn="../invocation/stage"
+            in={{
+                step: Effect.Step.Begin,
+                begin: $ctx.plan.node
+            }}
+            setter={[$store.invocation.effect]}
+        />
+
+        <Call
+            fn="previous"
+            in={[
+                $ctx.place.plan,
+                $in[1].previous_end
+            ]}
+        />
+
+        <Call
+            module="../invocation/run"
+            in={{
+                ...$in[0].invocation,
+                previous: $ctx.previous
+            }}
+        />
+    </If>
+
+    <Call
+        fn="append"
+        in={[
+            $ctx.place,
+            $ctx.plan
+        ]}
+    />
+
+    <Return value={$ctx.append} />
 </Module>

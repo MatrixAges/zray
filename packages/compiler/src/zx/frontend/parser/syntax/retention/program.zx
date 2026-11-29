@@ -1,92 +1,172 @@
+import copySpan from "./copy/span"
+import copyTokens from "./copy/tokens"
+import copyTables from "./copy_tables"
 import rows from "./rows"
 import tableSize from "./tables"
 
+import type { Span, Token } from "../../../lexer/token_model"
 import type { Program } from "../model"
 import type { ProgramLayout } from "./model"
 
 export type Input = {
     syntax: Program,
-    layout: ProgramLayout
+    layout?: ProgramLayout,
+    keep_lexical: bool
 }
 
-export type Output = u64
+export type Output = {
+    capacity: u64
+    retained?: Program
+}
 
 export default function (in: Input): Output {
-    const { syntax, layout } = in
+    const { syntax, layout, keep_lexical } = in
 
-    const columns = layout.tables
+    if (layout != null) {
+        const columns = layout.tables
 
-    const base = tableSize({
-        syntax: syntax.pick([
-            "types",
-            "type_order",
-            "expressions",
-            "blocks"
-        ]),
-        layout: columns
-    })
+        const base = tableSize({
+            syntax: syntax.pick([
+                "types",
+                "type_order",
+                "expressions",
+                "blocks"
+            ]),
+            layout: columns
+        })
 
-    const constants = syntax.constants
+        const constants = syntax.constants
 
-    const nested = loop({
-        row: 0,
-        bytes: 0
-    }, {
-        while: state => state.row < constants.length,
-        next: state => {
-            const constant = constants[state.row]
+        const nested = loop({
+            row: 0,
+            bytes: 0
+        }, {
+            while: state => state.row < constants.length,
+            next: state => {
+                const constant = constants[state.row]
 
-            const bytes = tableSize({
-                syntax: constant.pick([
+                const bytes = tableSize({
+                    syntax: constant.pick([
+                        "types",
+                        "type_order",
+                        "expressions",
+                        "blocks"
+                    ]),
+                    layout: columns
+                })
+
+                state.bytes += bytes
+                state.row += 1
+            },
+            return: state => state.bytes
+        })
+
+        const capacity = layout.base + base + nested +
+            rows([
+                syntax.tokens.length,
+                layout.tokens
+            ]) +
+            rows([
+                syntax.comments.length,
+                layout.comments
+            ]) +
+            rows([
+                syntax.imports.length,
+                layout.imports
+            ]) +
+            rows([
+                syntax.import_names.length,
+                layout.import_names
+            ]) +
+            rows([
+                syntax.import_sources.length,
+                layout.import_sources
+            ]) +
+            rows([
+                syntax.declarations.length,
+                layout.declarations
+            ]) +
+            rows([
+                constants.length,
+                layout.constants
+            ]) +
+            rows([
+                syntax.members.length,
+                layout.members
+            ]) +
+            rows([
+                syntax.contracts.length,
+                layout.contracts
+            ])
+
+        return {
+            capacity,
+            retained: null
+        }
+    }
+
+    const name = syntax.function_name
+
+    const function_name: Span? = match {
+        name != null => copySpan(name),
+        _ => null
+    }
+
+    const tokens: Token[] = match {
+        keep_lexical => copyTokens(syntax.tokens),
+        _ => []
+    }
+
+    const comments: Span[] = match {
+        keep_lexical => syntax.comments.map(span => copySpan(span))[0],
+        _ => []
+    }
+
+    return {
+        capacity: 0,
+        retained: {
+            ...copyTables(syntax.pick([
+                "types",
+                "type_order",
+                "expressions",
+                "blocks"
+            ])),
+            tokens,
+            comments,
+            imports: syntax.imports.map(item => ({
+                ...item,
+                path: copySpan(item.path),
+                span: copySpan(item.span)
+            }))[0],
+            import_names: syntax.import_names.map(span => copySpan(span))[0],
+            import_sources: syntax.import_sources.map(span => copySpan(span))[0],
+            declarations: syntax.declarations.map(item => ({
+                ...item,
+                name: copySpan(item.name),
+                span: copySpan(item.span)
+            }))[0],
+            constants: syntax.constants.map(item => ({
+                ...copyTables(item.pick([
                     "types",
                     "type_order",
                     "expressions",
                     "blocks"
-                ]),
-                layout: columns
-            })
-
-            state.bytes += bytes
-            state.row += 1
-        },
-        return: state => state.bytes
-    })
-
-    return layout.base + base + nested +
-        rows([
-            syntax.tokens.length,
-            layout.tokens
-        ]) +
-        rows([
-            syntax.comments.length,
-            layout.comments
-        ]) +
-        rows([
-            syntax.imports.length,
-            layout.imports
-        ]) +
-        rows([
-            syntax.import_names.length,
-            layout.import_names
-        ]) +
-        rows([
-            syntax.import_sources.length,
-            layout.import_sources
-        ]) +
-        rows([
-            syntax.declarations.length,
-            layout.declarations
-        ]) +
-        rows([
-            constants.length,
-            layout.constants
-        ]) +
-        rows([
-            syntax.members.length,
-            layout.members
-        ]) +
-        rows([
-            syntax.contracts.length,
-            layout.contracts
-        ])
+                ])),
+                name: copySpan(item.name),
+                span: copySpan(item.span),
+                annotation: item.annotation,
+                value: item.value
+            }))[0],
+            members: syntax.members.map(span => copySpan(span))[0],
+            contracts: syntax.contracts.map(item => ({
+                ...item,
+                span: copySpan(item.span)
+            }))[0],
+            has_store: syntax.has_store,
+            function_start: syntax.function_start,
+            function_name,
+            body: syntax.body,
+            diagnostic: null
+        }
+    }
 }

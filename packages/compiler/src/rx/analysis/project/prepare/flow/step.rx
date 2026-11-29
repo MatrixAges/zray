@@ -1,40 +1,41 @@
 <Module>
     <Type from="model" as="Flow" />
 
-    <Args in={Flow.Run} out={Flow.Run} />
+    <Args in={Flow.Cursor} out={Flow.Cursor} />
 
-    <If on={$in.body != null}>
-        <Call
-            module="next"
-            in={[
-                $in.body,
-                $in.remaining
-            ]}
+    <Call
+        module="next"
+        in={[
+            $in.body,
+            $in.cursors,
+            $in.remaining
+        ]}
+    />
+
+    <If on={$ctx.next.route == Flow.Route.Done}>
+        <Return
+            value={{
+                ...$in,
+                remaining: 0
+            }}
         />
-
-        <If on={$ctx.next.route != Flow.Route.Done}>
-            <Call
-                module="apply"
-                in={{
-                    invocation: $in.invocation,
-                    index: $in.body.index,
-                    tree: $in.body.tree,
-                    labels: $in.body.labels,
-                    event: $ctx.next
-                }}
-            />
-        </If>
-
-        <Call
-            fn="advance"
-            in={[
-                $in,
-                $ctx.next
-            ]}
-        />
-
-        <Return value={$ctx.advance} />
     </If>
 
-    <Return value={$in} />
+    <Call
+        module="apply"
+        in={[
+            $in,
+            $ctx.next
+        ]}
+    />
+
+    <Call
+        fn="advance"
+        in={[
+            $ctx.apply,
+            $ctx.next
+        ]}
+    />
+
+    <Return value={$ctx.advance} />
 </Module>

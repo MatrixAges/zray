@@ -1,45 +1,83 @@
-import type { Names as Input, Packed as Output } from "./model"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import type { Names as Input, Catalog as Output } from "./model"
 
 export default function (in: Input): Output {
-    const data: u8[] = []
-    const specifier_ends: u64[] = []
-    const import_ends: u64[] = []
-    const identity_ends: u64?[] = []
+    const parts: string[] = []
 
-    return loop({
-        index: 0,
-        data,
-        specifier_ends,
-        import_ends,
-        identity_ends
+    const ordered = loop({
+        row: 0,
+        parts
     }, {
-        while: state => state.index < in.specifiers.length,
+        while: state => state.row < in.specifiers.length,
         next: state => {
-            const { index } = state
-            const specifier = in.specifiers[index]
-            const imported = in.import_names[index]
-            const identity = in.identities[index]
+            const specifier = in.specifiers[state.row]
+            const imported = in.import_names[state.row]
+            const identity = in.identities[state.row]
 
-            state.data = state.data.concatText(specifier)[0]
-            state.specifier_ends = state.specifier_ends.push(state.data.length)[0]
-            state.data = state.data.concatText(imported)[0]
-            state.import_ends = state.import_ends.push(state.data.length)[0]
+            state.parts = state.parts.push(specifier)[0].push(imported)[0]
 
             if (identity != null) {
-                state.data = state.data.concatText(identity)[0]
-                state.identity_ends =
-                    state.identity_ends.push(state.data.length)[0]
-            } else {
-                state.identity_ends = state.identity_ends.push(null)[0]
+                state.parts = state.parts.push(identity)[0]
             }
 
-            state.index += 1
+            state.row += 1
+        },
+        return: state => state.parts
+    })
+
+    const owned = strings.join("", ordered)
+    const specifiers: string[] = []
+    const import_names: string[] = []
+    const identities: string?[] = []
+    const type_ids: u32[][] = []
+    const type_names: string[][] = []
+
+    return loop({
+        row: 0,
+        offset: 0,
+        specifiers,
+        import_names,
+        identities,
+        type_ids,
+        type_names
+    }, {
+        while: state => state.row < in.specifiers.length,
+        next: state => {
+            const specifier_end = state.offset + in.specifiers[state.row].length
+            const import_end = specifier_end + in.import_names[state.row].length
+
+            const specifier = encoding.sliceBytes(owned, state.offset, specifier_end)
+            const imported = encoding.sliceBytes(owned, specifier_end, import_end)
+
+            state.specifiers = state.specifiers.push(specifier)[0]
+            state.import_names = state.import_names.push(imported)[0]
+            state.type_ids = state.type_ids.push([])[0]
+            state.type_names = state.type_names.push([])[0]
+
+            const identity = in.identities[state.row]
+
+            if (identity == null) {
+                state.identities = state.identities.push(null)[0]
+                state.offset = import_end
+            } else {
+                const identity_end = import_end + identity.length
+                const wrapper = encoding.sliceBytes(owned, import_end, identity_end)
+
+                state.identities = state.identities.push(wrapper)[0]
+                state.offset = identity_end
+            }
+
+            state.row += 1
         },
         return: state => ({
-            data: state.data,
-            specifier_ends: state.specifier_ends,
-            import_ends: state.import_ends,
-            identity_ends: state.identity_ends
+            specifiers: state.specifiers,
+            import_names: state.import_names,
+            identities: state.identities,
+            type_ids: state.type_ids,
+            type_names: state.type_names,
+            type_namespaces: state.type_names
         })
     })
 }

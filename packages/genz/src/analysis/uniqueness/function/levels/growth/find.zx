@@ -1,4 +1,4 @@
-import memory from "memory"
+import readByte from "core/column_view/byte"
 
 import decode from "../decode"
 import key from "./key"
@@ -32,7 +32,10 @@ export default function (in: Input): Output {
     const value: Knowledge? = match {
         index == in.rows.count => null,
         in.rows.stored == null => in.rows.items[index].value,
-        _ => decode(memory.readColumnU8(in.rows.stored.wants, index))
+        _ => decode(readByte({
+            column: in.rows.stored.wants,
+            row: index
+        }))
     }
 
     return {

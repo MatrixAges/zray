@@ -1,0 +1,18 @@
+import bytes from "std:bytes"
+import os from "std:os"
+import memory from "memory"
+
+import list from "../list"
+
+import type { Member } from "../list"
+
+export type Input = Member
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const position = list(in)
+    const storage = memory.borrowListBytes(in.column, in.row)
+
+    return bytes.readU32(storage, position, os.endianness() == "LE")
+}

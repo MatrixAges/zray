@@ -1,4 +1,4 @@
-import memory from "memory"
+import readBool from "core/column_view/bool"
 
 import type { Endpoints as Input } from "./model"
 
@@ -16,5 +16,8 @@ export default function (in: Input): Output {
         return false
     }
 
-    return memory.readColumnBool(sorts.booleans, safe)
+    return readBool({
+        column: sorts.booleans,
+        row: safe
+    })
 }

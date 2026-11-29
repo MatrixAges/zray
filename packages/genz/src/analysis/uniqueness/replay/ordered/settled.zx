@@ -1,6 +1,7 @@
 import bytes from "std:bytes"
 import memory from "memory"
 
+import readListWord from "../../../../../core/column_view/list/u32"
 import levels from "./levels"
 
 import type { SettlementPair as Input } from "./columns"
@@ -23,8 +24,16 @@ export default function (in: Input): Output {
         while: state => state.equal && state.index < count,
         next: state => {
             const { index } = state
-            const before = memory.readListU32(left.callees, previous, index)
-            const after = memory.readListU32(right.callees, current, index)
+            const before = readListWord({
+                column: left.callees,
+                row: previous,
+                member: index
+            })
+            const after = readListWord({
+                column: right.callees,
+                row: current,
+                member: index
+            })
 
             state.equal = before == after && levels({
                 left:

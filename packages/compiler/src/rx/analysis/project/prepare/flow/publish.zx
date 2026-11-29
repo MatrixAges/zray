@@ -1,50 +1,49 @@
+import { Kind } from "../../flow/traversal/model"
 import { calls, groups, results, selections, tasks } from "./const"
 import { Route } from "./model"
 import write from "./write"
 
-import type { Layout, Output, Rows } from "./model"
+import type { Layout, Output } from "./model"
 import type { Header } from "./payload/shape"
 
-export type Input = [Rows, Layout]
+export type Input = [u32[], Layout]
 
 export type Slot = {
     lane: u64,
-    code: u8
+    kind: Kind
 }
 
 export default function (in: Input): Output {
-    const [rows, layout] = in
-
-    const codes = rows.codes
+    const [cursors, layout] = in
 
     const slot: Slot? = match layout.route {
         Route.Call => {
             lane: calls,
-            code: codes.call
+            kind: Kind.Call
         },
         Route.Result => {
             lane: results,
-            code: codes.result
+            kind: Kind.Result
         },
         Route.Task => {
             lane: tasks,
-            code: codes.task
+            kind: Kind.Task
         },
         Route.ParallelTask => {
             lane: tasks,
-            code: codes.parallel_task
+            kind: Kind.ParallelTask
         },
         Route.Parallel => {
             lane: groups,
-            code: codes.parallel
+            kind: Kind.Parallel
         },
         Route.Switch => {
             lane: selections,
-            code: codes.selection
+            kind: Kind.Selection
         },
         Route.If => {
             lane: selections,
-            code: codes.selection
+            kind: Kind.Selection
         },
         _ => null
     }
@@ -58,18 +57,18 @@ export default function (in: Input): Output {
     }
 
     const header = write({
-        rows,
+        cursors,
         lane: slot.lane,
         row: layout.row,
-        code: slot.code
+        kind: slot.kind
     })
 
     const implicit_header: Header? = match {
         layout.route == Route.ParallelTask && layout.task_output => write({
-            rows,
+            cursors,
             lane: results,
             row: layout.first + layout.count - 1,
-            code: codes.result
+            kind: Kind.Result
         }),
         _ => null
     }

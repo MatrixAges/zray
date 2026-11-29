@@ -1,0 +1,145 @@
+import member from "../../manifest/json/member"
+import { Kind } from "../../manifest/json/model"
+import stringValue from "../../manifest/json/string_value"
+import strings from "../../manifest/json/strings"
+import token from "../../manifest/json/token"
+import version from "../../manifest/json/version"
+
+import type { Mapping } from "package_graph_host"
+
+export type Input = string
+
+export type Output = {
+    mapping?: Mapping,
+    error_name?: string
+}
+
+export type Fields = {
+    format_version?: u32,
+    lock_sha256?: string,
+    paths?: string[]
+}
+
+export default function (in: Input): Output {
+    const first = token({
+        source: in,
+        offset: 0
+    })
+
+    if (first.kind != Kind.OpenObject) {
+        return {
+            error_name: "UnexpectedToken"
+        }
+    }
+
+    const fields: Fields = {}
+    const initial_error: string? = null
+
+    const result = loop({
+        offset: first.after,
+        first: true,
+        done: false,
+        fields,
+        error_name: initial_error
+    }, {
+        while: state => !state.done && state.error_name == null,
+        next: state => {
+            const field = member({
+                source: in,
+                offset: state.offset,
+                first: state.first,
+                closing: Kind.CloseObject
+            })
+
+            state.first = false
+            state.done = field.done
+            state.error_name = field.error_name
+            state.offset = field.offset
+
+            if (!field.done) {
+                const value = {
+                    source: in,
+                    offset: field.offset
+                }
+
+                switch (field.name ?? "") {
+                    case "format_version":
+                        const item = token(value)
+                        const parsed = version({
+                            kind: item.kind,
+                            text: item.text
+                        })
+
+                        state.offset = item.after
+                        state.error_name = match {
+                            state.fields.format_version != null => "DuplicateField",
+                            parsed == null => "InvalidNumber",
+                            _ => null
+                        }
+                        state.fields.format_version = parsed
+                    case "lock_sha256":
+                        const item = stringValue(value)
+
+                        state.error_name = match {
+
+                            state.fields.lock_sha256 != null => "DuplicateField",
+
+                            _ => item.error_name
+
+                        }
+                        state.fields.lock_sha256 = item.value
+                        state.offset = item.after
+                    case "paths":
+                        const item = strings(value)
+
+                        state.error_name = match {
+
+                            state.fields.paths != null => "DuplicateField",
+
+                            _ => item.error_name
+
+                        }
+                        state.fields.paths = item.values
+                        state.offset = item.after
+                    default:
+                        state.error_name = "UnknownField"
+                }
+            }
+        }
+    })
+
+    if (result.error_name != null) {
+        return {
+            error_name: result.error_name
+        }
+    }
+
+    const tail = token({
+        source: in,
+        offset: result.offset
+    })
+
+    if (tail.kind != Kind.End) {
+        return {
+            error_name: "SyntaxError"
+        }
+    }
+
+    const { format_version, lock_sha256, paths } = result.fields
+
+    const missing = format_version == null || lock_sha256 == null || paths == null
+
+    if (missing) {
+        return {
+            error_name: "MissingField"
+        }
+    }
+
+    return {
+        mapping: {
+            format_version: format_version ?? 0,
+            lock_sha256: lock_sha256 ?? "",
+            paths: paths ?? []
+        }
+    }
+}

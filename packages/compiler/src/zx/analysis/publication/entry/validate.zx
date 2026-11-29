@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import memory from "memory"
+import readU32 from "core/column_view/u32"
 
 import { missing_initializer } from "./const"
 
@@ -16,7 +16,10 @@ export default function (in: Input): Output {
     }, {
         while: state => state.valid && state.row < initializer_count,
         next: state => {
-            const target = memory.readColumnU32(initializers, state.row)
+            const target = readU32({
+                ...initializers,
+                row: state.row
+            })
 
             state.valid = integers.widen(target) < base_count
             state.row += 1

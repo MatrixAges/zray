@@ -1,10 +1,11 @@
+import type { Field } from "../effect"
 import type { Scan as Output } from "../workflow"
 import type { Range } from "./model"
 
-export type Input = [Output, Range?, bool?]
+export type Input = [Output, Range?, Field?]
 
 export default function (in: Input): Output {
-    const [scan, range, invalid_link] = in
+    const [scan, range, field] = in
 
     if (range != null) {
         return {
@@ -15,17 +16,23 @@ export default function (in: Input): Output {
         }
     }
 
-    if (invalid_link == null) {
+    if (field == null || !field.valid) {
         return {
             ...scan,
             valid: false
         }
     }
 
+    const expression = field.expression
+
     return {
         ...scan,
         row: scan.row + 1,
         position: scan.position + 1,
-        invalid_link
+        invalid_link: expression == null,
+        evaluation: match {
+            expression == null => scan.evaluation,
+            _ => scan.evaluation.push(expression)[0]
+        }
     }
 }

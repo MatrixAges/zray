@@ -1,3 +1,4 @@
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import equal from "../../../../../zx/analysis/constants/bindings/borrowed_equal"
@@ -21,11 +22,17 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.row
             const name = (memory.readTextColumn(left.names, row, false) ?? "")
-            const type_id = memory.readColumnU32(left.types, row)
+            const type_id = readU32({
+                ...left.types,
+                row
+            })
 
             state.equal =
                 name == (memory.readTextColumn(right.names, row, false) ?? "") &&
-                type_id == memory.readColumnU32(right.types, row) &&
+                type_id == readU32({
+                    ...right.types,
+                    row
+                }) &&
                 equal({
                     previous: left.values,
                     current: right.values,

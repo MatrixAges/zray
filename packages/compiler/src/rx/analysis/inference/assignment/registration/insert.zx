@@ -1,0 +1,109 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import {
+    capacity_growth,
+    initial_capacity,
+    load_denominator,
+    load_numerator
+} from "core/integer/index/const"
+import empty from "core/integer/wide_index/empty"
+import insertSlot from "core/integer/wide_index/insert"
+
+import endpoints from "./endpoints"
+import locate from "./locate"
+import rebuild from "./rebuild"
+
+import type { Cursor as Output } from "./workflow"
+
+export type Input = [Output, u32]
+
+export default function (in: Input): Output {
+    const [cursor, right] = in
+    const { request, next } = cursor
+
+    const pair = endpoints({
+        parents: request.storage.parents,
+        left: request.values[next],
+        right
+    })
+
+    if (pair.left == pair.right) {
+        return {
+            ...cursor,
+            next: next + 1
+        }
+    }
+
+    const current = locate([
+        cursor,
+        pair.key
+    ])
+
+    if (current.found) {
+        return {
+            ...cursor,
+            next: next + 1
+        }
+    }
+
+    const position = request.storage.keys.length + cursor.rows.length
+
+    if (position >= integers.widen(max_u32)) {
+        return {
+            ...cursor,
+            overflow: true
+        }
+    }
+
+    const buckets = cursor.buckets
+    const capacity = buckets == null ? request.storage.buckets.length : buckets.length
+
+    const next_capacity = match {
+        capacity == 0 => initial_capacity,
+        (position + 1) * load_denominator > capacity * load_numerator =>
+            capacity * capacity_growth,
+        _ => capacity
+    }
+
+    const updated: Output = {
+        ...cursor,
+        next: next + 1,
+        rows: cursor.rows.push({
+            ...pair,
+            slot: current.slot,
+            span_index: next
+        })[0]
+    }
+
+    if (next_capacity != capacity) {
+        return {
+            ...updated,
+            slots: empty({}),
+            buckets: rebuild([
+                updated,
+                next_capacity
+            ])
+        }
+    }
+
+    if (buckets != null) {
+        return {
+            ...updated,
+            buckets: buckets.with(current.slot, integers.narrow(position))
+        }
+    }
+
+    if (updated.next == request.values.length) {
+        return updated
+    }
+
+    const indexed = insertSlot({
+        index: cursor.slots,
+        key: current.slot
+    })
+
+    return {
+        ...updated,
+        slots: indexed.index
+    }
+}

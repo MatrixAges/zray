@@ -101,7 +101,6 @@ pub const State = struct {
     allocator: std.mem.Allocator,
     options: *const Options,
     project: compiler.project.Options,
-    physical_root: []const u8,
     cache: *compiler.project.ParseCache,
     reference_memory: std.heap.ArenaAllocator,
     references: std.ArrayList([]const u8) = .empty,
@@ -128,7 +127,6 @@ pub const State = struct {
             .allocator = allocator,
             .options = options,
             .project = project,
-            .physical_root = physical_root,
             .cache = options.parse_cache orelse &local_cache,
             .reference_memory = .init(backing),
         };
@@ -148,6 +146,7 @@ pub const State = struct {
             .waiting = false,
             .entry = options.entry,
             .root = root,
+            .physical_root = physical_root,
             .index = 0,
             .candidate = null,
             .select_zx = false,
@@ -302,17 +301,13 @@ fn resolveCollectionPhysicalPath(self: *State, absolute: []const u8) !PhysicalRe
         return .{
             .availability = problem.availability,
             .real = "",
-            .relative = "",
             .problem = problem.problem,
         };
     };
 
-    const relative = try std.fs.path.relative(self.allocator, self.physical_root, null, self.physical_root, real);
-
     return .{
         .availability = .Ready,
         .real = real,
-        .relative = relative,
         .problem = "",
     };
 }

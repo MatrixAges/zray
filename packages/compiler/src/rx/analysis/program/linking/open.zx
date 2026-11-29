@@ -1,0 +1,34 @@
+import type { Column } from "./operands/workflow"
+import type { Source } from "./operands/workflow"
+import type { Columns } from "./payload/model"
+import type { Cursor, Linked } from "./workflow"
+
+export type Input = {
+    columns: Columns,
+    operands: Source,
+    first: u64
+}
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const zero: u32 = 0
+    const payloads: u32[] = []
+    const empty: Column = {}
+
+    const destination: Linked = {
+        columns: in.operands.lengths.map(length => empty)[0],
+        payloads: loop(payloads, {
+            while: values => values.length < in.columns.count,
+            next: values => {
+                values = values.push(zero)[0]
+            }
+        })
+    }
+
+    return {
+        ...in,
+        destination,
+        valid: true
+    }
+}

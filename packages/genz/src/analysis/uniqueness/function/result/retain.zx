@@ -1,4 +1,5 @@
 import bytes from "std:bytes"
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import type { Contribution } from "../summary/model"
@@ -27,7 +28,10 @@ export default function (in: Input): Output {
         while: state => state.index < source.count,
         next: state => {
             state.rows[state.index] = {
-                callee: memory.readColumnU32(source.callees, state.index),
+                callee: readU32({
+                    ...source.callees,
+                    row: state.index
+                }),
                 guarantees: memory.borrowListBytes(source.levels, state.index)
             }
 

@@ -83,18 +83,16 @@ pub const Replay = struct {
         const log = &@field(self, @tagName(kind));
 
         if (generated) {
-            const used = log.used;
-
             const old = if (history) |visits| &VisitLog(Memo.Result(kind)).History{
                 .selection = self.control.visit(Recording.RecordedVisit, kind, index, visits.starts, true),
                 .entries = visits.entries,
             } else null;
 
-            defer if (log.used != used) {
-                self.recalled = null;
-            };
+            const following = try log.append(kind, self.allocator, recording, @intCast(index), value, source, old);
 
-            if (!try log.append(kind, self.allocator, recording, @intCast(index), value, source, old)) self.trace = null;
+            self.recalled = null;
+
+            if (!following) self.trace = null;
 
             return;
         }
@@ -375,7 +373,6 @@ const Recording = struct {
         return struct {
             owners: std.ArrayList(u32) = .empty,
             entries: std.ArrayList(Entry) = .empty,
-            used: usize = 0,
             pub const Entry = struct { value: Value, state: []const u8 };
             pub const History = struct { selection: RecordedVisit, entries: []const Entry };
 
@@ -417,8 +414,6 @@ const Recording = struct {
 
                 self.owners.appendAssumeCapacity(owner);
                 self.entries.appendAssumeCapacity(.{ .value = value, .state = retained });
-
-                self.used = self.entries.items.len;
 
                 return result.following;
             }

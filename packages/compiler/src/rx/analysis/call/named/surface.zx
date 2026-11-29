@@ -1,4 +1,5 @@
-import memory from "memory"
+import readListBool from "core/column_view/list/bool"
+import readListByte from "core/column_view/list/byte"
 
 import select from "../../result_name/select"
 import position from "./member_position"
@@ -40,8 +41,17 @@ export default function (in: Input): Output {
         }
     }
 
-    const has_store = memory.readListBool(members.stores, module, row)
-    const callable = memory.readListU8(members.kinds, module, row) == members.callable
+    const has_store = readListBool({
+        column: members.stores,
+        row: module,
+        member: row
+    })
+
+    const callable = readListByte({
+        column: members.kinds,
+        row: module,
+        member: row
+    }) == members.callable
 
     return {
         row: callable ? row : null,

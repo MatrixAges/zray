@@ -242,62 +242,19 @@ pub fn nativeModules(owned: std.mem.Allocator, program: @import("zx").ir.Program
     const write = @import("generated_native_catalog_write");
     const Names = std.meta.Child(write.Input);
     const source: Names = .{ .identities = modules.identities, .import_names = modules.import_names, .specifiers = modules.specifiers };
-    var arena = std.heap.ArenaAllocator.init(owned);
 
-    defer arena.deinit();
-
-    var buffer: [4096]u8 = undefined;
-    var buffered = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-    const result = zx.columns.invoke(write.executeValue, buffered.allocator(), &source) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+    const result = zx.columns.invoke(write.executeValue, owned, &source) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
     };
 
-    const data = try owned.dupe(u8, result.data);
-
-    errdefer owned.free(data);
-
-    const identities = try owned.alloc(?[]const u8, count);
-
-    errdefer owned.free(identities);
-
-    const view_count = std.math.mul(usize, count, 2) catch return error.OutOfMemory;
-    const views = try owned.alloc([]const u8, view_count);
-
-    errdefer owned.free(views);
-
-    const specifiers = views[0..count];
-    const import_names = views[count..];
-    var offset: usize = 0;
-
-    for (0..count) |index| {
-        const specifier_end: usize = @intCast(result.specifier_ends[index]);
-        const import_end: usize = @intCast(result.import_ends[index]);
-        const identity_end: ?usize = if (result.identity_ends[index]) |end| @intCast(end) else null;
-
-        specifiers[index] = data[offset..specifier_end];
-        import_names[index] = data[specifier_end..import_end];
-        identities[index] = if (identity_end) |end| data[import_end..end] else null;
-        offset = identity_end orelse import_end;
-    }
-
-    const empty_names = try owned.alloc([]const []const u8, count);
-
-    errdefer owned.free(empty_names);
-
-    const empty_ids = try owned.alloc([]const u32, count);
-
-    @memset(empty_names, &.{});
-    @memset(empty_ids, &.{});
-
     return .{
-        .identities = identities,
-        .import_names = import_names,
-        .specifiers = specifiers,
-        .type_ids = empty_ids,
-        .type_names = empty_names,
-        .type_namespaces = empty_names,
+        .identities = result.identities,
+        .import_names = result.import_names,
+        .specifiers = result.specifiers,
+        .type_ids = result.type_ids,
+        .type_names = result.type_names,
+        .type_namespaces = result.type_namespaces,
     };
 }
 
