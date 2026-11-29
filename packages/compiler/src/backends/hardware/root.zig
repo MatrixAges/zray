@@ -68,7 +68,7 @@ fn diagnostic(message: []const u8) zx.Diagnostic {
 }
 
 fn build(comptime Graph: type, allocator: std.mem.Allocator, scratch: std.mem.Allocator, program: zx.ir.Program, model: Conditions.Model) (std.mem.Allocator.Error || error{InvalidHardwareTerm})!Graph {
-    const Value = @import("../../verification/execution/expression.zig").Value;
+    const Value = @import("../../verification/root.zig").Expression.Value;
     const source = @import("generated_build_hardware_graph");
     const node = GraphView.GraphNode;
     const Input = std.meta.Child(source.Input);

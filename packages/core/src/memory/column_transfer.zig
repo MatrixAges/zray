@@ -123,37 +123,31 @@ fn kind(comptime Value: type, comptime copy_payloads: bool, comptime borrow_text
 }
 
 pub fn Description(comptime GroupsView: type, comptime group_count: usize, comptime column_count: usize) type {
-    const Group = std.meta.Child(std.meta.Elem(GroupsView));
+    const Group = std.meta.Elem(GroupsView);
     const ColumnView = std.meta.Child(std.meta.Elem(@FieldType(Group, "columns")));
 
     return struct {
         const Self = @This();
 
         groups: [group_count]Group = undefined,
-        group_views: [group_count]*const Group = undefined,
         columns: [column_count]ColumnView = undefined,
         column_views: [column_count]*const ColumnView = undefined,
-        lengths: [column_count]*usize = undefined,
-        length_views: [group_count][]const *usize = undefined,
         pub fn bind(self: *Self, groups: Groups) GroupsView {
             var first: usize = 0;
 
-            for (groups, &self.groups, &self.group_views, &self.length_views) |group, *view, *reference, *lengths| {
+            for (groups, &self.groups) |group, *view| {
                 const end = first + group.len;
 
-                for (group, self.columns[first..end], self.column_views[first..end], self.lengths[first..end]) |*column, *value, *pointer, *length| {
+                for (group, self.columns[first..end], self.column_views[first..end]) |*column, *value, *pointer| {
                     value.* = column.describe(ColumnView);
                     pointer.* = value;
-                    length.* = &column.storage.items.len;
                 }
 
-                lengths.* = self.lengths[first..end];
-                view.* = .{ .columns = self.column_views[first..end], .lengths = @ptrCast(lengths) };
-                reference.* = view;
+                view.* = .{ .columns = self.column_views[first..end] };
                 first = end;
             }
 
-            return &self.group_views;
+            return &self.groups;
         }
     };
 }
@@ -371,8 +365,6 @@ pub fn borrowAllocator(resource: *const anyopaque) std.mem.Allocator {
     return allocator.*;
 }
 
-pub const Lengths = []const *usize;
-
 pub fn borrowLengths(storage: anytype) [@typeInfo(std.meta.Child(@TypeOf(storage))).@"struct".field_names.len]*usize {
     const fields = @typeInfo(std.meta.Child(@TypeOf(storage))).@"struct".field_names;
     var lengths: [fields.len]*usize = undefined;
@@ -384,16 +376,6 @@ pub fn borrowLengths(storage: anytype) [@typeInfo(std.meta.Child(@TypeOf(storage
     return lengths;
 }
 
-fn lengthView(target: *const anyopaque) Lengths {
-    const lengths: *const Lengths = @ptrCast(@alignCast(target));
-
-    return lengths.*;
-}
-
-pub inline fn readLength(target: *const anyopaque, index: u64) u64 {
-    return lengthView(target)[@intCast(index)].*;
-}
-
-pub inline fn advanceLength(target: *const anyopaque, index: u64, added: u64) void {
-    lengthView(target)[@intCast(index)].* += @intCast(added);
+pub inline fn advanceLength(target: Bytes, added: u64) void {
+    columnFrom(target).storage.items.len += @intCast(added);
 }

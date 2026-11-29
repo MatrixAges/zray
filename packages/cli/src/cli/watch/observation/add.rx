@@ -3,44 +3,59 @@
 
     <Args in={Snapshot.AddInput} out={Snapshot.Admission} />
 
-    <Task name="lookup" out={$ctx.registrationSlot}>
-        <Call
-            fn="index.registrationSlot"
-            in={[
-                $in.registration,
-                {
-                    path: $in.path,
-                    directory_entries: $in.directory_entries
-                }
-            ]}
-        />
-    </Task>
+    <Store from="registry" as="observation" />
 
-    <If on={$ctx.task.lookup != null}>
+    <Call
+        fn="locate"
+        in={{
+            registry: $store.observation.registry,
+            request: $in
+        }}
+    />
+
+    <Call
+        module="admission"
+        in={{
+            slot: $ctx.locate.slot,
+            directory_entries: $in.directory_entries,
+            backend_input: $in.backend_input,
+            preload: $in.preload
+        }}
+    />
+
+    <If on={$ctx.admission.publication != null}>
         <Call
-            module="admission"
+            fn="publish"
             in={{
-                slot: $ctx.task.lookup,
-                directory_entries: $in.directory_entries,
-                backend_input: $in.backend_input
+                registry: $store.observation.registry,
+                located: $ctx.locate,
+                publication: $ctx.admission.publication
             }}
+            setter={[$store.observation.registry]}
         />
 
-        <If on={$ctx.admission.publication != null}>
+        <If on={$ctx.publish != null}>
             <Call
-                fn="index.registrationSlot"
-                in={[
-                    $in.registration,
-                    {
-                        path: $ctx.task.lookup.path,
-                        publication: $ctx.admission.publication
-                    }
-                ]}
+                fn="index.observe"
+                in={{
+                    operation: Snapshot.Operation.ReportFailure,
+                    failure: $ctx.publish,
+                    preload: $in.preload
+                }}
             />
-        </If>
 
-        <Return value={$ctx.admission.admission} />
+            <If on={$in.preload == true}>
+                <Call
+                    fn="preload_failed"
+                    in={{
+                        registry: $store.observation.registry,
+                        path: $in.path
+                    }}
+                    setter={[$store.observation.registry]}
+                />
+            </If>
+        </If>
     </If>
 
-    <Return value={Snapshot.Admission.Unchanged} />
+    <Return value={$ctx.admission.admission} />
 </Module>

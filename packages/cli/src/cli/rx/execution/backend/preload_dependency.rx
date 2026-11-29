@@ -1,18 +1,17 @@
 <Module>
     <Type from="model" as="Model" />
-    <Type from="../../../observation/model" as="Snapshot" />
 
     <Args in={Model.PathWalk} out={Model.PathWalk} />
 
     <Call
-        fn="index.registrationSlot"
-        in={[
-            $in.registration,
-            {
-                path: $in.paths[$in.index],
-                backend: Snapshot.BackendPathOperation.Preload
-            }
-        ]}
+        module="../../../observation/add"
+        in={{
+            registration: $in.registration,
+            path: $in.paths[$in.index],
+            directory_entries: false,
+            backend_input: false,
+            preload: true
+        }}
     />
 
     <Return

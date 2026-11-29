@@ -3,14 +3,21 @@
 
     <Args in={Interface.Request} out={void} />
 
-    <Call module="exports" in={$in.omit(["initializers"])} />
+    <Call
+        module="exports"
+        in={$in.omit([
+            "initializers",
+            "reuse_initializers"
+        ])}
+    />
 
     <Call
         module="initializer_rows"
         in={{
             source: $in.initializers,
             first: $in.first,
-            instance: $in.instance
+            instance: $in.instance,
+            reuse: $in.reuse_initializers
         }}
     />
 </Module>

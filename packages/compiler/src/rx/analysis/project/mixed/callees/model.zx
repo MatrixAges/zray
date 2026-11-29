@@ -1,3 +1,4 @@
+import type { ReadColumn } from "memory"
 import type { IndirectTextColumn } from "memory/columns"
 import type { Members } from "../../../call/named/model"
 
@@ -11,7 +12,8 @@ export enum TargetKind {
 export type Targets = {
     kinds: TargetKind[],
     references: IndirectTextColumn,
-    rows: u64[]
+    rows: u64[],
+    native_rows?: ReadColumn
 }
 
 export type Published = {
@@ -35,7 +37,8 @@ export enum EffectKind {
     Done,
     ImportLibrary,
     CompileSetter,
-    Reject
+    Reject,
+    OutsideFunctions
 }
 
 export type Request = {

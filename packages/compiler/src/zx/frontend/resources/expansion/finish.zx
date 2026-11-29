@@ -1,0 +1,26 @@
+import bytes from "std:bytes"
+import memory from "memory"
+
+import type { Output, State } from "./model"
+
+export type Input = State
+
+export default function (in: Input): Output {
+    if (in.failure != null) {
+        return {
+            source: in.input.source,
+            origins: [],
+            failure: in.failure
+        }
+    }
+
+    const source = in.input.source
+
+    const tail =
+        memory.borrowU8Range(source, in.original_end, source.length - in.original_end)
+
+    return {
+        source: bytes.join([], in.segments.push(tail)[0]),
+        origins: in.origins
+    }
+}

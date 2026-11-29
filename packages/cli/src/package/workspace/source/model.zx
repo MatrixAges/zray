@@ -1,21 +1,19 @@
-import type { TextColumn } from "memory"
-import type { Registration } from "snapshot_host"
+import { SourceOwnership as Status } from "snapshot_host"
 
-export enum Status {
-    Valid,
-    Outside,
-    Alias,
-    Undeclared
-}
+import type { TextColumn } from "memory"
+import type { ObservationContext } from "snapshot_host"
+
+export { SourceOwnership as Status } from "snapshot_host"
 
 export type Input = {
-    registration?: Registration,
+    registration?: ObservationContext,
     path: string,
-    root?: string
+    root?: string,
+    allow_missing?: bool
 }
 
 export type Scan = {
-    registration?: Registration,
+    registration?: ObservationContext,
     directory: string,
     root: string
 }
@@ -24,7 +22,7 @@ export type Cursor = Scan & {
     status: Status
 }
 
-export type Scoped = Input.Omit("root") & {
+export type Scoped = Input.Pick("registration", "path") & {
     roots: TextColumn,
     windows: bool
 }

@@ -1,0 +1,72 @@
+<Module>
+    <Type from="model" as="Calls" />
+
+    <Args in={Calls.Cursor} out={Calls.Cursor} />
+
+    <Store from="operation" as="calls" />
+
+    <Call
+        fn="ranges"
+        in={{
+            sources: $in.sources,
+            first: $in.first
+        }}
+    />
+
+    <Call
+        fn="submit"
+        in={{
+            scan: {
+                sources: $in.sources,
+                ranges: $ctx.ranges,
+                table: $in.table
+            },
+            ready: [],
+            wanted: [],
+            generated: []
+        }}
+        setter={[$store.calls.operation]}
+    />
+
+    <Call
+        fn="select"
+        in={{
+            pending: $in.pending,
+            groups: $in.groups,
+            wanted: $store.calls.operation.wanted
+        }}
+    />
+
+    <If on={$ctx.select.wave == Calls.Wave.Converged}>
+        <Return
+            value={{
+                ...$in,
+                pending: []
+            }}
+        />
+    </If>
+
+    <Call
+        fn="submit"
+        in={{
+            ready: $ctx.select.ready,
+            wanted: [],
+            generated: []
+        }}
+        setter={[$store.calls.operation]}
+    />
+
+    <Call fn="rendered_sources" in={$store.calls.operation} />
+
+    <Return
+        value={{
+            ...$in,
+            sources: {
+                ...$in.sources,
+                functions: $ctx.rendered_sources
+            },
+            pending: $ctx.select.pending,
+            first: false
+        }}
+    />
+</Module>

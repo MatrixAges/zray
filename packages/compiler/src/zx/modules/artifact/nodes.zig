@@ -98,7 +98,7 @@ pub fn functionEntry(self: *Self, value: ir.Function, candidate: ?ir.FunctionId,
         const source = ir.FunctionView.borrow(&value);
         const linked = try remap.function(self, &source, candidate, structure);
 
-        return FunctionEntry.fromLinked(@import("materializing/publication/host.zig").Descriptors.function(linked), linked);
+        return FunctionEntry.fromLinked(@import("../artifact.zig").FunctionPublication.Descriptors.function(linked), linked);
     }
 
     var result = value;
@@ -218,7 +218,7 @@ pub fn external(self: *Self, value: ir.External) Error!ir.External {
 }
 
 pub fn externalMapped(self: *Self, value: ir.External, module: ir.NativeModuleId) Error!ir.External {
-    if (comptime generated) return @import("materializing/publication/host.zig").Descriptors.ownExternal(self.allocator, value, module);
+    if (comptime generated) return @import("../artifact.zig").FunctionPublication.Descriptors.ownExternal(self.allocator, value, module);
 
     var result = value;
 

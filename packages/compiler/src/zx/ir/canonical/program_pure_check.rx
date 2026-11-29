@@ -1,17 +1,7 @@
 <Module>
-    <Type from="expressions/validation/payloads" as="Payloads" />
-    <Type from="functions/model" as="Model" />
-    <Type from="stores/absent" as="Absent" />
+    <Type from="program_purity" as="Purity" />
 
-    <Args
-        in={{
-            expressions: Payloads.Input,
-            functions: Model.Functions,
-            suffix?: Model.Functions,
-            stores: Absent.Input
-        }}
-        out={bool}
-    />
+    <Args in={Purity.Input} out={bool} />
 
     <Call fn="./stores/absent" in={$in.stores} />
 

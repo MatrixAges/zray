@@ -357,7 +357,7 @@ pub const RequestDelivery = struct {
     }
 
     pub fn emitRequestedStore(frame: *Frame) Error!void {
-        return @import("../../store/transaction.zig").declaration(&frame.requests.?.selected, &frame.output);
+        return @import("emission.zig").emitPendingStore(&frame.requests.?.selected, &frame.output);
     }
     pub fn emitRequestedBody(frame: *Frame, value: bool) Error!void {
         const state = frame.requests.?;

@@ -2,9 +2,9 @@ import {
     AstPayloadOwnership
 } from "ast_rows"
 import { publishAstRows } from "ast_rows"
-import host from "lowering_host"
 import { requireAllocation } from "memory"
 
+import effects from "../../../ast/rows/effects"
 import readAstOrigin from "../../../ast/rows/origin"
 import failure from "../../intrinsics/guard/failure"
 import bind from "../../intrinsics/index/bind"
@@ -25,7 +25,7 @@ export type Input = {
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { frame, writer, values, position } = in
+    const { writer, values, position } = in
 
     const current = readAstOrigin(writer)
 
@@ -68,14 +68,16 @@ export default function (in: Input): Output {
     const published_statements = publishAstRows(
         writer,
         {
+            effects: effects([
+                output.serial,
+                false
+            ]),
             statement: {
                 source: output.statements,
                 ownership: AstPayloadOwnership.Owned
             }
         }
     )
-
-    host.finishGeneratedAst(frame, output.serial, false)
 
     return output.root
 }

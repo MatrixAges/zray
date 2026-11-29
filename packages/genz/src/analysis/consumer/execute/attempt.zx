@@ -1,3 +1,5 @@
+import type { StoreMode } from "core/function_table/complete"
+
 export enum Mode {
     Simd,
     Scalar,
@@ -15,7 +17,8 @@ export type Attempt = {
 export type Receipt = {
     attempt?: Attempt,
     root?: u32,
-    transaction: bool,
+    store_mode: StoreMode,
+    store_count: u64,
     capture: bool,
     count: u64,
     metadata: u8[],

@@ -1,0 +1,27 @@
+import type { Diagnostic } from "../../lexer/model"
+import type { Span, State } from "./model"
+
+export type Input = {
+    state: State,
+    span: Span,
+    message: string
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const diagnostic: Diagnostic = {
+        code: "module",
+        start: in.span.start,
+        end: in.span.end,
+        message: in.message
+    }
+
+    return {
+        ...in.state,
+        failure: {
+            reference: in.span,
+            diagnostic
+        }
+    }
+}

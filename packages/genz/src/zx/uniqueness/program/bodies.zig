@@ -33,7 +33,7 @@ pub fn analyze(self: *const Self, allocator: std.mem.Allocator, lasting: std.mem
     return self.units[index].analyze(allocator, lasting, View.at(self.program, index), slots, summaries, growth, record_reads);
 }
 
-fn input(summaries: *const Summaries, index: usize) []const @import("../level.zig").Level {
+fn input(summaries: *const Summaries, index: usize) []const @import("../summaries.zig").Level {
     return if (index < summaries.input.len) summaries.input[index] else &.{};
 }
 

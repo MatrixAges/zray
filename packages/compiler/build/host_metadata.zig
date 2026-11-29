@@ -57,6 +57,8 @@ pub fn generated(b: *std.Build, source: std.Build.LazyPath, target: std.Build.Re
         .string = b.createModule(.{ .root_source_file = b.dependency("zxc_std", .{}).path("src/string.zig"), .target = target, .optimize = optimize, .strip = strip }),
     };
 
+    const memory = core.module("memory");
+
     return b.createModule(.{
         .root_source_file = source.path(b, "root.zig"),
         .target = target,
@@ -66,7 +68,8 @@ pub fn generated(b: *std.Build, source: std.Build.LazyPath, target: std.Build.Re
             .{ .name = "zxc_abi", .module = abi },
             .{ .name = "zxc_standard", .module = natives.standard },
             .{ .name = "zxc_string", .module = natives.string },
-            .{ .name = "memory", .module = core.module("memory") },
+            .{ .name = "memory", .module = memory },
+            .{ .name = "memory/columns", .module = memory },
         },
     });
 }

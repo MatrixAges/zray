@@ -1,0 +1,24 @@
+import { observe, Operation, PathKind } from "snapshot_host"
+
+export type Input = string
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const value = in
+
+    const result = observe({
+        operation: Operation.Classify,
+        path: value
+    })
+
+    const checked = match {
+        result.failure != null => observe({
+            operation: Operation.ReportFailure,
+            failure: result.failure
+        }),
+        _ => result
+    }
+
+    return checked.kind == PathKind.File
+}

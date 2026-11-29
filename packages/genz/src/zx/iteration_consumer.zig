@@ -69,7 +69,8 @@ pub fn Continuation(comptime Store: type) type {
         state: State = .{
             .attempt = null,
             .root = null,
-            .transaction = false,
+            .store_mode = .orchestration,
+            .store_count = 0,
             .capture = false,
             .count = 0,
             .metadata = &.{},
@@ -87,7 +88,7 @@ pub fn Continuation(comptime Store: type) type {
                 };
 
                 const next = if (attempt.mode == .Simd)
-                    try @import("simd/emission.zig").lower(lowering, iteration, selected)
+                    try Execution.simd(lowering, iteration, selected)
                 else
                     try @import("iteration.zig").consume(lowering, iteration, selected);
 
@@ -98,7 +99,8 @@ pub fn Continuation(comptime Store: type) type {
                 self.state.metadata = cache.metadata.items;
                 self.state.keys = cache.keys.items;
                 self.state.values = cache.values.items;
-                self.state.transaction = lowering.transaction();
+                self.state.store_mode = @fromBackingInt(@backingInt(lowering.program.store_mode));
+                self.state.store_count = lowering.program.stores.count();
                 self.state.capture = lowering.capture != null;
             }
 
@@ -114,6 +116,53 @@ pub const Execution = struct {
     const ReadInput = std.meta.Child(reader.Input);
     const ReadSource = std.meta.Child(@FieldType(ReadInput, "source"));
 
+    const SimdHost = struct {
+        lowering: *Lower,
+        pub fn commit(self: SimdHost, pending: anytype) Lower.Error!void {
+            const state = pending.store_0 orelse return;
+
+            try publication.commitFragment(self.lowering, state);
+        }
+    };
+    fn simd(self: *Lower, id: ir.ExprId, consumer: Consumer) Lower.Error!?node.ExpressionId {
+        const entry = @import("generated_execute_simd");
+        const Input = std.meta.Child(entry.Input);
+        const Analysis = std.meta.Child(@FieldType(Input, "analysis"));
+        var scratch = std.heap.ArenaAllocator.init(self.workspace);
+
+        defer scratch.deinit();
+
+        const owner = scratch.allocator();
+        const program: *const ir.Program = &self.program;
+        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Analysis, "types")), program.types);
+        const result_type = program.expressions.types[@backingInt(id)];
+
+        const analysis: Analysis = .{
+            .types = &types,
+            .expressions = zx.columns.pointer(@FieldType(Analysis, "expressions"), &program.expressions),
+            .subject = @backingInt(id),
+            .consumer = &.{ .symbol = @backingInt(consumer.symbol), .result = @backingInt(consumer.result) },
+        };
+
+        const ast_writer = publication.Writer.init(self);
+        const writer = ast_writer.bind();
+
+        const input: Input = .{
+            .frame = @ptrCast(self),
+            .writer = @ptrCast(&writer),
+            .analysis = &analysis,
+            .result_type = result_type,
+            .list_selection = &.{
+                .active = self.state_active,
+                .chosen = self.state_active and self.state_plan.selected[result_type],
+                .kind = if (self.state_active) program.types.kinds[result_type] else 0,
+            },
+        };
+
+        const result = entry.executeIn(owner, &input, SimdHost{ .lowering = self }) catch |err| return publication.failure(err);
+
+        return if (result) |value| @fromBackingInt(value) else null;
+    }
     fn read(self: *Lower, symbol: ir.SymbolId, root: ir.ExprId, state: node.ExpressionId) Lower.Error!node.ExpressionId {
         var arena = std.heap.ArenaAllocator.init(self.workspace);
         var storage: [1024]u8 = undefined;

@@ -9,7 +9,7 @@ const Unit = project_api.Unit;
 const Inputs = @import("../../module_input.zig");
 const indexed = @import("../../parse_cache.zig").indexed_enabled;
 const publication = @import("../publication/host.zig");
-const function_rows = @import("../../artifact/materializing/publication/host.zig");
+const function_rows = @import("../../artifact.zig").FunctionPublication;
 const exports = @import("../../public_exports.zig");
 const restore = @import("../../semantic_cache/restore.zig");
 const cache_entries = @import("../../semantic_cache/entries.zig");
@@ -429,19 +429,19 @@ pub const Installation = struct {
 };
 
 pub const ExportView = struct {
-    const rows = @import("../exports/publication/rows.zig");
+    const rows = @import("../../public_exports.zig");
     const FunctionImport = @import("../../function_import.zig");
     const project = @import("../../project.zig");
     const rule = @import("generated_project_execute_body");
     const Request = std.meta.Child(rule.Input);
     const Input = std.meta.Child(@FieldType(Request, "exports"));
     const Exports = std.meta.Child(@FieldType(Input, "exports"));
-    const Layout = struct { name: *const anyopaque, id: *const anyopaque };
+    const member_fields = .{ .name = "name", .id = "id" };
     const Self = @This();
 
-    types: rows.Rows(ir.Export, std.meta.Child(@FieldType(Exports, "types")), rows.Names),
-    constants: rows.Rows(ir.Constant, std.meta.Child(@FieldType(Exports, "constants")), rows.Names),
-    members: rows.Rows(FunctionImport, std.meta.Child(@FieldType(Input, "members")), Layout),
+    types: rows.Rows(ir.Export, std.meta.Child(@FieldType(Exports, "types")), rows.name_fields),
+    constants: rows.Rows(ir.Constant, std.meta.Child(@FieldType(Exports, "constants")), rows.name_fields),
+    members: rows.Rows(FunctionImport, std.meta.Child(@FieldType(Input, "members")), member_fields),
     own: FunctionImport,
     type_rows: std.meta.Child(@FieldType(Exports, "types")),
     constant_rows: std.meta.Child(@FieldType(Exports, "constants")),
@@ -474,9 +474,9 @@ pub const ExportView = struct {
 
     pub fn commit(self: *Self, allocator: std.mem.Allocator, row: anytype) std.mem.Allocator.Error!void {
         switch (row.kind) {
-            .Types => try self.types.merge(allocator),
-            .Constants => try self.constants.merge(allocator),
-            .Members => try self.members.merge(allocator),
+            .Types => try self.types.publish(allocator, row.count),
+            .Constants => try self.constants.publish(allocator, row.count),
+            .Members => try self.members.publish(allocator, row.count),
         }
     }
 

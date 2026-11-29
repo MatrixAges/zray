@@ -5,7 +5,7 @@ const workflow = Module.Workflow;
 const Output = @import("../../node/blocks.zig").DeclarationSequence.Output;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const rows = @import("../../node/import_rows.zig");
+const rows = @import("../../node/import_payloads.zig").Dense;
 
 pub const Prototypes = struct {
     name: []const u8,

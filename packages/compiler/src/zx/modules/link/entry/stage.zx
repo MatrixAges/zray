@@ -1,4 +1,8 @@
-import type { Output as Graph } from "../graph/model"
+import type {
+    Status as RegistrationStatus
+} from "../../../analysis/semantic/merging/model"
+import type { Output as Graph, Status as GraphStatus } from "../graph/model"
+import type { Input as RegistrationInput } from "../registration/model"
 
 export enum Action {
     Register,
@@ -6,10 +10,18 @@ export enum Action {
     Publish
 }
 
+export type Registration = RegistrationInput.Omit("order")
+
+export type Result = {
+    graph: GraphStatus,
+    registration?: RegistrationStatus
+}
+
 export type Input = {
     action: Action,
     graph?: Graph,
-    row?: u64
+    row?: u64,
+    registration?: Registration
 }
 
 export type Cursor = {

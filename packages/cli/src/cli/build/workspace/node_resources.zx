@@ -1,0 +1,48 @@
+import {
+    node_context_source,
+    node_enqueue_source,
+    node_task_source,
+    napi_root_source
+} from "./const"
+
+import type { NodeResources } from "native_build_host"
+
+export type Input = {
+    context: string,
+    task: string,
+    enqueue: string,
+    bridge: string,
+    api_path: string,
+    api_source: string
+}
+
+export type Output = NodeResources
+
+export default function (in: Input): Output {
+    return {
+        node: [
+            {
+                path: node_context_source,
+                source: in.context
+            },
+            {
+                path: node_task_source,
+                source: in.task
+            },
+            {
+                path: node_enqueue_source,
+                source: in.enqueue
+            }
+        ],
+        napi: [
+            {
+                path: napi_root_source,
+                source: in.bridge
+            },
+            {
+                path: in.api_path,
+                source: in.api_source
+            }
+        ]
+    }
+}

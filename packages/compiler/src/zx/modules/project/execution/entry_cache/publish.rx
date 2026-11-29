@@ -1,42 +1,16 @@
 <Module>
-    <Type from="../model" as="Execution" />
+    <Type from="model" as="Cache" />
 
-    <Args in={Execution.EntryCache} out={Execution.CacheStep} />
+    <Args in={Cache.Request} out={void} />
 
-    <If on={$in.slot != null}>
-        <Call module="../../../semantic_cache/slot/install" in={$in.slot} />
-
-        <Return
-            value={{
-                placement: $ctx.install,
-                uncacheable: false
+    <Loop on={$in.running}>
+        <Call
+            module="advance"
+            in={{
+                request: $in,
+                position: 0,
+                running: $in.count != 0
             }}
         />
-    </If>
-
-    <If on={$in.position < $in.record_count}>
-        <Call
-            fn="index.readColumnIndex"
-            in={[
-                $in.records,
-                $in.position
-            ]}
-        />
-
-        <Call
-            fn="digest"
-            in={[
-                $ctx.readColumnIndex,
-                $in
-            ]}
-        />
-
-        <Return value={$ctx.digest} />
-    </If>
-
-    <Return
-        value={{
-            uncacheable: $in.missing_origin
-        }}
-    />
+    </Loop>
 </Module>

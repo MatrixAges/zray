@@ -12,7 +12,7 @@ const maximum_scalar_expressions = 32;
 pub fn analyze(program: ir.Program, functions: anytype) Flags {
     const io = Io.uses(program.expressions, program.contracts, functions.io);
     const process = Io.Capabilities.uses(program.expressions, program.contracts, functions.process);
-    const tasks = @import("../allocator.zig").Tasks.required(program, functions.tasks);
+    const tasks = @import("../allocator_seed.zig").Tasks.required(program, functions.tasks);
 
     return .{
         .inlined = !io and !process and !tasks and inlined(program, functions.self_function, functions.pure),

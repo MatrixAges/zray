@@ -1,12 +1,20 @@
-import type { Output as Input } from "./write"
+import type { Output as Published } from "./write"
+
+export type Input = {
+    published: Published,
+    first: u64
+}
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
+    const { published, first } = in
+
     $store.progress.state = {
-        completed: in.index + 1,
-        function_row: in.function_row
+        row: published.index,
+        visible: first + published.index + 1,
+        function_row: published.function_row
     }
 }

@@ -46,11 +46,11 @@ pub fn lower(self: *Lower, function: *const ir.Signature, index: usize) Lower.Er
     if (!result.valid) return error.OutOfMemory;
 
     const expressions = view.join(result.expressions.*, result.forms.*);
-    @import("../node/import_rows.zig").append(self.allocator, &self.builder.nodes.expressions, &expressions) catch |err| return failure(err);
+    @import("../node/import_payloads.zig").Dense.append(self.allocator, &self.builder.nodes.expressions, &expressions) catch |err| return failure(err);
 
     const statements = &self.builder.nodes.statements;
     const start: u32 = @intCast(statements.tags.items.len);
-    @import("../node/import_rows.zig").appendBorrowingText(self.allocator, statements, result.statements) catch |err| return failure(err);
+    @import("../node/import_payloads.zig").Dense.appendBorrowingText(self.allocator, statements, result.statements) catch |err| return failure(err);
     self.uses_allocator = result.uses_allocator;
 
     var declaration = try prototype(self, function, index);
@@ -92,19 +92,7 @@ pub fn prototype(self: *Lower, function: *const ir.Signature, index: usize) Lowe
 
     const result = entry.executeIn(memory.allocator(), &input) catch |err| return failure(err);
 
-    if (!result.valid) return error.OutOfMemory;
-
-    const values = view.join(result.expressions.*, result.forms.*);
-    const expressions = view.join(values, result.extra.*);
-
-    @import("../node/import_rows.zig").appendBorrowingText(self.allocator, &self.builder.nodes.expressions, &expressions) catch |err| return failure(err);
-
-    return .{
-        .name = try self.allocator.dupe(u8, result.name),
-        .parameters = @import("../node/import_fields.zig").materializeBorrowingText(self.allocator, result.parameters) catch |err| return failure(err),
-        .return_type = @fromBackingInt(result.return_type),
-        .body = .{},
-    };
+    return @import("construction/publication.zig").publishPrototype(self, result, true);
 }
 
 fn context(comptime Bases: type, self: *const Lower) Bases {

@@ -8,14 +8,16 @@ pub fn failure(tag: u32) anyerror {
     return @errorFromInt(@as(ErrorNumber, @intCast(tag)));
 }
 
-fn classify(io: std.Io, path: []const u8, previous: ?*const layouts.VersionRequest) layouts.Classification {
+fn classify(io: std.Io, path: []const u8, previous: ?*const layouts.VersionRequest, follow_symlinks: bool) layouts.Classification {
     var info: layouts.Classification = .{ .kind = .Missing, .tag = 0, .unchanged = false, .failure = null };
 
-    const stat = (statPath(io, path) catch |err| {
+    const stat = std.Io.Dir.cwd().statFile(io, path, .{ .follow_symlinks = follow_symlinks }) catch |err| {
+        if (err == error.FileNotFound or (follow_symlinks and err == error.NotDir)) return info;
+
         info.failure = @intFromError(err);
 
         return info;
-    }) orelse return info;
+    };
 
     switch (stat.kind) {
         .file => {
@@ -33,7 +35,7 @@ fn classify(io: std.Io, path: []const u8, previous: ?*const layouts.VersionReque
         },
         .directory => info.kind = .Directory,
         else => |kind| {
-            info.kind = .Other;
+            info.kind = if (!follow_symlinks and kind == .sym_link) .Symlink else .Other;
             info.tag = @backingInt(kind);
         },
     }
@@ -57,12 +59,15 @@ const empty_result: layouts.ObservationResult = .{
     .reading = null,
     .entries = null,
     .started = null,
+    .physical_path = null,
+    .missing_target = false,
+    .digest = &.{},
 };
 
-pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: *const layouts.ObservationRequest) std.mem.Allocator.Error!*const layouts.ObservationResult {
+pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: *const layouts.ObservationRequest) anyerror!*const layouts.ObservationResult {
     switch (request.operation) {
         .Classify => {
-            const facts = classify(io, request.path.?, request.previous);
+            const facts = classify(io, request.path.?, request.previous, request.follow_symlinks orelse true);
             const result = try allocator.create(layouts.ObservationResult);
             result.* = empty_result;
             result.kind = facts.kind;
@@ -88,6 +93,60 @@ pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: *const layouts
             return &clock.result;
         },
         .Read => return readObservationContent(allocator, io, request),
+        .Resolve => {
+            const result = try allocator.create(layouts.ObservationResult);
+            result.* = empty_result;
+
+            result.physical_path = physicalPath(io, allocator, request.path.?) catch |err| missing: {
+                result.failure = @intFromError(err);
+                result.missing_target = err == error.FileNotFound;
+
+                break :missing null;
+            };
+
+            return result;
+        },
+        .List => {
+            const rows = try allocator.create(layouts.DirectoryRows);
+
+            rows.* = try directoryRows(io, allocator, request.path.?);
+            const result = try allocator.create(layouts.ObservationResult);
+            result.* = empty_result;
+            result.entries = rows;
+
+            return result;
+        },
+        .Digest => {
+            const file = try std.Io.Dir.cwd().openFile(io, request.path.?, .{ .allow_directory = @import("builtin").os.tag != .windows });
+
+            defer file.close(io);
+
+            const value = try allocator.create(struct { result: layouts.ObservationResult, bytes: [32]u8 });
+            value.bytes = try digestFile(io, file);
+            value.result = empty_result;
+            value.result.digest = &value.bytes;
+
+            return &value.result;
+        },
+        .Access => {
+            std.Io.Dir.cwd().access(io, request.path.?, .{}) catch |err| {
+                const result = try allocator.create(layouts.ObservationResult);
+                result.* = empty_result;
+                result.failure = @intFromError(err);
+                result.missing_target = err == error.FileNotFound;
+
+                return result;
+            };
+
+            return &empty_result;
+        },
+        .ReportFailure => {
+            const err = failure(request.failure.?);
+
+            if (request.preload == true and err != error.OutOfMemory) return &empty_result;
+
+            return err;
+        },
     }
 }
 
@@ -256,13 +315,6 @@ pub fn physicalPath(io: std.Io, allocator: std.mem.Allocator, path: []const u8) 
     return if (std.mem.eql(u8, resolved, path)) path else allocator.dupe(u8, resolved);
 }
 
-pub fn statPath(io: std.Io, path: []const u8) !?std.Io.File.Stat {
-    return std.Io.Dir.cwd().statFile(io, path, .{}) catch |err| switch (err) {
-        error.FileNotFound, error.NotDir => null,
-        else => return err,
-    };
-}
-
 pub fn metadataOf(stat: std.Io.File.Stat) versions.Metadata {
     return .{ .inode = stat.inode, .size = stat.size, .mtime = stat.mtime.nanoseconds, .ctime = stat.ctime.nanoseconds };
 }
@@ -281,29 +333,4 @@ pub fn digestFile(io: std.Io, file: std.Io.File) std.Io.File.Reader.Error![32]u8
         hash.update(chunk);
         reader.interface.tossBuffered();
     }
-}
-
-pub fn resolvePublicationPath(allocator: std.mem.Allocator, io: std.Io, path: []const u8, allow_missing: bool) ![]const u8 {
-    var buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
-
-    const length = std.Io.Dir.cwd().realPathFile(io, path, &buffer) catch |err| {
-        if (allow_missing and err == error.FileNotFound) return "";
-
-        return err;
-    };
-
-    return allocator.dupe(u8, buffer[0..length]);
-}
-
-pub fn readPublicationFileKind(io: std.Io, path: []const u8) !@import("cli_abi").native.@"zig:publication_host".PublicationFileKind {
-    const metadata = std.Io.Dir.cwd().statFile(io, path, .{ .follow_symlinks = false }) catch |err| switch (err) {
-        error.FileNotFound => return .Missing,
-        inline else => |cause| return cause,
-    };
-
-    return switch (metadata.kind) {
-        .file => .Regular,
-        .sym_link => .Symlink,
-        else => .Other,
-    };
 }

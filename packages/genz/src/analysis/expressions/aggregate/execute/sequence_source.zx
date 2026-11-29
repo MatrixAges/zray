@@ -6,9 +6,18 @@ import type { Input as Sequence } from "./sequence"
 
 export { Result } from "../../../aggregate/sequence"
 
+export type SequenceColumns = Expressions.Pick(
+    "payloads",
+    "types",
+    "kinds",
+    "sequence_first",
+    "sequence_count",
+    "sequence_items"
+)
+
 export type Input =
     Sequence.Pick("frame", "writer", "type_id", "types", "kind") & {
-        expressions: Expressions,
+        expressions: SequenceColumns,
         id: u32,
         active: bool,
         selected: bool[]

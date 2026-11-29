@@ -12,7 +12,7 @@ pub fn create(owned: std.mem.Allocator, batch: *const Batch, units: []generating
     var files: std.ArrayList(File) = .empty;
     var seen: @import("zx").bytes.Map(usize) = .empty;
 
-    try @import("function_sources.zig").completeRegularCalls(owned, batch, roots, initializers, units, sources);
+    try @import("modules.zig").Sources.completeRegularCalls(owned, batch, roots, initializers, units, sources);
 
     for (units, sources) |unit, source| {
         const index = @backingInt(unit.id);

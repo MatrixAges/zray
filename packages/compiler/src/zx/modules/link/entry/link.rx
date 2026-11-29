@@ -1,8 +1,9 @@
 <Module>
     <Type from="../graph/model" as="Graph" />
     <Type from="stage" as="Link" />
+    <Type from="../../../analysis/semantic/merging/model" as="Merge" />
 
-    <Args in={Graph.Input} out={Graph.Status} />
+    <Args in={Graph.Input} out={Link.Result} />
 
     <Store from="link" as="link" />
 
@@ -17,6 +18,27 @@
             }}
             setter={[$store.link.step]}
         />
+
+        <Call fn="registration" in={$store.link.step} />
+
+        <If on={$ctx.registration != null}>
+            <Call
+                module="../registration/register"
+                in={{
+                    ...$ctx.registration,
+                    order: $ctx.order.registration
+                }}
+            />
+
+            <If on={$ctx.register != Merge.Status.Ready}>
+                <Return
+                    value={{
+                        graph: $ctx.order.status,
+                        registration: $ctx.register
+                    }}
+                />
+            </If>
+        </If>
 
         <Loop on={$in.running}>
             <Call
@@ -38,5 +60,9 @@
         />
     </If>
 
-    <Return value={$ctx.order.status} />
+    <Return
+        value={{
+            graph: $ctx.order.status
+        }}
+    />
 </Module>

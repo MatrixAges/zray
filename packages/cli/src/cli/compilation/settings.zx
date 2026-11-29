@@ -1,0 +1,25 @@
+import { BuildMode, ResultMode } from "../options"
+
+import type { Options } from "../options"
+import type { Settings } from "./model"
+
+export type Input = Options
+
+export type Output = Settings
+
+export default function (in: Input): Output {
+    return {
+        formatting: in.formatting,
+        linting: in.linting,
+        library: in.mode == BuildMode.lib,
+        verifying: in.verifying,
+        fpga: in.fpga,
+        native: in.native,
+        cache: in.cache,
+        cache_stats: in.cache_stats,
+        json_result: in.result == ResultMode.json,
+        check: in.check,
+        write: in.write,
+        output: in.output
+    }
+}

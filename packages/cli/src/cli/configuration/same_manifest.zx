@@ -1,0 +1,92 @@
+import dependencies from "./same_manifest/dependencies"
+import exportsEqual from "./same_manifest/exports"
+import externals from "./same_manifest/externals"
+import interfaces from "./same_manifest/interfaces"
+import modules from "./same_manifest/modules"
+import optionalStrings from "./same_manifest/optional_strings"
+import strings from "./same_manifest/strings"
+
+import type { ManifestData } from "package_workspace_host"
+
+export type Input = [ManifestData, ManifestData]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [left, right] = in
+
+    const same_identity = (
+        - left.name == right.name
+        - and left.version == right.version
+        - and left.entry == right.entry
+        - and left.library == right.library
+        - and left.private == right.private
+    )
+
+    if (!same_identity) {
+        return false
+    }
+
+    const same_workspace = optionalStrings([
+        left.workspace,
+        right.workspace
+    ])
+
+    const same_libraries = strings([
+        left.libraries,
+        right.libraries
+    ])
+
+    const same_includes = strings([
+        left.include_paths,
+        right.include_paths
+    ])
+
+    const same_paths = strings([
+        left.library_paths,
+        right.library_paths
+    ])
+
+    const same_exports = exportsEqual([
+        left.exports,
+        right.exports
+    ])
+
+    const same_deps = dependencies([
+        left.dependencies,
+        right.dependencies
+    ])
+
+    const same_dev_deps = dependencies([
+        left.dev_dependencies,
+        right.dev_dependencies
+    ])
+
+    const same_interfaces = interfaces([
+        left.native_interfaces,
+        right.native_interfaces
+    ])
+
+    const same_externals = externals([
+        left.externals,
+        right.externals
+    ])
+
+    const same_modules = modules([
+        left.native_modules,
+        right.native_modules
+    ])
+
+    return (
+        - same_workspace
+        - and same_libraries
+        - and same_includes
+        - and same_paths
+        - and same_exports
+        - and same_deps
+        - and same_dev_deps
+        - and same_interfaces
+        - and same_externals
+        - and same_modules
+    )
+}

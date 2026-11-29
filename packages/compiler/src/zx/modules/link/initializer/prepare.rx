@@ -19,8 +19,10 @@
 
         <If on={$ctx.validate}>
             <Call
-                fn="set_started"
-                in={true}
+                fn="stage"
+                in={{
+                    step: Initializer.Step.Begin
+                }}
                 setter={[$store.progress.state]}
             />
 
@@ -30,13 +32,16 @@
                 <Case value={Types.Status.Ready}>
                     <Call fn="select" in={$in.registry} />
 
-                    <Return
-                        value={{
+                    <Call
+                        module="publish"
+                        in={{
                             ...$ctx.select,
                             mapping: $ctx.register.mapping,
                             publication: $ctx.register.publication
                         }}
                     />
+
+                    <Return value={$ctx.publish} />
                 </Case>
 
                 <Case value={Types.Status.MissingOrigin}>

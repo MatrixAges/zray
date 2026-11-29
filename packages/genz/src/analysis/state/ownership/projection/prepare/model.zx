@@ -5,13 +5,16 @@ import type { Input as Plan } from "../plan/model"
 export {
     StoredType,
     materializeType,
-    retainLoweringText,
-    finishGeneratedAst
+    retainLoweringText
 } from "lowering_host"
+
+export type Position = {
+    serial: u64
+}
 
 export type Input = {
     frame: Lowering,
-    plan: Plan,
+    plan: Plan.Omit("serial"),
     layouts: u32[]
 }
 

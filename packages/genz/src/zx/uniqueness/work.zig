@@ -279,7 +279,7 @@ const Dispatch = struct {
 
 pub const Round = struct {
     const Plan = @import("root.zig").Plan;
-    const Level = @import("level.zig").Level;
+    const Level = @import("summaries.zig").Level;
 
     pub const Phase = if (@import("genz_options").generated_analysis)
         @FieldType(@import("std").meta.Child(@import("generated_uniqueness_prepare_round").Input), "phase")

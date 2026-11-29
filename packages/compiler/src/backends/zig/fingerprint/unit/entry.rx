@@ -1,7 +1,14 @@
 <Module>
     <Type from="model" as="Unit" />
 
-    <Args in={Unit.Entry} out={u8[]} />
+    <Args in={Unit.Entry} out={u8[][]} />
+
+    <Call
+        module="leading"
+        in={{
+            leading: $in.leading
+        }}
+    />
 
     <Call fn="ports" in={$in.ports} />
 
@@ -35,9 +42,10 @@
         }}
     />
 
-    <Call
-        fn="../join"
-        in={[
+    <Return
+        value={[
+            $ctx.leading.header,
+            $ctx.leading.plan,
             $ctx.ports,
             $ctx.build,
             $ctx.exports,
@@ -45,6 +53,4 @@
             $ctx.entry_state
         ]}
     />
-
-    <Return value={$ctx.join} />
 </Module>

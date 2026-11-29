@@ -8,9 +8,9 @@ pub fn publish(lower: *Lower, comptime Output: type, output: anytype, comptime b
     if (!output.valid) return error.OutOfMemory;
 
     const entry = @import("generated_commit_shared_types");
-    const Input = std.meta.Child(entry.Input);
+    const Input = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
     const Columns = std.meta.Child(@FieldType(Input, "columns"));
-    const Bound = std.meta.Child(@FieldType(Input, "ast"));
+    const Bound = @FieldType(Input, "ast");
     const Expressions = std.meta.Child(@FieldType(Output, "expressions"));
     const expressions = zx.columns.view(Expressions, output.expressions);
     const target = &lower.builder.nodes.expressions;
@@ -33,13 +33,13 @@ pub fn publish(lower: *Lower, comptime Output: type, output: anytype, comptime b
     var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
 
     const input: Input = .{
-        .ast = &ast,
+        .ast = ast,
         .columns = &rows,
         .abi = if (state) null else &.{ .ids = output.ids },
         .state = if (state) output.entries else null,
     };
 
-    const result = zx.columns.invoke(entry.executeValue, fallback.allocator(), &input) catch |err| {
+    const result = entry.executeValue(fallback.allocator(), input) catch |err| {
         binding.rollback(&lower.allocator);
 
         return switch (payloads.failure(err)) {

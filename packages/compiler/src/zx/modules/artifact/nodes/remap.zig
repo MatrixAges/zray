@@ -1,16 +1,12 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const generated = @import("generated_artifact_remap");
 const extract = @import("generated_artifact_extract");
 const functions = @import("generated_artifact_linked_function");
 const remapped = @import("generated_artifact_remap_stores");
 const Nodes = @import("../nodes.zig");
 const Error = @import("../../artifact.zig").Error;
-const external_host = @import("../materializing/publication/host.zig").Descriptors;
-const Input = std.meta.Child(generated.Input);
-const Mapping = std.meta.Child(@FieldType(Input, "type_mapping"));
-const Output = @typeInfo(@TypeOf(generated.executeValue(undefined, undefined))).error_union.payload;
+const external_host = @import("../../artifact.zig").FunctionPublication.Descriptors;
 const Views = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(extract.Input), "materialization")).optional.child);
 const Content = std.meta.Child(@FieldType(Views, "content"));
 const Link = std.meta.Child(@typeInfo(@FieldType(Content, "function")).optional.child);
@@ -22,22 +18,6 @@ const Control = @typeInfo(@FieldType(Link, "control")).optional.child;
 const ValidationControl = @typeInfo(@FieldType(Link, "validate_control")).optional.child;
 const Attributes = std.meta.Child(@FieldType(Link, "attributes"));
 const FunctionOutput = @typeInfo(@typeInfo(@TypeOf(functions.executeValue(undefined, undefined))).error_union.payload).optional.child;
-
-pub fn columns(allocator: std.mem.Allocator, nodes: *const Nodes, types: []const u32, calls: []const u32) Error!Output {
-    if (types.len == 0 and calls.len == 0) return .{ .types = &.{}, .functions = &.{} };
-
-    const types_view = typeMapping(Mapping, nodes.types);
-    const functions_view = idMapping(Mapping, nodes.functions);
-
-    const input: Input = .{
-        .types = types,
-        .type_mapping = &types_view,
-        .functions = calls,
-        .function_mapping = &functions_view,
-    };
-
-    return zx.columns.invoke(generated.executeValue, allocator, &input) catch |err| return failure(err);
-}
 
 pub fn function(nodes: *const Nodes, source: *const ir.FunctionView, candidate: ?ir.FunctionId, structure: Nodes.Structure) Error!FunctionOutput {
     var request: FunctionRequest = undefined;

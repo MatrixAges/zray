@@ -68,11 +68,20 @@
 
     <If on={$ctx.prepare_collection.map}>
         <Call
-            fn="index.finishGeneratedAst"
+            fn="../../../ast/rows/effects"
             in={[
-                $in.ast.lower,
                 null,
                 true
+            ]}
+        />
+
+        <Call
+            fn="../../../ast/rows/effects.publishAstRows"
+            in={[
+                $in.ast.writer,
+                {
+                    effects: $ctx.effects
+                }
             ]}
         />
 
@@ -181,11 +190,20 @@
     <Call module="../publication/append" />
 
     <Call
-        fn="index.finishGeneratedAst"
+        fn="../../../ast/rows/effects"
         in={[
-            $in.ast.lower,
             null,
             true
+        ]}
+    />
+
+    <Call
+        fn="../../../ast/rows/effects.publishAstRows"
+        in={[
+            $in.ast.writer,
+            {
+                effects: $ctx.effects
+            }
         ]}
     />
 

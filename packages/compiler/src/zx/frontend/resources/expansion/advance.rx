@@ -1,0 +1,58 @@
+<Module>
+    <Type from="model" as="Expansion" />
+
+    <Args in={Expansion.State} out={Expansion.State} />
+
+    <Call fn="read" in={$in} />
+    <Call fn="../resolve" in={$ctx.read.path} />
+
+    <If on={$ctx.resolve.issue != null}>
+        <Call
+            fn="reject"
+            in={{
+                state: $in,
+                span: $ctx.read.span,
+                message: $ctx.resolve.issue
+            }}
+        />
+
+        <Return value={$ctx.reject} />
+    </If>
+
+    <Call
+        fn="../select"
+        in={{
+            target: $ctx.resolve.path,
+            root: $in.input.root,
+            templates: $in.input.templates
+        }}
+    />
+
+    <If on={$ctx.select.diagnostic == null}>
+        <Call fn="../validate_template" in={$ctx.select.content} />
+
+        <Call
+            fn="replace"
+            in={{
+                state: $in,
+                span: $ctx.read.span,
+                path: $ctx.resolve.path,
+                template: $ctx.validate_template
+            }}
+        />
+
+        <Return value={$ctx.replace} />
+    </If>
+
+    <Call
+        fn="replace"
+        in={{
+            state: $in,
+            span: $ctx.read.span,
+            path: $ctx.resolve.path,
+            template: $ctx.select
+        }}
+    />
+
+    <Return value={$ctx.replace} />
+</Module>

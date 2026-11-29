@@ -1,0 +1,20 @@
+import lexical from "lexical_path"
+
+import type { Input, State } from "./model"
+
+export type Output = State
+
+export default function (in: Input): Output {
+    return {
+        input: in,
+        owner: lexical.resolvePathParts([
+            in.root,
+            in.path
+        ]),
+        index: 0,
+        original_end: 0,
+        expanded_end: 0,
+        segments: [],
+        origins: []
+    }
+}

@@ -1,0 +1,33 @@
+<Module>
+    <Type from="model" as="Sources" />
+
+    <Args in={bool} out={void} />
+
+    <Store from="operation" as="operation" />
+
+    <Call
+        fn="submit"
+        in={{
+            step: Sources.Step.Generate
+        }}
+        setter={[$store.operation.current]}
+    />
+
+    <Call
+        fn="submit"
+        in={{
+            step: Sources.Step.Publish
+        }}
+        setter={[$store.operation.current]}
+    />
+
+    <If on={$in}>
+        <Call
+            fn="submit"
+            in={{
+                step: Sources.Step.Commit
+            }}
+            setter={[$store.operation.current]}
+        />
+    </If>
+</Module>

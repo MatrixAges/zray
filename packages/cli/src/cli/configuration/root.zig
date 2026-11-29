@@ -1,14 +1,11 @@
 const std = @import("std");
 const Compile = @import("../compilation/state.zig");
-const Options = @import("../options.zig");
 const pkgs = @import("pkgs");
-const yaml = @import("yaml.zig");
 const Error = error{ OutOfMemory, Canceled };
 const layouts = @import("cli_abi").layouts.@"zig:lint_workflow_host";
-const Content = layouts.ConfigurationContent;
 const Layout = @import("cli_abi").native.@"zig:lint_workflow_host".Layout;
 
-pub fn toLayout(kind: ?Options.ConfigKind) Layout {
+pub fn toLayout(kind: @FieldType(Compile.Options, "config_kind")) Layout {
     return switch (kind orelse return .Unknown) {
         .manifest => .Manifest,
         .index => .Index,
@@ -63,68 +60,64 @@ fn errorName(err: anyerror) Error![]const u8 {
     };
 }
 
-fn view(allocator: std.mem.Allocator, content: struct {
-    bytes: @FieldType(Content, "bytes") = null,
-    diagnostic: @FieldType(Content, "diagnostic") = null,
-    error_name: @FieldType(Content, "error_name") = null,
-}) Error!*const Content {
-    const result = try allocator.create(Content);
+const Token = layouts.JsonToken;
+const Json = layouts.ConfigurationJson;
 
-    result.* = .{
-        .bytes = content.bytes,
-        .diagnostic = content.diagnostic,
-        .error_name = content.error_name,
-    };
+pub fn checkConfigurationJson(allocator: std.mem.Allocator, input: []const u8, lock: bool) Error!*const Json {
+    const result = try allocator.create(Json);
+    result.* = .{ .error_name = null, .tokens = &.{} };
 
-    return result;
-}
-
-pub fn readInput(allocator: std.mem.Allocator, io: std.Io, path: []const u8, limit: u64, propagate_cancel: bool) Error!*const layouts.InputRead {
-    const result = try allocator.create(layouts.InputRead);
-
-    const input = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(@intCast(limit))) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-        if (err == error.Canceled and propagate_cancel) return error.Canceled;
-
-        result.* = .{ .bytes = null, .error_name = @errorName(err) };
+    result.tokens = validateJson(allocator, input, lock) catch |err| {
+        result.error_name = try errorName(err);
 
         return result;
     };
 
-    result.* = .{ .bytes = input, .error_name = "" };
-
     return result;
 }
 
-pub fn formatConfigurationManifest(allocator: std.mem.Allocator, input: []const u8, path: []const u8) Error!*const Content {
-    var diagnostics: std.Io.Writer.Allocating = .init(allocator);
-
-    defer diagnostics.deinit();
-
-    const formatted = yaml.format(allocator, input, path, &diagnostics.writer) catch |err| return view(allocator, .{ .error_name = try errorName(err) });
-
-    return if (formatted) |result|
-        view(allocator, .{ .bytes = result.bytes })
-    else
-        view(allocator, .{ .diagnostic = try diagnostics.toOwnedSlice() });
-}
-
-pub fn checkConfigurationJson(allocator: std.mem.Allocator, input: []const u8, lock: bool) Error!?[]const u8 {
+fn validateJson(allocator: std.mem.Allocator, input: []const u8, lock: bool) ![]const *const Token {
     if (lock) {
-        const checked = pkgs.Lock.parse(allocator, input) catch |err| return try errorName(err);
+        const checked = try pkgs.Lock.parse(allocator, input);
 
         checked.deinit();
-    } else {
-        const checked = pkgs.Index.parse(allocator, input) catch |err| return try errorName(err);
 
-        checked.deinit();
+        return &.{};
     }
 
-    return null;
-}
+    const checked = try pkgs.Index.parse(allocator, input);
 
-pub fn formatConfigurationIndex(allocator: std.mem.Allocator, input: []const u8) Error!*const Content {
-    const result = @import("lint").configuration.json.format(allocator, input) catch |err| return view(allocator, .{ .error_name = try errorName(err) });
+    checked.deinit();
 
-    return view(allocator, .{ .bytes = result });
+    var scanner = std.json.Scanner.initCompleteInput(allocator, input);
+
+    defer scanner.deinit();
+
+    var tokens: std.ArrayList(*const Token) = .empty;
+
+    while (true) {
+        const value = try scanner.nextAlloc(allocator, .alloc_if_needed);
+
+        const token: Token = switch (value) {
+            .object_begin => .{ .kind = .OpenObject, .text = "" },
+            .object_end => .{ .kind = .CloseObject, .text = "" },
+            .array_begin => .{ .kind = .OpenArray, .text = "" },
+            .array_end => .{ .kind = .CloseArray, .text = "" },
+            .true => .{ .kind = .Scalar, .text = "true" },
+            .false => .{ .kind = .Scalar, .text = "false" },
+            .null => .{ .kind = .Scalar, .text = "null" },
+            inline .number, .allocated_number => |text| .{ .kind = .Scalar, .text = text },
+            inline .string, .allocated_string => |text| .{ .kind = .Text, .text = text },
+            .end_of_document => break,
+            else => unreachable,
+        };
+
+        const item = try allocator.create(Token);
+
+        item.* = token;
+
+        try tokens.append(allocator, item);
+    }
+
+    return tokens.toOwnedSlice(allocator);
 }

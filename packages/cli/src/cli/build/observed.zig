@@ -1,7 +1,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const Inputs = @import("watch_inputs").Inputs;
-const Options = @import("../options.zig").Options;
+pub const Options = std.meta.Child(std.meta.Child(@import("cli_source").arguments.Output));
 const layouts = @import("cli_abi").layouts.@"zig:native_build_host";
 const source = @import("cli_source");
 const NodeBindings = layouts.NodeBindings;

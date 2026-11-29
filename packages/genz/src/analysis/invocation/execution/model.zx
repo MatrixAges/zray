@@ -9,6 +9,9 @@ import type {
     CallArgument,
     Lowering
 } from "lowering_host"
+import type {
+    Input as LayoutTuple
+} from "../../expressions/aggregate/execute/layout_tuple"
 import type { Source as Reference } from "../../functions/requests/reference/model"
 import type { Input as StoreAdapter } from "../../store/adapter/execute"
 import type { Output as ValuePolicy } from "../../value/call/model"
@@ -31,6 +34,7 @@ export type Input = {
     input_type: u32,
     output_type: u32,
     argument: CallArgument,
+    tuple?: LayoutTuple.Pick("expressions", "types", "active", "selected"),
     adapt?: StateValueMode,
     clip: bool,
     store?: StoreAdapter,

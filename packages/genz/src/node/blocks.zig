@@ -264,7 +264,7 @@ fn failure(err: anyerror) std.mem.Allocator.Error {
 
 pub const DeclarationSequence = struct {
     const Stored = @import("stored.zig").Declarations;
-    const import_rows = @import("import_rows.zig");
+    const import_rows = @import("import_payloads.zig").Dense;
     const DeclarationRuns = Owner.DeclarationSpans;
     pub const Output = if (generated) Batch else std.ArrayList(node.Declaration);
 

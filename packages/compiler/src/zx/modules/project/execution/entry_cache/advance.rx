@@ -1,0 +1,84 @@
+<Module>
+    <Type from="model" as="Cache" />
+
+    <Args in={Cache.Cursor} out={Cache.Cursor} />
+
+    <Store from="cache" as="cache" />
+
+    <Call
+        fn="index.readColumnIndex"
+        in={[
+            $in.request.records,
+            $in.position
+        ]}
+    />
+
+    <Call
+        fn="digest"
+        in={[
+            $ctx.readColumnIndex,
+            $in.request
+        ]}
+    />
+
+    <Call
+        fn="stage"
+        in={{
+            cache_action: Cache.Action.Extract,
+            row: $ctx.readColumnIndex,
+            digest: $ctx.digest
+        }}
+        setter={[$store.cache.effect]}
+    />
+
+    <Call fn="read" in={$store.cache.effect} />
+
+    <If on={$ctx.read.status == Cache.Status.Invalid}>
+        <Call
+            fn="stage"
+            in={{
+                cache_action: Cache.Action.Reject
+            }}
+            setter={[$store.cache.effect]}
+        />
+
+        <Return
+            value={{
+                ...$in,
+                running: false
+            }}
+        />
+    </If>
+
+    <If on={$ctx.read.status == Cache.Status.MissingOrigin}>
+        <Call
+            fn="stage"
+            in={{
+                cache_action: Cache.Action.Uncacheable
+            }}
+            setter={[$store.cache.effect]}
+        />
+    </If>
+
+    <If on={$ctx.read.slot != null}>
+        <Call module="../../../semantic_cache/slot/install" in={$ctx.read.slot} />
+
+        <Call
+            fn="stage"
+            in={{
+                cache_action: Cache.Action.Install,
+                bucket: $ctx.install.bucket,
+                replacement: $ctx.install.replacement
+            }}
+            setter={[$store.cache.effect]}
+        />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            position: $in.position + 1,
+            running: $in.position + 1 < $in.request.count
+        }}
+    />
+</Module>

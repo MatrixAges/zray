@@ -3,11 +3,26 @@
 
     <Args in={Publication.InitializerList} out={void} />
 
+    <Store from="rows" as="rows" />
+
+    <If on={!$in.reuse && $in.source.count != 0}>
+        <Call
+            fn="stage"
+            in={{
+                kind: Publication.Kind.AllocateInitializers,
+                row: 0,
+                text: "",
+                count: $in.source.count
+            }}
+            setter={[$store.rows.pending]}
+        />
+    </If>
+
     <Loop on={$in.row < $in.source.count}>
         <Call
             module="next_initializer"
             in={{
-                ...$in,
+                ...$in.omit(["reuse"]),
                 row: 0
             }}
         />

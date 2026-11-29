@@ -1,4 +1,3 @@
-export type Registration = opaque
 export enum FactKind {
     Missing,
     Failed,
@@ -47,7 +46,8 @@ export enum PathKind {
     Missing,
     Other,
     Directory,
-    File
+    File,
+    Symlink
 }
 
 export type Timestamp = {
@@ -83,7 +83,12 @@ export type Reading = {
 export enum Operation {
     Classify,
     Read,
-    Clock
+    Clock,
+    Resolve,
+    List,
+    Digest,
+    Access,
+    ReportFailure
 }
 
 export type ObservationRequest = {
@@ -92,7 +97,10 @@ export type ObservationRequest = {
     directory?: bool,
     enabled?: bool,
     started?: Timestamp,
-    previous?: VersionRequest
+    previous?: VersionRequest,
+    failure?: u32,
+    preload?: bool,
+    follow_symlinks?: bool
 }
 
 export type DirectoryRows = {
@@ -104,45 +112,35 @@ export type DirectoryRows = {
 export type ObservationResult = Classification & {
     reading?: Reading,
     entries?: DirectoryRows,
-    started?: Timestamp
+    started?: Timestamp,
+    physical_path?: string,
+    missing_target: bool,
+    digest: u8[]
 }
 
-export enum BackendPathOperation {
-    Preload,
-    Expire
-}
-
-export type RegistrationRequest = {
-    backend?: BackendPathOperation,
+export type Observation = {
     path: string,
-    directory_entries?: bool,
-    publication?: Publication
+    directory_entries: bool,
+    fact: Fact,
+    verified?: FileVersion
+}
+
+export type ObservationContext = {
+    cwd: string,
+    previous: Observation[],
+    windows: bool
+}
+
+export enum SourceOwnership {
+    Valid,
+    Outside,
+    Alias,
+    Undeclared,
+    Missing
 }
 
 export declare function observe(
     allocator,
     io,
     request: ObservationRequest
-): ObservationResult throws { OutOfMemory }
-
-export declare function registrationSlot(
-    allocator,
-    io,
-    registration: Registration,
-    request: RegistrationRequest
-): Slot? throws { ObservationFailure }
-
-export declare function recordObservedFile(
-    io,
-    registration: Registration,
-    path: string,
-    content: string
-): void throws
-
-export declare function readTemplateFile(
-    allocator,
-    io,
-    registration: Registration?,
-    path: string,
-    scope_root: string?
-): u8[]? throws
+): ObservationResult throws

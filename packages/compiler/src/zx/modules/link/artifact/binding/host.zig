@@ -5,8 +5,8 @@ const Builder = @import("../../build.zig");
 const Edges = dependencies.Edges;
 const dependencies = @import("../../dependencies/host.zig");
 const native = @import("../../native/host.zig");
-const function_destination = @import("../../../artifact/materializing/publication/host.zig").Descriptors;
-const function_rows = @import("../../../artifact/materializing/publication/host.zig");
+const function_destination = @import("../../../artifact.zig").FunctionPublication.Descriptors;
+const function_rows = @import("../../../artifact.zig").FunctionPublication;
 const Body = std.meta.Child(@FieldType(Binding, "body"));
 const Control = std.meta.Child(@typeInfo(@FieldType(Body, "control")).optional.child);
 const Header = std.meta.Child(@typeInfo(@FieldType(Body, "body")).optional.child);
@@ -14,7 +14,7 @@ const Input = std.meta.Child(@typeInfo(@FieldType(Binding, "signatures")).option
 const Providers = std.meta.Child(@FieldType(Input, "providers"));
 const Modules = std.meta.Child(@FieldType(Input, "modules"));
 const Linked = std.meta.Child(@FieldType(Input, "linked"));
-const Destination = std.meta.Child(@FieldType(Input, "destination"));
+const Destination = std.meta.Child(@typeInfo(@FieldType(Body, "destination")).optional.child);
 const Request = std.meta.Child(@typeInfo(@FieldType(Binding, "source")).optional.child);
 const Source = std.meta.Child(@FieldType(Request, "source"));
 const Attributes = std.meta.Child(@FieldType(Source, "attributes"));
@@ -311,7 +311,7 @@ fn publishSignature(builder: *Builder, row: anytype) Builder.Error!void {
 
     errdefer allocator.free(file);
 
-    const owned = try @import("../../../artifact/materializing/publication/host.zig").Descriptors.ownExternal(allocator, external, module);
+    const owned = try @import("../../../artifact.zig").FunctionPublication.Descriptors.ownExternal(allocator, external, module);
 
     builder.functions.appendSignatureAssumeCapacity(.{
         .file_name = file,

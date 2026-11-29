@@ -1,7 +1,8 @@
 <Module>
     <Type from="model" as="Template" />
+    <Type from="index" as="IO" />
 
-    <Args in={Template.Row} out={void} />
+    <Args in={Template.Row} out={IO.SourceOwnership?} />
 
     <Store from="seen" as="seen" />
 
@@ -21,23 +22,61 @@
         />
 
         <If on={$ctx.admit_path}>
+            <If on={$in.registration != null}>
+                <Call
+                    module="../../observation/add"
+                    in={{
+                        registration: $in.registration,
+                        path: $ctx.resolve_reference.path,
+                        directory_entries: false,
+                        backend_input: false
+                    }}
+                />
+            </If>
+
             <Call
-                fn="index.readTemplateFile"
-                in={[
-                    $in.registration,
-                    $ctx.resolve_reference.path,
-                    $ctx.resolve_reference.scope_root
-                ]}
+                module="../../package/workspace/source/check"
+                in={{
+                    registration: $in.registration,
+                    path: $ctx.resolve_reference.path,
+                    root: $ctx.resolve_reference.scope_root,
+                    allow_missing: true
+                }}
             />
 
-            <If on={$ctx.readTemplateFile != null}>
+            <If on={$ctx.check == IO.SourceOwnership.Missing}>
+                <Return value={null} />
+            </If>
+
+            <If on={$ctx.check != IO.SourceOwnership.Valid}>
+                <Return value={$ctx.check} />
+            </If>
+
+            <Call fn="read_request" in={$ctx.resolve_reference.path} />
+
+            <Call fn="index.readPackageFile" />
+
+            <If on={$ctx.readPackageFile.content != null}>
+                <Call fn="index.fromText" in={$ctx.readPackageFile.content} />
+
+                <If on={$in.registration != null}>
+                    <Call
+                        module="../../observation/register_file"
+                        in={{
+                            registration: $in.registration,
+                            path: $ctx.resolve_reference.path,
+                            bytes: $ctx.fromText
+                        }}
+                    />
+                </If>
+
                 <Call
                     fn="record_file"
                     in={{
                         loaded: $store.seen.loaded,
                         file: {
                             path: $ctx.resolve_reference.path,
-                            source: $ctx.readTemplateFile
+                            source: $ctx.fromText
                         }
                     }}
                     setter={[$store.seen.loaded]}
@@ -45,4 +84,6 @@
             </If>
         </If>
     </If>
+
+    <Return value={null} />
 </Module>

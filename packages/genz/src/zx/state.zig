@@ -62,7 +62,7 @@ pub fn renderColumns(allocator: std.mem.Allocator, objects: ObjectColumns, requi
 
     const result = entry.executeIn(arena.allocator(), &input) catch |err| return failure(err);
 
-    try @import("../printer/module.zig").writeGroups(&writer, result orelse return error.OutOfMemory);
+    try @import("../render.zig").Generated.writeGroups(&writer, result orelse return error.OutOfMemory);
 
     return writer.finish();
 }

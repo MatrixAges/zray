@@ -1,0 +1,72 @@
+import resolve from "../standard/path/resolve_platform"
+import previous from "./index_of"
+import index from "./registered_index"
+
+import type { FileVersion, Observation, Prior } from "snapshot_host"
+import type { Entry, Lookup as Input, Located as Output } from "./registry"
+
+export default function (in: Input): Output {
+    const { registry, request } = in
+
+    const exact = index({
+        observation_index: registry.observation_index,
+        path: request.path
+    })
+
+    const exact_entry: Entry? = exact == null ? null : registry.entries[exact]
+
+    const path = match {
+        exact_entry != null => exact_entry.path,
+        _ => resolve([
+            [
+                request.registration.cwd,
+                request.path
+            ],
+            request.registration.windows
+        ])
+    }
+
+    const row: u64? = match {
+        exact_entry != null => exact,
+        _ => index({
+            observation_index: registry.observation_index,
+            path
+        })
+    }
+
+    const entry: Entry? = row == null ? null : registry.entries[row]
+
+    const old: Observation? = match {
+        entry == null && !request.directory_entries => previous({
+            path,
+            rows: request.registration.previous
+        }),
+        _ => null
+    }
+
+    const verified: FileVersion? = old == null ? null : old.verified
+
+    const reusable: Prior? = match {
+        old != null && verified != null => {
+            request: {
+                previous: verified,
+                physical_path: old.fact.physical_path
+            },
+            fact: old.fact
+        },
+        _ => null
+    }
+
+    return {
+        index: row,
+        slot: {
+            path,
+            consumed: entry != null && entry.consumed,
+            directory_entries: entry != null && entry.directory_entries,
+            backend_preloaded: entry != null && entry.backend_preloaded,
+            consistent: registry.consistent,
+            prior: entry == null ? null : entry.fact,
+            reusable
+        }
+    }
+}

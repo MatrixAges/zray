@@ -35,7 +35,7 @@ pub fn render(allocator: std.mem.Allocator, options: Options) Error![]u8 {
     if (output.status != .Ready) return error.UnknownModuleDependency;
     if (!output.valid) return error.OutOfMemory;
 
-    return @import("../../printer/module.zig").render(allocator, workspace, std.meta.Child(entry.Output), output);
+    return @import("../../render.zig").Generated.render(allocator, workspace, std.meta.Child(entry.Output), output);
 }
 
 fn failure(err: anyerror) std.mem.Allocator.Error {

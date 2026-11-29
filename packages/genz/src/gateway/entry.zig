@@ -73,7 +73,7 @@ fn renderGenerated(allocator: std.mem.Allocator, options: Options, bound: ?Servi
 
     if (output.invalid_route) @panic("invalid Gateway method group");
     if (!output.valid) return error.OutOfMemory;
-    try @import("../printer/module.zig").writeGroups(&writer, output.groups);
+    try @import("../render.zig").Generated.writeGroups(&writer, output.groups);
 
     return writer.finish();
 }

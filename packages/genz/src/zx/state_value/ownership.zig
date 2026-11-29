@@ -47,7 +47,19 @@ pub fn needed(self: *const Lower, id: ir.ExprId, type_id: ir.TypeId, slot: u32) 
 pub const Projection = struct {
     const zx = @import("zx");
     const Converted = @import("execution_abi").layouts.@"zig:ast_rows".ConvertedValue;
+    const preparation = @import("generated_prepare_ownership_projection");
+    const Position = std.meta.Child(@FieldType(preparation.zx_pending, "store_0"));
 
+    const PreparationHost = struct {
+        lowering: *Lower,
+        store_0: *Position,
+        pub fn commit(self: PreparationHost, pending: anytype) Lower.Error!void {
+            const position = pending.store_0 orelse return;
+
+            self.lowering.serial = @intCast(position.serial);
+            self.store_0.* = position;
+        }
+    };
     pub fn lower(self: *Lower, body: anytype, id: ir.ExprId, type_id: ir.TypeId, value: node.ExpressionId, slot: u32, required: bool) Lower.Error!node.ExpressionId {
         const output = try publish(self, id, type_id, value, slot, required);
         const unpackSpan = @import("../construction/publication.zig").unpackSpan;
@@ -58,7 +70,6 @@ pub const Projection = struct {
         return @fromBackingInt(output.root);
     }
     pub fn publish(self: *Lower, id: ir.ExprId, type_id: ir.TypeId, value: node.ExpressionId, slot: u32, required: bool) Lower.Error!Converted {
-        const preparation = @import("generated_prepare_ownership_projection");
         const Request = std.meta.Child(preparation.Input);
         const PlanInput = std.meta.Child(@FieldType(Request, "plan"));
         const Outline = std.meta.Child(@FieldType(PlanInput, "source"));
@@ -74,7 +85,6 @@ pub const Projection = struct {
             .names = self.type_names,
             .existing_names = self.task_declarations.functionNames(),
             .key = &self.state_plan.keys[@backingInt(type_id)],
-            .serial = self.serial,
             .required = required,
         };
 
@@ -87,7 +97,9 @@ pub const Projection = struct {
         defer scratch.deinit();
 
         const temporary = buffered.allocator();
-        const prepared = (preparation.executeIn(temporary, &request) catch |err| return failure(err)) orelse return .{ .root = @backingInt(value), .binding = 0, .body = 0 };
+        var position: Position = &.{ .serial = self.serial };
+        const host: PreparationHost = .{ .lowering = self, .store_0 = &position };
+        const prepared = (preparation.executeIn(temporary, &request, host) catch |err| return failure(err)) orelse return .{ .root = @backingInt(value), .binding = 0, .body = 0 };
         const emitter = @import("generated_ownership_projection");
         const CallRequest = std.meta.Child(emitter.Input);
         const Input = std.meta.Child(@FieldType(CallRequest, "projection"));

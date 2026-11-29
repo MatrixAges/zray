@@ -1,12 +1,34 @@
 <Module>
-    <Type from="model" as="Order" />
+    <Type from="request" as="Order" />
 
     <Args in={Order.Input} out={Order.Output} />
 
-    <Call fn="initialize" in={$in} />
+    <If on={$in.header != null}>
+        <Call
+            fn="formatting"
+            in={{
+                header: $in.header,
+                trees: $in.trees
+            }}
+        />
+
+        <Return
+            value={{
+                words: [],
+                marks: $ctx.formatting
+            }}
+        />
+    </If>
+
+    <Call fn="initialize" in={$in.trees} />
 
     <Call fn="expressions" />
     <Call fn="body" />
 
-    <Return value={$ctx.body} />
+    <Return
+        value={{
+            words: $ctx.body,
+            marks: []
+        }}
+    />
 </Module>

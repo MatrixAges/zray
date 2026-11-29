@@ -1,0 +1,82 @@
+import { ascii_backtick } from "core/ascii/const"
+
+import advance from "../lexer/advance"
+import { syntax_code } from "../lexer/const"
+import finish from "../lexer/finish"
+import initial from "../lexer/initial"
+import { Mode } from "../lexer/model"
+import openTemplate from "../lexer/template/open_template"
+import { closing_backtick } from "./const"
+
+import type { Template } from "./model"
+
+export type Input = u8[]
+
+export type Output = Template
+
+export default function (in: Input): Output {
+    // Scan with an opening and closing delimiter without copying the resource.
+    const end = in.length + 2
+
+    const scanned = loop(openTemplate(initial({
+        start: 0,
+        end
+    })), {
+        while: state => {
+            return state.offset + 1 < end &&
+                state.mode != Mode.Idle &&
+                state.diagnostic.message == ""
+        },
+        next: state => {
+            state.offset += 1
+
+            const offset = state.offset
+            const byte = offset <= in.length ? in[offset - 1] : ascii_backtick
+            const next = offset < in.length ? in[offset] : ascii_backtick
+
+            state = advance({
+                byte,
+                next,
+                after: 0,
+                has_next: offset + 1 < end,
+                has_after: false,
+                state
+            })
+        }
+    })
+
+    if (scanned.mode == Mode.Idle && scanned.offset + 1 != end) {
+        return {
+            content: in,
+            located: false,
+            diagnostic: {
+                code: syntax_code,
+                start: 0,
+                end: 0,
+                message: closing_backtick
+            }
+        }
+    }
+
+    const diagnostic = finish(scanned).diagnostic
+
+    if (diagnostic.message != "") {
+        return {
+            content: in,
+            located: true,
+            diagnostic: {
+                ...diagnostic,
+                start: match {
+                    scanned.mode == Mode.InterpolationBlockComment =>
+                        scanned.skip_until - 2,
+                    _ => diagnostic.start
+                }
+            }
+        }
+    }
+
+    return {
+        content: in,
+        located: false
+    }
+}

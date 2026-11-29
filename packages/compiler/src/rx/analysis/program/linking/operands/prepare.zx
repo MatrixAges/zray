@@ -12,7 +12,7 @@ export type Output = Prepared?
 
 export default function (in: Input): Output {
     const { source, route } = in
-    const { data, metadata, lengths } = source
+    const { data, metadata, lengths, length_slots } = source
 
     const index = integers.widen(in.index)
 
@@ -53,15 +53,16 @@ export default function (in: Input): Output {
         work: {
             ...source.omit([
                 "lengths",
+                "length_slots",
                 "headers"
             ]),
             mapping: memory.borrowU32Range(source.mapping, 0, index),
             index,
             row,
             slots: header,
-            payload: integers.narrow(memory.readLengthSlot(lengths, slot)),
-            members_first: memory.readLengthSlot(lengths, slot + 1),
-            evaluation_first: memory.readLengthSlot(lengths, 0),
+            payload: integers.narrow(lengths[length_slots[slot]]),
+            members_first: lengths[length_slots[slot + 1]],
+            evaluation_first: lengths[length_slots[0]],
             route
         }
     }

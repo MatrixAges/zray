@@ -1,5 +1,6 @@
 <Module>
     <Type from="model" as="Workspace" />
+    <Type from="index" as="IO" />
 
     <Args
         in={Workspace.Files & {
@@ -28,13 +29,19 @@
         />
     </If>
 
-    <Call fn="index.listWorkspaceDirectories" in={$ctx.join} />
+    <Call
+        fn="index.listDirectory"
+        in={{
+            operation: IO.Operation.List,
+            path: $ctx.join
+        }}
+    />
 
     <Call
         fn="directory_paths"
         in={{
             parent: $in.path,
-            children: $ctx.listWorkspaceDirectories
+            children: $ctx.listDirectory.entries
         }}
     />
 

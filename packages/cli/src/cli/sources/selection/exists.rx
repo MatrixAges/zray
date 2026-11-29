@@ -1,0 +1,21 @@
+<Module>
+    <Type from="model" as="Selection" />
+
+    <Args in={Selection.File} out={bool} />
+
+    <If on={$in.registration != null}>
+        <Call
+            module="../../observation/add"
+            in={{
+                registration: $in.registration,
+                path: $in.path,
+                directory_entries: false,
+                backend_input: false
+            }}
+        />
+    </If>
+
+    <Call fn="paths.knownSource" in={$in.path} />
+
+    <Return value={$ctx.knownSource} />
+</Module>

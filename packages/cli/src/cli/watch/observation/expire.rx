@@ -1,0 +1,14 @@
+<Module>
+    <Args in={string} out={void} />
+
+    <Store from="registry" as="observation" />
+
+    <Call
+        fn="expire_entry"
+        in={{
+            registry: $store.observation.registry,
+            path: $in
+        }}
+        setter={[$store.observation.registry]}
+    />
+</Module>

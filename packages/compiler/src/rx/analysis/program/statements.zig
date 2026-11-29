@@ -207,10 +207,8 @@ const Traversal = struct {
 
         state.initControl(layout);
 
-        const binding_slots: zx.memory.ColumnLengths = &.{&self.builder.bindings.items.len};
-
         var scopes: std.meta.Child(@FieldType(Input, "scopes")) = .{
-            .active = @ptrCast(&binding_slots),
+            .active = self.builder.bindings.items.len,
             .bindings = &.{},
             .values = &.{},
         };
@@ -289,6 +287,9 @@ const Traversal = struct {
 
         while (true) {
             var scratch = std.heap.BufferFirstAllocator.init(&bytes, arena.allocator());
+
+            scopes.active = self.builder.bindings.items.len;
+
             const output = try execute(scratch.allocator(), &input, &host);
 
             if (output.block) |block| return @fromBackingInt(block);

@@ -1,12 +1,38 @@
 const std = @import("std");
 const zx = @import("zx");
 pub const node = @import("node/root.zig");
-pub const wasm = @import("wasm/root.zig").render;
 pub const catalog = @import("catalog.zig");
 pub const resources = @import("resources.zig");
 pub const library = @import("library/root.zig");
-pub const gateway = @import("gateway/root.zig").render;
-pub const cli = @import("cli/root.zig").render;
+pub const Output = struct { types: zx.ir.TypeTable, id: zx.ir.TypeId };
+
+pub fn gateway(allocator: std.mem.Allocator) std.mem.Allocator.Error![]u8 {
+    const entry = @import("generated_gateway_host");
+    const input: std.meta.Child(entry.Input) = .{};
+
+    return @import("../render.zig").generatedChunks(allocator, entry, &input);
+}
+
+pub fn cli(allocator: std.mem.Allocator, stateful: bool, output: Output) std.mem.Allocator.Error![]u8 {
+    return renderProgram(allocator, @import("generated_cli_host"), stateful, output);
+}
+
+pub fn wasm(allocator: std.mem.Allocator, stateful: bool, output: Output) std.mem.Allocator.Error![]u8 {
+    return renderProgram(allocator, @import("generated_wasm_host"), stateful, output);
+}
+
+fn renderProgram(allocator: std.mem.Allocator, comptime entry: type, stateful: bool, output: Output) std.mem.Allocator.Error![]u8 {
+    const Input = std.meta.Child(entry.Input);
+    const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), output.types);
+
+    const input: Input = .{
+        .stateful = stateful,
+        .types = &types,
+        .output_type = @backingInt(output.id),
+    };
+
+    return @import("../render.zig").generatedChunks(allocator, entry, &input);
+}
 
 pub const BootstrapEntries = struct {
     member: []const u8,
@@ -36,7 +62,6 @@ pub fn bootstrapReexports(allocator: std.mem.Allocator, workspace: std.mem.Alloc
         .allocator_entry = entries.allocator_entry,
         .pending_entry = entries.pending_entry,
         .constant_only = entries.constant_only,
-        .constant_namespace = @import("../zx/module/constants.zig").namespace,
     };
 
     return render(allocator, workspace, entry, &input);
@@ -66,7 +91,7 @@ fn render(allocator: std.mem.Allocator, workspace: std.mem.Allocator, comptime e
 
     if (!output.valid) return error.OutOfMemory;
 
-    return @import("../printer/module.zig").render(allocator, scratch, std.meta.Child(entry.Output), output);
+    return @import("../render.zig").Generated.render(allocator, scratch, std.meta.Child(entry.Output), output);
 }
 
 fn failure(err: anyerror) std.mem.Allocator.Error {

@@ -17,10 +17,13 @@ const Target = std.meta.Child(@FieldType(Input, "target"));
 const Reference = @FieldType(Target, "reference");
 const requests = @import("../functions/requests.zig");
 const Store = std.meta.Child(std.meta.Child(@FieldType(Input, "store")));
+const Tuple = std.meta.Child(std.meta.Child(@FieldType(Input, "tuple")));
 
 fn regular(lowering: *Lower, operation: Operation, plan: Regular) Error!node.ExpressionId {
+    const tuple_argument = plan.argument == .ExternalTuple;
+
     const argument: Api.CallArgument = switch (plan.argument) {
-        .ExternalTuple => .Tuple,
+        .ExternalTuple => .Value,
         .ScalarBorrow => .Borrow,
         .StateBorrow, .StatePointer, .Value => .Value,
     };
@@ -47,6 +50,25 @@ fn regular(lowering: *Lower, operation: Operation, plan: Regular) Error!node.Exp
         .pending_name = lowering.pending_name,
     } else undefined;
 
+    const tuple_expressions = if (tuple_argument)
+        zx.columns.borrow(std.meta.Child(@FieldType(Tuple, "expressions")), @as(*const ir.ExpressionTable, &lowering.program.expressions))
+
+    else
+        undefined;
+
+    const tuple_types = if (tuple_argument)
+        ir.TypeTable.borrow(std.meta.Child(@FieldType(Tuple, "types")), lowering.program.types)
+
+    else
+        undefined;
+
+    const tuple: Tuple = .{
+        .expressions = &tuple_expressions,
+        .types = &tuple_types,
+        .active = lowering.state_active,
+        .selected = lowering.state_plan.selected,
+    };
+
     const input: Input = .{
         .frame = @ptrCast(lowering),
         .writer = @ptrCast(&writer),
@@ -56,6 +78,7 @@ fn regular(lowering: *Lower, operation: Operation, plan: Regular) Error!node.Exp
         .input_type = lowering.program.functions.input_types[function_id],
         .output_type = lowering.program.functions.output_types[function_id],
         .argument = argument,
+        .tuple = if (tuple_argument) &tuple else null,
         .adapt = switch (plan.argument) {
             .StateBorrow => .Borrow,
             .StatePointer => .Pointer,
@@ -136,6 +159,7 @@ fn runValue(lowering: *Lower, allocator: std.mem.Allocator, operation: Operation
         .input_type = lowering.program.functions.input_types[function_id],
         .output_type = lowering.program.functions.output_types[function_id],
         .argument = argument,
+        .tuple = null,
         .adapt = switch (plan.input_mode) {
             .Keep => null,
             .Borrow => .Borrow,

@@ -1,0 +1,198 @@
+import { borrowStringRange } from "memory"
+
+import { host_node, mode_lib } from "./const"
+import { Command } from "./model"
+
+import type { State } from "./model"
+
+export enum ConfigKind {
+    manifest,
+    index,
+    lock
+}
+
+export enum BuildMode {
+    app,
+    lib
+}
+
+export enum Host {
+    process,
+    node
+}
+
+export enum ResultMode {
+    json,
+    discard
+}
+
+export enum Optimize {
+    debug,
+    safe,
+    fast,
+    small
+}
+
+export type Options = {
+    input: string,
+    output?: string,
+    project?: string,
+    formatting: bool,
+    linting: bool,
+    semantic_lint: bool,
+    workspace_lint: bool,
+    config_kind?: ConfigKind,
+    max_lines?: u64,
+    check: bool,
+    write: bool,
+    native: bool,
+    mode: BuildMode,
+    host: Host,
+    node_library?: string,
+    result: ResultMode,
+    verifying: bool,
+    fpga: bool,
+    clocked: bool,
+    assembly?: string,
+    target?: string,
+    cpu?: string,
+    optimize: Optimize,
+    solver?: string,
+    cache: bool,
+    cache_stats: bool,
+    watch: bool,
+    run: bool,
+    run_args: string[]
+}
+
+export type Input = {
+    state: State,
+    args: string[]
+}
+
+export type Output = Options?
+
+export default function (in: Input): Output {
+    const { state, args } = in
+
+    const indices: u64[] = [
+        state.kind,
+        state.mode,
+        state.host,
+        state.result,
+        state.optimize,
+        state.output,
+        state.project,
+        state.node_library,
+        state.assembly,
+        state.target,
+        state.cpu,
+        state.solver
+    ]
+
+    const [spellings, _] = indices.map(
+        index => {
+            const value: string? = index == 0 ? null : args[index]
+
+            return value
+        }
+    )
+
+    const kind = spellings[0]
+
+    const kind_name = kind ?? ""
+
+    const config: ConfigKind? = match kind_name {
+        "manifest" => ConfigKind.manifest,
+        "index" => ConfigKind.index,
+        "lock" => ConfigKind.lock,
+        _ => null
+    }
+
+    const mode_name = spellings[1] ?? "app"
+
+    const mode: BuildMode? = match mode_name {
+        "app" => BuildMode.app,
+        mode_lib => BuildMode.lib,
+        _ => null
+    }
+
+    const host_name = spellings[2] ?? "process"
+
+    const host: Host? = match host_name {
+        "process" => Host.process,
+        host_node => Host.node,
+        _ => null
+    }
+
+    const result_name = spellings[3] ?? "json"
+
+    const result: ResultMode? = match result_name {
+        "json" => ResultMode.json,
+        "discard" => ResultMode.discard,
+        _ => null
+    }
+
+    const optimize = spellings[4] ?? "safe"
+    const debug = optimize == "debug" || optimize == "Debug"
+    const safe = optimize == "safe" || optimize == "ReleaseSafe"
+    const fast = optimize == "fast" || optimize == "ReleaseFast"
+    const small = optimize == "small" || optimize == "ReleaseSmall"
+
+    const optimization: Optimize? = match {
+        debug => Optimize.debug,
+        safe => Optimize.safe,
+        fast => Optimize.fast,
+        small => Optimize.small,
+        _ => null
+    }
+
+    if (kind != null && config == null) {
+        return null
+    }
+
+    if (mode == null || host == null) {
+        return null
+    }
+
+    if (result == null || optimization == null) {
+        return null
+    }
+
+    const tail: string[] = match {
+        state.tail == 0 => [],
+        _ => borrowStringRange(args, state.tail, args.length - state.tail)
+    }
+
+    return {
+        input: args[state.input],
+        output: spellings[5],
+        project: spellings[6],
+        formatting: state.command == Command.Format,
+        linting: state.command == Command.Lint,
+        semantic_lint: state.semantic,
+        workspace_lint: state.workspace,
+        config_kind: config,
+        max_lines: state.max_lines,
+        check: state.check,
+        write: state.write,
+        native: state.command == Command.Build,
+        mode,
+        host,
+        node_library: spellings[7],
+        result,
+        verifying: state.command == Command.Verify,
+        fpga: state.command == Command.Hardware,
+        clocked: state.clocked,
+        assembly: spellings[8],
+        target: spellings[9],
+        cpu: spellings[10],
+        optimize: optimization,
+        solver: spellings[11],
+        cache: !state.no_cache,
+        cache_stats: state.cache_stats,
+        watch: state.watch,
+        run: state.run,
+        run_args: tail
+    }
+}

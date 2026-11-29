@@ -1,0 +1,28 @@
+<Module>
+    <Type from="model" as="Mirror" />
+
+    <Args in={Mirror.Inventory} out={Mirror.Inventory} />
+
+    <Store from="operation" as="mirror" />
+
+    <If on={$in.prune == Mirror.Prune.Directory}>
+        <Call
+            fn="submit"
+            in={{
+                step: Mirror.Step.List
+            }}
+            setter={[$store.mirror.operation]}
+        />
+
+        <Call fn="listed_paths" in={$store.mirror.operation} />
+
+        <Return
+            value={{
+                ...$in,
+                files: $ctx.listed_paths
+            }}
+        />
+    </If>
+
+    <Return value={$in} />
+</Module>

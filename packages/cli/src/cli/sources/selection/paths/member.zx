@@ -1,0 +1,16 @@
+import encoding from "std:encoding"
+
+import { module_extension } from "../../../compiler_rules/path/const"
+import withExtension from "./extension"
+
+export type Input = [string, string]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [value, member] = in
+
+    const end = value.length - module_extension.length - member.length - 1
+
+    return withExtension(encoding.sliceBytes(value, 0, end))
+}

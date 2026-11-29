@@ -6,6 +6,7 @@ import { ExpressionAccess } from "lowering_host"
 import host from "lowering_host"
 
 import projectStateOwnership from "../../../ast/rows/project_ownership"
+import transactionMode from "../../store/transaction/policy"
 import resultPublish from "./result_publish"
 
 import type { ConvertedValue, StateConversion, StatementSpan } from "ast_rows"
@@ -21,13 +22,18 @@ export type Output = Body
 export default function (in: Input): Output {
     const { context, source, fused } = in
 
+    const transaction = transactionMode([
+        context.store_mode,
+        context.store_count
+    ])
+
     if (source == null) {
         return {
             span: resultPublish({
                 frame: context.frame,
                 writer: context.writer,
                 parts: [],
-                transaction: context.transaction,
+                transaction,
                 value: null
             }),
             consumed_previous: false
@@ -92,7 +98,7 @@ export default function (in: Input): Output {
             frame: context.frame,
             writer: context.writer,
             parts,
-            transaction: context.transaction,
+            transaction,
             value: output.root
         }),
         consumed_previous: fused != null

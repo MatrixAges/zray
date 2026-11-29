@@ -9,12 +9,60 @@ pub fn merge(comptime T: type, allocator: std.mem.Allocator, own: []const T, for
     if (own.len == 0) return forwarded;
     if (forwarded.len == 0) return own;
 
-    const result = try allocator.alloc(T, own.len + forwarded.len);
+    return joinRows(T, allocator, own, forwarded, own.len + forwarded.len);
+}
+
+fn joinRows(comptime Row: type, allocator: std.mem.Allocator, own: []const Row, forwarded: []const Row, count: usize) std.mem.Allocator.Error![]Row {
+    const result = try allocator.alloc(Row, count);
 
     @memcpy(result[0..own.len], own);
     @memcpy(result[own.len..], forwarded);
 
     return result;
+}
+
+pub const name_fields = .{ .name = "name" };
+
+pub fn Rows(comptime Row: type, comptime Shape: type, comptime fields: anytype) type {
+    const Columns = zx.memory.ReadFields(fields);
+
+    return struct {
+        const Self = @This();
+        own: []const Row,
+        forwarded: []const Row,
+        allocated: []Row,
+        columns: Columns,
+        pub fn column(self: *const Self, comptime name: []const u8) *const zx.memory.ReadColumn {
+            return self.columns.column(name);
+        }
+        pub fn borrow(self: *Self, own: []const Row, forwarded: []const Row, copy_own: bool) Shape {
+            const borrowed = if (own.len == 0) forwarded else own;
+
+            self.* = .{
+                .own = own,
+                .forwarded = forwarded,
+                .allocated = &.{},
+                .columns = zx.memory.borrowReadFields(fields, borrowed),
+            };
+
+            return .{
+                .own = own.len,
+                .forwarded = forwarded.len,
+                .copy_own = copy_own,
+                .names = @ptrCast(self.column("name")),
+            };
+        }
+        pub fn publish(self: *Self, allocator: std.mem.Allocator, count: u64) std.mem.Allocator.Error!void {
+            self.allocated = try joinRows(Row, allocator, self.own, self.forwarded, @intCast(count));
+            self.columns = zx.memory.borrowReadFields(fields, @as([]const Row, self.allocated));
+        }
+
+        pub fn result(self: *const Self) []const Row {
+            if (self.allocated.len != 0) return self.allocated;
+
+            return if (self.own.len == 0) self.forwarded else self.own;
+        }
+    };
 }
 
 pub fn prepend(comptime T: type, allocator: std.mem.Allocator, own: ?T, forwarded: []const T) std.mem.Allocator.Error![]const T {

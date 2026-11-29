@@ -99,6 +99,9 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
         "compiled/identity/standard.zx",
         "compiled/loading/selection/locate.zx",
         "path/const.zx",
+        "path/directory.zx",
+        "path/directory_entry.zx",
+        "path/trim_directory.zx",
         "project/target/select.zx",
         "project/target/scope/contains.zx",
         "specifier/check.zx",
@@ -172,7 +175,7 @@ pub fn store(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.buil
 
 pub fn observations(b: *std.Build, compiler: *std.Build.Dependency, core: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, cli_source: *std.Build.Module) *std.Build.Module {
     const module = b.addModule("watch_inputs", .{
-        .root_source_file = b.path("src/watch_inputs.zig"),
+        .root_source_file = b.path("src/cli/watch/inputs.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{

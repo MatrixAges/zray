@@ -25,7 +25,7 @@
 
     <Call fn="../../manifest/input/index.readPackageFile" />
 
-    <If on={$ctx.readPackageFile == null}>
+    <If on={$ctx.readPackageFile.content == null}>
         <Return
             value={{
                 status: Installation.Status.InstalledManifestMissing
@@ -35,7 +35,7 @@
 
     <Call
         fn="../../manifest/input/index.parsePackageManifest"
-        in={$ctx.readPackageFile ?? ""}
+        in={$ctx.readPackageFile.content ?? ""}
     />
 
     <If on={$ctx.parsePackageManifest.data != null}>

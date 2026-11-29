@@ -64,7 +64,7 @@ pub fn lower(self: *Context, id: ir.ExprId) Lower.Error!?node.ExpressionId {
             .yes = try lowering.expr(conditional.yes),
             .no = try lowering.expr(conditional.no),
         } }),
-        .match_expr => |selection| try @import("../match.zig").lower(lowering, selection),
+        .match_expr => |selection| try @import("../expressions/evaluate.zig").lowerMatch(lowering, selection, false),
         else => try unpack(self, id, try lowering.regular(id)),
     };
 }

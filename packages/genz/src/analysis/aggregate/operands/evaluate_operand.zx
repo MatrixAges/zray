@@ -3,6 +3,7 @@ import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import { astExpressionCount } from "../../../ast/rows/counts"
+import effects from "../../../ast/rows/effects"
 import astOrigin from "../../../ast/rows/origin"
 import { Role } from "../../expressions/fresh_name"
 import reserve from "../../expressions/fresh_name"
@@ -21,7 +22,6 @@ export default function (in: Input): Output {
     const reserved: u8[]? = match {
         in.buffered => null,
         _ => reserve([
-            frame,
             writer,
             Role.Operand
         ])
@@ -64,14 +64,16 @@ export default function (in: Input): Output {
     const published = publishAstRows(
         writer,
         {
+            effects: effects([
+                ref.serial,
+                false
+            ]),
             expression: {
                 source: identifier(name),
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
     )
-
-    host.finishGeneratedAst(frame, ref.serial, false)
 
     return {
         key,

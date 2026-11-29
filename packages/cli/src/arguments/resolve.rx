@@ -1,0 +1,22 @@
+<Module>
+    <Type from="model" as="Arguments" />
+    <Type from="options" as="Resolved" />
+
+    <Args in={Arguments.Request} out={Resolved.Output} />
+
+    <Call module="parse" in={$in} />
+
+    <If on={!$ctx.parse.valid}>
+        <Return value={null} />
+    </If>
+
+    <Call
+        fn="options"
+        in={{
+            args: $in.args,
+            state: $ctx.parse
+        }}
+    />
+
+    <Return value={$ctx.options} />
+</Module>

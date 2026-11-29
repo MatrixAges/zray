@@ -323,7 +323,7 @@ pub fn extract(allocator: std.mem.Allocator, scratch: std.mem.Allocator, analysi
     const functions = zx.columns.view(zx.ir.SignatureTable, materialized.signatures);
 
     const function = if (materialized.function) |mapped|
-        @import("../materializing/publication/host.zig").Descriptors.function(mapped)
+        @import("../../artifact.zig").FunctionPublication.Descriptors.function(mapped)
 
     else
         null;

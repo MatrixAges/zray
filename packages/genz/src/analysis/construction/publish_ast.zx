@@ -1,14 +1,15 @@
 import ast from "ast_rows"
 import { AstPayloadOwnership } from "ast_rows"
-import host from "lowering_host"
 import { requireAllocation } from "memory"
+
+import effects from "../../ast/rows/effects"
 
 import type { PublishAst as Input } from "./execute_model"
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { frame, writer, output } = in
+    const { writer, output } = in
 
     requireAllocation(output.valid)
 
@@ -36,6 +37,10 @@ export default function (in: Input): Output {
     const published_storage = ast.publishAstRows(
         writer,
         {
+            effects: effects([
+                output.serial,
+                output.uses_allocator
+            ]),
             statement: {
                 source: output.storage,
                 variables: output.variables,
@@ -43,8 +48,6 @@ export default function (in: Input): Output {
             }
         }
     )
-
-    host.finishGeneratedAst(frame, output.serial, output.uses_allocator)
 
     return output.root
 }

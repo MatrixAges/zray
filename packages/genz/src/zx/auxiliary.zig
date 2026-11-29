@@ -111,7 +111,7 @@ pub fn store(self: *const Self, allocator: std.mem.Allocator, nodes: *@import(".
 
     const start: u32 = @intCast(nodes.declaration_rows.tags.items.len);
 
-    @import("../node/import_rows.zig").appendBorrowingText(allocator, &nodes.declaration_rows, &columns) catch |err| return switch (err) {
+    @import("../node/import_payloads.zig").Dense.appendBorrowingText(allocator, &nodes.declaration_rows, &columns) catch |err| return switch (err) {
         error.OutOfMemory => error.OutOfMemory,
         error.InvalidAst => @panic("invalid auxiliary declaration columns"),
     };

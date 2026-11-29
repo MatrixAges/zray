@@ -47,30 +47,130 @@ const Frame = struct {
     builder: Builder = undefined,
     binding: Binding = undefined,
     program: ir.Program = undefined,
-    pub fn commit(frame: *Frame, pending: anytype) Error!void {
-        const step = pending.store_0 orelse return;
+};
 
-        switch (step.action) {
-            .Register => {
-                const ordered = step.graph.?;
+const Rule = if (generated) @import("generated_artifact_link_execute") else void;
 
-                frame.plan = .{
-                    .registration = ordered.registration,
-                    .entry = @intCast(ordered.entry orelse return error.InvalidModule),
-                    .dependencies = ordered.dependencies,
-                    .paths = ordered.paths,
-                    .buckets = ordered.buckets,
-                    .offsets = ordered.offsets,
-                    .targets = ordered.targets,
-                };
+fn stateType(comptime slot: []const u8) type {
+    return std.meta.Child(@FieldType(Rule.zx_pending, slot));
+}
 
-                try registerTypes(frame);
+fn slotWith(comptime marker: []const u8) []const u8 {
+    inline for (@typeInfo(Rule.zx_pending).@"struct".field_names) |slot| {
+        if (@hasField(std.meta.Child(stateType(slot)), marker)) return slot;
+    }
 
-                frame.binding.init(&frame.builder, &frame.workspace, &frame.owned);
-            },
+    @compileError("missing artifact link store for " ++ marker);
+}
+
+const stage_slot = if (generated) slotWith("action") else "";
+const rows_slot = if (generated) slotWith("mapping") else "";
+
+const Host = struct {
+    const Stage = stateType(stage_slot);
+    const Rows = stateType(rows_slot);
+    const Registration = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(Stage), "registration")));
+    const Source = std.meta.Child(std.meta.Child(@FieldType(Registration, "modules")));
+    const Base = std.meta.Child(@FieldType(std.meta.Child(Rows), "base"));
+    const TypeTable = std.meta.Child(@FieldType(Base, "types"));
+    const Nominals = std.meta.Child(@FieldType(Base, "origins"));
+    const Publication = @import("../analysis/semantic/merging/publication/view.zig");
+    frame: *Frame,
+    stage: std.meta.Child(Stage),
+    registration: Registration = undefined,
+    target: Publication = undefined,
+    rows: std.meta.Child(Rows) = undefined,
+    base: Base = undefined,
+    types: TypeTable = undefined,
+    origins: Nominals = undefined,
+    store_0: *stateType("store_0"),
+    store_1: *stateType("store_1"),
+    pub fn commit(self: *Host, pending: Rule.zx_pending) Error!void {
+        const frame = self.frame;
+
+        if (@field(pending, stage_slot)) |step| switch (step.action) {
+            .Register => try self.open(step),
             .Bind => try frame.binding.bind(&frame.builder, step.row.?),
             .Publish => frame.program = try publish(frame),
+        };
+
+        if (@field(pending, rows_slot)) |row| {
+            const allocator = frame.temporary.allocator();
+            const mapping = try allocator.dupe(u32, row.mapping);
+
+            errdefer allocator.free(mapping);
+
+            try self.target.commit(row.publication.?);
+
+            frame.builder.type_mappings[row.row] = @ptrCast(mapping);
+
+            self.refresh();
         }
+    }
+    fn open(self: *Host, step: Stage) Error!void {
+        const frame = self.frame;
+        const ordered = step.graph.?;
+
+        frame.plan = .{
+            .registration = ordered.registration,
+            .entry = @intCast(ordered.entry orelse return error.InvalidModule),
+            .dependencies = ordered.dependencies,
+            .paths = ordered.paths,
+            .buckets = ordered.buckets,
+            .offsets = ordered.offsets,
+            .targets = ordered.targets,
+        };
+
+        try initBuilder(frame);
+
+        const allocator = frame.owned.allocator();
+        const scratch = frame.temporary.allocator();
+        const SourceRow = struct { value: Source, types: TypeTable, origins: Nominals };
+        const rows = try scratch.alloc(SourceRow, frame.modules.len);
+        const sources = try scratch.alloc(*const Source, rows.len);
+
+        for (frame.modules, rows, sources) |module, *row, *source| {
+            row.types = ir.TypeTable.borrow(TypeTable, module.types);
+            row.origins = Origins.Table.borrow(Nominals, module.nominal_types);
+            row.value = .{ .types = &row.types, .origins = &row.origins, .names = module.nominal_types.names };
+            source.* = &row.value;
+        }
+
+        self.target.init(.{
+            .allocator = allocator,
+            .payload = allocator,
+            .types = &frame.types.items,
+            .origins = &frame.types.origins.items,
+        });
+
+        const Limits = std.meta.Child(@FieldType(Registration, "limits"));
+        const limits: *Limits = try scratch.create(Limits);
+        limits.* = .{ .maximum_count = std.math.maxInt(u32), .scalar_count = std.enums.values(ir.Scalar).len };
+
+        self.registration = .{
+            .modules = sources,
+            .limits = limits,
+            .publication = zx.columns.pointer(@FieldType(Registration, "publication"), @as(*const Publication.Target, &self.target.target)),
+        };
+
+        self.refresh();
+
+        self.stage = step.*;
+        self.stage.registration = &self.registration;
+
+        @field(self, stage_slot).* = &self.stage;
+        frame.binding.init(&frame.builder, &frame.workspace, &frame.owned);
+    }
+
+    fn refresh(self: *Host) void {
+        const types = &self.frame.types;
+
+        self.types = ir.TypeTable.borrow(TypeTable, types.items.view());
+        self.origins = Origins.Table.borrow(Nominals, types.origins.items.view());
+        self.base = .{ .types = &self.types, .origins = &self.origins };
+        self.rows = .{ .row = 0, .mapping = &.{}, .publication = null, .base = &self.base };
+
+        @field(self, rows_slot).* = &self.rows;
     }
 };
 
@@ -95,8 +195,7 @@ pub fn link(allocator: std.mem.Allocator, modules: []const model.Module, entry: 
 fn execute(frame: *Frame) Error!ir.Program {
     const Target = @import("module_record.zig").Target;
     const source_paths = zx.memory.borrowTextColumn("path", frame.modules);
-    const generated_entry = @import("generated_artifact_link_execute");
-    const Input = std.meta.Child(generated_entry.Input);
+    const Input = std.meta.Child(Rule.Input);
     const kinds = zx.memory.borrowNestedListColumn(Target.Kind, "dependencies", &.{ "target", "kind" }, frame.modules);
     const dependency_paths = zx.memory.borrowNestedListColumn([]const u8, "dependencies", &.{ "target", "path" }, frame.modules);
 
@@ -111,7 +210,20 @@ fn execute(frame: *Frame) Error!ir.Program {
         .entry = frame.entry,
     };
 
-    const status = generated_entry.executeIn(frame.temporary.allocator(), &input, frame) catch |err| switch (@as(anyerror, err)) {
+    var host: Host = .{
+        .frame = frame,
+        .stage = .{ .action = .Register, .graph = null, .row = null, .registration = null },
+        .store_0 = undefined,
+        .store_1 = undefined,
+    };
+
+    var stage_state: Host.Stage = &host.stage;
+    var rows_state: Host.Rows = &host.rows;
+
+    @field(host, stage_slot) = &stage_state;
+    @field(host, rows_slot) = &rows_state;
+
+    const status = Rule.executeIn(frame.temporary.allocator(), &input, &host) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         error.ConflictingInterface => return error.ConflictingInterface,
         error.MissingNominalOrigin => return error.MissingNominalOrigin,
@@ -123,7 +235,14 @@ fn execute(frame: *Frame) Error!ir.Program {
         else => return error.InvalidModule,
     };
 
-    return switch (status) {
+    if (status.registration) |failure| return switch (failure) {
+        .MissingOrigin => error.MissingNominalOrigin,
+        .Conflict => error.ConflictingNominalType,
+        .Invalid => error.InvalidModule,
+        .Ready => unreachable,
+    };
+
+    return switch (status.graph) {
         .Invalid => error.InvalidModule,
         .Missing => error.MissingModule,
         .Cycle => error.CyclicDependency,
@@ -131,7 +250,7 @@ fn execute(frame: *Frame) Error!ir.Program {
     };
 }
 
-fn registerTypes(frame: *Frame) Types.Error!void {
+fn initBuilder(frame: *Frame) Types.Error!void {
     const owned = frame.owned.allocator();
     const workspace = frame.workspace.allocator();
     const scratch = frame.temporary.allocator();
@@ -141,18 +260,6 @@ fn registerTypes(frame: *Frame) Types.Error!void {
     frame.types = try Types.init(owned);
 
     @memset(ids, null);
-
-    if (comptime generated) {
-        try @import("link/registration/host.zig").register(&frame.types, frame.modules, frame.plan.registration, mappings, scratch, &frame.workspace);
-    } else {
-        for (frame.plan.registration) |row| {
-            const index: usize = @intCast(row);
-
-            mappings[index] = try frame.types.appendTemporary(scratch, workspace, &frame.modules[index]);
-
-            if (!frame.workspace.reset(.retain_capacity)) return error.OutOfMemory;
-        }
-    }
 
     frame.builder = .{
         .allocator = owned,
@@ -189,13 +296,25 @@ fn seed(frame: *Frame) Error!ir.Program {
         .dependencies = order[0 .. order.len - 1],
     };
 
-    try registerTypes(frame);
+    try initBuilder(frame);
+
+    const scratch = frame.temporary.allocator();
+    const workspace = frame.workspace.allocator();
+
+    for (frame.plan.registration) |row| {
+        const index: usize = @intCast(row);
+
+        frame.builder.type_mappings[index] = try frame.types.appendTemporary(scratch, workspace, &frame.modules[index]);
+
+        if (!frame.workspace.reset(.retain_capacity)) return error.OutOfMemory;
+    }
 
     const builder = &frame.builder;
 
     for (frame.plan.dependencies) |index| try linkDependencySeed(builder, @intCast(index), &frame.workspace);
 
     const function = try builder.moduleSeed(frame.plan.entry, true);
+
     _ = frame.workspace.reset(.free_all);
 
     const retained = if (function) |*found| found else null;

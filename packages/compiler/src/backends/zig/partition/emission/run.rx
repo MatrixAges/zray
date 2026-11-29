@@ -1,16 +1,21 @@
 <Module>
     <Type from="model" as="Partition" />
 
-    <Args in={Partition.Input} out={Partition.Output} />
+    <Args in={Partition.Input} out={Partition.Status} />
 
+    <Store from="operation" as="partition" />
+
+    <Call
+        fn="submit"
+        in={null}
+        setter={[$store.partition.operation]}
+    />
+
+    <Call fn="scanned" in={$store.partition.operation} />
     <Call fn="../scanning/batch" in={$in.support} />
 
     <If on={$ctx.batch.status != Partition.Status.Valid}>
-        <Return
-            value={{
-                status: $ctx.batch.status
-            }}
-        />
+        <Return value={$ctx.batch.status} />
     </If>
 
     <Call fn="support" in={$ctx.batch.rows} />
@@ -18,10 +23,12 @@
     <Call
         module="../layout/plan"
         in={{
+            ...$ctx.scanned,
             ...$ctx.support,
-            ...$in.omit([
-                "files",
-                "support"
+            ...$in.pick([
+                "paths",
+                "sizes",
+                "count"
             ])
         }}
     />
@@ -34,10 +41,10 @@
         }}
     />
 
-    <Return
-        value={{
-            status: Partition.Status.Valid,
-            files: $ctx.publish
-        }}
+    <Call
+        fn="submit"
+        setter={[$store.partition.operation]}
     />
+
+    <Return value={Partition.Status.Valid} />
 </Module>

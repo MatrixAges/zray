@@ -1,7 +1,7 @@
 import { publishAstRows } from "ast_rows"
-import host from "lowering_host"
 import { requireAllocation } from "memory"
 
+import effects from "../../../../ast/rows/effects"
 import publishBinding from "../../../../ast/statements/publish_binding"
 
 import type { Built, Output, Request } from "./model"
@@ -10,7 +10,7 @@ export type Input = [Request, Built]
 
 export default function (in: Input): Output {
     const [request, built] = in
-    const { frame, writer } = request
+    const { writer } = request
 
     requireAllocation(built.valid)
 
@@ -38,7 +38,15 @@ export default function (in: Input): Output {
         }
     })
 
-    host.finishGeneratedAst(frame, built.serial, false)
+    const published_effects = publishAstRows(
+        writer,
+        {
+            effects: effects([
+                built.serial,
+                false
+            ])
+        }
+    )
 
     return {
         expressions: built.expressions,

@@ -1,0 +1,18 @@
+import type { Output as Placement } from "../placement/model"
+
+export type Input = Placement?
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.partition.operation = {
+        scan: {
+            callees: [],
+            variants: [],
+            inline_names: []
+        },
+        placement: in
+    }
+}

@@ -65,7 +65,7 @@ pub fn publishStatements(self: Self, columns: anytype) std.mem.Allocator.Error!n
     const table = &self.nodes.statements;
     const first: u32 = @intCast(table.tags.items.len);
 
-    @import("node/import_rows.zig").appendBorrowed(self.allocator, table, columns) catch |err| switch (err) {
+    @import("node/import_payloads.zig").Dense.appendBorrowed(self.allocator, table, columns) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.InvalidAst => unreachable,
     };

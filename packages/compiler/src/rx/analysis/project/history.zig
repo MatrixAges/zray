@@ -171,7 +171,7 @@ pub const History = struct {
         const earlier = if (self.previous) |*value| value else return false;
 
         if (comptime generated) return checkBodyEdits(self, earlier, sources, cache);
-        if (!sameInputs(&earlier.frame, &self.frame, earlier.sources.len, sources.len)) return false;
+        if (!sameInputsSeed(&earlier.frame, &self.frame, earlier.sources.len, sources.len)) return false;
 
         const paths = earlier.derived.dependencies.modules.items(.path)[0..sources.len];
 
@@ -271,18 +271,7 @@ fn checkBodyEdits(history: *const History, earlier: *const Retained, current: []
     };
 }
 
-pub fn sameInputs(earlier: *const [32]u8, current: *const [32]u8, earlier_count: usize, current_count: usize) bool {
-    if (comptime generated) {
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
-
-        return @import("generated_rx_history_inputs").executeValue(empty.allocator(), &.{
-            .earlier = earlier,
-            .current = current,
-            .earlier_count = earlier_count,
-            .current_count = current_count,
-        }) catch unreachable;
-    }
-
+pub fn sameInputsSeed(earlier: *const [32]u8, current: *const [32]u8, earlier_count: usize, current_count: usize) bool {
     return earlier_count == current_count and std.mem.eql(u8, earlier, current);
 }
 
@@ -290,8 +279,10 @@ fn sameSignatures(history: *const History, earlier: *const Retained, sources: []
     const before = &earlier.derived.dependencies;
     const earlier_paths = before.modules.items(.path)[0..before.sources.zx_count];
     const current_paths = after.modules.items(.path)[0..after.sources.zx_count];
+    const wide_order = @sizeOf(usize) == @sizeOf(u64) and @alignOf(usize) >= @alignOf(u64);
+    const narrow_order = @sizeOf(usize) == @sizeOf(u32) and @alignOf(usize) >= @alignOf(u32);
 
-    if (comptime generated and @sizeOf(usize) == @sizeOf(u64) and @alignOf(usize) >= @alignOf(u64)) {
+    if (comptime generated and (wide_order or narrow_order)) {
         const rule = @import("generated_rx_history_signatures");
         const Input = std.meta.Child(rule.Input);
         const Pair = std.meta.Child(@FieldType(Input, "sources"));
@@ -309,7 +300,8 @@ fn sameSignatures(history: *const History, earlier: *const Retained, sources: []
                 .current_count = current_paths.len,
             },
             .entries = &.{
-                .earlier_order = @ptrCast(before.order),
+                .earlier_order = if (wide_order) @ptrCast(before.order) else &.{},
+                .earlier_order32 = if (narrow_order) @ptrCast(before.order) else &.{},
                 .earlier_paths = earlier_paths,
                 .current_paths = current_paths,
                 .current_rows = rows,
@@ -323,7 +315,7 @@ fn sameSignatures(history: *const History, earlier: *const Retained, sources: []
         }) catch unreachable;
     }
 
-    if (!sameInputs(&earlier.shape, &history.shape, earlier_paths.len, current_paths.len)) return false;
+    if (!sameInputsSeed(&earlier.shape, &history.shape, earlier_paths.len, current_paths.len)) return false;
 
     var selected: usize = 0;
 

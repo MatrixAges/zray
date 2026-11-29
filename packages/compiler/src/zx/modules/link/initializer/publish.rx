@@ -1,0 +1,66 @@
+<Module>
+    <Type from="model" as="Initializer" />
+
+    <Args in={Initializer.Plan} out={Initializer.Plan} />
+
+    <Store from="progress" as="progress" />
+
+    <If on={$in.publication != null}>
+        <Call
+            fn="stage"
+            in={{
+                step: Initializer.Step.Stage,
+                plan: $in
+            }}
+            setter={[$store.progress.state]}
+        />
+    </If>
+
+    <If on={$in.status == Initializer.Status.Compare}>
+        <Call
+            fn="stage"
+            in={{
+                step: Initializer.Step.Compare,
+                plan: $in
+            }}
+            setter={[$store.progress.state]}
+        />
+
+        <Call fn="is_equal" in={$store.progress.state} />
+
+        <If on={!$ctx.is_equal}>
+            <Return
+                value={{
+                    ...$in,
+                    status: Initializer.Status.Conflict
+                }}
+            />
+        </If>
+    </If>
+
+    <If on={$in.status == Initializer.Status.Append}>
+        <Call
+            fn="stage"
+            in={{
+                step: Initializer.Step.Append,
+                plan: $in
+            }}
+            setter={[$store.progress.state]}
+        />
+    </If>
+
+    <If
+        on={$in.status == Initializer.Status.Compare ||
+            $in.status == Initializer.Status.Append}
+    >
+        <Call
+            fn="stage"
+            in={{
+                step: Initializer.Step.Publish
+            }}
+            setter={[$store.progress.state]}
+        />
+    </If>
+
+    <Return value={$in} />
+</Module>

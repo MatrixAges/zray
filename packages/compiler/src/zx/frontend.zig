@@ -75,7 +75,6 @@ pub const artifact_json = struct {
 pub const analyzeOwnership = @import("ownership/check.zig").analyze;
 pub const analyzeOwnershipWithSuffix = @import("ownership/check.zig").analyzeWithSuffix;
 pub const storesOwnValues = @import("ownership/check.zig").storesOwnValues;
-pub const constants = @import("analysis/constants/host.zig");
 pub const copyConstant = @import("analysis/constants/input.zig").copy;
 pub const borrowConstant = @import("analysis/constants/input.zig").borrow;
 pub const viewConstant = @import("analysis/constants/input.zig").view;

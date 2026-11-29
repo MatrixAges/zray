@@ -1,0 +1,31 @@
+import memory from "memory"
+
+import type { ResourcePath } from "../model"
+import type { Span, State } from "./model"
+
+export type Input = State
+
+export type Output = {
+    span: Span,
+    path: ResourcePath
+}
+
+export default function (in: Input): Output {
+    const { input, owner, index } = in
+
+    const rows = input.references
+
+    return {
+        span: {
+            start: memory.readColumnIndex(rows.starts, index),
+            end: memory.readColumnIndex(rows.ends, index)
+        },
+        path: {
+            roots: input.roots,
+            root: input.root,
+            owner,
+            reference: memory.readTextColumn(rows.paths, index),
+            windows: input.windows
+        }
+    }
+}

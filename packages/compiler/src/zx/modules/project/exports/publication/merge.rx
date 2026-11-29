@@ -8,7 +8,14 @@
     <Call fn="merge_rows" in={$in.rows} />
 
     <If on={$ctx.merge_rows.merge}>
-        <Call fn="stage_merge" in={$in.kind} setter={[$store.rows.merge]} />
+        <Call
+            fn="stage_merge"
+            in={{
+                kind: $in.kind,
+                count: $ctx.merge_rows.count
+            }}
+            setter={[$store.rows.merge]}
+        />
     </If>
 
     <Return value={$ctx.merge_rows.count} />

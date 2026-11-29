@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const memory = zx.memory;
-const Level = @import("level.zig").Level;
+const Level = @import("summaries.zig").Level;
 const Memo = @import("memo.zig");
 const Function = @import("function.zig");
 

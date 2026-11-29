@@ -1,0 +1,26 @@
+import path from "std:path"
+
+import directoryReference from "../../../compiler_rules/path/directory"
+
+export enum EntryKind {
+    Directory,
+    Explicit,
+    Unqualified
+}
+
+export type Input = string
+
+export type Output = EntryKind
+
+export default function (in: Input): Output {
+    const value = in
+
+    if (directoryReference({
+        path: value,
+        basename: path.basename(value)
+    })) {
+        return EntryKind.Directory
+    }
+
+    return path.extname(value) == "" ? EntryKind.Unqualified : EntryKind.Explicit
+}

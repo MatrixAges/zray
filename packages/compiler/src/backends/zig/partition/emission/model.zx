@@ -1,15 +1,17 @@
 import type { Input as Layout } from "../layout/model"
 import type { State, Output as Placement } from "../placement/model"
-import type { Batch, Status } from "../scanning/model"
+import type { Batch } from "../scanning/model"
 
 export { Status } from "../scanning/model"
 
-export type Input = Layout.Omit("top_callees", "top_variants") & {
+export type Scan = Layout.Pick("callees", "variants", "inline_names")
+
+export type Input = Layout.Pick("paths", "sizes", "count") & {
     files: State,
     support: Batch
 }
 
-export type Output = {
-    status: Status,
-    files?: Placement
+export type Operation = {
+    scan: Scan,
+    placement?: Placement
 }

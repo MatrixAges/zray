@@ -1,0 +1,49 @@
+<Module>
+    <Type from="model" as="Selection" />
+
+    <Args in={Selection.Request} out={string} />
+
+    <If on={$in.entry}>
+        <Call
+            module="entry"
+            in={$in.pick([
+                "registration",
+                "path"
+            ])}
+        />
+
+        <Return value={$ctx.entry} />
+    </If>
+
+    <Task name="candidate" out={$ctx.file}>
+        <Call
+            module="file"
+            in={$in.pick([
+                "registration",
+                "path"
+            ])}
+        />
+    </Task>
+
+    <If on={!$ctx.task.candidate.exists && $in.member != null}>
+        <Call
+            fn="paths.memberOwner"
+            in={[
+                $in.path,
+                $in.member
+            ]}
+        />
+
+        <Call
+            module="file"
+            in={{
+                registration: $in.registration,
+                path: $ctx.memberOwner
+            }}
+        />
+
+        <Return value={$ctx.file.path} />
+    </If>
+
+    <Return value={$ctx.task.candidate.path} />
+</Module>

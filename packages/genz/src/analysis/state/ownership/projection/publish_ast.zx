@@ -1,9 +1,9 @@
 import ast from "ast_rows"
 import { AstPayloadOwnership } from "ast_rows"
-import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import { astFieldCount } from "../../../../ast/rows/counts"
+import effects from "../../../../ast/rows/effects"
 import publishSpan from "../../../../ast/statements/publish_span"
 
 import type { PublishAst as Input, Published as Output } from "./execute_model"
@@ -11,7 +11,7 @@ import type { PublishAst as Input, Published as Output } from "./execute_model"
 export type { Published as Output } from "./execute_model"
 
 export default function (in: Input): Output {
-    const { frame, writer, output } = in
+    const { writer, output } = in
     const { result } = output
 
     requireAllocation(result.valid)
@@ -119,7 +119,15 @@ export default function (in: Input): Output {
         }
     })
 
-    host.finishGeneratedAst(frame, result.serial, false)
+    const published_effects = ast.publishAstRows(
+        writer,
+        {
+            effects: effects([
+                result.serial,
+                false
+            ])
+        }
+    )
 
     return {
         root: output.root,

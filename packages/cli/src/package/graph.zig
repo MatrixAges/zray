@@ -1,6 +1,5 @@
 const std = @import("std");
 const Inputs = @import("watch_inputs").Inputs;
-const Registration = @import("watch_inputs").observation.registration.Context;
 const workspace = @import("workspace.zig");
 const Manifest = @import("manifest/model.zig").Manifest;
 const manifest_input = @import("manifest.zig");
@@ -109,13 +108,15 @@ fn resolve(io: std.Io, result: *Result, original: workspace.Request, captured: ?
 
     result.root = try allocator.dupe(u8, discovered.root);
 
-    var registration: Registration = if (original.inputs) |inputs| .{ .inputs = inputs } else undefined;
-    const observed = &registration;
+    const observation = if (original.inputs) |inputs| inputs.context() else undefined;
     const member_paths = memory.borrowTextColumn("path", discovered.packages);
     const declarations = pkgs.workspace.manifest.Manifests.borrow(&.{"manifest"}, discovered.packages);
+    const entry = @import("cli_source").graph_load;
+    const execution = Inputs.executionAllocator(original.inputs, allocator);
+    var host = try Inputs.StoreHost(entry, null).init(execution, original.inputs);
 
-    const loaded = @import("cli_source").graph_load.executeIn(allocator, &.{
-        .registration = if (original.inputs != null) @ptrCast(&observed) else null,
+    const loaded = try entry.executeIn(execution, &.{
+        .registration = if (original.inputs != null) &observation else null,
         .member_paths = @ptrCast(&member_paths),
         .member_count = discovered.packages.len,
         .root = result.root,
@@ -128,7 +129,7 @@ fn resolve(io: std.Io, result: *Result, original: workspace.Request, captured: ?
             .development_names = @ptrCast(&declarations.development_names),
             .development_requirements = @ptrCast(&declarations.development_requirements),
         },
-    }, io) catch |err| return if (err == error.ObservationFailure) registration.failure.? else err;
+    }, &host, io);
 
     const outcome = loaded.result;
 

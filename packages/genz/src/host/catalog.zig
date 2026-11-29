@@ -38,5 +38,5 @@ pub fn render(allocator: std.mem.Allocator, modules: []const Module) std.mem.All
 
     if (!output.valid) return error.OutOfMemory;
 
-    return @import("../printer/module.zig").render(allocator, arena.allocator(), std.meta.Child(entry.Output), output);
+    return @import("../render.zig").Generated.render(allocator, arena.allocator(), std.meta.Child(entry.Output), output);
 }

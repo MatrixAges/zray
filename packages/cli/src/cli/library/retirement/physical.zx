@@ -1,6 +1,5 @@
-import { resolvePublicationPath } from "publication_host"
-
 import within from "../../native_sources/path/within"
+import { resolvePublicationPath } from "../../publication/file_metadata"
 import isAbsolute from "../../standard/path/absolute"
 import relativeFrom from "../../standard/path/relative_from"
 
@@ -16,7 +15,10 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const path = resolvePublicationPath(in.path, false)
+    const path = resolvePublicationPath([
+        in.path,
+        false
+    ])
 
     const relative = relativeFrom([
         in.root,

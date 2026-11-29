@@ -1,0 +1,26 @@
+import type { Entry } from "./registry"
+
+export type Input = Entry?[]
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const paths: string[] = []
+
+    return loop({
+        index: 0,
+        paths
+    }, {
+        while: row => row.index < in.length,
+        next: row => {
+            const entry = in[row.index]
+
+            if (entry != null) {
+                row.paths = row.paths.push(entry.path)[0]
+            }
+
+            row.index += 1
+        },
+        return: row => row.paths
+    })
+}

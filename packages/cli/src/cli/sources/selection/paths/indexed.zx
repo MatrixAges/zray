@@ -1,0 +1,32 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import { module_extension } from "../../../compiler_rules/path/const"
+import index from "../../../compiler_rules/path/directory_entry"
+
+export type Input = string
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const value = in
+
+    const length = value.length
+    const width = module_extension.length
+
+    if (
+        length >= width &&
+            bytes.startsWithText(
+                bytes.fromText(value),
+                length - width,
+                module_extension
+            )
+    ) {
+        return index({
+            directory: encoding.sliceBytes(value, 0, length - width),
+            rx: false
+        })
+    }
+
+    return null
+}

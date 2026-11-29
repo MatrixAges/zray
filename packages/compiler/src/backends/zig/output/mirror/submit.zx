@@ -1,0 +1,16 @@
+import type { Operation } from "./model"
+
+export type Input = Operation.Omit("paths") & {
+    paths?: string[]
+}
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.mirror.operation = {
+        ...in,
+        paths: in.paths ?? []
+    }
+}

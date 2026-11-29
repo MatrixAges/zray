@@ -14,6 +14,7 @@ pub const resolveNative = native_lookup.Resolver(&.{
     @import("cli/rx/store_types.zig"),
     @import("cli/lint/semantic.zig"),
     @import("cli/configuration/root.zig"),
+    @import("cli/sources.zig"),
     @import("cli/rx/compile.zig"),
     @import("cli/rx/gateway/analyze.zig"),
     @import("cli/build/native.zig"),
@@ -63,11 +64,16 @@ pub fn main(init: std.process.Init) !void {
 }
 
 fn compile(init: std.process.Init, args: []const []const u8, stdout: *std.Io.Writer, stderr: *std.Io.Writer) !bool {
-    const options = @import("cli/options.zig").parse(args) catch {
+    const parsed = try @import("cli_source").arguments.executeIn(init.arena.allocator(), &.{
+        .args = args,
+        .maximum = std.math.maxInt(usize),
+    });
+
+    const options = (parsed orelse {
         try usage(stderr);
 
         return false;
-    };
+    }).*;
 
     if (options.run) {
         try @import("cli/watch/interrupt.zig").run(init.io, std.heap.page_allocator, options, init.environ_map, stdout, stderr);

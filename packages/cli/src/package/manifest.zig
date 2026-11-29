@@ -226,13 +226,6 @@ fn adapt(comptime Target: type, allocator: std.mem.Allocator, value: anytype, co
 const Manifest = model.Manifest;
 const abi = @import("cli_abi").layouts.@"zig:package_workspace_host";
 
-pub fn readPackageFile(allocator: std.mem.Allocator, io: std.Io, path: []const u8, limit: u64) !?[]const u8 {
-    return std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited64(limit)) catch |err| switch (err) {
-        error.FileNotFound => null,
-        else => return err,
-    };
-}
-
 pub fn parsePackageManifest(allocator: std.mem.Allocator, bytes: []const u8) !*const abi.ParsedManifest {
     const value = try parseIntoAs(abi.ManifestData, allocator, bytes);
     const result = try allocator.create(abi.ParsedManifest);
@@ -267,14 +260,7 @@ const LayoutToken = struct {
     style: i32,
 };
 
-pub const LayoutColumns = struct {
-    kinds: []const i32,
-    starts: []const u64,
-    ends: []const u64,
-    styles: []const i32,
-};
-
-pub fn scanLayout(allocator: std.mem.Allocator, source: []const u8) !LayoutColumns {
+pub fn scanManifestLayout(allocator: std.mem.Allocator, source: []const u8) !*const abi.LayoutColumns {
     var parser: c.yaml_parser_t = undefined;
 
     if (c.yaml_parser_initialize(&parser) == 0) return error.OutOfMemory;
@@ -306,11 +292,14 @@ pub fn scanLayout(allocator: std.mem.Allocator, source: []const u8) !LayoutColum
     }
 
     const columns = tokens.slice();
+    const result = try allocator.create(abi.LayoutColumns);
 
-    return .{
+    result.* = .{
         .kinds = columns.items(.kind),
         .starts = columns.items(.start),
         .ends = columns.items(.end),
         .styles = columns.items(.style),
     };
+
+    return result;
 }

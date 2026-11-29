@@ -3,14 +3,12 @@
 
     <Args in={Artifact.Request} out={Artifact.Outcome} />
 
-    <Call fn="../../native/origin" in={$in.key} />
-
     <Call
-        module="../../native/load"
+        module="../../native/delivery/load"
         in={{
             base: $in.base,
-            namespace: $in.namespace_bytes,
-            origin: $ctx.origin,
+            namespace_bytes: $in.namespace_bytes,
+            owner_key: $in.key,
             origins: $in.origins,
             shared: false,
             source: $in.source
@@ -26,22 +24,12 @@
         />
     </If>
 
-    <Call
-        fn="../../../analysis/semantic/types/nominal/append_origins"
-        in={{
-            kinds: $ctx.load.delta.kinds,
-            first: 0,
-            origin: $ctx.origin,
-            bindings: $in.origins
-        }}
-    />
-
     <Return
         value={{
             diagnostic: $ctx.load.diagnostic,
             artifact: {
                 types: $ctx.load.delta,
-                origins: $ctx.append_origins,
+                origins: $ctx.load.origins,
                 exports: $ctx.load.exports,
                 members: $ctx.load.members
             }

@@ -1,17 +1,17 @@
 import integers from "std:integer"
-import memory from "memory"
 
-import { arm_slot, expression_slot } from "./const"
+import countArms from "../../ast/rows/count/arms"
+import { astExpressionCount } from "../../ast/rows/counts"
 
-import type { ColumnLengths } from "memory"
+import type { AstWriter } from "ast_rows"
 import type { Emit, Plan } from "./model"
 
-export type Input = [Plan, ColumnLengths, u32[], u32]
+export type Input = [Plan, AstWriter, u32[], u32]
 
 export type Output = Emit
 
 export default function (in: Input): Output {
-    const [plan, positions, values, fallback] = in
+    const [plan, writer, values, fallback] = in
 
     return {
         ...plan.pick([
@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         ]),
         values,
         fallback,
-        base: integers.narrow(memory.readLengthSlot(positions, expression_slot)),
-        arm_base: integers.narrow(memory.readLengthSlot(positions, arm_slot))
+        base: astExpressionCount(writer),
+        arm_base: integers.narrow(countArms(writer))
     }
 }

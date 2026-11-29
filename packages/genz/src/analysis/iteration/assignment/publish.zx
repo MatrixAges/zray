@@ -5,6 +5,7 @@ import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import emptyExpressions from "../../../ast/expressions/empty"
+import effects from "../../../ast/rows/effects"
 import emptyStatements from "../../../ast/statements/empty"
 import { StatementsKind } from "../../../printer/model/statements"
 
@@ -100,6 +101,10 @@ export default function (in: Input): Output {
     const published_statement = ast.publishAstRows(
         writer,
         {
+            effects: effects([
+                state.serial,
+                false
+            ]),
             statement: {
                 source: {
                     ...emptyStatements({}),
@@ -116,8 +121,6 @@ export default function (in: Input): Output {
             }
         }
     )
-
-    host.finishGeneratedAst(frame, state.serial, false)
 
     return integers.narrow(tags.length)
 }

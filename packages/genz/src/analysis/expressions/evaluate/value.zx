@@ -1,9 +1,11 @@
+import integers from "std:integer"
 import { LowerTerm } from "lowering_host"
 import host from "lowering_host"
 
 import lowerCapture from "../../capture/lower"
 import dispatch from "../../value/call/expression"
 import { Expression } from "../../value/call/model"
+import layoutTuple from "../aggregate/execute/layout_tuple"
 import emitDereference from "../read/emit_dereference"
 import conditional from "./conditional"
 
@@ -12,15 +14,17 @@ import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
 import type { CaptureExpressions } from "../../capture/lower"
 import type { Dispatch } from "../../value/call/model"
+import type { SequenceColumns } from "../aggregate/execute/sequence_source"
 import type { ConditionalExpressions } from "./model"
 
 export type Input = {
     dispatch: Dispatch,
     frame: Lowering,
     writer: AstWriter,
-    expressions: ConditionalExpressions & CaptureExpressions,
+    expressions: ConditionalExpressions & CaptureExpressions & SequenceColumns,
     types: Table,
-    id: u32
+    id: u32,
+    selected: bool[]
 }
 
 export type Output = u32
@@ -59,7 +63,23 @@ export default function (in: Input): Output {
             ]),
             by_value: true
         })
-        case Expression.Tuple: return host.lowerTerm(frame, id, LowerTerm.ValueSequence)
+        case Expression.Tuple: return layoutTuple({
+            frame,
+            writer,
+            expressions: expressions.pick([
+                "payloads",
+                "types",
+                "kinds",
+                "sequence_first",
+                "sequence_count",
+                "sequence_items"
+            ]),
+            id,
+            types: in.types,
+            type_id: expressions.types[integers.widen(id)],
+            active: in.dispatch.active,
+            selected: in.selected
+        })
         case Expression.Collection: return host.lowerTerm(
             frame,
             id,

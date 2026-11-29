@@ -1,29 +1,37 @@
-import columns from "memory/columns"
+import type { Entry } from "./registry"
 
-import type { IndirectTextColumn } from "memory/columns"
+export type Input = Entry?[]
 
-export type Input = {
+export type Output = {
     logical: string[],
-    physical: IndirectTextColumn
+    physical: string[]
 }
 
-export type Output = string[]
-
 export default function (in: Input): Output {
-    const empty: string[] = []
+    const logical: string[] = []
+    const physical: string[] = []
 
     return loop({
         index: 0,
-        physical: empty
+        paths: {
+            logical,
+            physical
+        }
     }, {
-        while: state => state.index < in.logical.length,
-        next: state => {
-            const path = columns.readIndirectTextColumn(in.physical, state.index)
-            const physical = path == "" ? in.logical[state.index] : path
+        while: row => row.index < in.length,
+        next: row => {
+            const entry = in[row.index]
 
-            state.physical = state.physical.push(physical)[0]
-            state.index += 1
+            if (entry != null) {
+                const physical = entry.fact.physical_path
+                const path = physical == "" ? entry.path : physical
+
+                row.paths.logical = row.paths.logical.push(entry.path)[0]
+                row.paths.physical = row.paths.physical.push(path)[0]
+            }
+
+            row.index += 1
         },
-        return: state => state.physical
+        return: row => row.paths
     })
 }

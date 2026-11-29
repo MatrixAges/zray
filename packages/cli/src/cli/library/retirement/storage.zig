@@ -92,14 +92,3 @@ pub fn retired(io: std.Io, allocator: std.mem.Allocator, backing: std.mem.Alloca
 
     return paths;
 }
-
-pub fn digestPublishedFile(allocator: std.mem.Allocator, io: std.Io, path: []const u8) ![]const u8 {
-    const file = try std.Io.Dir.cwd().openFile(io, path, .{ .allow_directory = @import("builtin").os.tag != .windows });
-
-    defer file.close(io);
-
-    const hash = try @import("watch_inputs").observation.read.digestFile(io, file);
-    const hex = std.fmt.bytesToHex(hash, .lower);
-
-    return allocator.dupe(u8, &hex);
-}

@@ -1,0 +1,68 @@
+import bytes from "std:bytes"
+import lexical from "lexical_path"
+import memory from "memory"
+
+import { duplicate_template, missing_template } from "./const"
+
+import type { Template, TemplateRows } from "./model"
+
+export type Input = {
+    target: string,
+    root: string,
+    templates: TemplateRows
+}
+
+export type Output = Template
+
+export default function (in: Input): Output {
+    const { target, root, templates } = in
+
+    const missing: u64? = null
+
+    const selected = loop({
+        index: 0,
+        match_index: missing,
+        duplicate: false
+    }, {
+        while: state => state.index < templates.count && !state.duplicate,
+        next: state => {
+            const path = lexical.resolvePathParts([
+                root,
+                memory.readTextColumn(templates.paths, state.index)
+            ])
+
+            if (path == target) {
+                if (state.match_index == null) {
+                    state.match_index = state.index
+                } else {
+                    state.duplicate = true
+                }
+            }
+
+            state.index += 1
+        }
+    })
+
+    if (selected.duplicate || selected.match_index == null) {
+        return {
+            content: [],
+            located: false,
+            diagnostic: {
+                code: "module",
+                start: 0,
+                end: 0,
+                message: selected.duplicate ? duplicate_template : missing_template
+            }
+        }
+    }
+
+    return {
+        located: false,
+        content: bytes.fromText(
+            memory.readTextColumn(
+                templates.contents,
+                selected.match_index
+            )
+        )
+    }
+}

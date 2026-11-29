@@ -1,6 +1,6 @@
 const std = @import("std");
 const Ahead = @import("ahead.zig");
-const Pool = @import("pool.zig");
+const Pool = Ahead.Pool;
 const Error = std.mem.Allocator.Error;
 const ir = @import("zx").ir;
 const Function = @import("function.zig");
@@ -191,7 +191,7 @@ pub fn analyzeEntry(allocator: std.mem.Allocator, workspace: std.mem.Allocator, 
     var unit = Bodies.Unit.init(temporary);
     const body = Bodies.View.at(&program, program.functions.count());
 
-    if (generated) return @import("program/visit/analysis.zig").entry(allocator, temporary, body, &unit, slots, &summaries);
+    if (generated) return @import("program/visits.zig").Analysis.entry(allocator, temporary, body, &unit, slots, &summaries);
 
     while (true) {
         var analysis = try unit.analyze(temporary, temporary, body, slots, &summaries, null, false);

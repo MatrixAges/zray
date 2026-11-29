@@ -1,7 +1,17 @@
 <Module>
-    <Type from="model" as="Resources" />
+    <Type from="request" as="Resources" />
 
     <Args in={Resources.Request} out={Resources.Result} />
+
+    <If on={$in.expand != null}>
+        <Call module="expansion/run" in={$in.expand} />
+
+        <Return
+            value={{
+                expanded: $ctx.run
+            }}
+        />
+    </If>
 
     <If on={$in.resolve != null}>
         <Call fn="resolve" in={$in.resolve} />

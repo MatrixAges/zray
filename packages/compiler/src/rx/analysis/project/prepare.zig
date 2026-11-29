@@ -13,10 +13,9 @@ const Graph = @import("source_graph/model.zig");
 const Signatures = @import("signatures.zig").SignatureIndex;
 const generated = @import("rx_options").generated_graph;
 pub const Callee = union(enum) { module: usize, signature: frontend.project.signature_project.Ports };
-pub const batch_callees = generated and @bitSizeOf(usize) == 64 and @alignOf(usize) >= @alignOf(u64);
-const CalleeInput = if (batch_callees) std.meta.Child(@import("generated_rx_mixed_callees").Input) else void;
-const CalleeTargets = if (batch_callees) std.meta.Child(@FieldType(CalleeInput, "calls")) else void;
-pub const CalleeKind = if (batch_callees) std.meta.Child(@FieldType(CalleeTargets, "kinds")) else enum(u8) { Source, AuthorizedSource, Compiled, NamedSource };
+const CalleeInput = if (generated) std.meta.Child(@import("generated_rx_mixed_callees").Input) else void;
+const CalleeTargets = if (generated) std.meta.Child(@FieldType(CalleeInput, "calls")) else void;
+pub const CalleeKind = if (generated) std.meta.Child(@FieldType(CalleeTargets, "kinds")) else enum(u8) { Source, AuthorizedSource, Compiled, NamedSource };
 
 pub const Call = struct {
     setter: ?target.Setter = null,

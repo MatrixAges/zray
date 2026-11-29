@@ -120,13 +120,13 @@ const Outcome = std.meta.Child(@FieldType(std.meta.Child(entry.Output), "outcome
 
 fn execute(self: *State, allocator: std.mem.Allocator) !Outcome {
     const context = self.context;
-    const settings = context.options.executionSettings();
+    const settings = try @import("cli_source").compile_settings.executeIn(context.allocator, &context.options);
     var loaded: ApplicationLoad = undefined;
 
     var input: Input = .{
         .phase = .Start,
         .input_path = context.options.input,
-        .settings = &settings,
+        .settings = settings,
         .loaded = null,
         .stores = null,
         .valid = false,

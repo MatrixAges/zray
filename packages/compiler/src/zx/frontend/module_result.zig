@@ -199,38 +199,22 @@ pub const Layout = struct {
     }
     pub fn indexed(allocator: std.mem.Allocator, source: []const u8, output: anytype) std.mem.Allocator.Error!Projection {
         var result = try Projection.init(allocator, source, output.tokens, output.comments);
+        const layout = try IndexedSyntax.project(allocator, output, true);
 
-        for (output.imports) |item| result.excludeRange(zx.syntax.header.span(item.span));
+        for (layout.marks) |mark| {
+            const span = zx.syntax.header.span(mark.span);
 
-        for (output.declarations) |item| {
-            result.boundary(@intCast(item.span.start));
-
-            if (item.enumeration) result.multilineEnding(@intCast(item.span.end));
-        }
-
-        for (output.constants) |item| result.boundary(@intCast(item.span.start));
-        if (output.body != null) result.boundary(@intCast(output.function_start));
-        for (output.blocks.blocks) |item| result.excludeStart(@intCast(item.span.start), true);
-
-        for (output.blocks.statements) |item| {
-            result.boundary(@intCast(item.span.start));
-
-            if (item.kind == .Switch) result.excludeEnding(@intCast(item.span.end), true);
-        }
-
-        for (output.blocks.names) |item| {
-            if (item.kind == .Object) result.excludeStart(@intCast(item.span.start), false);
-        }
-
-        var expression_index = output.expressions.nodes.len;
-
-        while (expression_index > 0) {
-            expression_index -= 1;
-            const item = output.expressions.nodes[expression_index];
-
-            if (item.condition_list) result.condition(zx.syntax.header.span(item.span));
-            if (item.kind == .List) result.list(@intCast(item.span.start), @intCast(item.count));
-            if (item.kind == .Match or item.kind == .Index) result.excludeEnding(@intCast(item.span.end), item.kind == .Index);
+            switch (mark.kind) {
+                .Import => result.excludeRange(span),
+                .Boundary => result.boundary(span.start),
+                .Enumeration => result.multilineEnding(span.end),
+                .BlockOpen => result.excludeStart(span.start, true),
+                .ObjectPattern => result.excludeStart(span.start, false),
+                .BlockClose => result.excludeEnding(span.end, true),
+                .MatchClose => result.excludeEnding(span.end, false),
+                .Condition => result.condition(span),
+                .List => result.list(span.start, @intCast(mark.count)),
+            }
         }
 
         return result;
@@ -349,6 +333,7 @@ pub const Layout = struct {
 pub const IndexedSyntax = struct {
     const Header = zx.syntax.header;
     const operator = BinaryOperator;
+    const build = @import("generated_syntax_order_build");
 
     const Order = struct {
         expressions: []const u64 = &.{},
@@ -358,28 +343,41 @@ pub const IndexedSyntax = struct {
         edges: []const u64 = &.{},
     };
     pub fn retainOrder(allocator: std.mem.Allocator, storage: anytype) std.mem.Allocator.Error![]const u64 {
-        const build = @import("generated_syntax_order_build");
-        const Trees = std.meta.Child(build.Input);
-
-        const trees: Trees = .{
-            .expressions = zx.columns.pointer(@FieldType(Trees, "expressions"), storage.expressions),
-            .blocks = zx.columns.pointer(@FieldType(Trees, "blocks"), storage.blocks),
-        };
-
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         defer arena.deinit();
 
         var scratch: [2048]u8 = undefined;
         var fallback = std.heap.BufferFirstAllocator.init(&scratch, arena.allocator());
+        const result = try project(fallback.allocator(), storage, false);
 
-        const words = zx.columns.invoke(build.executeValue, fallback.allocator(), &trees) catch |err| switch (@as(anyerror, err)) {
+        return allocator.dupe(u64, result.words);
+    }
+    fn project(allocator: std.mem.Allocator, storage: anytype, comptime formatting: bool) std.mem.Allocator.Error!build.Output {
+        const Input = std.meta.Child(build.Input);
+        const Trees = std.meta.Child(@FieldType(Input, "trees"));
+        const HeaderLayout = std.meta.Child(@typeInfo(@FieldType(Input, "header")).optional.child);
+
+        const input: Input = .{
+            .trees = &.{
+                .expressions = zx.columns.pointer(@FieldType(Trees, "expressions"), storage.expressions),
+                .blocks = zx.columns.pointer(@FieldType(Trees, "blocks"), storage.blocks),
+            },
+            .header = if (formatting) &.{
+                .imports = zx.columns.slice(@FieldType(HeaderLayout, "imports"), storage.imports),
+                .declarations = zx.columns.slice(@FieldType(HeaderLayout, "declarations"), storage.declarations),
+                .constants = zx.columns.slice(@FieldType(HeaderLayout, "constants"), storage.constants),
+                .body = storage.body,
+                .function_start = storage.function_start,
+            } else null,
+        };
+
+        return build.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };
-
-        return allocator.dupe(u64, words);
     }
+
     pub fn View(comptime Storage: type) type {
         return struct {
             const Self = @This();

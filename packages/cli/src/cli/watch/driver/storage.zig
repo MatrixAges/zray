@@ -1,5 +1,5 @@
 const std = @import("std");
-const Options = @import("../../options.zig").Options;
+const Options = @import("../../compilation/state.zig").Options;
 const Inputs = @import("watch_inputs").Inputs;
 const Snapshot = @import("watch_inputs").Snapshot;
 const Backend = if (@import("builtin").os.tag == .windows) @import("../process/windows.zig") else @import("../process/posix.zig");
@@ -181,7 +181,7 @@ pub fn compileTurn(allocator: std.mem.Allocator, self: *State, cache: bool, prev
 fn refreshParseCache(turn: *Turn) void {
     if (turn.attempt.parse_cache) |cache| {
         cache.release();
-        cache.retainPaths(&turn.inputs.entries);
+        cache.retainPaths(&turn.inputs);
     }
 }
 
@@ -198,8 +198,9 @@ fn adoptBackend(self: *State, turn: *Turn) ?[]const []const u8 {
 
 pub fn reobservePath(self: *State, path: []const u8, directory: bool) !void {
     const inputs = &self.turn.?.inputs;
+    const result = if (directory) inputs.addDirectory(self.io, path) else inputs.add(self.io, path);
 
-    _ = @import("watch_inputs").observation.registration.add(inputs, self.io, path, directory) catch |err| {
+    result catch |err| {
         if (err == error.OutOfMemory or err == error.Canceled) return err;
 
         return;

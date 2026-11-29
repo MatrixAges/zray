@@ -1,0 +1,57 @@
+import type { ReadColumn, TextColumn } from "memory"
+import type { Rows } from "../../../modules/project/target/select"
+import type { Diagnostic } from "../../lexer/model"
+import type { TemplateRows } from "../model"
+
+export type ReferenceRows = {
+    starts: ReadColumn,
+    ends: ReadColumn,
+    paths: TextColumn,
+    count: u64
+}
+
+export type Span = {
+    start: u64,
+    end: u64
+}
+
+export type Input = {
+    source: u8[],
+    path: string,
+    root: string,
+    roots: Rows,
+    references: ReferenceRows,
+    templates: TemplateRows,
+    windows: bool
+}
+
+export type Origin = {
+    expanded: Span,
+    reference: Span,
+    path: string,
+    content: u8[]
+}
+
+export type Failure = {
+    reference: Span,
+    diagnostic: Diagnostic,
+    path?: string,
+    content?: u8[]
+}
+
+export type State = {
+    input: Input,
+    owner: string,
+    index: u64,
+    original_end: u64,
+    expanded_end: u64,
+    segments: u8[][],
+    origins: Origin[],
+    failure?: Failure
+}
+
+export type Output = {
+    source: u8[],
+    origins: Origin[],
+    failure?: Failure
+}

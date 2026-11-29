@@ -205,6 +205,7 @@ pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         .types = &types,
         .id = @backingInt(id),
         .dispatch = &dispatch,
+        .selected = self.state_plan.selected,
     };
 
     return invokeWith(self, value_entry, &input);
@@ -363,6 +364,56 @@ fn Environment(comptime View: type) type {
     };
 }
 
+pub fn lowerMatch(self: *Lower, selection: ir.MatchRow, layout: bool) Lower.Error!node.ExpressionId {
+    if (!@import("genz_options").generated_analysis) return if (layout) @import("../match/seed.zig").lowerValue(self, selection) else @import("../match/seed.zig").lower(self, selection);
+
+    const previous = if (selection.subject) |id| self.cache.get(id) else null;
+
+    defer if (selection.subject) |id| {
+        if (self.cache.get(id) != previous) self.cache.restoreEntry(self.allocator, id, previous);
+    };
+
+    var scratch = std.heap.ArenaAllocator.init(self.workspace);
+    var buffer: [std.heap.page_size_min]u8 = undefined;
+    var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+    defer scratch.deinit();
+
+    const allocator = buffered.allocator();
+    const entry = @import("generated_lower_match_result");
+    const Input = std.meta.Child(entry.Input);
+    const Labels = std.meta.Child(@FieldType(Input, "source"));
+    const Binary = std.meta.Child(@FieldType(Input, "binary_expressions"));
+    const expressions = zx.columns.borrow(std.meta.Child(@FieldType(Labels, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions));
+    const binary_expressions = zx.columns.borrow(Binary, @as(*const ir.ExpressionTable, &self.program.expressions));
+    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Labels, "types")), self.program.types);
+
+    const labels: Labels = .{
+        .expressions = &expressions,
+        .types = &types,
+        .subject = if (selection.subject) |id| @backingInt(id) else null,
+        .conditions = selection.arms.conditions[0..selection.arms.len],
+    };
+
+    const ast_writer = AstWriterStorage.init(self);
+    const writer = ast_writer.bind();
+
+    const input: Input = .{
+        .frame = @ptrCast(self),
+        .writer = @ptrCast(&writer),
+        .binary_expressions = &binary_expressions,
+        .source = &labels,
+        .results = selection.arms.results[0..selection.arms.len],
+        .fallback = @backingInt(selection.fallback),
+        .layout = layout,
+    };
+
+    const publisher: CachePublisher = .{ .lowering = self };
+    const output = entry.executeIn(allocator, &input, publisher) catch |err| return executionFailure(err);
+
+    return @fromBackingInt(output);
+}
+
 pub const Native = struct {
     const Error = Lower.Error;
     const aggregate = @import("../aggregate.zig");
@@ -400,15 +451,6 @@ pub const Native = struct {
     pub fn retainLoweringText(frame: *anyopaque, text: []const u8) Error![]const u8 {
         return borrow(frame).allocator.dupe(u8, text);
     }
-
-    pub fn finishGeneratedAst(frame: *anyopaque, serial: ?u64, uses_allocator: bool) void {
-        const self = borrow(frame);
-
-        if (serial) |updated| self.serial = @intCast(updated);
-
-        self.uses_allocator = self.uses_allocator or uses_allocator;
-    }
-
     pub fn lowerTerm(frame: *anyopaque, id: u32, operation: Api.LowerTerm) Error!u32 {
         const self = borrow(frame);
 
@@ -419,11 +461,10 @@ pub const Native = struct {
 
         return @backingInt(switch (operation) {
             .FunctionReference => unreachable,
-            .Match => try @import("../match.zig").lower(self, row.value.match_expr),
-            .ValueMatch => try @import("../match.zig").lowerValue(self, row.value.match_expr),
+            .Match => try lowerMatch(self, row.value.match_expr, false),
+            .ValueMatch => try lowerMatch(self, row.value.match_expr, true),
             .Object => try aggregate.object(self, expression, row.value.object),
             .ValueObject => try aggregate.objectValue(self, expression),
-            .ValueSequence => try @import("../aggregate/sequence.zig").lower(self, expression, row, row.value.tuple, true),
             .BufferedList => try @import("../iteration_value/root.zig").Literals.lowerList(self.iteration_value.?, row.type_id, row.value.list),
             .BufferedAggregate => try @import("../iteration_value/root.zig").Literals.lowerAggregate(self.iteration_value.?, expression),
             .Collection => try collections.run(self, expression, null, false),

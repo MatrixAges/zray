@@ -5,6 +5,7 @@ import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
+import effects from "../../../ast/rows/effects"
 import readAstOrigin from "../../../ast/rows/origin"
 import publishBinding from "../../../ast/statements/publish_binding"
 import operandRows from "../binding/operand_rows"
@@ -52,14 +53,16 @@ export default function (in: Input): Output {
     const published = publishAstRows(
         writer,
         {
+            effects: effects([
+                bound.serial,
+                false
+            ]),
             expression: {
                 source: rows.expressions,
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
     )
-
-    host.finishGeneratedAst(frame, bound.serial, false)
 
     return {
         root: bound.root,

@@ -1,7 +1,21 @@
 <Module>
     <Type from="model" as="Printer" />
 
-    <Args in={Printer.SourceSelection} out={u8[][]?} />
+    <Args in={Printer.SourceSelection} out={Printer.ChunkBatch?} />
+
+    <If on={$in.span != null}>
+        <Call
+            module="../range/render"
+            in={{
+                ast: $in.ast,
+                ...$in.span
+            }}
+        />
+
+        <Call fn="measure" />
+
+        <Return value={$ctx.measure} />
+    </If>
 
     <If on={$in.ranges != null}>
         <Call
@@ -12,7 +26,9 @@
             }}
         />
 
-        <Return value={$ctx.ranges} />
+        <Call fn="measure" />
+
+        <Return value={$ctx.measure} />
     </If>
 
     <If on={$in.indices != null}>
@@ -24,8 +40,15 @@
             }}
         />
 
-        <Return value={$ctx.indices} />
+        <Call fn="measure" />
+
+        <Return value={$ctx.measure} />
     </If>
 
-    <Return value={[]} />
+    <Return
+        value={{
+            chunks: [],
+            size: 0
+        }}
+    />
 </Module>

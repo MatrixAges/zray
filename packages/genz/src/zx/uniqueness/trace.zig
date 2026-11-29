@@ -194,7 +194,7 @@ fn same(left: anytype, right: @TypeOf(left)) bool {
 
 pub const OrderedRows = struct {
     const memory = @import("zx").memory;
-    const Level = @import("level.zig").Level;
+    const Level = @import("summaries.zig").Level;
     const Normalized = @import("row_output.zig").Growth.Normalized;
 
     pub const Settled = struct {

@@ -9,6 +9,7 @@ const Compilation = @import("../../module_compile.zig");
 const Source = frontend.project.artifact.source_link;
 const Body = @import("../mixed.zig").Body;
 const generated = @import("rx_options").generated_graph;
+const outside_functions = "resolved function is outside the shared function table";
 
 /// A module ready for lowering: the functions its calls bind, which the shared tables already hold, and the extent of
 /// the tables it is lowered against.
@@ -126,7 +127,11 @@ const Serial = struct {
 
 /// Binds the calls of `module` to the functions `ids` names, over the shared tables as they stand.
 pub fn prepare(state: *State, index: usize, module: Loading.Module, signature: Signature, ids: []const ir.FunctionId, arguments: Inputs.Module, base: ir.FunctionTable) State.Error!Prepared {
-    if (!admitted(ids, base.count())) return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, "resolved function is outside the shared function table");
+    if (comptime !generated) {
+        for (ids) |id| {
+            if (@backingInt(id) >= base.count()) return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, outside_functions);
+        }
+    }
 
     return .{ .index = index, .module = module, .signature = signature, .base = base, .ids = ids, .arguments = arguments, .functions = base.count(), .types = state.types.items.count(), .native_modules = state.native_modules.count(), .initializers = state.initializers.items.len };
 }
@@ -184,22 +189,6 @@ pub fn link(state: *State, prepared: Prepared, body: Compilation.Body) State.Err
     return body.metadata;
 }
 
-fn admitted(ids: []const ir.FunctionId, count: usize) bool {
-    if (ids.len == 0) return true;
-
-    if (comptime @import("rx_options").generated_graph) {
-        const rule = @import("generated_rx_callee_ids");
-        const input: std.meta.Child(rule.Input) = .{ .ids = @ptrCast(ids), .count = count };
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
-
-        return @import("zx").columns.invoke(rule.executeValue, empty.allocator(), &input) catch unreachable;
-    }
-
-    for (ids) |id| if (@backingInt(id) >= count) return false;
-
-    return true;
-}
-
 pub const Callees = struct {
     const rx = @import("rx");
     const zx = @import("zx");
@@ -212,7 +201,7 @@ pub const Callees = struct {
     pub fn load(state: *State, allocator: std.mem.Allocator, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, module: Loading.Module) State.Error![]const ir.FunctionId {
         if (module.calls.len == 0) return &.{};
 
-        if (comptime !Loading.batch_callees) {
+        if (comptime !generated) {
             const ids = try allocator.alloc(ir.FunctionId, module.calls.len);
 
             errdefer allocator.free(ids);
@@ -225,6 +214,15 @@ pub const Callees = struct {
         const graph = &state.graph;
         const kinds = module.calls.items(.target_kind);
         const targets = module.calls.items(.target);
+        const wide = @sizeOf(usize) == @sizeOf(u64) and @alignOf(usize) >= @alignOf(u64);
+
+        const native_rows: zx.memory.ReadColumn = .{
+            .bytes = std.mem.sliceAsBytes(targets),
+            .count = targets.len,
+            .offset = 0,
+            .stride = @sizeOf(usize),
+        };
+
         const names = module.calls.items(.name_source);
         const references = zx.memory.borrowReferencedTextColumn("value", names);
         const members = @import("../../call.zig").named.MemberColumns.borrow(&.{"members"}, state.finished.surfaces);
@@ -232,11 +230,18 @@ pub const Callees = struct {
         const binding: Binding = .{ .state = state, .cache = cache, .sources = sources, .calls = module.calls, .owner = state.owner };
 
         var request: Input = .{
-            .calls = &.{ .kinds = kinds, .rows = @ptrCast(targets), .references = @ptrCast(&references) },
+            .calls = &.{
+                .kinds = kinds,
+                .rows = if (wide) @ptrCast(targets) else &.{},
+                .native_rows = if (wide) null else @ptrCast(&native_rows),
+                .references = @ptrCast(&references),
+            },
             .published = &.{ .present = state.finished.present, .functions = state.finished.functions, .members = &members.view(std.meta.Child(@FieldType(Published, "members"))) },
             .zx_count = graph.sources.zx_count,
             .rx_end = graph.sources.rx_end,
             .position = 0,
+            .function_count = state.functions.count(),
+            .required_functions = 0,
             .reply = null,
         };
 
@@ -266,6 +271,7 @@ pub const Callees = struct {
 
             const effect = next.effect;
             request.position = effect.position;
+            request.required_functions = next.required_functions;
 
             reply = switch (effect.kind) {
                 .Done => {
@@ -280,9 +286,11 @@ pub const Callees = struct {
                 },
                 .CompileSetter => .{ .library = null, .setter = try binding.compile(@intCast(effect.position), @intCast(effect.target.?)) },
                 .Reject => return binding.reject(@intCast(effect.position), effect.name orelse false, effect.message.?),
+                .OutsideFunctions => return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, outside_functions),
             };
 
             request.reply = &reply;
+            request.function_count = state.functions.count();
         }
     }
 

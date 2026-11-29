@@ -1,5 +1,5 @@
 const std = @import("std");
-const Options = @import("options.zig").Options;
+const Options = @import("compilation/state.zig").Options;
 pub const driver = @import("watch/driver/storage.zig");
 const rule = @import("cli_source").run;
 const Exchange = std.meta.Child(rule.Input);

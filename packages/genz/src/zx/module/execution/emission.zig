@@ -50,7 +50,42 @@ pub fn emitModuleAliases(frame: *Frame) Error!void {
 }
 
 pub fn emitModuleStore(frame: *Frame) Error!void {
-    return @import("../../store/transaction.zig").declaration(frame.lowering, &frame.output);
+    return emitPendingStore(frame.lowering, &frame.output);
+}
+
+pub fn emitPendingStore(self: *Lower, output: *@import("../../../node/blocks.zig").DeclarationSequence.Output) Lower.Error!void {
+    if (!@import("genz_options").generated_analysis) return @import("../../store/transaction_seed.zig").declaration(self, output);
+
+    const std = @import("std");
+    const publication = @import("../../construction/publication.zig");
+    const entry = @import("generated_store_pending_type");
+    const Input = std.meta.Child(entry.Input);
+    const Types = std.meta.Child(@FieldType(Input, "types"));
+
+    const request: Types = .{
+        .frame = @ptrCast(self),
+        .ids = self.program.stores.types,
+    };
+
+    const ast_writer = publication.Writer.init(self);
+    const writer = ast_writer.bind();
+
+    const input: Input = .{
+        .writer = @ptrCast(&writer),
+        .types = &request,
+        .name = self.pending_name,
+    };
+
+    var scratch = std.heap.ArenaAllocator.init(self.workspace);
+    var buffer: [std.heap.page_size_min]u8 = undefined;
+    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+    defer scratch.deinit();
+
+    const span = entry.executeIn(memory.allocator(), &input) catch |err| return publication.failure(err);
+    const declarations = publication.unpackSpan(span);
+
+    try output.spans.append(.{ .start = declarations.start, .len = declarations.len });
 }
 
 pub fn emitModuleEntry(frame: *Frame) Error!void {
@@ -87,10 +122,13 @@ const ParallelAllocator = struct {
     const std = @import("std");
 
     pub fn append(self: *Lower, output: *@import("../../../node/blocks.zig").DeclarationSequence.Output) Lower.Error!void {
-        const value = try @import("../../allocator.zig").lower(self, false);
+        if (!@import("genz_options").generated_analysis) {
+            const value = try @import("../../allocator_seed.zig").lower(self, false);
 
-        if (!@import("genz_options").generated_analysis) return output.append(self.allocator, .{ .constant = .{ .name = "zx_parallel_allocator", .value = value } });
+            return output.append(self.allocator, .{ .constant = .{ .name = "zx_parallel_allocator", .value = value } });
+        }
 
+        const value = try @import("../../construction/publication.zig").appendAllocator(self, false);
         const entry = @import("generated_parallel_allocator_alias");
         var scratch = std.heap.ArenaAllocator.init(self.workspace);
         var buffer: [std.heap.page_size_min]u8 = undefined;
@@ -205,7 +243,7 @@ const Declarations = struct {
         if (!result.valid) return error.OutOfMemory;
 
         const expressions = view.join(result.expressions.*, result.forms.*);
-        @import("../../../node/import_rows.zig").appendBorrowingText(self.allocator, &self.builder.nodes.expressions, &expressions) catch |err| return failure(err);
+        @import("../../../node/import_payloads.zig").Dense.appendBorrowingText(self.allocator, &self.builder.nodes.expressions, &expressions) catch |err| return failure(err);
 
         try appendDeclarations(self, output, result.declarations);
     }
@@ -227,7 +265,7 @@ const Ordering = struct {
     const zx = @import("zx");
     const node = @import("../../../node.zig");
     const view = @import("../../../node/view.zig");
-    const rows = @import("../../../node/import_rows.zig");
+    const rows = @import("../../../node/import_payloads.zig").Dense;
 
     pub fn lower(self: *Lower, type_id: zx.ir.TypeId) Lower.Error!node.Declaration {
         const generated = @import("generated_ordering_emit");
@@ -336,7 +374,7 @@ fn publishNativeImports(self: *Lower, declarations: *@import("../../../node/bloc
 
     const imported = view.join(output.expressions.*, output.forms.*);
 
-    @import("../../../node/import_rows.zig").append(self.allocator, &self.builder.nodes.expressions, &imported) catch |err| switch (err) {
+    @import("../../../node/import_payloads.zig").Dense.append(self.allocator, &self.builder.nodes.expressions, &imported) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.InvalidAst => unreachable,
     };

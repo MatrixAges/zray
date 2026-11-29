@@ -338,8 +338,8 @@ pub const Delivery = struct {
             inline else => |item| item.span,
         };
 
-        const loader = @import("../../../native/delivery/host.zig");
-        const loaded = try loader.load(frame.walk.project, frame.route.native.?, @fromBackingInt(row), span);
+        const loader = @import("../../../native.zig");
+        const loaded = try loader.deliver(frame.walk.project, frame.route.native.?, @fromBackingInt(row), span);
 
         frame.imported = .{ .exports = loaded.exports, .members = loaded.members };
     }
@@ -359,7 +359,7 @@ pub const Delivery = struct {
         const entry_row = &frame.externals[@intCast(row)];
         const span = frame.itemSpan();
         const id = try register(project, entry_row.specifier, entry_row.identity, entry_row.implementation.module, span);
-        var function = try @import("../../../external/host.zig").load(project, entry_row, id, span);
+        var function = try @import("../../../external.zig").deliver(project, entry_row, id, span);
         const allocator = project.allocator;
         const imports = &frame.active.imports;
 

@@ -6,6 +6,7 @@ import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
+import effects from "../../../ast/rows/effects"
 import readAstOrigin from "../../../ast/rows/origin"
 import unpackSpan from "../../tasks/worker/execute/reference"
 import blockRows from "../binding/block_rows"
@@ -70,6 +71,10 @@ export default function (in: Input): Output {
     const published_block = publishAstRows(
         writer,
         {
+            effects: effects([
+                planned.serial,
+                false
+            ]),
             expression: {
                 source: block_expressions.block,
                 forms: block_expressions.conditionals,
@@ -77,8 +82,6 @@ export default function (in: Input): Output {
             }
         }
     )
-
-    host.finishGeneratedAst(frame, planned.serial, false)
 
     return planned.root
 }

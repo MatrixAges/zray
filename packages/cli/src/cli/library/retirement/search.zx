@@ -1,8 +1,9 @@
+import { PublicationFileKind } from "publication_host"
+
 import {
-    PublicationFileKind,
     readPublicationFileKind,
     resolvePublicationPath
-} from "publication_host"
+} from "../../publication/file_metadata"
 
 export type Input = {
     targets: string[],
@@ -23,7 +24,10 @@ export default function (in: Input): Output {
             const target = targets[row.index]
 
             if (readPublicationFileKind(target) == PublicationFileKind.Regular) {
-                row.found = resolvePublicationPath(target, false) == physical
+                row.found = resolvePublicationPath([
+                    target,
+                    false
+                ]) == physical
             }
 
             row.index += 1

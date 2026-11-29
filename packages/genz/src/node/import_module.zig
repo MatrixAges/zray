@@ -1,9 +1,8 @@
 const std = @import("std");
 const zx = @import("zx");
 const view = @import("view.zig");
-const rows = @import("import_rows.zig");
+const rows = @import("import_payloads.zig").Dense;
 const payloads = @import("import_payloads.zig");
-const fields = @import("import_fields.zig");
 const generated = @import("genz_options").generated_analysis;
 const Storage = @import("storage.zig");
 pub const Error = rows.Error;
@@ -52,9 +51,7 @@ fn appendModule(allocator: std.mem.Allocator, target: *Storage, comptime Module:
     if (@TypeOf(statements) != void) try appendRows(allocator, &target.statements, &statements, mode);
 
     if (@hasField(Module, "fields")) {
-        if (comptime mode != .owned) {
-            _ = try fields.appendBorrowingText(allocator, &target.field_columns, source.fields);
-        } else try fields.append(allocator, &target.field_columns, source.fields);
+        _ = try payloads.Plain.appendFields(allocator, &target.field_columns, source.fields, mode != .owned);
     }
 
     if (@TypeOf(declarations) != void) try appendRows(allocator, &target.declaration_rows, &declarations, mode);
@@ -63,9 +60,9 @@ fn appendModule(allocator: std.mem.Allocator, target: *Storage, comptime Module:
 /// Publishes already bound column views, with each payload borrowing or owning its data.
 pub fn appendColumns(allocator: std.mem.Allocator, target: *Storage, source: anytype, comptime modes: Modes) Error!void {
     const entry = @import("generated_node_append_module");
-    const Input = std.meta.Child(entry.Input);
-    const Rows = std.meta.Child(@FieldType(Input, "expressions"));
-    const Field = std.meta.Child(@typeInfo(@FieldType(Input, "fields")).optional.child);
+    const Input = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
+    const Rows = @FieldType(Input, "expressions");
+    const Field = std.meta.Child(@FieldType(Input, "fields"));
     const expressions = source.expressions;
     const statements = source.statements;
     const declarations = source.declarations;
@@ -74,7 +71,7 @@ pub fn appendColumns(allocator: std.mem.Allocator, target: *Storage, source: any
     var statement_binding: if (@TypeOf(statements) == void) void else payloads.Binding(@TypeOf(&target.statements), @TypeOf(statements), .dense) = if (@TypeOf(statements) == void) {} else .{};
     var declaration_binding: if (@TypeOf(declarations) == void) void else payloads.Binding(@TypeOf(&target.declaration_rows), @TypeOf(declarations), .dense) = if (@TypeOf(declarations) == void) {} else .{};
     var field_binding: payloads.Plain = .{};
-    const field_columns = if (has_fields) fields.bindColumns(&target.field_columns, source.fields, modes.borrow_field_text) else {};
+    const field_columns = if (has_fields) payloads.Plain.bindFields(&target.field_columns, source.fields, modes.borrow_field_text) else {};
     var field_lengths: [if (has_fields) field_columns.len else 0]?u64 = undefined;
     const expression_view = expression_binding.bind(Rows, &allocator, &target.expressions, &expressions, modes.expressions != .borrowed, modes.expressions != .owned);
 
@@ -94,10 +91,10 @@ pub fn appendColumns(allocator: std.mem.Allocator, target: *Storage, source: any
     else {};
 
     const input: Input = .{
-        .expressions = &expression_view,
-        .statements = if (@TypeOf(statements) != void) &statement_view else null,
-        .fields = if (has_fields) &field_view else null,
-        .declarations = if (@TypeOf(declarations) != void) &declaration_view else null,
+        .expressions = expression_view,
+        .statements = if (@TypeOf(statements) != void) statement_view else null,
+        .fields = if (has_fields) field_view else null,
+        .declarations = if (@TypeOf(declarations) != void) declaration_view else null,
     };
 
     var scratch_buf: [2048]u8 = undefined;
@@ -107,7 +104,7 @@ pub fn appendColumns(allocator: std.mem.Allocator, target: *Storage, source: any
 
     var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
 
-    const result = zx.columns.invoke(entry.executeValue, fallback.allocator(), &input) catch |err| {
+    const result = entry.executeValue(fallback.allocator(), input) catch |err| {
         if (@TypeOf(declarations) != void) declaration_binding.rollback(&allocator);
         if (has_fields) field_binding.rollback(&allocator);
         if (@TypeOf(statements) != void) statement_binding.rollback(&allocator);

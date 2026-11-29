@@ -1,7 +1,3 @@
-import type { Step } from "gateway_bundle_host"
-
-export { Step } from "gateway_bundle_host"
-
 export type Input = {
     has_library: bool,
     modules: u64,
@@ -9,7 +5,17 @@ export type Input = {
     exports: u64
 }
 
-export type Output = {
-    capacity: u64,
-    steps: Step[]
+export enum Step {
+    BindState,
+    ReserveFiles,
+    AppendModules,
+    AppendFacades,
+    PublishContract,
+    PublishState,
+    PublishApplication
+}
+
+export type Operation = {
+    step: Step,
+    capacity?: u64
 }

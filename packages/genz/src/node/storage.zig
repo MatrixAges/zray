@@ -1,8 +1,10 @@
 const std = @import("std");
+const zx = @import("zx");
 const node = @import("../node.zig");
 const Rows = @import("columns.zig").Rows;
 const Columns = @import("columns.zig").Columns;
-const Plain = @import("import_payloads.zig").Plain;
+const payloads = @import("import_payloads.zig");
+const Plain = payloads.Plain;
 const Header = packed struct(u64) { offset: u32, tag: u32 };
 const schema = @import("columns.zig").Schema;
 const generated = @import("genz_options").generated_analysis;
@@ -137,7 +139,7 @@ fn borrowedParameters(self: *const Self, allocator: std.mem.Allocator, range: st
     const start = range.start;
     const count = range.len;
 
-    return @import("import_fields.zig").materializeBorrowingText(allocator, &.{
+    return materializeFields(allocator, &.{
         .name = columns.name.values.items[start..][0..count],
         .value = columns.value.values.items[start..][0..count],
         .default_value = columns.default_value.values.items[start..][0..count],
@@ -146,6 +148,52 @@ fn borrowedParameters(self: *const Self, allocator: std.mem.Allocator, range: st
         error.OutOfMemory => error.OutOfMemory,
         error.InvalidAst => unreachable,
     };
+}
+
+/// Materializes standalone fields; borrowed text must outlive the returned descriptors.
+pub fn materializeFields(allocator: std.mem.Allocator, source: anytype) payloads.Error![]const node.Field {
+    if (generated) {
+        const entry = @import("generated_node_materialize_fields");
+        const Input = std.meta.Child(entry.Input);
+        var arena = std.heap.ArenaAllocator.init(allocator);
+
+        defer arena.deinit();
+
+        var scratch_buf: [1024]u8 = undefined;
+        var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
+        const input = zx.columns.view(Input, source);
+        const result = zx.columns.invoke(entry.executeValue, fallback.allocator(), &input) catch |err| return payloads.failure(err);
+
+        if (!result.valid) return error.InvalidAst;
+
+        const materialized = try allocator.alloc(node.Field, result.fields.len);
+
+        for (materialized, result.fields) |*item, field| item.* = .{
+            .name = field.name,
+            .value = @fromBackingInt(field.value),
+            .default_value = if (field.default_value) |id| @fromBackingInt(id) else null,
+            .comptime_parameter = field.comptime_parameter,
+        };
+
+        return materialized;
+    }
+
+    const count = source.name.len;
+
+    inline for (@typeInfo(std.meta.Child(@TypeOf(source))).@"struct".field_names) |name| {
+        if (@field(source, name).len != count) return error.InvalidAst;
+    }
+
+    const result = try allocator.alloc(node.Field, count);
+
+    for (result, 0..) |*item, index| item.* = .{
+        .name = source.name[index],
+        .value = @fromBackingInt(source.value[index]),
+        .default_value = if (source.default_value[index]) |id| @fromBackingInt(id) else null,
+        .comptime_parameter = source.comptime_parameter[index],
+    };
+
+    return result;
 }
 
 fn seedParameters(self: *const Self, allocator: std.mem.Allocator, range: stored.Fields) std.mem.Allocator.Error![]const node.Field {

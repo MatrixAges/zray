@@ -6,9 +6,7 @@ const Native = @import("../../interface.zig").Native;
 const Artifact = @import("../../artifact.zig");
 const Origins = @import("../../nominal_origins.zig");
 const TypeTail = @import("../../../analysis/semantic/merging/publication/view.zig");
-const generated = @import("generated_native_artifact");
 const publishing = @import("generated_native_artifact_publish");
-const Input = std.meta.Child(generated.Input);
 const PublishInput = std.meta.Child(publishing.Input);
 
 pub fn create(allocator: std.mem.Allocator, entry: Native, fingerprint: [32]u8, error_allocator: std.mem.Allocator, reporter: *zx.Reporter, span: zx.Span) zx.Error!Artifact.Result {
@@ -17,24 +15,16 @@ pub fn create(allocator: std.mem.Allocator, entry: Native, fingerprint: [32]u8, 
     defer scratch.deinit();
 
     const temp = scratch.allocator();
-    const base = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "base")), .{});
-    const origins = Origins.Table.borrow(std.meta.Child(@FieldType(Input, "origins")), .{});
     const key = entry.key();
+    var source: @import("../../native.zig").Declaration = .{ .owner = key };
 
-    const input: Input = .{
-        .key = key,
-        .namespace_bytes = entry.namespace,
-        .source = entry.source,
-        .base = &base,
-        .origins = &origins,
-    };
-
-    const result = generated.executeIn(temp, &input) catch |err| switch (err) {
+    const result = source.analyze(temp, &entry) catch |err| switch (err) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => return fail(error_allocator, reporter, entry, span, .contract, 0, try std.fmt.allocPrint(temp, "internal compiler error: generated native analysis failed with {s}", .{@errorName(err)})),
     };
 
-    const artifact = result.artifact orelse return fail(error_allocator, reporter, entry, span, std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), result.diagnostic.code) orelse unreachable, @intCast(result.diagnostic.start), result.diagnostic.message);
+    if (result.diagnostic.message.len != 0) return fail(error_allocator, reporter, entry, span, std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), result.diagnostic.code) orelse unreachable, @intCast(result.diagnostic.start), result.diagnostic.message);
+
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -59,10 +49,10 @@ pub fn create(allocator: std.mem.Allocator, entry: Native, fingerprint: [32]u8, 
     const publish_input: PublishInput = .{
         .declaration = &declaration,
         .key = key,
-        .types = try zx.columns.bridge(@FieldType(PublishInput, "types"), temp, artifact.types),
-        .origins = try zx.columns.bridge(@FieldType(PublishInput, "origins"), temp, artifact.origins),
-        .exports = try zx.columns.bridge(@FieldType(PublishInput, "exports"), temp, artifact.exports),
-        .members = try zx.columns.bridge(@FieldType(PublishInput, "members"), temp, artifact.members),
+        .types = try zx.columns.bridge(@FieldType(PublishInput, "types"), temp, result.delta),
+        .origins = try zx.columns.bridge(@FieldType(PublishInput, "origins"), temp, result.origins),
+        .exports = try zx.columns.bridge(@FieldType(PublishInput, "exports"), temp, result.exports),
+        .members = try zx.columns.bridge(@FieldType(PublishInput, "members"), temp, result.members),
         .target = zx.columns.pointer(@FieldType(PublishInput, "target"), @as(*const TypeTail.Target, &type_tail.target)),
     };
 

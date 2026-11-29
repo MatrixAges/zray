@@ -116,7 +116,7 @@ pub fn run(builder: *Builder, program: *const ir.Program, borrow_text: bool, all
         const step = (try execute(scratch.allocator(), &input)).step orelse return error.InvalidModule;
 
         for (step.writes) |write| target_payloads[write.index] = write.value;
-        if (step.patch) |patch| try operands.Frame.commit(builder, patch);
+        if (step.patch) |patch| try operand_rows.commit(builder, patch);
         if (step.operand) |operand| target_payloads[operand.index] = operand.value;
 
         input.first = step.next;
@@ -330,25 +330,38 @@ const operands = struct {
 
         break :blk rows;
     };
+
+    const column_names = @typeInfo(Column).@"enum".field_names;
+    const empty_length = column_names.len;
+    const evaluation_column = @backingInt(Column.object_evaluation_values);
+
+    const length_slots = blk: {
+        var slots: [1 + 2 * layouts.len]u64 = undefined;
+        slots[0] = evaluation_column;
+
+        for (layouts, 0..) |layout, index| {
+            const first = 1 + index * 2;
+            slots[first] = if (layout.header_len == 0) empty_length else @backingInt(layout.header[0]);
+            slots[first + 1] = if (layout.members_len == 0) empty_length else @backingInt(layout.members[0]);
+        }
+
+        break :blk slots;
+    };
     pub const Frame = struct {
         input: Source = undefined,
         symbols: Symbols = undefined,
         metadata: Metadata = undefined,
-        empty: usize = 0,
-        slots: [1 + 2 * layouts.len]*usize = undefined,
-        lengths: zx.memory.ColumnLengths = undefined,
+        lengths: [column_names.len + 1]u64 = undefined,
         pub fn initialize(self: *Frame, storage: *zx.ir.ExpressionStorage, source: *const zx.ir.ExpressionTable) void {
             comptime std.debug.assert(@sizeOf(std.meta.Elem(@TypeOf(source.kinds))) == @sizeOf(u8));
 
-            self.slots[0] = &storage.object_evaluation_values.items.len;
+            inline for (column_names) |name| {
+                const column = @field(Column, name);
 
-            inline for (layouts, 0..) |layout, index| {
-                const first = 1 + index * 2;
-                self.slots[first] = if (comptime layout.header_len == 0) &self.empty else &@field(storage, @tagName(layout.header[0])).items.len;
-                self.slots[first + 1] = if (comptime layout.members_len == 0) &self.empty else &@field(storage, @tagName(layout.members[0])).items.len;
+                self.lengths[@backingInt(column)] = @field(storage, name).items.len;
             }
 
-            self.lengths = &self.slots;
+            self.lengths[empty_length] = 0;
 
             self.metadata = .{
                 .kinds = std.mem.sliceAsBytes(source.kinds),
@@ -366,16 +379,16 @@ const operands = struct {
                 .symbols = &self.symbols,
                 .mapping = &.{},
                 .headers = &headers,
-                .lengths = @ptrCast(&self.lengths),
+                .lengths = &self.lengths,
+                .length_slots = &length_slots,
             };
         }
-
         pub fn bind(self: *Frame, bindings: []const u32, locals_base: usize, symbol_count: usize, expressions: []const u32) void {
             self.symbols = .{ .bindings = bindings, .locals_base = locals_base, .count = symbol_count };
             self.input.mapping = expressions;
         }
 
-        pub fn commit(builder: *Builder, publication: anytype) Builder.Error!void {
+        pub fn commit(self: *Frame, builder: *Builder, publication: anytype) Builder.Error!void {
             const storage = &builder.expressions;
             const layout = &layouts[publication.kind];
             const patch = publication.patch;
@@ -403,6 +416,7 @@ const operands = struct {
                         };
 
                         target.appendAssumeCapacity(value);
+                        self.lengths[@backingInt(column)] = target.items.len;
                     },
                 }
             }
@@ -425,11 +439,19 @@ const operands = struct {
                             },
                             else => unreachable,
                         }
+
+                        self.lengths[@backingInt(column)] = target.items.len;
                     },
                 }
             }
 
-            if (patch.evaluation) |values| storage.object_evaluation_values.appendSliceAssumeCapacity(values);
+            if (patch.evaluation) |values| {
+                const target = &storage.object_evaluation_values;
+
+                target.appendSliceAssumeCapacity(values);
+
+                self.lengths[evaluation_column] = target.items.len;
+            }
         }
     };
     fn reserveColumn(storage: *zx.ir.ExpressionStorage, allocator: std.mem.Allocator, key: Column, count: usize) std.mem.Allocator.Error!void {

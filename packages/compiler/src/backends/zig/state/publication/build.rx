@@ -3,14 +3,39 @@
 
     <Args in={Publish.Input} out={Publish.Output} />
 
-    <Call module="source" in={$in} />
+    <Store from="cache" as="cache" />
 
-    <If on={$ctx.source.action == Publish.Action.Render}>
+    <If on={$in.cached}>
+        <Call fn="fingerprint" in={$in.key} />
+
+        <Call
+            fn="request"
+            in={{
+                name: $in.name,
+                key: $ctx.fingerprint
+            }}
+            setter={[$store.cache.lookup]}
+        />
+
+        <Call fn="cached_source" in={$store.cache.lookup} />
+
+        <If on={$ctx.cached_source != null}>
+            <Return
+                value={{
+                    action: Publish.Action.Reuse,
+                    source: $ctx.cached_source,
+                    name: $in.name,
+                    imports: $in.key.imports
+                }}
+            />
+        </If>
+
         <Call fn="render_imports" in={$in.key.imports} />
 
         <Return
             value={{
-                ...$ctx.source,
+                action: Publish.Action.Render,
+                cache_key: $ctx.fingerprint,
                 name: $in.name,
                 imports: $in.key.imports,
                 render_imports: $ctx.render_imports
@@ -18,11 +43,14 @@
         />
     </If>
 
+    <Call fn="render_imports" in={$in.key.imports} />
+
     <Return
         value={{
-            ...$ctx.source,
+            action: Publish.Action.Render,
             name: $in.name,
-            imports: $in.key.imports
+            imports: $in.key.imports,
+            render_imports: $ctx.render_imports
         }}
     />
 </Module>

@@ -6,6 +6,7 @@ import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import fresh from "../../../../ast/fresh"
+import effects from "../../../../ast/rows/effects"
 import readAstOrigin from "../../../../ast/rows/origin"
 import identifierRows from "../../../aggregate/binding/identifier_rows"
 
@@ -39,14 +40,16 @@ export default function (in: Input): Output {
     const published = publishAstRows(
         writer,
         {
+            effects: effects([
+                generated.serial,
+                false
+            ]),
             expression: {
                 source: identifierRows(name),
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
     )
-
-    host.finishGeneratedAst(frame, generated.serial, false)
 
     return {
         name,

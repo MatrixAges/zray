@@ -6,6 +6,7 @@ import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
+import effects from "../../../../ast/rows/effects"
 import readAstOrigin from "../../../../ast/rows/origin"
 import switchName from "../../switch/name"
 import switchReference from "../../switch/reference"
@@ -36,7 +37,15 @@ export default function (in: Input): Output {
 
     const name = host.retainLoweringText(frame, generated.name)
 
-    host.finishGeneratedAst(frame, generated.serial, false)
+    const published_effects = publishAstRows(
+        writer,
+        {
+            effects: effects([
+                generated.serial,
+                false
+            ])
+        }
+    )
 
     const subject = host.lowerExpression(frame, subject_ir, false, null, null, null)
     const ref_origin = readAstOrigin(writer)

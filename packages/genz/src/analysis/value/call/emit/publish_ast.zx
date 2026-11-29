@@ -2,6 +2,7 @@ import ast from "ast_rows"
 import { AstPayloadOwnership } from "ast_rows"
 import host from "lowering_host"
 
+import effects from "../../../../ast/rows/effects"
 import publishSpan from "../../../../ast/statements/publish_span"
 
 import type { PublishAst as Input, Published as Output } from "./execute_model"
@@ -70,7 +71,15 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    host.finishGeneratedAst(frame, output.context.serial, output.uses_allocator)
+    const published_effects = ast.publishAstRows(
+        writer,
+        {
+            effects: effects([
+                output.context.serial,
+                output.uses_allocator
+            ])
+        }
+    )
 
     return {
         root: output.root,

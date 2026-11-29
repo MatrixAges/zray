@@ -8,6 +8,7 @@ import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import { astExpressionCount, astStatementCount } from "../../../ast/rows/counts"
+import effects from "../../../ast/rows/effects"
 import readAstOrigin from "../../../ast/rows/origin"
 import lowerCapture from "../../capture/lower"
 import packSpan from "../../node_headers/block/span"
@@ -42,7 +43,15 @@ export default function (in: Input): Output {
 
     const retained = host.retainLoweringText(frame, generated.name)
 
-    host.finishGeneratedAst(frame, generated.serial, false)
+    const published_effects = publishAstRows(
+        writer,
+        {
+            effects: effects([
+                generated.serial,
+                false
+            ])
+        }
+    )
 
     const capture = context.expressions.kinds[integers.widen(value)] ==
         ExpressionKind.Capture

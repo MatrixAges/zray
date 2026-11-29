@@ -2,7 +2,6 @@ const std = @import("std");
 const compiler = @import("compiler");
 const Loaded = @import("../project.zig").Loaded;
 const Inputs = @import("watch_inputs").Inputs;
-const Effects = @import("../sources/effects.zig");
 const Disk = @import("../cache.zig");
 const Libraries = @import("../library/inputs.zig");
 const sources = @import("../sources.zig");
@@ -13,6 +12,7 @@ const StageFailure = layouts.StageFailure;
 const Dependencies = layouts.CompilationDependencies;
 const rules = @import("cli_source");
 const Entry = rules.compile_command;
+pub const Options = std.meta.Child(std.meta.Child(rules.arguments.Output));
 const SemanticWalk = rules.walk_semantic_cache;
 const Store0 = std.meta.Child(@FieldType(SemanticWalk.zx_pending, "store_0"));
 const Store1 = std.meta.Child(@FieldType(SemanticWalk.zx_pending, "store_1"));
@@ -42,7 +42,7 @@ pub const Context = struct {
     backing: std.mem.Allocator,
     /// The caller guarantees `allocator` and its parents are threadsafe.
     concurrent_analysis: bool = false,
-    options: @import("../options.zig").Options,
+    options: Options,
     environment: *const std.process.Environ.Map,
     stdout: *std.Io.Writer,
     stderr: *std.Io.Writer,
@@ -64,8 +64,7 @@ pub const State = struct {
     bundle: ?compiler.zig.ModuleBundle = null,
     paths: toolchain.Paths = undefined,
     library_build: ?library_build.Build = null,
-    failure: Effects.Failure = .{},
-    pub fn options(self: *const State) *const @import("../options.zig").Options {
+    pub fn options(self: *const State) *const Options {
         return &self.context.options;
     }
     pub fn inputs(self: *State) ?*Inputs {
@@ -95,7 +94,7 @@ pub const State = struct {
 
 pub fn run(context: Context) !Status {
     var state: State = .{ .context = context };
-    const settings = context.options.executionSettings();
+    const settings = try rules.compile_settings.executeIn(context.allocator, &context.options);
     const emit = @import("emit.zig");
     var arena = std.heap.ArenaAllocator.init(context.allocator);
 
@@ -108,7 +107,7 @@ pub fn run(context: Context) !Status {
 
     var request: Request = .{
         .formatted = null,
-        .settings = &settings,
+        .settings = settings,
         .watching = context.watch != null,
         .input = context.options.input,
         .explicit_config = context.options.config_kind != null,
@@ -206,7 +205,7 @@ fn resolveEntry(self: *State, track_library: bool) ![]const u8 {
     }
 
     const observed = self.inputs();
-    const path = try @import("../sources/module_path.zig").entry(context.io, context.allocator, context.options.input, observed);
+    const path = try sources.modulePath(context.io, context.allocator, context.options.input, true, null, observed);
 
     context.options.input = path;
 
@@ -255,11 +254,8 @@ fn runLibraryProof(self: *State) !Status {
 fn runLibraryBuild(self: *State, manifest: bool) !Status {
     const context = &self.context;
 
-    const result = executeLibraryBuild(self, manifest) catch |failure| {
-        const err = self.failure.unwrap(failure);
-
+    const result = executeLibraryBuild(self, manifest) catch |err| {
         if (err == error.OutOfMemory or err == error.Canceled) return err;
-
         try context.stderr.print("{s}: library build: {s}\n", .{ context.options.input, @errorName(err) });
         try context.stderr.flush();
 

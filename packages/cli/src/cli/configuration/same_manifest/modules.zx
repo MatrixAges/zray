@@ -1,0 +1,43 @@
+import aliases from "./aliases"
+import optionalStrings from "./optional_strings"
+import strings from "./strings"
+
+import type { YamlNativeModule } from "package_workspace_host"
+
+export type Input = [YamlNativeModule[], YamlNativeModule[]]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [left, right] = in
+
+    return left.length == right.length && left.every((item, index) => {
+        const other = right[index]
+        const same_dependencies = strings([
+            item.dependencies,
+            other.dependencies
+        ])
+        const same_files = strings([
+            item.bundle_files,
+            other.bundle_files
+        ])
+        const same_includes = optionalStrings([
+            item.include_paths,
+            other.include_paths
+        ])
+        const same_aliases = aliases([
+            item.abi_aliases,
+            other.abi_aliases
+        ])
+
+        return (
+            - item.name == other.name
+            - and item.path == other.path
+            - and item.header == other.header
+            - and same_dependencies
+            - and same_files
+            - and same_includes
+            - and same_aliases
+        )
+    })
+}

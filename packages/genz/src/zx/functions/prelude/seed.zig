@@ -10,7 +10,7 @@ pub fn append(self: *Lower, body: *std.ArrayList(node.Statement), flags: Flags) 
         if (self.entry_flags.tasks) {
             self.uses_io = true;
 
-            try @import("../../allocator.zig").Tasks.initialize(self, body);
+            try @import("../../allocator_seed.zig").Tasks.initialize(self, body);
         } else try body.append(self.allocator, .{ .constant = .{ .name = "allocator", .value = try self.call(try self.field(try self.builder.identifier("arena"), "allocator"), &.{}, false) } });
     } else if (!self.uses_allocator) try body.append(self.allocator, .{ .discard = try self.builder.identifier(if (flags.exported) "arena" else "allocator") });
 

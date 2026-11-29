@@ -13,14 +13,12 @@ export default function (in: Input): Output {
         return 0
     }
 
-    const group = groups[index]
-
-    const { columns, lengths } = group
+    const columns = groups[index].columns
 
     const published = loop(0, {
         while: column => column < columns.length,
         next: column => {
-            memory.advanceLengthSlot(lengths, column, count)
+            memory.advanceLengthSlot(columns[column].target, count)
             column += 1
         }
     })

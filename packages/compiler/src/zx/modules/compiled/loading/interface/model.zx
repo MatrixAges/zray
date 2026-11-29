@@ -4,13 +4,14 @@ import type { Exports, Initializers, SelectionPlan } from "../../model"
 export type Request = {
     exports: Exports,
     initializers: Initializers,
+    reuse_initializers: bool,
     selection?: SelectionPlan,
     mapping: u32[],
     first: u64,
     instance: string
 }
 
-export type ExportRequest = Request.Omit("initializers")
+export type ExportRequest = Request.Omit("initializers", "reuse_initializers")
 
 export type Row = ExportRequest.Omit("selection") & {
     row: u64,

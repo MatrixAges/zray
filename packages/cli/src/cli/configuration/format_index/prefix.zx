@@ -1,0 +1,42 @@
+import type { Render } from "./model"
+
+export type Input = Render
+
+export type Output = Render
+
+export default function (in: Input): Output {
+    const render = in
+
+    const { parts, frames } = render
+
+    if (frames.length == 0) {
+        return render
+    }
+
+    const index = frames.length - 1
+    const frame = frames[index]
+
+    if (frame.expecting_value) {
+        return {
+            parts: parts.push(": ")[0],
+            frames: frames.with(index, {
+                ...frame,
+                expecting_value: false
+            })
+        }
+    }
+
+    const separated = match {
+        frame.first => parts,
+        _ => parts.push(",")[0]
+    }
+
+    return {
+        parts: separated.push("\n")[0].push(frame.indent)[0],
+        frames: frames.with(index, {
+            ...frame,
+            first: false,
+            expecting_value: frame.object
+        })
+    }
+}

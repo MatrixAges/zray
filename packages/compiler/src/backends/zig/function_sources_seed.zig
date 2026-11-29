@@ -32,7 +32,7 @@ pub fn restore(owned: std.mem.Allocator, fetched: []const Cache.Fetched, plan: P
     const buffer = try owned.alloc(u8, plan.size);
     var copying = Copying{ .plan = plan, .fetched = fetched, .buffer = buffer, .target = target };
 
-    try @import("function_sources.zig").spread(Copying, &copying, arenas[0..@min(arenas.len, plan.reused.len)]);
+    try @import("modules.zig").Sources.spread(Copying, &copying, arenas[0..@min(arenas.len, plan.reused.len)]);
 }
 
 const Copying = struct {

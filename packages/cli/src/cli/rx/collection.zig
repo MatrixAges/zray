@@ -280,7 +280,7 @@ fn selectCollectionPath(self: *State, row: u64, candidate: []const u8, select_zx
 
     _ = self.reference_memory.reset(.retain_capacity);
 
-    const absolute = if (select_zx) try @import("../sources/module_path.zig").select(options.io, allocator, candidate, options.inputs) else candidate;
+    const absolute = if (select_zx) try @import("../sources.zig").modulePath(options.io, allocator, candidate, false, null, options.inputs) else candidate;
     const path = try std.fs.path.relative(allocator, root, null, root, absolute);
 
     std.debug.assert(row == self.documents.items.len);

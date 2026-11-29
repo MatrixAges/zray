@@ -1,0 +1,61 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import insert from "../core/bytes/index/insert"
+import { FactKind } from "./model"
+
+import type { Fact } from "snapshot_host"
+import type { Change as Input, Entry } from "./registry"
+
+export type Output = u32?
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const { registry, located, publication } = in
+
+    if (publication.failure != null) {
+        return publication.failure
+    }
+
+    const { path, prior } = located.slot
+
+    const fact: Fact? = publication.fact == null ? prior : publication.fact
+
+    if (fact == null) {
+        return null
+    }
+
+    const entry: Entry = {
+        path,
+        fact,
+        consumed: publication.consumed,
+        directory_entries: publication.directory_entries,
+        backend_preloaded: publication.backend_preloaded
+    }
+
+    const index = located.index
+    const only_marked = publication.fact == null
+
+    if (index != null) {
+        $store.observation.registry = {
+            ...registry,
+            entries: registry.entries.with(index, entry),
+            consistent: registry.consistent && publication.consistent
+        }
+    } else {
+        $store.observation.registry = {
+            observation_index: insert({
+                index: registry.observation_index,
+                key: bytes.fromText(path),
+                value: integers.narrow(registry.entries.length)
+            }),
+            entries: registry.entries.push(entry)[0],
+            consistent: registry.consistent && publication.consistent
+        }
+    }
+
+    const failed = !only_marked && fact.kind == FactKind.Failed
+
+    return failed ? fact.tag : null
+}

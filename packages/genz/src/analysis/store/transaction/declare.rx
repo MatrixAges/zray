@@ -53,8 +53,28 @@
             ]}
         />
 
-        <Return value={$ctx.declaration.declarations} />
+        <Call
+            fn="../rows.publishAstDeclarations"
+            in={[
+                $in.writer,
+                {
+                    declaration: {
+                        module_constants: $ctx.declaration.declarations
+                    }
+                }
+            ]}
+        />
+
+        <Call
+            fn="../../node_headers/block/span"
+            in={[
+                $ctx.astDeclarationCount,
+                $ctx.declaration.declarations.tags.length
+            ]}
+        />
+
+        <Return value={$ctx.span} />
     </If>
 
-    <Return value={null} />
+    <Return value={0} />
 </Module>

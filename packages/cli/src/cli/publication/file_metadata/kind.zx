@@ -1,0 +1,31 @@
+import { PublicationFileKind } from "publication_host"
+import { observe, Operation, PathKind } from "snapshot_host"
+
+export type Input = string
+
+export type Output = PublicationFileKind
+
+export default function (in: Input): Output {
+    const path = in
+
+    const result = observe({
+        operation: Operation.Classify,
+        path,
+        follow_symlinks: false
+    })
+
+    const checked = match {
+        result.failure != null => observe({
+            operation: Operation.ReportFailure,
+            failure: result.failure
+        }),
+        _ => result
+    }
+
+    return match checked.kind {
+        PathKind.Missing => PublicationFileKind.Missing,
+        PathKind.File => PublicationFileKind.Regular,
+        PathKind.Symlink => PublicationFileKind.Symlink,
+        _ => PublicationFileKind.Other
+    }
+}

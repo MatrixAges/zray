@@ -8,10 +8,10 @@ export type Input = {
     paths: string[],
     path_bytes: u8[][],
     hashes: u64[],
+    previous_paths: string[],
     previous_bytes: u8[][],
     previous_hashes: u64[],
-    present: bool,
-    trimming?: Inventory
+    present: bool
 }
 
 export type Inventory = {
@@ -23,10 +23,17 @@ export type Trimming = Inventory & {
     paths: u8[][]
 }
 
-export type Output = {
-    folders: u8[][],
-    changed: u32[],
-    prune: Prune,
-    stale: string[],
+export enum Step {
+    Write,
+    List,
+    Remove,
+    Commit
+}
+
+export type Operation = {
+    step: Step,
+    folders?: u8[][],
+    changed?: u32[],
+    paths: string[],
     manifest?: string
 }

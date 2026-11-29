@@ -100,8 +100,8 @@ const Emission = struct {
     const std = @import("std");
     const zx = @import("zx");
     const node = @import("../node.zig");
-    const rows = @import("../node/import_rows.zig");
-    const field_rows = @import("../node/import_fields.zig");
+    const rows = @import("../node/import_payloads.zig").Dense;
+    const field_rows = @import("../node/import_payloads.zig").Plain;
     const view = @import("../node/view.zig");
     const Declarations = @import("../node/blocks.zig").DeclarationSequence.Batch;
     const StoredFields = @import("../node/stored.zig").Fields;
@@ -136,7 +136,7 @@ const Emission = struct {
 
         try append(self, &expressions);
 
-        _ = field_rows.appendBorrowingText(self.allocator, &self.builder.nodes.field_columns, output.parameters) catch |err| return failure(err);
+        _ = field_rows.appendFields(self.allocator, &self.builder.nodes.field_columns, output.parameters, true) catch |err| return failure(err);
         _ = try self.builder.publishStatements(output.statements);
 
         target_declarations.appendColumns(self.allocator, output.declarations, true) catch |err| return failure(err);
@@ -183,7 +183,7 @@ const Emission = struct {
         for (arguments, output.arguments) |*argument, id| argument.* = @fromBackingInt(id);
 
         return .{
-            .parameters = field_rows.appendBorrowingText(self.allocator, &self.builder.nodes.field_columns, output.parameters) catch |err| return failure(err),
+            .parameters = field_rows.appendFields(self.allocator, &self.builder.nodes.field_columns, output.parameters, true) catch |err| return failure(err),
             .arguments = arguments,
         };
     }

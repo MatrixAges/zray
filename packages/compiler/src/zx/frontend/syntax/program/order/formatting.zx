@@ -1,0 +1,184 @@
+import { PatternKind, StatementKind } from "../../../parser/body/model"
+import { ExprKind } from "../../../parser/expressions/state/model"
+
+import type { Span } from "../../../lexer/token_model"
+import type { Program } from "../../../parser/syntax/model"
+import type { Trees } from "./model"
+
+export type Header = Program.Pick(
+    "imports",
+    "declarations",
+    "constants",
+    "body",
+    "function_start"
+)
+
+export enum Kind {
+    Import,
+    Boundary,
+    Enumeration,
+    BlockOpen,
+    ObjectPattern,
+    BlockClose,
+    MatchClose,
+    Condition,
+    List
+}
+
+export type Mark = {
+    kind: Kind,
+    span: Span,
+    count: u64
+}
+
+export type Input = {
+    trees: Trees,
+    header: Header
+}
+
+export type Output = Mark[]
+
+export default function (in: Input): Output {
+    const { header, trees } = in
+    const { blocks, expressions } = trees
+
+    const imports = header.imports.map(item => ({
+        kind: Kind.Import,
+        span: item.span,
+        count: 0
+    }))[0]
+
+    const declarations = loop({
+        index: 0,
+        marks: imports
+    }, {
+        while: state => state.index < header.declarations.length,
+        next: state => {
+            const item = header.declarations[state.index]
+            state.marks = state.marks.push({
+                kind: Kind.Boundary,
+                span: item.span,
+                count: 0
+            })[0]
+
+            if (item.enumeration) {
+                state.marks = state.marks.push({
+                    kind: Kind.Enumeration,
+                    span: item.span,
+                    count: 0
+                })[0]
+            }
+
+            state.index += 1
+        },
+        return: state => state.marks
+    })
+
+    const constants = header.constants.reduce(
+        (marks, item) => marks.push({
+            kind: Kind.Boundary,
+            span: item.span,
+            count: 0
+        })[0],
+        declarations
+    )[1]
+
+    const start = header.function_start
+
+    const boundaries = match {
+        header.body != null => constants.push({
+            kind: Kind.Boundary,
+            span: {
+                start,
+                end: start
+            },
+            count: 0
+        })[0],
+        _ => constants
+    }
+
+    const opened = blocks.blocks.reduce(
+        (marks, item) => marks.push({
+            kind: Kind.BlockOpen,
+            span: item.span,
+            count: 0
+        })[0],
+        boundaries
+    )[1]
+
+    const statements = loop({
+        index: 0,
+        marks: opened
+    }, {
+        while: state => state.index < blocks.statements.length,
+        next: state => {
+            const item = blocks.statements[state.index]
+            state.marks = state.marks.push({
+                kind: Kind.Boundary,
+                span: item.span,
+                count: 0
+            })[0]
+
+            if (item.kind == StatementKind.Switch) {
+                state.marks = state.marks.push({
+                    kind: Kind.BlockClose,
+                    span: item.span,
+                    count: 0
+                })[0]
+            }
+
+            state.index += 1
+        },
+        return: state => state.marks
+    })
+
+    const patterns = blocks.names.reduce((marks, item) => match {
+        item.kind == PatternKind.Object => marks.push({
+            kind: Kind.ObjectPattern,
+            span: item.span,
+            count: 0
+        })[0],
+        _ => marks
+    }, statements)[1]
+
+    return loop({
+        index: expressions.nodes.length,
+        marks: patterns
+    }, {
+        while: state => state.index != 0,
+        next: state => {
+            state.index -= 1
+
+            const item = expressions.nodes[state.index]
+
+            if (item.condition_list) {
+                state.marks = state.marks.push({
+                    kind: Kind.Condition,
+                    span: item.span,
+                    count: 0
+                })[0]
+            }
+
+            if (item.kind == ExprKind.List) {
+                state.marks = state.marks.push({
+                    kind: Kind.List,
+                    span: item.span,
+                    count: item.count
+                })[0]
+            } else if (item.kind == ExprKind.Index) {
+                state.marks = state.marks.push({
+                    kind: Kind.BlockClose,
+                    span: item.span,
+                    count: 0
+                })[0]
+            } else if (item.kind == ExprKind.Match) {
+                state.marks = state.marks.push({
+                    kind: Kind.MatchClose,
+                    span: item.span,
+                    count: 0
+                })[0]
+            }
+        },
+        return: state => state.marks
+    })
+}

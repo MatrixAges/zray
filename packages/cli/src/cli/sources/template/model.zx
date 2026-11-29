@@ -1,12 +1,14 @@
-import type { Registration } from "snapshot_host"
+import type { ObservationContext, SourceOwnership } from "snapshot_host"
 import type { TemplateFile, TemplateOutput, TemplateRequest } from "source_loader_host"
 
 export type Input = {
     request: TemplateRequest,
-    registration?: Registration
+    registration?: ObservationContext
 }
 
-export type Output = TemplateOutput
+export type Output = TemplateOutput & {
+    ownership?: SourceOwnership
+}
 
 export type ReferencePath = {
     owner: string,
@@ -16,13 +18,14 @@ export type ReferencePath = {
 }
 
 export type Row = ReferencePath & {
-    registration?: Registration
+    registration?: ObservationContext
 }
 
 export type Walk = Input & {
     owner: string,
     index: u64,
-    running: bool
+    running: bool,
+    ownership?: SourceOwnership
 }
 
 export type Files = TemplateFile[]

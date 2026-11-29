@@ -238,7 +238,6 @@ const PortSource = struct {
         const input: std.meta.Child(assemble.Input) = .{
             .owners = entries.items(.module),
             .expressions = expressions,
-            .resource = @ptrCast(&self.allocator),
         };
 
         const result = zx.columns.invoke(assemble.executeValue, self.allocator, &input) catch |err| switch (@as(anyerror, err)) {

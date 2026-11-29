@@ -43,9 +43,19 @@ export type FieldPublication = {
     borrow_text: bool
 }
 
+export type ModuleConstantRows = {
+    tags: DeclarationsKind[],
+    offsets: u32[],
+    constant_name: u8[][],
+    constant_type_expr: u32?[],
+    constant_value: u32[],
+    constant_exported: bool[]
+}
+
 export type DeclarationPublication = {
     functions?: FunctionRows,
     constants?: ConstantRows,
+    module_constants?: ModuleConstantRows,
     parameter_base?: u32,
     replace_slot?: u64
 }
@@ -59,7 +69,23 @@ export type SpanPublication = {
     declarations: bool
 }
 
+export enum AstAllocation {
+    Required
+}
+
+export type AstEffects = {
+    serial?: u64,
+    allocation?: AstAllocation
+}
+
+export type AstFreshName = {
+    text: u8[],
+    serial: u64
+}
+
 export type AstPublication = {
+    effects?: AstEffects,
+    fresh_name?: AstFreshName,
     expression?: ExpressionPublication,
     statement?: StatementPublication,
     field?: FieldPublication,

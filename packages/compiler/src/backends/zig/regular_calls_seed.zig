@@ -4,7 +4,7 @@
 const std = @import("std");
 const generating = @import("genz").zx.modules;
 const Batch = @import("modules.zig").Batch;
-const function_sources = @import("function_sources.zig");
+const function_sources = @import("modules.zig").Sources;
 const search = @import("../zig.zig").search;
 const needle = "\")).call(";
 

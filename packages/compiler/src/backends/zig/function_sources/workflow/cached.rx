@@ -1,0 +1,50 @@
+<Module>
+    <Type from="model" as="Sources" />
+
+    <Args in={void} out={bool} />
+
+    <Store from="operation" as="operation" />
+
+    <Call
+        fn="submit"
+        in={{
+            step: Sources.Step.Fetch
+        }}
+        setter={[$store.operation.current]}
+    />
+
+    <Call fn="fetched" in={$store.operation.current} />
+
+    <If on={$ctx.fetched.hits != 0}>
+        <Call
+            fn="submit"
+            in={{
+                step: Sources.Step.Restore
+            }}
+            setter={[$store.operation.current]}
+        />
+    </If>
+
+    <Call module="../updates/record" in={$ctx.fetched} />
+
+    <Call
+        fn="submit"
+        in={{
+            step: Sources.Step.Record,
+            record: $ctx.record
+        }}
+        setter={[$store.operation.current]}
+    />
+
+    <If on={!$ctx.fetched.ordered}>
+        <Call
+            fn="submit"
+            in={{
+                step: Sources.Step.Account
+            }}
+            setter={[$store.operation.current]}
+        />
+    </If>
+
+    <Return value={$ctx.fetched.pending != 0} />
+</Module>

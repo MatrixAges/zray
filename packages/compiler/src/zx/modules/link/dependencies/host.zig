@@ -120,6 +120,7 @@ const Sources = std.enums.EnumArray(Field, memory.ListColumn);
 
 pub const Providers = struct {
     sources: Sources,
+    signature_files: memory.ReadColumn,
     tables: Tables,
     members: std.meta.Child(@FieldType(Tables, "members")),
     signatures: std.meta.Child(@FieldType(Tables, "signatures")),
@@ -128,15 +129,18 @@ pub const Providers = struct {
     pub fn signature(self: *const Providers, comptime Shape: type, paths: []const []const u8) Shape {
         return .{
             .paths = paths,
-            .files = @ptrCast(&self.sources.getPtrConst(.function_files).lists),
+            .files = @ptrCast(&self.signature_files),
             .ids = @ptrCast(self.sources.getPtrConst(.member_ids)),
             .inputs = @ptrCast(self.sources.getPtrConst(.member_inputs)),
             .outputs = @ptrCast(self.sources.getPtrConst(.member_outputs)),
             .intrinsics = @ptrCast(self.sources.getPtrConst(.member_intrinsics)),
         };
     }
+
     pub fn init(self: *Providers, builder: *const Builder) void {
         const modules = builder.modules;
+
+        self.signature_files = memory.borrowNestedColumn([]const []const u8, &.{ "functions", "files" }, modules);
 
         self.sources = Sources.init(.{
             .member_names = memory.borrowListColumn([]const u8, "members", "name", modules),

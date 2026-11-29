@@ -25,7 +25,7 @@ pub fn render(allocator: std.mem.Allocator, types: zx.ir.TypeTable, input_id: zx
         .Ready => {},
     }
 
-    try @import("../../../printer/module.zig").writeChunks(&writer, output.chunks);
+    try @import("../../../render.zig").Generated.writeChunks(&writer, output.chunks);
 
     return writer.finish();
 }

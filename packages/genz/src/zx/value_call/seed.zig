@@ -21,11 +21,11 @@ pub fn expression(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     return switch (self.program.expression(id).value) {
         .capture => |child| @import("../capture/seed.zig").lowerValue(self, self.program.expression(id).type_id, child),
         .object => aggregate.objectValue(self, id),
-        .tuple => |items| @import("../aggregate/sequence.zig").lower(self, id, self.program.expression(id), items, true),
+        .tuple => |items| @import("../aggregate/binding_seed.zig").sequence(self, self.program.expression(id), items, true),
         .list_operation => @import("../collections_seed.zig").lower(self, id, try self.layoutExpr(self.program.expression(id).type_id), false),
         .scope => |scope| @import("../scope.zig").lowerValue(self, scope),
         .iteration => |iteration| @import("../iteration.zig").lowerValue(self, id, iteration),
-        .match_expr => |selection| @import("../match.zig").lowerValue(self, selection),
+        .match_expr => |selection| @import("../expressions/evaluate.zig").lowerMatch(self, selection, true),
         .conditional => |value| self.builder.expression(.{ .conditional = .{
             .condition = try self.expr(value.condition),
             .yes = try expression(self, value.yes),
@@ -118,4 +118,22 @@ fn lowerInvocation(self: *Lower, body: *std.ArrayList(node.Statement), value: @F
     }
 
     return result;
+}
+
+const FunctionMode = struct { enter: bool, bind_input: bool, value_output: bool };
+
+pub fn functionMode(self: *const Lower) FunctionMode {
+    const program = self.program;
+    const represented_output = self.state_plan.represented(program, program.output_type);
+    const enter = represented_output or self.state_plan.represented(program, program.input_type) or self.state_plan.inlineRows(program, program.input_type);
+    const output = program.typeOf(program.output_type);
+    var payload = output;
+
+    while (payload == .optional) payload = program.typeOf(payload.optional);
+
+    return .{
+        .enter = enter,
+        .bind_input = (enter or self.state_active) and !self.public_value_output,
+        .value_output = payload != .native_reference and (!enter or represented_output or (output != .object and output != .tuple)),
+    };
 }

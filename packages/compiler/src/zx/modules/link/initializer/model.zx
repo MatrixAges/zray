@@ -44,3 +44,18 @@ export type Plan = Selection & {
     mapping?: u32[],
     publication?: Publication
 }
+
+export enum Step {
+    Validate,
+    Begin,
+    Stage,
+    Compare,
+    Append,
+    Publish
+}
+
+export type Effect = {
+    step: Step,
+    plan?: Plan,
+    equal?: bool
+}

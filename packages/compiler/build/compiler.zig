@@ -127,8 +127,6 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         module.addImport("zxc_standard", generated.standard);
         module.addImport("output_execution_abi", generated.execution.import_table.get("zxc_abi").?);
         generated.execution.addImport("output_host", module);
-        generated.execution.addImport("gateway_bundle_host", module);
-        generated.execution.addImport("state_publication_host", module);
         generated.execution.addImport("hardware_graph_host", module);
 
         if (!native_genz and rx_analysis) {

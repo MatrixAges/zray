@@ -1,0 +1,36 @@
+import index from "./registered_index"
+
+import type { Entry, Registry } from "./registry"
+
+export type Input = {
+    registry: Registry,
+    path: string
+}
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const { registry, path } = in
+
+    const row = index({
+        observation_index: registry.observation_index,
+        path
+    })
+
+    const entry: Entry? = row == null ? null : registry.entries[row]
+
+    const can_update = (
+        - row != null
+        - and entry != null
+        - and entry.backend_preloaded
+    )
+
+    if (can_update) {
+        $store.observation.registry = {
+            ...registry,
+            entries: registry.entries.with(row, null)
+        }
+    }
+}

@@ -1,11 +1,12 @@
 const std = @import("std");
+const zx = @import("zx");
 const Lower = @import("../lower.zig");
 const blocks = @import("../../node/blocks.zig");
 const node = @import("../../node.zig");
 const view = @import("../../node/view.zig");
-const dense = @import("../../node/import_rows.zig");
+const dense = @import("../../node/import_payloads.zig").Dense;
 const payloads = @import("../../node/import_payloads.zig");
-const fields = @import("../../node/import_fields.zig");
+const plain = @import("../../node/import_payloads.zig").Plain;
 const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
 const borrow = @import("../expressions/evaluate.zig").borrow;
 
@@ -65,6 +66,7 @@ inline fn snapshotWithCapture(comptime Origin: type, self: *const Lower, capture
 
 pub fn publishAstRows(writer: *const Ast.AstWriter, publication: *const Ast.AstPublication) Lower.Error![]const u8 {
     const self = borrow(writer.sink);
+    var name: []const u8 = &.{};
 
     if (publication.span) |range| {
         try blocks.appendSpans(self.allocator, self.builder.nodes, range);
@@ -74,13 +76,45 @@ pub fn publishAstRows(writer: *const Ast.AstWriter, publication: *const Ast.AstP
         try appendStatementRows(self, rows.source, rows.variables, rows.ownership, rows.scopes);
     } else if (publication.field) |rows| {
         try appendAstFields(self, rows.source, rows.borrow_text);
-    } else {
-        const rows = publication.declaration.?;
-
-        return publishAstDeclarations(self, rows.functions, rows.constants, rows.parameter_base, rows.replace_slot);
+    } else if (publication.declaration) |rows| {
+        if (rows.module_constants) |source| {
+            try appendRows(self, &self.builder.nodes.declaration_rows, source, .BorrowingText);
+        } else {
+            name = try publishAstDeclarations(self, rows.functions, rows.constants, rows.parameter_base, rows.replace_slot);
+        }
     }
 
-    return &.{};
+    if (publication.fresh_name) |fresh| {
+        name = try self.allocator.dupe(u8, fresh.text);
+        self.serial = @intCast(fresh.serial);
+    }
+
+    if (publication.effects) |effects| applyEffects(self, effects.serial, effects.allocation != null);
+
+    return name;
+}
+
+fn applyEffects(self: *Lower, serial: ?u64, allocation: bool) void {
+    if (serial) |value| self.serial = @intCast(value);
+    if (allocation) self.uses_allocator = true;
+}
+
+pub fn commitFragment(lowering: *Lower, state: anytype) Lower.Error!void {
+    const append = state.append orelse unreachable;
+
+    if (append.expressions) |rows| {
+        const source = zx.columns.pointer(*const Ast.ExpressionRows, rows);
+
+        try appendExpressionRows(lowering, source, null, .Owned, null);
+    }
+
+    if (append.statements) |rows| {
+        const source = zx.columns.pointer(*const Ast.StatementRows, rows);
+
+        try appendStatementRows(lowering, source, null, .Owned, null);
+    }
+
+    if (append.serial) |serial| applyEffects(lowering, serial, append.uses_allocator);
 }
 
 pub fn appendExpressionRows(self: *Lower, source: *const Ast.ExpressionRows, forms: ?*const Ast.ExpressionForms, mode: Ast.AstPayloadOwnership, details: ?*const Ast.ExpressionDetails) Lower.Error!void {
@@ -90,7 +124,13 @@ pub fn appendExpressionRows(self: *Lower, source: *const Ast.ExpressionRows, for
         if (extra.selection) |selection| {
             const joined = view.join(source.*, selection.columns.*);
 
-            fields.appendArms(self.allocator, &self.builder.nodes.arm_columns, selection.arms) catch |err| return failure(err);
+            plain.appendArms(self.allocator, &self.builder.nodes.arm_columns, selection.arms) catch |err| return failure(err);
+
+            if (forms) |values| {
+                const composed = view.join(joined, values.*);
+
+                return appendRows(self, target, &composed, mode);
+            }
 
             return appendRows(self, target, &joined, mode);
         }
@@ -143,13 +183,70 @@ fn publishAstDeclarations(self: *Lower, functions: ?*const Ast.FunctionRows, con
     return values[0];
 }
 
+pub fn publishPrototype(self: *Lower, result: anytype, comptime external: bool) Lower.Error!node.Function {
+    if (!result.valid) return error.OutOfMemory;
+
+    const values = view.join(result.expressions.*, result.forms.*);
+    const expressions = view.join(values, result.extra.*);
+
+    try appendRows(self, &self.builder.nodes.expressions, &expressions, .BorrowingText);
+
+    return .{
+        .name = if (external) try self.allocator.dupe(u8, result.name) else result.name,
+        .parameters = @import("../../node/storage.zig").materializeFields(self.allocator, result.parameters) catch |err| return failure(err),
+        .return_type = @fromBackingInt(result.return_type),
+        .body = .{},
+        .exported = if (external) false else result.exported,
+        .inlined = if (external) false else result.inlined,
+    };
+}
+
+pub fn appendAllocator(self: *Lower, with_io: bool) Lower.Error!node.ExpressionId {
+    const entry = @import("generated_allocator_type");
+    const Input = std.meta.Child(entry.Input);
+
+    const bases: std.meta.Child(@FieldType(Input, "bases")) = .{
+        .capture = null,
+        .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
+        .statement_base = @intCast(self.builder.nodes.statements.tags.items.len),
+        .field_base = @intCast(self.builder.nodes.field_columns.count()),
+        .serial = self.serial,
+    };
+
+    const input: Input = .{
+        .with_io = with_io,
+        .bases = &bases,
+        .declaration_base = @intCast(self.builder.nodes.declaration_rows.tags.items.len),
+    };
+
+    var scratch = std.heap.ArenaAllocator.init(self.workspace);
+    var buffer: [std.heap.page_size_min]u8 = undefined;
+    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+    defer scratch.deinit();
+
+    const result = entry.executeIn(memory.allocator(), &input) catch |err| return failure(err);
+
+    if (!result.valid) return error.OutOfMemory;
+
+    const values = view.join(result.expressions.*, result.forms.*);
+    const expressions = view.join(values, result.extra.*);
+
+    try appendRows(self, &self.builder.nodes.expressions, &expressions, .BorrowingText);
+    try appendRows(self, &self.builder.nodes.statements, result.statements, .BorrowingText);
+    try appendRows(self, &self.builder.nodes.declaration_rows, result.declarations, .BorrowingText);
+    try appendAstFields(self, zx.columns.pointer(*const Ast.FieldRows, result.fields), true);
+
+    return @fromBackingInt(result.root);
+}
+
 fn appendAstFields(self: *Lower, source: *const Ast.FieldRows, borrow_text: bool) Lower.Error!void {
     const target = &self.builder.nodes.field_columns;
 
     if (borrow_text) {
-        _ = fields.appendBorrowingText(self.allocator, target, source) catch |err| return failure(err);
+        _ = plain.appendFields(self.allocator, target, source, true) catch |err| return failure(err);
     } else {
-        fields.append(self.allocator, target, source) catch |err| return failure(err);
+        _ = plain.appendFields(self.allocator, target, source, false) catch |err| return failure(err);
     }
 }
 

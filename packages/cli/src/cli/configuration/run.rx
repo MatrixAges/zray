@@ -44,19 +44,19 @@
         <Else>
             <If on={$ctx.resolve_layout == IO.Layout.Manifest}>
                 <Call
-                    fn="../lint/index.formatConfigurationManifest"
+                    module="format_manifest"
                     in={[
                         $ctx.readInput.bytes,
                         $in.path
                     ]}
                 />
 
-                <If on={$ctx.formatConfigurationManifest.bytes == null}>
+                <If on={$ctx.format_manifest.bytes == null}>
                     <Return
                         value={{
                             valid: false,
-                            diagnostic: $ctx.formatConfigurationManifest.diagnostic,
-                            error_name: $ctx.formatConfigurationManifest.error_name
+                            diagnostic: $ctx.format_manifest.diagnostic,
+                            error_name: $ctx.format_manifest.error_name
                         }}
                     />
 
@@ -71,7 +71,7 @@
                                     "write"
                                 ]),
                                 source: $ctx.readInput.bytes,
-                                formatted: $ctx.formatConfigurationManifest.bytes
+                                formatted: $ctx.format_manifest.bytes
                             }}
                         />
 
@@ -88,11 +88,11 @@
                 ]}
             />
 
-            <If on={$ctx.checkConfigurationJson != null}>
+            <If on={$ctx.checkConfigurationJson.error_name != null}>
                 <Return
                     value={{
                         valid: false,
-                        error_name: $ctx.checkConfigurationJson
+                        error_name: $ctx.checkConfigurationJson.error_name
                     }}
                 />
             </If>
@@ -115,37 +115,23 @@
                 />
             </If>
 
+            <Call fn="format_index" in={$ctx.checkConfigurationJson.tokens} />
+
             <Call
-                fn="../lint/index.formatConfigurationIndex"
-                in={$ctx.readInput.bytes}
+                module="finalize"
+                in={{
+                    ...$in.pick([
+                        "path",
+                        "linting",
+                        "check",
+                        "write"
+                    ]),
+                    source: $ctx.readInput.bytes,
+                    formatted: $ctx.format_index
+                }}
             />
 
-            <If on={$ctx.formatConfigurationIndex.bytes == null}>
-                <Return
-                    value={{
-                        valid: false,
-                        error_name: $ctx.formatConfigurationIndex.error_name
-                    }}
-                />
-
-                <Else>
-                    <Call
-                        module="finalize"
-                        in={{
-                            ...$in.pick([
-                                "path",
-                                "linting",
-                                "check",
-                                "write"
-                            ]),
-                            source: $ctx.readInput.bytes,
-                            formatted: $ctx.formatConfigurationIndex.bytes
-                        }}
-                    />
-
-                    <Return value={$ctx.finalize} />
-                </Else>
-            </If>
+            <Return value={$ctx.finalize} />
         </Else>
     </If>
 </Module>

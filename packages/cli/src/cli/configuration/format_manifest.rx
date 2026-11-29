@@ -1,0 +1,71 @@
+<Module>
+    <Type from="manifest_io" as="Manifest" />
+
+    <Args in={[u8[], string]} out={Manifest.ConfigurationContent} />
+
+    <Call fn="manifest_io.parsePackageManifest" in={$in[0]} />
+
+    <If on={$ctx.parsePackageManifest.diagnostic != null}>
+        <Call
+            fn="../package/manifest/input/diagnostic"
+            in={{
+                path: $in[1],
+                detail: $ctx.parsePackageManifest.diagnostic
+            }}
+        />
+
+        <Return
+            value={{
+                diagnostic: $ctx.diagnostic
+            }}
+        />
+    </If>
+
+    <Call fn="manifest_io.decodeUtf8" in={$in[0]} />
+    <Call fn="manifest_io.scanManifestLayout" in={$in[0]} />
+
+    <Call
+        module="../package/manifest/layout/collect"
+        in={{
+            tokens: $ctx.scanManifestLayout,
+            source: $in[0]
+        }}
+    />
+
+    <If on={$ctx.collect != null}>
+        <Call fn="manifest_io.parseFormattedManifest" in={$ctx.collect} />
+
+        <If
+            on={$ctx.parseFormattedManifest.data != null &&
+                $ctx.parsePackageManifest.data != null}
+        >
+            <Call
+                fn="same_manifest"
+                in={[
+                    $ctx.parsePackageManifest.data,
+                    $ctx.parseFormattedManifest.data
+                ]}
+            />
+
+            <If on={$ctx.same_manifest}>
+                <Return
+                    value={{
+                        bytes: $ctx.collect
+                    }}
+                />
+            </If>
+        </If>
+
+        <Return
+            value={{
+                error_name: "ConfigurationSemanticsChanged"
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            bytes: $in[0]
+        }}
+    />
+</Module>

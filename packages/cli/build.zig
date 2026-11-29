@@ -46,12 +46,10 @@ pub fn build(b: *std.Build) void {
     host.addImport("artifact_io", b.modules.get("artifact_io").?);
 
     const publication = b.addModule("publication_host", .{
-        .root_source_file = b.path("src/cli/publication.zig"),
+        .root_source_file = b.path("src/cli/publication/directory.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "watch_inputs", .module = host.import_table.get("watch_inputs").? },
-            .{ .name = "cli_source", .module = host.import_table.get("cli_source").? },
             .{ .name = "zx", .module = host.import_table.get("zx").? },
         },
     });
@@ -87,6 +85,7 @@ pub fn build(b: *std.Build) void {
         "rx_preparation_host",
         "rx_checking_host",
         "lint_workflow_host",
+        "source_loader_host",
         "rx_execution_host",
         "native_build_host",
         "compilation_host",

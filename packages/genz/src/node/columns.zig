@@ -83,7 +83,7 @@ fn Scalar(comptime Value: type, comptime Element: type) type {
 
 pub const Schema = struct {
     const generated = @import("genz_options").generated;
-    const printer = if (generated) @import("generated_printer_module_range") else void;
+    const printer = if (generated) @import("generated_printer_selection") else void;
     pub const Ast = if (generated) std.meta.Child(std.meta.Elem(@FieldType(std.meta.Child(printer.Input), "ast"))) else void;
     pub const Expressions = table("expressions");
     pub const Statements = table("statements");

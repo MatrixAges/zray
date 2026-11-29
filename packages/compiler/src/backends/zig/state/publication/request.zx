@@ -1,0 +1,14 @@
+import type { Lookup } from "./model"
+
+export type Input = Lookup.Omit("source")
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.cache.lookup = {
+        ...in,
+        source: null
+    }
+}

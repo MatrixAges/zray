@@ -1,6 +1,6 @@
 const std = @import("std");
 const ir = @import("zx").ir;
-const Level = @import("level.zig").Level;
+const Level = @import("summaries.zig").Level;
 const Growth = @import("row_output.zig").Growth;
 const Order = @import("order/seed.zig");
 const Sites = @import("sites/seed.zig");

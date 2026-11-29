@@ -1,0 +1,47 @@
+import type { Index } from "../core/bytes/index/model"
+
+export type { Index } from "../core/bytes/index/model"
+
+import type { Fact, ObservationContext, Publication, Slot } from "snapshot_host"
+import type { AddInput } from "./model"
+
+export type Entry = {
+    path: string,
+    fact: Fact,
+    consumed: bool,
+    directory_entries: bool,
+    backend_preloaded: bool
+}
+
+export type Registry = {
+    observation_index: Index,
+    entries: Entry?[],
+    consistent: bool
+}
+
+export type Lookup = {
+    registry: Registry,
+    request: AddInput
+}
+
+export type Path = {
+    observation_index: Index,
+    path: string
+}
+
+export type Located = {
+    slot: Slot,
+    index?: u64
+}
+
+export type Change = {
+    registry: Registry,
+    located: Located,
+    publication: Publication
+}
+
+export type Record = {
+    registration: ObservationContext,
+    path: string,
+    bytes: u8[]
+}

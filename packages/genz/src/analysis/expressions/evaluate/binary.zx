@@ -6,6 +6,7 @@ import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
+import effects from "../../../ast/rows/effects"
 import readAstOrigin from "../../../ast/rows/origin"
 import emitBinary from "../../operators/emit"
 import lowerType from "../../types/type_expression"
@@ -74,6 +75,10 @@ export default function (in: Input): Output {
     const published_statements = publishAstRows(
         writer,
         {
+            effects: effects([
+                output.serial,
+                false
+            ]),
             statement: {
                 source: output.statements,
                 variables: output.variables,
@@ -81,8 +86,6 @@ export default function (in: Input): Output {
             }
         }
     )
-
-    host.finishGeneratedAst(frame, output.serial, false)
 
     return output.root
 }

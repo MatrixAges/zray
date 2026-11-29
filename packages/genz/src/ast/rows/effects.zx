@@ -1,0 +1,18 @@
+import { AstAllocation } from "ast_rows"
+
+import type { AstEffects } from "ast_rows"
+
+export { publishAstRows } from "ast_rows"
+
+export type Input = [u64?, bool]
+
+export type Output = AstEffects
+
+export default function (in: Input): Output {
+    const [serial, allocation] = in
+
+    return {
+        serial,
+        allocation: allocation ? AstAllocation.Required : null
+    }
+}

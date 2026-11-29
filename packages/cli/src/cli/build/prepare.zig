@@ -2,40 +2,31 @@ const std = @import("std");
 const compiler = @import("compiler");
 const memory = @import("zx").memory;
 const Loaded = @import("../project.zig").Loaded;
-const Options = @import("../options.zig").Options;
+const Options = @import("../compilation/state.zig").Options;
 const AbiViews = @import("../project/native_paths.zig").Abi;
-const node_resources = @import("../node/resources.zig");
 const layouts = @import("cli_abi").layouts.@"zig:native_build_host";
 const native = @import("cli_abi").native.@"zig:native_build_host";
 const Invocation = std.meta.Child(@import("cli_source").build_native_application.Input);
 const WorkspaceInput = std.meta.Child(std.meta.Child(@FieldType(Invocation, "workspace")));
-pub const NodeSources = node_resources.Result;
 
-pub fn nodeResources(allocator: std.mem.Allocator, bundle: *const compiler.zig.ModuleBundle) !NodeSources {
+pub fn nodeResources(allocator: std.mem.Allocator, bundle: *const compiler.zig.ModuleBundle) !*const layouts.NodeResources {
+    const node = compiler.zig.host.node;
     const signature = bundle.signature.?;
+    const stateful = bundle.state_module != null;
+    const context = try node.context(allocator, stateful);
+    const task = try node.task(allocator, stateful);
+    const enqueue = try node.enqueue(allocator, stateful);
+    const bridge = try node.napi.render(allocator, signature.types, signature.input, signature.output);
+    const api = @import("napi_resources").files[0];
 
-    return node_resources.create(allocator, bundle.state_module != null, signature.types, signature.input, signature.output);
-}
-
-pub fn resourceView(allocator: std.mem.Allocator, node_sources: *const NodeSources) !*const layouts.NodeResources {
-    const node = try resourceFiles(allocator, &node_sources.files);
-    const napi = try resourceFiles(allocator, &node_sources.napi);
-    const view = try allocator.create(layouts.NodeResources);
-    view.* = .{ .node = node, .napi = napi };
-
-    return view;
-}
-
-fn resourceFiles(allocator: std.mem.Allocator, files: []const node_resources.File) ![]const native.ResourceFile {
-    const values = try allocator.alloc(layouts.ResourceFile, files.len);
-    const rows = try allocator.alloc(native.ResourceFile, files.len);
-
-    for (files, values, rows) |file, *value, *row| {
-        value.* = .{ .path = file.path, .source = file.source };
-        row.* = value;
-    }
-
-    return rows;
+    return @import("cli_source").node_host_resources.executeIn(allocator, &.{
+        .context = context,
+        .task = task,
+        .enqueue = enqueue,
+        .bridge = bridge,
+        .api_path = api.path,
+        .api_source = api.source,
+    });
 }
 
 pub fn hasNativePorts(allocator: std.mem.Allocator, bundle: *const compiler.zig.ModuleBundle) !bool {
@@ -72,7 +63,7 @@ pub const Workspace = struct {
         options: Options,
         bundle: *const compiler.zig.ModuleBundle,
         project: *const Loaded,
-        node_sources: ?*const NodeSources,
+        resources: ?*const layouts.NodeResources,
         runner: ?native.RunnerKind,
         abi_views: *AbiViews,
     ) !void {
@@ -84,8 +75,8 @@ pub const Workspace = struct {
         configuration.run = false;
         configuration.run_args = &.{};
 
-        const node_files: []const node_resources.File = if (node_sources) |files| &files.files else &.{};
-        const napi_files: []const node_resources.File = if (node_sources) |files| &files.napi else &.{};
+        const node_files = if (resources) |files| files.node else &.{};
+        const napi_files = if (resources) |files| files.napi else &.{};
 
         const encoded = try std.json.Stringify.valueAlloc(allocator, .{
             .options = configuration,

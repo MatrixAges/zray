@@ -6,6 +6,7 @@ import { CallArgument } from "lowering_host"
 
 import projectStateOwnership from "../../../ast/rows/project_ownership"
 import emitCast from "../../collections/workflow/emit_cast"
+import layoutTuple from "../../expressions/aggregate/execute/layout_tuple"
 import bindAddress from "./bind_address"
 
 import type { BorrowedOperand, StateConversion } from "ast_rows"
@@ -17,43 +18,44 @@ export default function (in: Input): Output {
     const [request, borrowed] = in
     const { frame, writer, operand } = request
 
+    const tuple = request.tuple
+
     const value: StateConversion = match {
         borrowed != null => borrowed.pick([
             "root",
             "parts",
             "last"
         ]),
-        _ => match request.argument {
-            CallArgument.Tuple =>
-                bindAddress({
-                    frame,
-                    writer: request.writer,
-                    value: emitCast({
-                        writer: request.writer,
-                        layout:
-                            host.materializeType(
-                                frame,
-                                request.operand_type,
-                                StoredType.Layout
-                            ),
-                        value: host.lowerTerm(
-                            frame,
-                            operand,
-                            LowerTerm.ValueSequence
-                        )
+        tuple != null =>
+            bindAddress({
+                frame,
+                writer,
+                value: emitCast({
+                    writer,
+                    layout: host.materializeType(
+                        frame,
+                        request.operand_type,
+                        StoredType.Layout
+                    ),
+                    value: layoutTuple({
+                        ...tuple,
+                        frame,
+                        writer,
+                        id: operand,
+                        type_id: request.operand_type
                     })
-                }),
-            CallArgument.Stack =>
-                bindAddress({
-                    frame,
-                    writer: request.writer,
-                    value: host.lowerTerm(frame, operand, LowerTerm.ValueObject)
-                }),
-            _ => {
-                root: host.lowerExpression(frame, operand, false, null, null, null),
-                parts: [],
-                last: 0
-            }
+                })
+            }),
+        request.argument == CallArgument.Stack =>
+            bindAddress({
+                frame,
+                writer,
+                value: host.lowerTerm(frame, operand, LowerTerm.ValueObject)
+            }),
+        _ => {
+            root: host.lowerExpression(frame, operand, false, null, null, null),
+            parts: [],
+            last: 0
         }
     }
 

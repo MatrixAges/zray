@@ -322,7 +322,14 @@ pub fn build(b: *std.Build) void {
     const publish_step = b.step("test-backend-publish", "Validate real artifact publication gates and preserved outputs");
     const observed_sources = b.addWriteFiles();
     _ = observed_sources.addCopyDirectory(cli_dependency.path("src"), "source", .{});
-    const observed_root = observed_sources.add("root.zig", "pub const Output = @import(\"publication_host\").output;\npub const Backend = @import(\"backend_protocol\").process;\npub const Observed = @import(\"source/cli/build/observed.zig\");\npub const Inputs = @import(\"watch_inputs\").Inputs;\npub const Options = @import(\"source/cli/options.zig\").Options;\n");
+
+    const observed_root = observed_sources.add("root.zig",
+        \\pub const Output = @import("publication_host").output;
+        \\pub const Backend = @import("backend_protocol").process;
+        \\pub const Observed = @import("source/cli/build/observed.zig");
+        \\pub const Inputs = @import("watch_inputs").Inputs;
+        \\pub const Options = Observed.Options;
+    );
 
     const observed = b.createModule(.{
         .root_source_file = observed_root,
@@ -353,7 +360,6 @@ pub fn build(b: *std.Build) void {
 
         publish_tests.root_module.addImport("cli_source", observed.import_table.get("cli_source").?);
         publish_tests.root_module.addImport("cli_abi", observed.import_table.get("cli_abi").?);
-        publish_tests.root_module.addImport("watch_inputs", observed.import_table.get("watch_inputs").?);
         publish_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
         publish_step.dependOn(&b.addRunArtifact(publish_tests).step);
     }

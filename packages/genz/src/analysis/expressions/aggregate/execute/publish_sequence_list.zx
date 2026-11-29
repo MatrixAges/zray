@@ -4,18 +4,18 @@ import {
     convertStateValue
 } from "ast_rows"
 import { publishAstRows } from "ast_rows"
-import { finishGeneratedAst } from "lowering_host"
 import { requireAllocation } from "memory"
 
 import emptyExpressions from "../../../../ast/expressions/empty"
 import emptyForms from "../../../../ast/expressions/forms/empty"
+import effects from "../../../../ast/rows/effects"
 
 import type { Publish as Input } from "./sequence_list_model"
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { frame, writer, rows } = in
+    const { writer, rows } = in
 
     const published_expression = publishAstRows(
         writer,
@@ -58,6 +58,10 @@ export default function (in: Input): Output {
     const published_expression_2 = publishAstRows(
         writer,
         {
+            effects: effects([
+                null,
+                true
+            ]),
             expression: {
                 source: {
                     ...emptyExpressions({}),
@@ -67,8 +71,6 @@ export default function (in: Input): Output {
             }
         }
     )
-
-    finishGeneratedAst(frame, null, true)
 
     return convertStateValue(
         writer,

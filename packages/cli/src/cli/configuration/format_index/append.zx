@@ -1,0 +1,72 @@
+import { JsonKind } from "lint_workflow_host"
+
+import quote from "../../package/manifest/write/json/quote"
+import beforeValue from "./prefix"
+
+import type { JsonToken } from "lint_workflow_host"
+import type { Render } from "./model"
+
+export type Input = [Render, JsonToken]
+
+export type Output = Render
+
+export default function (in: Input): Output {
+    const [render, token] = in
+    const { parts, frames } = render
+
+    const depth = frames.length
+    const opening = token.kind == JsonKind.OpenObject || token.kind == JsonKind.OpenArray
+
+    const closing =
+        token.kind == JsonKind.CloseObject || token.kind == JsonKind.CloseArray
+
+    if (closing) {
+        const frame = frames[depth - 1]
+
+        const [remaining, _] = frames.pop()
+
+        const parent_indent = depth == 1 ? "" : remaining[depth - 2].indent
+        const close = token.kind == JsonKind.CloseObject ? "}" : "]"
+
+        const suffix = match {
+            frame.first => parts,
+            _ => parts.push("\n")[0].push(parent_indent)[0]
+        }
+
+        return {
+            parts: suffix.push(close)[0],
+            frames: remaining
+        }
+    }
+
+    const advanced = beforeValue(render)
+
+    const next = match token.kind {
+        JsonKind.OpenObject => "{",
+        JsonKind.OpenArray => "[",
+        JsonKind.Text => quote(token.text),
+        _ => token.text
+    }
+
+    const with_value = advanced.parts.push(next)[0]
+
+    if (opening) {
+        const parent_indent = depth == 0 ? "" : frames[depth - 1].indent
+        const object = token.kind == JsonKind.OpenObject
+
+        return {
+            parts: with_value,
+            frames: advanced.frames.push({
+                object,
+                first: true,
+                expecting_value: false,
+                indent: `${parent_indent}    `
+            })[0]
+        }
+    }
+
+    return {
+        parts: with_value,
+        frames: advanced.frames
+    }
+}

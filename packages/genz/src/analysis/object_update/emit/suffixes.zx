@@ -2,9 +2,8 @@ import name from "../../expressions/fresh_name"
 import { Role } from "../../expressions/fresh_name"
 
 import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
 
-export type Input = [Lowering, AstWriter]
+export type Input = AstWriter
 
 export type Output = {
     variable: u8[],
@@ -12,19 +11,15 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [frame, writer] = in
-
     const variable = name([
-        frame,
-        writer,
+        in,
         Role.Operand
     ])
 
     return {
         variable,
         label: name([
-            frame,
-            writer,
+            in,
             Role.Block
         ])
     }

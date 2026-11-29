@@ -1,0 +1,17 @@
+import encoding from "std:encoding"
+import { observe, Operation } from "snapshot_host"
+
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const path = in
+
+    const result = observe({
+        operation: Operation.Digest,
+        path
+    })
+
+    return encoding.encodeHex(result.digest)
+}

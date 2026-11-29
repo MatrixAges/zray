@@ -1,0 +1,15 @@
+<Module>
+    <Type from="model" as="Expansion" />
+
+    <Args in={Expansion.Input} out={Expansion.Output} />
+
+    <Call fn="open" in={$in} />
+
+    <Loop on={$in.index < $in.input.references.count && $in.failure == null}>
+        <Call module="advance" />
+    </Loop>
+
+    <Call fn="finish" />
+
+    <Return value={$ctx.finish} />
+</Module>

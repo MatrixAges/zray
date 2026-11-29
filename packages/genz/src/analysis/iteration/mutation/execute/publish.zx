@@ -5,6 +5,8 @@ import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
+import effects from "../../../../ast/rows/effects"
+
 import type { Publication as Input } from "./model"
 
 export type Output = u32
@@ -46,14 +48,16 @@ export default function (in: Input): Output {
     const published_fields = publishAstRows(
         writer,
         {
+            effects: effects([
+                built.serial,
+                built.uses_allocator
+            ]),
             field: {
                 source: built.fields,
                 borrow_text: true
             }
         }
     )
-
-    host.finishGeneratedAst(lower, built.serial, built.uses_allocator)
 
     return built.root
 }

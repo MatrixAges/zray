@@ -1,14 +1,31 @@
 <Module>
     <Type from="model" as="Value" />
 
-    <Args in={Value.Input} out={Value.Step[]} />
+    <Args in={Value.Input} out={void} />
 
-    <Return
-        value={[
-            ($in.enter ? Value.Step.Enter : Value.Step.Reuse),
-            ($in.bind_input ? Value.Step.Bind : Value.Step.Open),
-            ($in.value_output ? Value.Step.Value : Value.Step.Abi),
-            ($in.signature ? Value.Step.Prototype : Value.Step.Body)
-        ]}
+    <Store from="state" as="state" />
+
+    <Call module="../../value_mode/plan" in={$in.mode} />
+
+    <If on={$ctx.plan.enter}>
+        <Call fn="submit" in={Value.Step.Enter} setter={[$store.state.phase]} />
+    </If>
+
+    <Call
+        fn="submit"
+        in={$ctx.plan.bind_input ? Value.Step.Bind : Value.Step.Open}
+        setter={[$store.state.phase]}
+    />
+
+    <Call
+        fn="submit"
+        in={$ctx.plan.value_output ? Value.Step.Value : Value.Step.Abi}
+        setter={[$store.state.phase]}
+    />
+
+    <Call
+        fn="submit"
+        in={$in.signature ? Value.Step.Prototype : Value.Step.Body}
+        setter={[$store.state.phase]}
     />
 </Module>

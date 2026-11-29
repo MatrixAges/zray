@@ -1,5 +1,4 @@
 import memory from "memory"
-import columns from "memory/columns"
 
 import type { Plan, Rows } from "./model"
 
@@ -9,9 +8,8 @@ export type Output = Plan
 
 export default function (in: Input): Output {
     const [names, indices, rows] = in
-    const { named, fallback, stride, prefix, exported } = rows
+    const { named, fallback, stride, limit, prefix, exported } = rows
 
-    const limit = columns.rowCapacityLimit()
     const fits = names.length <= limit && prefix <= limit - names.length
     const sources: u8[][] = []
 

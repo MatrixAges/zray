@@ -1,3 +1,6 @@
+import integers from "std:integer"
+import memory from "memory"
+
 import {
     missing_member,
     missing_rx,
@@ -17,12 +20,15 @@ export type Input = {
     zx_count: u64,
     rx_end: u64,
     position: u64,
+    function_count: u64,
+    required_functions: u64,
     reply?: Reply
 }
 
 export type Output = {
     ids: u32[],
-    effect: Request
+    effect: Request,
+    required_functions: u64
 }
 
 export default function (in: Input): Output {
@@ -30,8 +36,11 @@ export default function (in: Input): Output {
 
     const { calls, published, zx_count, rx_end, reply } = in
 
+    const native_rows = calls.native_rows
+
     const initial: Output = {
         ids: empty,
+        required_functions: in.required_functions,
         effect: {
             kind: EffectKind.Done,
             position: in.position
@@ -58,21 +67,33 @@ export default function (in: Input): Output {
         _ => empty
     }
 
+    const resumed_count = match {
+        function_id != null => integers.widen(function_id) + 1,
+        _ => 0
+    }
+
     const first = reply == null ? in.position : in.position + 1
 
-    return loop({
+    const bound = loop({
         cursor: first,
         output: {
             ...initial,
-            ids
+            ids,
+            required_functions: match {
+                resumed_count > in.required_functions => resumed_count,
+                _ => in.required_functions
+            }
         }
     }, {
         while: state =>
-            state.cursor < calls.rows.length &&
+            state.cursor < calls.kinds.length &&
             state.output.effect.kind == EffectKind.Done,
         next: state => {
             const position = state.cursor
-            const target = calls.rows[position]
+            const target = match {
+                native_rows != null => memory.readColumnIndex(native_rows, position),
+                _ => calls.rows[position]
+            }
             const selected = lookup({
                 calls,
                 published,
@@ -99,6 +120,12 @@ export default function (in: Input): Output {
                 }
             } else if (id != null) {
                 state.output.ids = state.output.ids.push(id)[0]
+
+                const required = integers.widen(id) + 1
+
+                if (required > state.output.required_functions) {
+                    state.output.required_functions = required
+                }
             } else {
                 const message = match action {
                     Action.MissingMember => missing_member,
@@ -120,4 +147,19 @@ export default function (in: Input): Output {
         },
         return: state => state.output
     })
+
+    if (
+        bound.effect.kind == EffectKind.Done &&
+            bound.required_functions > in.function_count
+    ) {
+        return {
+            ...bound,
+            effect: {
+                kind: EffectKind.OutsideFunctions,
+                position: bound.effect.position
+            }
+        }
+    }
+
+    return bound
 }

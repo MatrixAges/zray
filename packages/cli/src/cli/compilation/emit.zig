@@ -345,12 +345,12 @@ pub fn publishLibrary(self: *State) !bool {
     }
 
     if (result.retire) {
-        const retired = try host.retirement.retired(io, allocator, backing, destination, build.managed_paths, inputs);
+        const retired = try @import("../library/retirement/storage.zig").retired(io, allocator, backing, destination, build.managed_paths, inputs);
         const staged = try std.Io.Dir.cwd().openDir(io, build.staging.?, .{ .iterate = true });
 
         defer staged.close(io);
 
-        request.staged = &.{ .directory = host.directory.handleValue(staged), .retired = retired };
+        request.staged = &.{ .directory = host.handleValue(staged), .retired = retired };
         result = try publish_entry.executeIn(allocator, &request, io);
     }
 

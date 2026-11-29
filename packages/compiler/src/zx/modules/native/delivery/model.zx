@@ -1,14 +1,12 @@
 import type { Table as Types } from "core/type_table/model"
 import type { Bindings as Origins } from "core/type_table/nominal"
 import type {
-    Plan,
     Target as Publication
 } from "../../../analysis/semantic/merging/publication/model"
 import type { Export } from "../interface/exports"
 import type { Member } from "../interface/members"
-import type { Batch, Owner, Staging } from "../publication/model"
+import type { Installation, Owner, Staging } from "../publication/model"
 import type { Output as Diagnostic } from "../validation/model"
-import type { Output as ExportBindings } from "./exports"
 
 export type Exports = {
     source: Export[]
@@ -19,7 +17,8 @@ export type LoadInput = {
     origins: Origins,
     source: u8[],
     namespace_bytes: u8[][],
-    owner_key: string
+    owner_key: string,
+    shared: bool
 }
 
 export type LoadOutput = {
@@ -30,10 +29,7 @@ export type LoadOutput = {
     origins: Origins
 }
 
-export type Output = ExportBindings & Batch & {
-    namespace: string[],
-    publication: Plan
-}
+export type Output = Installation
 
 export type Input = {
     delta: Types,

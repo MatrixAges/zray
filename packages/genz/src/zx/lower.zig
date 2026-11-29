@@ -14,7 +14,7 @@ const File = @This();
 allocator: std.mem.Allocator,
 workspace: std.mem.Allocator,
 program: ir.Program,
-entry_flags: @import("entry_flags.zig").Flags,
+entry_flags: @import("function_analysis.zig").Entry.Flags,
 self_function: ?ir.FunctionId = null,
 builder: Builder,
 types: []node.ExpressionId,
@@ -88,7 +88,7 @@ pub fn recordEffects(self: *Self, effects: anytype) void {
 
 pub fn refreshEntry(self: *Self) Error!void {
     self.error_cache = null;
-    self.entry_flags = try @import("entry_flags.zig").analyze(self.workspace, self.program, .{ .local = self.local_functions, .pure = self.pure_functions, .io = self.io_functions, .process = self.process_functions, .tasks = self.task_functions, .self_function = self.self_function });
+    self.entry_flags = try @import("function_analysis.zig").Entry.analyze(self.workspace, self.program, .{ .local = self.local_functions, .pure = self.pure_functions, .io = self.io_functions, .process = self.process_functions, .tasks = self.task_functions, .self_function = self.self_function });
 }
 
 /// Select a function body while retaining the program's shared type and function tables.
@@ -123,11 +123,11 @@ pub fn declarations(self: *Self) Error!ModuleDeclarations {
 }
 
 pub fn functionValue(self: *Self, name: []const u8) Error!node.Declaration {
-    return @import("functions/value.zig").lower(self, name, false);
+    return @import("functions/body.zig").Value.lower(self, name, false);
 }
 
 pub fn valuePrototype(self: *Self, name: []const u8) Error!node.Function {
-    return (try @import("functions/value.zig").lower(self, name, true)).function;
+    return (try @import("functions/body.zig").Value.lower(self, name, true)).function;
 }
 
 pub fn function(self: *Self, name: []const u8, exported: bool) Error!node.Declaration {
@@ -144,9 +144,9 @@ pub fn function(self: *Self, name: []const u8, exported: bool) Error!node.Declar
     const body = try self.statements(self.program.body.block());
     const preconditions = try @import("contracts/seed.zig").lower(self);
     const has_stores = self.program.stores.count() != 0;
-    const stores = @import("store/transaction.zig");
+    const stores = @import("store/transaction_seed.zig");
     const prelude = try @import("functions/body.zig").Prelude.emit(self, .{ .exported = exported, .io = needs_io, .process = needs_process });
-    const pending = if (has_stores) try stores.initialize(self) else node.Block{};
+    const pending = if (has_stores) try stores.initialBlock(self) else node.Block{};
     const references = try self.referenceBlock();
     const commit = if (has_stores) try stores.finish(self) else node.Block{};
     var declaration = try self.prototypeWithErrors(name, exported, errors);
@@ -182,7 +182,7 @@ pub fn prototype(self: *Self, name: []const u8, exported: bool) Error!node.Funct
 }
 
 fn prototypeWithErrors(self: *Self, name: []const u8, exported: bool, errors: ?[]const []const u8) Error!node.Function {
-    return @import("signature/build.zig").build(self, &.{ .name = name, .exported = exported, .errors = errors });
+    return @import("functions/body.zig").prototype(self, name, exported, errors);
 }
 
 const Probe = @import("expression_map.zig").Probe;
@@ -251,10 +251,10 @@ fn lowerUncached(self: *Self, id: ir.ExprId) Error!node.ExpressionId {
         .length => |child| projection_read.length(self, child, value_type, false),
         .unary => |unary| self.builder.expression(.{ .unary = .{ .operator = if (unary.operator == .not) .not else .negate, .operand = try self.expr(unary.operand) } }),
         .binary => |operation| self.binary(operation),
-        .match_expr => |selection| @import("match.zig").lower(self, selection),
+        .match_expr => |selection| @import("expressions/evaluate.zig").lowerMatch(self, selection, false),
         .conditional => |conditional| Conditional.lower(self, conditional),
         .object => |object| @import("aggregate.zig").object(self, id, object),
-        .list, .tuple, .template => |items| @import("aggregate/sequence.zig").lower(self, id, value, items, false),
+        .list, .tuple, .template => |items| @import("aggregate/binding_seed.zig").sequence(self, value, items, false),
         .list_operation => @import("collections_seed.zig").lower(self, id, null, false),
         .transform => |transform| @import("transform.zig").lower(self, id, transform),
         .scope => |scope| @import("scope.zig").lower(self, scope),
@@ -387,7 +387,7 @@ fn publishExpression(self: *Self, comptime entry: type, input: entry.Input) Erro
     const table = &self.builder.nodes.expressions;
     const root = if (composite) output.root else table.tags.items.len;
 
-    @import("../node/import_rows.zig").appendBorrowed(self.allocator, table, &rows) catch |err| return @import("construction/publication.zig").failure(err);
+    @import("../node/import_payloads.zig").Dense.appendBorrowed(self.allocator, table, &rows) catch |err| return @import("construction/publication.zig").failure(err);
 
     if (comptime composite) self.uses_allocator = self.uses_allocator or output.uses_allocator;
 
@@ -437,7 +437,7 @@ pub fn statements(self: *Self, values: ir.Block) Error!node.Block {
 }
 
 pub fn transaction(self: *const Self) bool {
-    return @import("store/transaction.zig").active(self);
+    return @import("store/transaction_seed.zig").active(self);
 }
 
 pub const References = struct {
@@ -449,12 +449,12 @@ pub const References = struct {
         try self.reference_storage.ensureUnusedCapacity(self.allocator, 1);
 
         const entry = @import("generated_append_references");
-        const Input = std.meta.Child(entry.Input);
-        const Payload = std.meta.Child(@FieldType(Input, "payload"));
+        const Input = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
+        const Payload = @FieldType(Input, "payload");
         const target = &self.builder.nodes.statements;
         var binding: payloads.Binding(@TypeOf(target), std.meta.Child(@TypeOf(source)), .selected) = .{};
         const payload = binding.bind(Payload, &self.allocator, target, source, true, false);
-        const input: Input = .{ .payload = &payload };
+        const input: Input = .{ .payload = payload };
         var scratch_buf: [2048]u8 = undefined;
         var arena = std.heap.ArenaAllocator.init(self.allocator);
 
@@ -462,7 +462,7 @@ pub const References = struct {
 
         var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
 
-        const result = zx.columns.invoke(entry.executeValue, fallback.allocator(), &input) catch |err| {
+        const result = entry.executeValue(fallback.allocator(), input) catch |err| {
             binding.rollback(&self.allocator);
 
             return switch (err) {

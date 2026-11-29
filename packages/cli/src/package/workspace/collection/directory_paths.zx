@@ -1,15 +1,39 @@
 import join from "../../../standard/path/join"
 
+import type { DirectoryRows } from "snapshot_host"
+
 export type Input = {
     parent: string,
-    children: string[]
+    children?: DirectoryRows
 }
 
 export type Output = string[]
 
 export default function (in: Input): Output {
-    return in.children.map(name => join([
-        in.parent,
-        name
-    ]))[0]
+    const paths: string[] = []
+    const children = in.children
+
+    if (children == null) {
+        return paths
+    }
+
+    return loop({
+        index: 0,
+        paths
+    }, {
+        while: row => row.index < children.names.length,
+        next: row => {
+            if (children.tags[row.index] == children.directory_tag) {
+                const path = join([
+                    in.parent,
+                    children.names[row.index]
+                ])
+
+                row.paths = row.paths.push(path)[0]
+            }
+
+            row.index += 1
+        },
+        return: row => row.paths
+    })
 }

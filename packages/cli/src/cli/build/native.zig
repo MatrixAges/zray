@@ -10,21 +10,17 @@ const memory = @import("zx").memory;
 const layouts = @import("cli_abi").layouts.@"zig:native_build_host";
 const preparation = @import("prepare.zig");
 const observed = @import("observed.zig");
-const registration_api = @import("watch_inputs").observation.registration;
+const Inputs = @import("watch_inputs").Inputs;
 const Invocation = std.meta.Child(application_entry.Input);
 const ObservedBuild = std.meta.Child(std.meta.Child(@FieldType(Invocation, "observed_result")));
 pub const Status = @import("cli_abi").native.@"zig:native_build_host".Status;
 pub const CompilationStatus = @import("cli_abi").native.@"zig:compilation_host".Status;
 pub const RxStatus = @import("cli_abi").native.@"zig:rx_execution_host".Status;
 const application_entry = source.build_native_application;
-const History = std.meta.Child(@FieldType(application_entry.zx_pending, "store_0"));
 
-const StoreHost = struct {
-    store_0: *History,
-    pub fn commit(self: *StoreHost, pending: application_entry.zx_pending) error{}!void {
-        if (pending.store_0) |next| self.store_0.* = next;
-    }
-};
+fn emptyHistory(comptime State: type) std.meta.Child(State) {
+    return .{ .responses = &.{}, .pending = null };
+}
 
 pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBundle, project: *const Loaded, toolchain: Paths) !Compile.Status {
     var arena = std.heap.ArenaAllocator.init(context.allocator);
@@ -36,23 +32,9 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
     const generated_names = memory.borrowTextColumn("name", bundle.modules);
     const generated_imports = memory.borrowReadColumn([]const []const u8, "imports", bundle.modules);
     const native_imports = memory.borrowReadColumn([]const []const u8, "dependencies", native_modules);
-    var previous_backend: []const []const u8 = &.{};
-    var observed_paths: []const []const u8 = &.{};
-
-    if (context.watch) |watch| {
-        previous_backend = watch.previous_backend;
-
-        const observed_list = try scratch.alloc([]const u8, watch.inputs.entries.count());
-        var entries = watch.inputs.entries.iterator();
-        var index: usize = 0;
-
-        while (entries.next()) |item| : (index += 1) {
-            observed_list[index] = item.key_ptr.*;
-        }
-
-        observed_paths = observed_list;
-    }
-
+    const tracking = if (context.watch) |watch| watch.inputs else null;
+    const previous_backend = if (context.watch) |watch| watch.previous_backend else &.{};
+    const observed_paths = if (tracking) |inputs| try inputs.paths(scratch) else &.{};
     const native_paths = @import("../project/native_paths.zig");
     var paths: native_paths.Paths = undefined;
     var module_columns: native_paths.NativeModules = undefined;
@@ -110,27 +92,18 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
         .digest_size = backend.protocol.digest_size,
     };
 
-    var registration: registration_api.Context = if (context.watch) |watch|
-        .{ .inputs = watch.inputs }
-
-    else
-        undefined;
-
-    const registration_reference = &registration;
+    const observation_context = if (tracking) |inputs| inputs.context() else undefined;
     var random: [16]u8 = undefined;
 
     std.Io.random(context.io, &random);
 
     var abi: native_paths.Abi = undefined;
     var workspace: preparation.Workspace = undefined;
-    var node_sources: ?preparation.NodeSources = null;
     var observed_build: ObservedBuild = undefined;
-
-    defer if (node_sources) |*resources| resources.deinit();
 
     var invocation: Invocation = .{
         .phase = .Start,
-        .registration = if (context.watch != null) @ptrCast(&registration_reference) else null,
+        .registration = if (tracking != null) &observation_context else null,
         .output = options.output.?,
         .random = &random,
         .files = null,
@@ -176,15 +149,11 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
         std.Io.Dir.cwd().deleteTree(context.io, files.directory) catch {};
     };
 
-    var history: History = &.{ .responses = &.{}, .pending = null };
-    var store_host: StoreHost = .{ .store_0 = &history };
+    const execution = Inputs.executionAllocator(tracking, scratch);
+    var store_host = try Inputs.StoreHost(application_entry, emptyHistory).init(execution, tracking);
 
     const result = while (true) {
-        const step = application_entry.executeIn(scratch, &invocation, &store_host, context.io) catch |err| {
-            if (err == error.ObservationFailure) return registration.failure.?;
-
-            return err;
-        };
+        const step = try application_entry.executeIn(execution, &invocation, &store_host, context.io);
 
         switch (step.phase) {
             .Done => break step.status.?,
@@ -199,11 +168,10 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
                 invocation.declaration = try @import("napi_declarations").render(scratch, signature.types, signature.input, signature.output);
             },
             .RenderResources => {
-                node_sources = try preparation.nodeResources(scratch, bundle);
-                invocation.resources = try preparation.resourceView(scratch, &node_sources.?);
+                invocation.resources = try preparation.nodeResources(scratch, bundle);
             },
             .RenderWorkspace => {
-                try workspace.init(scratch, context.options, bundle, project, if (node_sources) |*resources| resources else null, step.runner, &abi);
+                try workspace.init(scratch, context.options, bundle, project, invocation.resources, step.runner, &abi);
 
                 invocation.workspace = &workspace.input;
                 invocation.phase = .WorkspaceReady;
@@ -356,12 +324,8 @@ fn publishStaged(io: std.Io, allocator: std.mem.Allocator, binary: []const u8, o
     const published = try source.publish_staged.executeIn(allocator, &.{
         .binary_source = binary,
         .binary_target = output,
-        .directory = @import("publication_host").directory.handleValue(directory),
+        .directory = @import("publication_host").handleValue(directory),
     }, io);
 
     if (!published) return error.UnsupportedBuildArtifact;
-}
-
-pub fn renderNativeAdapter(allocator: std.mem.Allocator) ![]const u8 {
-    return compiler.zig.host.cAdapter(allocator);
 }

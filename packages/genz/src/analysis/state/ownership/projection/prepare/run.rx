@@ -3,7 +3,17 @@
 
     <Args in={Preparation.Input} out={Preparation.Output} />
 
-    <Call module="../plan/build" in={$in.plan} />
+    <Store from="fresh" as="fresh" />
+
+    <Call
+        fn="plan_input"
+        in={[
+            $in.pick(["plan"]),
+            $store.fresh.position
+        ]}
+    />
+
+    <Call module="../plan/build" />
 
     <If on={$ctx.build != null}>
         <Call
@@ -23,12 +33,9 @@
         />
 
         <Call
-            fn="model.finishGeneratedAst"
-            in={[
-                $in.frame,
-                $ctx.build.qualified.serial,
-                false
-            ]}
+            fn="set_serial"
+            in={$ctx.build.qualified.serial}
+            setter={[$store.fresh.position]}
         />
 
         <Call

@@ -1,14 +1,17 @@
+import { FileReadMode } from "source_loader_host"
+
 import { manifest_limit } from "./const"
 
 import type { Observed } from "./model"
 
 export type Input = Observed.Pick("path", "limit")
 
-export type Output = [string, u64]
+export type Output = [string, u64, FileReadMode]
 
 export default function (in: Input): Output {
     return [
         in.path,
-        in.limit ?? manifest_limit
+        in.limit ?? manifest_limit,
+        FileReadMode.Optional
     ]
 }

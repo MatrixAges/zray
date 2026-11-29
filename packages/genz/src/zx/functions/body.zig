@@ -134,12 +134,65 @@ pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declarat
 
     return .{ .function = .{
         .name = output.name,
-        .parameters = @import("../../node/import_fields.zig").materializeBorrowingText(self.allocator, output.parameters) catch |err| return publication.failure(err),
+        .parameters = @import("../../node/storage.zig").materializeFields(self.allocator, output.parameters) catch |err| return publication.failure(err),
         .return_type = @fromBackingInt(output.return_type),
         .body = .{ .start = output.start, .len = output.count },
         .exported = output.exported,
         .inlined = output.inlined,
     } };
+}
+
+pub fn prototype(self: *Lower, name: []const u8, exported: bool, errors: ?[]const []const u8) Lower.Error!node.Function {
+    if (!@import("genz_options").generated_analysis) return @import("../signature/seed.zig").build(self, name, exported, errors);
+
+    const selection = @import("generated_function_signature_mode");
+    const ModeInput = std.meta.Child(selection.Input);
+    const mode_input: ModeInput = .{ .public_value = self.public_value_output, .value = self.value_output };
+    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+    const mode = zx.columns.invoke(selection.executeValue, fixed.allocator(), &mode_input) catch unreachable;
+    const input_type = try typeExpression(self, self.program.input_type, mode.input);
+    const output_type = try typeExpression(self, self.program.output_type, mode.output);
+    const signature = @import("generated_function_signature");
+    const Input = std.meta.Child(signature.Input);
+
+    const bases: std.meta.Child(@FieldType(Input, "bases")) = .{
+        .capture = null,
+        .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
+        .statement_base = @intCast(self.builder.nodes.statements.tags.items.len),
+        .field_base = @intCast(self.builder.nodes.field_columns.count()),
+        .serial = self.serial,
+    };
+
+    const input: Input = .{
+        .name = name,
+        .input_type = @backingInt(input_type),
+        .output_type = @backingInt(output_type),
+        .store_count = self.program.stores.count(),
+        .io = self.entry_flags.io,
+        .process = self.entry_flags.process,
+        .errors = errors,
+        .exported = exported,
+        .inlined = self.entry_flags.inlined,
+        .bases = &bases,
+    };
+
+    var scratch = std.heap.ArenaAllocator.init(self.workspace);
+    var buffer: [std.heap.page_size_min]u8 = undefined;
+    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+    defer scratch.deinit();
+
+    const result = signature.executeIn(memory.allocator(), &input) catch |err| return publication.failure(err);
+
+    return publication.publishPrototype(self, result, false);
+}
+
+fn typeExpression(self: *Lower, id: zx.ir.TypeId, representation: anytype) Lower.Error!node.ExpressionId {
+    return switch (representation) {
+        .Abi => self.typeExpr(id),
+        .Layout => self.layoutExpr(id),
+        .View => @import("../types.zig").get(self, self.view_types, id),
+    };
 }
 
 pub const Prelude = struct {
@@ -160,7 +213,7 @@ pub const Prelude = struct {
         const request: Request = .{ .exported = flags.exported, .uses_allocator = self.uses_allocator, .tasks = self.entry_flags.tasks };
         var fixed = std.heap.FixedBufferAllocator.init(&.{});
         const needs_task = zx.columns.invoke(required.executeValue, fixed.allocator(), &request) catch unreachable;
-        const task_type = if (needs_task) try @import("../allocator.zig").lower(self, true) else null;
+        const task_type = if (needs_task) try publication.appendAllocator(self, true) else null;
         const prelude_entry = @import("generated_function_prelude");
         const Input = std.meta.Child(prelude_entry.Input);
 
@@ -201,15 +254,120 @@ pub const Prelude = struct {
 
         const expressions = view.join(result.expressions.*, result.forms.*);
         const statements = view.join(result.statements.*, result.variables.*);
-        @import("../../node/import_rows.zig").appendBorrowingText(self.allocator, &self.builder.nodes.expressions, &expressions) catch |err| return publication.failure(err);
-        _ = @import("../../node/import_fields.zig").appendBorrowingText(self.allocator, &self.builder.nodes.field_columns, result.fields) catch |err| return publication.failure(err);
+        @import("../../node/import_payloads.zig").Dense.appendBorrowingText(self.allocator, &self.builder.nodes.expressions, &expressions) catch |err| return publication.failure(err);
+        _ = @import("../../node/import_payloads.zig").Plain.appendFields(self.allocator, &self.builder.nodes.field_columns, result.fields, true) catch |err| return publication.failure(err);
 
         const statement_rows = &self.builder.nodes.statements;
         const start: u32 = @intCast(statement_rows.tags.items.len);
-        @import("../../node/import_rows.zig").appendBorrowingText(self.allocator, statement_rows, &statements) catch |err| return publication.failure(err);
+        @import("../../node/import_payloads.zig").Dense.appendBorrowingText(self.allocator, statement_rows, &statements) catch |err| return publication.failure(err);
         _ = try self.task_declarations.appendConstants(self.allocator, result.declarations, true);
         self.uses_io = result.uses_io;
 
         return .{ .start = start, .len = @intCast(statements.tags.len) };
+    }
+};
+
+pub const Value = struct {
+    const state = @import("../state_value/root.zig");
+    const Scope = state.Scope;
+    const Representation = @typeInfo(@typeInfo(@TypeOf(state.enter)).@"fn".return_type.?).error_union.payload;
+    const execute = @import("generated_lower_value_function");
+    const Phase = std.meta.Child(@FieldType(execute.zx_pending, "store_0"));
+    const argument: zx.ir.SymbolId = @fromBackingInt(0);
+
+    const Frame = struct {
+        lowering: *Lower,
+        name: []const u8,
+        representation: Representation = null,
+        argument_scope: bool = false,
+        output: ?Scope.Frame(.Value) = null,
+        result: node.Declaration = undefined,
+        fn close(self: *Frame) void {
+            if (self.output) |saved| saved.restore();
+            if (self.argument_scope) _ = self.lowering.state_symbols.remove(argument);
+            if (self.representation) |saved| saved.restore();
+        }
+        fn bind(self: *Frame, bind_argument: bool) Error!void {
+            if (bind_argument) try self.lowering.state_symbols.put(self.lowering.allocator, argument, {});
+
+            self.argument_scope = true;
+        }
+
+        fn configureOutput(self: *Frame, value: bool) void {
+            self.output = Scope.activate(self.lowering, .Value, .{ .value_output = value });
+        }
+
+        fn emit(self: *Frame, signature: bool) Error!void {
+            self.result = if (signature)
+                .{ .function = try self.lowering.prototype(self.name, false) }
+
+            else
+                try self.lowering.function(self.name, false);
+        }
+    };
+    const ValueHost = struct {
+        frame: *Frame,
+        store_0: *Phase,
+        pub fn commit(self: ValueHost, pending: anytype) Error!void {
+            const phase = pending.store_0 orelse return;
+            const frame = self.frame;
+
+            switch (phase.step.?) {
+                .Enter => frame.representation = try state.enter(frame.lowering),
+                .Bind => try frame.bind(true),
+                .Open => try frame.bind(false),
+                .Value => frame.configureOutput(true),
+                .Abi => frame.configureOutput(false),
+                .Prototype => try frame.emit(true),
+                .Body => try frame.emit(false),
+            }
+
+            self.store_0.* = phase;
+        }
+    };
+    pub fn lower(self: *Lower, name: []const u8, signature: bool) Error!node.Declaration {
+        var frame: Frame = .{ .lowering = self, .name = name };
+
+        defer frame.close();
+
+        if (!@import("genz_options").generated_analysis) {
+            const mode = @import("../value_call/seed.zig").functionMode(self);
+
+            if (mode.enter) frame.representation = try state.enter(self);
+            try frame.bind(mode.bind_input);
+
+            frame.configureOutput(mode.value_output);
+
+            try frame.emit(signature);
+
+            return frame.result;
+        }
+
+        const Input = std.meta.Child(execute.Input);
+        const Mode = std.meta.Child(@FieldType(Input, "mode"));
+        const program = &self.program;
+        const queries = self.state_plan.queries;
+
+        const request: Mode = .{
+            .input = @fromBackingInt(@backingInt(queries[@backingInt(program.input_type)])),
+            .output = @fromBackingInt(@backingInt(queries[@backingInt(program.output_type)])),
+            .kinds = program.types.kinds,
+            .first = program.types.first,
+            .output_type = @backingInt(program.output_type),
+            .state_active = self.state_active,
+            .public_value = self.public_value_output,
+        };
+
+        const input: Input = .{ .signature = signature, .mode = &request };
+        var phase: Phase = &.{ .step = null };
+        const host: ValueHost = .{ .frame = &frame, .store_0 = &phase };
+        var scratch = std.heap.ArenaAllocator.init(self.workspace);
+        var buffer: [256]u8 = undefined;
+        var allocator = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+        defer scratch.deinit();
+        execute.executeIn(allocator.allocator(), &input, host) catch |err| return publication.failure(err);
+
+        return frame.result;
     }
 };

@@ -6,6 +6,7 @@ const Source = frontend.project.artifact.source_link;
 const ir = @import("zx").ir;
 const target = @import("../../call/target.zig");
 const SourceGraph = @import("../source_graph.zig").Graph;
+const columns = @import("../history/columns.zig");
 const Types = frontend.project.artifact.type_link.Table;
 const Self = @This();
 const generated = @import("rx_options").generated_graph;
@@ -59,19 +60,25 @@ pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: Sou
                     .Natives => try state.installNatives(),
                     .Results => try state.openResults(),
                     .Origins => try state.installOrigins(),
-                    .Signatures => try state.installSignatures(),
+                    .Signatures => try state.installSignatures(command.signatures.?),
                 }
             }
         };
 
-        const initial: std.meta.Child(Command) = .{ .step = .Types };
+        const initial: std.meta.Child(Command) = .{ .step = .Types, .signatures = null };
         var command: Command = &initial;
         var host: Host = .{ .opening = &opening, .store_0 = &command };
-        var buffer: [512]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, self.scratch.allocator());
+        var temporary = std.heap.ArenaAllocator.init(backing);
 
-        rule.executeIn(scratch.allocator(), {}, &host) catch |err| return switch (err) {
-            error.OutOfMemory => error.OutOfMemory,
+        defer temporary.deinit();
+
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, temporary.allocator());
+        const count = @typeInfo(ir.FunctionStorage).@"struct".field_names.len;
+        const lengths: [count]u64 = @splat(signatures.functions.count());
+
+        rule.executeIn(scratch.allocator(), &.{ .lengths = &lengths }, &host) catch |err| return switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow => error.OutOfMemory,
             error.InvalidSourceGraph => error.InvalidSourceGraph,
             else => unreachable,
         };
@@ -80,7 +87,7 @@ pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: Sou
         try opening.installNatives();
         try opening.openResults();
         try opening.installOrigins();
-        try opening.installSignatures();
+        try opening.installSignaturesSeed();
     }
 
     return self;
@@ -109,14 +116,30 @@ const Opening = struct {
             return error.InvalidSourceGraph;
         };
     }
-    fn installSignatures(self: *const Opening) std.mem.Allocator.Error!void {
+    fn installSignatures(self: *const Opening, ranges: anytype) std.mem.Allocator.Error!void {
+        if (ranges.len == 0) return;
+
+        const state = self.state;
+        const count = @typeInfo(ir.FunctionStorage).@"struct".field_names.len;
+        var transfers: [count]@import("zx").memory.column_transfer.Column = undefined;
+
+        columns.bindTransfers(&transfers, &state.functions, state.signatures.functions);
+
+        for (ranges) |range| {
+            _ = try transfers[@intCast(range.column)].reserve(state.allocator, @intCast(range.count));
+        }
+
+        for (ranges) |range| {
+            transfers[@intCast(range.column)].appendBorrowed(0, @intCast(range.count));
+        }
+    }
+    fn installSignaturesSeed(self: *const Opening) std.mem.Allocator.Error!void {
         // The signature descriptors already belong to the result or retained history.
         const state = self.state;
-        const columns = @import("../history/columns.zig");
         const lengths = columns.Lengths(ir.FunctionStorage);
         const functions = state.signatures.functions;
 
-        try columns.transplant(state.allocator, .{.{
+        try columns.transplantSeed(state.allocator, .{.{
             .storage = &state.functions,
             .source = functions,
             .start = @as(lengths, @splat(0)),

@@ -12,6 +12,7 @@ import { requireAllocation } from "memory"
 import emptyExpressions from "../../ast/expressions/empty"
 import emptyForms from "../../ast/expressions/forms/empty"
 import { astExpressionCount, astStatementCount } from "../../ast/rows/counts"
+import effects from "../../ast/rows/effects"
 import readAstOrigin from "../../ast/rows/origin"
 import emptyStatements from "../../ast/statements/empty"
 import emitCast from "../collections/workflow/emit_cast"
@@ -62,7 +63,15 @@ export default function (in: Input): Output {
     const name = host.retainLoweringText(frame, prepared.name)
     const label = host.retainLoweringText(frame, prepared.label)
 
-    host.finishGeneratedAst(frame, prepared.serial, false)
+    const published_effects = publishAstRows(
+        writer,
+        {
+            effects: effects([
+                prepared.serial,
+                false
+            ])
+        }
+    )
 
     const published_expression = publishAstRows(
         writer,

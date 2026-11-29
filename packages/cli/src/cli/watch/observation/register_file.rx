@@ -1,0 +1,60 @@
+<Module>
+    <Type from="registry" as="Registry" />
+    <Type from="model" as="Snapshot" />
+
+    <Args in={Registry.Record} out={void} />
+
+    <Store from="registry" as="observation" />
+
+    <Call
+        fn="locate"
+        in={{
+            registry: $store.observation.registry,
+            request: {
+                registration: $in.registration,
+                path: $in.path,
+                directory_entries: true,
+                backend_input: false
+            }
+        }}
+    />
+
+    <Call
+        fn="index.observe"
+        in={{
+            operation: Snapshot.Operation.Resolve,
+            path: $ctx.locate.slot.path
+        }}
+    />
+
+    <Call
+        module="record"
+        in={{
+            bytes: $in.bytes,
+            physical_path: $ctx.observe.physical_path,
+            failure: $ctx.observe.failure ?? 0,
+            backend_preloaded: $ctx.locate.slot.backend_preloaded,
+            prior: $ctx.locate.slot.consumed ? $ctx.locate.slot.prior : null
+        }}
+    />
+
+    <Call
+        fn="publish"
+        in={{
+            registry: $store.observation.registry,
+            located: $ctx.locate,
+            publication: $ctx.record
+        }}
+        setter={[$store.observation.registry]}
+    />
+
+    <If on={$ctx.publish != null}>
+        <Call
+            fn="index.reportFailure"
+            in={{
+                operation: Snapshot.Operation.ReportFailure,
+                failure: $ctx.publish
+            }}
+        />
+    </If>
+</Module>

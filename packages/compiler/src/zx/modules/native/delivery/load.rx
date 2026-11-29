@@ -13,9 +13,28 @@
             source: $in.source,
             namespace: $in.namespace_bytes,
             origin: $ctx.origin,
-            shared: true
+            shared: $in.shared
         }}
     />
+
+    <If on={!$in.shared && $ctx.load.diagnostic.message == ""}>
+        <Call
+            fn="../../../analysis/semantic/types/nominal/append_origins"
+            in={{
+                kinds: $ctx.load.delta.kinds,
+                first: 0,
+                origin: $ctx.origin,
+                bindings: $in.origins
+            }}
+        />
+
+        <Return
+            value={{
+                ...$ctx.load,
+                origins: $ctx.append_origins
+            }}
+        />
+    </If>
 
     <Return value={$ctx.load} />
 </Module>

@@ -1,0 +1,26 @@
+import bytes from "std:bytes"
+import { FileReadMode, readSourceFile } from "source_loader_host"
+
+export type Input = [string, u64, bool]
+
+export type Output = {
+    bytes?: u8[],
+    error_name: string
+}
+
+export default function (in: Input): Output {
+    const [path, limit, propagate_cancel] = in
+
+    const mode = match {
+        propagate_cancel => FileReadMode.ReportExceptCancel,
+        _ => FileReadMode.Report
+    }
+
+    const result = readSourceFile(path, limit, mode)
+    const source: u8[]? = result.content == null ? null : bytes.fromText(result.content)
+
+    return {
+        bytes: source,
+        error_name: result.error_name
+    }
+}

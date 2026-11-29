@@ -284,7 +284,7 @@ pub const Preparation = struct {
         const layout = layout_entry.executeIn(memory.allocator(), &layout_input) catch |err| return failure(err);
 
         try body.append(@import("../../construction/publication.zig").unpackSpan(layout.span));
-        @import("../../../node/import_rows.zig").appendBorrowed(self.allocator, &self.builder.nodes.expressions, layout.expressions) catch |err| return failure(err);
+        @import("../../../node/import_payloads.zig").Dense.appendBorrowed(self.allocator, &self.builder.nodes.expressions, layout.expressions) catch |err| return failure(err);
 
         return .{
             .states = try self.allocator.dupe(bool, plan.states),

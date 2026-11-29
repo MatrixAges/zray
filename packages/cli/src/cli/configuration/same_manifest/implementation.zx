@@ -1,0 +1,35 @@
+import optionalStrings from "./optional_strings"
+
+import type { YamlExternalImplementation } from "package_workspace_host"
+
+export type Input = [YamlExternalImplementation, YamlExternalImplementation]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [left, right] = in
+
+    const same_errors = optionalStrings([
+        left.errors,
+        right.errors
+    ])
+
+    const same_io_argument = left.io_argument == right.io_argument
+    const same_process_argument = left.process_argument == right.process_argument
+    const same_allocator_argument = left.allocator_argument == right.allocator_argument
+    const same_expand_tuple = left.expand_tuple == right.expand_tuple
+    const same_fallible = left.fallible == right.fallible
+    const same_concurrent = left.concurrent == right.concurrent
+
+    return (
+        - left.module == right.module
+        - and left.member == right.member
+        - and same_io_argument
+        - and same_process_argument
+        - and same_allocator_argument
+        - and same_expand_tuple
+        - and same_fallible
+        - and same_concurrent
+        - and same_errors
+    )
+}

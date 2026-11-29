@@ -1,6 +1,5 @@
-import { resolvePublicationPath } from "publication_host"
-
 import pathParent from "../../standard/path/parent"
+import { resolvePublicationPath } from "../file_metadata"
 
 import type { Ancestor as Output } from "./model"
 
@@ -16,7 +15,10 @@ export default function (in: Input): Output {
     }, {
         while: state => state.searching,
         next: state => {
-            const physical = resolvePublicationPath(state.logical, true)
+            const physical = resolvePublicationPath([
+                state.logical,
+                true
+            ])
 
             if (physical.length != 0) {
                 state.physical = physical

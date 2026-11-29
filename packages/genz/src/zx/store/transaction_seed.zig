@@ -34,3 +34,19 @@ pub fn initialize(self: *Lower, body: *std.ArrayList(node.Statement)) Lower.Erro
 pub fn commit(self: *Lower) Lower.Error!node.ExpressionId {
     return self.call(try self.field(try self.builder.identifier("context"), "commit"), &.{try self.builder.identifier("pending")}, true);
 }
+
+pub fn initialBlock(self: *Lower) Lower.Error!node.Block {
+    var body: std.ArrayList(node.Statement) = .empty;
+
+    try initialize(self, &body);
+
+    return self.builder.statements(body.items);
+}
+
+pub fn finish(self: *Lower) Lower.Error!node.Block {
+    if (active(self) and !@import("zx").ir.terminates(self.program.body.block())) {
+        return self.builder.statements(&.{.{ .expression = try commit(self) }});
+    }
+
+    return .{};
+}

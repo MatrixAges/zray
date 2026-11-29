@@ -109,20 +109,21 @@ export type ProjectMembers = {
     declarations: MemberColumns
 }
 
-export declare function listWorkspaceDirectories(allocator, io, path: string): string[] throws
+export type LayoutColumns = {
+    kinds: i32[],
+    starts: u64[],
+    ends: u64[],
+    styles: i32[]
+}
 
-export declare function readPackageFile(allocator, io, path: string, limit: u64): string? throws
+export declare function parsePackageManifest(allocator, bytes: u8[]): ParsedManifest throws
 
-export declare function parsePackageManifest(allocator, bytes: string): ParsedManifest throws
+export declare function scanManifestLayout(allocator, source: u8[]): LayoutColumns throws {
+    InvalidYamlLayout, OutOfMemory
+}
 
 export declare function projectMemberColumns(
     allocator,
     paths: string[],
     manifests: ManifestData[]
 ): ProjectMembers throws { OutOfMemory }
-
-export declare function hasPackageManifest(io, path: string): bool throws {
-    AccessDenied, BadPathName, Canceled, FileBusy, FileNotFound, InputOutput,
-    NameTooLong, NetworkNotFound, NoDevice, NotDir, PermissionDenied, ReadOnlyFileSystem,
-    SymLinkLoop, SystemResources, Unexpected
-}

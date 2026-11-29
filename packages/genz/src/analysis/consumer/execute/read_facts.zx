@@ -1,3 +1,5 @@
+import transaction from "../../store/transaction/policy"
+
 import type { Receipt } from "./attempt"
 import type { Input as Output } from "./model"
 import type { Cursor } from "./run_model"
@@ -19,9 +21,10 @@ export default function (in: Input): Output {
                 "keys",
                 "values"
             ]),
-            ...receipt.pick([
-                "transaction",
-                "capture"
+            capture: receipt.capture,
+            transaction: transaction([
+                receipt.store_mode,
+                receipt.store_count
             ])
         }
     }

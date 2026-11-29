@@ -1,0 +1,43 @@
+import { StateValueMode, convertStateValue } from "ast_rows"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import finishSpans from "../../../aggregate/execute/finish_spans"
+import requireRow from "../../require_row"
+import evaluate from "./sequence"
+import source from "./sequence_source"
+
+import type { Input as SequenceSource } from "./sequence_source"
+
+export type Input = SequenceSource.Omit("kind")
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const tuple = source({
+        ...in,
+        kind: ExpressionKind.Tuple
+    })
+
+    const evaluated = evaluate({
+        ...tuple,
+        layout: true
+    })
+
+    const value = requireRow(evaluated.root)
+
+    const converted = convertStateValue(
+        in.writer,
+        in.type_id,
+        value,
+        StateValueMode.TupleOrigin,
+        false,
+        null
+    )
+
+    return finishSpans({
+        frame: in.frame,
+        writer: in.writer,
+        value: converted.root,
+        spans: evaluated.spans
+    })
+}

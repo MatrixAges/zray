@@ -1,8 +1,9 @@
 <Module>
     <Type from="model" as="Bundle" />
 
-    <Args in={Bundle.Input} out={u8[]} />
+    <Args in={Bundle.Input} out={u8[][]} />
 
+    <Call fn="../header" in={$in.header} />
     <Call fn="../types" in={$in.prefix} />
     <Call fn="columns" in={$in.table} />
 
@@ -23,15 +24,13 @@
         ])}
     />
 
-    <Call
-        fn="../join"
-        in={[
+    <Return
+        value={[
+            $ctx.header,
             $ctx.types,
             $ctx.columns,
             $ctx.modules,
             $ctx.signatures
         ]}
     />
-
-    <Return value={$ctx.join} />
 </Module>

@@ -2,7 +2,7 @@ const std = @import("std");
 const ast = @import("native_sources/references/ast.zig");
 const rule = @import("cli_source").native_bundle;
 const watch = @import("watch_inputs");
-const Registration = watch.observation.registration.Context;
+const Inputs = watch.Inputs;
 pub const File = struct { path: []const u8, kind: Kind, sha256: []const u8, referenced_from: ?[]const u8 };
 pub const Include = struct { source: []const u8, destination: []const u8 };
 const Kind = enum { zig, asset };
@@ -13,18 +13,6 @@ pub const Options = struct {
     header: ?[]const u8,
     bundle_files: []const []const u8,
     include_paths: []const []const u8,
-};
-
-const Store0 = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-const Store1 = std.meta.Child(@FieldType(rule.zx_pending, "store_1"));
-
-const StoreHost = struct {
-    store_0: *Store0,
-    store_1: *Store1,
-    pub fn commit(self: *StoreHost, pending: anytype) error{}!void {
-        if (pending.store_0) |next| self.store_0.* = next;
-        if (pending.store_1) |next| self.store_1.* = next;
-    }
 };
 
 fn initEmptyStore(comptime Pointer: type) std.meta.Child(Pointer) {
@@ -53,18 +41,14 @@ pub const Result = struct {
     c_imports: bool,
 };
 
-pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, project_root: []const u8, options: Options, inputs: ?*watch.Inputs) !Result {
-    var registration: Registration = if (inputs) |observed| .{ .inputs = observed } else undefined;
-    const reference = &registration;
+pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, project_root: []const u8, options: Options, inputs: ?*Inputs) !Result {
+    const observation = if (inputs) |tracking| tracking.context() else undefined;
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
-    var store_0_value = initEmptyStore(Store0);
-    var store_1_value = initEmptyStore(Store1);
-    var store_0: Store0 = &store_0_value;
-    var store_1: Store1 = &store_1_value;
-    var host: StoreHost = .{ .store_0 = &store_0, .store_1 = &store_1 };
+    const execution = Inputs.executionAllocator(inputs, arena.allocator());
+    var host = try Inputs.StoreHost(rule, initEmptyStore).init(execution, inputs);
     const Input = std.meta.Child(rule.Input);
     const Step = std.meta.Child(std.meta.Child(@FieldType(Input, "continuation")));
     const LoadedItem = std.meta.Child(std.meta.Child(@FieldType(Step, "loaded")));
@@ -73,7 +57,7 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
 
     var input: Input = .{
         .continuation = null,
-        .registration = if (inputs != null) @ptrCast(&reference) else null,
+        .registration = if (inputs != null) &observation else null,
         .directory = directory,
         .project_root = project_root,
         .name = options.name,
@@ -87,7 +71,7 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
     };
 
     const result = while (true) {
-        const raw = rule.execute(&arena, &input, &host, io) catch |err| return if (err == error.ObservationFailure) registration.failure.? else err;
+        const raw = try rule.executeIn(execution, &input, &host, io);
         const outcome = raw.*;
 
         if (outcome.status != .ReadSource) break outcome;

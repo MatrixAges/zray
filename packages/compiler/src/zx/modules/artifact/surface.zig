@@ -129,7 +129,7 @@ pub fn Publication(comptime Input: type) type {
             functions: *ir.FunctionStorage,
             function_allocator: std.mem.Allocator,
             pub fn commit(self: *Host, pending: anytype) std.mem.Allocator.Error!void {
-                const function_rows = @import("materializing/publication/host.zig");
+                const function_rows = @import("../artifact.zig").FunctionPublication;
 
                 inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |name| {
                     if (@field(pending, name)) |row| {

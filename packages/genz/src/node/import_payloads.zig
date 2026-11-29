@@ -1,12 +1,45 @@
 const std = @import("std");
 const zx = @import("zx");
+const node = @import("../node.zig");
+const stored = @import("stored.zig");
 const transfer = zx.memory.column_transfer;
+const generated = @import("genz_options").generated_analysis;
+const seed = @import("import_payloads/seed.zig");
+const payloads = @This();
 pub const Error = std.mem.Allocator.Error || error{InvalidAst};
 const Layout = enum { dense, selected };
-const GroupsView = @FieldType(std.meta.Child(@import("generated_node_payload_import").Input), "groups");
-const field_count = @typeInfo(@import("../node.zig").Field).@"struct".field_names.len;
+const payload_entry = @import("generated_node_payload_import");
+const PayloadInput = @typeInfo(@TypeOf(payload_entry.executeValue)).@"fn".param_types[1].?;
+const GroupsView = @FieldType(PayloadInput, "groups");
+const field_count = @typeInfo(node.Field).@"struct".field_names.len;
+
+pub const Dense = struct {
+    pub const Error = payloads.Error;
+
+    pub fn append(allocator: std.mem.Allocator, target: anytype, source: anytype) payloads.Error!void {
+        return appendRows(allocator, target, source, true, false);
+    }
+    /// All slice payloads must outlive the target; the column descriptors themselves are copied.
+    pub fn appendBorrowed(allocator: std.mem.Allocator, target: anytype, source: anytype) payloads.Error!void {
+        return appendRows(allocator, target, source, false, false);
+    }
+    /// Text bytes must outlive the target; nested non-text slices receive owned storage.
+    pub fn appendBorrowingText(allocator: std.mem.Allocator, target: anytype, source: anytype) payloads.Error!void {
+        return appendRows(allocator, target, source, true, true);
+    }
+    fn appendRows(allocator: std.mem.Allocator, target: anytype, source: anytype, comptime copy_payloads: bool, comptime borrow_text: bool) payloads.Error!void {
+        if (generated) return payloads.append(allocator, target, source, .dense, copy_payloads, borrow_text);
+
+        const counts = try seed.validate(target, source);
+
+        return appendSeed(allocator, target, source, &counts, .dense, copy_payloads, borrow_text);
+    }
+};
 
 pub const Plain = struct {
+    const default_value: ?node.ExpressionId = null;
+    const comptime_parameter = false;
+
     columns: []const transfer.Column = undefined,
     initial: usize = undefined,
     description: transfer.Description(GroupsView, 1, field_count) = .{},
@@ -22,12 +55,12 @@ pub const Plain = struct {
     }
     pub fn append(allocator: std.mem.Allocator, columns: anytype, count: usize, existing: usize, borrowed: bool) Error!void {
         const entry = @import("generated_node_plain_append");
-        const Input = std.meta.Child(entry.Input);
+        const Input = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
         var lengths: [columns.len]?u64 = undefined;
         var description: transfer.Description(GroupsView, 1, columns.len) = .{};
         const input = plainInput(Input, description.bind(&.{columns}), &allocator, columns, &lengths, count, existing, borrowed);
 
-        return invoke(entry.executeValue, &input);
+        return invoke(entry.executeValue, input);
     }
     pub fn appendBorrowedRows(allocator: std.mem.Allocator, target: anytype, rows: anytype) std.mem.Allocator.Error!void {
         if (rows.len == 0) return;
@@ -48,6 +81,81 @@ pub const Plain = struct {
             error.OutOfMemory => error.OutOfMemory,
             error.InvalidAst => unreachable,
         };
+    }
+
+    pub fn appendFields(allocator: std.mem.Allocator, target: anytype, source: anytype, comptime borrow_text: bool) Error!stored.Fields {
+        const count = source.name.len;
+
+        if (generated) {
+            const first = target.count();
+            const columns = bindFields(target, source, borrow_text);
+
+            try Plain.append(allocator, &columns, count, first, borrow_text);
+
+            return .{ .start = @intCast(first), .len = @intCast(count) };
+        }
+
+        if (source.value.len != count) return error.InvalidAst;
+        if (source.default_value.len != 0 and source.default_value.len != count) return error.InvalidAst;
+        if (source.comptime_parameter.len != 0 and source.comptime_parameter.len != count) return error.InvalidAst;
+        if (count > std.math.maxInt(u32) - target.count()) return error.OutOfMemory;
+
+        const start: u32 = @intCast(target.count());
+
+        try target.reserve(allocator, count);
+
+        for (0..count) |index| target.append(node.Field{
+            .name = if (comptime borrow_text) source.name[index] else try allocator.dupe(u8, source.name[index]),
+            .value = @fromBackingInt(source.value[index]),
+            .default_value = if (source.default_value.len == 0) default_value else if (source.default_value[index]) |id| @fromBackingInt(id) else null,
+            .comptime_parameter = if (source.comptime_parameter.len == 0) comptime_parameter else source.comptime_parameter[index],
+        });
+
+        return .{ .start = start, .len = @intCast(count) };
+    }
+
+    pub fn bindFields(target: anytype, source: anytype, comptime borrow_text: bool) [4]transfer.Column {
+        const defaults = &target.fields.default_value.values;
+        const parameters = &target.fields.comptime_parameter.values;
+
+        return .{
+            transfer.bind(&target.fields.name.values, source.name, true, borrow_text),
+            transfer.bind(&target.fields.value.values, source.value, false, true),
+            if (source.default_value.len == 0 and source.name.len != 0)
+                transfer.repeat(defaults, &default_value)
+            else
+                transfer.bind(defaults, source.default_value, false, true),
+            if (source.comptime_parameter.len == 0 and source.name.len != 0)
+                transfer.repeat(parameters, &comptime_parameter)
+            else
+                transfer.bind(parameters, source.comptime_parameter, false, true),
+        };
+    }
+    pub fn appendArms(allocator: std.mem.Allocator, target: anytype, source: anytype) Error!void {
+        const count = source.value.len;
+
+        if (generated) {
+            const columns = [_]transfer.Column{
+                transfer.bind(&target.fields.value.values, source.value, false, true),
+                transfer.bind(&target.fields.capture.values, source.capture, true, false),
+                transfer.bind(&target.fields.result.values, source.result, false, true),
+            };
+
+            return Plain.append(allocator, &columns, count, target.count(), false);
+        }
+
+        inline for (@typeInfo(std.meta.Child(@TypeOf(source))).@"struct".field_names) |name| {
+            if (@field(source, name).len != count) return error.InvalidAst;
+        }
+
+        if (count > std.math.maxInt(u32) - target.count()) return error.OutOfMemory;
+        try target.reserve(allocator, count);
+
+        for (0..count) |index| target.append(node.SelectionArm{
+            .value = if (source.value[index]) |id| @fromBackingInt(id) else null,
+            .capture = if (source.capture[index]) |text| try allocator.dupe(u8, text) else null,
+            .result = @fromBackingInt(source.result[index]),
+        });
     }
 };
 
@@ -141,6 +249,8 @@ pub fn Binding(comptime Target: type, comptime View: type, comptime layout: Layo
             input.complete = &complete;
             input.existing = target.tags.items.len;
 
+            if (@hasField(Input, "zx_origin")) input.zx_origin = null;
+
             if (@hasField(Input, "selected")) {
                 input.selected = layout == .selected;
             }
@@ -195,17 +305,17 @@ fn sourceShape(comptime Column: type, comptime View: type, comptime prefix: []co
 }
 
 pub fn append(allocator: std.mem.Allocator, target: anytype, source: anytype, comptime layout: Layout, comptime copy_payloads: bool, comptime borrow_text: bool) Error!void {
-    const entry = @import("generated_node_payload_import");
     var binding: Binding(@TypeOf(target), std.meta.Child(@TypeOf(source)), layout) = .{};
-    const input = binding.bind(std.meta.Child(entry.Input), &allocator, target, source, copy_payloads, borrow_text);
+    const input = binding.bind(PayloadInput, &allocator, target, source, copy_payloads, borrow_text);
     var scratch_buf: [2048]u8 = undefined;
-    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    const backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
+    var arena = zx.Arena.init(backing);
 
     defer arena.deinit();
 
     var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
 
-    const result = zx.columns.invoke(entry.executeValue, fallback.allocator(), &input) catch |err| {
+    const result = payload_entry.executeValue(fallback.allocator(), input) catch |err| {
         binding.rollback(&allocator);
 
         return failure(err);
@@ -239,32 +349,7 @@ fn reserveHeaders(allocator: std.mem.Allocator, target: anytype, count: usize) b
     return true;
 }
 
-pub fn check(target: anytype, source: anytype, comptime layout: Layout) Error!Counts(@TypeOf(target)) {
-    const entry = @import("generated_node_payload_validate");
-    var binding: Binding(@TypeOf(target), std.meta.Child(@TypeOf(source)), layout) = .{};
-    const input = binding.bind(std.meta.Child(entry.Input), undefined, target, source, false, true);
-    var scratch_buf: [2048]u8 = undefined;
-    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-
-    defer arena.deinit();
-
-    var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
-    const result = zx.columns.invoke(entry.executeValue, fallback.allocator(), &input) catch |err| return failure(err);
-
-    switch (result.check) {
-        .Valid => {},
-        .Invalid => return error.InvalidAst,
-        .Exhausted => return error.OutOfMemory,
-    }
-
-    var counts: Counts(@TypeOf(target)) = undefined;
-
-    @memcpy(&counts, result.counts);
-
-    return counts;
-}
-
-pub fn appendSeed(allocator: std.mem.Allocator, target: anytype, source: anytype, counts: *const Counts(@TypeOf(target)), comptime layout: Layout, comptime copy_payloads: bool, comptime borrow_text: bool) Error!void {
+fn appendSeed(allocator: std.mem.Allocator, target: anytype, source: anytype, counts: *const Counts(@TypeOf(target)), comptime layout: Layout, comptime copy_payloads: bool, comptime borrow_text: bool) Error!void {
     @setEvalBranchQuota(100_000);
 
     if (source.tags.len == 0) return;
@@ -299,17 +384,17 @@ pub fn appendSeed(allocator: std.mem.Allocator, target: anytype, source: anytype
     const Tag = std.meta.Elem(@TypeOf(target.tags.items));
     const tags = @as([*]const Tag, @ptrCast(source.tags.ptr))[0..source.tags.len];
 
-    return @import("import_payloads/seed.zig").append(allocator, target, tags, source.offsets, counts, rows, layout == .selected);
+    return seed.append(allocator, target, tags, source.offsets, counts, rows, layout == .selected);
 }
 
-pub fn invoke(comptime execute: anytype, input: anytype) Error!void {
+fn invoke(comptime execute: anytype, input: anytype) Error!void {
     var scratch_buf: [2048]u8 = undefined;
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer arena.deinit();
 
     var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
-    const result = zx.columns.invoke(execute, fallback.allocator(), input) catch |err| return failure(err);
+    const result = execute(fallback.allocator(), input) catch |err| return failure(err);
 
     return switch (result) {
         .Valid => {},

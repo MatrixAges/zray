@@ -212,7 +212,6 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
         .names = self.names,
         .used = self.used,
         .symbol_types = self.program.symbols.types,
-        .transaction = self.transaction(),
         .value_output = self.value_output,
         .state_active = self.state_active,
         .public_value_output = self.public_value_output,

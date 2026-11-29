@@ -1,3 +1,4 @@
+import type { TextColumn } from "memory"
 import type { Rows } from "../../modules/project/target/select"
 import type { Diagnostic, Result as Lexed } from "../lexer/model"
 
@@ -25,25 +26,19 @@ export type ResourcePath = {
     windows: bool
 }
 
-export enum PathStatus {
-    Ready,
-    MissingOwner,
-    InvalidResource,
-    InvalidPrefix,
-    Crossed
-}
-
 export type Resolved = {
-    status: PathStatus,
-    path?: string
+    path: string,
+    issue?: string
 }
 
-export type Request = {
-    source: u8[],
-    resolve?: ResourcePath
+export type TemplateRows = {
+    paths: TextColumn,
+    contents: TextColumn,
+    count: u64
 }
 
-export type Result = {
-    scan?: Output,
-    target?: Resolved
+export type Template = {
+    content: u8[],
+    diagnostic?: Diagnostic,
+    located: bool
 }

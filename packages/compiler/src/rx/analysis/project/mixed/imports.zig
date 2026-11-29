@@ -91,6 +91,7 @@ const Bindings = struct {
 
         self.rows = .{
             .stride = @sizeOf(Binding),
+            .limit = std.math.maxInt(usize),
             .prefix = if (target.items.len == 0) prefix.len else 0,
             .named = std.mem.sliceAsBytes(self.members.named),
             .fallback = if (self.members.default) |member| std.mem.asBytes(member) else &.{},

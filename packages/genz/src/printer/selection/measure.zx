@@ -1,0 +1,38 @@
+import { max_u64 } from "core/const"
+import { requireAllocation } from "memory"
+
+import type { ChunkBatch } from "./model"
+
+export type Input = u8[][]?
+
+export type Output = ChunkBatch?
+
+export default function (in: Input): Output {
+    if (in == null) {
+        return null
+    }
+
+    const chunks = in
+    const empty_size: u64 = 0
+
+    const size = loop({
+        row: 0,
+        total: empty_size
+    }, {
+        while: state => state.row < chunks.length,
+        next: state => {
+            const count = chunks[state.row].length
+
+            requireAllocation(count <= max_u64 - state.total)
+
+            state.total += count
+            state.row += 1
+        },
+        return: state => state.total
+    })
+
+    return {
+        chunks,
+        size
+    }
+}

@@ -18,6 +18,141 @@ pub const Result = struct {
     members: PublishedMembers,
 };
 
+const Origins = @import("nominal_origins.zig");
+const TypeTail = @import("../analysis/semantic/merging/publication/view.zig");
+
+pub const Installation = struct {
+    allocator: std.mem.Allocator,
+    types: *ir.TypeStorage,
+    functions: *ir.FunctionStorage,
+    modules: *ir.NativeModuleStorage,
+    module: ir.NativeModuleId,
+    pub fn publish(self: Installation, tail: *TypeTail, published: anytype) std.mem.Allocator.Error!Result {
+        const allocator = self.allocator;
+        const bindings = published.exports;
+        const exports = try allocator.alloc(ir.Export, bindings.names.len);
+
+        errdefer allocator.free(exports);
+
+        for (bindings.names, bindings.ids, exports) |name, id, *slot| {
+            slot.* = .{ .name = name, .type_id = @fromBackingInt(id) };
+        }
+
+        const members = try @import("function_import.zig").takePublished(allocator, published.members);
+
+        errdefer allocator.free(members);
+
+        try self.functions.reserve(allocator, published.functions.len);
+        try tail.commit(published.publication);
+
+        zx.columns.appendColumnsAssumeCapacity(self.functions, published.functions);
+
+        const module = @backingInt(self.module);
+
+        self.modules.type_namespaces.items[module] = published.namespace;
+        self.modules.type_names.items[module] = bindings.names;
+        self.modules.type_ids.items[module] = bindings.ids;
+
+        return .{ .types = self.types.view(), .exports = exports, .members = members };
+    }
+};
+
+pub const Declaration = struct {
+    const rule = @import("generated_native_interface_load");
+    const Input = std.meta.Child(rule.Input);
+
+    owner: []const u8,
+    types: ir.TypeTable = .{},
+    origins: Origins.Table = .{},
+    shared: bool = false,
+    base_view: std.meta.Child(@FieldType(Input, "base")) = undefined,
+    origin_view: std.meta.Child(@FieldType(Input, "origins")) = undefined,
+    pub fn analyze(self: *Declaration, allocator: std.mem.Allocator, entry: *const Native) !rule.Output {
+        self.base_view = ir.TypeTable.borrow(@TypeOf(self.base_view), self.types);
+        self.origin_view = Origins.Table.borrow(@TypeOf(self.origin_view), self.origins);
+
+        const input: Input = .{
+            .source = entry.source,
+            .namespace_bytes = entry.namespace,
+            .base = &self.base_view,
+            .origins = &self.origin_view,
+            .owner_key = self.owner,
+            .shared = self.shared,
+        };
+
+        return rule.executeIn(allocator, &input);
+    }
+};
+
+pub fn deliver(project: *@import("project.zig").Project, entry: *const Native, module: ir.NativeModuleId, span: zx.Span) zx.Error!Result {
+    const generated = @import("generated_native_interface_delivery");
+    const Input = std.meta.Child(generated.Input);
+    const MembersInput = std.meta.Child(@FieldType(Input, "member_targets"));
+    const destination = @import("artifact.zig").FunctionPublication.Descriptors;
+    const allocator = project.allocator;
+    var scratch = std.heap.ArenaAllocator.init(allocator);
+
+    defer scratch.deinit();
+
+    const temp = scratch.allocator();
+    const owner = project.native_modules.view().at(@backingInt(module)).key();
+
+    var declaration: Declaration = .{
+        .owner = owner,
+        .types = project.types.view(),
+        .origins = project.nominal_origins.items.view(),
+        .shared = true,
+    };
+
+    const loaded = declaration.analyze(temp, entry) catch |err| switch (err) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        else => return deliveryFailure(project, entry, span, .contract, 0, try std.fmt.allocPrint(temp, "internal compiler error: generated native analysis failed with {s}", .{@errorName(err)})),
+    };
+
+    if (loaded.diagnostic.message.len != 0) return deliveryFailure(project, entry, span, std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), loaded.diagnostic.code) orelse unreachable, @intCast(loaded.diagnostic.start), loaded.diagnostic.message);
+
+    var types: TypeTail = undefined;
+    const offsets = TypeTail.offsets(&project.types);
+    const options: TypeTail.Options = .{ .allocator = allocator, .payload = allocator, .types = &project.types, .origins = &project.nominal_origins.items, .offsets = &offsets, .native_owner = owner };
+
+    types.init(options);
+
+    const input: Input = .{
+        .delta = try zx.columns.bridge(@FieldType(Input, "delta"), temp, loaded.delta),
+        .origins = try zx.columns.bridge(@FieldType(Input, "origins"), temp, loaded.origins),
+        .exports = try zx.columns.bridge(@FieldType(Input, "exports"), temp, loaded.exports),
+        .members = try zx.columns.bridge(@FieldType(Input, "members"), temp, loaded.members),
+        .owner = &.{ .path = entry.path, .namespace = entry.namespace, .module = @backingInt(module) },
+        .types = zx.columns.pointer(@FieldType(Input, "types"), @as(*const TypeTail.Target, &types.target)),
+        .member_targets = &.{
+            .first = project.functions.count(),
+            .empty = &destination.emptyBody(std.meta.Child(@FieldType(MembersInput, "empty"))),
+        },
+    };
+
+    const delivered = generated.executeIn(allocator, &input) catch |err| switch (err) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        else => return deliveryFailure(project, entry, span, .contract, 0, try std.fmt.allocPrint(temp, "internal compiler error: generated native delivery failed with {s}", .{@errorName(err)})),
+    };
+
+    const target: Installation = .{
+        .allocator = allocator,
+        .types = &project.types,
+        .functions = &project.functions,
+        .modules = &project.native_modules,
+        .module = module,
+    };
+
+    return target.publish(&types, delivered);
+}
+
+fn deliveryFailure(project: *@import("project.zig").Project, entry: *const Native, span: zx.Span, code: @FieldType(zx.Diagnostic, "code"), offset: usize, cause: []const u8) zx.Error {
+    const location = zx.source.locate(entry.source, offset);
+    const message = std.fmt.allocPrint(project.allocator, "{s}:{d}:{d}: {s}", .{ entry.path, location.line, location.column, cause }) catch return error.OutOfMemory;
+
+    return project.reporter.fail(code, span, message);
+}
+
 pub const Target = struct {
     types: *ir.TypeStorage,
     origins: ?*@import("nominal_origins.zig") = null,

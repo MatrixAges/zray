@@ -2,29 +2,64 @@
     <Type from="model" as="IR" />
     <Type from="prefix" as="Prefix" />
 
-    <Args in={IR.Verification} out={Prefix.Output?} />
+    <Args in={IR.Verification} out={Prefix.VerificationResult} />
 
-    <If on={$in.comparison != null}>
-        <Call
-            fn="../../verified_prefix/scan"
-            in={$in.comparison}
-        />
+    <If on={$in.purity != null}>
+        <Call module="../program_pure_check" in={$in.purity} />
 
-        <Call
-            module="verify_program"
-            in={{
-                ...$in.program,
-                context: {
-                    ...$in.program.context,
-                    verified: $ctx.scan
-                }
+        <Return
+            value={{
+                valid: $ctx.program_pure_check
             }}
         />
-
-        <Return value={$ctx.verify_program} />
     </If>
 
-    <Call module="verify_program" in={$in.program} />
+    <If on={$in.types != null}>
+        <Call module="../../../analysis/semantic/validate_types" in={$in.types} />
 
-    <Return value={$ctx.verify_program} />
+        <Return
+            value={{
+                valid: $ctx.validate_types
+            }}
+        />
+    </If>
+
+    <If on={$in.program != null}>
+        <If on={$in.comparison != null}>
+            <Call fn="../../verified_prefix/scan" in={$in.comparison} />
+
+            <Call
+                module="verify_program"
+                in={{
+                    ...$in.program,
+                    context: {
+                        ...$in.program.context,
+                        verified: $ctx.scan
+                    }
+                }}
+            />
+
+            <Return
+                value={{
+                    verified: $ctx.verify_program,
+                    valid: $ctx.verify_program != null
+                }}
+            />
+        </If>
+
+        <Call module="verify_program" in={$in.program} />
+
+        <Return
+            value={{
+                verified: $ctx.verify_program,
+                valid: $ctx.verify_program != null
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            valid: false
+        }}
+    />
 </Module>

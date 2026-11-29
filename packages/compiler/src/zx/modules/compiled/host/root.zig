@@ -7,7 +7,7 @@ const generated_publish = @import("generated_compiled_library_publish");
 const Input = @import("input.zig");
 const zx = @import("zx");
 const FunctionStorage = zx.ir.FunctionStorage;
-const function_rows = @import("../../artifact/materializing/publication/host.zig");
+const function_rows = @import("../../artifact.zig").FunctionPublication;
 const StoreState = std.meta.Child(@FieldType(generated.zx_pending, "store_0"));
 
 const StoreHost = struct {
@@ -30,15 +30,15 @@ const StoreHost = struct {
 };
 
 const PublishStoreHost = struct {
-    completed: u64 = 0,
+    visible: ?u64 = null,
     storage: *FunctionStorage,
-    interface: *@import("interface.zig").View,
+    interface: *InterfacePublication,
     allocator: std.mem.Allocator,
     pub fn commit(self: *PublishStoreHost, pending: anytype) std.mem.Allocator.Error!void {
         if (pending.store_0) |row| {
-            self.storage.publishColumns(row.function_row.?, @intCast(row.completed - 1));
+            self.storage.publishColumns(row.function_row.?, @intCast(row.row));
 
-            self.completed = row.completed;
+            self.visible = row.visible;
         }
 
         if (pending.store_1) |row| try self.interface.commit(self.allocator, row);
@@ -130,7 +130,7 @@ pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: D
     errdefer if (installation.needs_interface) installation.public.release(installation.owner, plan.selection);
 
     {
-        defer function_rows.publishLengths(destination.functions, publish_host.completed);
+        defer function_rows.publishLengths(destination.functions, publish_host.visible);
 
         generated_publish.executeIn(installation.owner, &publication, &publish_host) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
@@ -151,7 +151,6 @@ pub const Layout = std.meta.Child(@FieldType(std.meta.Child(generated.Input), "i
 
 const Installation = struct {
     const function = FunctionInput;
-    const interface = @import("interface.zig");
     const native = @import("../../link/native/host.zig");
     const TypeView = @import("../../../analysis/semantic/merging/publication/view.zig");
 
@@ -159,7 +158,7 @@ const Installation = struct {
     offsets: TypeView.Offsets,
     types: TypeView,
     natives: native.View,
-    public: interface.View,
+    public: InterfacePublication,
     owner: std.mem.Allocator,
     first: usize,
     needs_interface: bool,
@@ -203,16 +202,160 @@ const Installation = struct {
     pub fn result(self: *const Installation, destination: Destination, count: usize) model.Loaded {
         std.debug.assert(destination.functions.count() - self.first == count);
 
-        const exports = if (self.needs_interface) self.public.result() else interface.Interface{};
-
-        return .{ .types = destination.types.view(), .nominal_types = destination.origins.items.view(), .exports = exports.exports, .store_initializers = exports.initializers };
+        return .{
+            .types = destination.types.view(),
+            .nominal_types = destination.origins.items.view(),
+            .exports = if (self.needs_interface) self.public.exports else &.{},
+            .store_initializers = if (self.needs_interface) self.public.initializers else &.{},
+        };
     }
 };
+
+const InterfacePublication = struct {
+    const ir = zx.ir;
+    const Request = std.meta.Child(@typeInfo(@FieldType(Layout, "interface")).optional.child);
+
+    exports: []model.Export,
+    initializers: []model.StoreInitializer,
+    types: []ir.Export,
+    members: []@import("../../function_import.zig"),
+    request: Request,
+    borrowed_initializers: bool,
+    initializers_written: usize,
+    exports_written: usize,
+    active_export: ?usize,
+    types_written: usize,
+    members_written: usize,
+    fn init(self: *InterfacePublication, input: *const Input, instance: []const u8, first: usize, initializer_tail: ?[]model.StoreInitializer) void {
+        self.exports = &.{};
+        self.initializers = initializer_tail orelse &.{};
+        self.types = &.{};
+        self.members = &.{};
+        self.borrowed_initializers = initializer_tail != null;
+        self.initializers_written = 0;
+        self.exports_written = 0;
+        self.active_export = null;
+        self.types_written = 0;
+        self.members_written = 0;
+
+        self.request = .{
+            .exports = zx.columns.pointer(@FieldType(Request, "exports"), &input.graph.exports.input),
+            .initializers = zx.columns.pointer(@FieldType(Request, "initializers"), &input.graph.initializers),
+            .first = first,
+            .instance = instance,
+            .reuse_initializers = self.borrowed_initializers,
+        };
+    }
+    fn commit(self: *InterfacePublication, allocator: std.mem.Allocator, entry: anytype) std.mem.Allocator.Error!void {
+        const row: usize = @intCast(entry.row);
+
+        switch (entry.kind) {
+            .AllocateExports => self.exports = try allocator.alloc(model.Export, @intCast(entry.count.?)),
+            .AllocateTypes => {
+                self.types = try allocator.alloc(ir.Export, @intCast(entry.count.?));
+                self.exports[row].types = self.types;
+            },
+            .AllocateMembers => {
+                self.members = try allocator.alloc(@import("../../function_import.zig"), @intCast(entry.count.?));
+                self.exports[row].members = self.members;
+            },
+            .AllocateInitializers => self.initializers = try allocator.alloc(model.StoreInitializer, @intCast(entry.count.?)),
+            .Alias => self.exports[row] = self.exports[@intCast(entry.source.?)],
+            .Name => {
+                self.exports[row].name = try allocator.dupe(u8, entry.text);
+                self.exports_written = row + 1;
+                self.active_export = null;
+            },
+            .Header => {
+                self.exports[row] = .{
+                    .name = &.{},
+                    .path = entry.text,
+                    .function = if (entry.id) |id| @fromBackingInt(id) else null,
+                    .types = &.{},
+                };
+
+                self.active_export = row;
+                self.types_written = 0;
+                self.members_written = 0;
+            },
+            .Type => {
+                self.types[row] = .{
+                    .name = try allocator.dupe(u8, entry.text),
+                    .type_id = @fromBackingInt(entry.id.?),
+                };
+
+                self.types_written = row + 1;
+            },
+            .Member => {
+                self.members[row] = .{
+                    .name = try allocator.dupe(u8, entry.text),
+                    .id = if (entry.id) |id| @fromBackingInt(id) else null,
+                    .input_type = if (entry.input) |id| @fromBackingInt(id) else null,
+                    .output_type = if (entry.output) |id| @fromBackingInt(id) else null,
+                    .intrinsic = if (entry.intrinsic) |id| @fromBackingInt(id) else null,
+                };
+
+                self.members_written = row + 1;
+            },
+            .Constants => {
+                self.exports[row].constants = try @import("../../artifact/surface.zig").ownConstants(allocator, entry.constants.?);
+            },
+            .Initializer => {
+                self.initializers[row] = .{
+                    .identity = entry.text,
+                    .schema_version = entry.version.?,
+                    .function = @fromBackingInt(entry.id.?),
+                };
+
+                self.initializers_written = row + 1;
+            },
+        }
+    }
+    fn release(self: *const InterfacePublication, allocator: std.mem.Allocator, selection: anytype) void {
+        const published = self.exports;
+        const initializers = self.initializers;
+
+        for (published[0..self.exports_written], 0..) |row, index| {
+            allocator.free(row.name);
+
+            if (selection) |selected| {
+                if (selected.first[@intCast(selected.aliases[index])] != index) continue;
+            }
+
+            releaseExport(allocator, row, row.types.len, row.members.len, row.constants.len);
+        }
+
+        if (self.active_export) |index| {
+            releaseExport(allocator, published[index], self.types_written, self.members_written, published[index].constants.len);
+        }
+
+        allocator.free(published);
+
+        for (initializers[0..self.initializers_written]) |row| allocator.free(row.identity);
+        if (!self.borrowed_initializers) allocator.free(initializers);
+    }
+};
+
+fn releaseExport(allocator: std.mem.Allocator, row: model.Export, types: usize, members: usize, constants: usize) void {
+    allocator.free(row.path);
+
+    for (row.types[0..types]) |value| allocator.free(value.name);
+    for (row.members[0..members]) |value| allocator.free(value.name);
+
+    for (row.constants[0..constants]) |value| {
+        allocator.free(value.name);
+
+        if (value.value == .string) allocator.free(value.value.string);
+    }
+
+    allocator.free(row.types);
+    allocator.free(row.members);
+    allocator.free(row.constants);
+}
 
 pub const FunctionInput = struct {
     const ir = zx.ir;
     const strings = @import("../../native/members.zig").copyStrings;
-    const publication = @import("../../artifact/materializing/publication/host.zig");
     const Request = std.meta.Child(@FieldType(@import("root.zig").Layout, "functions"));
     const Source = std.meta.Child(@FieldType(Request, "source"));
 
@@ -220,7 +363,7 @@ pub const FunctionInput = struct {
         source: Source,
         input: Request,
         pub fn init(self: *View, source: ir.FunctionTable, first: usize, instance: []const u8) void {
-            self.source = publication.viewColumns(Source, source);
+            self.source = zx.columns.view(Source, source);
 
             self.input = .{
                 .source = &self.source,

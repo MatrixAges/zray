@@ -1,26 +1,9 @@
 <Module>
     <Type from="model" as="Mirror" />
 
-    <Args in={Mirror.Input} out={Mirror.Output} />
+    <Args in={Mirror.Input} out={void} />
 
-    <If on={$in.trimming != null}>
-        <Call
-            module="trim"
-            in={{
-                ...$in.trimming,
-                paths: $in.path_bytes
-            }}
-        />
-
-        <Return
-            value={{
-                folders: [],
-                changed: [],
-                prune: Mirror.Prune.None,
-                stale: $ctx.trim
-            }}
-        />
-    </If>
+    <Store from="operation" as="mirror" />
 
     <Call
         fn="../../../../genz/analysis/host/manifest/write"
@@ -34,20 +17,12 @@
         fn="../select"
         in={{
             paths: $in.path_bytes,
+            previous_paths: $in.previous_bytes,
             ...$in.pick([
                 "hashes",
                 "previous_hashes",
                 "present"
-            ]),
-            previous_paths: $in.previous_bytes
-        }}
-    />
-
-    <Call
-        fn="prune"
-        in={{
-            aligned: $ctx.select.aligned,
-            present: $in.present
+            ])
         }}
     />
 
@@ -60,24 +35,58 @@
             }}
         />
 
-        <Return
-            value={{
+        <Call
+            fn="submit"
+            in={{
+                step: Mirror.Step.Write,
                 folders: $ctx.parents,
-                changed: $ctx.select.changed,
-                prune: $ctx.prune,
-                stale: [],
-                manifest: $ctx.write
+                changed: $ctx.select.changed
             }}
+            setter={[$store.mirror.operation]}
         />
     </If>
 
-    <Return
-        value={{
-            folders: [],
-            changed: [],
-            prune: $ctx.prune,
-            stale: [],
+    <Call
+        fn="prune"
+        in={{
+            aligned: $ctx.select.aligned,
+            present: $in.present
+        }}
+    />
+
+    <If on={$ctx.prune != Mirror.Prune.None}>
+        <Call
+            module="inventory"
+            in={{
+                prune: $ctx.prune,
+                files: $in.previous_paths
+            }}
+        />
+
+        <Call
+            module="trim"
+            in={{
+                ...$ctx.inventory,
+                paths: $in.path_bytes
+            }}
+        />
+
+        <Call
+            fn="submit"
+            in={{
+                step: Mirror.Step.Remove,
+                paths: $ctx.trim
+            }}
+            setter={[$store.mirror.operation]}
+        />
+    </If>
+
+    <Call
+        fn="submit"
+        in={{
+            step: Mirror.Step.Commit,
             manifest: $ctx.write
         }}
+        setter={[$store.mirror.operation]}
     />
 </Module>

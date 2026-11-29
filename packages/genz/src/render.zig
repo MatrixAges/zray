@@ -1,7 +1,9 @@
 const std = @import("std");
+const zx = @import("zx");
 const node = @import("node.zig");
 const Printer = @import("printer.zig");
 const Range = @import("node/stored.zig").Declarations;
+const Storage = @import("node/storage.zig");
 
 pub fn render(allocator: std.mem.Allocator, nodes: *@import("node/storage.zig"), declarations: []const node.Declaration) std.mem.Allocator.Error![]u8 {
     return renderStored(allocator, nodes, try nodes.declarations(nodes.allocator, declarations));
@@ -16,13 +18,13 @@ pub fn renderStoredScoped(allocator: std.mem.Allocator, workspace: std.mem.Alloc
 }
 
 pub fn renderIndices(allocator: std.mem.Allocator, nodes: *@import("node/storage.zig"), indices: []const u32) (std.mem.Allocator.Error || error{InvalidAst})![]u8 {
-    if (@import("genz_options").generated) return @import("printer/module.zig").renderIndices(allocator, nodes.allocator, nodes, indices);
+    if (Generated.available) return Generated.renderIndices(allocator, nodes.allocator, nodes, indices);
 
     return renderStored(allocator, nodes, try nodes.selectDeclarations(nodes.allocator, indices));
 }
 
 fn renderWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *@import("node/storage.zig"), ranges: []const Range, comptime scoped: bool) std.mem.Allocator.Error![]u8 {
-    if (@import("genz_options").generated) return @import("printer/module.zig").renderStored(allocator, workspace, nodes, ranges, scoped);
+    if (Generated.available) return Generated.renderStored(allocator, workspace, nodes, ranges, scoped);
 
     var printer = Printer{ .allocator = allocator, .nodes = nodes };
 
@@ -37,3 +39,212 @@ fn renderWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.Allocato
 
     return printer.output.toOwnedSlice(allocator);
 }
+
+/// Generated host sources borrow their chunks until they are copied to the output.
+pub fn generatedChunks(allocator: std.mem.Allocator, comptime entry: type, input: anytype) std.mem.Allocator.Error![]u8 {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const result = zx.columns.invoke(entry.executeValue, arena.allocator(), input) catch |err| switch (err) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    const chunks = result orelse return error.OutOfMemory;
+    var output: zx.memory.ByteWriter = .{ .allocator = allocator };
+
+    defer output.deinit();
+
+    try Generated.writeChunks(&output, chunks);
+
+    return output.finish();
+}
+
+pub const Generated = struct {
+    pub const available = @import("genz_options").generated;
+    const selection = @import("generated_printer_selection");
+    const Selection = std.meta.Child(selection.Input);
+    const Ast = std.meta.Child(std.meta.Elem(@FieldType(Selection, "ast")));
+    const Batch = @typeInfo(@typeInfo(@TypeOf(selection.executeValue)).@"fn".return_type.?).error_union.payload;
+    const Ranges = std.meta.Child(@typeInfo(@FieldType(Selection, "ranges")).optional.child);
+    const schema = @import("node/columns.zig").Schema;
+    const view = @import("node/view.zig");
+    const Shape = enum { range, scoped, indices };
+
+    pub fn render(allocator: std.mem.Allocator, workspace: std.mem.Allocator, comptime Module: type, module: anytype) std.mem.Allocator.Error![]u8 {
+        var output: zx.memory.ByteWriter = .{ .allocator = allocator };
+
+        defer output.deinit();
+
+        try write(&output, workspace, Module, module);
+
+        return output.finish();
+    }
+    /// Source AST payloads stay borrowed until the unified printer has finished.
+    pub fn write(output: *zx.memory.ByteWriter, workspace: std.mem.Allocator, comptime Module: type, module: anytype) std.mem.Allocator.Error!void {
+        const expression_views = if (@hasField(Module, "context")) legacy: {
+            const Context = std.meta.Child(@FieldType(Module, "context"));
+            const expressions = zx.columns.view(std.meta.Child(@FieldType(Context, "expressions")), module.context.expressions);
+            const forms = zx.columns.view(std.meta.Child(@FieldType(Context, "forms")), module.context.forms);
+
+            if (@hasField(Module, "expression_forms")) {
+                const additional = zx.columns.view(std.meta.Child(@FieldType(Module, "expression_forms")), module.expression_forms);
+
+                break :legacy if (@hasField(Module, "extra"))
+                    .{ expressions, forms, zx.columns.view(std.meta.Child(@FieldType(Module, "extra")), module.extra), additional }
+
+                else
+                    .{ expressions, forms, additional };
+            }
+
+            break :legacy if (@hasField(Module, "extra"))
+                .{ expressions, forms, zx.columns.view(std.meta.Child(@FieldType(Module, "extra")), module.extra) }
+            else
+                .{ expressions, forms };
+        } else .{zx.columns.view(std.meta.Child(@FieldType(Module, "expressions")), module.expressions)};
+
+        const declarations = zx.columns.view(std.meta.Child(@FieldType(Module, "declarations")), module.declarations);
+        const expression_columns = project(std.meta.Child(@FieldType(Ast, "expressions")), expression_views);
+        const statement_columns = project(std.meta.Child(@FieldType(Ast, "statements")), if (@hasField(Module, "statements")) .{zx.columns.view(std.meta.Child(@FieldType(Module, "statements")), module.statements)} else .{});
+        const declaration_columns = project(std.meta.Child(@FieldType(Ast, "declarations")), .{declarations});
+        const field_columns = project(std.meta.Child(@FieldType(Ast, "fields")), if (@hasField(Module, "fields")) .{zx.columns.view(std.meta.Child(@FieldType(Module, "fields")), module.fields)} else .{});
+        const arm_columns = project(std.meta.Child(@FieldType(Ast, "arms")), if (@hasField(Module, "arms")) .{zx.columns.view(std.meta.Child(@FieldType(Module, "arms")), module.arms)} else .{});
+
+        const ast: Ast = .{
+            .expressions = &expression_columns,
+            .statements = &statement_columns,
+            .declarations = &declaration_columns,
+            .fields = &field_columns,
+            .arms = &arm_columns,
+        };
+
+        const first = if (@hasField(Module, "first")) module.first else 0;
+        const count = if (@hasField(Module, "count")) module.count else null;
+
+        const input: Selection = .{
+            .ast = &.{&ast},
+            .span = &.{ .first = first, .count = count },
+            .ranges = null,
+            .indices = null,
+        };
+
+        const batch = (try selectedChunks(workspace, &input)) orelse return error.OutOfMemory;
+
+        try writeMeasured(output, zx.columns.view([]const []const u8, batch.chunks), batch.size);
+    }
+    pub fn renderStored(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *Storage, ranges: []const Range, comptime scoped: bool) std.mem.Allocator.Error![]u8 {
+        return if (scoped)
+            renderStoredRows(allocator, workspace, nodes, .scoped, ranges)
+        else
+            renderStoredRows(allocator, workspace, nodes, .range, ranges[0]);
+    }
+    pub fn renderIndices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *Storage, indices: []const u32) (std.mem.Allocator.Error || error{InvalidAst})![]u8 {
+        return renderStoredRows(allocator, workspace, nodes, .indices, indices);
+    }
+    fn renderStoredRows(
+        allocator: std.mem.Allocator,
+        workspace: std.mem.Allocator,
+        nodes: *Storage,
+        comptime shape: Shape,
+        rows: switch (shape) {
+            .range => Range,
+            .scoped => []const Range,
+            .indices => []const u32,
+        },
+    ) (std.mem.Allocator.Error || if (shape == .indices) error{InvalidAst} else error{})![]u8 {
+        const expressions = view.rows(schema.Expressions, &nodes.expressions);
+        const statements = view.rows(schema.Statements, &nodes.statements);
+        const declaration_rows = view.rows(schema.Declarations, &nodes.declaration_rows);
+        const fields = view.members(schema.Fields, &nodes.field_columns);
+        const arms = view.members(schema.Arms, &nodes.arm_columns);
+
+        const ast = schema.Ast{
+            .expressions = &expressions,
+            .statements = &statements,
+            .declarations = &declaration_rows,
+            .fields = &fields,
+            .arms = &arms,
+        };
+
+        var arena = zx.Arena.init(workspace);
+
+        defer arena.deinit();
+
+        var output: zx.memory.ByteWriter = .{ .allocator = allocator };
+
+        defer output.deinit();
+
+        const starts = if (shape == .scoped) zx.memory.borrowReadColumn(u32, "start", rows) else {};
+        const lengths = if (shape == .scoped) zx.memory.borrowReadColumn(u32, "len", rows) else {};
+
+        const ranges: Ranges = if (shape == .scoped) .{
+            .starts = @ptrCast(&starts),
+            .lengths = @ptrCast(&lengths),
+            .count = rows.len,
+        } else undefined;
+        const input: Selection = .{
+            .ast = &.{&ast},
+            .span = if (shape == .range) &.{ .first = rows.start, .count = rows.len } else null,
+            .ranges = if (shape == .scoped) &ranges else null,
+            .indices = if (shape == .indices) rows else null,
+        };
+
+        const result = try selectedChunks(arena.allocator(), &input);
+        const batch = result orelse if (comptime shape == .indices) return error.InvalidAst else unreachable;
+
+        try writeMeasured(&output, zx.columns.view([]const []const u8, batch.chunks), batch.size);
+
+        return output.finish();
+    }
+    fn selectedChunks(allocator: std.mem.Allocator, input: *const Selection) std.mem.Allocator.Error!Batch {
+        return zx.columns.invoke(selection.executeValue, allocator, input) catch |err| return failure(err);
+    }
+    fn failure(err: anyerror) std.mem.Allocator.Error {
+        return switch (err) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+            else => unreachable,
+        };
+    }
+    fn writeMeasured(output: *zx.memory.ByteWriter, chunks: []const []const u8, size: u64) std.mem.Allocator.Error!void {
+        const count = std.math.cast(usize, size) orelse return error.OutOfMemory;
+
+        try output.buffer.ensureUnusedCapacity(output.allocator, count);
+        for (chunks) |chunk| output.buffer.appendSliceAssumeCapacity(chunk);
+    }
+    pub fn writeChunks(output: *zx.memory.ByteWriter, chunks: []const []const u8) std.mem.Allocator.Error!void {
+        return writeGroups(output, &.{chunks});
+    }
+    pub fn writeGroups(output: *zx.memory.ByteWriter, groups: []const []const []const u8) std.mem.Allocator.Error!void {
+        var size: usize = 0;
+
+        for (groups) |chunks| {
+            for (chunks) |chunk| size = std.math.add(usize, size, chunk.len) catch return error.OutOfMemory;
+        }
+
+        try output.buffer.ensureUnusedCapacity(output.allocator, size);
+
+        for (groups) |chunks| {
+            for (chunks) |chunk| output.buffer.appendSliceAssumeCapacity(chunk);
+        }
+    }
+    fn project(comptime Target: type, sources: anytype) Target {
+        @setEvalBranchQuota(100_000);
+
+        var result: Target = undefined;
+
+        inline for (@typeInfo(Target).@"struct".field_names) |name| {
+            const Field = @FieldType(Target, name);
+
+            @field(result, name) = found: {
+                inline for (sources) |source| {
+                    if (@hasField(@TypeOf(source), name)) break :found zx.columns.slice(Field, @field(source, name));
+                }
+
+                break :found &.{};
+            };
+        }
+
+        return result;
+    }
+};

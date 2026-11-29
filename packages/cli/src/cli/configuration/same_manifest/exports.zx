@@ -1,0 +1,19 @@
+import type { YamlExport } from "package_workspace_host"
+
+export type Input = [YamlExport[], YamlExport[]]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [left, right] = in
+
+    return left.length == right.length && left.every((item, index) => {
+        const other = right[index]
+
+        return (
+            - item.path == other.path
+            - and item.source == other.source
+            - and item.module == other.module
+        )
+    })
+}

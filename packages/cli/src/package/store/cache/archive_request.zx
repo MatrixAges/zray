@@ -1,12 +1,15 @@
+import { FileReadMode } from "source_loader_host"
+
 import { maximum_archive } from "../const"
 
 export type Input = string
 
-export type Output = [string, u64]
+export type Output = [string, u64, FileReadMode]
 
 export default function (in: Input): Output {
     return [
         in,
-        maximum_archive + 1
+        maximum_archive + 1,
+        FileReadMode.Optional
     ]
 }

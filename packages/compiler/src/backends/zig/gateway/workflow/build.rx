@@ -1,17 +1,76 @@
 <Module>
     <Type from="model" as="Gateway" />
 
-    <Args in={Gateway.Input} out={Gateway.Output?} />
+    <Args in={Gateway.Input} out={bool} />
+
+    <Store from="operation" as="operation" />
 
     <Call fn="reserve" in={$in} />
 
+    <If on={$ctx.reserve == null}>
+        <Return value={false} />
+    </If>
+
+    <If on={$in.has_library}>
+        <Call
+            fn="submit"
+            in={{
+                step: Gateway.Step.BindState
+            }}
+            setter={[$store.operation.current]}
+        />
+    </If>
+
     <Call
-        fn="steps"
-        in={[
-            $ctx.reserve,
-            $in.has_library
-        ]}
+        fn="submit"
+        in={{
+            step: Gateway.Step.ReserveFiles,
+            capacity: $ctx.reserve
+        }}
+        setter={[$store.operation.current]}
     />
 
-    <Return value={$ctx.steps} />
+    <If on={$in.has_library}>
+        <Call
+            fn="submit"
+            in={{
+                step: Gateway.Step.AppendModules
+            }}
+            setter={[$store.operation.current]}
+        />
+
+        <Call
+            fn="submit"
+            in={{
+                step: Gateway.Step.AppendFacades
+            }}
+            setter={[$store.operation.current]}
+        />
+    </If>
+
+    <Call
+        fn="submit"
+        in={{
+            step: Gateway.Step.PublishContract
+        }}
+        setter={[$store.operation.current]}
+    />
+
+    <Call
+        fn="submit"
+        in={{
+            step: Gateway.Step.PublishState
+        }}
+        setter={[$store.operation.current]}
+    />
+
+    <Call
+        fn="submit"
+        in={{
+            step: Gateway.Step.PublishApplication
+        }}
+        setter={[$store.operation.current]}
+    />
+
+    <Return value={true} />
 </Module>

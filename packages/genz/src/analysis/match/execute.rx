@@ -22,19 +22,21 @@
     />
 
     <If on={$in.source.conditions.length == 0}>
-        <Call
-            fn="empty"
-            in={{
-                fallback: $ctx.fallback
-            }}
-        />
+        <If on={$in.source.subject == null}>
+            <Return value={$ctx.fallback} />
+        </If>
 
-        <Return
-            value={{
-                ...$ctx.empty,
+        <Call
+            fn="../aggregate/execute/finish_spans"
+            in={{
+                frame: $in.frame,
+                writer: $in.writer,
+                value: $ctx.fallback,
                 spans: $ctx.subject
             }}
         />
+
+        <Return value={$ctx.finish_spans} />
     </If>
 
     <Call fn="mode" in={$in.layout} />
@@ -67,7 +69,7 @@
         fn="emission"
         in={[
             $ctx.plan,
-            $in.positions,
+            $in.writer,
             $ctx.evaluate,
             $ctx.fallback
         ]}
@@ -75,10 +77,29 @@
 
     <Call module="emit" />
 
-    <Return
-        value={{
-            ...$ctx.emit,
+    <Call fn="workflow.requireAllocation" in={$ctx.emit.valid} />
+
+    <Call
+        fn="publish"
+        in={[
+            $in.writer,
+            $ctx.emit
+        ]}
+    />
+
+    <If on={$in.source.subject == null}>
+        <Return value={$ctx.publish} />
+    </If>
+
+    <Call
+        fn="../aggregate/execute/finish_spans"
+        in={{
+            frame: $in.frame,
+            writer: $in.writer,
+            value: $ctx.publish,
             spans: $ctx.subject
         }}
     />
+
+    <Return value={$ctx.finish_spans} />
 </Module>

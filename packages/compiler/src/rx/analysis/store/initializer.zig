@@ -167,7 +167,6 @@ pub const Layout = struct {
             .fragments = std.mem.sliceAsBytes(fragments),
             .offsets = offsets,
             .layout = &layout,
-            .resource = @ptrCast(&allocator),
         };
 
         const planned = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {

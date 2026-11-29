@@ -1,0 +1,36 @@
+<Module>
+    <Type from="model" as="Selection" />
+    <Type from="paths" as="Paths" />
+
+    <Args in={Selection.File} out={string} />
+
+    <Call fn="paths.entryKind" in={$in.path} />
+
+    <If on={$ctx.entryKind == Paths.EntryKind.Directory}>
+        <Call fn="paths.explicitDirectory" in={$in.path} />
+
+        <Return value={$ctx.explicitDirectory} />
+    </If>
+
+    <If on={$ctx.entryKind == Paths.EntryKind.Explicit}>
+        <Return value={$in.path} />
+    </If>
+
+    <Call module="exists" in={$in} />
+
+    <If on={$ctx.exists}>
+        <Return value={$in.path} />
+    </If>
+
+    <Call fn="paths.withExtension" in={$in.path} />
+
+    <Call
+        module="file"
+        in={{
+            registration: $in.registration,
+            path: $ctx.withExtension
+        }}
+    />
+
+    <Return value={$ctx.file.path} />
+</Module>

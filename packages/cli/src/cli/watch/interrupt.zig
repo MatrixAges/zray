@@ -1,7 +1,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const watch = @import("../watch.zig");
-const Options = @import("../options.zig").Options;
+const Options = @import("../compilation/state.zig").Options;
 const windows = builtin.os.tag == .windows;
 const Action = if (windows) void else std.posix.Sigaction;
 var interrupted: std.atomic.Value(bool) = .init(false);

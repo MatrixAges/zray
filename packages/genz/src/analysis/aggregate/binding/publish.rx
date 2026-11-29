@@ -71,11 +71,20 @@
     />
 
     <Call
-        fn="rows.finishGeneratedAst"
+        fn="../../../ast/rows/effects"
         in={[
-            $in.frame,
             $in.plan.serial,
             $in.uses_allocator
+        ]}
+    />
+
+    <Call
+        fn="../../../ast/rows/effects.publishAstRows"
+        in={[
+            $in.writer,
+            {
+                effects: $ctx.effects
+            }
         ]}
     />
 

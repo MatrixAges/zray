@@ -1,0 +1,29 @@
+import implementations from "./implementation"
+
+import type { YamlExternal } from "package_workspace_host"
+
+export type Input = [YamlExternal[], YamlExternal[]]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [left, right] = in
+
+    return left.length == right.length && left.every((item, index) => {
+        const other = right[index]
+        const same_export_name = item.export_name == other.export_name
+        const same_signature = item.signature == other.signature
+        const same_specifier = item.specifier == other.specifier
+        const same_implementation = implementations([
+            item.implementation,
+            other.implementation
+        ])
+
+        return (
+            - same_specifier
+            - and same_signature
+            - and same_export_name
+            - and same_implementation
+        )
+    })
+}

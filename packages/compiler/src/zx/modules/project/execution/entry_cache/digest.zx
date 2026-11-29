@@ -1,18 +1,14 @@
-import type { CacheStep as Output, EntryCache } from "../model"
+import type { Request } from "./model"
 
-export type Input = [u64, EntryCache]
+export type Input = [u64, Request]
+
+export type Output = u8[]
 
 export default function (in: Input): Output {
     const [row, cache] = in
 
-    const digest = match cache.root == row {
+    return match cache.root == row {
         true => cache.root_digest,
         _ => cache.dependency_digest
-    }
-
-    return {
-        row,
-        digest,
-        uncacheable: cache.missing_origin
     }
 }

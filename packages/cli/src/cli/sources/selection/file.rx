@@ -1,0 +1,46 @@
+<Module>
+    <Type from="model" as="Selection" />
+
+    <Args in={Selection.File} out={Selection.Selected} />
+
+    <Task name="candidate" out={$ctx.exists}>
+        <Call module="exists" in={$in} />
+    </Task>
+
+    <If on={$ctx.task.candidate}>
+        <Return
+            value={{
+                path: $in.path,
+                exists: true
+            }}
+        />
+    </If>
+
+    <Call fn="paths.indexedFile" in={$in.path} />
+
+    <If on={$ctx.indexedFile != null}>
+        <Call
+            module="exists"
+            in={{
+                registration: $in.registration,
+                path: $ctx.indexedFile
+            }}
+        />
+
+        <If on={$ctx.exists}>
+            <Return
+                value={{
+                    path: $ctx.indexedFile,
+                    exists: true
+                }}
+            />
+        </If>
+    </If>
+
+    <Return
+        value={{
+            path: $in.path,
+            exists: false
+        }}
+    />
+</Module>

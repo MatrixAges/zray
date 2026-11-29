@@ -3,10 +3,24 @@
 
     <Args in={Ownership.Input} out={Ownership.Status} />
 
-    <If on={$in.root != null}>
-        <Call fn="index.realpath" in={$in.path} />
+    <If on={$in.root == null && $in.allow_missing == true}>
+        <Return value={Ownership.Status.Valid} />
+    </If>
 
-        <If on={$ctx.realpath != $in.path}>
+    <If on={$in.root != null}>
+        <Call
+            fn="index.resolvePublicationPath"
+            in={[
+                $in.path,
+                $in.allow_missing ?? false
+            ]}
+        />
+
+        <If on={$ctx.resolvePublicationPath == ""}>
+            <Return value={Ownership.Status.Missing} />
+        </If>
+
+        <If on={$ctx.resolvePublicationPath != $in.path}>
             <Return value={Ownership.Status.Alias} />
         </If>
 

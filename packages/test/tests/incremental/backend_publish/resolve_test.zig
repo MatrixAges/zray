@@ -41,11 +41,11 @@ test "backend resolves all dependency prefixes and converges on repeated respons
             defer std.testing.allocator.free(expected);
 
             try std.testing.expectEqualStrings(expected, actual);
-            try std.testing.expect(fixture.inputs.entries.contains(actual));
+            try std.testing.expect(fixture.inputs.contains(actual));
         }
     }
 
-    try std.testing.expectEqual(@as(u32, 5), fixture.inputs.entries.count());
+    try std.testing.expectEqual(@as(usize, 5), (try fixture.inputs.paths(allocator)).len);
 }
 
 test "backend normalizes equivalent dependency paths without new inputs" {
@@ -59,7 +59,7 @@ test "backend normalizes equivalent dependency paths without new inputs" {
 
     try fixture.resolve(cache, fixture.root);
     try std.testing.expect(!fixture.dependencies.new_inputs);
-    try std.testing.expectEqual(@as(u32, 1), fixture.inputs.entries.count());
+    try std.testing.expectEqual(@as(usize, 1), (try fixture.inputs.paths(fixture.arena.allocator())).len);
     try std.testing.expectEqualStrings(fixture.options.input, fixture.dependencies.paths[0]);
     try std.testing.expectEqualStrings(fixture.options.input, fixture.dependencies.paths[1]);
 }

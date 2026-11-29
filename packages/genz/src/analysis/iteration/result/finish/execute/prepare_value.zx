@@ -1,8 +1,9 @@
 import integers from "std:integer"
+import { publishAstRows } from "ast_rows"
 import { convertStateValue, StateValueMode } from "ast_rows"
-import host from "lowering_host"
 
 import collectAstSpans from "../../../../../ast/rows/collect_spans"
+import effects from "../../../../../ast/rows/effects"
 import readAstOrigin from "../../../../../ast/rows/origin"
 import withoutStatements from "../../../../../ast/statements/without_statements"
 import finishStored from "../../../../aggregate/execute/finish_stored"
@@ -27,7 +28,15 @@ export default function (in: Input): Output {
     if (plan.preparation == Preparation.Reserve) {
         const current = readAstOrigin(writer)
 
-        host.finishGeneratedAst(frame, current.serial + 1, false)
+        const published_effects = publishAstRows(
+            writer,
+            {
+                effects: effects([
+                    current.serial + 1,
+                    false
+                ])
+            }
+        )
 
         return withoutStatements(state)
     }

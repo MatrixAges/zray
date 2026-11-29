@@ -1,0 +1,63 @@
+import bytes from "std:bytes"
+import memory from "memory"
+
+import type { Template } from "../model"
+import type { Span, State } from "./model"
+
+export type Input = {
+    state: State,
+    span: Span,
+    path: string,
+    template: Template
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { state, span, path, template } = in
+    const { content, diagnostic } = template
+
+    if (diagnostic != null) {
+        return {
+            ...state,
+            failure: {
+                reference: span,
+                diagnostic,
+                path: template.located ? path : null,
+                content: template.located ? content : null
+            }
+        }
+    }
+
+    const prefix = memory.borrowU8Range(
+        state.input.source,
+        state.original_end,
+        span.start - state.original_end
+    )
+
+    const start = state.expanded_end + prefix.length + 1
+    const end = start + content.length
+    const delimiter = bytes.fromText("`")
+
+    const before = state.segments.push(prefix)[0]
+    const opened = before.push(delimiter)[0]
+    const body = opened.push(content)[0]
+    const segments = body.push(delimiter)[0]
+
+    return {
+        ...state,
+        index: state.index + 1,
+        original_end: span.end,
+        expanded_end: end + 1,
+        segments,
+        origins: state.origins.push({
+            expanded: {
+                start,
+                end
+            },
+            reference: span,
+            path,
+            content
+        })[0]
+    }
+}

@@ -38,17 +38,6 @@ pub fn overlaps(left: []const u8, right: []const u8) bool {
 
 pub const matches = seed.matches;
 
-/// A contiguous indexed path borrows the parsed expression source.
-pub fn path(allocator: std.mem.Allocator, expression: anytype) std.mem.Allocator.Error!?[]const u8 {
-    const result = try view(allocator, expression) orelse return null;
-
-    if (comptime !enabled or @TypeOf(expression) == *const zx.ast.Expression) {
-        if (!result.allocated) return try allocator.dupe(u8, result.text);
-    }
-
-    return result.text;
-}
-
 /// Identifiers and contiguous indexed paths borrow the parsed expression source.
 pub fn view(allocator: std.mem.Allocator, expression: anytype) std.mem.Allocator.Error!?Path {
     if (comptime enabled and @TypeOf(expression) != *const zx.ast.Expression) {
@@ -64,7 +53,7 @@ pub fn view(allocator: std.mem.Allocator, expression: anytype) std.mem.Allocator
     return .{ .text = try copy(allocator, expression, seed.pathLength(expression) orelse return null), .allocated = true };
 }
 
-pub fn indexedView(allocator: std.mem.Allocator, source: []const u8, nodes: IndexedNodes, index: u64) std.mem.Allocator.Error!?Path {
+fn indexedView(allocator: std.mem.Allocator, source: []const u8, nodes: IndexedNodes, index: u64) std.mem.Allocator.Error!?Path {
     const node = nodes[@intCast(index)];
 
     if (node.kind == .Identifier) return .{ .text = source[@intCast(node.name.start)..@intCast(node.name.end)] };

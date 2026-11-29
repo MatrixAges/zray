@@ -7,51 +7,34 @@ pub const Options = std.meta.Child(arguments.Output);
 pub const usage = "zxc pkg install [pkg.yaml] [--index index.json] [--offline] [--frozen-lockfile]\n";
 const rule = @import("cli_source").workflow;
 const cache_constants = @import("cli_source").toolchain_constants.@"zx.constants";
-const Pending = rule.zx_pending;
+const Inputs = @import("watch_inputs").Inputs;
+const StoreHost = Inputs.StoreHost(rule, emptyStore);
 
-fn Store(comptime field: []const u8) type {
-    return std.meta.Child(@FieldType(Pending, field));
+fn workspaceError(host: *const StoreHost) ?anyerror {
+    inline for (@typeInfo(rule.zx_pending).@"struct".field_names) |field| {
+        const current = @field(host, field).*;
+
+        if (comptime @hasField(std.meta.Child(@TypeOf(current)), "workspace_operation")) {
+            return switch (current.workspace_operation) {
+                .Idle => null,
+                .Discovering => error.InvalidWorkspace,
+                .Reviewing => error.WorkspaceChangedDuringInstall,
+            };
+        }
+    }
+
+    @compileError("Package publication review Store is missing");
 }
 
-const StoreHost = struct {
-    store_0: *Store("store_0"),
-    store_1: *Store("store_1"),
-    store_2: *Store("store_2"),
-    store_3: *Store("store_3"),
-    store_4: *Store("store_4"),
-    store_5: *Store("store_5"),
-    pub fn commit(self: *StoreHost, pending: Pending) error{}!void {
-        inline for (@typeInfo(Pending).@"struct".field_names) |field| {
-            if (@field(pending, field)) |next| @field(self, field).* = next;
-        }
-    }
-
-    fn workspaceError(self: *const StoreHost) ?anyerror {
-        inline for (@typeInfo(Pending).@"struct".field_names) |field| {
-            const current = @field(self, field).*;
-
-            if (comptime @hasField(std.meta.Child(@TypeOf(current)), "workspace_operation")) {
-                return switch (current.workspace_operation) {
-                    .Idle => null,
-                    .Discovering => error.InvalidWorkspace,
-                    .Reviewing => error.WorkspaceChangedDuringInstall,
-                };
-            }
+fn execute(host: *StoreHost, io: std.Io, allocator: std.mem.Allocator, input: rule.Input) !rule.Output {
+    return rule.executeIn(allocator, input, host, io) catch |err| {
+        if (err != error.OutOfMemory) {
+            if (workspaceError(host)) |cause| return cause;
         }
 
-        @compileError("Package publication review Store is missing");
-    }
-
-    fn execute(self: *StoreHost, io: std.Io, allocator: std.mem.Allocator, input: rule.Input) !rule.Output {
-        return rule.executeIn(allocator, input, self, io) catch |err| {
-            if (err != error.OutOfMemory) {
-                if (self.workspaceError()) |cause| return cause;
-            }
-
-            return err;
-        };
-    }
-};
+        return err;
+    };
+}
 
 fn emptyStore(comptime State: type) std.meta.Child(State) {
     const T = std.meta.Child(State);
@@ -96,21 +79,7 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, args: []const []const u8, e
 }
 
 fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environment: *const std.process.Environ.Map) !usize {
-    var store_0: Store("store_0") = &emptyStore(Store("store_0"));
-    var store_1: Store("store_1") = &emptyStore(Store("store_1"));
-    var store_2: Store("store_2") = &emptyStore(Store("store_2"));
-    var store_3: Store("store_3") = &emptyStore(Store("store_3"));
-    var store_4: Store("store_4") = &emptyStore(Store("store_4"));
-    var store_5: Store("store_5") = &emptyStore(Store("store_5"));
-
-    var store: StoreHost = .{
-        .store_0 = &store_0,
-        .store_1 = &store_1,
-        .store_2 = &store_2,
-        .store_3 = &store_3,
-        .store_4 = &store_4,
-        .store_5 = &store_5,
-    };
+    var store = try StoreHost.init(allocator, null);
 
     var request: std.meta.Child(rule.Input) = .{
         .decoded = null,
@@ -132,7 +101,7 @@ fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
         },
     };
 
-    const initial = try store.execute(io, allocator, &request);
+    const initial = try execute(&store, io, allocator, &request);
 
     const result = if (initial.registry) |registry| loaded: {
         const index = try std.json.parseFromSliceLeaky(pkgs.Index, allocator, registry.source, .{});
@@ -144,7 +113,7 @@ fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
             .format = index.format_version,
         };
 
-        break :loaded try store.execute(io, allocator, &request);
+        break :loaded try execute(&store, io, allocator, &request);
     } else initial;
 
     return switch (result.status) {

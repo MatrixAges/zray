@@ -50,9 +50,9 @@ pub fn enqueue(self: *Self, path: []const u8) Error!void {
 pub fn qualified(self: *Self, path: []const u8, member: []const u8, location: rx.ast.Location) Error!void {
     const temporary = self.temporary.allocator();
     const candidate = try std.fs.path.resolve(temporary, &.{ self.options.root_dir, path });
-    const selected = try @import("../../sources/module_path.zig").qualified(self.io, temporary, candidate, member, self.inputs);
+    const selected = try @import("../../sources.zig").modulePath(self.io, temporary, candidate, false, member, self.inputs);
 
-    try self.local(selected.path, location, .call);
+    try self.local(selected, location, .call);
 }
 
 pub fn store(self: *Self, path: []const u8, location: rx.ast.Location, _: []const u8) Error!void {

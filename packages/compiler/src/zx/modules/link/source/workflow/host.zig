@@ -7,7 +7,7 @@ const Origins = @import("../../../nominal_origins.zig");
 const Nodes = @import("../../../artifact/nodes.zig");
 const Registry = @import("../../../compiled/initializer_registry.zig");
 const remap = @import("../../../artifact/nodes/remap.zig");
-const function_rows = @import("../../../artifact/materializing/publication/host.zig");
+const function_rows = @import("../../../artifact.zig").FunctionPublication;
 const validation = @import("../../../../ir/validate.zig");
 const generated = @import("generated_source_link_publication");
 const preparation = @import("generated_source_link_preparation");
@@ -23,7 +23,7 @@ const StoreHost = struct {
 };
 
 const PublicationStoreHost = struct {
-    completed: u64 = 0,
+    visible: ?u64 = null,
     storage: *ir.FunctionStorage,
     allocator: std.mem.Allocator,
     pub fn commit(self: *PublicationStoreHost, pending: anytype) std.mem.Allocator.Error!void {
@@ -32,9 +32,9 @@ const PublicationStoreHost = struct {
                 if (comptime function_rows.pendingType(@TypeOf(row))) {
                     try function_rows.commit(self.storage, self.allocator, row);
                 } else {
-                    self.storage.publishColumns(row.function_row.?, @intCast(row.completed - 1));
+                    self.storage.publishColumns(row.function_row.?, @intCast(row.row));
 
-                    self.completed = row.completed;
+                    self.visible = row.visible;
                 }
             }
         }
@@ -231,13 +231,14 @@ fn execute(value: anytype, storage: *ir.FunctionStorage, owner: *const std.mem.A
     var input = TailStorage(InputRow).input();
     var host: PublicationStoreHost = .{ .storage = storage, .allocator = owner.* };
 
-    defer function_rows.publishLengths(storage, host.completed);
+    defer function_rows.publishLengths(storage, host.visible);
 
     var external: if (batch) void else std.meta.Child(@typeInfo(@FieldType(Root, "external")).optional.child) = undefined;
     var attributes: if (batch) void else std.meta.Child(@FieldType(Root, "attributes")) = undefined;
-    const input_rows = if (batch) function_rows.viewColumns(View, value) else borrowRoot(Root, value, &external, &attributes, if (initializer) |entry| entry.identity else null);
+    const input_rows = if (batch) zx.columns.view(View, value) else borrowRoot(Root, value, &external, &attributes, if (initializer) |entry| entry.identity else null);
     const count = if (batch) value.count() else 1;
 
+    input.first = storage.count();
     input.source = &input_rows;
     input.mappings = mappings;
     const reserve: Reservation = .{ .current = storage.count(), .count = count };
@@ -262,6 +263,7 @@ fn TailStorage(comptime TailInput: type) type {
         pub fn input() TailInput {
             return .{
                 .source = undefined,
+                .first = undefined,
                 .mappings = undefined,
                 .empty = &empty,
                 .max_offset = std.math.maxInt(usize),
@@ -274,7 +276,7 @@ fn borrowRoot(comptime Shape: type, body: anytype, external: anytype, attributes
     const view = ir.FunctionView.borrow(body);
     const native = view.signature.external;
 
-    if (native) |value| external.* = @import("../../../artifact/materializing/publication/host.zig").Descriptors.borrowExternal(@TypeOf(external.*), value);
+    if (native) |value| external.* = @import("../../../artifact.zig").FunctionPublication.Descriptors.borrowExternal(@TypeOf(external.*), value);
 
     attributes.* = remap.attributes(@TypeOf(attributes.*), &view, if (identity != null) .transaction else view.store_mode);
 

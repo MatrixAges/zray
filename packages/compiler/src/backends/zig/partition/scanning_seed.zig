@@ -1,8 +1,8 @@
 const std = @import("std");
-const Scanner = @import("../partition.zig").Scanning;
+const Scanner = @import("../output.zig").Partition.Scanning;
 const References = Scanner.References;
-const parallel = @import("../output/parallel.zig");
-const File = @import("../partition.zig").File;
+const parallel = @import("../output.zig").Workers;
+const File = @import("../output.zig").Partition.File;
 const import_prefix = "@import(\"zxc_module_";
 
 pub fn scanAll(arenas: parallel.Arenas, functions: []const File, scanner: *const Scanner, output: Scanner.Columns) !void {
@@ -20,7 +20,7 @@ pub fn scanAll(arenas: parallel.Arenas, functions: []const File, scanner: *const
         }
     };
 
-    try parallel.eachSeed(arenas, batches, &Work{ .functions = functions, .scanner = scanner, .output = output });
+    try parallel.each(arenas, batches, &Work{ .functions = functions, .scanner = scanner, .output = output });
 }
 
 pub fn references(allocator: std.mem.Allocator, source: []const u8, indices: *const @import("zx").bytes.Map(u32)) !References {

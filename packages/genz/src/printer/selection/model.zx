@@ -1,5 +1,6 @@
 import type { ReadColumn } from "memory/columns"
 import type { Ast } from "../model"
+import type { Input as Range } from "../range/model"
 
 export type Destination = {
     ast: Ast[]
@@ -12,6 +13,12 @@ export type Ranges = {
 }
 
 export type SourceSelection = Destination & {
+    span?: Range.Pick("first", "count"),
     ranges?: Ranges,
     indices?: u32[]
+}
+
+export type ChunkBatch = {
+    chunks: u8[][],
+    size: u64
 }

@@ -1,3 +1,4 @@
+const publication = @import("../construction/publication.zig");
 const std = @import("std");
 const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const zx = @import("zx");
@@ -48,7 +49,7 @@ const Effects = struct {
 
                     @field(self, slot).* = self.comparator;
                 } else if (comptime @hasField(Change, "append")) {
-                    try @import("../simd/emission.zig").publish(self.lowering, next);
+                    try publication.commitFragment(self.lowering, next);
                 } else if (comptime @hasField(Change, "allocation")) {
                     self.lowering.recordEffects(next);
                 } else if (comptime @hasField(Change, "symbol")) {

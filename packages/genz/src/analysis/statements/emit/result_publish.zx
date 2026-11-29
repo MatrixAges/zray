@@ -1,9 +1,9 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { publishAstRows } from "ast_rows"
-import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import collectAstSpans from "../../../ast/rows/collect_spans"
+import effects from "../../../ast/rows/effects"
 import readAstOrigin from "../../../ast/rows/origin"
 import publishSpan from "../../../ast/statements/publish_span"
 import commit from "../result/commit"
@@ -68,7 +68,15 @@ export default function (in: Input): Output {
         ownership: AstPayloadOwnership.BorrowingText
     })
 
-    host.finishGeneratedAst(frame, built.serial, false)
+    const published_effects = publishAstRows(
+        writer,
+        {
+            effects: effects([
+                built.serial,
+                false
+            ])
+        }
+    )
 
     return collectAstSpans([
         writer,

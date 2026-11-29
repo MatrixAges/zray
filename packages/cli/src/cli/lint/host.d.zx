@@ -23,11 +23,6 @@ export type ConfigurationContent = {
     error_name?: string
 }
 
-export type InputRead = {
-    bytes?: u8[],
-    error_name: string
-}
-
 export type SourceIssue = {
     line: u64,
     column: u64,
@@ -52,22 +47,27 @@ export type WorkspacePlan = {
     members: WorkspaceMember[]
 }
 
-export declare function readInput(
-    allocator,
-    io,
-    path: string,
-    maximum_bytes: u64,
-    propagate_cancel: bool
-): InputRead throws { OutOfMemory, Canceled }
+export enum JsonKind {
+    OpenObject,
+    CloseObject,
+    OpenArray,
+    CloseArray,
+    Text,
+    Scalar
+}
 
-export declare function formatConfigurationManifest(
+export type JsonToken = {
+    kind: JsonKind,
+    text: string
+}
+
+export type ConfigurationJson = {
+    error_name?: string,
+    tokens: JsonToken[]
+}
+
+export declare function checkConfigurationJson(
     allocator,
     input: u8[],
-    path: string
-): ConfigurationContent throws { OutOfMemory, Canceled }
-
-export declare function checkConfigurationJson(allocator, input: u8[], lock: bool): string?
-    throws { OutOfMemory, Canceled }
-
-export declare function formatConfigurationIndex(allocator, input: u8[]): ConfigurationContent
-    throws { OutOfMemory, Canceled }
+    lock: bool
+): ConfigurationJson throws { OutOfMemory, Canceled }

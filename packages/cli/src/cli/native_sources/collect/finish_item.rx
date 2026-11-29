@@ -7,13 +7,15 @@
     <Store from="state" as="collection" />
 
     <If on={$in.request.item.registration != null}>
+        <Call fn="../index.fromText" in={$in.content} />
+
         <Call
-            fn="../index.recordObservedFile"
-            in={[
-                $in.request.item.registration,
-                $in.request.item.path,
-                $in.content
-            ]}
+            module="../../observation/register_file"
+            in={{
+                registration: $in.request.item.registration,
+                path: $in.request.item.path,
+                bytes: $ctx.fromText
+            }}
         />
     </If>
 

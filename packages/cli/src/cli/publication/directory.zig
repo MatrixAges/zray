@@ -1,4 +1,5 @@
 const std = @import("std");
+pub const resolveNative = @import("zx").native_lookup.Resolver(&.{@This()}).resolve;
 const abi = @import("publication_abi");
 const ResourceEntry = abi.layouts.@"zig:publication_host".ResourceEntry;
 const Kind = abi.native.@"zig:publication_host".ResourceKind;

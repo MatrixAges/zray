@@ -163,7 +163,7 @@ fn appendPublicExports(lower: *Lower, names: Names, members: []const PublicMembe
     const columns = zx.columns;
     const expressions = columns.view(Expressions, output.expressions);
     const declarations = columns.view(Declarations, output.declarations);
-    const rows = @import("../node/import_rows.zig");
+    const rows = @import("../node/import_payloads.zig").Dense;
 
     rows.appendBorrowed(lower.allocator, &lower.builder.nodes.expressions, &expressions) catch |err| return publicationFailure(err);
     rows.appendBorrowed(lower.allocator, &lower.builder.nodes.declaration_rows, &declarations) catch |err| return publicationFailure(err);
@@ -284,7 +284,7 @@ fn initialize(allocator: std.mem.Allocator, backing: std.mem.Allocator, program:
 const AbiView = struct {
     const Builder = @import("../builder.zig");
     const zx = @import("zx");
-    const printer = @import("../printer/module.zig");
+    const printer = @import("../render.zig").Generated;
     const abi_generator = @import("generated_abi_view");
     const AbiInput = std.meta.Child(abi_generator.Input);
 

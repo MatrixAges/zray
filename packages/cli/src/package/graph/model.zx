@@ -1,7 +1,7 @@
 import type { TextColumn } from "memory"
 import type { Locked, Mapping, Origins } from "package_graph_host"
 import type { ManifestData } from "package_workspace_host"
-import type { Registration } from "snapshot_host"
+import type { ObservationContext } from "snapshot_host"
 import type { Edge } from "../../package_rules/workspace/edges/model"
 import type { Manifests } from "../../package_rules/workspace/manifest/model"
 import type { Status as ReceiptStatus } from "../../store/receipt/model"
@@ -20,7 +20,7 @@ export enum Status {
 }
 
 export type Read = {
-    registration?: Registration,
+    registration?: ObservationContext,
     root: string
 }
 
@@ -34,7 +34,7 @@ export type Installed = Read & Members & {
 }
 
 export type Input = Workspace & {
-    registration?: Registration
+    registration?: ObservationContext
 }
 
 export type Workspace = Members & {
@@ -69,7 +69,7 @@ export type WorkspaceEdges = {
 }
 
 export type InstalledLoaded = Members & {
-    registration?: Registration,
+    registration?: ObservationContext,
     mapping: Mapping,
     origins: Origins,
     root: string,
@@ -86,7 +86,7 @@ export type InstalledWalk = InstalledLoaded & {
 
 export type Archive = {
     locked: Locked,
-    registration?: Registration,
+    registration?: ObservationContext,
     index: u64,
     path: string,
     digest: string

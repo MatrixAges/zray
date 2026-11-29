@@ -1,7 +1,7 @@
 const std = @import("std");
 const genz = @import("genz");
 const node = genz.node;
-const Module = @import("partition.zig").Module;
+const Module = @import("output.zig").Partition.Module;
 
 pub fn root(allocator: std.mem.Allocator, modules: []const Module, panic_handler: bool) ![]const u8 {
     const builder = try genz.Builder.init(allocator);
@@ -48,7 +48,7 @@ fn symbol(allocator: std.mem.Allocator, file: []const u8, variant: []const u8) !
     return std.fmt.allocPrint(allocator, "{s}_{s}", .{ std.fs.path.stem(file), variant });
 }
 
-pub fn exports(allocator: std.mem.Allocator, entries: []const @import("partition.zig").Export) ![]const u8 {
+pub fn exports(allocator: std.mem.Allocator, entries: []const @import("output.zig").Partition.Export) ![]const u8 {
     const builder = try genz.Builder.init(allocator);
     const bridge = try builder.identifier("bridge");
     const functions = try builder.identifier("functions");

@@ -5,9 +5,7 @@ import memory from "memory"
 import insert from "./insert"
 import zeroBuckets from "./zero_buckets"
 
-import type { Built, Indexed as Input } from "./model"
-
-export type Output = Built
+import type { Cursor as Output, Request as Input } from "./model"
 
 export default function (in: Input): Output {
     const { keys, units, values } = in
@@ -17,7 +15,7 @@ export default function (in: Input): Output {
     const empty_pending: u64[] = []
     const empty_groups: u64[] = []
 
-    return loop({
+    const index = loop({
         position: 0,
         buckets: zeroBuckets(capacity),
         pending: empty_pending,
@@ -47,11 +45,18 @@ export default function (in: Input): Output {
             }
 
             current.position += 1
-        },
-        return: current => current.pick([
-            "buckets",
-            "pending",
-            "groups"
-        ])
+        }
     })
+
+    return {
+        sources: in.sources,
+        table: {
+            keys,
+            buckets: index.buckets,
+            capacity
+        },
+        groups: index.groups,
+        pending: index.pending,
+        first: true
+    }
 }

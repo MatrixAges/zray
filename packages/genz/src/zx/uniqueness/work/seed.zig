@@ -1,7 +1,7 @@
 const std = @import("std");
 const Round = @import("../work.zig").Round;
 const Summaries = @import("../summaries.zig");
-const Level = @import("../level.zig").Level;
+const Level = @import("../summaries.zig").Level;
 const Self = @This();
 
 allocator: std.mem.Allocator,

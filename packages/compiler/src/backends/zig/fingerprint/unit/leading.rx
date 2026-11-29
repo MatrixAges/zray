@@ -1,0 +1,30 @@
+<Module>
+    <Type from="model" as="Unit" />
+
+    <Args
+        in={{
+            leading: Unit.Leading?
+        }}
+        out={Unit.LeadingParts}
+    />
+
+    <If on={$in.leading != null}>
+        <Call fn="../header" in={$in.leading.header} />
+
+        <Call module="../plan" in={$in.leading.plan} />
+
+        <Return
+            value={{
+                header: $ctx.header,
+                plan: $ctx.plan
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            header: [],
+            plan: []
+        }}
+    />
+</Module>

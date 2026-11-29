@@ -3,7 +3,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const Source = @import("frontend").project.Source;
-const generated = @import("rx_options").generated_graph;
 
 /// The length of every column of `Storage`.
 pub fn Lengths(comptime Storage: type) type {
@@ -49,49 +48,7 @@ pub fn equal(left: anytype, left_start: anytype, left_end: @TypeOf(left_start), 
 }
 
 /// Writes the selected ranges into reserved tails, sharing the payloads owned by the earlier analysis.
-pub fn transplant(allocator: std.mem.Allocator, ranges: anytype) std.mem.Allocator.Error!void {
-    if (comptime generated) {
-        const rule = @import("generated_rx_history_column_write");
-        const Input = std.meta.Child(rule.Input);
-        const Transfer = zx.memory.column_transfer;
-        const capacity = comptime countColumns(@TypeOf(ranges));
-        var columns: [capacity]Transfer.Column = undefined;
-        var lengths: [capacity]u64 = undefined;
-        comptime var slot: usize = 0;
-
-        inline for (ranges) |range| {
-            inline for (@typeInfo(@TypeOf(range.storage.*)).@"struct".field_names, 0..) |name, index| {
-                const source = @field(range.source, name)[range.start[index]..range.end[index]];
-
-                columns[slot] = Transfer.bind(&@field(range.storage, name), source, false, true);
-                lengths[slot] = source.len;
-                slot += 1;
-            }
-        }
-
-        const input: Input = .{ .lengths = &lengths };
-        var buffer: [1024]u8 = undefined;
-        var first = std.heap.BufferFirstAllocator.init(&buffer, allocator);
-        var arena = std.heap.ArenaAllocator.init(first.allocator());
-
-        defer arena.deinit();
-
-        const plan = zx.columns.invoke(rule.executeValue, arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
-            else => unreachable,
-        };
-
-        for (plan) |range| {
-            _ = try columns[@intCast(range.column)].reserve(allocator, @intCast(range.count));
-        }
-
-        for (plan) |range| {
-            columns[@intCast(range.column)].appendBorrowed(0, @intCast(range.count));
-        }
-
-        return;
-    }
-
+pub fn transplantSeed(allocator: std.mem.Allocator, ranges: anytype) std.mem.Allocator.Error!void {
     inline for (ranges) |range| {
         inline for (@typeInfo(@TypeOf(range.storage.*)).@"struct".field_names, 0..) |name, index| {
             try @field(range.storage, name).ensureUnusedCapacity(allocator, range.end[index] - range.start[index]);
@@ -103,17 +60,6 @@ pub fn transplant(allocator: std.mem.Allocator, ranges: anytype) std.mem.Allocat
             @field(range.storage, name).appendSliceAssumeCapacity(@field(range.source, name)[range.start[index]..range.end[index]]);
         }
     }
-}
-
-fn countColumns(comptime Ranges: type) usize {
-    var count: usize = 0;
-
-    for (@typeInfo(Ranges).@"struct".field_types) |Range| {
-        const Storage = std.meta.Child(@FieldType(Range, "storage"));
-        count += @typeInfo(Storage).@"struct".field_names.len;
-    }
-
-    return count;
 }
 
 /// Structural equality: slices and single pointers compare what they reference.

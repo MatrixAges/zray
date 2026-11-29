@@ -12,22 +12,27 @@
 
     <Call fn="index.readPackageFile" />
 
-    <If on={$ctx.readPackageFile == null}>
+    <If on={$ctx.readPackageFile.content == null}>
         <Return value={{}} />
     </If>
 
     <If on={$in.registration != null}>
         <Call
-            fn="index.recordObservedFile"
-            in={[
-                $in.registration,
-                $in.logical,
-                $ctx.readPackageFile ?? ""
-            ]}
+            fn="index.fromText"
+            in={$ctx.readPackageFile.content ?? ""}
+        />
+
+        <Call
+            module="../../../observation/register_file"
+            in={{
+                registration: $in.registration,
+                path: $in.logical,
+                bytes: $ctx.fromText
+            }}
         />
     </If>
 
-    <Call fn="index.parsePackageManifest" in={$ctx.readPackageFile ?? ""} />
+    <Call fn="index.parsePackageManifest" in={$ctx.readPackageFile.content ?? ""} />
 
     <If on={$ctx.parsePackageManifest.diagnostic != null}>
         <Call

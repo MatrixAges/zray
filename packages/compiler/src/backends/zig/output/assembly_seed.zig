@@ -1,7 +1,7 @@
 const std = @import("std");
 const assembly = @import("../output.zig").assembly;
 const Bundle = @import("../library.zig").Bundle;
-const File = @import("../partition.zig").File;
+const File = @import("../output.zig").Partition.File;
 pub const hash_batch = 32;
 
 pub fn positions(counts: assembly.Counts) assembly.Sections {

@@ -377,7 +377,7 @@ pub const archive = struct {
         var claimed: State = &.{ .paths = &.{} };
         var host: Host = .{ .store_0 = &claimed };
         var gzip: Gzip = undefined;
-        const input = archiveInput(&unpacked, &directory, &gzip);
+        const input = archiveInput(&unpacked, directory, &gzip);
         const result = try ExtractRule.execute(&store_arena, &input, &host, io);
 
         try checkExtraction(result);
@@ -398,8 +398,16 @@ pub const archive = struct {
 
 const WriteError = std.Io.Dir.CreateDirPathError || std.Io.File.OpenError || std.Io.File.Writer.Error;
 
-pub fn writeTarEntry(io: std.Io, handle: *const anyopaque, path: []const u8, content: ?[]const u8, executable_entry: bool) WriteError!void {
-    const directory: *const std.Io.Dir = @ptrCast(@alignCast(handle));
+pub fn writeTarEntry(io: std.Io, handle: u64, path: []const u8, content: ?[]const u8, executable_entry: bool) WriteError!void {
+    const directory: std.Io.Dir = .{ .handle = switch (@typeInfo(std.Io.Dir.Handle)) {
+        .pointer => @ptrFromInt(@as(usize, @intCast(handle))),
+        .int => |number| if (number.signedness == .signed)
+            @intCast(@as(i64, @bitCast(handle)))
+        else
+            @intCast(handle),
+        else => unreachable,
+    } };
+
     const bytes = content orelse return directory.createDirPath(io, path);
 
     const file = try directory.createFile(io, path, .{
@@ -436,7 +444,7 @@ fn extractToStage(io: std.Io, request: CacheInput, staged: Staged) !void {
     var store_1 = emptyState(Store("store_1"));
     var host: StoreHost = .{ .store_0 = &store_0, .store_1 = &store_1 };
     var gzip: Gzip = undefined;
-    const archive_input = archiveInput(&unpacked, &package, &gzip);
+    const archive_input = archiveInput(&unpacked, package, &gzip);
     var input = request;
 
     input.extraction = &.{ .archive = &archive_input, .staged = staged };
@@ -473,7 +481,7 @@ fn decompress(allocator: std.mem.Allocator, bytes: []const u8) !Unpacked {
     };
 }
 
-fn archiveInput(unpacked: *const Unpacked, directory: *const std.Io.Dir, gzip: *Gzip) ArchiveInput {
+fn archiveInput(unpacked: *const Unpacked, directory: std.Io.Dir, gzip: *Gzip) ArchiveInput {
     gzip.* = .{
         .expected_crc = unpacked.expected_crc,
         .actual_crc = std.hash.Crc32.hash(unpacked.bytes),
@@ -483,7 +491,14 @@ fn archiveInput(unpacked: *const Unpacked, directory: *const std.Io.Dir, gzip: *
     };
 
     return .{
-        .directory = @ptrCast(directory),
+        .directory = switch (@typeInfo(std.Io.Dir.Handle)) {
+            .pointer => @intFromPtr(directory.handle),
+            .int => |number| if (number.signedness == .signed)
+                @bitCast(@as(i64, @intCast(directory.handle)))
+            else
+                @intCast(directory.handle),
+            else => unreachable,
+        },
         .source = unpacked.bytes,
         .names = unpacked.bytes,
         .maximum_name = std.fs.max_path_bytes,

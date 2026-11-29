@@ -1,5 +1,4 @@
 import type { Expressions } from "core/expression_table/model"
-import type { ColumnLengths } from "memory"
 import type { OperandColumn, OperandRoute, Symbols } from "./model"
 
 export type Cell = {
@@ -26,10 +25,11 @@ export type Source = {
     symbols: Symbols,
     mapping: u32[],
     headers: OperandColumn[][],
-    lengths: ColumnLengths
+    lengths: u64[],
+    length_slots: u64[]
 }
 
-export type Work = Source.Omit("lengths", "headers") & {
+export type Work = Source.Omit("lengths", "length_slots", "headers") & {
     index: u64,
     slots: OperandColumn[],
     row: u64,

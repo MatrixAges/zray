@@ -1,0 +1,36 @@
+import bytes from "std:bytes"
+import strings from "std:string"
+
+import append from "./format_index/append"
+
+import type { JsonToken } from "lint_workflow_host"
+import type { Frame } from "./format_index/model"
+
+export type Input = JsonToken[]
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const parts: string[] = []
+    const frames: Frame[] = []
+
+    const result = loop({
+        index: 0,
+        render: {
+            parts,
+            frames
+        }
+    }, {
+        while: state => state.index < in.length,
+        next: state => {
+            state.render = append([
+                state.render,
+                in[state.index]
+            ])
+            state.index += 1
+        },
+        return: state => state.render.parts
+    })
+
+    return bytes.fromText(strings.join("", result.push("\n")[0]))
+}

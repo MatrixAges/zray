@@ -1,23 +1,23 @@
-export { BackendPathOperation, FactKind, Operation, PathKind } from "snapshot_host"
+export { FactKind, Operation, PathKind } from "snapshot_host"
 
 import type {
     Fact,
+    Observation,
     FileVersion,
     Publication,
     Reading,
-    Registration,
+    ObservationContext,
     Slot,
     Timestamp
 } from "snapshot_host"
 
-export type { Classification, Publication, Reading, Registration } from "snapshot_host"
-
-export type Observation = {
-    path: string,
-    directory_entries: bool,
-    fact: Fact,
-    verified?: FileVersion
-}
+export type {
+    Classification,
+    Observation,
+    ObservationContext,
+    Publication,
+    Reading
+} from "snapshot_host"
 
 export type Update = {
     row: u64,
@@ -46,10 +46,11 @@ export type ReadInput = {
 }
 
 export type AddInput = {
-    registration: Registration,
+    registration: ObservationContext,
     path: string,
     directory_entries: bool,
-    backend_input: bool
+    backend_input: bool,
+    preload?: bool
 }
 
 export type AdmissionInput = {

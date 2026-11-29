@@ -7,7 +7,7 @@ import type {
     RunnerKind,
     Status
 } from "native_build_host"
-import type { Registration } from "snapshot_host"
+import type { ObservationContext } from "snapshot_host"
 import type { Output as Dependencies } from "../../../backend_dependencies/model"
 import type { Paths as BindingPaths } from "../../../publication/bindings/paths"
 import type { Files as StagedFiles } from "../../../publication/staged/place"
@@ -42,7 +42,7 @@ export enum Phase {
 
 export type Invocation = ProcessContext & CacheContext & {
     phase: Phase,
-    registration?: Registration,
+    registration?: ObservationContext,
     output: string,
     random: u8[],
     files?: StagedFiles,
@@ -124,7 +124,7 @@ export type StagedExecution = Execution.Omit("files") & {
 }
 
 export type ObservedExecution = Execution.Omit("registration") & {
-    registration: Registration
+    registration: ObservationContext
 }
 
 export type Receive = ProcessContext & {

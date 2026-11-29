@@ -1,6 +1,5 @@
 const std = @import("std");
 const Inputs = @import("watch_inputs").Inputs;
-const Registration = @import("watch_inputs").observation.registration.Context;
 const compiler = @import("compiler");
 const source = @import("manifest.zig");
 const Manifest = @import("manifest/model.zig").Manifest;
@@ -22,31 +21,15 @@ pub const Result = struct {
     diagnostic: ?[]const u8 = null,
 };
 
-fn Store(comptime field: []const u8) type {
-    return std.meta.Child(@FieldType(Pending, field));
+fn errorPath(host: *const Inputs.StoreHost(Entry, initial)) ?[]const u8 {
+    inline for (@typeInfo(Pending).@"struct".field_names) |field| {
+        const current = @field(host, field).*;
+
+        if (comptime @hasField(std.meta.Child(@TypeOf(current)), "workspace_path")) return current.workspace_path;
+    }
+
+    @compileError("Project discovery Store is missing");
 }
-
-const StoreHost = struct {
-    store_0: *Store("store_0"),
-    store_1: *Store("store_1"),
-    store_2: *Store("store_2"),
-    store_3: *Store("store_3"),
-    store_4: *Store("store_4"),
-    pub fn commit(self: *StoreHost, pending: Pending) error{}!void {
-        inline for (@typeInfo(Pending).@"struct".field_names) |field| {
-            if (@field(pending, field)) |next| @field(self, field).* = next;
-        }
-    }
-    fn errorPath(self: *const StoreHost) ?[]const u8 {
-        inline for (@typeInfo(Pending).@"struct".field_names) |field| {
-            const current = @field(self, field).*;
-
-            if (comptime @hasField(std.meta.Child(@TypeOf(current)), "workspace_path")) return current.workspace_path;
-        }
-
-        @compileError("Project discovery Store is missing");
-    }
-};
 
 fn initial(comptime Pointer: type) std.meta.Child(Pointer) {
     const T = std.meta.Child(Pointer);
@@ -58,38 +41,24 @@ fn initial(comptime Pointer: type) std.meta.Child(Pointer) {
 }
 
 pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, scratch: std.mem.Allocator, entry: []const u8, config_path: ?[]const u8, inputs: ?*Inputs) !Result {
-    var registration: Registration = if (inputs) |observed| .{ .inputs = observed } else undefined;
-    const observed = &registration;
-    var store_0: Store("store_0") = &initial(Store("store_0"));
-    var store_1: Store("store_1") = &initial(Store("store_1"));
-    var store_2: Store("store_2") = &initial(Store("store_2"));
-    var store_3: Store("store_3") = &initial(Store("store_3"));
-    var store_4: Store("store_4") = &initial(Store("store_4"));
+    const observation = if (inputs) |tracking| tracking.context() else undefined;
+    const execution = Inputs.executionAllocator(inputs, scratch);
+    var stores = try Inputs.StoreHost(Entry, initial).init(execution, inputs);
 
-    var stores: StoreHost = .{
-        .store_0 = &store_0,
-        .store_1 = &store_1,
-        .store_2 = &store_2,
-        .store_3 = &store_3,
-        .store_4 = &store_4,
-    };
-
-    const outcome = Entry.executeIn(scratch, &.{
-        .registration = if (inputs != null) @ptrCast(&observed) else null,
+    const outcome = Entry.executeIn(execution, &.{
+        .registration = if (inputs != null) &observation else null,
         .config_path = config_path,
         .entry = entry,
         .limit = std.math.maxInt(usize),
         .windows = @import("builtin").os.tag == .windows,
     }, &stores, io) catch |err| {
-        const cause = if (err == error.ObservationFailure) registration.failure.? else err;
-
-        if (cause != error.OutOfMemory) {
-            if (stores.errorPath()) |path| {
-                return .{ .diagnostic = try std.fmt.allocPrint(allocator, "{s}: {s}", .{ path, @errorName(cause) }) };
+        if (err != error.OutOfMemory) {
+            if (errorPath(&stores)) |path| {
+                return .{ .diagnostic = try std.fmt.allocPrint(allocator, "{s}: {s}", .{ path, @errorName(err) }) };
             }
         }
 
-        return cause;
+        return err;
     };
 
     if (outcome.diagnostic) |message| return .{ .diagnostic = try allocator.dupe(u8, message) };
@@ -199,19 +168,22 @@ fn materializeScopes(allocator: std.mem.Allocator, scratch: std.mem.Allocator, s
 }
 
 pub fn validateWithInputs(io: std.Io, allocator: std.mem.Allocator, path: []const u8, scopes: []const compiler.project.PackageScope, inputs: ?*Inputs) !void {
-    var registration: Registration = if (inputs) |observed| .{ .inputs = observed } else undefined;
-    const observed = &registration;
+    const observation = if (inputs) |tracking| tracking.context() else undefined;
     const roots = memory.borrowTextColumn("root", scopes);
+    const scoped = rules.workspace_scoped_source;
+    const execution = Inputs.executionAllocator(inputs, allocator);
+    var host = try Inputs.StoreHost(scoped, null).init(execution, inputs);
 
-    const status = rules.workspace_scoped_source.executeIn(allocator, &.{
-        .registration = if (inputs != null) @ptrCast(&observed) else null,
+    const status = try scoped.executeIn(execution, &.{
+        .registration = if (inputs != null) &observation else null,
         .path = path,
         .roots = @ptrCast(&roots),
         .windows = @import("builtin").os.tag == .windows,
-    }, io) catch |err| return if (err == error.ObservationFailure) registration.failure.? else err;
+    }, &host, io);
 
     switch (status) {
         .Valid => {},
+        .Missing => unreachable,
         .Outside => return error.UndeclaredPackageSource,
         .Alias => return error.PackageSourceMustUsePhysicalPath,
         .Undeclared => return error.SourceBelongsToUndeclaredPackage,

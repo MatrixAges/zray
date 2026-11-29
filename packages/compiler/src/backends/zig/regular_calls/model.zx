@@ -7,16 +7,11 @@ export type Lookup = {
     capacity: u64
 }
 
-export type Indexed = {
+export type Request = {
     keys: u8[][],
     units: View,
-    values: bool[]
-}
-
-export type Built = {
-    buckets: u64[],
-    pending: u64[],
-    groups: u64[]
+    values: bool[],
+    sources: Sources
 }
 
 export type Sources = {
@@ -53,4 +48,25 @@ export type Selected = {
     pending: u64[],
     ready: u64[],
     wave: Wave
+}
+
+export type Cursor = {
+    sources: Sources,
+    table: Lookup,
+    groups: u64[],
+    pending: u64[],
+    first: bool
+}
+
+export type ScanWork = {
+    sources: Sources,
+    ranges: Ranges,
+    table: Lookup
+}
+
+export type Operation = {
+    scan?: ScanWork,
+    ready: u64[],
+    wanted: u8[],
+    generated: string[]
 }

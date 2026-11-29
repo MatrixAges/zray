@@ -1,13 +1,13 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
+const generated = @import("generated_ir_validation");
+const Request = std.meta.Child(generated.Input);
 /// IR produced inside this process is trusted; only debug builds re-check it. Loaded libraries and caches are validated at their boundary.
 pub const internal = @import("builtin").mode == .debug;
 
 pub const TypePrefix = if (@import("parser_options").generated_parser) blk: {
-    const generated = @import("generated_ir_validation");
-    const Input = std.meta.Child(generated.Input);
-    const Program = std.meta.Child(@FieldType(Input, "program"));
+    const Program = std.meta.Child(@typeInfo(@FieldType(Request, "program")).optional.child);
     const Context = std.meta.Child(@FieldType(Program, "context"));
 
     break :blk std.meta.Child(@typeInfo(@FieldType(Context, "verified_types")).optional.child);
@@ -57,11 +57,8 @@ pub const Verification = struct {
 };
 
 pub fn verifyGenerated(allocator: std.mem.Allocator, program: *const ir.Program, verified: Verified, previous: ?*const ir.FunctionTable) std.mem.Allocator.Error!?Verification {
-    const generated = @import("generated_ir_validation");
-    const Request = std.meta.Child(generated.Input);
-
     const Storage = @import("canonical/validation/input.zig").Storage(
-        std.meta.Child(@FieldType(Request, "program")),
+        std.meta.Child(@typeInfo(@FieldType(Request, "program")).optional.child),
     );
 
     var arena = std.heap.ArenaAllocator.init(allocator);
@@ -74,14 +71,20 @@ pub fn verifyGenerated(allocator: std.mem.Allocator, program: *const ir.Program,
 
     var coverage: Coverage = .{};
     const comparison = if (previous) |prefix| coverage.bindChecked(&program.functions, prefix) else null;
-    const input: Request = .{ .program = &storage.input, .comparison = if (comparison) |*value| value else null };
+
+    const input: Request = .{
+        .program = &storage.input,
+        .comparison = if (comparison) |*value| value else null,
+        .types = null,
+        .purity = null,
+    };
 
     const output = generated.executeIn(arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => return null,
     };
 
-    const result = output orelse return null;
+    const result = output.verified orelse return null;
 
     return .{
         .verified = .{
@@ -96,23 +99,70 @@ pub fn verifyGenerated(allocator: std.mem.Allocator, program: *const ir.Program,
 pub fn validateTypes(types: ir.TypeTable) bool {
     if (!@import("parser_options").generated_parser) return @import("seed_type_rules.zig").validate(types);
 
-    const generated = @import("generated_type_validation");
-    const Input = @typeInfo(generated.Input).pointer.child;
-    const Table = @typeInfo(@FieldType(Input, "table")).pointer.child;
+    const Input = std.meta.Child(@typeInfo(@FieldType(Request, "types")).optional.child);
+    const Table = std.meta.Child(@FieldType(Input, "table"));
     const table = ir.TypeTable.borrow(Table, types);
-    const input: Input = .{ .table = &table, .scalar_count = std.enums.values(ir.Scalar).len, .maximum_count = std.math.maxInt(u32), .trusted = false, .prefix = null };
     var fixed = std.heap.FixedBufferAllocator.init(&.{});
-    var arena = std.heap.ArenaAllocator.init(fixed.allocator());
+
+    const input: Request = .{
+        .types = &.{ .table = &table, .scalar_count = std.enums.values(ir.Scalar).len, .maximum_count = std.math.maxInt(u32), .trusted = false, .prefix = null },
+        .program = null,
+        .comparison = null,
+        .purity = null,
+    };
+
+    const result = zx.columns.invoke(generated.executeValue, fixed.allocator(), &input) catch unreachable;
+
+    return result.valid;
+}
+
+pub fn programPure(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!bool {
+    return programPureWithSuffix(allocator, program, null);
+}
+
+pub fn programPureWithSuffix(allocator: std.mem.Allocator, program: ir.Program, suffix: ?*const ir.FunctionTable) std.mem.Allocator.Error!bool {
+    var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
-    return generated.execute(&arena, &input) catch unreachable;
+    if (comptime !@import("parser_options").generated_parser) {
+        const seed = @import("seed_parallel.zig");
+        const tail = suffix orelse return seed.programPure(allocator, program);
+        const temporary = arena.allocator();
+        var merged = program;
+        merged.functions = try @import("../modules/link/function_table.zig").join(temporary, program.functions, tail.*);
+
+        return seed.programPure(temporary, merged);
+    }
+
+    const Input = std.meta.Child(@typeInfo(@FieldType(Request, "purity")).optional.child);
+    const Functions = std.meta.Child(@FieldType(Input, "functions"));
+    const functions = zx.columns.view(Functions, program.functions);
+    const suffix_view = if (suffix) |tail| zx.columns.view(Functions, tail.*) else null;
+
+    const input: Request = .{
+        .purity = &.{
+            .functions = &functions,
+            .suffix = if (suffix_view) |*tail| tail else null,
+            .stores = zx.columns.pointer(@FieldType(Input, "stores"), &program.stores),
+            .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &program.expressions),
+        },
+        .program = null,
+        .comparison = null,
+        .types = null,
+    };
+
+    const result = generated.execute(&arena, &input) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return false,
+    };
+
+    return result.valid;
 }
 
 pub const Coverage = struct {
     const Table = ir.FunctionTable;
-    const request = std.meta.Child(@import("generated_ir_validation").Input);
-    const Input = std.meta.Child(@typeInfo(@FieldType(request, "comparison")).optional.child);
+    const Input = std.meta.Child(@typeInfo(@FieldType(Request, "comparison")).optional.child);
     const Column = std.meta.Child(std.meta.Elem(@FieldType(Input, "columns")));
     const Tables = std.meta.Child(@typeInfo(@FieldType(Input, "tables")).optional.child);
     const Functions = std.meta.Child(@FieldType(Tables, "current"));

@@ -7,9 +7,9 @@ const FunctionImport = @import("../../../function_import.zig");
 const generated = @import("generated_project_signature_publish");
 const Input = std.meta.Child(generated.Input);
 const Exports = std.meta.Child(@FieldType(Input, "exports"));
-const rows = @import("../../exports/publication/rows.zig");
-const TypeRows = rows.Rows(zx.ir.Export, std.meta.Child(@FieldType(Exports, "types")), rows.Names);
-const ConstantRows = rows.Rows(zx.ir.Constant, std.meta.Child(@FieldType(Exports, "constants")), rows.Names);
+const rows = @import("../../../public_exports.zig");
+const TypeRows = rows.Rows(zx.ir.Export, std.meta.Child(@FieldType(Exports, "types")), rows.name_fields);
+const ConstantRows = rows.Rows(zx.ir.Constant, std.meta.Child(@FieldType(Exports, "constants")), rows.name_fields);
 
 const StoreHost = struct {
     allocator: std.mem.Allocator,
@@ -22,8 +22,8 @@ const StoreHost = struct {
         }
 
         if (pending.store_1) |row| switch (row.kind) {
-            .Types => try self.types.merge(self.allocator),
-            .Constants => try self.constants.merge(self.allocator),
+            .Types => try self.types.publish(self.allocator, row.count),
+            .Constants => try self.constants.publish(self.allocator, row.count),
             .Members => unreachable,
         };
     }

@@ -1,1 +1,11 @@
-<Module fn="build" />
+<Module>
+    <Type from="model" as="Calls" />
+
+    <Args in={Calls.Request} out={void} />
+
+    <Call fn="build" in={$in} />
+
+    <Loop on={$in.pending.length != 0}>
+        <Call module="advance" />
+    </Loop>
+</Module>

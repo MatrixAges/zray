@@ -3,7 +3,6 @@ const api = @import("observed");
 const Observed = api.Observed;
 const Source = @import("cli_source");
 const Native = @import("cli_abi").layouts.@"zig:native_build_host";
-const Registration = @import("watch_inputs").observation.registration.Context;
 const Self = @This();
 pub const Inputs = @import("observed").Inputs;
 pub const Options = api.Options;
@@ -49,6 +48,11 @@ pub fn init() !Self {
     const output = try std.fs.path.join(owned, &.{ root, "output" });
     const output_assembly = try std.fs.path.join(owned, &.{ root, "output.s" });
 
+    const options = try Source.arguments.executeIn(owned, &.{
+        .args = &.{ "build", input, "--out", output, "--asm", output_assembly },
+        .maximum = std.math.maxInt(usize),
+    }) orelse return error.InvalidFixtureOptions;
+
     return .{
         .temporary = temporary,
         .inputs = inputs,
@@ -63,7 +67,7 @@ pub fn init() !Self {
         .dependencies = .{ .complete = true, .new_inputs = false, .paths = &.{} },
         .binary = binary,
         .assembly = assembly,
-        .options = .{ .input = input, .output = output, .assembly = output_assembly },
+        .options = options.*,
         .root = root,
     };
 }
@@ -76,17 +80,18 @@ pub fn deinit(self: *Self) void {
 
 pub fn resolve(self: *Self, cache: Cache, library: []const u8) !void {
     const owned = self.arena.allocator();
-    var context: Registration = .{ .inputs = &self.inputs };
-    const registration = &context;
+    const execution = Inputs.executionAllocator(&self.inputs, owned);
+    const entry = Source.backend_inputs;
+    var store_host = try Inputs.StoreHost(entry, null).init(execution, &self.inputs);
 
-    const dependencies = try Source.backend_inputs.executeIn(owned, &.{
-        .registration = @ptrCast(&registration),
+    const dependencies = try entry.executeIn(execution, &.{
+        .registration = &self.inputs.context(),
         .roots = &.{ .cwd = cache.cwd, .local = cache.local, .global = cache.global, .library = library },
         .batches = &.{&.{
             .rows = self.response.paths.rows,
             .complete = self.response.status == .SuccessWithInputs,
         }},
-    }, io);
+    }, &store_host, io);
 
     const response: Native.ReceivedResponse = .{ .response = &self.response, .stderr = "" };
     const executable = if (self.response.status != .BackendFailed) try Observed.artifactName(io, owned, self.options) else null;

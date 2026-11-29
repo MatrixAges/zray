@@ -73,3 +73,22 @@ export type KnownSources = {
     index: KnownIndex,
     rows: u8[][]
 }
+
+export enum FileReadMode {
+    Optional,
+    Report,
+    ReportExceptCancel
+}
+
+export type SourceFileRead = {
+    content?: string,
+    error_name: string
+}
+
+export declare function readSourceFile(
+    allocator,
+    io,
+    path: string,
+    limit: u64,
+    mode: FileReadMode
+): SourceFileRead throws

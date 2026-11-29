@@ -216,7 +216,7 @@ fn admitCompiledImport(self: *Discovery, target: *const abi.CompiledImport) !voi
 
 fn selectImportFile(self: *Discovery, owner: []const u8, source: []const u8, reference: *const abi.HeaderImport) !?[]const u8 {
     const traversal = self.traversal;
-    const path = try @import("sources/module_path.zig").select(traversal.io, traversal.allocator, source, traversal.inputs);
+    const path = try modulePath(traversal.io, traversal.allocator, source, false, null, traversal.inputs);
     const span: zx.Span = .{ .start = @intCast(reference.start), .end = @intCast(reference.end) };
     var reporter: zx.Reporter = .{};
 
@@ -258,18 +258,13 @@ fn loadImportText(self: *Discovery, path: []const u8, known: ?[]const u8) !bool 
 }
 
 const resources = compiler.project.resources;
-const Registration = @import("watch_inputs").observation.registration.Context;
 const template_abi = @import("cli_abi").layouts.@"zig:source_loader_host";
 const TemplateFile = @import("cli_abi").native.@"zig:source_loader_host".TemplateFile;
 const template_rule = @import("cli_source").load_source_template;
-const TemplateState = std.meta.Child(@FieldType(template_rule.zx_pending, "store_0"));
 
-const TemplateHost = struct {
-    store_0: *TemplateState,
-    pub fn commit(self: *TemplateHost, pending: anytype) error{}!void {
-        if (pending.store_0) |next| self.store_0.* = next;
-    }
-};
+fn emptyTemplate(comptime State: type) std.meta.Child(State) {
+    return .{ .paths = &.{}, .files = &.{} };
+}
 
 fn prepareTemplate(io: std.Io, allocator: std.mem.Allocator, source: compiler.project.Source, project: compiler.project.Options, inputs: ?*Inputs) !compiler.project.Source {
     var reporter: zx.Reporter = .{};
@@ -295,15 +290,21 @@ fn prepareTemplate(io: std.Io, allocator: std.mem.Allocator, source: compiler.pr
         view.* = value;
     }
 
-    var registration: Registration = if (inputs) |observed| .{ .inputs = observed } else undefined;
-    const reference = &registration;
-    var loaded: TemplateState = &.{ .paths = &.{}, .files = &.{} };
-    var host: TemplateHost = .{ .store_0 = &loaded };
+    const observation = if (inputs) |tracking| tracking.context() else undefined;
+    const execution = Inputs.executionAllocator(inputs, allocator);
+    var host = try Inputs.StoreHost(template_rule, emptyTemplate).init(execution, inputs);
 
-    const outcome = try template_rule.executeIn(allocator, &.{
+    const outcome = try template_rule.executeIn(execution, &.{
         .request = &.{ .source = source.source, .root = project.root_dir, .path = source.path, .roots = roots, .references = views },
-        .registration = if (inputs != null) @ptrCast(&reference) else null,
+        .registration = if (inputs != null) &observation else null,
     }, &host, io);
+
+    if (outcome.ownership) |ownership| return switch (ownership) {
+        .Alias => error.PackageSourceMustUsePhysicalPath,
+        .Outside => error.UndeclaredPackageSource,
+        .Undeclared => error.SourceBelongsToUndeclaredPackage,
+        .Valid, .Missing => unreachable,
+    };
 
     if (outcome.expanded) |expanded| {
         const origins = try allocator.alloc(resources.Origin, expanded.origins.len);
@@ -334,4 +335,42 @@ fn templateFiles(allocator: std.mem.Allocator, files: []const TemplateFile) std.
     }
 
     return templates;
+}
+
+pub fn readSourceFile(allocator: std.mem.Allocator, io: std.Io, path: []const u8, limit: u64, mode: @import("cli_abi").native.@"zig:source_loader_host".FileReadMode) !*const template_abi.SourceFileRead {
+    const content = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited64(limit)) catch |err| {
+        if (mode == .Optional) {
+            if (err == error.FileNotFound) return &.{ .content = null, .error_name = "" };
+
+            return err;
+        }
+
+        if (err == error.OutOfMemory or (err == error.Canceled and mode == .ReportExceptCancel)) return err;
+
+        const result = try allocator.create(template_abi.SourceFileRead);
+
+        result.* = .{ .content = null, .error_name = @errorName(err) };
+
+        return result;
+    };
+
+    const result = try allocator.create(template_abi.SourceFileRead);
+
+    result.* = .{ .content = content, .error_name = "" };
+
+    return result;
+}
+
+pub fn modulePath(io: std.Io, allocator: std.mem.Allocator, path: []const u8, entry: bool, member: ?[]const u8, inputs: ?*Inputs) ![]const u8 {
+    const selection = @import("cli_source").select_source_path;
+    const context = if (inputs) |tracking| tracking.context() else undefined;
+    const execution = Inputs.executionAllocator(inputs, allocator);
+    var host = try Inputs.StoreHost(selection, null).init(execution, inputs);
+
+    return selection.executeIn(execution, &.{
+        .path = path,
+        .entry = entry,
+        .member = member,
+        .registration = if (inputs != null) &context else null,
+    }, &host, io);
 }

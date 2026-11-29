@@ -21,7 +21,7 @@ pub fn fromPublication(path: []const u8, published: anytype, tables: Tables, exp
         .output_ownership = @fromBackingInt(@intCast(@backingInt(published.ports.ownership))),
         .symbols = if (payload) |value| zx.columns.view(ir.SymbolTable, value.symbols) else .{},
         .expressions = if (payload) |value| zx.columns.view(ir.ExpressionTable, value.expressions) else .{},
-        .body = if (payload) |value| @import("../../artifact/materializing/publication/host.zig").Descriptors.control(value.root, value.control) else .{},
+        .body = if (payload) |value| @import("../../artifact.zig").FunctionPublication.Descriptors.control(value.root, value.control) else .{},
         .contracts = if (payload) |value| zx.columns.view(ir.ContractTable, value.contracts) else .{},
         .exports = exports,
         .constant_exports = constants,
@@ -82,7 +82,7 @@ pub const Publication = struct {
     const Surface = @import("../../artifact/surface.zig").Publication;
     const verification = @import("../../artifact/validation/view.zig");
     const Retained = @import("../artifact/binding/host.zig").Retained;
-    const destination = @import("../../artifact/materializing/publication/host.zig").Descriptors;
+    const destination = @import("../../artifact.zig").FunctionPublication.Descriptors;
     const rule = @import("generated_artifact_program_publication");
     const Input = std.meta.Child(rule.Input);
     const Store = std.meta.Child(@FieldType(Input, "store_source"));
