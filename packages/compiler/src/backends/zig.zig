@@ -14,8 +14,13 @@ pub const abi_view = @import("genz").zx.modules.abi_view;
 pub const gateway = @import("zig/gateway/root.zig");
 pub const state = @import("zig/state.zig");
 pub const partition = @import("zig/partition.zig");
+
 /// The vectorized substring search generated-code scans share.
-pub const search = @import("zig/search.zig");
+pub const search = struct {
+    pub fn find(haystack: []const u8, start: usize, needle: []const u8) ?usize {
+        return std.mem.indexOfPos(u8, haystack, start, needle);
+    }
+};
 
 pub fn emitLibrary(allocator: std.mem.Allocator, result: *const @import("../library/root.zig").Result) (library.Error || error{ InvalidIr, UnverifiedContracts })!LibraryBundle {
     return emitLibraryCached(allocator, result, null);

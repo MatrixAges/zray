@@ -10,10 +10,6 @@ pub const Storage = data.Storage;
 
 allocator: std.mem.Allocator,
 items: Storage = .{},
-pub fn append(self: *Self, types: ir.TypeTable, first: usize, origin: Origin) std.mem.Allocator.Error!void {
-    try @import("../analysis/semantic/produce.zig").append(self.allocator, &self.items, types, first, origin);
-}
-
 pub fn same(left: Origin, right: Origin) bool {
     if (std.meta.activeTag(left) != std.meta.activeTag(right)) return false;
 

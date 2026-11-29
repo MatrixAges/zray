@@ -160,7 +160,7 @@ fn nested(self: *Lower, id: ir.ExprId) Lower.Error!?node.ExpressionId {
 }
 
 fn anchor(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
-    if (usesValue(self, id)) return @import("../../value_call/root.zig").expression(self, id);
+    if (usesValue(self, id)) return @import("../../invocation/execute.zig").Value.expression(self, id);
 
     return self.expr(id);
 }

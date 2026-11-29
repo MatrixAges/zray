@@ -1,4 +1,3 @@
-pub const state = @import("publication_host").effects.state;
 pub const Error = error{SourceLoadFailure};
 
 pub const Failure = struct {
@@ -12,3 +11,9 @@ pub const Failure = struct {
         return if (err == error.SourceLoadFailure) self.value.? else err;
     }
 };
+
+pub fn state(comptime T: type, handle: *const anyopaque) *T {
+    const reference: *const *T = @ptrCast(@alignCast(handle));
+
+    return reference.*;
+}

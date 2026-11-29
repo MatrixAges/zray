@@ -14,7 +14,7 @@ pub fn append(self: *Lower, output: *std.ArrayList(node.Statement), values: ir.B
             consumed_previous = returned != null;
         }
 
-        if (returned == null) returned = if (self.value_output) try @import("../../value_call/root.zig").expression(self, id) else try self.expr(id);
+        if (returned == null) returned = if (self.value_output) try @import("../../invocation/execute.zig").Value.expression(self, id) else try self.expr(id);
         if (self.state_active) returned = try @import("../../state_value/ownership.zig").clip(self, output, id, returned.?);
     }
 

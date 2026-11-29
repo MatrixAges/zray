@@ -13,7 +13,7 @@ pub const Native = struct {
         return .{ .program = self.value.ast };
     }
     pub fn signature(self: Native, types: *Types, constants: []const zx.ir.Constant) zx.Error!Signature.Result {
-        if (module_result.indexed_enabled) return @import("source_signature/host.zig").analyzeNative(types, self.value.source, self.value.ast, constants);
+        if (module_result.indexed_enabled) return Signature.Generated.analyzeNative(types, self.value.source, self.value.ast, constants);
 
         types.declarations = self.value.ast.declarations;
 
@@ -57,7 +57,7 @@ pub const Indexed = if (module_result.indexed_enabled) struct {
         return .{ .source = self.value.source, .storage = self.value.output };
     }
     pub fn signature(self: Self, types: *Types, constants: []const zx.ir.Constant) zx.Error!Signature.Result {
-        return @import("source_signature/host.zig").analyze(types, self.value.source, self.value.output, constants);
+        return Signature.Generated.analyze(types, self.value.source, self.value.output, constants);
     }
 
     pub fn analyze(self: Self, analyzer: *Context, file_name: []const u8) zx.Error!zx.ir.Program {

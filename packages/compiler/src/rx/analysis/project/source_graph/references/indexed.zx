@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import memory from "memory"
 import columns from "memory/columns"
 
@@ -32,19 +33,31 @@ export default function (in: Input): Output {
             const row_index = state.remaining - 1
             const start = row_index * references.width
             const row = memory.borrowU8Range(references.bytes, start, references.width)
-            const attribute = columns.readBorrowedRowReference(
+            const attribute_address = memory.borrowU8Range(
                 row,
                 references.attribute,
-                references.attribute_width
+                references.missing_attribute.length
             )
-            const node: u8[]? = match {
-                attribute == null => columns.readBorrowedRowReference(
+            const has_attribute = !bytes.equals(
+                attribute_address,
+                references.missing_attribute
+            )
+            const address = match has_attribute {
+                true => attribute_address,
+                _ => memory.borrowU8Range(
                     row,
                     references.node,
-                    references.node_width
-                ),
-                _ => null
+                    references.node_pointer_width
+                )
             }
+            const size =
+                has_attribute ? references.attribute_width : references.node_width
+
+            const referenced = columns.readReferencedBytes({
+                items: address,
+                offset: 0,
+                size
+            }, 0)
             const target = match row[references.target] {
                 target_module => Target.Module,
                 target_function => Target.Function,
@@ -54,8 +67,8 @@ export default function (in: Input): Output {
             const delivery = deliver({
                 scan,
                 xml,
-                node,
-                attribute,
+                node: has_attribute ? null : referenced,
+                attribute: has_attribute ? referenced : null,
                 target,
                 role: row[references.role],
                 package_allowed: row[references.package_allowed] != 0

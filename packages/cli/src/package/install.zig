@@ -6,6 +6,7 @@ const arguments = @import("cli_source").package_install;
 pub const Options = std.meta.Child(arguments.Output);
 pub const usage = "zxc pkg install [pkg.yaml] [--index index.json] [--offline] [--frozen-lockfile]\n";
 const rule = @import("cli_source").workflow;
+const cache_constants = @import("cli_source").toolchain_constants.@"zx.constants";
 const Pending = rule.zx_pending;
 
 fn Store(comptime field: []const u8) type {
@@ -25,14 +26,30 @@ const StoreHost = struct {
         }
     }
 
-    fn checking(self: *const StoreHost) bool {
+    fn workspaceError(self: *const StoreHost) ?anyerror {
         inline for (@typeInfo(Pending).@"struct".field_names) |field| {
             const current = @field(self, field).*;
 
-            if (comptime @hasField(std.meta.Child(@TypeOf(current)), "checking")) return current.checking;
+            if (comptime @hasField(std.meta.Child(@TypeOf(current)), "workspace_operation")) {
+                return switch (current.workspace_operation) {
+                    .Idle => null,
+                    .Discovering => error.InvalidWorkspace,
+                    .Reviewing => error.WorkspaceChangedDuringInstall,
+                };
+            }
         }
 
         @compileError("Package publication review Store is missing");
+    }
+
+    fn execute(self: *StoreHost, io: std.Io, allocator: std.mem.Allocator, input: rule.Input) !rule.Output {
+        return rule.executeIn(allocator, input, self, io) catch |err| {
+            if (err != error.OutOfMemory) {
+                if (self.workspaceError()) |cause| return cause;
+            }
+
+            return err;
+        };
     }
 };
 
@@ -46,7 +63,7 @@ fn emptyStore(comptime State: type) std.meta.Child(State) {
         };
     }
 
-    if (comptime @hasField(T, "checking")) return .{ .checking = false };
+    if (comptime @hasField(T, "workspace_operation")) return .{ .workspace_operation = .Idle };
     if (comptime @hasField(T, "packages")) return .{ .packages = &.{}, .dependencies = &.{} };
 
     return @import("workspace.zig").initialStore(State);
@@ -79,16 +96,6 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, args: []const []const u8, e
 }
 
 fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environment: *const std.process.Environ.Map) !usize {
-    const root = try std.Io.Dir.cwd().realPathFileAlloc(io, std.fs.path.dirname(options.path) orelse ".", allocator);
-    var workspace = try @import("workspace.zig").load(io, allocator, options.path);
-
-    defer workspace.deinit();
-
-    if (workspace.diagnostic != null) return error.InvalidWorkspace;
-
-    const cache = try @import("toolchain_cache").root(allocator, environment);
-    const members = pkgs.workspace.Members.manifests(workspace.packages);
-    const declarations = pkgs.workspace.manifest.Manifests.borrow(&.{"manifest"}, workspace.packages);
     var store_0: Store("store_0") = &emptyStore(Store("store_0"));
     var store_1: Store("store_1") = &emptyStore(Store("store_1"));
     var store_2: Store("store_2") = &emptyStore(Store("store_2"));
@@ -105,46 +112,52 @@ fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
         .store_5 = &store_5,
     };
 
-    const result = rule.executeIn(allocator, &.{
-        .configuration = options.path,
-        .index = options.index,
-        .embedded_index = @import("bundle").index,
-        .limit = std.math.maxInt(usize),
-        .fetch = &.{ .cache = cache, .offline = options.offline },
-        .members = members.count,
-        .member_views = &.{
-            .names = @ptrCast(&members.names),
-            .paths = @ptrCast(&members.paths),
-            .versions = @ptrCast(&members.versions),
-            .count = members.count,
-            .local = &.{},
+    var request: std.meta.Child(rule.Input) = .{
+        .decoded = null,
+        .start = &.{
+            .configuration = options.path,
+            .index = options.index,
+            .embedded_index = @import("bundle").index,
+            .limit = std.math.maxInt(usize),
+            .offline = options.offline,
+            .cache_environment = &.{
+                .configured = environment.get(cache_constants.cache_override),
+                .xdg = environment.get(cache_constants.xdg_cache),
+                .home = environment.get(cache_constants.user_home),
+                .local_app_data = environment.get(cache_constants.windows_cache),
+            },
+            .maximum_edges = pkgs.Lock.maximum_dependencies,
+            .maximum_packages = pkgs.Lock.maximum_packages,
+            .frozen = options.frozen,
         },
-        .workspace_declarations = &.{
-            .production_names = @ptrCast(&declarations.production_names),
-            .production_requirements = @ptrCast(&declarations.production_requirements),
-            .development_names = @ptrCast(&declarations.development_names),
-            .development_requirements = @ptrCast(&declarations.development_requirements),
-        },
-        .manifests = &.{
-            .names = @ptrCast(&declarations.names),
-            .versions = @ptrCast(&declarations.versions),
-            .production_names = @ptrCast(&declarations.production_names),
-            .production_requirements = @ptrCast(&declarations.production_requirements),
-            .development_names = @ptrCast(&declarations.development_names),
-            .development_requirements = @ptrCast(&declarations.development_requirements),
-        },
-        .maximum_edges = pkgs.Lock.maximum_dependencies,
-        .maximum_packages = pkgs.Lock.maximum_packages,
-        .root = root,
-        .frozen = options.frozen,
-    }, &store, io) catch |err| {
-        if (err != error.OutOfMemory and store.checking()) return error.WorkspaceChangedDuringInstall;
-
-        return err;
     };
+
+    const initial = try store.execute(io, allocator, &request);
+
+    const result = if (initial.registry) |registry| loaded: {
+        const index = try std.json.parseFromSliceLeaky(pkgs.Index, allocator, registry.source, .{});
+        const rows = try registryColumns(allocator, index, registry.options.limit);
+
+        request.decoded = &.{
+            .options = registry.options,
+            .rows = rows,
+            .format = index.format_version,
+        };
+
+        break :loaded try store.execute(io, allocator, &request);
+    } else initial;
 
     return switch (result.status) {
         .Installed => @intCast(result.count.?),
+        .CacheUnavailable => switch (result.cache_error.?) {
+            .Ready => unreachable,
+            inline else => |failure| @field(anyerror, @tagName(failure)),
+        },
+        .InvalidRegistry => switch (result.registry_error.?) {
+            .Valid => unreachable,
+            inline else => |failure| @field(anyerror, @tagName(failure)),
+        },
+        .RegistryRequired => unreachable,
         .InstalledManifestMissing => error.FileNotFound,
         inline else => |failure| @field(anyerror, @tagName(failure)),
     };
@@ -156,12 +169,6 @@ pub fn fetchArchive(allocator: std.mem.Allocator, io: std.Io, base: []const u8, 
         .archive = source,
         .sha256 = release.sha256,
     }, base, cache, offline);
-}
-
-pub fn parseRegistry(allocator: std.mem.Allocator, source: []const u8, limit: u64) !*const native_install.Registry {
-    const parsed = try pkgs.Index.parse(allocator, source);
-
-    return registryColumns(allocator, parsed.value, limit);
 }
 
 pub fn registryColumns(allocator: std.mem.Allocator, index: pkgs.Index, limit: u64) !*const native_install.Registry {

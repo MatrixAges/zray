@@ -5,6 +5,21 @@
 
     <Store from="state" as="collection" />
 
+    <If on={$in.loaded != null}>
+        <Call module="finish_item" in={$in.loaded} />
+
+        <Return
+            value={{
+                ...$in,
+                index: $in.index + 1,
+                flags: $ctx.finish_item,
+                request: null,
+                loaded: null,
+                running: $ctx.finish_item.valid
+            }}
+        />
+    </If>
+
     <Call
         fn="next_queued"
         in={{
@@ -38,12 +53,22 @@
         }}
     />
 
+    <If on={$ctx.item.request != null}>
+        <Return
+            value={{
+                ...$in,
+                request: $ctx.item.request,
+                running: false
+            }}
+        />
+    </If>
+
     <Return
         value={{
             ...$in,
             index: $in.index + 1,
-            flags: $ctx.item,
-            running: $ctx.item.valid
+            flags: $ctx.item.flags,
+            running: $ctx.item.flags.valid
         }}
     />
 </Module>

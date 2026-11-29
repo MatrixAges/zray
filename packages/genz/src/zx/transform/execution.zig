@@ -1,4 +1,5 @@
 const std = @import("std");
+const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../../node.zig");
@@ -105,9 +106,11 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
     const element_symbol = if (transform.kind == .sort) 0 else @backingInt(transform.parameters[@intFromBool(transform.kind == .reduce)]);
     var types: std.meta.Child(@FieldType(Elements, "types")) = undefined;
     const elements = @import("../state_value/element_emission.zig").borrowSource(Elements, self, &types);
+    const ast_writer = AstWriterStorage.init(self);
+    const writer = ast_writer.bind();
 
     const ast: Ast = .{
-        .writer = @ptrCast(self),
+        .writer = @ptrCast(&writer),
         .lower = @ptrCast(self),
         .elements = &elements,
     };
@@ -115,6 +118,7 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
     const sort: Sort = if (transform.kind == .sort) .{
         .id = @backingInt(context.id),
         .writer = ast.writer,
+        .auxiliary_base = self.task_declarations.count(),
         .lower = ast.lower,
         .target = @backingInt(transform.target),
         .environment = @backingInt(transform.initial.?),

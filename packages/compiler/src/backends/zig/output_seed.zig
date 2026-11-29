@@ -16,7 +16,7 @@ pub fn changes(allocator: std.mem.Allocator, input: model.Input) std.mem.Allocat
                     var index: zx.bytes.Map(u64) = .empty;
 
                     try index.ensureTotalCapacity(allocator, @intCast(input.previous_paths.len));
-                    for (input.previous_paths, input.previous_hashes) |name, value| index.putAssumeCapacity(name, value);
+                    for (input.previous_paths, input.previous_hashes) |previous_path, value| index.putAssumeCapacity(previous_path, value);
 
                     by_path = index;
                 }

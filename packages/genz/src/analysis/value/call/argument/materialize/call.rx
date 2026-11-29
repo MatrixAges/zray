@@ -1,0 +1,35 @@
+<Module>
+    <Type from="model" as="Argument" />
+    <Type from="../borrow/model" as="Borrow" />
+
+    <Args in={Argument.Call} out={Argument.Output} />
+
+    <Task name="operand" out={$ctx.materialize}>
+        <Call
+            module="../borrow/materialize"
+            in={{
+                mode: Borrow.Mode.Auto,
+                id: $in.operand ?? 0
+            }}
+        />
+    </Task>
+
+    <Call
+        module="../borrow/materialize"
+        in={{
+            mode: Borrow.Mode.BindCall,
+            id: $in.id,
+            bound: $ctx.task.operand.root
+        }}
+    />
+
+    <Call
+        fn="join_call"
+        in={[
+            $ctx.task.operand,
+            $ctx.materialize
+        ]}
+    />
+
+    <Return value={$ctx.join_call} />
+</Module>

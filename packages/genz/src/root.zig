@@ -10,7 +10,7 @@ const flow = @import("zx/uniqueness/flow.zig");
 
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{
     @This(),
-    @import("zx/expressions/evaluate/native.zig"),
+    @import("zx/expressions/evaluate.zig").Native,
     @import("zx/construction/publication.zig"),
     @import("zx/iteration_value/result.zig"),
     @import("zx/types.zig"),
@@ -21,5 +21,4 @@ pub const resolveNative = @import("zx").native_lookup.Resolver(&.{
     @import("zx/uniqueness/flow/execution.zig"),
     @import("zx/uniqueness/identity.zig"),
     @import("zx/uniqueness/program/driver.zig"),
-    @import("zx/value_call/argument.zig"),
 }).resolve;

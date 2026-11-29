@@ -1,0 +1,28 @@
+<Module>
+    <Type from="turn" as="Backend" />
+    <Type from="model" as="Response" />
+
+    <Args in={Backend.Receive} out={Response.ReceivedResponse?} />
+
+    <Store from="translation" as="translation" />
+
+    <If on={$in.prepared != null}>
+        <Call module="write_command" in={$in.prepared} />
+
+        <Call
+            module="listen"
+            in={{
+                environment: $in.environment,
+                protocol: $in.protocol,
+                arguments: $in.prepared.arguments,
+                translation: false
+            }}
+        />
+
+        <Return value={$ctx.listen} />
+    </If>
+
+    <Call fn="pending_translation" in={$store.translation.history} />
+
+    <Return value={$ctx.pending_translation} />
+</Module>

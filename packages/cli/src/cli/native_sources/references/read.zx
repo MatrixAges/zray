@@ -2,15 +2,15 @@ import { Issue } from "../path/model"
 import classify from "./classify"
 import { Action } from "./model"
 
-import type { Builtin } from "native_resource_host"
-import type { Result } from "./model"
+import type { Builtin, Literal } from "native_resource_host"
+import type { RawResult } from "./model"
 
 export type Input = Builtin[]
 
-export type Output = Result
+export type Output = RawResult
 
 export default function (in: Input): Output {
-    const empty_paths: string[] = []
+    const empty_literals: Literal[] = []
     const empty_sources: bool[] = []
 
     const issue: Issue? = null
@@ -19,7 +19,7 @@ export default function (in: Input): Output {
         index: 0,
         dynamic_resources: false,
         c_imports: false,
-        paths: empty_paths,
+        literals: empty_literals,
         sources: empty_sources,
         issue
     }, {
@@ -43,13 +43,19 @@ export default function (in: Input): Output {
                 case Action.DynamicAsset:
                     state.dynamic_resources = true
                 case Action.Zig:
-                    const literal = item.literal ?? ""
-                    state.paths = state.paths.push(literal)[0]
-                    state.sources = state.sources.push(true)[0]
+                    const source_literal = item.literal
+
+                    if (source_literal != null) {
+                        state.literals = state.literals.push(source_literal)[0]
+                        state.sources = state.sources.push(true)[0]
+                    }
                 case Action.Asset:
-                    const literal = item.literal ?? ""
-                    state.paths = state.paths.push(literal)[0]
-                    state.sources = state.sources.push(false)[0]
+                    const asset_literal = item.literal
+
+                    if (asset_literal != null) {
+                        state.literals = state.literals.push(asset_literal)[0]
+                        state.sources = state.sources.push(false)[0]
+                    }
                 default:
             }
 
@@ -59,7 +65,7 @@ export default function (in: Input): Output {
             return {
                 dynamic_resources: state.dynamic_resources,
                 c_imports: state.c_imports,
-                paths: state.paths,
+                literals: state.literals,
                 sources: state.sources,
                 issue: state.issue
             }

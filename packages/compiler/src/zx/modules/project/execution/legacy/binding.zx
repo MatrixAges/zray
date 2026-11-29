@@ -1,0 +1,18 @@
+import { Step } from "../delivery/effect"
+
+import type { Effect as Output } from "../delivery/effect"
+import type { Output as Input } from "./cursor"
+
+export type { Effect as Output } from "../delivery/effect"
+export type { Output as Input } from "./cursor"
+
+export default function (in: Input): Output {
+    const binding = in.bindings[in.index]
+
+    return {
+        step: Step.BindLegacy,
+        row: binding.row,
+        name: binding.name,
+        namespace: binding.namespace
+    }
+}

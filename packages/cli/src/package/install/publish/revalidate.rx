@@ -1,11 +1,12 @@
 <Module>
     <Type from="revalidate_model" as="Lock" />
+    <Type from="../model" as="Installation" />
 
     <Args in={[string, Lock.Previous]} out={string?} />
 
     <Store from="review" as="review" />
 
-    <Call fn="checking" in={true} setter={[$store.review.phase]} />
+    <Call fn="phase" in={Installation.Phase.Reviewing} setter={[$store.review.phase]} />
 
     <Call
         module="../../workspace/collection/run"
@@ -14,7 +15,7 @@
         }}
     />
 
-    <Call fn="checking" in={false} setter={[$store.review.phase]} />
+    <Call fn="phase" in={Installation.Phase.Idle} setter={[$store.review.phase]} />
 
     <If on={$ctx.run.snapshot != null}>
         <Call fn="../../project/members" in={$ctx.run.snapshot} />

@@ -7,9 +7,13 @@ const project_loader = @import("../project.zig");
 const manifest = @import("../../package/manifest/model.zig");
 const configuration = @import("../configuration/root.zig");
 const library = @import("../library/analyze.zig");
+const lint_source = @import("source.zig");
 const rule = @import("cli_source").lint_semantics;
 const abi = @import("cli_abi").layouts.@"zig:lint_workflow_host";
 const Input = std.meta.Child(rule.Input);
+const Special = std.meta.Child(std.meta.Child(@FieldType(Input, "special")));
+const Reachable = std.meta.Child(std.meta.Child(@FieldType(Input, "continuation")));
+const SourceInput = std.meta.Child(std.meta.Child(@FieldType(Reachable, "pending")));
 const Store0 = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
 const Store1 = std.meta.Child(@FieldType(rule.zx_pending, "store_1"));
 
@@ -29,12 +33,15 @@ fn initialStore(comptime Pointer: type) Pointer {
 }
 
 const Resources = struct {
+    syntax: lint_source.Syntax = .{},
     loaded: project_loader.Loaded = undefined,
     collection: ?collection.Result = null,
     functions: []const rx.TextSource = &.{},
     gateway: ?gateway.Result = null,
     analyzed: ?library.Result = null,
     fn deinit(self: *Resources) void {
+        self.syntax.deinit();
+
         if (self.analyzed) |*analyzed| analyzed.deinit();
         if (self.gateway) |*analyzed| analyzed.deinit();
         if (self.collection) |*loaded| loaded.deinit();
@@ -67,9 +74,15 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
     var store_1 = initialStore(Store1);
     var host: StoreHost = .{ .store_0 = &store_0, .store_1 = &store_1 };
     var project: abi.SemanticProject = undefined;
+    var continuation: Reachable = undefined;
+    var special: Special = undefined;
+    var pending: SourceInput = undefined;
 
     var input: Input = .{
         .stage = .Start,
+        .gateway = false,
+        .special = null,
+        .continuation = null,
         .manifest = false,
         .valid = false,
         .project = null,
@@ -113,6 +126,23 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
 
                 input.items = result.services;
                 input.valid = result.valid;
+            },
+            .CheckSource, .CheckSpecial => {
+                continuation = if (step.special) |request| request.continuation.?.* else step.continuation.?.*;
+                pending = continuation.pending.?.*;
+
+                try resources.syntax.apply(context.allocator, &pending, continuation.effect.?);
+
+                continuation.pending = &pending;
+                input.continuation = &continuation;
+
+                if (step.special) |request| {
+                    special = request.*;
+                    special.continuation = &continuation;
+                    input.special = &special;
+                } else {
+                    input.gateway = step.gateway.?;
+                }
             },
             .Link => {
                 var linked = if (step.gateway.?)

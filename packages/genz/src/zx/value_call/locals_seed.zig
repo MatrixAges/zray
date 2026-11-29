@@ -72,7 +72,7 @@ pub fn optionalCall(self: *Lower, body: *std.ArrayList(node.Statement), symbol: 
 
     if (!self.value_functions[@backingInt(invocation.function)]) return null;
 
-    return try @import("root.zig").borrowInvocation(self, body, invocation);
+    return try @import("../invocation/execute.zig").Value.borrowInvocation(self, body, invocation);
 }
 
 fn inputProjection(program: ir.Program, id: ir.ExprId) bool {

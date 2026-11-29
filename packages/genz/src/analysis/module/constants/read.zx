@@ -1,0 +1,74 @@
+import bytes from "std:bytes"
+import floats from "std:float"
+import integers from "std:integer"
+import {
+    scalar_boolean,
+    scalar_enumeration,
+    scalar_float,
+    scalar_integer,
+    scalar_negative_integer,
+    scalar_string
+} from "core/constant/const"
+import payloadWord from "core/constant/payload_word"
+import memory from "memory"
+import { readBorrowedRowText } from "memory/columns"
+
+import { ExpressionsKind } from "../../../printer/model/expressions"
+
+import type { Cursor as Input, Item as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { row, source } = in
+    const { rows, types } = source
+
+    const type_id = memory.readColumnU32(rows.types, row)
+    const kind = memory.readScalarKind(rows.values, row)
+    const payload = memory.borrowScalarPayload(rows.values, row)
+
+    const word = match kind {
+        scalar_float => 0,
+        scalar_string => 0,
+        _ => payloadWord({
+            payload,
+            kind
+        })
+    }
+
+    const text = match kind {
+        scalar_string => bytes.fromText(readBorrowedRowText(payload, 0)),
+        scalar_enumeration => bytes.fromText(
+            types
+                .names[integers.widen(
+                    types.first[integers.widen(
+                        type_id
+                    )]
+                ) + word]
+        ),
+        _ => []
+    }
+
+    return {
+        name: bytes.fromText(memory.readTextColumn(rows.names, row)),
+        type_id,
+        literal: {
+            kind: match kind {
+                scalar_integer => ExpressionsKind.Integer,
+                scalar_negative_integer => ExpressionsKind.Integer,
+                scalar_float => ExpressionsKind.Float,
+                scalar_string => ExpressionsKind.String,
+                scalar_boolean => ExpressionsKind.Boolean,
+                _ => ExpressionsKind.EnumLiteral
+            },
+            integer: word,
+            float: match kind {
+                scalar_float => floats.bits(memory.readScalarFloat(rows.values, row)),
+                _ => 0
+            },
+            text,
+            boolean: word != 0,
+            negative: kind == scalar_negative_integer,
+            cast: false,
+            valid: true
+        }
+    }
+}

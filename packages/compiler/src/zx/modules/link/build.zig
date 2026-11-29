@@ -9,24 +9,29 @@ pub const Error = model.Error || error{ConflictingInterface};
 allocator: std.mem.Allocator,
 temporary: std.mem.Allocator,
 modules: []const model.Module,
-plan: @import("graph.zig").Plan,
+plan: @import("../link.zig").Plan,
 type_mappings: []const []const ir.TypeId,
 functions: ir.FunctionStorage = .{},
 native_modules: ir.NativeModuleStorage = .{},
 module_functions: []?ir.FunctionId,
 pub fn moduleSeed(self: *Self, index: usize, comptime entry: bool) Error!?Nodes.FunctionEntry {
     const value = &self.modules[index];
-    const admission = @import("artifact/admission/host.zig");
 
     if (!value.native_modules.validStructure() or !value.functions.validStructure()) return error.InvalidModule;
 
-    const mappings = try admission.reserve(self.temporary, value);
+    const functions = try self.temporary.alloc(?ir.FunctionId, value.functions.count() + @intFromBool(value.function != null));
+
+    errdefer self.temporary.free(functions);
+
+    const natives = try self.temporary.alloc(?ir.NativeModuleId, value.native_modules.count());
+
+    @memset(functions, null);
 
     var nodes: Nodes = .{
         .allocator = self.allocator,
         .types = .{ .mapped = self.type_mappings[index] },
-        .functions = .{ .indexed = mappings.functions },
-        .native_modules = .{ .indexed = mappings.modules },
+        .functions = .{ .indexed = functions },
+        .native_modules = .{ .indexed = natives },
     };
 
     try checkExportsSeed(value.exports, nodes.types);
@@ -36,8 +41,9 @@ pub fn moduleSeed(self: *Self, index: usize, comptime entry: bool) Error!?Nodes.
 
     if (!constants(value.types, value.constant_exports)) return error.InvalidModule;
     if (!constants(value.types, value.constant_imports)) return error.InvalidModule;
-    try native.link(self.temporary, &self.native_modules, value.native_modules, mappings.modules, &nodes);
-    try self.bindSignaturesSeed(index, mappings.functions[0..value.functions.count()], &nodes);
+
+    try native.link(self.temporary, &self.native_modules, value.native_modules, natives, &nodes);
+    try self.bindSignaturesSeed(index, functions[0..value.functions.count()], &nodes);
 
     for ([_][]const @import("../function_import.zig"){ value.function_imports, value.members }) |bindings| for (bindings) |binding| {
         if (!binding.valid()) return error.InvalidModule;
@@ -49,7 +55,7 @@ pub fn moduleSeed(self: *Self, index: usize, comptime entry: bool) Error!?Nodes.
     const function = if (value.function) |*body| body else return null;
     const own: ir.FunctionId = @fromBackingInt(@intCast(self.functions.count()));
 
-    mappings.functions[value.functions.count()] = own;
+    functions[value.functions.count()] = own;
 
     if (function.external != null or !std.mem.eql(u8, value.path, function.file_name)) return error.InvalidModule;
 

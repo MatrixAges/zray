@@ -25,7 +25,8 @@ export type Input = {
     zig_archive?: u8[],
     zig_archive_base: string,
     zig_archive_path: string,
-    library_suffixes: LibrarySuffixes
+    library_suffixes: LibrarySuffixes,
+    completed?: Completed
 }
 
 export type Output = {
@@ -33,7 +34,8 @@ export type Output = {
     root?: string,
     executable?: string,
     library?: string,
-    standard?: string
+    standard?: string,
+    cache?: CacheInput
 }
 
 export type Probe = {
@@ -41,12 +43,22 @@ export type Probe = {
     suffixes: LibrarySuffixes
 }
 
-export type CacheOutput = Output.Pick("status", "root")
+export type CacheOutput = Output.Pick("status", "cache")
 
-export type Readiness =
-    Input.Pick("expected_marker", "override", "windows") & {
-        directory: string
-    }
+export type Completed = {
+    status: Status,
+    root: string,
+    executable?: string
+}
+
+export type Installation = Completed & {
+    windows: bool,
+    library_suffixes: LibrarySuffixes
+}
+
+export type Readiness = Input.Pick("expected_marker") & {
+    directory: string
+}
 
 export type Archive = {
     directory: string,
@@ -62,6 +74,8 @@ export enum CachePhase {
     ZigArchive,
     StandardArchive,
     OpenStaging,
+    ProbeRoot,
+    ProbeStaging,
     Done
 }
 
@@ -87,5 +101,8 @@ export type Locked = {
     cache: CacheInput,
     opened: bool,
     status: Status,
-    archive?: ArchiveRequest
+    archive?: ArchiveRequest,
+    probes: string[],
+    probe_index: u64,
+    readable: bool
 }

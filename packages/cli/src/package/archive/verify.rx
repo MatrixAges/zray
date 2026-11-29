@@ -4,13 +4,19 @@
 
     <Args
         in={{
-            gzip: Gzip.Input,
+            gzip: Gzip.Metadata,
             tar: Tar.Request
         }}
         out={Tar.Status}
     />
 
-    <Call fn="envelope" in={$in.gzip} />
+    <Call
+        fn="envelope"
+        in={{
+            ...$in.gzip,
+            actual_size: $in.tar.source.length
+        }}
+    />
 
     <If on={$ctx.envelope != Tar.Status.Valid}>
         <Return value={$ctx.envelope} />

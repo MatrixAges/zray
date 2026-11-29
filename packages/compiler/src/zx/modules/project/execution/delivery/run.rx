@@ -10,7 +10,10 @@
         <Call
             module="bind"
             in={{
-                ...$in.omit(["completed"]),
+                ...$in.pick([
+                    "signature",
+                    "exported"
+                ]),
                 target: {
                     kind: Delivery.ProjectImportKind.Source,
                     row: $in.completed
@@ -31,25 +34,40 @@
 
     <Call fn="read_route" in={$store.delivery.effect} />
 
-    <If on={$ctx.read_route == Delivery.ProjectImportRoute.Resolve}>
-        <Call module="target" in={$in.omit(["completed"])} />
+    <If on={$ctx.read_route.route == Delivery.ProjectImportRoute.Resolve}>
+        <Call
+            module="target"
+            in={$in.pick([
+                "signature",
+                "exported"
+            ])}
+        />
 
         <Return value={$ctx.target} />
     </If>
 
-    <Switch on={$ctx.read_route}>
+    <Switch on={$ctx.read_route.route}>
         <Case value={Delivery.ProjectImportRoute.Native}>
-            <Call module="native" in={$in.omit(["completed"])} />
+            <Call
+                module="native"
+                in={$in.pick([
+                    "signature",
+                    "exported",
+                    "cached"
+                ])}
+            />
         </Case>
 
         <Case value={Delivery.ProjectImportRoute.Legacy}>
-            <Call
-                fn="stage"
-                in={{
-                    step: Effect.Step.BindLegacy
-                }}
-                setter={[$store.delivery.effect]}
-            />
+            <If on={$in.legacy != null && $ctx.read_route.row != null}>
+                <Call
+                    module="../legacy/bind"
+                    in={{
+                        ...$in.legacy,
+                        first: $ctx.read_route.row
+                    }}
+                />
+            </If>
 
             <If on={!$in.signature}>
                 <Call
@@ -69,7 +87,10 @@
             <Call
                 module="bind"
                 in={{
-                    ...$in.omit(["completed"]),
+                    ...$in.pick([
+                        "signature",
+                        "exported"
+                    ]),
                     target: {
                         kind: Delivery.ProjectImportKind.Intrinsic
                     }
@@ -78,13 +99,13 @@
         </Case>
 
         <Default>
-            <Call fn="diagnostic" in={$ctx.read_route} />
+            <Call fn="diagnostic" in={$ctx.read_route.route} />
 
             <Call
                 fn="stage"
                 in={{
                     step: Effect.Step.RejectRoute,
-                    route: $ctx.read_route,
+                    route: $ctx.read_route.route,
                     message: $ctx.diagnostic
                 }}
                 setter={[$store.delivery.effect]}

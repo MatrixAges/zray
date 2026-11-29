@@ -6,13 +6,12 @@ const Lower = @import("lower.zig");
 pub const modules = @import("modules.zig");
 pub const state = @import("state.zig");
 pub const io = @import("entry_flags/seed.zig").Io;
-pub const value_call = @import("value_call/root.zig");
+pub const value_call = @import("invocation/execute.zig").Value;
 pub const state_value = @import("state_value/root.zig");
 pub const capabilities = @import("entry_flags/seed.zig").Io.Capabilities;
 pub const tasks = @import("tasks/worker.zig").TaskStart;
 pub const references = @import("references.zig");
 pub const names = @import("names.zig");
-pub const partition = @import("partition.zig");
 pub const prepare = @import("inline_call/root.zig").prepare;
 pub const prepareWithWorkspace = @import("inline_call/root.zig").prepareWithWorkspace;
 pub const function_analysis = @import("function_analysis.zig");
@@ -54,7 +53,7 @@ fn bundleWithConcurrency(allocator: std.mem.Allocator, program: zx.ir.Program, c
 
     const temporary = arena.allocator();
     var lower = try initializePreparedWithConcurrency(temporary, allocator, try prepareWithWorkspace(temporary, allocator, program), concurrent);
-    const types = try @import("type_bundle.zig").render(allocator, &lower);
+    const types = try @import("modules.zig").TypeBundle.render(allocator, &lower);
 
     errdefer allocator.free(types);
 
@@ -127,7 +126,10 @@ fn initializeWorkspace(temporary: std.mem.Allocator, workspace: std.mem.Allocato
 
     if (!reusable) {
         if (generated) {
-            try @import("types/workspace.zig").allocateAbi(temporary, count, &type_values, &type_layouts);
+            const tables = try @import("types.zig").allocateAbiTables(temporary, count);
+
+            type_values = tables.values;
+            type_layouts = tables.layouts;
         } else {
             type_values = try temporary.alloc(node.ExpressionId, count);
             type_layouts = try temporary.alloc(node.ExpressionId, count);
@@ -168,3 +170,39 @@ fn initializeWorkspace(temporary: std.mem.Allocator, workspace: std.mem.Allocato
 
     return lowering;
 }
+
+pub const partition = struct {
+    const options = @import("genz_options");
+    pub const available = if (@hasDecl(options, "partition_groups")) options.partition_groups else options.generated_analysis;
+
+    pub const Input = struct {
+        callees: []const []const u32,
+        sizes: []const u64,
+        roots: []const u32,
+        partitions: u32,
+    };
+    pub const Plan = struct {
+        owners: []const u64,
+        members: []const []const u32,
+    };
+    pub fn plan(allocator: std.mem.Allocator, graph: Input) std.mem.Allocator.Error!Plan {
+        if (!available) unreachable;
+
+        const entry = @import("generated_partition_groups");
+        const Fields = std.meta.Child(entry.Input);
+
+        const input: Fields = .{
+            .callees = graph.callees,
+            .sizes = graph.sizes,
+            .roots = graph.roots,
+            .partitions = graph.partitions,
+        };
+
+        const output = zx.columns.invoke(entry.executeValue, allocator, &input) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => std.debug.panic("partition grouping failed: {s}", .{@errorName(err)}),
+        };
+
+        return .{ .owners = output.owners, .members = output.members };
+    }
+};

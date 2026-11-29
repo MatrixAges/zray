@@ -3,8 +3,10 @@ const rx = @import("rx");
 const Columns = @import("../initializer.zig").Layout.Columns;
 const target = @import("../../call/target.zig");
 
-pub fn plan(allocator: std.mem.Allocator, fragments: []const rx.ast.Node, offsets: []const u64, fields: []*const rx.ast.Node) std.mem.Allocator.Error!Columns {
-    const expressions = try allocator.alloc([]const u8, fields.len);
+pub fn plan(allocator: std.mem.Allocator, fragments: []const rx.ast.Node, offsets: []const u64) std.mem.Allocator.Error!Columns {
+    const count: usize = @intCast(offsets[fragments.len]);
+    const fields = try allocator.alloc(*const rx.ast.Node, count);
+    const expressions = try allocator.alloc([]const u8, count);
 
     for (fragments, offsets[0..fragments.len]) |fragment, offset| {
         for (fragment.children, @as(usize, @intCast(offset))..) |*field, index| {
@@ -29,5 +31,5 @@ pub fn plan(allocator: std.mem.Allocator, fragments: []const rx.ast.Node, offset
         end.* = text.items.len;
     }
 
-    return .{ .expressions = expressions, .names = names, .ends = ends, .text = text.items };
+    return .{ .fields = fields, .expressions = expressions, .names = names, .ends = ends, .text = text.items };
 }

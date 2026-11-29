@@ -4,7 +4,15 @@
 
     <Args in={Library.Inventory} out={Library.Files} />
 
-    <Loop on={$in.running && $in.status == Target.Status.Ready}>
+    <Call
+        fn="../index.listPublicationDirectory"
+        in={{
+            handle: $in.directory,
+            follow_symlinks: true
+        }}
+    />
+
+    <Loop on={$in.index < $in.entries.length && $in.status == Target.Status.Ready}>
         <Call
             module="preflight_entry"
             in={{
@@ -13,7 +21,8 @@
                 targets: [],
                 prefix: 0,
                 status: Target.Status.Ready,
-                running: true
+                entries: $ctx.listPublicationDirectory,
+                index: 0
             }}
         />
     </Loop>

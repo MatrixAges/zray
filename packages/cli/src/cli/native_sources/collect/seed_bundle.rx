@@ -1,5 +1,6 @@
 <Module>
     <Type from="model" as="Collection" />
+    <Type from="../path/model" as="Resource" />
 
     <Args in={Collection.SeedBundleStep} out={Collection.SeedBundleStep} />
 
@@ -45,19 +46,29 @@
     </If>
 
     <Call
-        fn="../index.readBundle"
-        in={[
-            $in.registration,
-            $ctx.resolve.path
-        ]}
+        module="../resources/discover"
+        in={{
+            registration: $in.registration,
+            root: $ctx.resolve.path
+        }}
     />
 
-    <If on={$ctx.readBundle.length != 0}>
+    <If on={!$ctx.discover.supported}>
+        <Return
+            value={{
+                ...$in,
+                issue: Resource.Issue.UnsupportedResource,
+                running: false
+            }}
+        />
+    </If>
+
+    <If on={$ctx.discover.paths.length != 0}>
         <Call
             fn="enqueue_batch"
             in={{
                 queue: $store.collection.queue,
-                paths: $ctx.readBundle,
+                paths: $ctx.discover.paths,
                 source: false
             }}
             setter={[$store.collection.queue]}

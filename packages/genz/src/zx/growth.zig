@@ -186,9 +186,12 @@ pub const Delivery = struct {
 
         defer scratch.deinit();
 
+        const ast_writer = publication.Writer.init(self);
+        const writer = ast_writer.bind();
+
         const call: Call = .{
             .frame = @ptrCast(self),
-            .writer = @ptrCast(self),
+            .writer = @ptrCast(&writer),
             .request = &input,
         };
 

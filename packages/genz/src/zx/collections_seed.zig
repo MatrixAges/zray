@@ -93,7 +93,7 @@ pub fn lower(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_on
             const selected = try self.builder.expression(.{ .index = .{ .target = source, .index = last } });
             var nonempty_body: std.ArrayList(node.Statement) = .empty;
             const element = try @import("state_value/element_emission.zig").Elements.read(self, &nonempty_body, source_type, selected);
-            const values = try @import("state_value/origin.zig").tuple(self, type_id, try pair(self, remaining, element));
+            const values = try @import("state_value/conversion.zig").Origin.tuple(self, type_id, try pair(self, remaining, element));
             const nonempty = if (nonempty_body.items.len == 0) values else try aggregate.finish(self, &nonempty_body, values);
 
             if (flags.retract or dynamic) {
@@ -222,7 +222,7 @@ pub fn lower(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_on
     }
 
     const constructed = if (layout) |target|
-        try self.cast(target, try @import("state_value/origin.zig").tuple(self, type_id, result))
+        try self.cast(target, try @import("state_value/conversion.zig").Origin.tuple(self, type_id, result))
     else
         try self.construct(type_id, result);
 

@@ -1,24 +1,13 @@
 <Module>
     <Type from="model" as="Reachable" />
 
-    <Args in={Reachable.Input} out={Reachable.Failure?} />
+    <Args in={Reachable.Input} out={Reachable.Walk} />
 
-    <Store from="seen" as="seen" />
-
-    <If on={$in.items.length == 0}>
-        <Return value={null} />
-    </If>
+    <Call fn="initial" in={$in} />
 
     <Loop on={$in.running}>
-        <Call
-            module="step"
-            in={{
-                ...$in,
-                index: 0,
-                running: true
-            }}
-        />
+        <Call module="step" />
     </Loop>
 
-    <Return value={$ctx.step.failure} />
+    <Return value={$ctx.step} />
 </Module>

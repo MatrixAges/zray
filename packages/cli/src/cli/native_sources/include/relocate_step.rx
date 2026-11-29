@@ -1,5 +1,6 @@
 <Module>
     <Type from="model" as="Relocate" />
+    <Type from="../path/model" as="Resource" />
 
     <Args in={Relocate.Step} out={Relocate.Step} />
 
@@ -26,18 +27,28 @@
 
         <If on={$ctx.find}>
             <Call
-                fn="../index.readBundle"
-                in={[
-                    $in.registration,
-                    $ctx.target.absolute
-                ]}
+                module="../resources/discover"
+                in={{
+                    registration: $in.registration,
+                    root: $ctx.target.absolute
+                }}
             />
+
+            <If on={!$ctx.discover.supported}>
+                <Return
+                    value={{
+                        ...$in,
+                        issue: Resource.Issue.UnsupportedResource,
+                        valid: false
+                    }}
+                />
+            </If>
 
             <Call
                 fn="all_seen"
                 in={{
                     root: $in.root,
-                    files: $ctx.readBundle,
+                    files: $ctx.discover.paths,
                     seen: $in.seen
                 }}
             />

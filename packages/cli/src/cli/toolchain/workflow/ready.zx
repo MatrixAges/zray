@@ -1,16 +1,8 @@
 import bytes from "std:bytes"
 import fs from "std:fs"
-import host from "toolchain_host"
 
 import join from "../../standard/path/join"
-import {
-    marker_limit,
-    ready_file,
-    standard_probe,
-    windows_zig_probe,
-    zig_library_probe,
-    zig_probe
-} from "../const"
+import { marker_limit, ready_file } from "../const"
 import { Status } from "./model"
 
 import type { Readiness as Input } from "./model"
@@ -39,22 +31,6 @@ export default function (in: Input): Output {
     const matches = bytes.equals(marker, bytes.fromText(in.expected_marker))
 
     if (marker.length > marker_limit || !matches) {
-        return Status.IncompleteToolchainCache
-    }
-
-    if (in.override == null) {
-        const executable = in.windows ? windows_zig_probe : zig_probe
-
-        if (!host.regularFile(in.directory, executable)) {
-            return Status.IncompleteToolchainCache
-        }
-
-        if (!host.regularFile(in.directory, zig_library_probe)) {
-            return Status.IncompleteToolchainCache
-        }
-    }
-
-    if (!host.regularFile(in.directory, standard_probe)) {
         return Status.IncompleteToolchainCache
     }
 

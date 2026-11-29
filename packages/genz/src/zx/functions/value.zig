@@ -4,7 +4,7 @@ const ir = zx.ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const state = @import("../state_value/root.zig");
-const scope = @import("../state_value/scope.zig");
+const scope = @import("../state_value/root.zig").Scope;
 const generated = @import("genz_options").generated_analysis;
 const argument: ir.SymbolId = @fromBackingInt(0);
 const Error = Lower.Error;
@@ -64,8 +64,8 @@ fn emit(self: *Lower, name: []const u8, steps: anytype) Error!node.Declaration {
             argument_scope = true;
         },
         .Open => argument_scope = true,
-        .Value => output = scope.enter(self, .Value, .{ .value_output = true }),
-        .Abi => output = scope.enter(self, .Value, .{ .value_output = false }),
+        .Value => output = scope.activate(self, .Value, .{ .value_output = true }),
+        .Abi => output = scope.activate(self, .Value, .{ .value_output = false }),
         .Prototype => return .{ .function = try self.prototype(name, false) },
         .Body => return self.function(name, false),
     };

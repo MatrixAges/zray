@@ -1,14 +1,14 @@
 const std = @import("std");
-const api = @import("observed");
 const Fixture = @import("fixture.zig");
 const io = std.testing.io;
+const Prefix = std.zig.Server.Message.PathPrefix;
 
 test "backend resolves all dependency prefixes and converges on repeated response" {
     var fixture = try Fixture.init();
 
     defer fixture.deinit();
 
-    const allocator = fixture.result.response.arena.allocator();
+    const allocator = fixture.arena.allocator();
     var roots: [4][]const u8 = undefined;
 
     for ([_][]const u8{ "cwd", "library", "local", "global" }, 0..) |name, index| {
@@ -21,22 +21,21 @@ test "backend resolves all dependency prefixes and converges on repeated respons
         roots[index] = try std.fs.path.join(allocator, &.{ fixture.root, name });
     }
 
-    fixture.result.response.inputs = &.{
-        .{ .prefix = .cwd, .path = "unit" },
-        .{ .prefix = .zig_lib, .path = "unit" },
-        .{ .prefix = .local_cache, .path = "unit" },
-        .{ .prefix = .global_cache, .path = "unit" },
-    };
+    fixture.response.paths = &.{ .length = 4, .rows = &.{
+        &.{ .kind = @backingInt(Prefix.cwd), .path = "unit" },
+        &.{ .kind = @backingInt(Prefix.zig_lib), .path = "unit" },
+        &.{ .kind = @backingInt(Prefix.local_cache), .path = "unit" },
+        &.{ .kind = @backingInt(Prefix.global_cache), .path = "unit" },
+    } };
 
-    const cache: api.Observed.Cache = .{ .cwd = roots[0], .local = roots[2], .global = roots[3] };
+    const cache: Fixture.Cache = .{ .cwd = roots[0], .local = roots[2], .global = roots[3] };
 
     for (0..2) |round| {
-        fixture.result = try api.Observed.resolve(io, &fixture.result.response, cache, roots[1], fixture.options, &fixture.inputs);
+        try fixture.resolve(cache, roots[1]);
+        try std.testing.expectEqual(round == 0, fixture.dependencies.new_inputs);
+        try std.testing.expectEqual(@as(usize, 4), fixture.dependencies.paths.len);
 
-        try std.testing.expectEqual(round == 0, fixture.result.new_inputs);
-        try std.testing.expectEqual(@as(usize, 4), fixture.result.input_paths.len);
-
-        for (roots, fixture.result.input_paths) |root, actual| {
+        for (roots, fixture.dependencies.paths) |root, actual| {
             const expected = try std.fs.path.join(std.testing.allocator, &.{ root, "unit" });
 
             defer std.testing.allocator.free(expected);
@@ -54,16 +53,15 @@ test "backend normalizes equivalent dependency paths without new inputs" {
 
     defer fixture.deinit();
 
-    fixture.result.response.inputs = &.{ .{ .prefix = .cwd, .path = "input" }, .{ .prefix = .cwd, .path = "folder/../input" } };
+    fixture.response.paths = &.{ .length = 2, .rows = &.{ &.{ .kind = @backingInt(Prefix.cwd), .path = "input" }, &.{ .kind = @backingInt(Prefix.cwd), .path = "folder/../input" } } };
 
-    const cache: api.Observed.Cache = .{ .cwd = fixture.root, .local = fixture.root, .global = fixture.root };
+    const cache: Fixture.Cache = .{ .cwd = fixture.root, .local = fixture.root, .global = fixture.root };
 
-    fixture.result = try api.Observed.resolve(io, &fixture.result.response, cache, fixture.root, fixture.options, &fixture.inputs);
-
-    try std.testing.expect(!fixture.result.new_inputs);
+    try fixture.resolve(cache, fixture.root);
+    try std.testing.expect(!fixture.dependencies.new_inputs);
     try std.testing.expectEqual(@as(u32, 1), fixture.inputs.entries.count());
-    try std.testing.expectEqualStrings(fixture.options.input, fixture.result.input_paths[0]);
-    try std.testing.expectEqualStrings(fixture.options.input, fixture.result.input_paths[1]);
+    try std.testing.expectEqualStrings(fixture.options.input, fixture.dependencies.paths[0]);
+    try std.testing.expectEqualStrings(fixture.options.input, fixture.dependencies.paths[1]);
 }
 
 test "backend digest paths follow requested executable target and assembly option" {
@@ -73,11 +71,11 @@ test "backend digest paths follow requested executable target and assembly optio
         defer fixture.deinit();
 
         fixture.options.target = target;
-        fixture.result.response.digest = @as([std.Build.Cache.bin_digest_len]u8, @splat(0xa5));
+        fixture.response.digest = &@as([std.Build.Cache.bin_digest_len]u8, @splat(0xa5));
 
-        const cache: api.Observed.Cache = .{ .cwd = fixture.root, .local = fixture.root, .global = fixture.root };
+        const cache: Fixture.Cache = .{ .cwd = fixture.root, .local = fixture.root, .global = fixture.root };
 
-        fixture.result = try api.Observed.resolve(io, &fixture.result.response, cache, fixture.root, fixture.options, &fixture.inputs);
+        try fixture.resolve(cache, fixture.root);
 
         const directory = "o/" ++ "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5";
         const expected = try std.fs.path.join(std.testing.allocator, &.{ fixture.root, directory, name });
@@ -88,14 +86,14 @@ test "backend digest paths follow requested executable target and assembly optio
 
         defer std.testing.allocator.free(assembly);
 
-        try std.testing.expectEqualStrings(expected, fixture.result.binary.?);
-        try std.testing.expectEqualStrings(assembly, fixture.result.assembly.?);
+        try std.testing.expectEqualStrings(expected, fixture.binary.?);
+        try std.testing.expectEqualStrings(assembly, fixture.assembly.?);
 
         fixture.options.assembly = null;
-        fixture.result = try api.Observed.resolve(io, &fixture.result.response, cache, fixture.root, fixture.options, &fixture.inputs);
 
-        try std.testing.expect(fixture.result.assembly == null);
-        try std.testing.expectEqualStrings(expected, fixture.result.binary.?);
+        try fixture.resolve(cache, fixture.root);
+        try std.testing.expect(fixture.assembly == null);
+        try std.testing.expectEqualStrings(expected, fixture.binary.?);
     }
 }
 
@@ -104,15 +102,14 @@ test "backend failed response records dependencies without artifact paths" {
 
     defer fixture.deinit();
 
-    fixture.result.response.succeeded = false;
-    fixture.result.response.inputs = &.{.{ .prefix = .cwd, .path = "input" }};
+    fixture.response.status = .BackendFailed;
+    fixture.response.paths = &.{ .length = 1, .rows = &.{&.{ .kind = @backingInt(Prefix.cwd), .path = "input" }} };
 
-    const cache: api.Observed.Cache = .{ .cwd = fixture.root, .local = fixture.root, .global = fixture.root };
+    const cache: Fixture.Cache = .{ .cwd = fixture.root, .local = fixture.root, .global = fixture.root };
 
-    fixture.result = try api.Observed.resolve(io, &fixture.result.response, cache, fixture.root, fixture.options, &fixture.inputs);
-
-    try std.testing.expect(fixture.result.binary == null and fixture.result.assembly == null);
-    try std.testing.expectEqualStrings(fixture.options.input, fixture.result.input_paths[0]);
+    try fixture.resolve(cache, fixture.root);
+    try std.testing.expect(fixture.binary == null and fixture.assembly == null);
+    try std.testing.expectEqualStrings(fixture.options.input, fixture.dependencies.paths[0]);
     try std.testing.expect(!try fixture.publish());
     try fixture.expectOutputs("old-bin", "old-asm");
 }

@@ -25,7 +25,7 @@ uniqueness: Uniqueness.Result,
 basis: *const Uniqueness.Basis,
 /// Replaces the entry plan for a body sharing the types and functions of the original analysis.
 pub fn reentry(self: *Self, allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!void {
-    if (@import("genz_options").generated_analysis) return @import("function_analysis/workflow.zig").reentry(.{
+    if (@import("genz_options").generated_analysis) return Workflow.refresh(.{
         .allocator = allocator,
         .workspace = workspace,
         .program = &program,
@@ -45,7 +45,7 @@ pub fn hasStateEntry(self: Self, program: ir.Program) bool {
     if (!@import("genz_options").generated_analysis) return !program.type_only and self.entry_flags.value and !self.entry_flags.tasks and
         (self.value.state.represented(program, program.output_type) or self.value.state.represented(program, program.input_type) or self.value.state.inlineRows(program, program.input_type));
 
-    return @import("entry/policy.zig").select(.{
+    return @import("entry.zig").Policy.select(.{
         .tasks = self.entry_flags.tasks,
         .enabled = self.entry_flags.value,
         .type_only = program.type_only,
@@ -60,7 +60,7 @@ pub fn hasStateEntry(self: Self, program: ir.Program) bool {
 pub fn hasAllocatorEntry(self: Self) bool {
     if (!@import("genz_options").generated_analysis) return !self.entry_flags.tasks;
 
-    return @import("entry/policy.zig").allocator(self.entry_flags.tasks);
+    return @import("entry.zig").Policy.allocator(self.entry_flags.tasks);
 }
 
 pub const Owned = struct {
@@ -128,7 +128,7 @@ pub const Source = union(enum) {
 fn analyzeFrom(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, source: Source, memo: ?*Uniqueness.Memo, comptime concurrent: bool) std.mem.Allocator.Error!Self {
     var building = BasisBuild{ .allocator = allocator, .workspace = workspace, .program = &program, .source = source, .memo = memo };
 
-    if (@import("genz_options").generated_analysis) return @import("function_analysis/workflow.zig").analyze(building, exported, concurrent);
+    if (@import("genz_options").generated_analysis) return Workflow.build(building, exported, concurrent);
 
     const thread: ?std.Thread = if (concurrent and source == .build) std.Thread.spawn(.{}, BasisBuild.run, .{&building}) catch null else null;
 
@@ -237,5 +237,90 @@ pub const BasisBuild = struct {
 
     fn init(self: *BasisBuild, basis: *Uniqueness.Basis) std.mem.Allocator.Error!void {
         basis.* = try Uniqueness.Basis.create(self.allocator, self.workspace, self.program.*, self.memo);
+    }
+};
+
+pub const Workflow = struct {
+    const Analysis = Self;
+    const facts = @import("function_analysis/generated.zig");
+    const failure = @import("construction/publication.zig").failure;
+    const Error = std.mem.Allocator.Error;
+
+    pub fn build(work: Analysis.BasisBuild, exported: []const ir.FunctionId, concurrent: bool) Error!Analysis {
+        const entry = @import("generated_analysis_workflow");
+        const input: std.meta.Child(entry.Input) = .{ .build = work.source == .build, .concurrent = concurrent };
+        var scheduler = std.heap.ArenaAllocator.init(work.workspace);
+
+        defer scheduler.deinit();
+
+        const steps = entry.executeIn(scheduler.allocator(), &input) catch |err| return failure(err);
+        var output: Analysis = undefined;
+
+        try run(work, exported, &output, steps);
+
+        return output;
+    }
+    pub fn refresh(work: Analysis.BasisBuild, output: *Analysis) Error!void {
+        const entry = @import("generated_analysis_reentry");
+        var scheduler = std.heap.ArenaAllocator.init(work.workspace);
+
+        defer scheduler.deinit();
+
+        const steps = entry.executeIn(scheduler.allocator(), {}) catch |err| return failure(err);
+
+        try run(work, &.{}, output, steps);
+    }
+    fn run(work: Analysis.BasisBuild, exported: []const ir.FunctionId, output: *Analysis, steps: anytype) Error!void {
+        var basis = work;
+        var thread: ?std.Thread = null;
+
+        defer if (thread) |worker| worker.join();
+
+        for (steps) |step| switch (step) {
+            .StartBasis => {
+                thread = std.Thread.spawn(.{}, Analysis.BasisBuild.run, .{&basis}) catch null;
+
+                if (thread == null) basis.run();
+            },
+            .BuildBasis => basis.run(),
+            .CollectFacts => output.* = try collect(work, exported),
+            .JoinBasis => {
+                if (thread) |worker| worker.join();
+
+                thread = null;
+
+                try basis.result;
+            },
+            .PlanSerial => output.uniqueness = try Uniqueness.analyze(work.allocator, work.workspace, work.program.*, exported, output.basis, output.return_allocations, work.memo),
+            .PlanConcurrent => output.uniqueness = try Uniqueness.analyzeConcurrent(work.allocator, work.workspace, work.program.*, exported, output.basis, output.return_allocations, work.memo),
+            .AnalyzeFlags => output.entry_flags = try Analysis.Entry.analyze(work.workspace, work.program.*, .{
+                .local = output.value.local,
+                .pure = output.value.pure,
+                .io = output.io,
+                .process = output.process,
+                .tasks = output.tasks,
+            }),
+            .PlanEntry => output.uniqueness.entry = try Uniqueness.analyzeEntry(work.allocator, work.workspace, work.program.*, output.basis),
+        };
+    }
+    fn collect(work: Analysis.BasisBuild, exported: []const ir.FunctionId) Error!Analysis {
+        const result = try facts.analyze(work.allocator, work.workspace, work.program.*, exported);
+
+        return .{
+            .value = result.value,
+            .entry_flags = undefined,
+            .io = result.io,
+            .process = result.process,
+            .tasks = result.tasks,
+            .errors = result.errors,
+            .return_allocations = result.return_allocations,
+            .layout_types = result.layout_types,
+            .identity_free = result.identity_free,
+            .fresh_outputs = result.fresh_outputs,
+            .constructed_outputs = result.constructed_outputs,
+            .grows = result.grows,
+            .uniqueness = undefined,
+            .basis = work.source.basis(),
+        };
     }
 };

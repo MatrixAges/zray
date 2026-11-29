@@ -85,13 +85,11 @@ pub fn check(io: std.Io, backing_allocator: std.mem.Allocator, program: zx.ir.Pr
 
     for (report.fragments) |fragment| try writer.writeAll(fragment);
 
-    return switch (report.verdict) {
-        .Proved => true,
-        .Unsupported, .Counterexample, .Infeasible, .Unknown => false,
-        .VersionFailed => error.SolverVersionFailed,
-        .SolverFailed => error.SolverFailed,
-        .InvalidResponse => error.InvalidSolverResponse,
-        .Continue => unreachable,
+    return switch (report.failure orelse return report.proved) {
+        .Version => error.SolverVersionFailed,
+        .Solver => error.SolverFailed,
+        .Response => error.InvalidSolverResponse,
+        .Incomplete => unreachable,
     };
 }
 
@@ -173,7 +171,7 @@ pub const Conditions = struct {
 
     pub const Input = struct { symbol: []const u8, path: []const u8, type_id: ir.TypeId };
     pub const Query = struct { feasibility: []const u8, correctness: []const u8, inputs: []const Input };
-    pub const Model = struct { inputs: []const Input, output: expression.Evaluation, definitions: Graph.Definitions.Slice };
+    pub const Model = struct { inputs: workflow.Bindings, output: expression.Evaluation, definitions: Graph.Definitions.Slice };
 
     pub fn model(self: *Self, port_allocator: std.mem.Allocator) zx.Error!Model {
         return workflow.model(self, port_allocator);
@@ -209,7 +207,7 @@ pub const Conditions = struct {
         return evaluator.evaluate(clause.predicate);
     }
     pub fn boolean(self: *const Self, value: []const u8) zx.Error![]const u8 {
-        return self.graph.?.bind(value, 0, .{ .file_name = self.program.file_name, .span = .{ .start = 0, .end = 0 } });
+        return self.graph.?.bind(value, .{ .file_name = self.program.file_name, .span = .{ .start = 0, .end = 0 } });
     }
     pub fn ensureGraph(self: *Self) std.mem.Allocator.Error!void {
         if (self.graph != null) return;
@@ -232,12 +230,13 @@ pub const Conditions = struct {
         const Operation = std.meta.Child(Store);
         const Parameters = @typeInfo(@FieldType(Operation, "parameters")).optional.child;
         const Parameter = std.meta.Elem(@FieldType(std.meta.Child(Parameters), "rows"));
+        const Bindings = @FieldType(std.meta.Child(Parameters), "inputs");
         const unit: terms.Value = .{ .fields = &.{} };
 
         pub fn generate(conditions: *Conditions, result: std.mem.Allocator, temporary: std.mem.Allocator) zx.Error!Conditions.Query {
-            var runner: Runner = .{ .conditions = conditions, .result_allocator = result };
+            var runner: Runner = .{ .conditions = conditions };
 
-            try runner.admit(verify);
+            try runner.admit(verify, result);
 
             var scratch = std.heap.ArenaAllocator.init(temporary);
 
@@ -264,18 +263,24 @@ pub const Conditions = struct {
 
             errdefer result.free(feasibility);
 
+            const inputs = try result.alloc(Conditions.Input, runner.inputs.len);
+
+            for (inputs, runner.inputs) |*input_row, binding| {
+                input_row.* = .{ .symbol = binding.symbol, .path = binding.path, .type_id = @fromBackingInt(binding.type_id) };
+            }
+
             return .{
                 .feasibility = feasibility,
                 .correctness = try result.dupe(u8, assembled.correctness),
-                .inputs = runner.inputs,
+                .inputs = inputs,
             };
         }
         pub fn model(conditions: *Conditions, result: std.mem.Allocator) zx.Error!Conditions.Model {
-            var runner: Runner = .{ .conditions = conditions, .result_allocator = result };
+            var runner: Runner = .{ .conditions = conditions };
 
             defer runner.release();
 
-            try runner.admit(hardware);
+            try runner.admit(hardware, result);
 
             return .{
                 .inputs = runner.inputs,
@@ -294,20 +299,19 @@ pub const Conditions = struct {
         }
         const Runner = struct {
             conditions: *Conditions,
-            result_allocator: std.mem.Allocator = undefined,
             checkpoint: ?zx.Arena.Checkpoint = null,
             precondition: []const u8 = undefined,
             prefix: usize = undefined,
             continuation: []const u8 = undefined,
             result: terms.Evaluation = undefined,
             declarations: []const []const u8 = &.{},
-            inputs: []const Conditions.Input = &.{},
+            inputs: Bindings = &.{},
             store_0: *Store = undefined,
             operation: Operation = undefined,
             fn release(self: *const Runner) void {
                 if (self.checkpoint) |checkpoint| self.conditions.scratch.rewindRetainingCapacity(checkpoint);
             }
-            fn admit(self: *Runner, comptime rule: type) zx.Error!void {
+            fn admit(self: *Runner, comptime rule: type, allocator: std.mem.Allocator) zx.Error!void {
                 const conditions = self.conditions;
                 const Entry = std.meta.Child(rule.Input);
                 const Ports = std.meta.Child(@FieldType(Entry, "types"));
@@ -322,7 +326,7 @@ pub const Conditions = struct {
                     .output = @backingInt(conditions.program.output_type),
                 };
 
-                try self.execute(rule, self.result_allocator, &request);
+                try self.execute(rule, allocator, &request);
             }
             fn callProgram(self: *Runner) zx.Error!void {
                 const program = &self.conditions.program;
@@ -384,15 +388,9 @@ pub const Conditions = struct {
 
                 for (plan.rows[1..]) |row| values[@intCast(row.position)] = parameterValue(row, values);
 
-                const inputs = try self.result_allocator.alloc(Conditions.Input, plan.inputs.len);
-
-                for (inputs, plan.inputs) |*input, row| {
-                    input.* = .{ .symbol = row.symbol, .path = row.path, .type_id = @fromBackingInt(row.type_id) };
-                }
-
                 self.conditions.input = parameterValue(plan.rows[0], values);
                 self.declarations = plan.declarations;
-                self.inputs = inputs;
+                self.inputs = plan.inputs;
             }
         };
         fn parameterValue(row: Parameter, values: []const terms.Value) terms.Value {

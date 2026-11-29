@@ -1,29 +1,68 @@
 const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../node.zig");
+const module = @import("../node/import_module.zig");
 const Lower = @import("lower.zig");
 /// A type expression not built yet: a file that imports the shared type bundle builds each one when first used.
 const Scratch = TypeScratch;
 const unset = Scratch.unset;
 
-pub fn lower(self: *Lower, output: ?*@import("../node/declarations.zig").Output, exported: bool) Lower.Error!void {
+pub fn lower(self: *Lower, output: ?*@import("../node/blocks.zig").DeclarationSequence.Output, exported: bool) Lower.Error!void {
     if (self.shared_types) return shared(self, output.?);
 
     const has_lists = if (@import("genz_options").generated_analysis)
         try TypeDefinitions.build(self, output, exported)
+
     else
         try seedDefinitions(self, output.?, exported);
-    try @import("state_value/types.zig").lower(self, output, exported);
+
+    self.abi_types = self.types;
+    self.abi_layouts = self.layouts;
+
+    if (@import("genz_options").generated_analysis) {
+        try buildStateTypes(self, output, exported);
+    } else {
+        try @import("type_bundle/seed.zig").stateTypes(self, output, exported);
+    }
 
     if (has_lists) {
         if (@import("genz_options").generated_analysis) {
-            const stored = try @import("growth/declarations.zig").publish(self, exported);
-
-            if (output) |roots| try roots.spans.append(stored);
+            try appendGrowth(self, output, exported);
         } else {
             try output.?.appendSlice(self.allocator, &try @import("growth/declarations_seed.zig").declarations(self, exported));
         }
     }
+}
+
+/// List growth emitted into generated code: an append allocates a buffer with a header recording its capacity and the
+/// length of the furthest value built on it. Appending to a value at that frontier writes in place and moves the
+/// frontier; any other value copies, so older values never see the write. Only the values the uniqueness plan proves
+/// headered are checked, and a pop of a unique headered value hands the frontier back. A loop whose state must own a
+/// list renews it once on entry, copying the records on the way so the loop never writes into its initial value.
+fn appendGrowth(self: *Lower, output: ?*@import("../node/blocks.zig").DeclarationSequence.Output, exported: bool) Lower.Error!void {
+    const publication = @import("construction/publication.zig");
+    const entry = @import("generated_growth_declarations");
+    const Parameter = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
+    const indirect = @typeInfo(Parameter) == .pointer;
+    const Input = if (indirect) std.meta.Child(Parameter) else Parameter;
+    const Bases = std.meta.Child(@FieldType(Input, "bases"));
+    const bases = publication.snapshot(Bases, self);
+    const input: Input = .{ .bases = &bases, .exported = exported, .shared_types = self.shared_types };
+    const result = entry.executeValue(self.allocator, if (indirect) &input else input) catch |err| return publication.failure(err);
+
+    if (!result.valid) return error.OutOfMemory;
+
+    const first = self.builder.nodes.declaration_rows.tags.items.len;
+    const Output = std.meta.Child(entry.Output);
+
+    @import("../node/import_module.zig").appendBorrowed(self.allocator, self.builder.nodes, Output, result) catch |err| return publication.failure(err);
+
+    self.uses_allocator = self.uses_allocator or result.uses_allocator;
+
+    if (output) |roots| try roots.spans.append(.{
+        .start = @intCast(first),
+        .len = result.declaration_count,
+    });
 }
 
 fn seedDefinitions(self: *Lower, output: *std.ArrayList(node.Declaration), exported: bool) Lower.Error!bool {
@@ -114,7 +153,7 @@ pub fn resource(self: *Lower, id: ir.TypeId, selection: anytype) Lower.Error!nod
 }
 
 /// A file that imports the shared type bundle declares only the import; a function uses few of the program's types.
-fn shared(self: *Lower, output: *@import("../node/declarations.zig").Output) Lower.Error!void {
+fn shared(self: *Lower, output: *@import("../node/blocks.zig").DeclarationSequence.Output) Lower.Error!void {
     try output.append(self.allocator, .{ .constant = .{
         .name = "zx_abi",
         .value = try self.builtin(.import, &.{try self.builder.string("zxc_abi")}),
@@ -124,13 +163,53 @@ fn shared(self: *Lower, output: *@import("../node/declarations.zig").Output) Low
     self.abi_layouts = self.layouts;
 
     if (self.type_scratch != null) return;
-    if (@import("genz_options").generated_analysis) return @import("types/workspace.zig").prepareShared(self);
+    if (@import("genz_options").generated_analysis) return prepareShared(self);
 
     self.state_types = try self.allocator.alloc(node.ExpressionId, self.types.len);
     self.state_layouts = try self.allocator.alloc(node.ExpressionId, self.types.len);
     self.view_types = try self.allocator.alloc(node.ExpressionId, self.types.len);
 
     for ([_][]node.ExpressionId{ self.abi_types, self.abi_layouts, self.state_types, self.state_layouts, self.view_types }) |table| @memset(table, unset);
+}
+
+pub fn allocateAbiTables(allocator: std.mem.Allocator, count: usize) Lower.Error!struct {
+    values: []node.ExpressionId,
+    layouts: []node.ExpressionId,
+} {
+    const values = try allocateTypeTable(@import("generated_lowering_workspace_abi"), allocator, count);
+
+    return .{
+        .values = values,
+        .layouts = try allocator.dupe(node.ExpressionId, values),
+    };
+}
+
+fn prepareShared(self: *Lower) Lower.Error!void {
+    const values = try allocateTypeTable(@import("generated_lowering_workspace_shared"), self.allocator, self.types.len);
+    const layouts = try self.allocator.dupe(node.ExpressionId, values);
+    const views = try self.allocator.dupe(node.ExpressionId, values);
+
+    @memcpy(self.abi_types, values);
+    @memcpy(self.abi_layouts, values);
+
+    self.state_types = values;
+    self.state_layouts = layouts;
+    self.view_types = views;
+}
+
+fn allocateTypeTable(comptime entry: type, allocator: std.mem.Allocator, count: usize) Lower.Error![]node.ExpressionId {
+    const Parameter = @typeInfo(@TypeOf(entry.executeState)).@"fn".param_types[1].?;
+    const indirect = @typeInfo(Parameter) == .pointer;
+    const Input = if (indirect) std.meta.Child(Parameter) else Parameter;
+    const input: Input = .{ .count = count };
+
+    const result = entry.executeState(allocator, if (indirect) &input else input) catch |err|
+        return @import("construction/publication.zig").failure(err);
+
+    // Nonempty results are newly allocated by the generated initializer.
+    std.debug.assert(result.items.len == 0 or result.storage == .exclusive);
+
+    return @ptrCast(@constCast(result.items));
 }
 
 fn abi(self: *Lower, index: usize) Lower.Error!void {
@@ -264,7 +343,7 @@ fn view(self: *Lower, index: usize) Lower.Error!void {
 const TypeDefinitions = struct {
     const generated = @import("generated_abi_definitions");
 
-    pub fn build(self: *Lower, declarations: ?*@import("../node/declarations.zig").Output, exported: bool) Lower.Error!bool {
+    pub fn build(self: *Lower, declarations: ?*@import("../node/blocks.zig").DeclarationSequence.Output, exported: bool) Lower.Error!bool {
         const Input = std.meta.Child(generated.Input);
         const Output = std.meta.Child(@FieldType(std.meta.Child(generated.Output), "types"));
         const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
@@ -297,7 +376,7 @@ const TypeDefinitions = struct {
             slot.* = @fromBackingInt(layout);
         }
 
-        try @import("types/import.zig").append(self, declarations, Output, output, result.fields, if (self.type_names != null) .text else .owned);
+        try appendTypeRows(self, declarations, Output, output, result.fields, if (self.type_names != null) .text else .owned);
 
         return output.has_lists;
     }
@@ -507,4 +586,77 @@ pub fn materializeType(frame: *anyopaque, id: u32, representation: @import("expr
             @field(@import("state_value/element_emission.zig").StoredTable, @tagName(kind)),
         ),
     });
+}
+
+fn appendTypeRows(self: *Lower, declarations: ?*@import("../node/blocks.zig").DeclarationSequence.Output, comptime Output: type, output: anytype, fields: anytype, mode: module.Mode) Lower.Error!void {
+    const zx = @import("zx");
+    const node_view = @import("../node/view.zig");
+    const Expressions = std.meta.Child(@FieldType(Output, "expressions"));
+    const Definitions = std.meta.Child(@FieldType(Output, "definitions"));
+    const expressions = zx.columns.view(Expressions, output.expressions);
+    const definitions = zx.columns.view(Definitions, output.definitions);
+    const combined = node_view.join(expressions, definitions);
+    const Constants = std.meta.Child(@FieldType(Output, "declarations"));
+    const constants = zx.columns.view(Constants, output.declarations);
+    const nodes = self.builder.nodes;
+    const start = nodes.declaration_rows.tags.items.len;
+
+    switch (mode) {
+        inline else => |selected| module.appendColumns(self.allocator, nodes, .{
+            .expressions = combined,
+            .statements = {},
+            .fields = fields,
+            .declarations = constants,
+        }, .{
+            .expressions = selected,
+            .declarations = if (selected == .owned) .owned else .borrowed,
+            .borrow_field_text = true,
+        }) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.InvalidAst => unreachable,
+        },
+    }
+
+    if (declarations) |roots| try roots.spans.append(.{ .start = @intCast(start), .len = @intCast(constants.tags.len) });
+}
+
+fn buildStateTypes(self: *Lower, declarations: ?*@import("../node/blocks.zig").DeclarationSequence.Output, exported: bool) Lower.Error!void {
+    const generated = @import("generated_state_types");
+    const node_view = @import("../node/view.zig");
+    const Input = std.meta.Child(generated.Input);
+    const Output = std.meta.Child(@FieldType(std.meta.Child(generated.Output), "types"));
+    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
+    const allocator = self.allocator;
+
+    const input: Input = .{
+        .types = &types,
+        .selected = self.state_plan.selected,
+        .element_storage = self.state_plan.element_storage,
+        .borrowed = self.state_plan.borrowed,
+        .keys = std.mem.sliceAsBytes(self.state_plan.keys),
+        .names = self.type_names,
+        .abi_types = node_view.slice(@FieldType(Input, "abi_types"), @as([]const node.ExpressionId, self.abi_types)),
+        .abi_layouts = node_view.slice(@FieldType(Input, "abi_layouts"), @as([]const node.ExpressionId, self.abi_layouts)),
+        .base = @intCast(self.builder.nodes.expressions.tags.items.len),
+        .field_base = @intCast(self.builder.nodes.field_columns.count()),
+        .exported = exported,
+    };
+
+    const result = @import("zx").columns.invoke(generated.executeValue, allocator, &input) catch |err| switch (err) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    const output = result.types;
+
+    if (!output.valid) return error.OutOfMemory;
+    try appendTypeRows(self, declarations, Output, output, result.fields, .borrowed);
+
+    self.state_types = try copyIds(allocator, output.values);
+    self.state_layouts = try copyIds(allocator, output.layouts);
+    self.view_types = try copyIds(allocator, output.views);
+}
+
+fn copyIds(allocator: std.mem.Allocator, source: []const u32) std.mem.Allocator.Error![]node.ExpressionId {
+    return allocator.dupe(node.ExpressionId, @as([]const node.ExpressionId, @ptrCast(source)));
 }

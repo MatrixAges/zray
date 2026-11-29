@@ -1,97 +1,15 @@
 <Module>
     <Type from="model" as="Installation" />
 
-    <Args in={Installation.Input} out={Installation.Result} />
+    <Args in={Installation.Request} out={Installation.Result} />
 
-    <Call
-        module="locked/read"
-        in={{
-            root: $in.root,
-            manifests: $in.manifests,
-            paths: $in.member_views.paths,
-            count: $in.members
-        }}
-    />
+    <If on={$in.decoded != null}>
+        <Call module="fresh/install" in={$in.decoded} />
 
-    <If on={$ctx.read.reuse != null}>
-        <Call
-            module="locked/replay"
-            in={{
-                fetch: $in.fetch,
-                root: $in.root,
-                locked_workspace: $ctx.read.reuse.locked_workspace,
-                locked_archives: $ctx.read.reuse.locked_archives,
-                locked_declarations: $ctx.read.reuse.previous.declarations
-            }}
-        />
-
-        <If on={$ctx.replay.status != Installation.Status.Installed}>
-            <Return
-                value={{
-                    status: $ctx.replay.status
-                }}
-            />
-        </If>
-
-        <Call
-            module="publish/write"
-            in={{
-                ...$in.pick([
-                    "configuration",
-                    "root"
-                ]),
-                previous: $ctx.read.reuse.previous,
-                paths: $ctx.replay.paths
-            }}
-        />
-
-        <Return value={$ctx.write} />
+        <Return value={$ctx.install} />
     </If>
 
-    <If on={$in.frozen}>
-        <Call fn="frozen" in={$ctx.read.has_lock} />
+    <Call module="prepare" in={$in.start} />
 
-        <Return
-            value={{
-                status: $ctx.frozen
-            }}
-        />
-    </If>
-
-    <Call
-        module="fresh/resolve"
-        in={$in.pick([
-            "index",
-            "embedded_index",
-            "limit",
-            "member_views",
-            "workspace_declarations",
-            "fetch",
-            "members",
-            "maximum_edges",
-            "maximum_packages",
-            "root"
-        ])}
-    />
-
-    <If on={$ctx.resolve.status != Installation.Status.Installed}>
-        <Return
-            value={{
-                status: $ctx.resolve.status
-            }}
-        />
-    </If>
-
-    <Call
-        module="publish/write"
-        in={{
-            ...$in.pick([
-                "configuration",
-                "root"
-            ]),
-            paths: $ctx.resolve.paths
-        }}
-    />
-
-    <Return value={$ctx.write} />
+    <Return value={$ctx.prepare} />
 </Module>

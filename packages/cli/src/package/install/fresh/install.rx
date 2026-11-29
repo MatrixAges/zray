@@ -1,0 +1,66 @@
+<Module>
+    <Type from="../model" as="Installation" />
+    <Type from="../../../package_rules/registry/model" as="Registry" />
+
+    <Args in={Installation.RegistryResume} out={Installation.Result} />
+
+    <Call
+        fn="../../../package_rules/registry/validate"
+        in={{
+            ...$in.rows,
+            format: $in.format
+        }}
+    />
+
+    <If on={$ctx.validate != Registry.Status.Valid}>
+        <Return
+            value={{
+                status: Installation.Status.InvalidRegistry,
+                registry_error: $ctx.validate
+            }}
+        />
+    </If>
+
+    <Call fn="../../workspace/collection/listed_root" in={$in.options.index ?? "."} />
+
+    <Call fn="../effects.realpath" />
+
+    <Call
+        module="resolve"
+        in={{
+            ...$in.options.pick([
+                "limit",
+                "member_views",
+                "workspace_declarations",
+                "fetch",
+                "members",
+                "maximum_edges",
+                "maximum_packages",
+                "root"
+            ]),
+            catalog: {
+                registry: $in.rows,
+                index_base: $ctx.realpath
+            }
+        }}
+    />
+
+    <If on={$ctx.resolve.status != Installation.Status.Installed}>
+        <Return
+            value={{
+                status: $ctx.resolve.status
+            }}
+        />
+    </If>
+
+    <Call
+        module="../publish/write"
+        in={{
+            configuration: $in.options.configuration,
+            root: $in.options.root,
+            paths: $ctx.resolve.paths
+        }}
+    />
+
+    <Return value={$ctx.write} />
+</Module>

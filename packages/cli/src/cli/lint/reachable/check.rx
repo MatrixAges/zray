@@ -1,63 +1,75 @@
 <Module>
     <Type from="model" as="Reachable" />
+    <Type from="../model" as="Lint" />
 
-    <Args in={Reachable.Check} out={Reachable.Failure?} />
+    <Args in={Reachable.Walk} out={Reachable.Load} />
 
-    <If on={$in.item.source != null}>
-        <Call
-            module="../source/run"
-            in={{
-                input_path: $in.item.path,
-                source: $in.item.source,
-                maximum_lines: $in.maximum_lines
+    <Store from="seen" as="seen" />
+
+    <If on={$in.pending != null}>
+        <Return
+            value={{
+                pending: $in.pending
             }}
         />
+    </If>
 
-        <Call
-            fn="failure"
-            in={{
-                path: $in.item.path,
-                result: $ctx.run
+    <Call fn="item" in={$in} />
+
+    <Call
+        fn="admit_path"
+        in={{
+            path: $ctx.item.path,
+            visited: $store.seen.visited
+        }}
+        setter={[$store.seen.visited]}
+    />
+
+    <If on={!$ctx.admit_path}>
+        <Return value={{}} />
+    </If>
+
+    <If on={$ctx.item.source != null}>
+        <Return
+            value={{
+                pending: {
+                    input_path: $ctx.item.path,
+                    source: $ctx.item.source,
+                    maximum_lines: $in.maximum_lines,
+                    stage: Lint.SourceStage.Start
+                }
             }}
         />
-
-        <Return value={$ctx.failure} />
     </If>
 
     <Call
         fn="../index.readInput"
         in={[
-            $in.item.path,
+            $ctx.item.path,
             16 * 1024 * 1024,
             true
         ]}
     />
 
     <If on={$ctx.readInput.bytes != null}>
-        <Call
-            module="../source/run"
-            in={{
-                input_path: $in.item.path,
-                source: $ctx.readInput.bytes,
-                maximum_lines: $in.maximum_lines
+        <Return
+            value={{
+                pending: {
+                    input_path: $ctx.item.path,
+                    source: $ctx.readInput.bytes,
+                    maximum_lines: $in.maximum_lines,
+                    stage: Lint.SourceStage.Start
+                }
             }}
         />
-
-        <Call
-            fn="failure"
-            in={{
-                path: $in.item.path,
-                result: $ctx.run
-            }}
-        />
-
-        <Return value={$ctx.failure} />
     </If>
 
     <Return
         value={{
-            path: $in.item.path,
-            error_name: $ctx.readInput.error_name
+            failure: {
+                path: $ctx.item.path,
+                error_name: $ctx.readInput.error_name
+            }
         }}
     />
 </Module>

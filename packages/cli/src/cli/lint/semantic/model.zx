@@ -4,6 +4,8 @@ import type {
     Result as ConfigurationResult
 } from "../../configuration/model"
 import type { ReachableFailure, SemanticOutcome, SourceOptions } from "../model"
+import type { Walk } from "../reachable/model"
+import type { Input as Special } from "../special/model"
 
 export enum Stage {
     Start,
@@ -13,6 +15,8 @@ export enum Stage {
     CollectTypes,
     CheckTypes,
     AnalyzeGateway,
+    CheckSource,
+    CheckSpecial,
     Link,
     Done
 }
@@ -23,11 +27,14 @@ export type Deferred = {
 
 export type Input = SourceOptions & {
     stage: Stage,
+    gateway: bool,
     configuration: ConfigurationInput,
     manifest: bool,
     valid: bool,
     project?: SemanticProject,
-    items?: LintItem[]
+    special?: Special,
+    items?: LintItem[],
+    continuation?: Walk
 }
 
 export type Step = {
@@ -39,11 +46,14 @@ export type Step = {
     path?: string,
     root?: string,
     entry?: string,
-    gateway?: bool
+    gateway?: bool,
+    special?: Special,
+    continuation?: Walk
 }
 
 export type Analysis = SourceOptions & {
     valid: bool,
     gateway: bool,
-    items?: LintItem[]
+    items?: LintItem[],
+    continuation?: Walk
 }

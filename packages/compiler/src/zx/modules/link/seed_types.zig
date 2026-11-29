@@ -37,7 +37,7 @@ fn nominal(self: anytype, value: ir.TypeValue, first_value: u32, origin: Origins
     const id = try insert(self, value);
 
     if (value == .native_reference) self.items.first.items[@backingInt(id)] = first_value;
-    try self.origins.append(self.items.view(), @backingInt(id), origin);
+    try @import("../../analysis/semantic/seed_origins.zig").append(&self.origins, self.items.view(), @backingInt(id), origin);
 
     return id;
 }

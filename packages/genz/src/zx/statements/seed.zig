@@ -79,7 +79,7 @@ fn emit(self: *Lower, output: *std.ArrayList(node.Statement), values: ir.Block, 
             const locals = @import("../value_call/locals.zig");
             const borrowed = try locals.optionalCall(self, output, binding.symbol, binding.value, self.program.output_type);
             const by_value = self.stack_symbols.contains(binding.symbol);
-            const value = borrowed orelse if (by_value) try @import("../value_call/root.zig").expression(self, binding.value) else try self.expr(binding.value);
+            const value = borrowed orelse if (by_value) try @import("../invocation/execute.zig").Value.expression(self, binding.value) else try self.expr(binding.value);
 
             break :bound try bind.publish(self, output, .{ .symbol = binding.symbol, .value = value, .by_value = by_value });
         },

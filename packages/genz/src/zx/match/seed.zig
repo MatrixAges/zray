@@ -29,7 +29,7 @@ fn lowerMode(self: *Lower, selection: ir.MatchRow, layout: bool) Lower.Error!nod
         }
     }
 
-    const values = @import("../value_call/root.zig");
+    const values = @import("../invocation/execute.zig").Value;
     var result = if (layout) try values.expression(self, selection.fallback) else try self.expr(selection.fallback);
     var index = selection.arms.len;
 

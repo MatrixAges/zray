@@ -1,7 +1,7 @@
 const ir = @import("zx").ir;
 const Lower = @import("../lower.zig");
 const Context = @import("../iteration_value/root.zig");
-const scope_state = @import("../state_value/scope.zig");
+const scope_state = @import("../state_value/root.zig").Scope;
 pub const Layout = enum { Plain, Stack, State, Deep };
 
 const Plan = struct {
@@ -62,7 +62,7 @@ pub fn addMembers(self: Self, layout: Layout, context: *Context) Lower.Error!voi
 }
 
 pub fn openContext(self: *Self, context: *Context) void {
-    self.context = scope_state.enter(self.lowering, .Iteration, .{ .iteration_value = context });
+    self.context = scope_state.activate(self.lowering, .Iteration, .{ .iteration_value = context });
 }
 
 pub fn rename(self: Self, name: []const u8) void {

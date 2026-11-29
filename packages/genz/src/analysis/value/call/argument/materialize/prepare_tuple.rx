@@ -1,0 +1,16 @@
+<Module>
+    <Type from="model" as="Argument" />
+    <Type from="tuple_layout" as="Layout" />
+
+    <Args in={Argument.Tuple} out={Layout.Output} />
+
+    <Call fn="open_tuple" in={$in} />
+
+    <Loop on={$in.running}>
+        <Call module="tuple_item" />
+    </Loop>
+
+    <Call fn="tuple_layout" />
+
+    <Return value={$ctx.tuple_layout} />
+</Module>

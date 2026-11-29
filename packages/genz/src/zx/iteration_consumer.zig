@@ -135,9 +135,12 @@ pub const Execution = struct {
             .symbol = @backingInt(symbol),
         };
 
+        const ast_writer = publication.Writer.init(self);
+        const writer = ast_writer.bind();
+
         const input: ReadInput = .{
             .frame = @ptrCast(self),
-            .writer = @ptrCast(self),
+            .writer = @ptrCast(&writer),
             .source = &source,
             .state = @backingInt(state),
         };

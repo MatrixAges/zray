@@ -1,17 +1,7 @@
-import { BorrowedOperandMode, lowerBorrowedOperand } from "ast_rows"
-
-import type { Input, Output } from "./model"
+import type { BorrowedOperand as Input, StateConversion as Output } from "ast_rows"
 
 export default function (in: Input): Output {
-    const operand = lowerBorrowedOperand(
-        in.writer,
-        in.id,
-        BorrowedOperandMode.Object,
-        null,
-        null
-    )
-
-    return operand.pick([
+    return in.pick([
         "root",
         "parts",
         "last"

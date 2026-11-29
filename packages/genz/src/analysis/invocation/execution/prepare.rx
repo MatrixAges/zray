@@ -1,0 +1,36 @@
+<Module>
+    <Type from="model" as="Call" />
+    <Type from="../../value/call/argument/borrow/model" as="Borrow" />
+
+    <Args in={Call.Input} out={Call.Output} />
+
+    <If on={$in.argument == Call.CallArgument.Borrow}>
+        <Call
+            module="../../value/call/argument/borrow/materialize"
+            in={{
+                mode: Borrow.Mode.Auto,
+                id: $in.operand
+            }}
+        />
+
+        <Call
+            fn="adapt_argument"
+            in={[
+                $in,
+                $ctx.materialize
+            ]}
+        />
+
+        <Return value={$ctx.adapt_argument} />
+    </If>
+
+    <Call
+        fn="adapt_argument"
+        in={[
+            $in,
+            null
+        ]}
+    />
+
+    <Return value={$ctx.adapt_argument} />
+</Module>

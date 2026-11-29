@@ -109,10 +109,18 @@ export default function (in: Input): Output {
         name: loop_tag
     })
 
+    const selection = tag == Tag.If || tag == Tag.Switch
+
+    const last_child = match {
+        selection && node.children != 0 => view.slots[node.children - 1],
+        _ => 0
+    }
+
     const event = match {
         parents.length != 0 && !loop_body => bodyEvent({
             tag,
             slot,
+            last_child,
             parallel_rank: parallel ? parallel_rank : null
         }),
         _ => null

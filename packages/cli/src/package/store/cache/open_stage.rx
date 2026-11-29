@@ -1,9 +1,11 @@
 <Module>
-    <Args in={string} out={string} />
+    <Type from="model" as="Cache" />
+
+    <Args in={Cache.Stage.Pick("root", "nonce")} out={string} />
 
     <Store from="staging" as="staging" />
 
-    <Call fn="staging_parent" in={$in} />
+    <Call fn="staging_parent" in={$in.root} />
 
     <Call
         fn="index.mkdir"
@@ -13,13 +15,11 @@
         }}
     />
 
-    <Call fn="index.stagingNonce" />
-
     <Call
         fn="staging_path"
         in={[
             $ctx.staging_parent,
-            $ctx.stagingNonce
+            $in.nonce
         ]}
     />
 

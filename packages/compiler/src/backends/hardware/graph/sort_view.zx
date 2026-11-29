@@ -1,0 +1,11 @@
+import type { Graph as Output, Scan as Input } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        ...in.omit(["nodes"]),
+        sorts: {
+            widths: in.nodes.width,
+            booleans: in.nodes.boolean
+        }
+    }
+}

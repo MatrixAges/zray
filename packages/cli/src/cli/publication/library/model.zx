@@ -1,16 +1,21 @@
-import type { Directory } from "publication_host"
+import type { ResourceEntry } from "publication_host"
 import type { Captured, ScanResult } from "../../observation/model"
 import type { ObservedPaths, Status } from "../target/model"
 
 export type Inventory = {
-    directory: Directory,
+    directory: u64,
     destination: string,
     inputs: ObservedPaths
 }
 
-export type Input = Inventory & {
+export type Staged = {
+    directory: u64,
+    retired: string[]
+}
+
+export type Input = Inventory.Omit("directory") & {
+    staged?: Staged,
     snapshot: Captured,
-    retired?: string[],
     versioned: bool,
     separator: u8
 }
@@ -23,7 +28,8 @@ export type Files = {
 }
 
 export type Preflight = Inventory & Files & {
-    running: bool
+    entries: ResourceEntry[],
+    index: u64
 }
 
 export enum StatusCode {
@@ -36,7 +42,7 @@ export enum StatusCode {
 }
 
 export type Copy = {
-    directory: Directory,
+    directory: u64,
     paths: string[],
     prefix: u64,
     index: u64

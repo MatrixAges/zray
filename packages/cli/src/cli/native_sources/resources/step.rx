@@ -3,31 +3,23 @@
 
     <Args in={Resource.Step} out={Resource.Step} />
 
-    <Store from="collected" as="state" />
-
-    <Call fn="index.nextEntry" in={$in.walk} />
-
-    <If on={$ctx.nextEntry.kind == Resource.ResourceKind.End}>
+    <If
+        on={$in.entries[$in.index].kind == Resource.ResourceKind.Directory &&
+            $in.registration == null}
+    >
         <Return
             value={{
                 ...$in,
-                running: false
+                index: $in.index + 1
             }}
         />
-    </If>
-
-    <If
-        on={$ctx.nextEntry.kind == Resource.ResourceKind.Directory &&
-            $in.registration == null}
-    >
-        <Return value={$in} />
     </If>
 
     <Call
         fn="../../standard/path/append_child"
         in={[
             $in.root,
-            $ctx.nextEntry.path
+            $in.entries[$in.index].path
         ]}
     />
 
@@ -38,30 +30,40 @@
                 registration: $in.registration,
                 path: $ctx.append_child,
                 directory_entries:
-                    $ctx.nextEntry.kind == Resource.ResourceKind.Directory,
+                    $in.entries[$in.index].kind == Resource.ResourceKind.Directory,
                 backend_input: false
             }}
         />
     </If>
 
-    <If on={$ctx.nextEntry.kind == Resource.ResourceKind.Directory}>
-        <Return value={$in} />
+    <If on={$in.entries[$in.index].kind == Resource.ResourceKind.Directory}>
+        <Return
+            value={{
+                ...$in,
+                index: $in.index + 1
+            }}
+        />
     </If>
 
-    <If on={$ctx.nextEntry.kind == Resource.ResourceKind.Regular}>
+    <If on={$in.entries[$in.index].kind == Resource.ResourceKind.Regular}>
         <Call
             fn="keep_path"
             in={{
-                discovered: $store.state.discovered,
+                paths: $in.paths,
                 path: $ctx.append_child
             }}
-            setter={[$store.state.discovered]}
         />
 
-        <Return value={$in} />
+        <Return
+            value={{
+                ...$in,
+                paths: $ctx.keep_path,
+                index: $in.index + 1
+            }}
+        />
     </If>
 
-    <If on={$ctx.nextEntry.kind == Resource.ResourceKind.Symlink}>
+    <If on={$in.entries[$in.index].kind == Resource.ResourceKind.Symlink}>
         <Call fn="index.fromText" in={$ctx.append_child} />
 
         <Call fn="index.statBytes" />
@@ -70,20 +72,24 @@
             <Call
                 fn="keep_path"
                 in={{
-                    discovered: $store.state.discovered,
+                    paths: $in.paths,
                     path: $ctx.append_child
                 }}
-                setter={[$store.state.discovered]}
             />
 
-            <Return value={$in} />
+            <Return
+                value={{
+                    ...$in,
+                    paths: $ctx.keep_path,
+                    index: $in.index + 1
+                }}
+            />
         </If>
     </If>
 
     <Return
         value={{
             ...$in,
-            running: false,
             valid: false
         }}
     />

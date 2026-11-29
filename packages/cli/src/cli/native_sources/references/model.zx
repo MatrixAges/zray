@@ -1,3 +1,4 @@
+import type { Builtin, Literal } from "native_resource_host"
 import type { Flags } from "../collect/model"
 import type { Issue } from "../path/model"
 
@@ -35,11 +36,18 @@ export type DecodedLists = {
     sources: bool[]
 }
 
+export type RawResult = Result.Omit("paths") & {
+    literals: Literal[]
+}
+
 export type DecodeStep = {
-    raw_paths: string[],
+    literals: Literal[],
     raw_sources: bool[],
     index: u64,
     paths: string[],
     sources: bool[],
-    running: bool
+    running: bool,
+    invalid: bool
 }
+
+export type InputRows = Builtin[]

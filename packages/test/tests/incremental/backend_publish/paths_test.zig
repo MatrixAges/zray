@@ -102,9 +102,9 @@ fn checkResources(gpa: std.mem.Allocator, relative: []const u8) !void {
 
     fixture.options.output = path;
     fixture.options.assembly = null;
-    fixture.result.binary = null;
+    fixture.binary = null;
 
-    const published = fixture.result.publish(io, gpa, &fixture.inputs, fixture.options, null) catch |err| switch (err) {
+    const published = fixture.publishWith(gpa) catch |err| switch (err) {
         // Path normalization reports allocation failures from its writer as WriteFailed.
         error.WriteFailed => return error.OutOfMemory,
         else => return err,

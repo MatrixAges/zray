@@ -1,0 +1,56 @@
+import { RunnerKind, Status } from "native_build_host"
+
+import type { RunnerPlan as Output, RunnerRequest } from "./turn"
+
+export type Input = RunnerRequest
+
+export default function (in: Input): Output {
+    if (in.node) {
+        if (in.wasm || in.runner_supplied) {
+            return {
+                status: Status.UnsupportedNodeRunner
+            }
+        }
+
+        return {
+            status: Status.Success,
+            kind: RunnerKind.Node
+        }
+    }
+
+    if (!in.wasm) {
+        if (in.runner_supplied) {
+            return {
+                status: Status.Success
+            }
+        }
+
+        if (!in.has_signature) {
+            return {
+                status: Status.MissingApplicationSignature
+            }
+        }
+
+        return {
+            status: Status.Success,
+            kind: RunnerKind.Cli
+        }
+    }
+
+    if (in.runner_supplied) {
+        return {
+            status: Status.UnsupportedWasmRunner
+        }
+    }
+
+    if (!in.has_signature) {
+        return {
+            status: Status.MissingApplicationSignature
+        }
+    }
+
+    return {
+        status: Status.Success,
+        kind: RunnerKind.Wasm
+    }
+}

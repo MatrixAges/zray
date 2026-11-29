@@ -27,17 +27,8 @@
         />
 
         <Call
-            fn="external_dependency"
-            in={{
-                columns: $ctx.projectMemberColumns,
-                count: $ctx.members.paths.length
-            }}
-        />
-
-        <Call
             module="../graph/load"
             in={{
-                ...$ctx.external_dependency,
                 declarations: $ctx.projectMemberColumns.declarations,
                 registration: $in.registration,
                 member_paths: $ctx.projectMemberColumns.paths,
@@ -51,7 +42,7 @@
             fn="graph_diagnostic"
             in={{
                 path: $in.path,
-                result: $ctx.load
+                result: $ctx.load.result
             }}
         />
 
@@ -68,7 +59,7 @@
             in={{
                 ...$ctx.members,
                 root: $ctx.configuration.snapshot.root,
-                resolved: $ctx.load
+                resolved: $ctx.load.result
             }}
         />
 

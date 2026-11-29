@@ -1,0 +1,59 @@
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
+
+import { astExpressionCount } from "../../../ast/rows/counts"
+import literalColumns from "../../../ast/rows/literal_columns"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsKind
+} from "../../../printer/model/expressions"
+import emit from "../../literals/emit"
+
+import type { AstWriter, ExpressionPublication } from "ast_rows"
+import type { Literal } from "../../literals/model"
+
+export type Input = [AstWriter, Literal]
+
+export type Output = {
+    expression: ExpressionPublication,
+    root: u32,
+    valid: bool
+}
+
+export default function (in: Input): Output {
+    const [writer, literal] = in
+
+    const base = astExpressionCount(writer)
+
+    const emitted = emit({
+        literal,
+        base,
+        type_expr: 0
+    })
+
+    const floating = literal.kind == ExpressionsKind.Float
+
+    const columns = literalColumns(match {
+        floating => {
+            ...emitted.nodes,
+            tags: emitted.nodes.tags.push(ExpressionsKind.Builtin)[0],
+            offsets: emitted.nodes.offsets.push(0)[0],
+            builtin_name: [ExpressionsBuiltinName.FloatCast],
+            builtin_arguments: [[emitted.root]]
+        },
+        _ => emitted.nodes
+    })
+
+    return {
+        expression: {
+            source: columns.rows,
+            forms: columns.forms,
+            ownership: AstPayloadOwnership.BorrowingText
+        },
+        root: match {
+            floating => integers.narrow(integers.widen(emitted.root) + 1),
+            _ => emitted.root
+        },
+        valid: emitted.valid
+    }
+}

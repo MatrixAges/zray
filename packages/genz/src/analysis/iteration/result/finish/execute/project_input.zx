@@ -1,0 +1,35 @@
+import { Preparation } from "../model"
+
+import type { Input as Projection } from "../../projection"
+import type { Output as Plan } from "../model"
+import type { Input as Request } from "./model"
+
+export type Input = [Request, Plan]
+
+export type Output = Projection?
+
+export default function (in: Input): Output {
+    const [request, plan] = in
+
+    const consumer = request.consumer
+
+    if (consumer == null) {
+        return null
+    }
+
+    const preparation = plan.preparation
+
+    if (preparation == Preparation.Reserve || preparation == Preparation.Block) {
+        return null
+    }
+
+    const buffered = preparation == Preparation.BufferedConsumer
+    const planned = buffered || preparation == Preparation.DeepConsumer
+
+    return [
+        consumer,
+        request.state,
+        buffered,
+        planned ? null : consumer.result
+    ]
+}

@@ -1,0 +1,98 @@
+<Module>
+    <Type from="model" as="Installation" />
+
+    <Args in={Installation.Input} out={Installation.Result} />
+
+    <Store from="publish/review" as="review" />
+
+    <Call fn="../workspace/collection/listed_root" in={$in.configuration} />
+
+    <Call
+        fn="../project/index.resolvePublicationPath"
+        in={[
+            $ctx.listed_root,
+            false
+        ]}
+    />
+
+    <Call
+        fn="publish/phase"
+        in={Installation.Phase.Discovering}
+        setter={[$store.review.phase]}
+    />
+
+    <Call
+        module="../workspace/collection/run"
+        in={{
+            path: $in.configuration
+        }}
+    />
+
+    <Call
+        fn="publish/phase"
+        in={Installation.Phase.Idle}
+        setter={[$store.review.phase]}
+    />
+
+    <If on={$ctx.run.snapshot != null}>
+        <Call fn="../../toolchain/cache/root" in={$in.cache_environment} />
+
+        <If on={$ctx.root.path != null}>
+            <Call fn="../project/members" in={$ctx.run.snapshot} />
+
+            <Call
+                fn="../project/index.projectMemberColumns"
+                in={[
+                    $ctx.members.paths,
+                    $ctx.members.manifests
+                ]}
+            />
+
+            <Call
+                module="apply"
+                in={{
+                    ...$in.omit([
+                        "cache_environment",
+                        "offline"
+                    ]),
+                    root: $ctx.resolvePublicationPath,
+                    fetch: {
+                        cache: $ctx.root.path,
+                        offline: $in.offline
+                    },
+                    members: $ctx.members.paths.length,
+                    member_views: {
+                        names: $ctx.projectMemberColumns.declarations.names,
+                        paths: $ctx.projectMemberColumns.paths,
+                        versions: $ctx.projectMemberColumns.declarations.versions,
+                        count: $ctx.members.paths.length,
+                        local: []
+                    },
+                    workspace_declarations:
+                        $ctx.projectMemberColumns.declarations.pick([
+                            "production_names",
+                            "production_requirements",
+                            "development_names",
+                            "development_requirements"
+                        ]),
+                    manifests: $ctx.projectMemberColumns.declarations
+                }}
+            />
+
+            <Return value={$ctx.apply} />
+        </If>
+
+        <Return
+            value={{
+                status: Installation.Status.CacheUnavailable,
+                cache_error: $ctx.root.status
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            status: Installation.Status.InvalidWorkspace
+        }}
+    />
+</Module>

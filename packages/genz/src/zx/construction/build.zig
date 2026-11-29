@@ -85,7 +85,9 @@ pub fn lower(self: *Lower, id: ir.TypeId, value: node.ExpressionId, layout: ?nod
     };
 
     const request_body: Request = .{ .construction = &construction, .target = target, .origin = selected };
-    const call: CallRequest = .{ .frame = @ptrCast(self), .writer = @ptrCast(self), .request = &request_body };
+    const ast_writer = publication.Writer.init(self);
+    const writer = ast_writer.bind();
+    const call: CallRequest = .{ .frame = @ptrCast(self), .writer = @ptrCast(&writer), .request = &request_body };
     const root = generated.executeIn(temporary, &call) catch |err| return publication.failure(err);
 
     return @fromBackingInt(root);

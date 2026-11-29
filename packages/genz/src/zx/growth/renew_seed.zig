@@ -19,7 +19,7 @@ pub fn renew(self: *Lower, body: *std.ArrayList(node.Statement), type_id: ir.Typ
             else => unreachable,
         };
 
-        item.* = try self.builder.expression(.{ .tuple = try self.allocator.dupe(node.ExpressionId, &.{ try self.builder.string(member.name), try self.builder.string(try @import("../state_value/origin.zig").name(self, current)) }) });
+        item.* = try self.builder.expression(.{ .tuple = try self.allocator.dupe(node.ExpressionId, &.{ try self.builder.string(member.name), try self.builder.string(try @import("../state_value/conversion.zig").Origin.name(self, current)) }) });
         current = member.type_id;
     }
 

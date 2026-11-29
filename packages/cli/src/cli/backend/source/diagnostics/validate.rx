@@ -19,11 +19,17 @@
 
     <Call fn="walk" in={$in} />
 
-    <If on={$ctx.walk != Diagnostics.Status.Valid}>
-        <Return value={$ctx.walk} />
+    <If on={$ctx.walk.status != Diagnostics.Status.Valid}>
+        <Return value={$ctx.walk.status} />
     </If>
 
-    <Call fn="total" in={$in.omit(["strings"])} />
+    <Call
+        fn="total"
+        in={{
+            words: $in.words,
+            metrics: $ctx.walk.metrics
+        }}
+    />
 
     <Return value={$ctx.total} />
 </Module>

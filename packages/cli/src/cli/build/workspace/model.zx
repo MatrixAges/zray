@@ -1,4 +1,5 @@
 import type { TextColumn } from "memory"
+import type { NodeResources } from "native_build_host"
 
 export type Identity = {
     entry: string,
@@ -20,9 +21,12 @@ export type Workspace = {
     separator: string
 }
 
-export type HostResources = Workspace & {
-    node: Files,
-    napi: Files
+export type HostResources = Workspace & NodeResources
+
+export type HostResourceWrite = HostResources & {
+    node_directory: string,
+    napi_directory: string,
+    index: u64
 }
 
 export type Input = {

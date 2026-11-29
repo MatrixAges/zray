@@ -1,4 +1,5 @@
 const std = @import("std");
+const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../../node.zig");
@@ -78,9 +79,12 @@ pub fn get(self: *Context, id: ir.TypeId) Lower.Error!node.ExpressionId {
         .serial = lowering.serial,
     };
 
+    const ast_writer = AstWriterStorage.init(lowering);
+    const writer = ast_writer.bind();
+
     const call: Call = .{
         .frame = @ptrCast(lowering),
-        .writer = @ptrCast(lowering),
+        .writer = @ptrCast(&writer),
         .request = &input,
     };
 

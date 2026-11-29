@@ -1,0 +1,15 @@
+import { SourceStage } from "../model"
+
+export type Input = SourceStage
+
+export type Output = SourceStage
+
+export default function (in: Input): Output {
+    return match in {
+        SourceStage.ParseRx => SourceStage.ValidateRx,
+        SourceStage.ValidateRx => SourceStage.CheckRxValues,
+        SourceStage.CheckRxValues => SourceStage.FormatRx,
+        SourceStage.CheckZx => SourceStage.FormatZx,
+        _ => SourceStage.Done
+    }
+}

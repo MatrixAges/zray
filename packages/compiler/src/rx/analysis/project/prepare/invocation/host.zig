@@ -630,7 +630,7 @@ pub fn prepareBorrowed(loader: *prepare.Loader, node: *const rx.ast.Node) prepar
 
     const tree: FlowTree = .{
         .nodes = &.{},
-        .borrowed = &.{ .nodes = result.tree.nodes, .children = result.tree.children },
+        .borrowed = result.nodes,
         .layout = &comptime rx.astLayout(FlowLayout),
     };
 

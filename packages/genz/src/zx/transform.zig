@@ -28,7 +28,7 @@ fn lowerSeed(self: *Lower, id: ir.ExprId, value: ir.Transform) Lower.Error!node.
     const result_type = try self.typeExpr(type_id);
     const callback = try self.expr(value.body);
 
-    if (value.kind == .reduce) return @import("transform/reduce.zig").lower(self, &body, .{
+    if (value.kind == .reduce) return reduceSeed(self, &body, .{
         .operation = id,
         .transform = value,
         .source = source,
@@ -93,4 +93,43 @@ pub fn bindSeedContext(self: *Lower, body: *Statements, value: ir.Transform) Low
 
         try body.append(self.allocator, statement);
     }
+}
+
+const ReduceSeed = struct {
+    operation: ir.ExprId,
+    transform: ir.Transform,
+    source: node.ExpressionId,
+    layout: node.ExpressionId,
+    callback: node.ExpressionId,
+};
+
+fn reduceSeed(self: *Lower, body: *Statements, args: ReduceSeed) Lower.Error!node.ExpressionId {
+    const accumulator = self.names[@backingInt(args.transform.parameters[0])];
+    const element = args.transform.parameters[1];
+    const type_id = self.program.expression(args.operation).type_id;
+    const source_type = self.program.expression(args.transform.target).type_id;
+    const evaluated = try self.expr(args.transform.initial.?);
+    const initial = if (self.state_active) try @import("state_value/ownership.zig").erase(self, body, type_id, evaluated) else evaluated;
+
+    try body.append(self.allocator, .{ .variable = .{ .name = accumulator, .type_expr = args.layout, .value = initial } });
+
+    const entered = try @import("iteration/renewal_seed.zig").store(self, args.operation, type_id, .{ .name = accumulator });
+
+    if (entered.len != 0) try body.append(self.allocator, .{ .branch = .{
+        .condition = try self.builder.expression(.{ .binary = .{ .operator = .not_equal, .left = try self.field(args.source, "len"), .right = try self.builder.integer(0) } }),
+        .yes = entered,
+        .no = .{},
+    } });
+
+    var loop: Statements = .empty;
+    const callback = if (self.state_active) try @import("state_value/ownership.zig").erase(self, &loop, type_id, args.callback) else args.callback;
+
+    try loop.append(self.allocator, .{ .assignment = .{ .target = try self.builder.identifier(accumulator), .value = callback } });
+
+    const result = try self.builder.identifier(accumulator);
+    const capture = try @import("state_value/elements_seed.zig").captureName(self, &loop, source_type, element);
+
+    try body.append(self.allocator, .{ .for_loop = .{ .iterable = args.source, .capture = capture, .body = try self.builder.statements(loop.items) } });
+
+    return @import("aggregate.zig").finish(self, body, result);
 }

@@ -18,10 +18,15 @@
     </If>
 
     <Call
-        fn="../effects.sealLock"
+        fn="lock/text"
+        in={$store.lock.build}
+    />
+
+    <Call
+        fn="../../graph/effects/index.parseGraphLock"
         in={[
-            $store.lock.build.packages,
-            $store.lock.build.dependencies
+            $ctx.text,
+            false
         ]}
     />
 
@@ -29,7 +34,12 @@
         module="revalidate"
         in={[
             $in.configuration,
-            $ctx.sealLock
+            {
+                declarations: $ctx.parseGraphLock.locked,
+                paths: $ctx.parseGraphLock.workspace_paths,
+                local: $ctx.parseGraphLock.local,
+                source: $ctx.text
+            }
         ]}
     />
 

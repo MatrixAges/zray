@@ -76,7 +76,7 @@ pub fn include(self: anytype, id: ir.TypeId) Error!ir.TypeId {
                 origin = item.origin;
             }
 
-            try self.nominal_origins.append(self.items.view(), @backingInt(mapped), origin orelse return error.MissingNominalOrigin);
+            try @import("../../analysis/semantic/seed_origins.zig").append(&self.nominal_origins, self.items.view(), @backingInt(mapped), origin orelse return error.MissingNominalOrigin);
         }
     }
 

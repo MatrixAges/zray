@@ -1,0 +1,40 @@
+import integers from "std:integer"
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import numeric from "../../scalar/numeric"
+
+import type { Lookup } from "../model"
+import type { Input } from "./model"
+
+export type Output = Lookup?
+
+export default function (in: Input): Output {
+    const { lookup, type_width } = in
+
+    if (type_width == null) {
+        return {
+            ...lookup,
+            width: 0
+        }
+    }
+
+    const width = match typeKind(type_width.kind) {
+        Kind.Scalar => numeric({
+            scalar: type_width.first
+        }),
+        Kind.Enumeration => numeric({
+            members: integers.widen(type_width.second)
+        }),
+        _ => null
+    }
+
+    if (width == null) {
+        return null
+    }
+
+    return {
+        ...lookup,
+        width
+    }
+}

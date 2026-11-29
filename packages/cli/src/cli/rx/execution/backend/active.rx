@@ -1,0 +1,143 @@
+<Module>
+    <Type from="index" as="IO" />
+    <Type from="turn" as="Backend" />
+
+    <Args in={Backend.Active} out={Backend.Step} />
+
+    <Call
+        module="cache"
+        in={$in.pick([
+            "configured_global",
+            "toolchain_root"
+        ])}
+    />
+
+    <Call
+        fn="environment"
+        in={{
+            entries: $in.environment,
+            library: $in.command.library
+        }}
+    />
+
+    <Call fn="target" in={$in.target} />
+
+    <Call module="../../../workspace_files/build" in={$in.workspace} />
+
+    <If on={$in.resources != null}>
+        <If on={$ctx.target.node == IO.NodeTarget.UnsupportedNodeTarget}>
+            <Return
+                value={{
+                    phase: Backend.Phase.Done,
+                    status: IO.Status.UnsupportedNodeTarget
+                }}
+            />
+        </If>
+
+        <If on={$ctx.target.node == IO.NodeTarget.NodeImportLibraryRequired}>
+            <Return
+                value={{
+                    phase: Backend.Phase.Done,
+                    status: IO.Status.NodeImportLibraryRequired
+                }}
+            />
+        </If>
+    </If>
+
+    <Call
+        fn="node_library"
+        in={{
+            node: $in.node,
+            path: $in.target.node_library
+        }}
+    />
+
+    <If on={$in.resources != null}>
+        <Call
+            module="../../../workspace_files/host_resources"
+            in={{
+                ...$in.resources,
+                directory: $ctx.build.directory,
+                separator: $in.separator
+            }}
+        />
+    </If>
+
+    <Call fn="destination" in={$in.files} />
+
+    <If on={$ctx.destination != null}>
+        <Call module="staged_parents" in={$ctx.destination} />
+    </If>
+
+    <Call
+        fn="command_options"
+        in={{
+            ...$ctx.build,
+            settings: $in.command,
+            cache: $ctx.cache,
+            files: $ctx.destination,
+            node_library: $ctx.node_library,
+            assembly: $in.assembly != null
+        }}
+    />
+
+    <Call
+        module="command"
+        in={{
+            node: $in.node,
+            native: {
+                ...$in.native,
+                environment: $ctx.environment
+            },
+            generated: $in.generated,
+            options: $ctx.command_options,
+            wasm: $ctx.target.wasm,
+            abi_count: $in.workspace.views.count
+        }}
+    />
+
+    <Call
+        fn="prepared_command"
+        in={{
+            directory: $ctx.build.directory,
+            arguments: $ctx.command
+        }}
+    />
+
+    <If on={$in.registration != null}>
+        <Call
+            module="observed"
+            in={{
+                ...$in,
+                registration: $in.registration,
+                environment: $ctx.environment,
+                prepared: $ctx.prepared_command,
+                prepared_cache: $ctx.cache
+            }}
+        />
+
+        <Return value={$ctx.observed} />
+    </If>
+
+    <If on={$in.files != null}>
+        <Call
+            module="staged"
+            in={{
+                ...$in,
+                files: $in.files,
+                environment: $ctx.environment,
+                prepared: $ctx.prepared_command,
+                prepared_cache: $ctx.cache
+            }}
+        />
+
+        <Return value={$ctx.staged} />
+    </If>
+
+    <Return
+        value={{
+            phase: Backend.Phase.Done,
+            status: IO.Status.Failed
+        }}
+    />
+</Module>

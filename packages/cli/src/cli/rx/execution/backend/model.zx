@@ -1,45 +1,26 @@
+export type { BackendCache, ReceivedResponse } from "native_build_host"
+
 import type { ReadColumn, TextColumn } from "memory"
 import type {
     BackendCache,
-    BackendTarget,
     CommandDestination,
     CommandOptions,
-    NativeBuild,
+    EnvironmentEntry,
+    ProtocolConfig,
     NodeBindings,
-    NodeTarget,
     WorkspaceFiles
 } from "native_build_host"
+import type { Registration } from "snapshot_host"
 import type { NativeModules, Setup, Views } from "../../../command/scope/model"
 
-export type BuildMode = {
-    build: NativeBuild,
-    observed: bool
+export type ProcessContext = {
+    environment: EnvironmentEntry[],
+    protocol: ProtocolConfig
 }
 
-export type Invocation = BuildMode & {
-    node: bool,
-    target?: BackendTarget,
-    assembly?: string,
-    command: CommandSettings,
-    native: NativeWalk,
-    previous_backend: string[],
-    observed_paths: string[],
-    generated: Generated
-}
-
-export type Preparation = Invocation & {
-    cache: BackendCache,
-    files?: CommandDestination
-}
-
-export type Prepared = {
-    command?: PreparedCommand,
-    invalid_target: bool
-}
-
-export type PreparedCommand = {
-    directory: string,
-    arguments: string[]
+export type CacheContext = {
+    configured_global?: string,
+    toolchain_root?: string
 }
 
 export type CommandSettings = CommandOptions.Pick(
@@ -70,14 +51,7 @@ export type CommandInvocation = {
     options: CommandOptions
 }
 
-export type NodeResources = {
-    build: NativeBuild,
-    node: bool,
-    target: NodeTarget
-}
-
-export type NativeWalk = {
-    build: NativeBuild,
+export type NativeWalk = ProcessContext & {
     count: u64,
     observed: bool,
     modules: NativeModules,
@@ -115,7 +89,8 @@ export type AppendInput = NativeWalk & CommandContext & {
     index: u64
 }
 
-export type Translation = BuildMode & CommandContext & {
+export type Translation = ProcessContext & CommandContext & {
+    observed: bool,
     name: string,
     header: string,
     includes: string[]
@@ -132,7 +107,7 @@ export type PreloadInput = {
 }
 
 export type PathWalk = {
-    build: NativeBuild,
+    registration: Registration,
     paths: string[],
     index: u64
 }
@@ -151,11 +126,6 @@ export type SupportModule = {
     dependencies: string[]
 }
 
-export type BindingRequest = {
-    build: NativeBuild,
-    node: bool
-}
-
 export type BindingCheck = {
     bindings: NodeBindings,
     assembly?: string
@@ -172,3 +142,18 @@ export type BindingArtifact = {
 }
 
 export type BindingStage = BindingCheck & BindingFiles
+
+export type NodeLibrary = {
+    node: bool,
+    path?: string
+}
+
+export type Listening = ProcessContext & {
+    arguments: string[],
+    translation: bool
+}
+
+export type PreparedCommand = {
+    directory: string,
+    arguments: string[]
+}

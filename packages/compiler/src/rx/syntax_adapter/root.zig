@@ -184,6 +184,7 @@ pub const references = struct {
 
     pub const Event = packed struct(u64) {
         slot: u32,
+        // The high word carries a task phase or a selection's last child slot.
         phase: enum(u32) { enter, check_task, _ },
     };
     pub const Flow = struct {

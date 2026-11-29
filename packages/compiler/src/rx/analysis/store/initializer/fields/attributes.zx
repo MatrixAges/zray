@@ -1,14 +1,10 @@
-import memory from "memory"
-import columns from "memory/columns"
-
 import read from "../../../project/declarations/fields"
 import { Kind } from "../../../project/declarations/model"
 
 import type { Layout } from "../../../../syntax/tree/layout"
 
 export type Fields = {
-    pointers: u8[],
-    width: u64,
+    nodes: u8[][],
     layout: Layout
 }
 
@@ -21,14 +17,10 @@ export type Output = {
 
 export default function (in: Input): Output {
     const [fields, row] = in
-    const { layout, width, pointers } = fields
-
-    const address = memory.borrowU8Range(pointers, row * width, width)
-    const node = columns.readBorrowedRowReference(address, 0, layout.node_width)
 
     return read({
-        node: node ?? [],
-        layout,
+        node: fields.nodes[row],
+        layout: fields.layout,
         kind: Kind.Field
     })
 }

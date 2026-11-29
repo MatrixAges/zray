@@ -2,6 +2,20 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const specifier = @import("../modules/specifier.zig");
 
+pub fn validateContext(types: ir.TypeTable, modules: ir.NativeModuleTable) bool {
+    return validate(.{
+        .file_name = "shared",
+        .types = types,
+        .native_modules = modules,
+        .input_type = @fromBackingInt(0),
+        .output_type = @fromBackingInt(0),
+        .symbols = .{},
+        .expressions = .{},
+        .body = .{},
+        .type_only = true,
+    });
+}
+
 pub fn validate(program: ir.Program) bool {
     if (!program.native_modules.validStructure()) return false;
 

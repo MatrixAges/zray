@@ -3,7 +3,6 @@ const zx = @import("zx");
 const Ledger = @This();
 pub const available = @import("parser_options").generated_parser;
 pub const manifest_read = if (available) @import("generated_output_manifest_read") else null;
-pub const manifest_write = if (available) @import("generated_output_manifest_write") else null;
 pub const inventory = assembly.Inventory;
 
 pub const Input = struct {
@@ -400,7 +399,6 @@ const Mirror = struct {
             .directory = directory,
             .files = files,
             .previous = try recorded(io, allocator, directory),
-            .manifest = .init(allocator),
         };
 
         defer frame.deinit();
@@ -410,12 +408,19 @@ const Mirror = struct {
         if (comptime Ledger.available) return frame.publish();
         try frame.compare();
 
+        var manifest = std.Io.Writer.Allocating.init(allocator);
+
+        defer manifest.deinit();
+
+        try manifest.writer.ensureUnusedCapacity(frame.hashing.paths.len * 64);
+        try file_manifest.writeManifest(&manifest.writer, frame.hashing.paths, frame.hashing.hashes);
+
         const changed = frame.selected.?.value.changed;
 
         if (changed.len != 0) try frame.parentsSeed();
         try frame.writeChanged(changed);
         if (!frame.selected.?.value.aligned) try frame.trimSeed();
-        try frame.commit();
+        try frame.commit(manifest.written());
     }
 
     const Frame = struct {
@@ -425,13 +430,10 @@ const Mirror = struct {
         directory: std.Io.Dir,
         files: Files,
         previous: ?file_manifest.Listed,
-        manifest: std.Io.Writer.Allocating,
         arenas: ?parallel.Arenas = null,
         hashing: Hashing = undefined,
         selected: ?Ledger.Changes = null,
         fn publish(self: *Frame) !void {
-            try self.prepareManifest();
-
             var scratch = std.heap.ArenaAllocator.init(self.workspace);
 
             defer scratch.deinit();
@@ -473,7 +475,7 @@ const Mirror = struct {
                 for (cleanup.stale) |path| try remove(self.io, self.directory, path);
             }
 
-            try self.commit();
+            try self.commit(plan.manifest.?);
         }
         fn listFiles(self: *const Frame, allocator: std.mem.Allocator) ![]const []const u8 {
             var walker = try self.directory.walk(allocator);
@@ -517,8 +519,6 @@ const Mirror = struct {
             } else {
                 try parallel.eachSeed(arenas, batch_count, &self.hashing);
             }
-
-            try self.manifest.writer.ensureUnusedCapacity(count * 64);
         }
         fn compare(self: *Frame) !void {
             const paths = self.hashing.paths;
@@ -532,11 +532,6 @@ const Mirror = struct {
                 .previous_hashes = if (previous) |known| known.hashes else &.{},
                 .present = previous != null,
             });
-
-            try self.prepareManifest();
-        }
-        fn prepareManifest(self: *Frame) !void {
-            try file_manifest.write(Ledger.manifest_write, self.workspace, &self.manifest.writer, self.hashing.paths, self.hashing.hashes);
         }
         fn parentsSeed(self: *Frame) !void {
             var temporary = std.heap.ArenaAllocator.init(self.workspace);
@@ -594,8 +589,8 @@ const Mirror = struct {
 
             for (stale.items) |path| try remove(self.io, self.directory, path);
         }
-        fn commit(self: *Frame) !void {
-            try self.directory.writeFile(self.io, .{ .sub_path = manifest_name, .data = self.manifest.written() });
+        fn commit(self: *Frame, manifest: []const u8) !void {
+            try self.directory.writeFile(self.io, .{ .sub_path = manifest_name, .data = manifest });
         }
     };
     fn generationFailure(err: anyerror) anyerror {

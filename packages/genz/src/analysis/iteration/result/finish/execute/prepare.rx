@@ -1,0 +1,33 @@
+<Module>
+    <Type from="prepare_model" as="Preparation" />
+
+    <Args in={Preparation.Input} out={Preparation.Output} />
+
+    <Call fn="project_input" in={$in} />
+
+    <If on={$ctx.project_input != null}>
+        <Call module="../../../workflow/execute/project" in={$ctx.project_input} />
+
+        <Call
+            fn="prepare_value"
+            in={[
+                $in[0],
+                $in[1],
+                $ctx.project
+            ]}
+        />
+
+        <Return value={$ctx.prepare_value} />
+    </If>
+
+    <Call
+        fn="prepare_value"
+        in={[
+            $in[0],
+            $in[1],
+            null
+        ]}
+    />
+
+    <Return value={$ctx.prepare_value} />
+</Module>

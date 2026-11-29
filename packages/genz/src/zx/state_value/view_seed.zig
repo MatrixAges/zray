@@ -43,7 +43,7 @@ pub fn convert(self: *Lower, body: *std.ArrayList(node.Statement), id: ir.TypeId
                 item.* = .{ .name = field.name, .value = try convert(self, body, field.type_id, try self.field(value, field.name), input) };
             }
 
-            const origin = try @import("origin.zig").name(self, id);
+            const origin = try @import("conversion.zig").Origin.name(self, id);
             items[fields.len] = .{ .name = origin, .value = try self.field(value, origin) };
 
             break :object self.builder.expression(.{ .object = .{ .type_expr = target, .fields = items } });

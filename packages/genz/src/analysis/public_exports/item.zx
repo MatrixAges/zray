@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
+import memory from "memory"
 
 import constant from "../../ast/declarations/builder/constant"
 import builtin from "../../ast/expressions/builder/builtin"
@@ -11,7 +12,11 @@ import { call_name } from "./const"
 import type { Item as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const function_id = integers.widen(in.state.source.functions[in.index])
+    const source = in.state.source
+
+    const function_id = integers.widen(
+        memory.readColumnU32(source.functions, in.index)
+    )
 
     const file = named({
         state: in.state.expressions,
@@ -33,7 +38,7 @@ export default function (in: Input): Output {
 
     const declarations = constant({
         state: in.state.declarations,
-        name: in.state.source.names[in.index],
+        name: bytes.fromText(memory.readTextColumn(source.names, in.index)),
         value: value.id,
         type_expr: null,
         exported: true

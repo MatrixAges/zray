@@ -3,7 +3,7 @@ const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const Frame = @import("execution/frame.zig");
-const prepare = @import("execution/prepare.zig");
+const prepare = @import("execution/frame.zig").Preparation;
 const aggregate = @import("../aggregate.zig");
 const step = @import("step_seed.zig");
 const result_seed = @import("result_seed.zig");
@@ -12,7 +12,7 @@ const Initial = @import("../iteration_layout.zig").SelectionPlan.Initial;
 const Layout = @FieldType(Initial, "parameters");
 const Error = Lower.Error;
 const Consumer = @import("../iteration_consumer.zig").Consumer;
-const state_scope = @import("../state_value/scope.zig");
+const state_scope = @import("../state_value/root.zig").Scope;
 
 pub fn run(frame: *Frame) Lower.Error!?node.ExpressionId {
     const self = frame.lowering;
@@ -28,7 +28,7 @@ pub fn run(frame: *Frame) Lower.Error!?node.ExpressionId {
 
     if (route == .Deep) prepare.setLoopInitialScope(frame, true);
 
-    const value = if (route == .Value) try @import("../value_call/root.zig").expression(self, operand) else try self.expr(operand);
+    const value = if (route == .Value) try @import("../invocation/execute.zig").Value.expression(self, operand) else try self.expr(operand);
 
     if (route == .Deep) prepare.setLoopInitialScope(frame, false);
     try prepare.saveLoopInitial(frame, @backingInt(value));
@@ -50,7 +50,7 @@ pub fn run(frame: *Frame) Lower.Error!?node.ExpressionId {
 
     const condition = try self.expr(@fromBackingInt(frame.schedule.condition));
     const body: ir.ExprId = @fromBackingInt(frame.schedule.step);
-    const update = if (frame.schedule.by_value) try @import("../value_call/root.zig").expression(self, body) else try self.expr(body);
+    const update = if (frame.schedule.by_value) try @import("../invocation/execute.zig").Value.expression(self, body) else try self.expr(body);
 
     frame.restoreUpdate();
 
@@ -297,7 +297,7 @@ pub const InitialGuard = struct {
         lowering.names[index] = name;
         defer lowering.names[index] = previous;
 
-        const view = state_scope.enter(lowering, .Iteration, .{ .iteration_value = null });
+        const view = state_scope.activate(lowering, .Iteration, .{ .iteration_value = null });
 
         defer view.restore();
 

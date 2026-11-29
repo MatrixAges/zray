@@ -47,17 +47,20 @@ pub const Context = struct {
     const generated = @import("parser_options").generated_parser;
 
     pub fn valid(types: ir.TypeTable, modules: ir.NativeModuleTable) bool {
-        return @import("../ir/native_modules.zig").validate(.{
-            .file_name = "shared",
-            .types = types,
-            .native_modules = modules,
-            .input_type = @fromBackingInt(0),
-            .output_type = @fromBackingInt(0),
-            .symbols = .{},
-            .expressions = .{},
-            .body = .{},
-            .type_only = true,
-        });
+        if (comptime !generated) return @import("../ir/seed_native_modules.zig").validateContext(types, modules);
+
+        const rule = @import("generated_native_modules");
+        const Input = std.meta.Child(rule.Input);
+        const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "table")), types);
+
+        const input: Input = .{
+            .table = &table,
+            .modules = zx.columns.pointer(@FieldType(Input, "modules"), &modules),
+        };
+
+        var scratch = std.heap.FixedBufferAllocator.init(&.{});
+
+        return zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
     }
     pub fn copy(allocator: std.mem.Allocator, modules: ir.NativeModuleTable) std.mem.Allocator.Error!ir.NativeModuleTable {
         var result = try storage(allocator, modules);

@@ -1,86 +1,75 @@
 <Module>
     <Type from="index" as="IO" />
-    <Type from="model" as="Backend" />
+    <Type from="turn" as="Backend" />
 
-    <Args in={Backend.Invocation} out={IO.Status} />
+    <Args in={Backend.StagedExecution} out={Backend.Step} />
 
-    <Call
-        module="bindings/create"
-        in={$in.pick([
-            "build",
-            "node"
-        ])}
-    />
+    <Store from="translation" as="translation" />
 
-    <If on={$ctx.create != null}>
+    <If on={$in.prepared != null}>
+        <Call module="write_command" in={$in.prepared} />
+
         <Call
-            module="bindings/check"
+            fn="index.spawnBackend"
             in={{
-                bindings: $ctx.create,
-                assembly: $in.assembly
+                argv: $in.prepared.arguments,
+                environment: $in.environment
             }}
         />
 
-        <If on={$ctx.check != IO.Status.Success}>
-            <Return value={$ctx.check} />
+        <If on={!$ctx.spawnBackend.exited}>
+            <Return
+                value={{
+                    phase: Backend.Phase.Done,
+                    status: IO.Status.Failed
+                }}
+            />
         </If>
-    </If>
 
-    <Call fn="index.openStagedOutput" in={$in.build} />
-    <Call fn="index.openBackendEnvironment" in={$in.build} />
-    <Call fn="index.openBackendTranslation" in={$in.build} />
-
-    <Call
-        module="prepare"
-        in={{
-            ...$in,
-            files: $ctx.openStagedOutput,
-            cache: $ctx.openBackendTranslation
-        }}
-    />
-
-    <If on={$ctx.prepare.invalid_target}>
-        <Return value={IO.Status.InvalidTarget} />
-    </If>
-
-    <If on={$ctx.prepare.command == null}>
-        <Call fn="index.reportStagedTranslationFailure" in={$in.build} />
-
-        <Return value={IO.Status.Failed} />
-
-        <Else>
-            <Call module="write_command" in={$ctx.prepare.command} />
-
+        <If on={$in.bindings != null}>
             <Call
-                fn="index.spawnStagedBackend"
-                in={[
-                    $in.build,
-                    $ctx.prepare.command.arguments
-                ]}
+                module="bindings/stage"
+                in={{
+                    bindings: $in.bindings,
+                    assembly: $in.assembly,
+                    binary: $in.files.binary
+                }}
             />
 
-            <If on={!$ctx.spawnStagedBackend}>
-                <Return value={IO.Status.Failed} />
-            </If>
-
-            <If on={$ctx.create != null}>
-                <Call
-                    module="bindings/stage"
-                    in={{
-                        bindings: $ctx.create,
-                        assembly: $in.assembly,
-                        binary: $ctx.openStagedOutput.binary
+            <If on={$ctx.stage != IO.Status.Success}>
+                <Return
+                    value={{
+                        phase: Backend.Phase.Done,
+                        status: $ctx.stage
                     }}
                 />
-
-                <If on={$ctx.stage != IO.Status.Success}>
-                    <Return value={$ctx.stage} />
-                </If>
             </If>
+        </If>
 
-            <Call fn="index.publishStagedBackend" in={$in.build} />
+        <If on={$in.files.assembly != null && $in.assembly != null}>
+            <Call
+                fn="../../../publication/index.copyPublishedFile"
+                in={[
+                    $in.files.assembly,
+                    $in.assembly,
+                    null
+                ]}
+            />
+        </If>
 
-            <Return value={IO.Status.Success} />
-        </Else>
+        <Return
+            value={{
+                phase: Backend.Phase.PublishStaged
+            }}
+        />
     </If>
+
+    <Call fn="pending_translation" in={$store.translation.history} />
+
+    <Return
+        value={{
+            phase: Backend.Phase.ReportTranslation,
+            response: $ctx.pending_translation
+        }}
+    />
 </Module>

@@ -9,12 +9,11 @@
     <Call fn="transfer_operand" in={$in} />
 
     <Call
-        fn="model.projectIterationResult"
+        module="project"
         in={[
-            $in.lower,
-            true,
             $in.consumer,
             $in.state,
+            true,
             $ctx.transfer_operand.id
         ]}
     />
@@ -51,7 +50,7 @@
         in={[
             $in,
             $ctx.transfer_operand.id,
-            $ctx.projectIterationResult,
+            $ctx.project,
             {
                 types: $store.history.record.types,
                 owners: $store.history.record.owners,

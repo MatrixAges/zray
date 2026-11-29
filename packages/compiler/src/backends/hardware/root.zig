@@ -70,7 +70,6 @@ fn diagnostic(message: []const u8) zx.Diagnostic {
 fn build(comptime Graph: type, allocator: std.mem.Allocator, scratch: std.mem.Allocator, program: zx.ir.Program, model: Conditions.Model) (std.mem.Allocator.Error || error{InvalidHardwareTerm})!Graph {
     const Value = @import("../../verification/execution/expression.zig").Value;
     const source = @import("generated_build_hardware_graph");
-    const limits = @import("generated_hardware_limits").@"zx.constants";
     const node = GraphView.GraphNode;
     const Input = std.meta.Child(source.Input);
     const Table = std.meta.Child(@FieldType(Input, "types"));
@@ -78,25 +77,17 @@ fn build(comptime Graph: type, allocator: std.mem.Allocator, scratch: std.mem.Al
     const types = zx.columns.borrow(Table, program_types);
     const rows = model.definitions;
     const origins = rows.items(.origin);
-    const input_types = zx.memory.borrowReadColumn(zx.ir.TypeId, "type_id", model.inputs);
-    const input_names = zx.memory.borrowTextColumn("symbol", model.inputs);
-    const input_paths = zx.memory.borrowTextColumn("path", model.inputs);
     const definition_files = zx.memory.borrowTextColumn("file_name", origins);
 
     const input: Input = .{
         .types = &types,
-        .inputs = model.inputs.len,
-        .input_types = @ptrCast(&input_types),
-        .input_names = @ptrCast(&input_names),
-        .input_paths = @ptrCast(&input_paths),
-        .definitions = rows.len,
+        .inputs = model.inputs,
         .rows = &.{
             .names = rows.items(.name),
             .expressions = rows.items(.expression),
             .widths = rows.items(.width),
             .files = @ptrCast(&definition_files),
         },
-        .output_path = limits.output_path,
         .output_type = @backingInt(program.output_type),
         .output = std.mem.asBytes(&model.output.value),
         .value_layout = &Value.layout(std.meta.Child(@FieldType(Input, "value_layout"))),
@@ -189,9 +180,7 @@ pub const GraphView = struct {
     const memory = @import("zx").memory;
     const validate_graph = @import("generated_validate_hardware_graph");
     pub const Scan = std.meta.Child(validate_graph.Input);
-    const Graph = std.meta.Child(@FieldType(Scan, "graph"));
-    const Ports = std.meta.Child(@FieldType(Graph, "inputs"));
-    const Sorts = std.meta.Child(@FieldType(Graph, "sorts"));
+    const Ports = std.meta.Child(@FieldType(Scan, "inputs"));
     const NodeColumns = std.meta.Child(@FieldType(Scan, "nodes"));
     const node_fields = @typeInfo(NodeColumns).@"struct".field_names;
     const Self = @This();
@@ -199,8 +188,8 @@ pub const GraphView = struct {
     output_columns: PortColumns,
     inputs: Ports,
     outputs: Ports,
-    sorts: Sorts,
-    graph: Graph,
+    count: usize,
+    safe: ir.Id,
     nodes: NodeColumns,
     node_columns: [node_fields.len]memory.ReadColumn,
     const PortColumns = struct {
@@ -246,8 +235,8 @@ pub const GraphView = struct {
 
         self.inputs = self.input_columns.view();
         self.outputs = self.output_columns.view();
-        self.sorts = .{ .widths = self.nodes.width, .booleans = self.nodes.boolean };
-        self.graph = .{ .inputs = &self.inputs, .outputs = &self.outputs, .sorts = &self.sorts, .count = module.nodes.len, .safe = @backingInt(module.safe) };
+        self.count = module.nodes.len;
+        self.safe = module.safe;
     }
     fn bindNodes(self: *Self, rows: anytype) void {
         const nested = std.meta.Elem(@TypeOf(rows)) == GraphNode.Row;
@@ -264,7 +253,13 @@ pub const GraphView = struct {
         }
     }
     pub fn scan(self: *const Self) Scan {
-        return .{ .graph = &self.graph, .nodes = &self.nodes };
+        return .{
+            .inputs = &self.inputs,
+            .outputs = &self.outputs,
+            .nodes = &self.nodes,
+            .count = self.count,
+            .safe = @backingInt(self.safe),
+        };
     }
 
     pub fn validate(module: ir.Module) bool {

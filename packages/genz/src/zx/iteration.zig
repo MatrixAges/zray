@@ -1,11 +1,12 @@
 const std = @import("std");
+const AstWriterStorage = @import("construction/publication.zig").Writer;
 const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../node.zig");
 const Lower = @import("lower.zig");
 const Consumer = @import("iteration_consumer.zig").Consumer;
 const Frame = @import("iteration/execution/frame.zig");
-const prepare = @import("iteration/execution/prepare.zig");
+const prepare = @import("iteration/execution/frame.zig").Preparation;
 const generated = @import("genz_options").generated_analysis;
 const entry = if (generated) @import("generated_lower_loop") else struct {};
 const Input = if (generated) std.meta.Child(entry.Input) else void;
@@ -17,7 +18,7 @@ fn Store(comptime field: []const u8) type {
 
 const StoreValues = if (generated) struct {
     store_0: Store("store_0") = &.{ .active = false, .guard_name = null },
-    store_1: Store("store_1") = &.{ .has_seed = false, .seed = 0, .changed_name = null, .parts = &.{}, .last = 0, .publication = null, .prepare_fields = null, .fields = null },
+    store_1: Store("store_1") = &.{ .has_seed = false, .seed = 0, .changed_name = null, .parts = &.{}, .last = 0, .publication = null, .prepare_fields = null, .fields = null, .projection = null, .projected = null },
     store_2: Store("store_2") = &.{ .active = false },
     store_3: Store("store_3") = &.{
         .name = &.{},
@@ -56,7 +57,7 @@ const StoreHost = if (generated) struct {
 
                 frame.guard_name = slot.*;
                 slot.* = name;
-                frame.initial_scope = @import("state_value/scope.zig").enter(frame.lowering, .Iteration, .{ .iteration_value = null });
+                frame.initial_scope = @import("state_value/root.zig").Scope.activate(frame.lowering, .Iteration, .{ .iteration_value = null });
             } else {
                 prepare.setLoopInitialScope(frame, next.active);
                 frame.restoreGuardName();
@@ -74,7 +75,12 @@ const StoreHost = if (generated) struct {
         if (pending.store_1) |next| {
             if (next.has_seed) frame.seed = @fromBackingInt(next.seed);
 
-            if (next.prepare_fields orelse false) {
+            if (next.projection) |request| {
+                self.projection_state = next.*;
+                self.projection_state.projection = null;
+                self.projection_state.projected = try @import("iteration_value/result.zig").applyProjection(frame.lowering, request);
+                self.store_1.* = &self.projection_state;
+            } else if (next.prepare_fields orelse false) {
                 try prepare.prepareLoopFields(frame);
 
                 self.projection_state = next.*;
@@ -290,10 +296,13 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
         .transfers = self.plan.transfers,
     };
 
+    const ast_writer = AstWriterStorage.init(self);
+    const writer = ast_writer.bind();
+
     const input: Input = .{
         .admission = admission,
         .frame = @ptrCast(self),
-        .writer = @ptrCast(self),
+        .writer = @ptrCast(&writer),
         .consumer = if (frame.consumer) |consumer| &.{
             .symbol = @backingInt(consumer.symbol),
             .result = @backingInt(consumer.result),

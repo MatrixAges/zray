@@ -311,7 +311,7 @@ const Types = struct {
     }
     fn mapped(allocator: std.mem.Allocator, layout: Layout, issue: zx.Diagnostic) std.mem.Allocator.Error!Diagnostic {
         const position = if (comptime generated) locate(layout, issue.span.start) else seedLocation(layout, issue.span.start);
-        const attribute = target.attribute(layout.fields[position.field].*, "type");
+        const attribute = target.attribute(layout.field(position.field).*, "type");
         const location = rx.attributeLocation(attribute, position.relative) orelse attribute.value_location;
 
         return .{ .location = location, .issue = .{ .code = issue.code, .span = .{ .start = location.offset, .end = location.offset }, .message = try allocator.dupe(u8, issue.message) } };

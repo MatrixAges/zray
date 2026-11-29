@@ -4,8 +4,6 @@ pub const grammar = @import("dsl").grammar(Parser, @import("zx").syntax.Token, @
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{
     @This(),
     @import("modules/compiled/imports.zig"),
-    @import("modules/project/execution/legacy.zig"),
-    @import("modules/project/execution/native.zig"),
 }).resolve;
 
 pub const Parser = @import("frontend/parser.zig");
@@ -24,7 +22,7 @@ pub const parseBorrowedExpressionInput = @import("frontend/parse_expression.zig"
 pub const parseExpression = @import("frontend/parse_expression.zig").parse;
 pub const formatXml = @import("frontend/format_xml.zig").format;
 pub const formatXmlText = @import("frontend/format_xml.zig").formatText;
-pub const formatNative = @import("frontend/native_layout.zig").format;
+pub const formatNative = @import("frontend/module_result.zig").formatNative;
 pub const parseExpressionXml = @import("frontend/attribute.zig").parseXml;
 pub const xml_document = @import("frontend/format_xml.zig");
 pub const parseIndexedXml = @import("frontend/attribute.zig").parseIndexedXml;
@@ -51,7 +49,7 @@ pub const project = @import("modules/project.zig");
 pub const SourceIndex = @import("modules/source_index/growing.zig").Map;
 pub const cache_retention = @import("modules/cache_retention.zig");
 pub const types = @import("analysis/types.zig");
-pub const reportTypeConstruction = @import("analysis/semantic/construction.zig").report;
+pub const reportTypeConstruction = types.reportConstruction;
 pub const type_publication_view = @import("analysis/semantic/merging/publication/view.zig");
 pub const type_views = @import("type_views");
 pub const type_table = @import("analysis/type_table.zig");

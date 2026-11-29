@@ -1,0 +1,85 @@
+<Module>
+    <Type from="../model" as="Lint" />
+
+    <Args in={Lint.SourceInput} out={Lint.SourceStep} />
+
+    <If on={$in.formatted != null}>
+        <If on={$in.stage == Lint.SourceStage.FormatRx}>
+            <Call
+                fn="same_format"
+                in={[
+                    $in.source,
+                    $in.formatted
+                ]}
+            />
+
+            <If on={!$ctx.same_format}>
+                <Return
+                    value={{
+                        stage: Lint.SourceStage.Done,
+                        result: {
+                            status: Lint.SourceOutcome.Unformatted
+                        }
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    stage: Lint.SourceStage.Done,
+                    result: {
+                        status: Lint.SourceOutcome.Valid
+                    }
+                }}
+            />
+        </If>
+
+        <Call
+            fn="same_text"
+            in={[
+                $in.source,
+                $in.formatted
+            ]}
+        />
+
+        <If on={!$ctx.same_text}>
+            <Return
+                value={{
+                    stage: Lint.SourceStage.Done,
+                    result: {
+                        status: Lint.SourceOutcome.Unformatted
+                    }
+                }}
+            />
+        </If>
+
+        <Call
+            fn="length_diagnostic"
+            in={{
+                source: $in.source,
+                maximum: $in.maximum_lines
+            }}
+        />
+
+        <If on={$ctx.length_diagnostic != null}>
+            <Return
+                value={{
+                    stage: Lint.SourceStage.Done,
+                    result: {
+                        status: Lint.SourceOutcome.Invalid,
+                        diagnostic: $ctx.length_diagnostic
+                    }
+                }}
+            />
+        </If>
+    </If>
+
+    <Return
+        value={{
+            stage: Lint.SourceStage.Done,
+            result: {
+                status: Lint.SourceOutcome.Valid
+            }
+        }}
+    />
+</Module>

@@ -4,44 +4,10 @@ import type { FunctionBodyRow } from "memory/columns"
 import type { CacheInstall } from "project_host"
 import type { FunctionColumns } from "../../entry_body/model"
 import type { Output as CacheSlot } from "../../semantic_cache/slot/commit"
-import type { Admission, Frame } from "../load/model"
 import type { Publication, Request } from "../publication/model"
 import type { Input as BodyExports } from "./body_exports/model"
 import type { Installation } from "./body_install/model"
 import type { Request as BodyCache } from "./cache/model"
-
-export type Load = {
-    frame?: Frame,
-    walk?: Walk
-}
-
-export type Walk = {
-    row: u64,
-    depth: u64,
-    count: u64,
-    suspended: u64,
-    first: u64,
-    completed?: u64,
-    child?: u64
-}
-
-export enum WalkAction {
-    Resume,
-    Visit,
-    Push,
-    Close
-}
-
-export type Next = {
-    action: WalkAction,
-    row?: u64,
-    first: u64
-}
-
-export type LoadResult = {
-    admission?: Admission,
-    next?: Next
-}
 
 export type Body = {
     cache?: BodyCache,

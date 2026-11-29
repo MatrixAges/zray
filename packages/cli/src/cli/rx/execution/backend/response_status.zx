@@ -1,0 +1,22 @@
+import { ProtocolStatus, Status } from "native_build_host"
+
+import type { ReceivedResponse } from "native_build_host"
+
+export type Input = ReceivedResponse?
+
+export type Output = Status
+
+export default function (in: Input): Output {
+    if (in == null) {
+        return Status.Failed
+    }
+
+    return match in.response.status {
+        ProtocolStatus.InvalidBackendProtocol => Status.InvalidBackendProtocol,
+        ProtocolStatus.BackendVersionMismatch => Status.BackendVersionMismatch,
+        ProtocolStatus.BackendDiagnosticsTooComplex =>
+            Status.BackendDiagnosticsTooComplex,
+        ProtocolStatus.IncompleteBackendResponse => Status.IncompleteBackendResponse,
+        _ => Status.Success
+    }
+}

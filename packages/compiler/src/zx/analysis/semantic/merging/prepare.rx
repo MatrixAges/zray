@@ -4,6 +4,16 @@
     <Args in={Merge.Preparation} out={Merge.State?} />
 
     <Call
+        fn="validation"
+        in={{
+            first: $in.request.first,
+            source_first: $in.request.source_first,
+            checked: $in.request.checked,
+            limits: $in.validation
+        }}
+    />
+
+    <Call
         module="../preflight"
         in={{
             first: $in.request.first,
@@ -13,7 +23,7 @@
             origins: $in.request.origins,
             source: $in.request.source,
             target: $in.request.base,
-            validation: $in.validation
+            validation: $ctx.validation
         }}
     />
 

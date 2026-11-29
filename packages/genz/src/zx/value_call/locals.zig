@@ -117,7 +117,7 @@ pub fn optionalCall(self: *Lower, body: if (generated) *@import("../../node/bloc
 
     if (!selected) return null;
 
-    return try @import("root.zig").borrowInvocation(self, body, self.program.expression(value).value.call);
+    return try @import("../invocation/execute.zig").Value.borrowInvocation(self, body, self.program.expression(value).value.call);
 }
 
 fn read(comptime Target: type, values: anytype) Target {

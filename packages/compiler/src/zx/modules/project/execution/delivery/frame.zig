@@ -1,11 +1,11 @@
 const std = @import("std");
 const zx = @import("zx");
 const owner = @import("../../../project.zig");
-const load = @import("../load.zig");
 const input = @import("../../../module_input.zig");
 const indexed = @import("../../../parse_cache.zig").indexed_enabled;
 const Loading = @import("../../load/host.zig");
 const Target = @import("../../target/host.zig");
+const External = @import("../../../interface.zig").External;
 const binding = @import("frame.zig").Delivery;
 const entry = @import("generated_project_import_delivery");
 const State = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
@@ -17,14 +17,15 @@ const Item = union(enum) {
     indexed: if (indexed) @TypeOf(owner.import_view.get(@as(input.Indexed, undefined).header(), 0)) else void,
 };
 
-walk: *load.Walk,
+walk: *Loading.Walk,
 active: *owner.LoadFrame,
 item: Item,
 scope: Target.Scope = undefined,
-route: Loading.Route = undefined,
-duplicate: zx.ast.Name = undefined,
+route: Loading.DeliverySelection = undefined,
 resolved: Target.Resolved = undefined,
 imported: owner.Imported = undefined,
+externals: []const External = &.{},
+legacy_namespace: ?[]const u8 = null,
 path_buffer: [512]u8 = undefined,
 path_memory: std.heap.BufferFirstAllocator = undefined,
 path_started: bool = false,
@@ -36,7 +37,10 @@ pub fn commit(frame: *Self, pending: anytype) zx.Error!void {
     switch (effect.step) {
         .Route => {
             frame.snapshot.* = effect.*;
-            frame.snapshot.route = zx.columns.view(std.meta.Child(@FieldType(Effect, "route")), try frame.selectRoute());
+
+            const route = try frame.selectRoute();
+            frame.snapshot.route = zx.columns.view(std.meta.Child(@FieldType(Effect, "route")), route);
+            frame.snapshot.row = frame.route.legacy;
         },
         .RejectRoute => return frame.rejectRoute(effect.route.?, effect.message.?),
         .ReuseNative => {
@@ -48,8 +52,16 @@ pub fn commit(frame: *Self, pending: anytype) zx.Error!void {
             frame.snapshot.native_row = try binding.registerNative(frame);
         },
         .LoadNative => return binding.loadNative(frame, effect.native_row.?),
+        .RestoreNative => return binding.restoreNative(frame, effect.native_row.?),
+        .ResetVerified => {
+            frame.walk.project.verified.functions = @intCast(effect.row.?);
+            frame.walk.project.verified.native = effect.flag.?;
+
+            return;
+        },
         .RememberNative => return binding.rememberNative(frame, effect.native_row.?),
-        .BindLegacy => return binding.bindLegacy(frame),
+        .BindLegacy => return binding.bindLegacy(frame, effect.row.?, effect.name.?, effect.namespace),
+        .RejectLegacy => return frame.walk.project.externalCollision(frame.itemSpan()),
         .Resolve => {
             frame.snapshot.* = effect.*;
             frame.snapshot.flag = try frame.resolvePath();
@@ -79,30 +91,19 @@ fn itemSpan(self: *const Self) zx.Span {
 fn selectRoute(self: *Self) std.mem.Allocator.Error!Loading.DeliveryRoute {
     const project = self.walk.project;
     const options = &project.options;
-    const path = project.units[self.active.index].path;
-
-    self.scope = self.active.packageScope(options.package_scopes, path);
-
     const scoped = self.scope.nativeInterfaces(options.native_interfaces);
-    const externals = self.scope.externals(options.externals);
-    var decision: Loading.DeliveryRoute = undefined;
 
-    const result = switch (self.item) {
-        inline else => |item| try Loading.route(project.arena.child_allocator, &self.active.imported_names, options.internal_modules, scoped, externals, item, &decision),
+    self.route = switch (self.item) {
+        inline else => |item| try Loading.route(project.arena.child_allocator, &self.active.imported_names, options.internal_modules, scoped, self.externals, item),
     };
 
-    switch (result) {
-        .duplicate => |name| self.duplicate = name,
-        .selected => |route| self.route = route,
-    }
-
-    return decision;
+    return self.route.route;
 }
 
 fn rejectRoute(self: *Self, route: anytype, message: []const u8) error{InvalidSource}!void {
     const reporter = self.walk.project.reporter;
 
-    if (route == .DuplicateBinding) return @errorCast(reporter.fail(.name, self.duplicate.span, message));
+    if (route == .DuplicateBinding) return @errorCast(reporter.fail(.name, self.route.duplicate.?.span, message));
 
     return @errorCast(reporter.fail(if (route == .MissingLegacy) .capability else .module, self.itemSpan(), message));
 }
@@ -161,8 +162,10 @@ pub fn sourceUnit(self: *const Self, row: u64) *const owner.Unit {
     return &project.units[index];
 }
 
-pub fn run(walk: *load.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
+pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
     const Input = std.meta.Child(entry.Input);
+    const Legacy = std.meta.Child(@typeInfo(@FieldType(Input, "legacy")).optional.child);
+    const Rows = std.meta.Child(@FieldType(Legacy, "specifiers"));
 
     var snapshot: Effect = .{
         .step = .Route,
@@ -175,6 +178,8 @@ pub fn run(walk: *load.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
         .signature = null,
         .exported = null,
         .message = null,
+        .name = null,
+        .namespace = null,
     };
 
     var store: State = &snapshot;
@@ -194,12 +199,47 @@ pub fn run(walk: *load.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
         _ = walk.paths.reset(.retain_capacity);
     };
 
+    const project = walk.project;
+    var specifiers: zx.memory.TextColumn = undefined;
+    var exports: zx.memory.ReadColumn = undefined;
+    var rows: Rows = undefined;
+    var legacy: Legacy = undefined;
+
+    if (completed == null) {
+        const options = &project.options;
+        const path = project.units[frame.active.index].path;
+
+        frame.scope = frame.active.packageScope(options.package_scopes, path);
+        frame.externals = frame.scope.externals(options.externals);
+    }
+
+    const has_legacy = frame.externals.len != 0 and switch (frame.item) {
+        inline else => |item| item.kind == .function and item.nameCount() == 1,
+    };
+
+    if (has_legacy) {
+        specifiers = zx.memory.borrowTextColumn("specifier", frame.externals);
+        exports = zx.memory.borrowReadColumn(?[]const u8, "export_name", frame.externals);
+        rows = .{ .items = @ptrCast(&specifiers), .length = specifiers.count };
+
+        legacy = switch (frame.item) {
+            inline else => |item| .{
+                .specifiers = &rows,
+                .exports = @ptrCast(&exports),
+                .specifier = item.path,
+                .local = item.nameAt(0).text,
+            },
+        };
+    }
+
     const request: Input = .{
         .signature = walk.phase == .signature,
         .exported = switch (frame.item) {
             inline else => |item| item.exported,
         },
         .completed = completed,
+        .cached = project.semantic_cache != null,
+        .legacy = if (has_legacy) &legacy else null,
     };
 
     var arena = std.heap.ArenaAllocator.init(walk.project.arena.child_allocator);
@@ -218,7 +258,6 @@ pub fn run(walk: *load.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
 pub const Delivery = struct {
     const Frame = @import("frame.zig");
     const Binding = @import("../../../binding.zig");
-    const Native = @import("../native.zig");
     const ModuleRecord = @import("../../../module_record.zig");
     const Project = @import("../../../project.zig").Project;
     const Imported = @import("../../../project.zig").Imported;
@@ -226,7 +265,7 @@ pub const Delivery = struct {
 
     pub fn reuseNative(frame: *Frame) bool {
         const project = frame.walk.project;
-        const native = frame.route.interface.native;
+        const native = frame.route.native.?;
         const key = native.key();
         const unit = project.native_units.get(key) orelse return false;
 
@@ -234,14 +273,63 @@ pub const Delivery = struct {
 
         return true;
     }
+    fn register(project: *Project, source: []const u8, identity: ?[]const u8, name: []const u8, span: zx.Span) zx.Error!zx.ir.NativeModuleId {
+        const rule = @import("generated_project_register_native");
+        const Input = std.meta.Child(rule.Input);
+
+        const request: Input = .{
+            .modules = &zx.columns.columns(std.meta.Child(@FieldType(Input, "modules")), project.native_modules.view()),
+            .names = &.{ .specifier = source, .identity = identity, .import_name = name },
+        };
+
+        var arena = std.heap.ArenaAllocator.init(project.arena.child_allocator);
+
+        defer arena.deinit();
+
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+        const selected = rule.executeIn(scratch.allocator(), &request) catch |err| return owner.executionError(err);
+
+        if (!selected.valid) return project.reporter.fail(.module, span, "native import names must be nonempty UTF-8 strings");
+
+        const id = selected.id orelse return error.OutOfMemory;
+
+        if (selected.append) |names| {
+            const allocator = project.allocator;
+            const specifier = try allocator.dupe(u8, names.specifier);
+
+            errdefer allocator.free(specifier);
+
+            const import_name = try allocator.dupe(u8, names.import_name);
+
+            errdefer allocator.free(import_name);
+
+            const owned_identity = if (names.identity) |value| try allocator.dupe(u8, value) else null;
+
+            errdefer if (owned_identity) |value| allocator.free(value);
+
+            try project.native_modules.append(allocator, .{
+                .specifier = specifier,
+                .identity = owned_identity,
+                .import_name = import_name,
+            });
+        }
+
+        if (selected.verified) |reset| {
+            project.verified.functions = @intCast(reset.functions);
+            project.verified.native = reset.native;
+        }
+
+        return @fromBackingInt(id);
+    }
     pub fn registerNative(frame: *Frame) zx.Error!u32 {
-        const native = frame.route.interface.native;
+        const native = frame.route.native.?;
 
         const span = switch (frame.item) {
             inline else => |item| item.span,
         };
 
-        const id = try Native.register(frame.walk.project, native.specifier, native.identity, native.module, span);
+        const id = try register(frame.walk.project, native.specifier, native.identity, native.module, span);
 
         return @backingInt(id);
     }
@@ -250,7 +338,13 @@ pub const Delivery = struct {
             inline else => |item| item.span,
         };
 
-        const loaded = try Native.load(frame.walk.project, frame.route.interface.native, @fromBackingInt(row), span);
+        const loader = @import("../../../native/delivery/host.zig");
+        const loaded = try loader.load(frame.walk.project, frame.route.native.?, @fromBackingInt(row), span);
+
+        frame.imported = .{ .exports = loaded.exports, .members = loaded.members };
+    }
+    pub fn restoreNative(frame: *Frame, row: u32) zx.Error!void {
+        const loaded = try frame.walk.project.loadCachedNative(frame.route.native.?, @fromBackingInt(row), frame.itemSpan());
 
         frame.imported = .{ .exports = loaded.exports, .members = loaded.members };
     }
@@ -260,14 +354,29 @@ pub const Delivery = struct {
 
         try project.native_units.put(project.allocator, key, .{ .exports = frame.imported.exports, .members = frame.imported.members });
     }
-    pub fn bindLegacy(frame: *Frame) zx.Error!void {
+    pub fn bindLegacy(frame: *Frame, row: u64, name: []const u8, namespace: ?[]const u8) zx.Error!void {
         const project = frame.walk.project;
-        const externals = frame.scope.externals(project.options.externals);
-        const first = frame.route.interface.legacy;
+        const entry_row = &frame.externals[@intCast(row)];
+        const span = frame.itemSpan();
+        const id = try register(project, entry_row.specifier, entry_row.identity, entry_row.implementation.module, span);
+        var function = try @import("../../../external/host.zig").load(project, entry_row, id, span);
+        const allocator = project.allocator;
+        const imports = &frame.active.imports;
 
-        switch (frame.item) {
-            inline else => |item| try @import("../legacy.zig").bind(project, externals, first, item, &frame.active.imports),
+        try imports.ensureUnusedCapacity(allocator, 1);
+
+        const owned_name = try allocator.dupe(u8, name);
+
+        errdefer allocator.free(owned_name);
+
+        if (namespace) |label| {
+            if (frame.legacy_namespace == null) frame.legacy_namespace = try allocator.dupe(u8, label);
         }
+
+        function.name = owned_name;
+        function.namespace = frame.legacy_namespace;
+
+        imports.appendAssumeCapacity(function);
     }
     pub fn loadLibrary(frame: *Frame) zx.Error!void {
         const target = frame.resolved.target.compiled;
@@ -354,7 +463,7 @@ pub const Delivery = struct {
             .Deferred => unreachable,
         };
 
-        const identity = if (target.kind == .Native) frame.route.interface.native.key() else null;
+        const identity = if (target.kind == .Native) frame.route.native.?.key() else null;
 
         return switch (frame.item) {
             inline else => |item| frame.walk.project.rememberImport(frame.active, item, dependency, identity),

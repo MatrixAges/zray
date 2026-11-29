@@ -6,7 +6,7 @@
     <Call fn="reserve" in={$in} />
     <Call fn="open_inputs" in={$in} />
 
-    <Loop on={$in.valid && $in.row < $in.inputs}>
+    <Loop on={$in.valid && $in.row < $in.inputs.length}>
         <Call module="next_input" />
     </Loop>
 
@@ -18,7 +18,6 @@
         fn="../inputs"
         in={[
             $ctx.reserve.symbol_capacity,
-            $in.input_names,
             $in.inputs
         ]}
     />
@@ -46,8 +45,7 @@
                 types: $in.types,
                 type_id: $in.output_type,
                 value: $in.output,
-                value_layout: $in.value_layout,
-                path: $in.output_path
+                value_layout: $in.value_layout
             }}
         />
 

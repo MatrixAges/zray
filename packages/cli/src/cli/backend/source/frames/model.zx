@@ -1,19 +1,17 @@
-import type { U64U32Map } from "memory/maps"
+export { ProtocolStatus as Status } from "native_build_host"
 
-export type DiagnosticBundle = {
-    words: u32[],
-    strings: u8[]
-}
+export type {
+    DecodedResponse as Output,
+    DiagnosticBundle,
+    InputPath,
+    Paths
+} from "native_build_host"
 
-export enum Status {
-    Success,
-    SuccessWithInputs,
-    BackendFailed,
-    InvalidBackendProtocol,
-    BackendVersionMismatch,
-    BackendDiagnosticsTooComplex,
-    IncompleteBackendResponse
-}
+import type {
+    DiagnosticBundle,
+    ProtocolConfig,
+    ProtocolStatus as Status
+} from "native_build_host"
 
 export enum Tag {
     Version,
@@ -24,12 +22,8 @@ export enum Tag {
     Invalid
 }
 
-export type Input = {
+export type Input = ProtocolConfig & {
     bytes: string,
-    metrics: U64U32Map,
-    version: string,
-    config_size: u64,
-    digest_size: u64,
     translation: bool,
     exited: bool
 }
@@ -47,7 +41,7 @@ export type Selection = {
     diagnostics?: DiagnosticBundle
 }
 
-export type Frame = Input.Pick("version", "config_size", "digest_size", "metrics") & {
+export type Frame = Input.Pick("version", "config_size", "digest_size") & {
     tag: Tag,
     body: string,
     size: u64,
@@ -65,22 +59,4 @@ export type Reader = Input & FrameResult & {
     saw_version: bool,
     finished: bool,
     running: bool
-}
-
-export type InputPath = {
-    kind: u8,
-    path: string
-}
-
-export type Paths = {
-    rows: InputPath[],
-    length: u64
-}
-
-export type Output = {
-    status: Status,
-    paths: Paths,
-    digest?: string,
-    cached: bool,
-    diagnostics?: DiagnosticBundle
 }

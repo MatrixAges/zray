@@ -1,0 +1,21 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import memory from "memory"
+
+import type { Cursor as Input } from "./link_model"
+import type { Input as Admission } from "./model"
+
+export type Output = Admission?
+
+export default function (in: Input): Output {
+    if (in.row > integers.widen(max_u32)) {
+        return null
+    }
+
+    return {
+        index: in.index,
+        name: memory.readTextColumn(in.names, in.row),
+        row: integers.narrow(in.row),
+        analyzed: in.analyzed[in.row]
+    }
+}

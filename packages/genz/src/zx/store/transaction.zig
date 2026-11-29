@@ -22,7 +22,7 @@ pub fn active(self: *const Lower) bool {
     return entry.executeIn(memory.allocator(), &input) catch unreachable;
 }
 
-pub fn declaration(self: *Lower, output: *@import("../../node/declarations.zig").Output) Lower.Error!void {
+pub fn declaration(self: *Lower, output: *@import("../../node/blocks.zig").DeclarationSequence.Output) Lower.Error!void {
     if (!generated) return seed.declaration(self, output);
 
     const entry = @import("generated_store_pending_type");
@@ -34,8 +34,11 @@ pub fn declaration(self: *Lower, output: *@import("../../node/declarations.zig")
         .ids = self.program.stores.types,
     };
 
+    const ast_writer = publication.Writer.init(self);
+    const writer = ast_writer.bind();
+
     const input: Input = .{
-        .writer = @ptrCast(self),
+        .writer = @ptrCast(&writer),
         .types = &request,
         .name = self.pending_name,
     };

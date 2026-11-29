@@ -26,12 +26,13 @@
     </Loop>
 
     <Call
-        fn="index.expandSourceTemplate"
-        in={[
-            $in.request,
-            $store.seen.loaded.files
-        ]}
+        fn="expand"
+        in={{
+            owner: $ctx.resolveOwner,
+            request: $in.request,
+            files: $store.seen.loaded.files
+        }}
     />
 
-    <Return value={$ctx.expandSourceTemplate} />
+    <Return value={$ctx.expand} />
 </Module>

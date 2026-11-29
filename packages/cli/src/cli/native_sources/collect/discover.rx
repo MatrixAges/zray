@@ -1,89 +1,13 @@
 <Module>
     <Type from="model" as="Collection" />
 
-    <Args in={Collection.Discovery} out={Collection.Decision} />
+    <Args in={Collection.Discovery} out={Collection.Step} />
 
-    <Store from="state" as="collection" />
-
-    <If on={$in.entry_path != null}>
-        <Call
-            module="observe_path"
-            in={{
-                registration: $in.registration,
-                path: $in.entry_path
-            }}
-        />
-    </If>
-
-    <Call
-        fn="../../publication/target/index.resolvePublicationPath"
-        in={[
-            $in.root,
-            false
-        ]}
-    />
-
-    <If on={$in.entry_path != null}>
-        <Call
-            fn="enqueue_one"
-            in={{
-                queue: $store.collection.queue,
-                path: $in.entry_path,
-                source: true,
-                from_present: false,
-                from_path: ""
-            }}
-            setter={[$store.collection.queue]}
-        />
-    </If>
-
-    <If on={$in.bundle_files.length != 0}>
-        <Loop on={$in.running}>
-            <Call
-                module="seed_bundle"
-                in={{
-                    registration: $in.registration,
-                    root: $in.root,
-                    separator: $in.separator,
-                    canonical_root: $ctx.resolvePublicationPath,
-                    bundle_files: $in.bundle_files,
-                    index: 0,
-                    running: true
-                }}
-            />
-        </Loop>
-
-        <If on={$ctx.seed_bundle.issue != null}>
-            <Return
-                value={{
-                    valid: false,
-                    issue: $ctx.seed_bundle.issue,
-                    dynamic_resources: false,
-                    c_imports: $in.header
-                }}
-            />
-        </If>
-    </If>
+    <Call module="seed" in={$in} />
 
     <Loop on={$in.running}>
-        <Call
-            module="walk"
-            in={{
-                registration: $in.registration,
-                root: $in.root,
-                separator: $in.separator,
-                canonical_root: $ctx.resolvePublicationPath,
-                has_bundle: $in.bundle_files.length != 0,
-                index: 0,
-                running: true,
-                flags: {
-                    valid: true,
-                    dynamic_resources: false,
-                    c_imports: $in.header
-                }
-            }}
-        />
+        <Call module="walk" />
     </Loop>
 
-    <Return value={$ctx.walk.flags} />
+    <Return value={$ctx.walk} />
 </Module>

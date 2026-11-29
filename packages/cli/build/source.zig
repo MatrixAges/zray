@@ -81,7 +81,6 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
     _ = files.addCopyFile(compiler.namedLazyPath("memory_interface"), "memory/index.d.zx");
     _ = files.addCopyFile(compiler.namedLazyPath("memory_columns_interface"), "memory/columns.d.zx");
     _ = files.addCopyFile(compiler.path("src/zx/modules/path/lexical.d.zx"), "memory/lexical.d.zx");
-    _ = files.addCopyFile(core.path("interfaces/memory/maps.d.zx"), "memory/maps.d.zx");
 
     for ([_][]const u8{ "graph", "install/archive", "metadata", "registry", "version", "workspace" }) |directory| {
         _ = files.addCopyDirectory(pkgs.path(b.fmt("src/{s}", .{directory})), b.fmt("package_rules/{s}", .{directory}), .{ .include_extensions = &.{ ".rx", ".zx" } });
@@ -133,12 +132,6 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
         },
     });
 
-    const maps = b.addModule("memory_maps", .{
-        .root_source_file = core.path("src/memory/maps.zig"),
-        .target = target,
-        .optimize = optimize,
-    });
-
     return b.addModule("cli_source", .{
         .root_source_file = generated.path(b, "root.zig"),
         .target = target,
@@ -149,7 +142,6 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
             .{ .name = "zxc_string", .module = compiler.module("generated_string") },
             .{ .name = "memory", .module = core.module("memory") },
             .{ .name = "memory/columns", .module = core.module("memory") },
-            .{ .name = "memory/maps", .module = maps },
             .{ .name = "lexical_path", .module = shared_standard },
         },
     });
@@ -204,7 +196,6 @@ pub fn backend(b: *std.Build, core: *std.Build.Module, target: std.Build.Resolve
         .imports = &.{
             .{ .name = "cli_source", .module = cli_source },
             .{ .name = "zx", .module = core },
-            .{ .name = "memory/maps", .module = b.modules.get("memory_maps").? },
         },
     });
 

@@ -1,4 +1,9 @@
-import { AstPositionView, readAstPosition } from "ast_rows"
+
+import expressions from "./count/expressions"
+import fields from "./count/fields"
+import statements from "./count/statements"
+import { serial_slot } from "./position"
+import readPosition from "./read_position"
 
 import type { AstOrigin, AstWriter } from "ast_rows"
 
@@ -7,11 +12,14 @@ export type Input = AstWriter
 export type Output = AstOrigin
 
 export default function (in: Input): Output {
-    return readAstPosition(in, AstPositionView.Origin).pick([
-        "expression_base",
-        "statement_base",
-        "field_base",
-        "serial",
-        "capture"
-    ])
+    return {
+        expression_base: expressions(in),
+        statement_base: statements(in),
+        field_base: fields(in),
+        serial: readPosition([
+            in.positions,
+            serial_slot
+        ]),
+        capture: in.capture
+    }
 }

@@ -117,6 +117,9 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
                 }, .{
                     .path = b.fmt("{s}/analysis/iteration/transfer/history", .{directories[3]}),
                     .prefix = "genz/analysis/iteration/transfer/history/",
+                }, .{
+                    .path = b.fmt("{s}/analysis/iteration/result/projection", .{directories[3]}),
+                    .prefix = "genz/analysis/iteration/result/projection/",
                 } },
                 .execution => &.{ manifest_roots[0], manifest_roots[1], manifest_roots[2], manifest_roots[3] },
                 .growth, .host => manifest_roots[2..],
@@ -199,6 +202,7 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
                 addSubtree(run, tracked[0], "backends/zig");
                 addSubtree(run, tracked[0], "backends/hardware");
                 addSubtree(run, tracked[0], "backends/verilog");
+                addSubtree(run, tracked[0], "library/admission");
                 addSubtree(run, tracked[0], "verification");
                 addSources(run, tracked[2]);
                 addSubtree(run, tracked[3], "analysis");
@@ -258,7 +262,7 @@ fn generatorRun(b: *std.Build, seed: *std.Build.Step.Compile, stage0: []const u8
     return run;
 }
 
-const collection_roots = [_][]const u8{ "analysis/state/locals", "analysis/state/queries", "analysis/members", "analysis/iteration/transfer/history" };
+const collection_roots = [_][]const u8{ "analysis/state/locals", "analysis/state/queries", "analysis/members", "analysis/iteration/transfer/history", "analysis/iteration/result/projection" };
 const SourceInput = struct { relative: []const u8, path: std.Build.LazyPath };
 
 fn addSubtree(run: *std.Build.Step.Run, inputs: []const SourceInput, comptime directory: []const u8) void {

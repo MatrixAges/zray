@@ -36,7 +36,7 @@ test "backend new dependencies prevent first publication" {
 
     defer fixture.deinit();
 
-    fixture.result.new_inputs = true;
+    fixture.dependencies.new_inputs = true;
 
     try std.testing.expect(!try fixture.publish());
     try fixture.expectOutputs("old-bin", "old-asm");
@@ -47,7 +47,7 @@ test "backend incomplete input report prevents publication" {
 
     defer fixture.deinit();
 
-    fixture.result.response.inputs_complete = false;
+    fixture.dependencies.complete = false;
 
     try std.testing.expect(!try fixture.publish());
     try fixture.expectOutputs("old-bin", "old-asm");
@@ -58,7 +58,7 @@ test "backend unsuccessful response prevents publication" {
 
     defer fixture.deinit();
 
-    fixture.result.response.succeeded = false;
+    fixture.response.status = .BackendFailed;
 
     try std.testing.expect(!try fixture.publish());
     try fixture.expectOutputs("old-bin", "old-asm");

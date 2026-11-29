@@ -3,27 +3,10 @@
 
     <Args in={Hardware.OutputTree} out={Hardware.Outputs?} />
 
+    <Call fn="open_outputs" in={$in} />
+
     <Loop on={$in.running}>
-        <Call
-            module="next_output"
-            in={{
-                ...$in.pick([
-                    "graph",
-                    "variables",
-                    "types",
-                    "value_layout"
-                ]),
-                stack: [{
-                    type_id: $in.type_id,
-                    value: $in.value,
-                    path: $in.path,
-                    children: null
-                }],
-                ports: [],
-                valid: true,
-                running: true
-            }}
-        />
+        <Call module="next_output" />
     </Loop>
 
     <If on={!$ctx.next_output.valid}>

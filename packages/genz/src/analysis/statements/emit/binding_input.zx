@@ -1,0 +1,19 @@
+import integers from "std:integer"
+
+import { Mode } from "../../value/call/argument/borrow/model"
+
+import type { Request as Output } from "../../value/call/argument/borrow/model"
+import type { Input } from "./model"
+
+export default function (in: Input): Output {
+    const { context, statement } = in
+
+    const payload = integers.widen(context.control.statement_payloads[statement])
+
+    return {
+        mode: Mode.Local,
+        id: context.control.constant_values[payload],
+        bound: context.control.constant_symbols[payload],
+        boundary: context.output_type
+    }
+}

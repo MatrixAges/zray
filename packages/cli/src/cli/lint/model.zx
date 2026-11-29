@@ -56,8 +56,27 @@ export type SourceDocument = {
     source: u8[]
 }
 
+export enum SourceStage {
+    Start,
+    ParseRx,
+    ValidateRx,
+    CheckRxValues,
+    FormatRx,
+    CheckZx,
+    FormatZx,
+    Done
+}
+
 export type SourceInput = SourceDocument & {
-    maximum_lines?: u64
+    stage: SourceStage,
+    maximum_lines?: u64,
+    issue?: SourceIssue,
+    formatted?: u8[]
+}
+
+export type SourceStep = {
+    stage: SourceStage,
+    result?: SourceResult
 }
 
 export type ReachableFailure = {

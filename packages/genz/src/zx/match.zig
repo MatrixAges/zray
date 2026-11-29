@@ -1,4 +1,5 @@
 const std = @import("std");
+const AstWriterStorage = @import("construction/publication.zig").Writer;
 const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../node.zig");
@@ -46,9 +47,12 @@ fn lowerMode(self: *Lower, selection: ir.MatchRow, layout: bool) Lower.Error!nod
         .conditions = selection.arms.conditions[0..selection.arms.len],
     };
 
+    const ast_writer = AstWriterStorage.init(self);
+    const writer = ast_writer.bind();
+
     const input: Input = .{
         .frame = @ptrCast(self),
-        .writer = @ptrCast(self),
+        .writer = @ptrCast(&writer),
         .binary_expressions = &binary_expressions,
         .source = &labels,
         .results = selection.arms.results[0..selection.arms.len],

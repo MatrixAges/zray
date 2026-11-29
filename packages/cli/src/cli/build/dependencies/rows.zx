@@ -1,5 +1,3 @@
-import memory from "memory"
-
 import resolvePathParts from "../standard/path/resolve"
 import { prefix_zig_lib, prefix_local_cache, prefix_global_cache } from "./const"
 
@@ -15,7 +13,8 @@ export type Output = {
 export default function (in: Input): Output {
     const { batch, roots, row } = in
 
-    const prefix = memory.readColumnU8(batch.prefixes, row)
+    const item = batch.rows[row]
+    const prefix = item.kind
 
     const root = match prefix {
         prefix_zig_lib => roots.library,
@@ -26,7 +25,7 @@ export default function (in: Input): Output {
 
     const path = resolvePathParts([
         root,
-        memory.readTextColumn(batch.paths, row)
+        item.path
     ])
 
     return {

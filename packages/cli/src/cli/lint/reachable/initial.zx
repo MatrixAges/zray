@@ -1,0 +1,19 @@
+import type { Input, Walk as Output } from "./model"
+
+export default function (in: Input): Output {
+    const continuation = in.continuation
+
+    if (continuation != null) {
+        return {
+            ...continuation,
+            effect: null,
+            running: true
+        }
+    }
+
+    return {
+        ...in.omit(["continuation"]),
+        index: 0,
+        running: in.items.length != 0
+    }
+}

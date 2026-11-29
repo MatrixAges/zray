@@ -1,0 +1,33 @@
+<Module>
+    <Type from="model" as="Backend" />
+
+    <Args in={Backend.Listening} out={Backend.ReceivedResponse} />
+
+    <Call fn="../../../backend/process/request" in={{}} />
+
+    <Call
+        fn="index.spawnBackend"
+        in={{
+            argv: $in.arguments,
+            environment: $in.environment,
+            request: $ctx.request
+        }}
+    />
+
+    <Call
+        module="../../../backend/frames/decode"
+        in={{
+            ...$in.protocol,
+            bytes: $ctx.spawnBackend.stdout,
+            exited: $ctx.spawnBackend.exited,
+            translation: $in.translation
+        }}
+    />
+
+    <Return
+        value={{
+            response: $ctx.decode,
+            stderr: $ctx.spawnBackend.stderr
+        }}
+    />
+</Module>

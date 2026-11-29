@@ -12,7 +12,6 @@ const Target = struct {
 
 pub const Context = struct {
     inputs: *Inputs,
-    target: Target = undefined,
     slot: layouts.Slot = undefined,
     version_request: layouts.VersionRequest = undefined,
     reusable: layouts.Prior = undefined,
@@ -54,7 +53,8 @@ fn addObservation(inputs: *Inputs, io: std.Io, path: []const u8, directory_entri
     defer arena.deinit();
 
     const allocator = scratch.allocator();
-    const slot = try openRegistration(allocator, &context, path, directory_entries);
+    var target = try lookup(inputs, path);
+    const slot = try openRegistration(allocator, &context, target, directory_entries);
 
     const decision = try source.plan_observation_admission.executeIn(allocator, &.{
         .slot = slot,
@@ -63,9 +63,9 @@ fn addObservation(inputs: *Inputs, io: std.Io, path: []const u8, directory_entri
         .preload = mark_preloaded,
     }, io);
 
-    if (decision.publication) |next| try publish(inputs, &context.target, next);
+    if (decision.publication) |next| try publish(inputs, &target, next);
 
-    return .{ .entry = context.target.value.?, .inserted = decision.admission == .New };
+    return .{ .entry = target.value.?, .inserted = decision.admission == .New };
 }
 
 pub fn record(inputs: *Inputs, io: std.Io, path: []const u8, bytes: []const u8) !void {
@@ -116,31 +116,49 @@ fn lookup(inputs: *Inputs, path: []const u8) !Target {
     return .{ .path = normalized, .value = null };
 }
 
-pub fn registrationSlot(allocator: std.mem.Allocator, handle: *const anyopaque, request: *const layouts.RegistrationRequest) Error!?*const layouts.Slot {
+pub fn registrationSlot(allocator: std.mem.Allocator, io: std.Io, handle: *const anyopaque, request: *const layouts.RegistrationRequest) Error!?*const layouts.Slot {
     const self = Context.get(handle);
 
-    if (request.publication) |next| {
-        publish(self.inputs, &self.target, next) catch |err| return self.fail(err);
+    if (request.backend) |operation| {
+        switch (operation) {
+            .Preload => preload(self.inputs, io, request.path) catch |err| return self.fail(err),
+            .Expire => {
+                const entries = &self.inputs.entries;
+
+                if (entries.getPtr(request.path)) |entry| {
+                    if (entry.backend_preloaded) _ = entries.remove(request.path);
+                }
+            },
+        }
 
         return null;
     }
 
-    return openRegistration(allocator, self, request.path.?, request.directory_entries orelse false) catch |err| self.fail(err);
+    if (request.publication) |next| {
+        var target: Target = .{ .path = request.path, .value = self.inputs.entries.getPtr(request.path) };
+
+        publish(self.inputs, &target, next) catch |err| return self.fail(err);
+
+        return null;
+    }
+
+    const target = lookup(self.inputs, request.path) catch |err| return self.fail(err);
+
+    return openRegistration(allocator, self, target, request.directory_entries orelse false) catch |err| self.fail(err);
 }
 
-fn openRegistration(allocator: std.mem.Allocator, self: *Context, path: []const u8, directory_entries: bool) !*const layouts.Slot {
-    self.target = try lookup(self.inputs, path);
-    const value = self.target.value;
+fn openRegistration(allocator: std.mem.Allocator, self: *Context, target: Target, directory_entries: bool) !*const layouts.Slot {
+    const value = target.value;
     const existing = value != null;
 
     self.slot = .{
-        .path = self.target.path,
+        .path = target.path,
         .consumed = existing and value.?.consumed,
         .directory_entries = existing and value.?.directory_entries,
         .backend_preloaded = existing and value.?.backend_preloaded,
         .consistent = self.inputs.consistent,
         .prior = if (value) |entry| &entry.fact else null,
-        .reusable = if (!existing and !directory_entries) try previous(self, allocator, self.target.path) else null,
+        .reusable = if (!existing and !directory_entries) try previous(self, allocator, target.path) else null,
     };
 
     return &self.slot;
@@ -184,12 +202,6 @@ fn publish(inputs: *Inputs, target: *Target, next: *const layouts.Publication) !
 
 pub fn recordObservedFile(io: std.Io, handle: *const anyopaque, path: []const u8, content: []const u8) !void {
     try record(Context.get(handle).inputs, io, path, content);
-}
-
-pub fn readBundle(allocator: std.mem.Allocator, io: std.Io, handle: ?*const anyopaque, path: []const u8) ![]const []const u8 {
-    const inputs = if (handle) |registration| Context.get(registration).inputs else null;
-
-    return @import("publication_host").directory.files(io, allocator, path, inputs);
 }
 
 pub fn validatePackageSource(io: std.Io, allocator: std.mem.Allocator, registration: ?*const anyopaque, path: []const u8, root: ?[]const u8) !void {

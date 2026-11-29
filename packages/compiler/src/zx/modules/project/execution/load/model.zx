@@ -1,0 +1,26 @@
+export type Cursor = {
+    row: u64,
+    base: u64,
+    depth: u64,
+    count: u64,
+    suspended: u64,
+    first: u64,
+    completed?: u64,
+    child?: u64
+}
+
+export enum Action {
+    Resume,
+    Visit,
+    Push,
+    Close,
+    Cycle,
+    Depth
+}
+
+export type Effect = {
+    action: Action,
+    row?: u64,
+    first: u64,
+    completed?: u64
+}

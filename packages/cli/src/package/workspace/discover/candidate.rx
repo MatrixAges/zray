@@ -15,15 +15,21 @@
         />
     </If>
 
-    <Call fn="index.physicalPackagePath" in={$in.path} />
+    <Call
+        fn="index.resolvePublicationPath"
+        in={[
+            $in.path,
+            true
+        ]}
+    />
 
-    <If on={$ctx.physicalPackagePath != null}>
+    <If on={$ctx.resolvePublicationPath != ""}>
         <Call
             module="../../manifest/input/read"
             in={{
                 registration: $in.registration,
                 logical: $in.path,
-                physical: $ctx.physicalPackagePath
+                physical: $ctx.resolvePublicationPath
             }}
         />
 
@@ -32,7 +38,7 @@
             in={[
                 $ctx.read,
                 $in.path,
-                $ctx.physicalPackagePath
+                $ctx.resolvePublicationPath
             ]}
         />
 

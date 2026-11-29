@@ -1,0 +1,58 @@
+import strings from "std:string"
+
+import encode from "../../../manifest/write/json/slice"
+import { lock_format } from "../../const"
+import dependencies from "./dependencies"
+import source from "./origin"
+
+import type { Build as Input } from "../../fresh/lock"
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const prefix = `{\n  "format_version": ${lock_format},\n  "packages": `
+
+    if (in.packages.length == 0) {
+        return `${prefix}[]\n}`
+    }
+
+    const parts: string[] = [`${prefix}[\n`]
+
+    const rows = loop({
+        index: 0,
+        parts
+    }, {
+        while: state => state.index < in.packages.length,
+        next: state => {
+            if (state.index != 0) {
+                state.parts = state.parts.push(",\n")[0]
+            }
+
+            const entry = in.packages[state.index]
+            const name = encode({
+                value: entry.name,
+                indent: "      "
+            })
+
+            const version = encode({
+                value: entry.version,
+                indent: "      "
+            })
+
+            const origin = source(entry)
+            const header =
+                `    {\n      "name": ${name},\n      "version": ${version},\n      "source": ${origin},\n      "dependencies": `
+
+            const body = dependencies({
+                batches: in.dependencies[state.index],
+                parts: state.parts.push(header)[0]
+            })
+
+            state.parts = body.push("\n    }")[0]
+            state.index += 1
+        },
+        return: state => state.parts
+    })
+
+    return strings.join("", rows.push("\n  ]\n}")[0])
+}

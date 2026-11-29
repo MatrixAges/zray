@@ -1,13 +1,14 @@
+import bytes from "std:bytes"
 import integer from "std:integer"
-import { readU64U32Entry } from "memory/maps"
 
+import get from "../../core/bytes/index/get"
 import child from "./child"
 import layout from "./children"
 import { max_depth, max_expanded, metric_stride, visiting } from "./const"
 
-import type { Node } from "./model"
+import type { Node, Walk } from "./model"
 
-export type Input = Node.Omit("strings")
+export type Input = Node.Omit("strings") & Walk.Pick("metrics")
 
 export type Output = u32?
 
@@ -22,7 +23,10 @@ export default function (in: Input): Output {
     const source = children.source
 
     const inherited = match {
-        source != null => readU64U32Entry(metrics, source),
+        source != null => get({
+            index: metrics,
+            key: bytes.encodeU64Le(source)
+        }) ?? visiting,
         _ => visiting
     }
 
@@ -44,7 +48,12 @@ export default function (in: Input): Output {
             })
 
             if (next != null) {
-                const metric = integer.widen(readU64U32Entry(metrics, next))
+                const value = get({
+                    index: metrics,
+                    key: bytes.encodeU64Le(next)
+                }) ?? visiting
+
+                const metric = integer.widen(value)
 
                 const expanded = metric % metric_stride
                 const height = metric / metric_stride + 1

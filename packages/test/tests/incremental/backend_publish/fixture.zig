@@ -1,14 +1,24 @@
 const std = @import("std");
-const Observed = @import("observed").Observed;
+const api = @import("observed");
+const Observed = api.Observed;
+const Source = @import("cli_source");
+const Native = @import("cli_abi").layouts.@"zig:native_build_host";
+const Registration = @import("watch_inputs").observation.registration.Context;
 const Self = @This();
 pub const Inputs = @import("observed").Inputs;
-pub const Options = @import("observed").Options;
+pub const Options = api.Options;
+pub const Cache = Native.BackendCache;
+const Dependencies = std.meta.Child(Source.backend_inputs.Output);
 const io = std.testing.io;
 const allocator = std.testing.allocator;
 
 temporary: std.testing.TmpDir,
 inputs: Inputs,
-result: Observed,
+arena: std.heap.ArenaAllocator,
+response: Native.DecodedResponse,
+dependencies: Dependencies,
+binary: ?[]const u8,
+assembly: ?[]const u8,
 options: Options,
 root: []const u8,
 pub fn init() !Self {
@@ -42,13 +52,17 @@ pub fn init() !Self {
     return .{
         .temporary = temporary,
         .inputs = inputs,
-        .result = .{
-            .response = .{ .arena = arena, .inputs = &.{}, .diagnostics = .empty, .digest = @as([std.Build.Cache.bin_digest_len]u8, @splat(0)), .cached = false, .succeeded = true, .inputs_complete = true, .termination = .{ .exited = 0 }, .stderr = "" },
-            .input_paths = &.{},
-            .new_inputs = false,
-            .binary = binary,
-            .assembly = assembly,
+        .arena = arena,
+        .response = .{
+            .status = .SuccessWithInputs,
+            .paths = &.{ .rows = &.{}, .length = 0 },
+            .digest = &@as([std.Build.Cache.bin_digest_len]u8, @splat(0)),
+            .cached = false,
+            .diagnostics = null,
         },
+        .dependencies = .{ .complete = true, .new_inputs = false, .paths = &.{} },
+        .binary = binary,
+        .assembly = assembly,
         .options = .{ .input = input, .output = output, .assembly = output_assembly },
         .root = root,
     };
@@ -56,12 +70,49 @@ pub fn init() !Self {
 
 pub fn deinit(self: *Self) void {
     self.inputs.deinit();
-    self.result.deinit();
+    self.arena.deinit();
     self.temporary.cleanup();
 }
 
+pub fn resolve(self: *Self, cache: Cache, library: []const u8) !void {
+    const owned = self.arena.allocator();
+    var context: Registration = .{ .inputs = &self.inputs };
+    const registration = &context;
+
+    const dependencies = try Source.backend_inputs.executeIn(owned, &.{
+        .registration = @ptrCast(&registration),
+        .roots = &.{ .cwd = cache.cwd, .local = cache.local, .global = cache.global, .library = library },
+        .batches = &.{&.{
+            .rows = self.response.paths.rows,
+            .complete = self.response.status == .SuccessWithInputs,
+        }},
+    }, io);
+
+    const response: Native.ReceivedResponse = .{ .response = &self.response, .stderr = "" };
+    const executable = if (self.response.status != .BackendFailed) try Observed.artifactName(io, owned, self.options) else null;
+
+    const result = try Source.backend_observed_artifacts.executeIn(owned, &.{
+        .observed = &.{ .response = &response, .dependencies = dependencies, .cache = &cache, .executable = executable },
+        .separator = &.{std.fs.path.sep},
+        .assembly = self.options.assembly != null,
+    });
+
+    self.dependencies = dependencies.*;
+    self.binary = result.binary;
+    self.assembly = result.assembly;
+}
+
 pub fn publish(self: *Self) !bool {
-    return self.result.publish(io, allocator, &self.inputs, self.options, null);
+    return self.publishWith(allocator);
+}
+
+pub fn publishWith(self: *Self, gpa: std.mem.Allocator) !bool {
+    return Observed.publish(io, gpa, &self.inputs, self.options, .{
+        .response = .{ .response = self.response },
+        .dependencies = self.dependencies,
+        .binary = self.binary,
+        .assembly = self.assembly,
+    }, null);
 }
 
 pub fn expectOutputs(self: *Self, binary: []const u8, assembly: []const u8) !void {

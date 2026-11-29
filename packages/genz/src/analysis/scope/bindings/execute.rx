@@ -1,0 +1,38 @@
+<Module>
+    <Type from="publish_binding" as="Binding" />
+    <Type from="../../value/call/argument/borrow/model" as="Borrow" />
+
+    <Args in={Binding.BindingInput} out={Binding.Output} />
+
+    <If on={$in.binding.symbol != null}>
+        <Call
+            module="../../value/call/argument/borrow/materialize"
+            in={{
+                mode: Borrow.Mode.Local,
+                id: $in.binding.value,
+                bound: $in.binding.symbol,
+                boundary: $in.type_id
+            }}
+        />
+
+        <Call
+            fn="publish_binding"
+            in={[
+                $in,
+                $ctx.materialize
+            ]}
+        />
+
+        <Return value={$ctx.publish_binding} />
+    </If>
+
+    <Call
+        fn="publish_binding"
+        in={[
+            $in,
+            null
+        ]}
+    />
+
+    <Return value={$ctx.publish_binding} />
+</Module>

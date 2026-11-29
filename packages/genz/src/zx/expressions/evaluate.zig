@@ -1,4 +1,5 @@
 const std = @import("std");
+const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../../node.zig");
@@ -127,10 +128,12 @@ pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     const References = std.meta.Child(@FieldType(Input, "references"));
     const members_view = Environment(References).init(self);
     const references = members_view.borrow(self);
+    const ast_writer = AstWriterStorage.init(self);
+    const writer = ast_writer.bind();
 
     const input: Input = .{
         .frame = @ptrCast(self),
-        .writer = @ptrCast(self),
+        .writer = @ptrCast(&writer),
         .store = &store,
         .projection = &projection,
         .splice = &.{
@@ -192,9 +195,12 @@ pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         .value_function = if (category == .Call) self.value_functions[expression_table.call_functions[expression_table.payloads[row]]] else false,
     };
 
+    const ast_writer = AstWriterStorage.init(self);
+    const writer = ast_writer.bind();
+
     const input: Input = .{
         .frame = @ptrCast(self),
-        .writer = @ptrCast(self),
+        .writer = @ptrCast(&writer),
         .expressions = &expressions,
         .types = &types,
         .id = @backingInt(id),
@@ -220,10 +226,12 @@ pub fn iteration(self: *Iteration, id: ir.ExprId, plan: anytype) Lower.Error!nod
     const References = std.meta.Child(@FieldType(Input, "references"));
     const members_view = Environment(References).init(self.lowering);
     const references = members_view.borrow(self.lowering);
+    const ast_writer = AstWriterStorage.init(self.lowering);
+    const writer = ast_writer.bind();
 
     const input: Input = .{
         .frame = @ptrCast(self.lowering),
-        .writer = @ptrCast(self.lowering),
+        .writer = @ptrCast(&writer),
         .expressions = &expressions,
         .references = &references,
         .mutation = &mutation,
@@ -266,9 +274,12 @@ pub fn binary(self: *Lower, term: @FieldType(@FieldType(ir.ExpressionRow, "value
 
     comptime view.compatible(@TypeOf(term.operator), @FieldType(Input, "operator"));
 
+    const ast_writer = AstWriterStorage.init(self);
+    const writer = ast_writer.bind();
+
     const input: Input = .{
         .frame = @ptrCast(self),
-        .writer = @ptrCast(self),
+        .writer = @ptrCast(&writer),
         .expressions = &expressions,
         .types = &types,
         .operator = @fromBackingInt(@intCast(@backingInt(term.operator))),
@@ -351,3 +362,85 @@ fn Environment(comptime View: type) type {
         }
     };
 }
+
+pub const Native = struct {
+    const Error = Lower.Error;
+    const aggregate = @import("../aggregate.zig");
+    const collections = @import("../collections/workflow.zig");
+    const scope = @import("../scope.zig");
+    const mode_types = @import("../iteration_value/types.zig");
+    const value_call = @import("../invocation/execute.zig").Value;
+
+    pub fn lowerExpression(frame: *anyopaque, id: u32, checked: bool, cached: ?u32, access: ?Api.ExpressionAccess, capture: ?*const Api.OperandCapture) Error!u32 {
+        const self = borrow(frame);
+        const expression: ir.ExprId = @fromBackingInt(id);
+        const probe: @import("../expression_map.zig").Probe = .{ .checked = checked, .value = cached };
+
+        if (access) |mode| return @backingInt(switch (mode) {
+            .Regular => try self.regularWithCache(expression, probe),
+            .Value => try value_call.expression(self, expression),
+        });
+
+        const previous = self.capture;
+
+        if (capture) |boundary| {
+            self.capture = .{
+                .name = boundary.name,
+                .label = boundary.label,
+                .failure = @fromBackingInt(boundary.failure),
+            };
+        }
+
+        defer if (capture != null) {
+            self.capture = previous;
+        };
+
+        return @backingInt(try self.exprWithCache(expression, probe));
+    }
+    pub fn retainLoweringText(frame: *anyopaque, text: []const u8) Error![]const u8 {
+        return borrow(frame).allocator.dupe(u8, text);
+    }
+
+    pub fn finishGeneratedAst(frame: *anyopaque, serial: ?u64, uses_allocator: bool) void {
+        const self = borrow(frame);
+
+        if (serial) |updated| self.serial = @intCast(updated);
+
+        self.uses_allocator = self.uses_allocator or uses_allocator;
+    }
+
+    pub fn lowerTerm(frame: *anyopaque, id: u32, operation: Api.LowerTerm) Error!u32 {
+        const self = borrow(frame);
+
+        if (operation == .FunctionReference) return @backingInt(try self.functionReference(@fromBackingInt(id)));
+
+        const expression: ir.ExprId = @fromBackingInt(id);
+        const row = self.program.expression(expression);
+
+        return @backingInt(switch (operation) {
+            .FunctionReference => unreachable,
+            .Match => try @import("../match.zig").lower(self, row.value.match_expr),
+            .ValueMatch => try @import("../match.zig").lowerValue(self, row.value.match_expr),
+            .Object => try aggregate.object(self, expression, row.value.object),
+            .ValueObject => try aggregate.objectValue(self, expression),
+            .ValueSequence => try @import("../aggregate/sequence.zig").lower(self, expression, row, row.value.tuple, true),
+            .BufferedList => try @import("../iteration_value/root.zig").Literals.lowerList(self.iteration_value.?, row.type_id, row.value.list),
+            .BufferedAggregate => try @import("../iteration_value/root.zig").Literals.lowerAggregate(self.iteration_value.?, expression),
+            .Collection => try collections.run(self, expression, null, false),
+            .CollectionLayout => try collections.run(self, expression, try self.layoutExpr(row.type_id), false),
+            .BufferedCollection => try collections.run(self, expression, try mode_types.get(self.iteration_value.?, row.type_id), false),
+            .RemovedCollection => try collections.run(self, expression, null, true),
+            .Update => try @import("../collections/branch.zig").lowerUpdate(self, expression),
+            .Transform => try @import("../transform.zig").lower(self, expression, row.value.transform),
+            .Scope => try scope.lower(self, row.value.scope),
+            .ValueScope => try scope.lowerValue(self, row.value.scope),
+            .BufferedScope => try @import("../scope.zig").GeneratedScope.iteration(self.iteration_value.?, row.value.scope),
+            .Iteration => try @import("../iteration.zig").lower(self, expression, row.value.iteration),
+            .ValueIteration => try @import("../iteration.zig").lowerValue(self, expression, row.value.iteration),
+            .DiscardIteration => try @import("../iteration.zig").discard(self, expression),
+            .Call => try @import("../invocation/execute.zig").planned(self, row.value.call),
+            .ValueCall => try value_call.invocation(self, row.value.call),
+            .BufferedCall, .BufferedValueCall => try @import("../iteration_value/invocation.zig").lower(self.iteration_value.?, expression, row, operation == .BufferedValueCall),
+        });
+    }
+};

@@ -317,12 +317,6 @@ pub fn publishLibrary(self: *State) !bool {
 
     const allocator = arena.allocator();
     const destination = try std.fs.path.resolve(allocator, &.{ inputs.cwd, context.options.output.? });
-    var failure: host.Failure = .{};
-    var directory: host.directory = .{ .io = io, .allocator = allocator, .failure = &failure, .source = build.staging.? };
-
-    defer directory.deinit();
-
-    const cursor = &directory;
     const observation = @import("watch_inputs").observation;
     var retained = false;
     var snapshot = try inputs.observed(backing);
@@ -334,16 +328,15 @@ pub fn publishLibrary(self: *State) !bool {
     const paths = try @import("watch_inputs").Inputs.collectPaths(allocator, inputs);
 
     var request: Request = .{
-        .retired = null,
         .destination = destination,
-        .directory = @ptrCast(&cursor),
+        .staged = null,
         .snapshot = &.{ .rows = snapshot.entries, .consistent = snapshot.consistent },
         .inputs = &.{ .cwd = inputs.cwd, .logical_inputs = paths.logical, .physical_inputs = paths.physical },
         .versioned = inputs.retain_versions,
         .separator = std.fs.path.sep,
     };
 
-    var result = publish_entry.executeIn(allocator, &request, io) catch |err| return failure.unwrap(err);
+    var result = try publish_entry.executeIn(allocator, &request, io);
 
     if (result.scan) |scan| {
         if (scan.failure) |err| return observation.read.failure(err);
@@ -352,8 +345,13 @@ pub fn publishLibrary(self: *State) !bool {
     }
 
     if (result.retire) {
-        request.retired = try host.retirement.retired(io, allocator, backing, destination, build.managed_paths, inputs);
-        result = publish_entry.executeIn(allocator, &request, io) catch |err| return failure.unwrap(err);
+        const retired = try host.retirement.retired(io, allocator, backing, destination, build.managed_paths, inputs);
+        const staged = try std.Io.Dir.cwd().openDir(io, build.staging.?, .{ .iterate = true });
+
+        defer staged.close(io);
+
+        request.staged = &.{ .directory = host.directory.handleValue(staged), .retired = retired };
+        result = try publish_entry.executeIn(allocator, &request, io);
     }
 
     if (result.retain) {

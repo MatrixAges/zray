@@ -103,8 +103,11 @@ pub fn run(context: Context) !Status {
     defer state.deinit();
 
     const allocator = arena.allocator();
+    const Request = std.meta.Child(Entry.Input);
+    var formatted: std.meta.Child(std.meta.Child(@FieldType(Request, "formatted"))) = undefined;
 
-    var request: std.meta.Child(Entry.Input) = .{
+    var request: Request = .{
+        .formatted = null,
         .settings = &settings,
         .watching = context.watch != null,
         .input = context.options.input,
@@ -148,6 +151,11 @@ pub fn run(context: Context) !Status {
             .Analyze => request.analysis_diagnostic = try emit.analyzeCompilation(&state, settings.cache),
             .Verify => request.accepted = try emit.verifyCompilationProgram(&state),
             .Fpga => request.accepted = try emit.generateCompilationFpga(&state),
+            .FormatSource => {
+                request.source = step.source;
+                formatted = try @import("../lint/source.zig").formatSource(allocator, step.source.?, request.input);
+                request.formatted = &formatted;
+            },
             .EmitText => request.text = try emit.emitCompilationText(allocator, &state, request.source.?),
             .EmitModules => {
                 const emitted = try emit.emitCompilationModules(allocator, &state, request.source.?, step.generation_path);

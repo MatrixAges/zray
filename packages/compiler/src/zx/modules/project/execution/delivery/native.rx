@@ -2,7 +2,7 @@
     <Type from="model" as="Delivery" />
     <Type from="effect" as="Effect" />
 
-    <Args in={Delivery.Binding} out={void} />
+    <Args in={Delivery.NativeBinding} out={void} />
 
     <Store from="delivery" as="delivery" />
 
@@ -27,11 +27,36 @@
 
         <Call fn="native_row" in={$store.delivery.effect} />
 
+        <If on={$in.cached}>
+            <Call
+                fn="stage"
+                in={{
+                    step: Effect.Step.RestoreNative,
+                    native_row: $ctx.native_row
+                }}
+                setter={[$store.delivery.effect]}
+            />
+
+            <Else>
+                <Call
+                    fn="stage"
+                    in={{
+                        step: Effect.Step.LoadNative,
+                        native_row: $ctx.native_row
+                    }}
+                    setter={[$store.delivery.effect]}
+                />
+            </Else>
+        </If>
+
+        <Call fn="../native/invalidate" in={{}} />
+
         <Call
             fn="stage"
             in={{
-                step: Effect.Step.LoadNative,
-                native_row: $ctx.native_row
+                step: Effect.Step.ResetVerified,
+                row: $ctx.invalidate.functions,
+                flag: $ctx.invalidate.native
             }}
             setter={[$store.delivery.effect]}
         />
@@ -49,7 +74,7 @@
     <Call
         module="bind"
         in={{
-            ...$in,
+            ...$in.omit(["cached"]),
             target: {
                 kind: Delivery.ProjectImportKind.Native
             }

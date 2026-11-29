@@ -1,4 +1,4 @@
-import type { Discovery, Flags, Root, Seen } from "../collect/model"
+import type { Discovery, Flags, Root, Seen, Step } from "../collect/model"
 import type { Output as IncludeOutput } from "../include/model"
 import type { Issue } from "../path/model"
 
@@ -13,6 +13,7 @@ export type Input = Discovery.Omit("root") & {
 
 export enum Status {
     Published,
+    ReadSource,
     AbsoluteHeader,
     OutputOverlap,
     MissingBundle,
@@ -25,7 +26,8 @@ export type Output = Flags & {
     issue?: Issue,
     files: File[],
     entry?: string,
-    includes?: IncludeOutput
+    includes?: IncludeOutput,
+    continuation?: Step
 }
 
 export type File = {

@@ -26,7 +26,7 @@ pub fn initial(self: *const Self, lowering: *Lower) Lower.Error!node.ExpressionI
         item.* = .{ .name = name, .value = if (self.borrowed[index]) try lowering.builder.expression(.{ .address_of = value }) else value };
     }
 
-    const origin = try @import("../../state_value/origin.zig").name(lowering, self.type_id);
+    const origin = try @import("../../state_value/conversion.zig").Origin.name(lowering, self.type_id);
 
     items[fields.len] = .{ .name = origin, .value = try lowering.field(self.seed, origin) };
 
@@ -43,7 +43,7 @@ pub fn restore(self: *const Self, lowering: *Lower, state: node.ExpressionId) Lo
         item.* = .{ .name = name, .value = if (self.borrowed[index]) try lowering.builder.expression(.{ .dereference = value }) else value };
     }
 
-    const origin = try @import("../../state_value/origin.zig").name(lowering, self.type_id);
+    const origin = try @import("../../state_value/conversion.zig").Origin.name(lowering, self.type_id);
 
     items[fields.len] = .{ .name = origin, .value = try lowering.field(state, origin) };
 
@@ -69,8 +69,7 @@ pub fn maskBorrowed(self: *Self, lowering: *Lower, body: *std.ArrayList(node.Sta
         item.* = .{ .name = member.name, .value = if (self.borrowed[index]) try ownership.erase(lowering, body, member.type_id, value) else value };
     }
 
-    const origin = try @import("../../state_value/origin.zig").name(lowering, self.type_id);
-
+    const origin = try @import("../../state_value/conversion.zig").Origin.name(lowering, self.type_id);
     items[fields.len] = .{ .name = origin, .value = try lowering.field(self.seed, origin) };
     self.seed = try @import("../../aggregate.zig").bind(lowering, body, try lowering.builder.expression(.{ .object = .{ .type_expr = try lowering.layoutExpr(self.type_id), .fields = items } }));
 }
@@ -89,7 +88,7 @@ pub fn qualify(self: *const Self, lowering: *Lower, body: *std.ArrayList(node.St
         slot += lowering.slot_counts[@backingInt(member.type_id)];
     }
 
-    const origin = try @import("../../state_value/origin.zig").name(lowering, self.type_id);
+    const origin = try @import("../../state_value/conversion.zig").Origin.name(lowering, self.type_id);
 
     items[fields.len] = .{ .name = origin, .value = try lowering.field(source, origin) };
 

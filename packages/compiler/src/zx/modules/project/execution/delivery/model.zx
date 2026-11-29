@@ -1,10 +1,19 @@
-export type Input = {
+import type { External } from "../../interface/model"
+
+export type Binding = {
     signature: bool,
-    exported: bool,
-    completed?: u64
+    exported: bool
 }
 
-export type Binding = Input.Omit("completed")
+export type Input = Binding & {
+    completed?: u64,
+    legacy?: External.Omit("first"),
+    cached: bool
+}
+
+export type NativeBinding = Binding & {
+    cached: bool
+}
 
 export type ResolvedBinding = Binding & {
     target: ProjectImportTarget

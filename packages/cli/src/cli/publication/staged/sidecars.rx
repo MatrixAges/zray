@@ -6,14 +6,23 @@
     <Call fn="../../standard/path/basename" in={$in.binary_source} />
     <Call fn="../../standard/path/parent" in={$in.binary_target} />
 
-    <Loop on={$in.reading}>
+    <Call
+        fn="../index.listPublicationDirectory"
+        in={{
+            handle: $in.directory,
+            follow_symlinks: true
+        }}
+    />
+
+    <Loop on={$in.valid && $in.index < $in.entries.length}>
         <Call
             module="next_sidecar"
             in={{
                 directory: $in.directory,
                 primary: $ctx.basename,
                 destination: $ctx.parent ?? ".",
-                reading: true,
+                entries: $ctx.listPublicationDirectory,
+                index: 0,
                 valid: true
             }}
         />

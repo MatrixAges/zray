@@ -25,47 +25,49 @@
         ])}
     />
 
-    <Call
-        fn="../../publication/target/index.resolvePublicationPath"
-        in={[
-            $ctx.locations.output,
-            true
-        ]}
-    />
+    <If on={$in.continuation == null}>
+        <Call
+            fn="../../publication/target/index.resolvePublicationPath"
+            in={[
+                $ctx.locations.output,
+                true
+            ]}
+        />
 
-    <Call
-        module="check_output"
-        in={{
-            registration: $in.registration,
-            root: $ctx.locations.root,
-            bundle_files: $in.bundle_files,
-            output: $ctx.locations.output,
-            physical_output: $ctx.resolvePublicationPath,
-            separator: $in.separator
-        }}
-    />
-
-    <If on={$ctx.check_output.issue != null}>
-        <Return
-            value={{
-                status: Bundle.Status.InvalidResource,
-                issue: $ctx.check_output.issue,
-                dynamic_resources: false,
-                c_imports: false,
-                files: []
+        <Call
+            module="check_output"
+            in={{
+                registration: $in.registration,
+                root: $ctx.locations.root,
+                bundle_files: $in.bundle_files,
+                output: $ctx.locations.output,
+                physical_output: $ctx.resolvePublicationPath,
+                separator: $in.separator
             }}
         />
-    </If>
 
-    <If on={!$ctx.check_output.valid}>
-        <Return
-            value={{
-                status: Bundle.Status.OutputOverlap,
-                dynamic_resources: false,
-                c_imports: false,
-                files: []
-            }}
-        />
+        <If on={$ctx.check_output.issue != null}>
+            <Return
+                value={{
+                    status: Bundle.Status.InvalidResource,
+                    issue: $ctx.check_output.issue,
+                    dynamic_resources: false,
+                    c_imports: false,
+                    files: []
+                }}
+            />
+        </If>
+
+        <If on={!$ctx.check_output.valid}>
+            <Return
+                value={{
+                    status: Bundle.Status.OutputOverlap,
+                    dynamic_resources: false,
+                    c_imports: false,
+                    files: []
+                }}
+            />
+        </If>
     </If>
 
     <Call
@@ -76,15 +78,16 @@
             entry_path: $ctx.locations.entry,
             bundle_files: $in.bundle_files,
             header: $in.header,
+            continuation: $in.continuation,
             separator: $in.separator
         }}
     />
 
-    <If on={$ctx.discover.issue != null}>
+    <If on={$ctx.discover.request != null}>
         <Return
             value={{
-                status: Bundle.Status.InvalidResource,
-                issue: $ctx.discover.issue,
+                status: Bundle.Status.ReadSource,
+                continuation: $ctx.discover,
                 dynamic_resources: false,
                 c_imports: false,
                 files: []
@@ -92,7 +95,19 @@
         />
     </If>
 
-    <If on={!$ctx.discover.valid}>
+    <If on={$ctx.discover.flags.issue != null}>
+        <Return
+            value={{
+                status: Bundle.Status.InvalidResource,
+                issue: $ctx.discover.flags.issue,
+                dynamic_resources: false,
+                c_imports: false,
+                files: []
+            }}
+        />
+    </If>
+
+    <If on={!$ctx.discover.flags.valid}>
         <Return
             value={{
                 status: Bundle.Status.MissingBundle,
@@ -116,6 +131,18 @@
             windows: $in.windows
         }}
     />
+
+    <If on={$ctx.relocate.issue != null}>
+        <Return
+            value={{
+                status: Bundle.Status.InvalidResource,
+                issue: $ctx.relocate.issue,
+                dynamic_resources: false,
+                c_imports: false,
+                files: []
+            }}
+        />
+    </If>
 
     <If on={!$ctx.relocate.valid}>
         <Return
@@ -152,8 +179,8 @@
     <Return
         value={{
             status: Bundle.Status.Published,
-            dynamic_resources: $ctx.discover.dynamic_resources,
-            c_imports: $ctx.discover.c_imports,
+            dynamic_resources: $ctx.discover.flags.dynamic_resources,
+            c_imports: $ctx.discover.flags.c_imports,
             files: $ctx.files.files,
             entry: $ctx.entry,
             includes: $ctx.relocate

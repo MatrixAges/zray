@@ -1,13 +1,17 @@
 <Module>
     <Type from="model" as="Model" />
+    <Type from="../../../observation/model" as="Snapshot" />
 
     <Args in={Model.PathWalk} out={Model.PathWalk} />
 
     <Call
-        fn="index.expireBackendPath"
+        fn="index.registrationSlot"
         in={[
-            $in.build,
-            $in.paths[$in.index]
+            $in.registration,
+            {
+                path: $in.paths[$in.index],
+                backend: Snapshot.BackendPathOperation.Expire
+            }
         ]}
     />
 

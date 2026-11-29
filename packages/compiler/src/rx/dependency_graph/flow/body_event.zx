@@ -1,9 +1,13 @@
 import { Tag } from "../../schema/execution/model"
-import { event_stride } from "./const"
+import {
+    event_stride,
+    selection_child_phase_offset
+} from "./const"
 
 export type Input = {
     tag: Tag,
     slot: u64,
+    last_child: u64,
     parallel_rank?: u64
 }
 
@@ -14,6 +18,10 @@ export default function (in: Input): Output {
 
     if (rank != null) {
         return (rank + 1) * event_stride + in.slot
+    }
+
+    if (in.last_child != 0) {
+        return (selection_child_phase_offset + in.last_child) * event_stride + in.slot
     }
 
     return match in.tag {

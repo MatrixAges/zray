@@ -3,9 +3,10 @@ const frontend = @import("frontend");
 const zx = @import("zx");
 const ir = zx.ir;
 const compiled = frontend.project.compiled;
+const artifact = frontend.project.artifact;
+const Types = artifact.type_link.Table;
 pub const codec = @import("codec.zig");
 pub const PublicReference = compiled.PublicReference;
-pub const link = @import("link.zig").link;
 pub const Initializer = frontend.project.SourceStoreInitializer;
 
 pub const Input = struct {
@@ -163,3 +164,270 @@ pub fn applyEntry(target: *ir.Program, function: ?ir.FunctionId, initializer: bo
         .stores = body.stores,
     });
 }
+
+pub const Error = Types.Error || artifact.Error || error{ ConflictingInterface, InvalidAnalysis, InvalidIr, DuplicateExport, ConflictingStore, InvalidLibrary, InvalidInitializer, ConflictingInitializer };
+
+pub fn link(allocator: std.mem.Allocator, inputs: []const Input) Error!Result {
+    if (inputs.len == 0) return error.InvalidModule;
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    errdefer arena.deinit();
+
+    var temporary = std.heap.ArenaAllocator.init(allocator);
+
+    defer temporary.deinit();
+
+    const owned = arena.allocator();
+    const scratch = temporary.allocator();
+
+    var frame: Link = .{
+        .inputs = inputs,
+        .owned = owned,
+        .scratch = scratch,
+        .types = try Types.init(owned),
+        .initializers = .{ .allocator = allocator },
+        .exports = try owned.alloc(Export, inputs.len),
+        .operation = &.{
+            .step = .Bind,
+            .source = 0,
+            .initializer = null,
+            .append_body = false,
+            .function_id = null,
+            .count = 0,
+            .entry = &.{ .count = 0, .first = 0, .next = 0, .requested = null, .type_only = false },
+        },
+        .store_0 = undefined,
+    };
+
+    defer frame.initializers.deinit();
+
+    frame.store_0 = &frame.operation;
+
+    const analyzed = try scratch.alloc(bool, inputs.len);
+
+    for (analyzed, inputs) |*valid, input| valid.* = input.analysis.value == .ir;
+
+    const names = zx.memory.borrowTextColumn("name", inputs);
+    const request: std.meta.Child(Link.rule.Input) = .{ .names = @ptrCast(&names), .analyzed = analyzed };
+
+    const status = Link.rule.executeIn(scratch, &request, &frame) catch |err| switch (@as(anyerror, err)) {
+        error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => return @errorCast(err),
+    };
+
+    switch (status) {
+        .Accepted => {},
+        .InvalidName, .InvalidEntry => return error.InvalidModule,
+        .Duplicate => return error.DuplicateExport,
+        .InvalidAnalysis => return error.InvalidAnalysis,
+        .Full => return error.OutOfMemory,
+    }
+
+    const result: Result = .{
+        .arena = arena,
+        .program = program(frame.types.items.view(), frame.functions.view(), frame.native_modules.view()),
+        .exports = frame.exports,
+        .nominal_types = frame.types.origins.items.view(),
+        .store_initializers = frame.initializers.rows.items,
+    };
+
+    try compiled.validateLinked(allocator, result.graph());
+
+    return result;
+}
+
+const Link = struct {
+    const rule = @import("generated_library_export_admission");
+    const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
+    const Operation = std.meta.Child(Store);
+    const Entry = std.meta.Child(@FieldType(Operation, "entry"));
+    const memory = zx.memory;
+    const Nodes = frontend.ArtifactNodes;
+    const Member = frontend.project.FunctionImport;
+
+    inputs: []const Input,
+    owned: std.mem.Allocator,
+    scratch: std.mem.Allocator,
+    types: Types,
+    functions: ir.FunctionStorage = .{},
+    native_modules: ir.NativeModuleStorage = .{},
+    initializers: compiled.InitializerRegistry,
+    exports: []Export,
+    nodes: frontend.ArtifactNodes = undefined,
+    operation: Store,
+    prepared: Operation = undefined,
+    entry: Entry = undefined,
+    store_0: *Store,
+    pub fn commit(self: *Link, pending: anytype) Error!void {
+        const operation = pending.store_0 orelse return;
+        const input = self.inputs[@intCast(operation.source)];
+
+        switch (operation.step) {
+            .Bind => {
+                try self.bind(input);
+
+                const range = self.nodes.functions.range;
+
+                self.entry = .{
+                    .requested = if (input.analysis.entry_function) |id| @backingInt(id) else null,
+                    .first = range.first,
+                    .count = range.count,
+                    .next = self.functions.count(),
+                    .type_only = input.analysis.value.ir.type_only,
+                };
+
+                self.prepared = operation.*;
+                self.prepared.count = input.initializers.len + input.borrowed_initializers.len;
+                self.prepared.entry = &self.entry;
+                self.store_0.* = &self.prepared;
+            },
+            .Initializer => {
+                const index: usize = @intCast(operation.initializer.?);
+
+                const initializer = if (index < input.initializers.len)
+                    input.initializers[index].borrow()
+                else
+                    input.borrowed_initializers[index - input.initializers.len];
+
+                try artifact.source_initializer.publish(&self.types, self.scratch, &self.functions, &self.initializers, initializer, input.analysis.nominal_types);
+
+                self.entry.next = self.functions.count();
+                self.store_0.* = &self.prepared;
+            },
+            .Publish => {
+                if (operation.append_body) try self.nodes.appendProgram(&self.functions, &input.analysis.value.ir, self.scratch);
+
+                const function: ?ir.FunctionId = if (operation.function_id) |id| @fromBackingInt(id) else null;
+
+                try self.publish(@intCast(operation.source), input, function);
+
+                self.store_0.* = operation;
+            },
+        }
+    }
+    fn bind(self: *Link, input: Input) Error!void {
+        self.nodes = try artifact.program_link.append(.{
+            .program = input.analysis.value.ir,
+            .nominal_types = input.analysis.nominal_types,
+        }, .{
+            .allocator = self.owned,
+            .temporary = self.scratch,
+            .types = &self.types,
+            .functions = &self.functions,
+            .native_modules = &self.native_modules,
+        });
+
+        const range = self.nodes.functions.range;
+
+        try self.initializers.merge(self.owned, input.analysis.store_initializers, .{ .first = range.first, .count = range.count, .prefix = range.prefix }, &.{ .local = &self.functions }, true);
+    }
+    fn publish(self: *Link, index: usize, source: Input, function: ?ir.FunctionId) Error!void {
+        const allocator = self.owned;
+        const nodes = &self.nodes;
+        const program_ir = &source.analysis.value.ir;
+        const renderer = @import("generated_library_source_exports");
+        const Request = std.meta.Child(renderer.Input);
+        const TypeRows = std.meta.Child(@FieldType(Request, "types"));
+        const Constants = std.meta.Child(@FieldType(Request, "constants"));
+        const Mapping = std.meta.Child(@FieldType(Constants, "types"));
+        const MemberInput = std.meta.Child(@FieldType(Request, "members"));
+        const PublicMembers = std.meta.Child(@FieldType(MemberInput, "public_members"));
+        const type_names = memory.borrowTextColumn("name", program_ir.exports);
+        const type_ids = memory.borrowReadColumn(ir.TypeId, "type_id", program_ir.exports);
+
+        const types: TypeRows = .{
+            .names = @ptrCast(&type_names),
+            .ids = @ptrCast(&type_ids),
+            .count = program_ir.exports.len,
+            .mapping = @ptrCast(nodes.types.mapped),
+            .input_type = @backingInt(program_ir.input_type),
+            .output_type = @backingInt(program_ir.output_type),
+            .executable = !program_ir.type_only,
+        };
+
+        const values = frontend.ConstantRows.borrow(program_ir.constant_exports);
+        const constant_source = values.view(std.meta.Child(@FieldType(Constants, "source")));
+        const mapping = Nodes.typeMapping(Mapping, nodes.types);
+
+        const constants: Constants = .{
+            .source = &constant_source,
+            .types = &mapping,
+            .own_text = true,
+        };
+
+        const direct = memory.borrowReadFields(member_fields, source.analysis.public_functions);
+        const reexports = memory.borrowListFields(&.{ "reexports", "functions" }, member_fields, source.analysis.modules);
+        const paths = memory.borrowTextColumn("path", source.analysis.modules);
+        const range = nodes.functions.range;
+
+        const public_members: PublicMembers = .{
+            .source = &direct.bind(std.meta.Child(@FieldType(PublicMembers, "source"))),
+            .selection = null,
+            .type_ids = @ptrCast(nodes.types.mapped),
+            .functions = &.{ .kind = .Range, .dense = &.{}, .sparse = &.{}, .planned = &.{}, .first = range.first, .prefix = range.prefix, .count = range.count },
+            .anonymous = .Keep,
+        };
+
+        const input: Request = .{
+            .types = &types,
+            .constants = &constants,
+            .members = &.{
+                .public_members = &public_members,
+                .records = &.{ .paths = @ptrCast(&paths), .count = source.analysis.modules.len, .entry_path = program_ir.file_name },
+                .members = &reexports.bind(std.meta.Child(@FieldType(MemberInput, "members"))),
+            },
+            .row = &.{
+                .name = source.name,
+                .path = program_ir.file_name,
+            },
+        };
+
+        const result = renderer.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return error.InvalidModule,
+        };
+
+        switch (result.status) {
+            .Valid => {
+                const public_types = try allocator.alloc(ir.Export, result.exports.len);
+
+                for (result.exports, public_types) |item, *slot| {
+                    slot.* = .{ .name = item.name, .type_id = @fromBackingInt(item.type_id) };
+                }
+
+                self.exports[index] = .{
+                    .name = result.name,
+                    .path = result.path,
+                    .function = function,
+                    .types = public_types,
+                    .constants = try constantRows(allocator, result.constants),
+                    .members = try Member.takePublished(allocator, result.members),
+                };
+            },
+            .ConflictingInterface => return error.ConflictingInterface,
+            .InvalidModule => return error.InvalidModule,
+        }
+    }
+    fn constantRows(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]const ir.Constant {
+        const result = try allocator.alloc(ir.Constant, rows.len);
+
+        for (rows, result) |row, *slot| {
+            slot.* = .{
+                .name = row.name,
+                .type_id = @fromBackingInt(row.value.type_id),
+                .value = frontend.viewConstant(row.value),
+            };
+        }
+
+        return result;
+    }
+
+    const member_fields = .{
+        .names = "name",
+        .intrinsics = "intrinsic",
+        .ids = "id",
+        .inputs = "input_type",
+        .outputs = "output_type",
+    };
+};

@@ -1,0 +1,55 @@
+<Module>
+    <Type from="model" as="Toolchain" />
+
+    <Args in={Toolchain.Installation} out={Toolchain.Output} />
+
+    <If on={$in.status != Toolchain.Status.Ready}>
+        <Return
+            value={{
+                status: $in.status
+            }}
+        />
+    </If>
+
+    <If on={$in.executable != null}>
+        <Call
+            module="library"
+            in={{
+                executable: $in.executable,
+                suffixes: $in.library_suffixes
+            }}
+        />
+
+        <If on={$ctx.library == null}>
+            <Return
+                value={{
+                    status: Toolchain.Status.ZxcZigLibraryNotFound
+                }}
+            />
+        </If>
+
+        <Task name="override" out={$ctx.installed_paths}>
+            <Call
+                fn="installed_paths"
+                in={{
+                    root: $in.root,
+                    windows: $in.windows,
+                    executable: $in.executable,
+                    library: $ctx.library
+                }}
+            />
+        </Task>
+
+        <Return value={$ctx.task.override} />
+    </If>
+
+    <Call
+        fn="installed_paths"
+        in={{
+            root: $in.root,
+            windows: $in.windows
+        }}
+    />
+
+    <Return value={$ctx.installed_paths} />
+</Module>

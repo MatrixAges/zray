@@ -1,10 +1,10 @@
 const std = @import("std");
 const node = @import("../node.zig");
-const Rows = @import("rows.zig").Rows;
+const Rows = @import("columns.zig").Rows;
 const Columns = @import("columns.zig").Columns;
 const Plain = @import("import_payloads.zig").Plain;
 const Header = packed struct(u64) { offset: u32, tag: u32 };
-const schema = @import("schema.zig");
+const schema = @import("columns.zig").Schema;
 const generated = @import("genz_options").generated_analysis;
 pub const stored = @import("stored.zig");
 

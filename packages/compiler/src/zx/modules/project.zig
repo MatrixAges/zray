@@ -13,10 +13,7 @@ const NominalOrigins = @import("nominal_origins.zig");
 const ModuleRecord = @import("module_record.zig");
 const CachePublication = SemanticCache.Publication;
 const Loading = @import("project/load/host.zig");
-const NativeExecution = @import("project/execution/native.zig");
 const generated_parser = @import("parser_options").generated_parser;
-const Interface = @import("project/interface/host.zig");
-const State = @import("project/state/host.zig");
 const Target = @import("project/target/host.zig");
 const target_registry = @import("project/target/registry.zig");
 pub const signature_project = @import("source_signature.zig").Project;
@@ -199,7 +196,7 @@ pub const Project = struct {
     }
 
     pub fn loadFrames(self: *Project, index: usize, comptime phase: Loading.Phase) zx.Error!void {
-        if (comptime generated_parser) return @import("project/execution/load.zig").run(self, index, phase);
+        if (comptime generated_parser) return Loading.Walk.run(self, index, phase);
 
         return @import("project/load/seed.zig").run(self, index, phase);
     }
@@ -415,6 +412,22 @@ pub const Project = struct {
 
         return true;
     }
+    pub fn loadCachedNative(self: *Project, entry: *const NativeInterface, module: ir.NativeModuleId, span: zx.Span) zx.Error!@import("native.zig").Result {
+        const current: @import("semantic_cache/native.zig").Current = .{
+            .module = module,
+            .types = &self.types,
+            .origins = &self.nominal_origins,
+            .functions = &self.functions,
+            .modules = &self.native_modules,
+            .backing = self.arena.child_allocator,
+        };
+
+        return self.semantic_cache.?.native.load(self.allocator, entry.*, current, self.reporter, span);
+    }
+    fn invalidateNativeSeed(self: *Project) void {
+        self.verified.functions = 0;
+        self.verified.native = false;
+    }
     fn nativeModuleSeed(self: *Project, source: []const u8, identity: ?[]const u8, name: []const u8, span: zx.Span) zx.Error!ir.NativeModuleId {
         const selected = target_registry.registration(self.native_modules.view(), identity orelse source, name);
 
@@ -425,7 +438,7 @@ pub const Project = struct {
         if (selected.existing) return id;
         try self.native_modules.append(self.allocator, .{ .specifier = try self.allocator.dupe(u8, source), .identity = if (identity) |key| try self.allocator.dupe(u8, key) else null, .import_name = try self.allocator.dupe(u8, name) });
 
-        NativeExecution.invalidateSeed(&self.verified);
+        self.invalidateNativeSeed();
 
         return id;
     }
@@ -436,14 +449,19 @@ pub const Project = struct {
 
         const unit = self.native_units.get(entry.key()) orelse blk: {
             const module_id = try self.nativeModuleSeed(entry.specifier, entry.identity, entry.module, item.span);
-            const loaded = try NativeExecution.load(self, &entry, module_id, item.span);
+
+            const loaded = if (self.semantic_cache != null)
+                try self.loadCachedNative(&entry, module_id, item.span)
+            else
+                try @import("native.zig").loadSeed(self.arena, entry, module_id, .{ .types = &self.types, .origins = &self.nominal_origins }, self.reporter, item.span);
+
             const native_index = @backingInt(module_id);
 
             const members = seed: {
                 const namespace = try @import("native/members.zig").copyStrings(self.allocator, entry.namespace);
                 const bindings = try ir.NativeBindings.fromValues(self.allocator, loaded.exports);
 
-                NativeExecution.invalidateSeed(&self.verified);
+                self.invalidateNativeSeed();
 
                 self.native_modules.type_namespaces.items[native_index] = namespace;
                 self.native_modules.type_names.items[native_index] = bindings.names;
@@ -481,33 +499,36 @@ pub const Project = struct {
     pub fn importExternalSeed(self: *Project, registry: []const External, first: usize, item: anytype, imports: *std.ArrayList(FunctionImport)) zx.Error!void {
         const local = item.nameAt(0).text;
         var namespace: ?[]const u8 = null;
-        var bindings: Interface.Legacy = .{};
+        const allocator = self.arena.child_allocator;
+        var names: std.StringHashMapUnmanaged(void) = .empty;
+        var previous_default = false;
 
-        defer bindings.names.deinit(self.arena.child_allocator);
+        defer names.deinit(allocator);
 
         for (registry[first..]) |entry| {
             if (!std.mem.eql(u8, entry.specifier, item.path)) continue;
 
-            const binding = try bindings.bind(self.arena.child_allocator, entry.export_name, local) orelse return self.externalCollision(item.span);
+            const count = names.count();
+            const export_name = entry.export_name;
+            const claimed = try names.getOrPut(allocator, export_name orelse "");
 
-            try self.appendExternal(entry, item.span, binding, &namespace, imports);
+            if (claimed.found_existing or (count != 0 and (previous_default or export_name == null))) return self.externalCollision(item.span);
+
+            previous_default = export_name == null;
+
+            const id = try self.nativeModuleSeed(entry.specifier, entry.identity, entry.implementation.module, item.span);
+            var imported = try self.loadExternalSeed(entry, id, item.span);
+
+            if (namespace == null and export_name != null) namespace = try self.allocator.dupe(u8, local);
+
+            imported.namespace = namespace;
+            imported.name = try self.allocator.dupe(u8, export_name orelse local);
+
+            try imports.append(self.allocator, imported);
         }
     }
     pub fn externalCollision(self: *Project, span: zx.Span) zx.Error {
         return self.reporter.fail(.module, span, "external modules require unique members or one default function");
-    }
-    fn appendExternal(self: *Project, entry: External, span: zx.Span, binding: Interface.Binding, namespace: *?[]const u8, imports: *std.ArrayList(FunctionImport)) zx.Error!void {
-        const id = try self.nativeModuleSeed(entry.specifier, entry.identity, entry.implementation.module, span);
-        var imported = try self.loadExternalSeed(entry, id, span);
-
-        if (namespace.* == null) {
-            if (binding.namespace) |name| namespace.* = try self.allocator.dupe(u8, name);
-        }
-
-        imported.namespace = namespace.*;
-        imported.name = try self.allocator.dupe(u8, binding.name);
-
-        try imports.append(self.allocator, imported);
     }
     fn loadExternalSeed(self: *Project, entry: External, module: ir.NativeModuleId, span: zx.Span) zx.Error!FunctionImport {
         const shared = @import("../analysis/types.zig").Shared{ .origins = &self.nominal_origins, .origin = .{ .external = .{
@@ -523,6 +544,67 @@ pub const Project = struct {
         return .{ .name = "", .id = id, .input_type = imported.function.input_type, .output_type = imported.function.output_type };
     }
 };
+
+const SharedState = struct {
+    types: ir.TypeStorage,
+    native_modules: ir.NativeModuleStorage,
+    origins: NominalOrigins,
+};
+
+const OpenState = union(enum) {
+    state: SharedState,
+    diagnostic: zx.Diagnostic,
+};
+
+fn openShared(allocator: std.mem.Allocator, context: *const Analysis.Context) std.mem.Allocator.Error!OpenState {
+    if (comptime generated_parser) {
+        const generated = @import("generated_project_state_open");
+        const Input = std.meta.Child(generated.Input);
+        const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "table")), context.types);
+        const modules = zx.columns.pointer(@FieldType(Input, "modules"), &context.native_modules);
+        const origins = NominalOrigins.Table.borrow(std.meta.Child(@FieldType(Input, "origins")), context.nominal_types);
+
+        const input: Input = .{
+            .table = &table,
+            .modules = modules,
+            .origins = &origins,
+            .names = context.nominal_types.names,
+            .scalar_count = std.enums.values(ir.Scalar).len,
+            .maximum_count = std.math.maxInt(u32),
+        };
+
+        const opened = zx.columns.invoke(generated.executeValue, allocator, &input) catch |err| return switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+            else => unreachable,
+        };
+
+        if (opened.message) |message| return sharedFailure(message);
+
+        const snapshot = opened.snapshot.?;
+
+        return .{ .state = .{
+            .types = zx.columns.storage.adopt(ir.TypeStorage, snapshot.types),
+            .native_modules = zx.columns.storage.adopt(ir.NativeModuleStorage, snapshot.modules),
+            .origins = .{ .allocator = allocator, .items = zx.columns.storage.adopt(NominalOrigins.Storage, snapshot.origins) },
+        } };
+    }
+
+    if (context.types.count() != 0 and !Validate.validateTypes(context.types)) return sharedFailure("invalid shared type table");
+    if (!@import("native.zig").Context.valid(context.types, context.native_modules)) return sharedFailure("invalid shared native module table");
+    if (!try NominalOrigins.valid(context.types, context.nominal_types)) return sharedFailure("invalid shared nominal type table");
+
+    const types = try @import("../analysis/type_table.zig").storage(allocator, context.types);
+    const native_modules = try @import("native.zig").Context.storage(allocator, context.native_modules);
+    var origins: NominalOrigins = .{ .allocator = allocator };
+
+    try origins.copyValidated(types.view(), context.nominal_types);
+
+    return .{ .state = .{ .types = types, .native_modules = native_modules, .origins = origins } };
+}
+
+fn sharedFailure(message: []const u8) OpenState {
+    return .{ .diagnostic = .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = message } };
+}
 
 pub fn analyze(allocator: std.mem.Allocator, sources: []const Source, options: Options) std.mem.Allocator.Error!Analysis.Result {
     var cache = ParseCache{ .allocator = allocator };
@@ -577,7 +659,7 @@ fn analyzeSignatureEntries(allocator: std.mem.Allocator, sources: []const Source
     const cache = shared orelse &local;
     var reporter: zx.Reporter = .{};
 
-    const state = switch (try State.open(owned, &options.context)) {
+    const state = switch (try openShared(owned, &options.context)) {
         .state => |state| state,
         .diagnostic => |issue| return .{ .arena = arena, .value = .{ .diagnostic = issue } },
     };
@@ -613,7 +695,7 @@ fn analyzeSignatureEntries(allocator: std.mem.Allocator, sources: []const Source
     project.options.source_index = registered orelse &project.unit_indices;
 
     if (comptime generated_parser) {
-        const value = try @import("project/execution/signatures/host.zig").run(&project, entries, registered != null);
+        const value = try signature_project.runGenerated(&project, entries, registered != null);
 
         return .{ .arena = arena, .value = value };
     }
@@ -685,7 +767,7 @@ fn analyzeWithCaches(allocator: std.mem.Allocator, raw_sources: []const Source, 
         .diagnostic => |issue| return .{ .arena = arena, .value = .{ .diagnostic = issue } },
     };
 
-    const state = switch (try State.open(temporary, &options.context)) {
+    const state = switch (try openShared(temporary, &options.context)) {
         .state => |state| state,
         .diagnostic => |issue| return .{ .arena = arena, .value = .{ .diagnostic = issue } },
     };

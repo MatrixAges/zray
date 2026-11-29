@@ -1,0 +1,69 @@
+<Module>
+    <Type from="model" as="Constants" />
+    <Type from="operations" as="Operations" />
+
+    <Args in={Constants.Cursor} out={Constants.Cursor} />
+
+    <Call fn="read" in={$in} />
+
+    <Call
+        fn="value"
+        in={[
+            $in.source.writer,
+            $ctx.read.literal
+        ]}
+    />
+
+    <Call fn="operations.requireAllocation" in={$ctx.value.valid} />
+
+    <Call
+        fn="operations.publishLiteral"
+        in={[
+            $in.source.writer,
+            {
+                expression: $ctx.value.expression
+            }
+        ]}
+    />
+
+    <Call
+        fn="operations.materializeType"
+        in={[
+            $in.source.frame,
+            $ctx.read.type_id,
+            Operations.StoredType.Type
+        ]}
+    />
+
+    <Call
+        fn="cast"
+        in={[
+            $in.source.writer,
+            $ctx.materializeType,
+            $ctx.value.root
+        ]}
+    />
+
+    <Call fn="operations.requireAllocation" in={$ctx.cast.valid} />
+
+    <Call
+        fn="operations.publishCast"
+        in={[
+            $in.source.writer,
+            {
+                expression: $ctx.cast.expression
+            }
+        ]}
+    />
+
+    <Call
+        fn="append"
+        in={[
+            $in,
+            $ctx.read.name,
+            $ctx.cast.root
+        ]}
+    />
+
+    <Return value={$ctx.append} />
+</Module>

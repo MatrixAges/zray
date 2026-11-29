@@ -10,13 +10,13 @@ pub fn lower(self: *Lower, invocation: Operation) Lower.Error!node.ExpressionId 
     const state_callee = self.state_plan.represented(self.program, callee_function.output_type) or self.state_plan.represented(self.program, callee_function.input_type) or self.state_plan.inlineRows(self.program, callee_function.input_type);
 
     if (self.state_active and self.value_functions[@backingInt(invocation.function)] and state_callee) {
-        if (self.state_plan.represented(self.program, callee_function.output_type)) return @import("../value_call/root.zig").invocation(self, invocation);
+        if (self.state_plan.represented(self.program, callee_function.output_type)) return @import("../invocation/execute.zig").Value.invocation(self, invocation);
 
-        return @import("../value_call/root.zig").pointerInvocation(self, invocation);
+        return @import("../invocation/execute.zig").Value.pointerInvocation(self, invocation);
     }
 
-    if (!self.state_active and self.allows_allocation and self.value_functions[@backingInt(invocation.function)] and self.state_plan.represented(self.program, callee_function.output_type)) return @import("../value_call/root.zig").pointerInvocation(self, invocation);
-    if (self.allows_allocation and self.value_functions[@backingInt(invocation.function)] and self.constructed_outputs[@backingInt(invocation.function)]) return @import("../value_call/root.zig").pointerInvocation(self, invocation);
+    if (!self.state_active and self.allows_allocation and self.value_functions[@backingInt(invocation.function)] and self.state_plan.represented(self.program, callee_function.output_type)) return @import("../invocation/execute.zig").Value.pointerInvocation(self, invocation);
+    if (self.allows_allocation and self.value_functions[@backingInt(invocation.function)] and self.constructed_outputs[@backingInt(invocation.function)]) return @import("../invocation/execute.zig").Value.pointerInvocation(self, invocation);
 
     const scalar = @import("../types.zig").Scalar.check(self.program.types, callee_function.output_type);
     const needs_io = self.io_functions[@backingInt(invocation.function)];
@@ -32,7 +32,7 @@ pub fn lower(self: *Lower, invocation: Operation) Lower.Error!node.ExpressionId 
 
         break :temporary try self.builder.expression(.{ .address_of = argument });
     } else if (scalar and (self.pure_functions[@backingInt(invocation.function)] or self.local_functions[@backingInt(invocation.function)]) and !self.cache.contains(invocation.argument)) temporary: {
-        break :temporary try @import("../value_call/argument.zig").borrow(self, &body, invocation.argument);
+        break :temporary try @import("../invocation/execute.zig").BorrowedArgument.borrow(self, &body, invocation.argument);
     } else if (self.state_active) converted: {
         const argument = try @import("../aggregate.zig").bind(self, &body, try self.expr(invocation.argument));
         const output = self.program.typeOf(callee_function.output_type);

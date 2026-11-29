@@ -18,10 +18,12 @@ pub fn lower(self: *Lower, id: ir.ExprId, value: ir.ExpressionRow, items: []cons
     const Input = std.meta.Child(execute.Input);
     const selected = value.value == .tuple and self.state_active and self.state_plan.selected[@backingInt(value.type_id)];
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
+    const ast_writer = publication.Writer.init(self);
+    const writer = ast_writer.bind();
 
     const input: Input = .{
         .frame = @ptrCast(self),
-        .writer = @ptrCast(self),
+        .writer = @ptrCast(&writer),
         .type_id = @backingInt(value.type_id),
         .expression_types = self.program.expressions.types,
         .expression_kinds = zx.columns.slice(@FieldType(Input, "expression_kinds"), self.program.expressions.kinds),
@@ -47,7 +49,7 @@ pub fn lower(self: *Lower, id: ir.ExprId, value: ir.ExpressionRow, items: []cons
 
     const result = switch (output.result) {
         .Tuple => try self.construct(value.type_id, @fromBackingInt(output.root.?)),
-        .LayoutTuple => try @import("../state_value/origin.zig").tuple(self, value.type_id, @fromBackingInt(output.root.?)),
+        .LayoutTuple => try @import("../state_value/conversion.zig").Origin.tuple(self, value.type_id, @fromBackingInt(output.root.?)),
         .StaticList, .List, .Template => unreachable,
     };
 
@@ -86,7 +88,7 @@ fn seedLower(self: *Lower, id: ir.ExprId, value: ir.ExpressionRow, items: []cons
         .tuple => tuple: {
             const tuple = try self.builder.expression(.{ .tuple = expressions });
 
-            break :tuple if (layout) try @import("../state_value/origin.zig").tuple(self, value.type_id, tuple) else try self.construct(value.type_id, tuple);
+            break :tuple if (layout) try @import("../state_value/conversion.zig").Origin.tuple(self, value.type_id, tuple) else try self.construct(value.type_id, tuple);
         },
         .list => try @import("../state_value/list.zig").wrap(self, value.type_id, try seedList(self, value.type_id, expressions), false),
         .template => try @import("../templates/seed.zig").lower(self, items, expressions),

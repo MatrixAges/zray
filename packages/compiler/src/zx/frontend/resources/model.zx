@@ -1,3 +1,4 @@
+import type { Rows } from "../../modules/project/target/select"
 import type { Diagnostic, Result as Lexed } from "../lexer/model"
 
 export type Reference = {
@@ -14,4 +15,35 @@ export type Input = {
 export type Output = {
     references: Reference[],
     diagnostic: Diagnostic
+}
+
+export type ResourcePath = {
+    roots: Rows,
+    root: string,
+    owner: string,
+    reference: string,
+    windows: bool
+}
+
+export enum PathStatus {
+    Ready,
+    MissingOwner,
+    InvalidResource,
+    InvalidPrefix,
+    Crossed
+}
+
+export type Resolved = {
+    status: PathStatus,
+    path?: string
+}
+
+export type Request = {
+    source: u8[],
+    resolve?: ResourcePath
+}
+
+export type Result = {
+    scan?: Output,
+    target?: Resolved
 }

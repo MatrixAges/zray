@@ -1,5 +1,5 @@
 import type { TextColumn } from "memory"
-import type { Proof, Verdict } from "../model"
+import type { Proof } from "../model"
 import type { Input as Evidence } from "./evidence/write"
 
 export type Bindings = {
@@ -27,7 +27,15 @@ export type Counterexample = {
     bindings: Bindings
 }
 
+export enum Failure {
+    Version,
+    Solver,
+    Response,
+    Incomplete
+}
+
 export type Output = {
-    verdict: Verdict,
+    proved: bool,
+    failure?: Failure,
     fragments: u8[][]
 }

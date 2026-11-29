@@ -1,0 +1,14 @@
+import { Action } from "./model"
+
+import type { LoadRequest as Output } from "./model"
+
+export type Input = Output.Omit("cached") & {
+    contents: string[]
+}
+
+export default function (in: Input): Output {
+    return {
+        ...in.omit(["contents"]),
+        cached: in.action == Action.Promote ? in.contents[in.previous] : null
+    }
+}

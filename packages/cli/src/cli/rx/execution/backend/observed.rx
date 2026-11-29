@@ -1,104 +1,59 @@
 <Module>
     <Type from="index" as="IO" />
-    <Type from="model" as="Backend" />
+    <Type from="turn" as="Backend" />
 
-    <Args in={Backend.Invocation} out={IO.Status} />
+    <Args in={Backend.ObservedExecution} out={Backend.Step} />
 
-    <Call
-        fn="preload_dependencies"
-        in={{
-            previous: $in.previous_backend,
-            observed: $in.observed_paths
-        }}
-    />
-
-    <Loop on={$in.index < $in.paths.length}>
-        <Call
-            module="preload_dependency"
-            in={{
-                build: $in.build,
-                paths: $ctx.preload_dependencies,
-                index: 0
-            }}
-        />
-    </Loop>
-
-    <Call fn="index.openBackendTranslation" in={$in.build} />
-    <Call fn="index.openBackendEnvironment" in={$in.build} />
+    <Store from="translation" as="translation" />
 
     <Call
-        module="prepare"
-        in={{
-            ...$in,
-            cache: $ctx.openBackendTranslation
-        }}
-    />
-
-    <If on={$ctx.prepare.invalid_target}>
-        <Return value={IO.Status.InvalidTarget} />
-    </If>
-
-    <If on={$ctx.prepare.command != null}>
-        <Call module="write_command" in={$ctx.prepare.command} />
-
-        <Call
-            fn="index.spawnObservedBackend"
-            in={[
-                $in.build,
-                $ctx.prepare.command.arguments
-            ]}
-        />
-    </If>
-
-    <Call
-        fn="index.resolveObservedNativeInputs"
-        in={[
-            $in.build,
-            $ctx.prepare.command == null
-        ]}
-    />
-
-    <Call
-        module="bindings/create"
+        module="receive"
         in={$in.pick([
-            "build",
-            "node"
+            "environment",
+            "protocol",
+            "prepared"
         ])}
     />
 
-    <Loop on={$in.index < $in.paths.length}>
+    <Call fn="response_status" />
+
+    <If on={$ctx.response_status == IO.Status.Success && $ctx.receive != null}>
         <Call
-            module="expire_dependencies"
+            fn="dependency_batches"
             in={{
-                build: $in.build,
-                paths: $ctx.preload_dependencies,
-                index: 0
+                response: $ctx.receive,
+                history: $store.translation.history.responses
             }}
         />
-    </Loop>
 
-    <Call fn="index.publishBackendPaths" in={$in.build} />
-    <Call fn="index.reportObservedNativeBuild" in={$in.build} />
+        <Call
+            module="../../../backend_dependencies/resolve"
+            in={{
+                registration: $in.registration,
+                roots: {
+                    ...$in.prepared_cache,
+                    library: $in.command.library
+                },
+                batches: $ctx.dependency_batches
+            }}
+        />
 
-    <If on={!$ctx.reportObservedNativeBuild.succeeded}>
-        <Return value={IO.Status.BackendFailed} />
+        <Return
+            value={{
+                phase: Backend.Phase.ResolveArtifact,
+                observed_result: {
+                    response: $ctx.receive,
+                    dependencies: $ctx.resolve,
+                    cache: $in.prepared_cache
+                }
+            }}
+        />
     </If>
 
-    <If on={!$ctx.reportObservedNativeBuild.inputs_complete}>
-        <Return value={IO.Status.IncompleteInputs} />
-    </If>
-
-    <Call
-        fn="index.publishObservedNativeBuild"
-        in={[
-            $in.build,
-            $ctx.create
-        ]}
+    <Return
+        value={{
+            phase: Backend.Phase.Done,
+            status: $ctx.response_status
+        }}
     />
-
-    <If on={!$ctx.publishObservedNativeBuild}>
-        <Return value={IO.Status.Retry} />
-    </If>
-
-    <Return value={IO.Status.Success} />
 </Module>

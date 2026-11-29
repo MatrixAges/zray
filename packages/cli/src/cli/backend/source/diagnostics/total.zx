@@ -1,7 +1,8 @@
+import bytes from "std:bytes"
 import integer from "std:integer"
-import { readU64U32Entry } from "memory/maps"
 
-import { max_expanded, metric_stride, root_length, root_start } from "./const"
+import get from "../../core/bytes/index/get"
+import { max_expanded, metric_stride, root_length, root_start, visiting } from "./const"
 import { Status } from "./model"
 
 import type { Root as Input } from "./model"
@@ -22,7 +23,10 @@ export default function (in: Input): Output {
         while: state => !state.overflow && state.at < end,
         next: state => {
             const key = integer.widen(words[state.at])
-            const metric = readU64U32Entry(metrics, key)
+            const metric = get({
+                index: metrics,
+                key: bytes.encodeU64Le(key)
+            }) ?? visiting
 
             const expanded = integer.widen(metric) % metric_stride
 

@@ -1,0 +1,25 @@
+import append from "../../../ast/fields/append"
+
+import type { Cursor } from "./model"
+
+export type Input = [Cursor, u8[], u32]
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const [cursor, name, value] = in
+
+    const row = cursor.row + 1
+
+    return {
+        ...cursor,
+        row,
+        running: row < cursor.source.rows.count,
+        fields: append({
+            table: cursor.fields,
+            name,
+            value,
+            comptime_parameter: false
+        })
+    }
+}

@@ -35,7 +35,7 @@ pub fn publish(lowering: *Lower, state: anytype) Lower.Error!void {
     }
 
     if (append.serial) |serial| {
-        @import("../expressions/evaluate/native.zig").finishGeneratedAst(lowering, serial, append.uses_allocator);
+        @import("../expressions/evaluate.zig").Native.finishGeneratedAst(lowering, serial, append.uses_allocator);
     }
 }
 
@@ -56,9 +56,12 @@ pub fn lower(self: *Lower, id: ir.ExprId, consumer: ?Consumer) Lower.Error!?node
         .consumer = if (consumer) |value| &.{ .symbol = @backingInt(value.symbol), .result = @backingInt(value.result) } else null,
     };
 
+    const ast_writer = publication.Writer.init(self);
+    const writer = ast_writer.bind();
+
     const input: Input = .{
         .frame = @ptrCast(self),
-        .writer = @ptrCast(self),
+        .writer = @ptrCast(&writer),
         .analysis = &analysis,
         .result_type = result_type,
         .list_selection = &.{

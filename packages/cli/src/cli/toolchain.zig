@@ -21,7 +21,7 @@ pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std
     const Config = std.meta.Child(@FieldType(std.meta.Child(Entry.Input), "cache_config"));
     const config = cacheInput(Config, environment);
 
-    const outcome = try Entry.executeIn(scratch.allocator(), &.{
+    var request: std.meta.Child(Entry.Input) = .{
         .cache_config = &config,
         .override = zig,
         .windows = windows,
@@ -34,12 +34,22 @@ pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std
         .zig_archive = if (archive.embedded) bundle.zig_archive else null,
         .zig_archive_base = archive.base,
         .zig_archive_path = archive.path,
+        .completed = null,
         .library_suffixes = &.{
             .official = constants.official_lib,
             .system = constants.system_lib,
             .sibling = constants.sibling_lib,
         },
-    }, io);
+    };
+
+    var outcome = try Entry.executeIn(scratch.allocator(), &request, io);
+
+    if (outcome.cache) |cache| {
+        const completed = try withLockedCache(scratch.allocator(), io, cache);
+
+        request.completed = &.{ .status = completed, .root = cache.paths.root, .executable = outcome.executable };
+        outcome = try Entry.executeIn(scratch.allocator(), &request, io);
+    }
 
     switch (outcome.status) {
         .Ready => {},
@@ -72,7 +82,7 @@ const StoreHost = struct {
     }
 };
 
-pub fn withLockedCache(allocator: std.mem.Allocator, io: std.Io, input: abi.CacheInput) anyerror!abi.Status {
+fn withLockedCache(allocator: std.mem.Allocator, io: std.Io, input: abi.CacheInput) anyerror!abi.Status {
     const cwd: std.Io.Dir = .cwd();
 
     try cwd.createDirPath(io, input.paths.parent);
@@ -98,6 +108,9 @@ pub fn withLockedCache(allocator: std.mem.Allocator, io: std.Io, input: abi.Cach
         .opened = false,
         .status = .Ready,
         .archive = null,
+        .probes = &.{},
+        .probe_index = 0,
+        .readable = false,
     };
 
     while (true) {
@@ -110,6 +123,11 @@ pub fn withLockedCache(allocator: std.mem.Allocator, io: std.Io, input: abi.Cach
             .ClearStaging => try cwd.deleteTree(io, input.paths.staging),
             .ZigArchive, .StandardArchive => try extractArchive(allocator, io, request.archive.?),
             .OpenStaging => request.opened = try openCache(io, input.paths.staging),
+            .ProbeRoot, .ProbeStaging => {
+                const directory = if (request.phase == .ProbeRoot) input.paths.root else input.paths.staging;
+
+                request.readable = try regularFile(io, directory, request.probes[@intCast(request.probe_index)]);
+            },
             .Done => {
                 if (request.status == .Ready) lease = &.{ .path = "" };
 
@@ -131,7 +149,7 @@ fn openCache(io: std.Io, path: []const u8) !bool {
     return true;
 }
 
-pub fn regularFile(io: std.Io, directory: []const u8, path: []const u8) !bool {
+fn regularFile(io: std.Io, directory: []const u8, path: []const u8) !bool {
     const dir = std.Io.Dir.cwd().openDir(io, directory, .{}) catch return error.IncompleteToolchainCache;
 
     defer dir.close(io);

@@ -1,0 +1,42 @@
+<Module>
+    <Type from="model" as="Toolchain" />
+
+    <Args in={Toolchain.Locked} out={Toolchain.Locked} />
+
+    <If on={!$in.readable}>
+        <Return
+            value={{
+                ...$in,
+                phase: Toolchain.CachePhase.Done,
+                status: Toolchain.Status.IncompleteToolchainCache
+            }}
+        />
+    </If>
+
+    <If on={$in.probe_index + 1 < $in.probes.length}>
+        <Return
+            value={{
+                ...$in,
+                probe_index: $in.probe_index + 1
+            }}
+        />
+    </If>
+
+    <If on={$in.phase == Toolchain.CachePhase.ProbeStaging}>
+        <Call
+            fn="index.rename"
+            in={{
+                from: $in.cache.paths.staging,
+                to: $in.cache.paths.root
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Toolchain.CachePhase.Done,
+            status: Toolchain.Status.Ready
+        }}
+    />
+</Module>

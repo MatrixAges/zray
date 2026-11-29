@@ -11,21 +11,15 @@
         ])}
     />
 
-    <Call
-        module="write_views"
-        in={{
-            directory: $ctx.host_directories.node,
-            separator: $in.separator,
-            files: $in.node
-        }}
-    />
-
-    <Call
-        module="write_views"
-        in={{
-            directory: $ctx.host_directories.napi,
-            separator: $in.separator,
-            files: $in.napi
-        }}
-    />
+    <Loop on={$in.index < $in.node.length + $in.napi.length}>
+        <Call
+            module="write_host_resource"
+            in={{
+                ...$in,
+                node_directory: $ctx.host_directories.node,
+                napi_directory: $ctx.host_directories.napi,
+                index: 0
+            }}
+        />
+    </Loop>
 </Module>

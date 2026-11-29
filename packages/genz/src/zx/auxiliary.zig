@@ -119,7 +119,7 @@ pub fn store(self: *const Self, allocator: std.mem.Allocator, nodes: *@import(".
     return .{ .start = start, .len = @intCast(self.count()) };
 }
 
-pub fn assembleSeed(self: *const Self, allocator: std.mem.Allocator, nodes: *@import("../node/storage.zig"), prefix: *@import("../node/declarations.zig").Output, suffix: *@import("../node/declarations.zig").Output) std.mem.Allocator.Error!stored.Declarations {
+pub fn assembleSeed(self: *const Self, allocator: std.mem.Allocator, nodes: *@import("../node/storage.zig"), prefix: *@import("../node/blocks.zig").DeclarationSequence.Output, suffix: *@import("../node/blocks.zig").DeclarationSequence.Output) std.mem.Allocator.Error!stored.Declarations {
     const first = try nodes.declarations(allocator, prefix.items);
     const middle = try self.store(allocator, nodes);
     const last = try nodes.declarations(allocator, suffix.items);

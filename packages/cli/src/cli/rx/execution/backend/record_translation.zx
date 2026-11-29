@@ -1,0 +1,26 @@
+import type { ReceivedResponse, TranslationHistory } from "native_build_host"
+
+export type Input = {
+    history: TranslationHistory,
+    response: ReceivedResponse,
+    succeeded: bool,
+    observed: bool
+}
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    if (!in.succeeded) {
+        $store.translation.history = {
+            ...in.history,
+            pending: in.response
+        }
+    } else if (in.observed) {
+        $store.translation.history = {
+            ...in.history,
+            responses: in.history.responses.push(in.response)[0]
+        }
+    }
+}

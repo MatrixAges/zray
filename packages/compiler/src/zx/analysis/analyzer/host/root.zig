@@ -35,7 +35,7 @@ const store_columns = .{
     .writable = "writable",
 };
 
-const interface = @import("../../publication/interface.zig");
+const interface = Published;
 const entry = @import("generated_analysis_publish_module");
 const generated = @import("generated_analyzer");
 const borrow = @import("zx").columns;
@@ -253,3 +253,74 @@ fn publish(analyzer: *Context, mode: @FieldType(model.AnalysisContext, "mode"), 
         .type_only = output.type_only,
     };
 }
+
+pub const Published = struct {
+    const columns = zx.columns;
+
+    pub fn exportRows(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]const zx.ir.Export {
+        if (rows.len == 0) return &.{};
+
+        const result = try allocator.alloc(zx.ir.Export, rows.len);
+
+        for (rows, result) |row, *slot| {
+            slot.* = .{ .name = row.name, .type_id = @fromBackingInt(row.type_id) };
+        }
+
+        return result;
+    }
+    pub fn constantRows(allocator: std.mem.Allocator, output: anytype) std.mem.Allocator.Error![]const zx.ir.Constant {
+        if (!output.valid) unreachable;
+        if (output.rows.len == 0) return &.{};
+
+        const result = try allocator.alloc(zx.ir.Constant, output.rows.len);
+
+        for (output.rows, result) |row, *slot| {
+            slot.* = .{
+                .name = row.name,
+                .type_id = @fromBackingInt(row.type_id),
+                .value = @import("../../constants/input.zig").view(row),
+            };
+        }
+
+        return result;
+    }
+    const Body = struct {
+        symbols: ir.SymbolTable,
+        expressions: ir.ExpressionTable,
+        stores: ir.StoreTable,
+        control: ir.ControlBody,
+    };
+    pub fn body(allocator: std.mem.Allocator, source: anytype, values_only: bool) std.mem.Allocator.Error!Body {
+        const rule = @import("generated_analysis_publish_body");
+        const Input = std.meta.Child(rule.Input);
+        const BodyInput = std.meta.Child(@FieldType(Input, "body"));
+
+        const body_input: BodyInput = .{
+            .symbols = columns.pointer(@FieldType(BodyInput, "symbols"), source.symbols),
+            .expressions = columns.pointer(@FieldType(BodyInput, "expressions"), source.expressions),
+            .stores = columns.pointer(@FieldType(BodyInput, "stores"), source.stores),
+            .control = columns.pointer(@FieldType(BodyInput, "control"), source.control),
+            .root = source.root,
+        };
+
+        const input: Input = .{ .body = &body_input, .values_only = values_only };
+
+        const result = columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        return bodyView(result);
+    }
+    pub fn bodyView(result: anytype) Body {
+        return .{
+            .symbols = columns.columns(ir.SymbolTable, result.symbols.*),
+            .expressions = columns.columns(ir.ExpressionTable, result.expressions.*),
+            .stores = columns.columns(ir.StoreTable, result.stores.*),
+            .control = .{
+                .control = columns.pointer(*const ir.ControlTable, result.control),
+                .root = if (result.root) |id| @fromBackingInt(id) else null,
+            },
+        };
+    }
+};

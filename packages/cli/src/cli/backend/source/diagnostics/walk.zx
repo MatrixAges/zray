@@ -1,6 +1,8 @@
+import bytes from "std:bytes"
 import integer from "std:integer"
-import { findU64U32Entry, writeU64U32Entry } from "memory/maps"
 
+import get from "../../core/bytes/index/get"
+import insert from "../../core/bytes/index/insert"
 import children from "./children"
 import {
     finish_key,
@@ -16,20 +18,28 @@ import message from "./message"
 import { Status } from "./model"
 import schedule from "./schedule"
 
-import type { Input } from "./model"
+import type { Input, Walk } from "./model"
 
-export type Output = Status
+export type Output = Walk
 
 export default function (in: Input): Output {
-    const { metrics, words, strings } = in
+    const { words, strings } = in
 
     const first = integer.widen(words[root_start])
     const end = first + integer.widen(words[root_length])
     const pending: u64[] = []
     const leaf = integer.narrow(metric_stride + 1)
+    const keys: u8[][] = []
+    const values: u32[] = []
+    const buckets: u32?[] = []
 
     return loop({
         pending,
+        metrics: {
+            keys,
+            values,
+            buckets
+        },
         next_root: end,
         status: Status.Valid
     }, {
@@ -50,7 +60,7 @@ export default function (in: Input): Output {
                 const node = key - finish_key
 
                 const value = expand({
-                    metrics,
+                    metrics: state.metrics,
                     words,
                     key: node
                 })
@@ -58,16 +68,24 @@ export default function (in: Input): Output {
                 if (value == null) {
                     state.status = Status.BackendDiagnosticsTooComplex
                 } else {
-                    writeU64U32Entry(metrics, node, value)
+                    state.metrics = insert({
+                        index: state.metrics,
+                        key: bytes.encodeU64Le(node),
+                        value
+                    })
                 }
             } else {
-                const value = findU64U32Entry(metrics, key)
+                const encoded = bytes.encodeU64Le(key)
+
+                const value = get({
+                    index: state.metrics,
+                    key: encoded
+                })
 
                 if (value == visiting) {
                     state.status = Status.InvalidBackendProtocol
                 } else if (value == null) {
                     const input = {
-                        metrics,
                         words,
                         strings,
                         key
@@ -82,9 +100,17 @@ export default function (in: Input): Output {
                         })
 
                         if (layout.count == 0 && layout.source == null) {
-                            writeU64U32Entry(metrics, key, leaf)
+                            state.metrics = insert({
+                                index: state.metrics,
+                                key: encoded,
+                                value: leaf
+                            })
                         } else {
-                            writeU64U32Entry(metrics, key, visiting)
+                            state.metrics = insert({
+                                index: state.metrics,
+                                key: encoded,
+                                value: visiting
+                            })
 
                             state.pending = schedule({
                                 words,
@@ -97,6 +123,9 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => state.status
+        return: state => ({
+            status: state.status,
+            metrics: state.metrics
+        })
     })
 }

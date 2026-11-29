@@ -41,37 +41,24 @@
             }}
         />
 
-        <Call
-            fn="index.withLockedCache"
-            in={{
-                ...$in.pick([
-                    "override",
-                    "windows",
-                    "expected_marker",
-                    "zip",
-                    "standard_archive",
-                    "standard_digest",
-                    "zig_digest",
-                    "zig_archive",
-                    "zig_archive_base",
-                    "zig_archive_path"
-                ]),
-                paths: $ctx.locations
-            }}
-        />
-
-        <If on={$ctx.withLockedCache != Toolchain.Status.Ready}>
-            <Return
-                value={{
-                    status: $ctx.withLockedCache
-                }}
-            />
-        </If>
-
         <Return
             value={{
                 status: Toolchain.Status.Ready,
-                root: $ctx.locations.root
+                cache: {
+                    ...$in.pick([
+                        "override",
+                        "windows",
+                        "expected_marker",
+                        "zip",
+                        "standard_archive",
+                        "standard_digest",
+                        "zig_digest",
+                        "zig_archive",
+                        "zig_archive_base",
+                        "zig_archive_path"
+                    ]),
+                    paths: $ctx.locations
+                }
             }}
         />
 

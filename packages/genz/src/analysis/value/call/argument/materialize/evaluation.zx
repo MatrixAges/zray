@@ -1,24 +1,22 @@
 import integers from "std:integer"
 import {
-    BorrowedOperandMode,
     convertStateValue,
-    lowerBorrowedOperand,
     StateValueMode
 } from "ast_rows"
 
 import publishOperand from "../../../../aggregate/execute/publish_operand"
 
-import type { StateConversion } from "ast_rows"
-import type { ObservationCursor as Input, Operand as Output } from "./model"
+import type { BorrowedOperand, StateConversion } from "ast_rows"
+import type { ObservationCursor, Operand as Output } from "./model"
+
+export type Input = [ObservationCursor, BorrowedOperand]
 
 export default function (in: Input): Output {
-    const { source, observed } = in
+    const [cursor, value] = in
+    const { source, observed } = cursor
 
-    const id = source.evaluation[in.index]
+    const id = source.evaluation[cursor.index]
     const row = integers.widen(id)
-
-    const value =
-        lowerBorrowedOperand(source.writer, id, BorrowedOperandMode.Auto, null, null)
 
     const bound = publishOperand({
         frame: source.lowering,

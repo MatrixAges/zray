@@ -18,16 +18,27 @@
             module="../reachable/run"
             in={{
                 items: $in.items,
-                maximum_lines: $in.maximum_lines
+                maximum_lines: $in.maximum_lines,
+                continuation: $in.continuation
             }}
         />
 
-        <If on={$ctx.run != null}>
+        <If on={$ctx.run.effect != null}>
+            <Return
+                value={{
+                    stage: Semantic.Stage.CheckSource,
+                    gateway: $in.gateway,
+                    continuation: $ctx.run
+                }}
+            />
+        </If>
+
+        <If on={$ctx.run.failure != null}>
             <Return
                 value={{
                     stage: Semantic.Stage.Done,
                     outcome: Lint.SemanticOutcome.Invalid,
-                    failure: $ctx.run
+                    failure: $ctx.run.failure
                 }}
             />
         </If>

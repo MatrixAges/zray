@@ -1,0 +1,49 @@
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
+
+import empty from "../../../ast/expressions/empty"
+import forms from "../../../ast/expressions/forms/empty"
+import object from "../../../ast/expressions/object"
+import { astExpressionCount, astFieldCount } from "../../../ast/rows/counts"
+
+import type { Cursor as Input } from "./model"
+import type { Output } from "./value"
+
+export default function (in: Input): Output {
+    const writer = in.source.writer
+
+    const built = object({
+        table: {
+            tags: [],
+            offsets: [],
+            object_type_expr: [],
+            object_fields_start: [],
+            object_fields_len: []
+        },
+        base: astExpressionCount(writer),
+        start: astFieldCount(writer),
+        count: integers.narrow(in.fields.name.length)
+    })
+
+    return {
+        expression: {
+            source: {
+                ...empty({}),
+                ...built.table.pick([
+                    "tags",
+                    "offsets"
+                ])
+            },
+            forms: {
+                ...forms({}),
+                ...built.table.omit([
+                    "tags",
+                    "offsets"
+                ])
+            },
+            ownership: AstPayloadOwnership.Borrowed
+        },
+        root: built.id,
+        valid: built.valid
+    }
+}

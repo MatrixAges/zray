@@ -116,7 +116,7 @@ pub fn lower(lowering: *Lower, selected: consumer.Consumer, state: node.Expressi
 
     for (self.projections.items) |id| try lowering.cache.put(lowering.allocator, id, try consumer.read(lowering, selected, id, state));
 
-    return if (selected.layout) @import("../value_call/root.zig").expression(lowering, selected.result) else lowering.expr(selected.result);
+    return if (selected.layout) @import("../invocation/execute.zig").Value.expression(lowering, selected.result) else lowering.expr(selected.result);
 }
 
 pub fn buffered(context: *@import("root.zig"), body: *std.ArrayList(node.Statement), selected: consumer.Consumer, state: node.ExpressionId) Lower.Error!node.ExpressionId {
@@ -161,5 +161,5 @@ pub fn buffered(context: *@import("root.zig"), body: *std.ArrayList(node.Stateme
         try lowering.cache.put(lowering.allocator, id, try projection.read(context, selected, id, state));
     }
 
-    return if (selected.layout) @import("../value_call/root.zig").expression(lowering, selected.result) else lowering.expr(selected.result);
+    return if (selected.layout) @import("../invocation/execute.zig").Value.expression(lowering, selected.result) else lowering.expr(selected.result);
 }

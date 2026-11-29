@@ -8,7 +8,7 @@ const Initializer = @import("../../project.zig").SourceStoreInitializer;
 const Nodes = @import("../../artifact/nodes.zig");
 const publication = @import("../source/workflow/host.zig");
 const comparison = @import("../../../ir/compare/initializer.zig");
-const merge = @import("../../../analysis/semantic/merge.zig");
+const merge = @import("../../../analysis/semantic/merging/commit.zig");
 const plan = @import("generated_source_initializer_prepare");
 const StoreState = std.meta.Child(@FieldType(plan.zx_pending, "store_0"));
 

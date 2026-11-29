@@ -80,7 +80,7 @@ pub fn prepare(self: *Lower, iteration: ir.Iteration, type_id: ir.TypeId, body: 
     }
 
     items[fields.len] = .{
-        .name = try @import("../../state_value/origin.zig").name(self, type_id),
+        .name = try @import("../../state_value/conversion.zig").Origin.name(self, type_id),
         .value = try self.builder.expression(.{ .optional_type = try @import("../../types.zig").get(self, self.abi_types, type_id) }),
         .default_value = try self.builder.expression(.null_value),
     };

@@ -3,6 +3,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
 import type { Layout } from "../../terms/layout"
+import type { Functions } from "../call/model"
 import type { Value } from "./effect/model"
 
 export { ExpressionKind } from "core/expression_table/kinds"
@@ -51,8 +52,10 @@ export type Columns = Expressions.Pick(
 export type Input = {
     columns: Columns,
     types: Types,
+    functions: Functions,
     id: u64,
     depth: u64,
+    call_depth: u64,
     steps: u64,
     environment: Environment,
     layout: Layout

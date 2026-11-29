@@ -54,6 +54,29 @@
             <Return value={$ctx.analysis} />
         </Case>
 
+        <Case value={Semantic.Stage.CheckSource}>
+            <Call
+                module="analysis"
+                in={{
+                    valid: $in.valid,
+                    items: $in.items,
+                    gateway: $in.gateway,
+                    maximum_lines: $in.maximum_lines,
+                    continuation: $in.continuation
+                }}
+            />
+
+            <Return value={$ctx.analysis} />
+        </Case>
+
+        <Case value={Semantic.Stage.CheckSpecial}>
+            <If on={$in.special != null}>
+                <Call module="../special/run" in={$in.special} />
+
+                <Return value={$ctx.run} />
+            </If>
+        </Case>
+
         <Case value={Semantic.Stage.CollectStore}>
             <If on={$in.valid}>
                 <Return

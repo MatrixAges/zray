@@ -1,3 +1,4 @@
+import strings from "std:string"
 import memory from "memory"
 
 import readByte from "../../../../core/column_view/byte"
@@ -36,16 +37,20 @@ export default function (in: Input): Output {
     })
 
     const path: string? = match {
-        kind == header.source_kind => memory.readTextColumn(source.path, row),
+        kind == header.source_kind =>
+            strings.copy(memory.readTextColumn(source.path, row)),
         _ => null
     }
 
+    const identity = memory.readOptionalTextColumn(header.identity, row)
+
     return {
         row,
-        specifier: memory.readTextColumn(header.specifier, row),
-        identity: memory.readOptionalTextColumn(header.identity, row),
-        names: memory.readTextListColumn(source.names, row),
-        source_names: memory.readTextListColumn(source.source_names, row),
+        specifier: strings.copy(memory.readTextColumn(header.specifier, row)),
+        identity: identity == null ? null : strings.copy(identity),
+        names: strings.copyList(memory.readTextListColumn(source.names, row)),
+        source_names:
+            strings.copyList(memory.readTextListColumn(source.source_names, row)),
         path
     }
 }

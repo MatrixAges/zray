@@ -7,7 +7,6 @@ const manifest_input = @import("manifest.zig");
 const pkgs = @import("pkgs");
 const memory = @import("zx").memory;
 const native_graph = @import("cli_abi").layouts.@"zig:package_graph_host";
-const native_install = @import("cli_abi").layouts.@"zig:installation_host";
 pub const Dependency = struct { name: []const u8, target: usize, development: bool };
 pub const DependencyColumns = struct { targets: memory.ListColumn, names: memory.ListColumn };
 pub const Package = struct { path: []const u8, manifest: Manifest, dependencies: []const Dependency = &.{} };
@@ -110,28 +109,16 @@ fn resolve(io: std.Io, result: *Result, original: workspace.Request, captured: ?
 
     result.root = try allocator.dupe(u8, discovered.root);
 
-    const location = pkgs.workspace.manifest.inspect(discovered.packages);
-    const missing = if (location.found) &discovered.packages[@intCast(location.row)] else null;
-
-    const missing_name = if (missing) |member| label: {
-        const declarations = if (location.development) member.manifest.dev_dependencies else member.manifest.dependencies;
-
-        break :label declarations[@intCast(location.edge)].name;
-    } else "";
-
     var registration: Registration = if (original.inputs) |inputs| .{ .inputs = inputs } else undefined;
     const observed = &registration;
     const member_paths = memory.borrowTextColumn("path", discovered.packages);
     const declarations = pkgs.workspace.manifest.Manifests.borrow(&.{"manifest"}, discovered.packages);
 
-    const outcome = @import("cli_source").graph_load.executeIn(allocator, &.{
+    const loaded = @import("cli_source").graph_load.executeIn(allocator, &.{
         .registration = if (original.inputs != null) @ptrCast(&observed) else null,
         .member_paths = @ptrCast(&member_paths),
         .member_count = discovered.packages.len,
         .root = result.root,
-        .external = location.found,
-        .missing_path = if (missing) |member| member.path else "",
-        .missing_name = missing_name,
         .limit = std.math.maxInt(usize),
         .declarations = &.{
             .names = @ptrCast(&declarations.names),
@@ -143,9 +130,11 @@ fn resolve(io: std.Io, result: *Result, original: workspace.Request, captured: ?
         },
     }, io) catch |err| return if (err == error.ObservationFailure) registration.failure.? else err;
 
+    const outcome = loaded.result;
+
     result.diagnostic = outcome.diagnostic;
 
-    if (!location.found) {
+    if (loaded.workspace_only) {
         const packages = try allocator.alloc(Package, discovered.packages.len);
 
         for (discovered.packages, packages) |member, *package| {
@@ -220,10 +209,14 @@ fn resolve(io: std.Io, result: *Result, original: workspace.Request, captured: ?
     }
 }
 
-pub fn parseGraphLock(allocator: std.mem.Allocator, source: []const u8) !*const native_graph.Origins {
-    const parsed = try pkgs.Lock.parse(allocator, source);
+pub fn parseGraphLock(allocator: std.mem.Allocator, source: []const u8, own_text: bool) !*const native_graph.Origins {
+    const lock = try std.json.parseFromSliceLeaky(pkgs.Lock, allocator, source, .{
+        .allocate = if (own_text) .alloc_always else .alloc_if_needed,
+    });
 
-    return projectLock(allocator, parsed.value);
+    try lock.validate(allocator);
+
+    return projectLock(allocator, lock);
 }
 
 fn projectLock(allocator: std.mem.Allocator, lock: pkgs.Lock) !*const native_graph.Origins {
@@ -285,64 +278,4 @@ pub fn parseGraphMapping(allocator: std.mem.Allocator, source: []const u8) !*con
     result.* = try std.json.parseFromSliceLeaky(native_graph.Mapping, allocator, source, .{});
 
     return result;
-}
-
-pub fn sealLock(allocator: std.mem.Allocator, packages: []const *const native_install.Package, dependencies: []const []const []const *const native_install.Edge) !*const native_install.Previous {
-    const lock = try assembleLock(allocator, packages, dependencies);
-    const projection = try projectLock(allocator, lock);
-    const view = try allocator.create(native_install.Previous);
-
-    view.* = .{
-        .declarations = @ptrCast(projection.locked),
-        .paths = @ptrCast(projection.workspace_paths),
-        .local = projection.local,
-        .source = try std.json.Stringify.valueAlloc(allocator, lock, .{ .whitespace = .indent_2 }),
-    };
-
-    return view;
-}
-
-fn assembleLock(allocator: std.mem.Allocator, packages: []const *const native_install.Package, dependencies: []const []const []const *const native_install.Edge) !pkgs.Lock {
-    const rows = try allocator.alloc(pkgs.Lock.Package, packages.len);
-
-    for (rows, packages, dependencies) |*row, package, batches| {
-        var count: usize = 0;
-
-        for (batches) |batch| count += batch.len;
-
-        const edges = try allocator.alloc(pkgs.Lock.Dependency, count);
-        var offset: usize = 0;
-
-        for (batches) |batch| {
-            for (batch, edges[offset..][0..batch.len]) |edge, *target| {
-                target.* = .{
-                    .name = edge.name,
-                    .requirement = edge.requirement,
-                    .target = @intCast(edge.target),
-                    .development = edge.development,
-                };
-            }
-
-            offset += batch.len;
-        }
-
-        row.* = .{
-            .name = package.name,
-            .version = package.version,
-            .source = if (package.workspace) |path|
-                .{ .workspace = path }
-            else archive: {
-                const archive = package.archive.?;
-
-                break :archive .{ .archive = .{ .archive = archive.source, .sha256 = archive.sha256 } };
-            },
-            .dependencies = edges,
-        };
-    }
-
-    const lock: pkgs.Lock = .{ .format_version = 1, .packages = rows };
-
-    try lock.validate(allocator);
-
-    return lock;
 }

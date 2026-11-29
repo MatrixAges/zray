@@ -1,7 +1,4 @@
-export type Directory = opaque
-
 export enum ResourceKind {
-    End,
     Directory,
     Regular,
     Symlink,
@@ -11,6 +8,12 @@ export enum ResourceKind {
 export type ResourceEntry = {
     kind: ResourceKind,
     path: string
+}
+
+export type DirectorySource = {
+    path?: string,
+    handle?: u64,
+    follow_symlinks: bool
 }
 
 export enum PublicationFileKind {
@@ -23,7 +26,12 @@ export enum PublicationFileKind {
 export declare function relativePathFrom(allocator, base: string, target: string): string
     throws { OutOfMemory } concurrent
 
-export declare function copyPublishedFile(io, source: string, destination: string): void throws {
+export declare function copyPublishedFile(
+    io,
+    source: string,
+    destination: string,
+    directory: u64?
+): void throws {
     AccessDenied, AntivirusInterference, BadPathName, BrokenPipe, Canceled,
     ConnectionResetByPeer, CrossDevice, DeviceBusy, DirNotEmpty, DiskQuota, FileBusy,
     FileLocksUnsupported, FileNotFound, FileTooBig, HardwareFailure, InputOutput,
@@ -34,15 +42,11 @@ export declare function copyPublishedFile(io, source: string, destination: strin
     Unexpected, WouldBlock
 }
 
-export declare function openDirectory(directory: Directory, follow_symlinks: bool): void throws { PublicationFailure }
-export declare function nextEntry(directory: Directory): ResourceEntry
-    throws { PublicationFailure }
-export declare function copyDirectoryFile(
-    directory: Directory,
-    relative: string,
-    target: string
-): void throws { PublicationFailure }
-export declare function listPublicationDirectory(allocator, io, path: string): ResourceEntry[]
+export declare function listPublicationDirectory(
+    allocator,
+    io,
+    source: DirectorySource
+): ResourceEntry[]
     throws {
         AccessDenied, AntivirusInterference, BadPathName, Canceled, DeviceBusy, FileBusy,
         FileNotFound, FileSystem, InputOutput, IsDir, NameTooLong, NetworkNotFound, NoDevice,

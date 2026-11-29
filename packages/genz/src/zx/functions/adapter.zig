@@ -3,7 +3,7 @@ const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const plan = Plan;
-const scope = @import("../state_value/scope.zig");
+const scope = @import("../state_value/root.zig").Scope;
 const generated = @import("genz_options").generated_analysis;
 
 pub fn build(self: *Lower, id: ir.FunctionId) Lower.Error!?node.Declaration {
@@ -11,7 +11,7 @@ pub fn build(self: *Lower, id: ir.FunctionId) Lower.Error!?node.Declaration {
 
     const errors = try @import("../error_effects.zig").program(self);
     const argument = plan.argument(self, errors orelse &.{}) orelse return null;
-    const saved = scope.enter(self, .Adapter, .{ .cache = .empty, .plan = .{ .flags = &.{} } });
+    const saved = scope.activate(self, .Adapter, .{ .cache = .empty, .plan = .{ .flags = &.{} } });
 
     defer saved.restore();
 
@@ -28,13 +28,13 @@ pub fn build(self: *Lower, id: ir.FunctionId) Lower.Error!?node.Declaration {
 
     try self.cache.put(self.allocator, argument, try self.builder.identifier("in"));
 
-    const result = try @import("../value_call/root.zig").pointerInvocation(self, .{
+    const result = try @import("../invocation/execute.zig").Value.pointerInvocation(self, .{
         .function = id,
         .argument = argument,
         .stores = &.{},
     });
 
-    const prelude = try @import("prelude/build.zig").lower(self, .{ .exported = false, .io = false, .process = false });
+    const prelude = try @import("body.zig").Prelude.emit(self, .{ .exported = false, .io = false, .process = false });
     const references = try self.referenceBlock();
     const returned = try self.builder.statements(&.{.{ .result = result }});
     var function = try self.prototype("call", false);

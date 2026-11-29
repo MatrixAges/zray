@@ -33,7 +33,7 @@ pub fn borrow(self: *Lower, body: anytype, id: ir.ExprId) Lower.Error!node.Expre
 
             defer cached.restore();
 
-            return @import("root.zig").borrowInvocation(self, body, invocation);
+            return @import("../invocation/execute.zig").Value.borrowInvocation(self, body, invocation);
         },
         .Existing => return existing(self, body, id),
     }

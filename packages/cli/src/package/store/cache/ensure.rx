@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Cache" />
 
-    <Args in={Cache.Input} out={Cache.Output} />
+    <Args in={Cache.Input} out={Cache.Result} />
 
     <Call
         module="../receipt/verify"
@@ -15,7 +15,11 @@
     <Call fn="receipt_status" />
 
     <If on={$ctx.receipt_status != Cache.Status.PackageNotCached}>
-        <Return value={$ctx.receipt_status} />
+        <Return
+            value={{
+                status: $ctx.receipt_status
+            }}
+        />
     </If>
 
     <Call
@@ -31,7 +35,6 @@
         in={{
             ...$in.pick([
                 "offline",
-                "reader",
                 "source",
                 "base"
             ]),
@@ -39,12 +42,29 @@
         }}
     />
 
-    <If on={$ctx.acquire.download_failure != null}>
-        <Return value={$ctx.acquire.download_failure} />
+    <If on={$ctx.acquire.remote == true}>
+        <Return
+            value={{
+                status: Cache.Status.Ready,
+                remote: {
+                    ...$in.pick([
+                        "root",
+                        "destination",
+                        "hex",
+                        "digest"
+                    ]),
+                    blob_path: $ctx.blob_path
+                }
+            }}
+        />
     </If>
 
     <If on={$ctx.acquire.too_large}>
-        <Return value={Cache.Status.PackageArchiveTooLarge} />
+        <Return
+            value={{
+                status: Cache.Status.PackageArchiveTooLarge
+            }}
+        />
     </If>
 
     <If on={$ctx.acquire.bytes != null}>
@@ -53,50 +73,23 @@
             in={{
                 ...$in.pick([
                     "root",
+                    "destination",
                     "hex",
-                    "digest"
+                    "digest",
+                    "nonce"
                 ]),
-                bytes: $ctx.acquire.bytes
+                bytes: $ctx.acquire.bytes,
+                blob_path: $ctx.blob_path,
+                downloaded: $ctx.acquire.downloaded
             }}
         />
 
-        <If on={$ctx.stage.status != Cache.Status.Ready}>
-            <Return value={$ctx.stage.status} />
-        </If>
-
-        <If on={$ctx.acquire.downloaded}>
-            <Call
-                module="../../workspace_files/write_bytes"
-                in={{
-                    path: $ctx.blob_path,
-                    data: $ctx.acquire.bytes
-                }}
-            />
-        </If>
-
-        <Call
-            fn="index.publishStaging"
-            in={[
-                $ctx.stage.staging,
-                $in.destination
-            ]}
-        />
-
-        <If on={!$ctx.publishStaging}>
-            <Call
-                module="verify_published"
-                in={{
-                    root: $in.destination,
-                    expected: $in.hex,
-                    allow_missing: true
-                }}
-            />
-
-            <Return value={$ctx.verify_published} />
-        </If>
-
-        <Return value={Cache.Status.Ready} />
+        <Return value={$ctx.stage} />
     </If>
 
-    <Return value={Cache.Status.PackageNotCached} />
+    <Return
+        value={{
+            status: Cache.Status.PackageNotCached
+        }}
+    />
 </Module>

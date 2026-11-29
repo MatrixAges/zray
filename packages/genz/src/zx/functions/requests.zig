@@ -1,4 +1,5 @@
 const std = @import("std");
+const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const zx = @import("zx");
 const ir = zx.ir;
 const generated = @import("genz_options").generated_analysis;
@@ -50,8 +51,15 @@ pub const Form = if (generated) @FieldType(std.meta.Child(taking.Output), "form"
 pub const Request = struct { id: ir.FunctionId, form: Form };
 
 pub const Publisher = struct {
+    pub const Operand = @import("../invocation/execute.zig").BorrowedArgument.Receipt(@import("generated_lower_invocation"));
+
     lowering: *@import("../lower.zig"),
-    pub fn commit(self: Publisher, pending: anytype) std.mem.Allocator.Error!void {
+    allocator: std.mem.Allocator,
+    operand: Operand = .{},
+    store_0: *Operand.State = undefined,
+    store_1: *Operand.State = undefined,
+    store_2: *Operand.State = undefined,
+    pub fn commit(self: *Publisher, pending: anytype) std.mem.Allocator.Error!void {
         inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |slot| {
             if (@field(pending, slot)) |change| {
                 const Record = std.meta.Child(@TypeOf(change));
@@ -60,6 +68,8 @@ pub const Publisher = struct {
                     const variant: Variant = if (change.regular) .regular else .value;
 
                     try self.lowering.function_requests.add(self.lowering.allocator, @fromBackingInt(change.id), variant);
+                } else if (comptime std.mem.eql(u8, slot, Operand.slot)) {
+                    @field(self, slot).* = try self.operand.publish(self.allocator, self.lowering, change);
                 } else {
                     self.lowering.recordEffects(change);
                 }
@@ -150,14 +160,19 @@ pub fn referenceSource(self: *const Lower, id: ir.FunctionId, variant: Variant) 
 
 pub fn lowerReference(self: *Lower, id: ir.FunctionId, variant: Variant) Lower.Error!node.ExpressionId {
     const target = referenceSource(self, id, variant);
-    const input: ReferenceInput = .{ .frame = @ptrCast(self), .writer = @ptrCast(self), .target = &target };
+    const ast_writer = AstWriterStorage.init(self);
+    const writer = ast_writer.bind();
+    const input: ReferenceInput = .{ .frame = @ptrCast(self), .writer = @ptrCast(&writer), .target = &target };
     var scratch = std.heap.ArenaAllocator.init(self.workspace);
     var buffer: [std.heap.page_size_min]u8 = undefined;
     var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
 
     defer scratch.deinit();
 
-    const root = reference.executeIn(memory.allocator(), &input, Publisher{ .lowering = self }) catch |err|
+    const allocator = memory.allocator();
+    var publisher: Publisher = .{ .lowering = self, .allocator = allocator };
+
+    const root = reference.executeIn(allocator, &input, &publisher) catch |err|
         return @import("../construction/publication.zig").failure(err);
 
     return @fromBackingInt(root);

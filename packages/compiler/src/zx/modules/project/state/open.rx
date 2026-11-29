@@ -6,9 +6,11 @@
     <Call module="check" in={$in} />
 
     <If on={$ctx.check != State.Admission.Ready}>
+        <Call fn="diagnostic" in={$ctx.check} />
+
         <Return
             value={{
-                admission: $ctx.check
+                message: $ctx.diagnostic
             }}
         />
     </If>
@@ -26,7 +28,6 @@
 
     <Return
         value={{
-            admission: State.Admission.Ready,
             snapshot: {
                 types: $ctx.copy_types,
                 modules: $ctx.copy,

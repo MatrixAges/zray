@@ -1,4 +1,6 @@
-import { AstPositionView, readAstPosition } from "ast_rows"
+
+import { arm_slot } from "../position"
+import readPosition from "../read_position"
 
 import type { AstWriter } from "ast_rows"
 
@@ -7,5 +9,8 @@ export type Input = AstWriter
 export type Output = u64
 
 export default function (in: Input): Output {
-    return readAstPosition(in, AstPositionView.Rows).arm_base
+    return readPosition([
+        in.positions,
+        arm_slot
+    ])
 }

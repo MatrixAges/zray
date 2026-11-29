@@ -6,8 +6,6 @@ const Lower = @import("../lower.zig");
 const consumer = @import("../iteration_consumer.zig");
 const planning = ResultPlan;
 const Context = @import("root.zig");
-const evaluation = @import("../expressions/evaluate.zig");
-const Api = evaluation.Api;
 const zx = @import("zx");
 const application = @import("generated_apply_iteration_result");
 
@@ -69,10 +67,12 @@ fn materialize(lowering: *Lower, context: ?*Context, body: anytype, selected: co
 
     const Input = std.meta.Child(application.Input);
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), lowering.program.types);
+    const ast_writer = publication.Writer.init(lowering);
+    const writer = ast_writer.bind();
 
     const input: Input = .{
         .lower = @ptrCast(lowering),
-        .writer = @ptrCast(lowering),
+        .writer = @ptrCast(&writer),
         .types = &types,
         .expression_types = lowering.program.expressions.types,
         .plan = zx.columns.pointer(@FieldType(Input, "plan"), plan),
@@ -88,6 +88,8 @@ fn materialize(lowering: *Lower, context: ?*Context, body: anytype, selected: co
 
     var history: std.meta.Child(HistoryStore) = .{
         .transfer = null,
+        .projection = null,
+        .projected = null,
         .types = &.{},
         .owners = &.{},
         .values = &.{},
@@ -109,31 +111,25 @@ fn materialize(lowering: *Lower, context: ?*Context, body: anytype, selected: co
     return @fromBackingInt(result);
 }
 
-pub fn projectIterationResult(frame: *anyopaque, is_buffered: bool, source: *const Api.LoopConsumer, state: u32, raw: ?u32) Lower.Error!u32 {
-    const lowering = evaluation.borrow(frame);
-
+pub fn applyProjection(lowering: *Lower, request: anytype) Lower.Error!u32 {
     const selected: consumer.Consumer = .{
-        .symbol = @fromBackingInt(source.symbol),
-        .result = @fromBackingInt(source.result),
-        .layout = source.layout,
+        .symbol = @fromBackingInt(request.symbol),
+        .result = @fromBackingInt(request.result),
+        .layout = request.layout,
     };
 
-    const value: node.ExpressionId = @fromBackingInt(state);
+    const value: node.ExpressionId = @fromBackingInt(request.state);
 
-    if (raw) |id| {
-        return @backingInt(if (is_buffered)
-            try projectBuffered(lowering.iteration_resources.?.context, selected, @fromBackingInt(id), value)
-        else
-            try consumer.read(lowering, selected, @fromBackingInt(id), value));
-    }
+    return @backingInt(switch (request.operation) {
+        .Read => try consumer.read(lowering, selected, @fromBackingInt(request.row.?), value),
+        .Apply => try lower(lowering, selected, value),
+        .ReadBuffered => try projectBuffered(lowering.iteration_resources.?.context, selected, @fromBackingInt(request.row.?), value),
+        .ApplyBuffered => projected: {
+            const context = lowering.iteration_resources.?.context;
 
-    if (is_buffered) {
-        const context = lowering.iteration_resources.?.context;
-
-        return @backingInt(try buffered(context, context.declarations, selected, value));
-    }
-
-    return @backingInt(try lower(lowering, selected, value));
+            break :projected try buffered(context, context.declarations, selected, value);
+        },
+    });
 }
 
 const history_slot = historySlot();
@@ -166,25 +162,31 @@ const ResultPublisher = struct {
         inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |slot| {
             if (@field(pending, slot)) |next| {
                 if (comptime std.mem.eql(u8, slot, history_slot)) {
-                    const context = self.context.?;
+                    if (next.projection) |request| {
+                        self.history.projected = try applyProjection(self.lowering, request);
+                    } else {
+                        const context = self.context.?;
 
-                    if (next.transfer) |transfer| {
-                        try context.active_body.?.append(@import("../construction/publication.zig").unpackSpan(transfer.span));
-                        try context.transfers.retain(self.lowering.allocator, transfer.type_id, transfer.owner, transfer.value, transfer.ready);
+                        if (next.transfer) |transfer| {
+                            try context.active_body.?.append(@import("../construction/publication.zig").unpackSpan(transfer.span));
+                            try context.transfers.retain(self.lowering.allocator, transfer.type_id, transfer.owner, transfer.value, transfer.ready);
 
-                        self.lowering.serial = @intCast(transfer.serial);
-                        self.lowering.uses_allocator = self.lowering.uses_allocator or transfer.uses_allocator;
+                            self.lowering.serial = @intCast(transfer.serial);
+                            self.lowering.uses_allocator = self.lowering.uses_allocator or transfer.uses_allocator;
+                        }
+
+                        const history = context.transfers.view(HistoryView);
+
+                        self.history.* = .{
+                            .transfer = null,
+                            .projection = null,
+                            .projected = null,
+                            .types = history.types,
+                            .owners = history.owners,
+                            .values = history.values,
+                            .ready = history.ready,
+                        };
                     }
-
-                    const history = context.transfers.view(HistoryView);
-
-                    self.history.* = .{
-                        .transfer = null,
-                        .types = history.types,
-                        .owners = history.owners,
-                        .values = history.values,
-                        .ready = history.ready,
-                    };
 
                     @field(self, slot).* = self.history;
                 } else {
@@ -254,12 +256,14 @@ fn projectBuffered(context: *Context, selected: consumer.Consumer, id: ir.ExprId
     defer scratch.deinit();
 
     const temporary = memory.allocator();
+    const ast_writer = publication.Writer.init(self);
+    const writer = ast_writer.bind();
 
     const preparation: Prepare = .{
         .source = &request,
         .resources = &.{
             .frame = @ptrCast(self),
-            .writer = @ptrCast(self),
+            .writer = @ptrCast(&writer),
             .history_count = context.transfers.len(),
         },
     };
@@ -296,7 +300,7 @@ fn projectBuffered(context: *Context, selected: consumer.Consumer, id: ir.ExprId
     };
 
     const call: Call = .{
-        .writer = @ptrCast(self),
+        .writer = @ptrCast(&writer),
         .projection = &input,
     };
 

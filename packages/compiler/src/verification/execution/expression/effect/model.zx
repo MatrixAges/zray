@@ -5,7 +5,6 @@ export enum Step {
     Bind,
     Select,
     Retain,
-    DescribeCall,
     FindCall,
     ExecuteCall,
     PublishCall,
@@ -25,14 +24,6 @@ export type CallKey = {
     digest: u64
 }
 
-export type CallDescription = {
-    target: u32,
-    calls: u32[],
-    stores: u64,
-    external: bool,
-    depth: u64
-}
-
 export type Effect = {
     step: Step,
     row?: u32,
@@ -48,8 +39,7 @@ export type Effect = {
 export type Result = {
     text: string,
     value: Value,
-    key?: CallKey,
-    description: CallDescription
+    key?: CallKey
 }
 
 export type Exchange = {

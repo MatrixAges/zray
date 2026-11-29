@@ -28,7 +28,7 @@ pub fn references(allocator: std.mem.Allocator, source: []const u8, indices: *co
     var variants: std.ArrayList([]const u8) = .empty;
     var cursor: usize = 0;
 
-    while (@import("../search.zig").find(source, cursor, import_prefix)) |at| {
+    while (std.mem.indexOfPos(u8, source, cursor, import_prefix)) |at| {
         const name_start = at + "@import(\"".len;
         const quote = std.mem.indexOfScalarPos(u8, source, name_start, '"') orelse return error.UnterminatedImport;
         var member = quote + 1;
@@ -58,7 +58,7 @@ pub fn inlineNames(allocator: std.mem.Allocator, source: []const u8) ![]const []
     var names: std.ArrayList([]const u8) = .empty;
     var cursor: usize = 0;
 
-    while (@import("../search.zig").find(source, cursor, marker)) |at| {
+    while (std.mem.indexOfPos(u8, source, cursor, marker)) |at| {
         cursor = at + marker.len;
 
         if (at != 0 and source[at - 1] != '\n') continue;
@@ -70,7 +70,7 @@ pub fn inlineNames(allocator: std.mem.Allocator, source: []const u8) ![]const []
 
     cursor = 0;
 
-    while (@import("../search.zig").find(source, cursor, public_marker)) |at| {
+    while (std.mem.indexOfPos(u8, source, cursor, public_marker)) |at| {
         cursor = at + public_marker.len;
 
         if (at != 0 and source[at - 1] != '\n') continue;

@@ -1,0 +1,38 @@
+import artifacts from "../../../backend_dependencies/artifacts"
+import digestText from "./translation_digest"
+
+import type { ObservedBuild, ObservedResult as Output } from "./turn"
+
+export type Input = {
+    observed: ObservedBuild,
+    separator: string,
+    assembly: bool
+}
+
+export default function (in: Input): Output {
+    const { observed, separator, assembly } = in
+    const { response, dependencies, executable } = observed
+
+    const digest = response.response.digest
+
+    if (executable == null || digest == null) {
+        return {
+            response,
+            dependencies
+        }
+    }
+
+    const files = artifacts({
+        root: observed.cache.local,
+        hash: digestText(digest),
+        executable,
+        separator,
+        assembly
+    })
+
+    return {
+        response,
+        dependencies,
+        ...files
+    }
+}

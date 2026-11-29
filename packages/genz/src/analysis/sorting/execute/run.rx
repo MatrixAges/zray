@@ -6,13 +6,11 @@
     <Store from="../../functions/effects" as="effects" />
     <Store from="comparator" as="comparator" />
 
-    <Call fn="../rows.auxiliaryDeclarationCount" in={$in.writer} />
-
     <Call
         module="reserve_slot"
         in={[
             $in.writer,
-            $ctx.auxiliaryDeclarationCount
+            $in.auxiliary_base
         ]}
     />
 
@@ -50,7 +48,7 @@
         fn="declaration_input"
         in={[
             $in.writer,
-            $ctx.auxiliaryDeclarationCount,
+            $in.auxiliary_base,
             $ctx.reserve_slot,
             $ctx.read_comparator.declaration,
             $ctx.publish

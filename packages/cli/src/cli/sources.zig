@@ -148,7 +148,8 @@ fn registerRoot(self: *Discovery, path: []const u8, source: []const u8, recorded
 fn prepareSource(self: *Discovery, row: u64) ![]const u8 {
     const traversal = self.traversal;
     const item = &traversal.sources.items[@intCast(row)];
-    item.* = try @import("sources/templates.zig").prepare(traversal.io, traversal.allocator, item.*, self.project, traversal.inputs);
+
+    item.* = try prepareTemplate(traversal.io, traversal.allocator, item.*, self.project, traversal.inputs);
 
     return item.path;
 }
@@ -254,4 +255,83 @@ fn loadImportText(self: *Discovery, path: []const u8, known: ?[]const u8) !bool 
     try traversal.sources.append(traversal.allocator, .{ .path = path, .source = text.bytes });
 
     return true;
+}
+
+const resources = compiler.project.resources;
+const Registration = @import("watch_inputs").observation.registration.Context;
+const template_abi = @import("cli_abi").layouts.@"zig:source_loader_host";
+const TemplateFile = @import("cli_abi").native.@"zig:source_loader_host".TemplateFile;
+const template_rule = @import("cli_source").load_source_template;
+const TemplateState = std.meta.Child(@FieldType(template_rule.zx_pending, "store_0"));
+
+const TemplateHost = struct {
+    store_0: *TemplateState,
+    pub fn commit(self: *TemplateHost, pending: anytype) error{}!void {
+        if (pending.store_0) |next| self.store_0.* = next;
+    }
+};
+
+fn prepareTemplate(io: std.Io, allocator: std.mem.Allocator, source: compiler.project.Source, project: compiler.project.Options, inputs: ?*Inputs) !compiler.project.Source {
+    var reporter: zx.Reporter = .{};
+
+    const references = resources.references(allocator, source.source, &reporter) catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+
+        return source;
+    };
+
+    if (references.len == 0) return source;
+
+    const roots = try allocator.alloc([]const u8, project.package_scopes.len);
+    const values = try allocator.alloc(template_abi.TemplateReference, references.len);
+    const spans = try allocator.alloc(template_abi.TemplateSpan, references.len);
+    const views = try allocator.alloc(*const template_abi.TemplateReference, references.len);
+
+    for (project.package_scopes, roots) |scope, *root| root.* = scope.root;
+
+    for (references, values, spans, views) |ref, *value, *span, *view| {
+        span.* = .{ .start = ref.span.start, .end = ref.span.end };
+        value.* = .{ .span = span, .path = ref.path };
+        view.* = value;
+    }
+
+    var registration: Registration = if (inputs) |observed| .{ .inputs = observed } else undefined;
+    const reference = &registration;
+    var loaded: TemplateState = &.{ .paths = &.{}, .files = &.{} };
+    var host: TemplateHost = .{ .store_0 = &loaded };
+
+    const outcome = try template_rule.executeIn(allocator, &.{
+        .request = &.{ .source = source.source, .root = project.root_dir, .path = source.path, .roots = roots, .references = views },
+        .registration = if (inputs != null) @ptrCast(&reference) else null,
+    }, &host, io);
+
+    if (outcome.expanded) |expanded| {
+        const origins = try allocator.alloc(resources.Origin, expanded.origins.len);
+
+        for (expanded.origins, origins) |origin, *row| {
+            row.* = .{
+                .path = origin.path,
+                .source = origin.source,
+                .expanded = .{ .start = @intCast(origin.expanded.start), .end = @intCast(origin.expanded.end) },
+                .reference = .{ .start = @intCast(origin.reference.start), .end = @intCast(origin.reference.end) },
+            };
+        }
+
+        return .{ .path = source.path, .source = expanded.source, .original = source.source, .template_origins = origins };
+    }
+
+    var original = source;
+    original.templates = try templateFiles(allocator, outcome.files);
+
+    return original;
+}
+
+fn templateFiles(allocator: std.mem.Allocator, files: []const TemplateFile) std.mem.Allocator.Error![]const compiler.project.Resource {
+    const templates = try allocator.alloc(compiler.project.Resource, files.len);
+
+    for (templates, files) |*target, file| {
+        target.* = .{ .path = file.path, .source = file.source };
+    }
+
+    return templates;
 }

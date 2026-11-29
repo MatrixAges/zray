@@ -1,0 +1,46 @@
+import { ProtocolStatus, Status } from "native_build_host"
+
+import { Phase } from "./turn"
+
+import type { Invocation, Step as Output } from "./turn"
+
+export type Input = Invocation.Pick("phase", "observation", "observed_published")
+
+export default function (in: Input): Output {
+    if (in.phase == Phase.StagedPublished) {
+        return {
+            phase: Phase.Done,
+            status: Status.Success
+        }
+    }
+
+    if (in.phase == Phase.ObservedPublished) {
+        return {
+            phase: Phase.Done,
+            status: in.observed_published ? Status.Success : Status.Retry
+        }
+    }
+
+    const observed = in.observation
+
+    if (
+        observed == null ||
+            observed.response.response.status == ProtocolStatus.BackendFailed
+    ) {
+        return {
+            phase: Phase.Done,
+            status: Status.BackendFailed
+        }
+    }
+
+    if (!observed.dependencies.complete) {
+        return {
+            phase: Phase.Done,
+            status: Status.IncompleteInputs
+        }
+    }
+
+    return {
+        phase: Phase.PublishObserved
+    }
+}

@@ -3,7 +3,6 @@ const zx = @import("zx");
 const ir = zx.ir;
 const Builder = @import("../../build.zig");
 const Edges = dependencies.Edges;
-const admission = @import("../admission/host.zig");
 const dependencies = @import("../../dependencies/host.zig");
 const native = @import("../../native/host.zig");
 const function_destination = @import("../../../artifact/materializing/publication/host.zig").Descriptors;
@@ -36,9 +35,7 @@ pub const Window = struct {
     owned: *std.heap.ArenaAllocator,
     view: View,
     entry: ?Retained,
-    pub fn init(self: *Window, builder: *Builder, setup: std.mem.Allocator, scratch: *std.heap.ArenaAllocator, owned: *std.heap.ArenaAllocator) std.mem.Allocator.Error!void {
-        _ = setup;
-
+    pub fn init(self: *Window, builder: *Builder, scratch: *std.heap.ArenaAllocator, owned: *std.heap.ArenaAllocator) void {
         self.providers.init(builder);
 
         self.scratch = scratch;
@@ -46,53 +43,93 @@ pub const Window = struct {
         self.entry = null;
     }
 
-    pub fn bind(self: *Window, builder: *Builder, registration: []const u64) Builder.Error!void {
-        for (registration) |index| {
-            self.target = .{ .current = builder.functions.count() };
+    pub fn bind(self: *Window, builder: *Builder, index: u64) Builder.Error!void {
+        self.target = .{ .current = builder.functions.count() };
 
-            self.view.borrow(builder, @intCast(index), &self.providers, &self.target);
+        self.view.borrow(builder, @intCast(index), &self.providers, &self.target);
 
-            var host: Host = .{ .view = &self.view, .builder = builder };
+        var host: Host = .{ .view = &self.view, .builder = builder };
 
-            const bound = binding_entry.executeIn(self.scratch.allocator(), &self.view.input, &host) catch |err| switch (@as(anyerror, err)) {
+        const bound = binding_entry.executeIn(self.scratch.allocator(), &self.view.input, &host) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => return error.InvalidModule,
+        };
+
+        switch (bound.status) {
+            .Ready => {},
+            .Invalid => return error.InvalidModule,
+            .Conflict => return error.ConflictingInterface,
+            .Full => return error.OutOfMemory,
+        }
+
+        if (bound.body) |body| {
+            const publish_input: PublishInput = .{
+                .request = try zx.columns.bridge(@FieldType(PublishInput, "request"), self.scratch.allocator(), body),
+                .empty = &empty,
+            };
+
+            const published = publication_entry.executeIn(self.owned.allocator(), &publish_input, &host) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
                 else => return error.InvalidModule,
             };
 
-            switch (bound.status) {
-                .Ready => {},
-                .Invalid => return error.InvalidModule,
-                .Conflict => return error.ConflictingInterface,
-                .Full => return error.OutOfMemory,
-            }
+            const outcome = published orelse return error.InvalidModule;
 
-            if (bound.body) |body| {
-                const publish_input: PublishInput = .{
-                    .request = try zx.columns.bridge(@FieldType(PublishInput, "request"), self.scratch.allocator(), body),
-                    .empty = &empty,
-                };
-
-                const published = publication_entry.executeIn(self.owned.allocator(), &publish_input, &host) catch |err| switch (@as(anyerror, err)) {
-                    error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-                    else => return error.InvalidModule,
-                };
-
-                const outcome = published orelse return error.InvalidModule;
-
-                if (outcome.entry) |retained| self.entry = retained;
-                if (outcome.linked) |id| builder.module_functions[index] = @fromBackingInt(id);
-            }
-
-            if (!self.view.body.entry) {
-                if (!self.scratch.reset(.retain_capacity)) return error.OutOfMemory;
-            }
+            if (outcome.entry) |retained| self.entry = retained;
+            if (outcome.linked) |id| builder.module_functions[index] = @fromBackingInt(id);
         }
+
+        if (!self.view.body.entry) {
+            if (!self.scratch.reset(.retain_capacity)) return error.OutOfMemory;
+        }
+    }
+};
+
+const Natives = std.meta.Child(@FieldType(Layout, "native_modules"));
+const Signatures = std.meta.Child(@FieldType(Layout, "signatures"));
+const TypeRows = std.meta.Child(@FieldType(Surface, "exports"));
+const Names = @TypeOf(Export.borrowNames(@as([]const ir.Export, &.{})));
+const Module = @import("../../../artifact.zig").Module;
+const Export = ir.Export;
+const AdmissionInput = std.meta.Child(@FieldType(Binding, "admission"));
+const Layout = std.meta.Child(@FieldType(AdmissionInput, "layout"));
+const Surface = std.meta.Child(@FieldType(AdmissionInput, "surface"));
+const Constants = std.meta.Child(@FieldType(AdmissionInput, "constants"));
+
+const Admission = struct {
+    input: AdmissionInput,
+    natives: Natives,
+    signatures: Signatures,
+    layout: Layout,
+    surface: Surface,
+    export_rows: Names,
+    import_rows: Names,
+    exports: TypeRows,
+    imports: TypeRows,
+    constants: @import("../../../../analysis/constants/columns.zig").Pair(Constants),
+    pub fn init(self: *Admission, module: *const Module, type_count: usize) void {
+        self.natives = zx.columns.columns(Natives, module.native_modules);
+        self.signatures = zx.columns.columns(Signatures, module.functions);
+        self.layout = .{ .native_modules = &self.natives, .signatures = &self.signatures };
+        self.export_rows = Export.borrowNames(module.exports);
+        self.import_rows = Export.borrowNames(module.type_imports);
+        self.exports = Export.viewNames(TypeRows, &self.export_rows);
+        self.imports = Export.viewNames(TypeRows, &self.import_rows);
+        self.surface = .{ .exports = &self.exports, .imports = &self.imports, .type_count = type_count };
+
+        self.constants.init(module.types, module.constant_exports, module.constant_imports);
+
+        self.input = .{
+            .layout = &self.layout,
+            .surface = &self.surface,
+            .constants = &self.constants.input,
+        };
     }
 };
 
 const View = struct {
     input: Binding,
-    admission_view: admission.View,
+    admission_view: Admission,
     native_view: native.View,
     native_binding: NativeBinding,
     dependency_view: dependencies.View,

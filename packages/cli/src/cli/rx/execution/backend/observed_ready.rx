@@ -1,0 +1,86 @@
+<Module>
+    <Type from="index" as="IO" />
+    <Type from="turn" as="Backend" />
+
+    <Args in={Backend.Invocation} out={Backend.Step} />
+
+    <Call
+        fn="bindings/plan"
+        in={$in.pick([
+            "output",
+            "node",
+            "bundled_runner",
+            "has_signature"
+        ])}
+    />
+
+    <If on={$ctx.plan.status != IO.Status.Success}>
+        <Return
+            value={{
+                phase: Backend.Phase.Done,
+                status: $ctx.plan.status
+            }}
+        />
+    </If>
+
+    <If on={$ctx.plan.paths != null && $in.declaration == null}>
+        <Return
+            value={{
+                phase: Backend.Phase.RenderBindings
+            }}
+        />
+    </If>
+
+    <Call
+        fn="bindings/create"
+        in={{
+            paths: $ctx.plan.paths,
+            declaration: $in.declaration
+        }}
+    />
+
+    <If on={$in.observed_result != null && $in.registration != null}>
+        <Call
+            fn="observed_artifacts"
+            in={{
+                observed: $in.observed_result,
+                separator: $in.separator,
+                assembly: $in.assembly != null
+            }}
+        />
+
+        <Call
+            fn="preload_dependencies"
+            in={{
+                previous: $in.previous_backend,
+                observed: $in.observed_paths
+            }}
+        />
+
+        <Loop on={$in.index < $in.paths.length}>
+            <Call
+                module="expire_dependencies"
+                in={{
+                    registration: $in.registration,
+                    paths: $ctx.preload_dependencies,
+                    index: 0
+                }}
+            />
+        </Loop>
+
+        <Return
+            value={{
+                phase: Backend.Phase.ReportObserved,
+                observation: $ctx.observed_artifacts,
+                bindings: $ctx.create
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            phase: Backend.Phase.Done,
+            status: IO.Status.Failed
+        }}
+    />
+</Module>

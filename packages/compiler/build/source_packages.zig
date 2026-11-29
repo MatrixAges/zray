@@ -59,6 +59,7 @@ pub const entries: []const Package = &.{
     .{ .specifier = "core/integer/index/insert", .entry = "core/integer/index/insert.zx" },
     .{ .specifier = "core/integer/index/insert_columns", .entry = "core/integer/index/insert_columns.zx" },
     .{ .specifier = "core/constant/const", .entry = "core/constant/const.zx" },
+    .{ .specifier = "core/constant/payload_word", .entry = "core/constant/payload_word.zx" },
     .{ .specifier = "core/constant/model", .entry = "core/constant/model.zx" },
     .{ .specifier = "core/constant/rows", .entry = "core/constant/rows.zx" },
     .{ .specifier = "core/column_transfer", .entry = "core/column_transfer/index.zx" },

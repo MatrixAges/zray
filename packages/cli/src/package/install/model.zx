@@ -4,13 +4,23 @@ import type {
     Members,
     MemberDeclarations,
     Previous,
+    Registry,
     Release
 } from "installation_host"
 import type { TextColumn } from "memory"
+import type { Status as RegistryStatus } from "../../package_rules/registry/model"
 import type { Manifests } from "../../package_rules/workspace/manifest/model"
+import type {
+    Input as CacheEnvironment,
+    Status as CacheStatus
+} from "../../toolchain/cache/model"
 
 export enum Status {
     Installed,
+    InvalidWorkspace,
+    CacheUnavailable,
+    RegistryRequired,
+    InvalidRegistry,
     LockFileMissing,
     LockFileOutdated,
     WorkspaceChangedDuringInstall,
@@ -32,6 +42,12 @@ export enum Status {
     PackageVersionNotFound
 }
 
+export enum Phase {
+    Idle,
+    Discovering,
+    Reviewing
+}
+
 export type LockedArchives = {
     names: TextColumn,
     versions: TextColumn,
@@ -49,20 +65,40 @@ export type Input = {
     index?: string,
     embedded_index: u8[],
     limit: u64,
+    cache_environment: CacheEnvironment,
+    offline: bool,
+    maximum_edges: u64,
+    maximum_packages: u64,
+    frozen: bool
+}
+
+export type Prepared = Input.Omit("cache_environment", "offline") & {
     member_views: Members,
     workspace_declarations: MemberDeclarations,
     manifests: Manifests,
     fetch: Fetch,
     members: u64,
-    maximum_edges: u64,
-    maximum_packages: u64,
-    root: string,
-    frozen: bool
+    root: string
+}
+
+export type Request = {
+    start: Input,
+    decoded?: RegistryResume
+}
+
+export type RegistryRequest = {
+    options: Prepared,
+    source: u8[]
+}
+
+export type RegistryResume = {
+    options: Prepared,
+    rows: Registry,
+    format: u32
 }
 
 export type Fresh = {
-    index?: string,
-    embedded_index: u8[],
+    catalog: Catalog,
     limit: u64,
     member_views: Members,
     workspace_declarations: MemberDeclarations,
@@ -118,7 +154,10 @@ export type Publication = {
 
 export type Result = {
     status: Status,
-    count?: u64
+    count?: u64,
+    cache_error?: CacheStatus,
+    registry?: RegistryRequest,
+    registry_error?: RegistryStatus
 }
 
 export type MemberWalk = {

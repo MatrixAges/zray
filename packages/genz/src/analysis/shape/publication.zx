@@ -1,0 +1,37 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import expressions from "../../ast/expressions/empty"
+import forms from "../../ast/expressions/forms/empty"
+
+import type { AstPublication as Output } from "ast_rows"
+import type { Expressions as Input } from "./emit/model"
+
+export {
+    publishAstRows as publishExpressions,
+    publishAstRows as publishFields
+} from "ast_rows"
+export { requireAllocation } from "memory"
+
+export default function (in: Input): Output {
+    return {
+        expression: {
+            source: {
+                ...expressions({}),
+                ...in.pick([
+                    "tags",
+                    "offsets",
+                    "identifier"
+                ])
+            },
+            forms: {
+                ...forms({}),
+                ...in.omit([
+                    "tags",
+                    "offsets",
+                    "identifier"
+                ])
+            },
+            ownership: AstPayloadOwnership.Owned
+        }
+    }
+}

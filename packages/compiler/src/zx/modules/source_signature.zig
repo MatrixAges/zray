@@ -107,6 +107,80 @@ pub const Project = struct {
     pub const Ports = SignaturePorts;
     pub const missing_entry: zx.Diagnostic = .{ .code = .module, .span = .{ .start = 0, .end = 0 }, .message = "signature entry module is missing" };
 
+    const BatchHost = struct {
+        project: *@import("project.zig").Project,
+        modules: []Module,
+        pub fn commit(self: *BatchHost, pending: anytype) zx.Error!void {
+            const item = pending.store_0 orelse return;
+            const row: usize = @intCast(item.row);
+            const project = self.project;
+
+            try project.loadFrames(row, .signature);
+
+            const unit = &project.units[row];
+
+            self.modules[@intCast(item.index)] = .{
+                .path = unit.path,
+                .source_row = row,
+                .signature = unit.signature.?,
+                .type_imports = unit.signature_aliases,
+                .function_imports = unit.signature_imports,
+                .reexport_functions = unit.signature_reexports,
+                .constant_imports = unit.signature_constant_imports,
+            };
+        }
+    };
+
+    pub fn runGenerated(state: *@import("project.zig").Project, entries: Entries, registered: bool) std.mem.Allocator.Error!@FieldType(@This().Result, "value") {
+        const rule = @import("generated_project_signatures_batch");
+
+        const count = switch (entries) {
+            inline else => |items| items.len,
+        };
+
+        var arena = std.heap.ArenaAllocator.init(state.arena.child_allocator);
+
+        defer arena.deinit();
+
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+        var host: BatchHost = .{ .project = state, .modules = try state.allocator.alloc(Module, count) };
+        const index = state.options.source_index.?;
+
+        const input: std.meta.Child(rule.Input) = .{
+            .entries = count,
+            .units = state.units.len,
+            .rows = if (entries == .rows) entries.rows else null,
+            .paths = if (entries == .paths) entries.paths else &.{},
+            .root = if (entries == .paths and !registered) state.options.root_dir else null,
+            .index = &.{ .keys = index.keys, .buckets = @ptrCast(&index.buckets), .capacity = index.buckets.len },
+        };
+
+        const complete = rule.executeIn(scratch.allocator(), &input, &host) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.InvalidSource => {
+                var issue = state.reporter.diagnostic.?;
+
+                issue.source_index = state.current_source;
+
+                return .{ .diagnostic = issue };
+            },
+            else => unreachable,
+        };
+
+        if (!complete) return .{ .diagnostic = missing_entry };
+
+        return .{ .data = .{
+            .types = state.types.view(),
+            .nominal_types = state.nominal_origins.items.view(),
+            .native_modules = state.native_modules.view(),
+            .functions = state.functions.view(),
+            .store_initializers = state.store_initializers.items,
+            .modules = host.modules,
+            .libraries = state.compiled_units.added,
+        } };
+    }
+
     pub const Entries = union(enum) {
         paths: []const []const u8,
         rows: []const u64,
@@ -138,4 +212,111 @@ pub const Project = struct {
             self.* = undefined;
         }
     };
+};
+
+pub const Generated = struct {
+    const Origins = @import("nominal_origins.zig");
+    const generated = @import("generated_source_signature");
+    const borrow = @import("zx").columns;
+    const interface = @import("../analysis/analyzer/host/root.zig").Published;
+    const Input = std.meta.Child(generated.Input);
+    const Request = std.meta.Child(@typeInfo(@FieldType(Input, "request")).optional.child);
+    const Declarations = std.meta.Child(@FieldType(Request, "declarations"));
+    const Surface = std.meta.Child(@typeInfo(@FieldType(Input, "surface")).optional.child);
+
+    pub fn analyze(types: *Types, source: []const u8, syntax: anytype, constants: []const zx.ir.Constant) zx.Error!Result {
+        var arena = zx.Arena.init(types.allocator);
+
+        defer arena.deinit();
+
+        return run(types, &arena, source, borrow.pointer(@FieldType(Declarations, "syntax"), syntax), null, constants);
+    }
+    pub fn analyzeNative(types: *Types, source: []const u8, program: zx.ast.Program, constants: []const zx.ir.Constant) zx.Error!Result {
+        var arena = zx.Arena.init(types.allocator);
+
+        defer arena.deinit();
+
+        const input = try @import("../analysis/analyzer/host/native/root.zig").convert(.header, arena.allocator(), program);
+
+        return run(types, &arena, source, borrow.pointer(@FieldType(Declarations, "syntax"), input.syntax), borrow.pointer(@typeInfo(@FieldType(Declarations, "native")).optional.child, input.native), constants);
+    }
+
+    fn run(types: *Types, arena: *zx.Arena, source: []const u8, syntax: @FieldType(Declarations, "syntax"), native: @FieldType(Declarations, "native"), constants: []const zx.ir.Constant) zx.Error!Result {
+        const allocator = arena.allocator();
+        const type_base = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Declarations, "type_base")), types.items.view());
+        const nominal_base = Origins.Table.borrow(std.meta.Child(@FieldType(Declarations, "nominal_base")), if (types.shared) |shared| shared.origins.items.view() else .{});
+        const origin: Origins.Origin = if (types.shared) |shared| shared.origin else .{ .source = "" };
+
+        const nominal_origin: std.meta.Child(@FieldType(Declarations, "nominal_origin")) = .{
+            .kind = switch (origin) {
+                .source => 0,
+                .native => 1,
+                .external => 2,
+            },
+            .owner = switch (origin) {
+                .source, .native => |name| name,
+                .external => |value| value.module,
+            },
+            .member = if (origin == .external) origin.external.member else "",
+        };
+
+        const aliases = zx.ir.Export.borrowNames(types.aliases);
+        const alias_view = @import("../analysis/semantic/resolving/batch/host.zig").viewAliasRows(std.meta.Child(@FieldType(Declarations, "aliases")), &aliases);
+
+        const declarations = Declarations{
+            .bytes = source,
+            .syntax = syntax,
+            .native = native,
+            .type_base = &type_base,
+            .aliases = &alias_view,
+            .nominal_base = &nominal_base,
+            .nominal_origin = &nominal_origin,
+            .shared = types.shared != null,
+        };
+
+        const Values = std.meta.Child(@typeInfo(@FieldType(Request, "imports")).optional.child);
+
+        const request = Request{
+            .declarations = &declarations,
+            .imports = try @import("../analysis/constants/input.zig").marshal(Values, allocator, constants),
+        };
+
+        const analyzed = generated.executeIn(allocator, &.{ .request = &request, .surface = null }) catch |err| switch (err) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => return types.reporter.fail(.contract, .{ .start = 0, .end = 0 }, try std.fmt.allocPrint(types.allocator, "internal compiler error: generated signature analysis failed with {s}", .{@errorName(err)})),
+        };
+
+        const output = analyzed.analysis.?;
+
+        if (output.diagnostic.message.len != 0) return types.reporter.fail(
+            std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), output.diagnostic.code) orelse unreachable,
+            .{ .start = @intCast(output.diagnostic.start), .end = @intCast(output.diagnostic.end) },
+            try types.allocator.dupe(u8, output.diagnostic.message),
+        );
+
+        var unshared: Origins.Storage = .{};
+        const origins = if (types.shared) |shared| &shared.origins.items else &unshared;
+
+        try @import("../analysis/semantic/merging/commit.zig").append(types.allocator, &types.items, origins, output.type_delta.*, output.nominal_delta.*);
+
+        const surface: Surface = .{
+            .export_names = output.export_names,
+            .export_types = output.export_types,
+            .constant_scope = output.constant_scope,
+            .constant_first = output.constant_first,
+        };
+
+        const published = generated.executeIn(types.allocator, &.{ .request = null, .surface = &surface }) catch |err| switch (err) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        return .{
+            .ports = .{ .input_type = @fromBackingInt(output.input_type), .output_type = @fromBackingInt(output.output_type) },
+            .exports = try interface.exportRows(types.allocator, published.surface.?.exports),
+            .constant_exports = try interface.constantRows(types.allocator, published.surface.?.constants),
+            .type_only = output.type_only,
+            .has_store = output.has_store,
+        };
+    }
 };

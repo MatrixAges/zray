@@ -1,0 +1,14 @@
+import type { Artifact as Output, HostResourceWrite as Input } from "./model"
+
+export default function (in: Input): Output {
+    const { index, node, napi, separator } = in
+
+    const is_node = index < node.length
+    const item = is_node ? node[index] : napi[index - node.length]
+    const directory = is_node ? in.node_directory : in.napi_directory
+
+    return {
+        path: `${directory}${separator}${item.path}`,
+        source: item.source
+    }
+}

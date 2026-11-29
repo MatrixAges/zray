@@ -98,8 +98,7 @@ fn run(state: *State) Error!Value {
     const input: Request = .{
         .layout = &.{ .offsets = options.layout.offsets, .next = options.layout.next },
         .fields = &.{
-            .pointers = std.mem.sliceAsBytes(options.layout.fields),
-            .width = @sizeOf(*const rx.ast.Node),
+            .nodes = options.layout.fields,
             .layout = &comptime rx.astLayout(FieldLayout),
         },
         .first = options.first,
@@ -120,9 +119,10 @@ fn run(state: *State) Error!Value {
 pub const Layout = struct {
     const generated = @import("rx_options").generated_graph;
     const Self = @This();
+    const Field = if (generated) []const u8 else *const rx.ast.Node;
     fragments: []const rx.ast.Node,
     offsets: []const u64,
-    fields: []const *const rx.ast.Node,
+    fields: []const Field,
     expressions: []const []const u8,
     starts: []const u32,
     next: []const ?u32,
@@ -133,18 +133,16 @@ pub const Layout = struct {
         const grouping = groups orelse try rx.store.groupSeed(allocator, store);
         const fragments = store.children[grouping.first..];
         const offsets = grouping.offsets orelse try allocator.dupe(u64, &.{ 0, fragments[0].children.len });
-        const count: usize = @intCast(offsets[fragments.len]);
-        const fields = try allocator.alloc(*const rx.ast.Node, count);
 
         const columns: Columns = if (comptime generated)
-            try source(allocator, fragments, offsets, fields)
+            try source(allocator, fragments, offsets)
         else
-            try @import("layout/seed.zig").plan(allocator, fragments, offsets, fields);
+            try @import("layout/seed.zig").plan(allocator, fragments, offsets);
 
         return .{
             .fragments = fragments,
             .offsets = offsets,
-            .fields = fields,
+            .fields = columns.fields,
             .expressions = columns.expressions,
             .starts = grouping.starts,
             .next = grouping.next,
@@ -154,12 +152,13 @@ pub const Layout = struct {
         };
     }
     pub const Columns = struct {
+        fields: []const Field,
         expressions: []const []const u8,
         names: []const []const u8,
         ends: []const u64,
         text: []const u8,
     };
-    fn source(allocator: std.mem.Allocator, fragments: []const rx.ast.Node, offsets: []const u64, fields: []*const rx.ast.Node) std.mem.Allocator.Error!Columns {
+    fn source(allocator: std.mem.Allocator, fragments: []const rx.ast.Node, offsets: []const u64) std.mem.Allocator.Error!Columns {
         const rule = @import("generated_rx_store_layout");
         const Input = std.meta.Child(rule.Input);
         const layout = comptime rx.astLayout(std.meta.Child(@FieldType(Input, "layout")));
@@ -176,11 +175,12 @@ pub const Layout = struct {
             else => unreachable,
         };
 
-        for (planned.fields, fields) |ref, *slot| {
-            slot.* = &fragments[@intCast(ref.object)].children[@intCast(ref.row)];
-        }
+        return .{ .fields = planned.fields, .expressions = planned.expressions, .names = planned.names, .ends = planned.ends, .text = planned.text };
+    }
+    pub fn field(self: Self, index: usize) *const rx.ast.Node {
+        if (comptime generated) return @ptrCast(@alignCast(self.fields[index].ptr));
 
-        return .{ .expressions = planned.expressions, .names = planned.names, .ends = planned.ends, .text = planned.text };
+        return self.fields[index];
     }
     pub fn typeStart(self: Self, index: usize) usize {
         return self.typeEnd(index) - self.expressions[index].len;

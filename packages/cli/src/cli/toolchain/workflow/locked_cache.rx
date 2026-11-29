@@ -16,25 +16,9 @@
 
     <If on={$in.phase == Toolchain.CachePhase.OpenRoot}>
         <If on={$in.opened}>
-            <Call
-                fn="ready"
-                in={{
-                    ...$in.cache.pick([
-                        "expected_marker",
-                        "override",
-                        "windows"
-                    ]),
-                    directory: $in.cache.paths.root
-                }}
-            />
+            <Call module="begin_probe" in={$in} />
 
-            <Return
-                value={{
-                    ...$in,
-                    phase: Toolchain.CachePhase.Done,
-                    status: $ctx.ready
-                }}
-            />
+            <Return value={$ctx.begin_probe} />
         </If>
 
         <Call
@@ -51,6 +35,15 @@
                 phase: Toolchain.CachePhase.ClearStaging
             }}
         />
+    </If>
+
+    <If
+        on={$in.phase == Toolchain.CachePhase.ProbeRoot ||
+            $in.phase == Toolchain.CachePhase.ProbeStaging}
+    >
+        <Call module="probe" in={$in} />
+
+        <Return value={$ctx.probe} />
     </If>
 
     <Call module="extract" in={$in} />

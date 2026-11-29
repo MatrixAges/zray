@@ -5,17 +5,16 @@
 
     <If on={$in.plan.primitive}>
         <Call
-            fn="model.projectIterationResult"
+            module="project"
             in={[
-                $in.lower,
-                $in.buffered,
                 $in.consumer,
                 $in.state,
+                $in.buffered,
                 $in.consumer.result
             ]}
         />
 
-        <Return value={$ctx.projectIterationResult} />
+        <Return value={$ctx.project} />
     </If>
 
     <If on={$in.buffered}>

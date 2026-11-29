@@ -1,27 +1,26 @@
 import ints from "std:integer"
 import slot from "core/bytes/map/slot"
-import memory from "memory"
 
 import empty from "../terms/table"
 
-import type { TextColumn } from "memory"
+import type { Binding } from "../../../verification/execution/parameter/model"
 import type { Table } from "../terms/table"
 
-export type Input = [u64, TextColumn, u64]
+export type Input = [u64, Binding[]]
 
 export type Output = Table
 
 export default function (in: Input): Output {
-    const [capacity, names, count] = in
+    const [capacity, bindings] = in
 
     return loop({
         row: 0,
         table: empty(capacity)
     }, {
-        while: state => state.row < count,
+        while: state => state.row < bindings.length,
         next: state => {
             const row = state.row
-            const key = memory.readTextColumn(names, row)
+            const key = bindings[row].symbol
             const position = slot({
                 keys: state.table.keys,
                 key

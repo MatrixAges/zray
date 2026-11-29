@@ -68,60 +68,66 @@ pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: C
     if (comptime @import("parser_options").generated_parser) {
         const generated = @import("generated_semantic_cache_load_native");
         const Input = std.meta.Child(generated.Input);
-        const Lookup = std.meta.Child(@typeInfo(@FieldType(Input, "lookup")).optional.child);
+        const Lookup = std.meta.Child(@FieldType(Input, "lookup"));
         const Candidate = std.meta.Child(@FieldType(Lookup, "candidate"));
-        const Slot = std.meta.Child(@typeInfo(@FieldType(Input, "slot")).optional.child);
+        const Slot = std.meta.Child(@FieldType(Input, "slot"));
+        const State = std.meta.Child(@FieldType(generated.zx_pending, "store_0"));
+        const Effect = std.meta.Child(State);
         const cached = self.items.get(entry.key());
         const candidate = if (cached) |stored| stored.digestView(std.meta.Child(Candidate)) else null;
+        const slot = request.slot.installView(Slot, entry.key());
 
-        var input: Input = .{
-            .slot = null,
+        const input: Input = .{
+            .slot = &slot,
             .lookup = &.{
                 .candidate = if (candidate) |*value| value else null,
                 .source = &request.fingerprint,
                 .context = &empty_context,
             },
-            .restored = null,
         };
 
+        const Host = struct {
+            request: *Request,
+            cached: ?*entries.Entry,
+            snapshot: *Effect,
+            store_0: *State,
+            pub fn commit(host: *@This(), pending: anytype) zx.Error!void {
+                const effect = pending.store_0 orelse return;
+                const job = host.request;
+
+                switch (effect.step) {
+                    .Restore => {
+                        host.snapshot.* = effect.*;
+                        host.snapshot.restored = try restoreEntry(job, host.cached.?);
+                        host.store_0.* = host.snapshot;
+                    },
+                    .Reuse => {
+                        host.cached.?.native_admitted = true;
+                        job.cache.reused += 1;
+                    },
+                    .Build => {
+                        job.cache.analyzed += 1;
+
+                        try buildNativeCacheEntry(job);
+                    },
+                    .Reserve => try job.slot.stage(effect.bucket.?),
+                    .Validate => try validateNativeCacheEntry(job),
+                    .Publish => job.slot.commit(effect.row),
+                }
+            }
+        };
+
+        var snapshot: Effect = .{ .step = .Restore, .restored = null, .row = null, .bucket = null };
+        var store: State = &snapshot;
+        var host: Host = .{ .request = &request, .cached = cached, .snapshot = &snapshot, .store_0 = &store };
         var arena = std.heap.ArenaAllocator.init(current.backing);
 
         defer arena.deinit();
 
         var buffer: [256]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-        const errorSet = @import("../project.zig").executionError;
-        const found = generated.executeIn(scratch.allocator(), &input) catch |err| return errorSet(err);
-        const restored = found.candidate and try restoreEntry(&request, cached.?);
 
-        input.lookup = null;
-        input.restored = restored;
-
-        const observed = generated.executeIn(scratch.allocator(), &input) catch |err| return errorSet(err);
-
-        switch (observed.usage.?) {
-            .Analyzed => self.analyzed += 1,
-            .Reused => self.reused += 1,
-        }
-
-        if (restored) {
-            cached.?.native_admitted = true;
-        } else {
-            try buildNativeCacheEntry(&request);
-
-            const view = request.slot.installView(Slot, entry.key());
-
-            input.restored = null;
-            input.slot = &view;
-
-            const outcome = generated.executeIn(scratch.allocator(), &input) catch |err| return errorSet(err);
-            const prepared = outcome.pending.?;
-
-            if (prepared.replacement == null) try request.slot.stage(prepared.bucket);
-            try validateNativeCacheEntry(&request);
-
-            request.slot.commit(prepared.replacement);
-        }
+        generated.executeIn(scratch.allocator(), &input, &host) catch |err| return @import("../project.zig").executionError(err);
     } else {
         try seed(&request);
     }
@@ -162,7 +168,9 @@ fn restoreEntry(request: *Request, cached: *const entries.Entry) std.mem.Allocat
 }
 
 fn buildNativeCacheEntry(request: *Request) zx.Error!void {
-    const artifact = try @import("native_artifact.zig").create(request.cache.allocator, request.native.*, request.fingerprint, request.allocator, request.reporter, request.span);
+    const creation = @import("native_artifact/host.zig");
+    const create = if (comptime @import("parser_options").generated_parser) creation.create else creation.createSeed;
+    const artifact = try create(request.cache.allocator, request.native.*, request.fingerprint, request.allocator, request.reporter, request.span);
 
     request.slot.value = .{
         .result = artifact,

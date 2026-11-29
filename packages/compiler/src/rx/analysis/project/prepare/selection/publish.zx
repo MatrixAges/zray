@@ -8,7 +8,7 @@ import type { Payload as Output } from "../flow/payload/shape"
 
 export default function (in: Input): Output {
     const { tree, labels, index, event } = in
-    const { slot, item: row, else_branch: has_else } = event
+    const { slot, item: row, else_branch: has_else, last_child } = event
     const { facts } = index
 
     const units = index.pick([
@@ -18,7 +18,8 @@ export default function (in: Input): Output {
 
     const branches = inspect({
         tree,
-        slot
+        slot,
+        last_child
     })
 
     const rows = match {

@@ -74,7 +74,7 @@ pub fn lower(lowering: *Lower, change: Change, parent: *std.ArrayList(node.State
     }
 
     try body.append(lowering.allocator, .{ .assignment = .{
-        .target = try lowering.field(target, try @import("../state_value/origin.zig").name(lowering, change.type_id)),
+        .target = try lowering.field(target, try @import("../state_value/conversion.zig").Origin.name(lowering, change.type_id)),
         .value = try lowering.builder.expression(.null_value),
     } });
 

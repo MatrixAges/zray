@@ -1,0 +1,39 @@
+import integers from "std:integer"
+
+import type { Input as Source } from "./model"
+
+export type Input = {
+    source: Source,
+    aliases: u32[]
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const { source, aliases } = in
+
+    const names = source.declarations.constant_name.length
+    const offsets: u32[] = []
+
+    return loop({
+        row: 0,
+        offsets
+    }, {
+        while: current => current.row < aliases.length,
+        next: current => {
+            const id = aliases[current.row]
+            const offset = match {
+                id < source.publication_base =>
+                    source.declarations.offsets[integers.widen(id)],
+                _ =>
+                    integers.narrow(
+                        names + integers.widen(id - source.publication_base)
+                    )
+            }
+
+            current.offsets = current.offsets.push(offset)[0]
+            current.row += 1
+        },
+        return: current => current.offsets
+    })
+}

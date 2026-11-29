@@ -1,0 +1,21 @@
+import type { Cursor } from "./model"
+
+export type Input = Cursor
+
+export type Output = Cursor
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const { rows, index } = in
+
+    $store.batch.item = {
+        row: rows[index],
+        index
+    }
+
+    return {
+        rows,
+        index: index + 1
+    }
+}

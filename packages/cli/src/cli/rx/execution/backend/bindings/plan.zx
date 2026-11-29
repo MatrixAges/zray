@@ -1,0 +1,34 @@
+import { Status } from "native_build_host"
+
+import bindingPaths from "../../../../publication/bindings/paths"
+import { Status as PlanStatus } from "../../../../publication/bindings/paths"
+
+import type { BindingsPlan as Output, Invocation } from "../turn"
+
+export type Input = Invocation.Pick("output", "node", "bundled_runner", "has_signature")
+
+export default function (in: Input): Output {
+    if (!in.node) {
+        return {
+            status: Status.Success
+        }
+    }
+
+    const plan = bindingPaths({
+        output: in.output,
+        runner: in.bundled_runner != null,
+        signature: in.has_signature
+    })
+
+    const status = match plan.status {
+        PlanStatus.UnsupportedNodeRunner => Status.UnsupportedNodeRunner,
+        PlanStatus.NodeAddonExtensionRequired => Status.NodeAddonExtensionRequired,
+        PlanStatus.MissingNodeSignature => Status.MissingNodeSignature,
+        _ => Status.Success
+    }
+
+    return {
+        status,
+        paths: plan.paths
+    }
+}

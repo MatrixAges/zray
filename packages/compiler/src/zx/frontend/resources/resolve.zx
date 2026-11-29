@@ -1,0 +1,102 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import {
+    ascii_backslash,
+    ascii_carriage_return,
+    ascii_line_feed,
+    ascii_null,
+    ascii_tab
+} from "core/ascii/const"
+import lexical from "lexical_path"
+import memory from "memory"
+
+import {
+    current_directory,
+    parent_prefix,
+    relative_prefix,
+    root_prefix
+} from "../../modules/path/const"
+import packageOwner from "../../modules/project/target/scope/owner"
+import { template_extension } from "./const"
+import { PathStatus } from "./model"
+
+import type { Resolved as Output, ResourcePath as Input } from "./model"
+
+export type { Resolved as Output, ResourcePath as Input } from "./model"
+
+export default function (in: Input): Output {
+    const { roots, root, owner, reference, windows } = in
+
+    const selected = packageOwner({
+        roots,
+        path: owner,
+        windows
+    }).index
+
+    if (roots.length != 0 && selected == null) {
+        return {
+            status: PathStatus.MissingOwner
+        }
+    }
+
+    const path = bytes.fromText(reference)
+    const width = template_extension.length
+
+    const extension = path.length >= width &&
+        bytes.startsWithText(path, path.length - width, template_extension)
+
+    const invalid_byte = path.some(
+        byte => match byte {
+            ascii_backslash => true,
+            ascii_carriage_return => true,
+            ascii_line_feed => true,
+            ascii_null => true,
+            ascii_tab => true,
+            _ => false
+        }
+    )
+
+    if (!extension || invalid_byte) {
+        return {
+            status: PathStatus.InvalidResource
+        }
+    }
+
+    const rooted = bytes.startsWithText(path, 0, root_prefix)
+
+    const relative = bytes.startsWithText(path, 0, relative_prefix) ||
+        bytes.startsWithText(path, 0, parent_prefix)
+
+    if (!rooted && !relative) {
+        return {
+            status: PathStatus.InvalidPrefix
+        }
+    }
+
+    const base = match {
+        !rooted => lexical.pathParent(owner) ?? current_directory,
+        selected != null => memory.readTextColumn(roots.items, selected),
+        _ => root
+    }
+
+    const name = match {
+        rooted => encoding.sliceBytes(reference, root_prefix.length, path.length),
+        _ => reference
+    }
+
+    const resolved = lexical.resolvePathParts([
+        base,
+        name
+    ])
+
+    const crossed = selected != null && packageOwner({
+        roots,
+        path: resolved,
+        windows
+    }).index != selected
+
+    return {
+        status: crossed ? PathStatus.Crossed : PathStatus.Ready,
+        path: resolved
+    }
+}

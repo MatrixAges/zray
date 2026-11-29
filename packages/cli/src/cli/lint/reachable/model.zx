@@ -1,5 +1,11 @@
 import type { LintItem } from "lint_workflow_host"
-import type { ReachableFailure, SourceOptions, SourceResult } from "../model"
+import type {
+    ReachableFailure,
+    SourceInput,
+    SourceOptions,
+    SourceResult,
+    SourceStage
+} from "../model"
 
 export type Visited = {
     paths: string[]
@@ -7,13 +13,19 @@ export type Visited = {
 
 export type Item = LintItem
 
-export type Input = SourceOptions & {
+export type Items = SourceOptions & {
     items: Item[]
 }
 
-export type Walk = Input & {
+export type Input = Items & {
+    continuation?: Walk
+}
+
+export type Walk = Items & {
     index: u64,
     failure?: Failure,
+    pending?: SourceInput,
+    effect?: SourceStage,
     running: bool
 }
 
@@ -24,8 +36,9 @@ export type AdmitInput = {
 
 export type Failure = ReachableFailure
 
-export type Check = SourceOptions & {
-    item: Item
+export type Load = {
+    pending?: SourceInput,
+    failure?: Failure
 }
 
 export type CheckedItem = {

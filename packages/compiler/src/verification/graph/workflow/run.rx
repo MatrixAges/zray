@@ -3,15 +3,31 @@
 
     <Args in={Graph.Input} out={Graph.Output} />
 
-    <Call fn="../admit" in={$in.lookup} />
+    <Call fn="typed_lookup" in={$in} />
 
-    <Call
-        fn="bind"
-        in={{
-            ...$in,
-            selected: $ctx.admit
+    <If on={$ctx.typed_lookup != null}>
+        <Call fn="../admit" in={$ctx.typed_lookup} />
+
+        <Call
+            fn="bind"
+            in={{
+                lookup: $ctx.typed_lookup,
+                origin: $in.origin,
+                expression: $in.expression,
+                names: $in.names,
+                selected: $ctx.admit
+            }}
+        />
+
+        <Return value={$ctx.bind} />
+    </If>
+
+    <Return
+        value={{
+            failure: {
+                message:
+                    "symbolic graph requires boolean, enum or fixed-width integer values"
+            }
         }}
     />
-
-    <Return value={$ctx.bind} />
 </Module>

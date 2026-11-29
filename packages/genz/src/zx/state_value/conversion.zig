@@ -1,4 +1,5 @@
 const std = @import("std");
+const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
@@ -9,8 +10,8 @@ pub const Mode = enum { value, value_layout, row_value, pointer, layout, row_lay
 
 const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
 
-pub fn convertStateValue(allocator: std.mem.Allocator, frame: *anyopaque, type_id: ?u32, value_id: u32, mode: Ast.StateValueMode, bind: bool, ownership: ?*const Ast.OwnershipRequest) Lower.Error!*const Ast.StateConversion {
-    const self = @import("../expressions/evaluate.zig").borrow(frame);
+pub fn convertStateValue(allocator: std.mem.Allocator, frame: *const Ast.AstWriter, type_id: ?u32, value_id: u32, mode: Ast.StateValueMode, bind: bool, ownership: ?*const Ast.OwnershipRequest) Lower.Error!*const Ast.StateConversion {
+    const self = @import("../expressions/evaluate.zig").borrow(frame.sink);
     const expression: node.ExpressionId = @fromBackingInt(value_id);
     const target: ir.TypeId = if (type_id) |id| @fromBackingInt(id) else self.program.expression(@fromBackingInt(ownership.?.origin.?)).type_id;
     const result = try allocator.create(Ast.StateConversion);
@@ -43,7 +44,7 @@ pub fn convertStateValue(allocator: std.mem.Allocator, frame: *anyopaque, type_i
         .Construct => try self.construct(target, expression),
         .ListWrap => try @import("list.zig").wrap(self, target, expression, false),
         .ListItems => try @import("list.zig").items(self, target, expression),
-        .TupleOrigin => try @import("origin.zig").tuple(self, target, expression),
+        .TupleOrigin => try Origin.tuple(self, target, expression),
         .IterationInput, .IterationOutput, .IterationCall => value: {
             const context = if (mode == .IterationCall) self.iteration_value.? else self.iteration_resources.?.context;
 
@@ -118,10 +119,12 @@ pub const Emission = struct {
         var boundary: Capture = undefined;
         const capture = captureBoundary(self, &boundary);
         const input = (try prepare(self, temporary, id, value, planningMode(mode), capture, true)) orelse return value;
+        const ast_writer = AstWriterStorage.init(self);
+        const writer = ast_writer.bind();
 
         const call: Call = .{
             .frame = @ptrCast(self),
-            .writer = @ptrCast(self),
+            .writer = @ptrCast(&writer),
             .conversion = &input,
         };
 
@@ -207,5 +210,44 @@ pub const Emission = struct {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
             else => @panic("invalid state conversion"),
         };
+    }
+};
+
+pub const Origin = struct {
+    pub fn name(self: *const Lower, id: ir.TypeId) Lower.Error![]const u8 {
+        if (!@import("genz_options").generated_analysis) return @import("origin_seed.zig").name(self, id);
+
+        const origin_name = @import("generated_origin_name");
+        const Input = std.meta.Child(origin_name.Input);
+        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
+        const input: Input = .{ .types = &types, .id = @backingInt(id) };
+
+        return @import("zx").columns.invoke(origin_name.executeValue, self.allocator, &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+    }
+
+    pub fn tuple(self: *Lower, id: ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
+        if (!@import("genz_options").generated_analysis) return @import("origin_seed.zig").tuple(self, id, value);
+
+        const entry = @import("generated_tuple_origin");
+        const Input = std.meta.Child(entry.Input);
+        const ast = @import("../construction/publication.zig").borrowExpressionColumns(std.meta.Child(@FieldType(Input, "table")), self);
+        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
+        const ast_writer = AstWriterStorage.init(self);
+        const writer = ast_writer.bind();
+
+        const input: Input = .{
+            .writer = @ptrCast(&writer),
+            .table = &ast,
+            .types = &types,
+            .value = @backingInt(value),
+            .type_id = @backingInt(id),
+            .active = self.state_active,
+            .selected = self.state_plan.selected,
+        };
+
+        return @import("../expressions/evaluate.zig").invokeBuffered(self, entry, &input, std.heap.page_size_min);
     }
 };

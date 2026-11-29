@@ -1,0 +1,16 @@
+<Module>
+    <Type from="model" as="Model" />
+
+    <Args in={Model.HostResourceWrite} out={Model.HostResourceWrite} />
+
+    <Call fn="host_resource" in={$in} />
+
+    <Call module="retain_file" />
+
+    <Return
+        value={{
+            ...$in,
+            index: $in.index + 1
+        }}
+    />
+</Module>

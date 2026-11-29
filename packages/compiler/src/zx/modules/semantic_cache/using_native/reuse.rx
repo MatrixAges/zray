@@ -1,0 +1,33 @@
+<Module>
+    <Type from="effect" as="Load" />
+
+    <Args in={bool} out={bool} />
+
+    <Store from="cache" as="cache" />
+
+    <If on={$in}>
+        <Call
+            fn="stage"
+            in={{
+                step: Load.Step.Restore
+            }}
+            setter={[$store.cache.effect]}
+        />
+
+        <Call fn="restored" in={$store.cache.effect} />
+
+        <If on={$ctx.restored}>
+            <Call
+                fn="stage"
+                in={{
+                    step: Load.Step.Reuse
+                }}
+                setter={[$store.cache.effect]}
+            />
+
+            <Return value={true} />
+        </If>
+    </If>
+
+    <Return value={false} />
+</Module>

@@ -6,21 +6,34 @@
     <Args in={Special.Input} out={Semantic.Step} />
 
     <Call
-        module="../reachable/check"
+        module="../reachable/run"
         in={{
             maximum_lines: $in.maximum_lines,
-            item: {
+            items: [{
                 path: $in.path
-            }
+            }],
+            continuation: $in.continuation
         }}
     />
 
-    <If on={$ctx.check != null}>
+    <If on={$ctx.run.effect != null}>
+        <Return
+            value={{
+                stage: Semantic.Stage.CheckSpecial,
+                special: {
+                    ...$in,
+                    continuation: $ctx.run
+                }
+            }}
+        />
+    </If>
+
+    <If on={$ctx.run.failure != null}>
         <Return
             value={{
                 stage: Semantic.Stage.Done,
                 outcome: Lint.SemanticOutcome.Invalid,
-                failure: $ctx.check
+                failure: $ctx.run.failure
             }}
         />
     </If>

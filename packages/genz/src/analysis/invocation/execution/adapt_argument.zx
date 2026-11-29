@@ -1,0 +1,99 @@
+import { convertStateValue } from "ast_rows"
+import { LowerTerm } from "lowering_host"
+import host from "lowering_host"
+import { StoredType } from "lowering_host"
+import { CallArgument } from "lowering_host"
+
+import projectStateOwnership from "../../../ast/rows/project_ownership"
+import emitCast from "../../collections/workflow/emit_cast"
+import bindAddress from "./bind_address"
+
+import type { BorrowedOperand, StateConversion } from "ast_rows"
+import type { Input as Invocation, Output } from "./model"
+
+export type Input = [Invocation, BorrowedOperand?]
+
+export default function (in: Input): Output {
+    const [request, borrowed] = in
+    const { frame, writer, operand } = request
+
+    const value: StateConversion = match {
+        borrowed != null => borrowed.pick([
+            "root",
+            "parts",
+            "last"
+        ]),
+        _ => match request.argument {
+            CallArgument.Tuple =>
+                bindAddress({
+                    frame,
+                    writer: request.writer,
+                    value: emitCast({
+                        writer: request.writer,
+                        layout:
+                            host.materializeType(
+                                frame,
+                                request.operand_type,
+                                StoredType.Layout
+                            ),
+                        value: host.lowerTerm(
+                            frame,
+                            operand,
+                            LowerTerm.ValueSequence
+                        )
+                    })
+                }),
+            CallArgument.Stack =>
+                bindAddress({
+                    frame,
+                    writer: request.writer,
+                    value: host.lowerTerm(frame, operand, LowerTerm.ValueObject)
+                }),
+            _ => {
+                root: host.lowerExpression(frame, operand, false, null, null, null),
+                parts: [],
+                last: 0
+            }
+        }
+    }
+
+    const adapted: StateConversion = match {
+        request.adapt != null => convertStateValue(
+            writer,
+            request.input_type,
+            value.root,
+            request.adapt,
+            true,
+            null
+        ),
+        _ => value
+    }
+
+    const parts = match {
+        request.adapt != null =>
+            value.parts.push(value.last)[0].concat(adapted.parts)[0],
+        _ => value.parts
+    }
+
+    if (request.clip) {
+        const clipped = projectStateOwnership([
+            writer,
+            operand,
+            adapted.root,
+            null,
+            null
+        ])
+
+        return {
+            root: clipped.root,
+            parts: parts.push(adapted.last)[0].push(clipped.binding)[0],
+            last: clipped.body
+        }
+    }
+
+    return {
+        root: adapted.root,
+        parts,
+        last: adapted.last
+    }
+}

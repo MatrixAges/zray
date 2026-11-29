@@ -9,6 +9,7 @@ import {
     parallel_action,
     previous_output,
     return_action,
+    selection_child_phase_offset,
     switch_action,
     task_action,
     task_has_output,
@@ -74,6 +75,9 @@ export default function (in: Input): Output {
     const row = published ? index.step_rows[slot] : 0
     const previous = integers.andBits(flags, integers.widen(previous_output)) != 0
 
+    const selection = route == Route.If || route == Route.Switch
+    const last_child = selection && phase != 0 ? phase - selection_child_phase_offset : 0
+
     return {
         remaining: event.remaining,
         slot,
@@ -83,6 +87,7 @@ export default function (in: Input): Output {
         first: has_body ? index.unit_firsts[slot] : 0,
         count: has_body ? index.unit_counts[slot] : 0,
         task_id,
+        last_child,
         task_output,
         else_branch
     }

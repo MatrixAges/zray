@@ -9,34 +9,39 @@ const fields = @import("../../node/import_fields.zig");
 const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
 const borrow = @import("../expressions/evaluate.zig").borrow;
 
-pub fn readAstPosition(allocator: std.mem.Allocator, writer: *anyopaque, position_view: Ast.AstPositionView) Lower.Error!*const Ast.AstPosition {
-    const self = borrow(writer);
-    const position = try allocator.create(Ast.AstPosition);
+pub const Writer = struct {
+    sink: *Lower,
+    positions: [6][]const u8,
+    capture: ?Ast.AstCapture,
+    pub fn init(lowering: *Lower) Writer {
+        const nodes = lowering.builder.nodes;
 
-    const snapshot_capture = if (if (position_view == .Origin) self.capture else null) |capture| captured: {
-        const result = try allocator.create(Ast.AstCapture);
+        return .{
+            .sink = lowering,
+            .positions = .{
+                std.mem.asBytes(&nodes.expressions.tags.items.len),
+                std.mem.asBytes(&nodes.statements.tags.items.len),
+                std.mem.asBytes(&nodes.field_columns.fields.name.values.items.len),
+                std.mem.asBytes(&nodes.declaration_rows.tags.items.len),
+                std.mem.asBytes(&nodes.arm_columns.fields.value.values.items.len),
+                std.mem.asBytes(&lowering.serial),
+            },
+            .capture = if (lowering.capture) |capture| .{
+                .name = capture.name,
+                .label = capture.label,
+                .failure = @backingInt(capture.failure),
+            } else null,
+        };
+    }
 
-        result.* = .{ .name = capture.name, .label = capture.label, .failure = @backingInt(capture.failure) };
-
-        break :captured result;
-    } else null;
-
-    const nodes = self.builder.nodes;
-    const origin = snapshotWithCapture(Ast.AstOrigin, self, snapshot_capture);
-
-    position.* = .{
-        .expression_base = origin.expression_base,
-        .statement_base = origin.statement_base,
-        .field_base = origin.field_base,
-        .serial = origin.serial,
-        .capture = origin.capture,
-        .declaration_base = @intCast(nodes.declaration_rows.tags.items.len),
-        .auxiliary_base = if (position_view == .Auxiliary) self.task_declarations.count() else 0,
-        .arm_base = nodes.arm_columns.count(),
-    };
-
-    return position;
-}
+    pub fn bind(self: *const Writer) Ast.AstWriter {
+        return .{
+            .sink = @ptrCast(self.sink),
+            .positions = &self.positions,
+            .capture = if (self.capture) |*capture| capture else null,
+        };
+    }
+};
 
 pub inline fn snapshot(comptime Origin: type, self: *const Lower) Origin {
     const capture: @FieldType(Origin, "capture") = if (self.capture) |value| &.{
@@ -58,28 +63,27 @@ inline fn snapshotWithCapture(comptime Origin: type, self: *const Lower, capture
     };
 }
 
-pub fn publishAstRows(writer: *anyopaque, publication: *const Ast.AstPublication) Lower.Error![]const u8 {
-    if (publication.span) |range| {
-        const self = borrow(writer);
+pub fn publishAstRows(writer: *const Ast.AstWriter, publication: *const Ast.AstPublication) Lower.Error![]const u8 {
+    const self = borrow(writer.sink);
 
+    if (publication.span) |range| {
         try blocks.appendSpans(self.allocator, self.builder.nodes, range);
     } else if (publication.expression) |rows| {
-        try appendExpressionRows(writer, rows.source, rows.forms, rows.ownership, rows.details);
+        try appendExpressionRows(self, rows.source, rows.forms, rows.ownership, rows.details);
     } else if (publication.statement) |rows| {
-        try appendStatementRows(writer, rows.source, rows.variables, rows.ownership, rows.scopes);
+        try appendStatementRows(self, rows.source, rows.variables, rows.ownership, rows.scopes);
     } else if (publication.field) |rows| {
-        try appendAstFields(writer, rows.source, rows.borrow_text);
+        try appendAstFields(self, rows.source, rows.borrow_text);
     } else {
         const rows = publication.declaration.?;
 
-        return publishAstDeclarations(writer, rows.functions, rows.constants, rows.parameter_base, rows.replace_slot);
+        return publishAstDeclarations(self, rows.functions, rows.constants, rows.parameter_base, rows.replace_slot);
     }
 
     return &.{};
 }
 
-pub fn appendExpressionRows(writer: *anyopaque, source: *const Ast.ExpressionRows, forms: ?*const Ast.ExpressionForms, mode: Ast.AstPayloadOwnership, details: ?*const Ast.ExpressionDetails) Lower.Error!void {
-    const self = borrow(writer);
+pub fn appendExpressionRows(self: *Lower, source: *const Ast.ExpressionRows, forms: ?*const Ast.ExpressionForms, mode: Ast.AstPayloadOwnership, details: ?*const Ast.ExpressionDetails) Lower.Error!void {
     const target = &self.builder.nodes.expressions;
 
     if (details) |extra| {
@@ -117,9 +121,7 @@ pub fn appendExpressionRows(writer: *anyopaque, source: *const Ast.ExpressionRow
     return appendRows(self, target, source, mode);
 }
 
-fn publishAstDeclarations(writer: *anyopaque, functions: ?*const Ast.FunctionRows, constants: ?*const Ast.ConstantRows, parameter_base: ?u32, replace_slot: ?u64) Lower.Error![]const u8 {
-    const self = borrow(writer);
-
+fn publishAstDeclarations(self: *Lower, functions: ?*const Ast.FunctionRows, constants: ?*const Ast.ConstantRows, parameter_base: ?u32, replace_slot: ?u64) Lower.Error![]const u8 {
     if (functions) |source| {
         if (parameter_base) |base| {
             try self.task_declarations.appendFunction(self.allocator, source, base);
@@ -141,8 +143,7 @@ fn publishAstDeclarations(writer: *anyopaque, functions: ?*const Ast.FunctionRow
     return values[0];
 }
 
-fn appendAstFields(writer: *anyopaque, source: *const Ast.FieldRows, borrow_text: bool) Lower.Error!void {
-    const self = borrow(writer);
+fn appendAstFields(self: *Lower, source: *const Ast.FieldRows, borrow_text: bool) Lower.Error!void {
     const target = &self.builder.nodes.field_columns;
 
     if (borrow_text) {
@@ -152,9 +153,7 @@ fn appendAstFields(writer: *anyopaque, source: *const Ast.FieldRows, borrow_text
     }
 }
 
-pub fn appendStatementRows(writer: *anyopaque, source: *const Ast.StatementRows, variables: ?*const Ast.StatementVariables, mode: Ast.AstPayloadOwnership, scopes: ?*const Ast.StatementScopeColumns) Lower.Error!void {
-    const self = borrow(writer);
-
+pub fn appendStatementRows(self: *Lower, source: *const Ast.StatementRows, variables: ?*const Ast.StatementVariables, mode: Ast.AstPayloadOwnership, scopes: ?*const Ast.StatementScopeColumns) Lower.Error!void {
     if (mode == .Hoisted) {
         const joined = view.join(source.*, variables.?.*);
 

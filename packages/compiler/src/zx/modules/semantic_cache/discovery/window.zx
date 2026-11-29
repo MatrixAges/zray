@@ -1,0 +1,24 @@
+import { batch_size } from "./const"
+
+import type { Cursor as Input, Request as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { source, first, eligible } = in
+
+    const remaining = source.count - first
+    const count = remaining < batch_size ? remaining : batch_size
+
+    return {
+        ...source.pick([
+            "standard",
+            "scoped",
+            "internal"
+        ]),
+        batch: {
+            paths: source.paths,
+            first,
+            count
+        },
+        eligible
+    }
+}

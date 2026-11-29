@@ -1,0 +1,137 @@
+import type {
+    BackendCache,
+    BackendTarget,
+    NodeBindings,
+    NodeResources,
+    ReceivedResponse,
+    RunnerKind,
+    Status
+} from "native_build_host"
+import type { Registration } from "snapshot_host"
+import type { Output as Dependencies } from "../../../backend_dependencies/model"
+import type { Paths as BindingPaths } from "../../../publication/bindings/paths"
+import type { Files as StagedFiles } from "../../../publication/staged/place"
+import type { Input as WorkspaceInput } from "../../../workspace_files/model"
+import type {
+    CacheContext,
+    CommandSettings,
+    Generated,
+    NativeWalk,
+    PreparedCommand,
+    ProcessContext
+} from "./model"
+
+export enum Phase {
+    Start,
+    Prepare,
+    WorkspaceReady,
+    ObservedReady,
+    AuthorizePublication,
+    ObservedPublished,
+    StagedPublished,
+    RenderBindings,
+    RenderResources,
+    RenderWorkspace,
+    ResolveArtifact,
+    ReportTranslation,
+    ReportObserved,
+    PublishObserved,
+    PublishStaged,
+    Done
+}
+
+export type Invocation = ProcessContext & CacheContext & {
+    phase: Phase,
+    registration?: Registration,
+    output: string,
+    random: u8[],
+    files?: StagedFiles,
+    declaration?: string,
+    bindings?: NodeBindings,
+    resources?: NodeResources,
+    workspace?: WorkspaceInput,
+    observed_result?: ObservedBuild,
+    observation?: ObservedResult,
+    observed_published: bool,
+    node: bool,
+    separator: string,
+    bundled_runner?: string,
+    has_signature: bool,
+    native_ports: bool,
+    target?: BackendTarget,
+    assembly?: string,
+    command: CommandSettings,
+    native: NativeWalk,
+    previous_backend: string[],
+    observed_paths: string[],
+    generated: Generated
+}
+
+export type RunnerRequest = {
+    node: bool,
+    runner_supplied: bool,
+    has_signature: bool,
+    wasm: bool
+}
+
+export type RunnerPlan = {
+    status: Status,
+    kind?: RunnerKind
+}
+
+export type Step = {
+    phase: Phase,
+    status?: Status,
+    files?: StagedFiles,
+    runner?: RunnerKind,
+    response?: ReceivedResponse,
+    observed_result?: ObservedBuild,
+    observation?: ObservedResult,
+    bindings?: NodeBindings
+}
+
+export type BindingsPlan = {
+    status: Status,
+    paths?: BindingPaths
+}
+
+export type ObservedBuild = {
+    response: ReceivedResponse,
+    dependencies: Dependencies,
+    cache: BackendCache,
+    executable?: string
+}
+
+export type ObservedResult = {
+    response: ReceivedResponse,
+    dependencies: Dependencies,
+    binary?: string,
+    assembly?: string
+}
+
+export type Active = Invocation.Omit("target", "workspace") & {
+    target: BackendTarget,
+    workspace: WorkspaceInput
+}
+
+export type Execution = Invocation & {
+    prepared?: PreparedCommand,
+    prepared_cache: BackendCache
+}
+
+export type StagedExecution = Execution.Omit("files") & {
+    files: StagedFiles
+}
+
+export type ObservedExecution = Execution.Omit("registration") & {
+    registration: Registration
+}
+
+export type Receive = ProcessContext & {
+    prepared?: PreparedCommand
+}
+
+export type BatchInput = {
+    history: ReceivedResponse[],
+    response: ReceivedResponse
+}

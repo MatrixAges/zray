@@ -272,7 +272,7 @@ const Generated = struct {
     const Input = std.meta.Child(generated.Input);
     const Mode = @FieldType(Input, "mode");
     const Output = std.meta.Child(generated.Output);
-    const body_publication = @import("publication/interface.zig");
+    const body_publication = @import("analyzer/host/root.zig").Published;
     const type_table = @import("type_table.zig");
     const publication = @import("semantic/merging/commit.zig");
 
@@ -372,7 +372,7 @@ const Generated = struct {
         return .{ .names = names, .types = types };
     }
     fn publishProgram(allocator: std.mem.Allocator, output: *const Output, options: Options, file_name: []const u8) std.mem.Allocator.Error!ir.Program {
-        const body = try body_publication.body(allocator, output.body);
+        const body = try body_publication.body(allocator, output.body, false);
 
         return .{
             .file_name = try allocator.dupe(u8, file_name),
@@ -394,7 +394,7 @@ const Generated = struct {
 
     fn publishExpression(allocator: std.mem.Allocator, output: *const Output, options: Options) std.mem.Allocator.Error!Expression {
         const types = try extended(allocator, output, options);
-        const values = try body_publication.values(allocator, output.body);
+        const values = try body_publication.body(allocator, output.body, true);
 
         return .{
             .types = types,

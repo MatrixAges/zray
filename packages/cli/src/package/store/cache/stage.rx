@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Cache" />
 
-    <Args in={Cache.Stage} out={Cache.StageResult} />
+    <Args in={Cache.Stage} out={Cache.Result} />
 
     <Call
         fn="verify"
@@ -14,55 +14,32 @@
     <If on={$ctx.verify != Cache.Status.Ready}>
         <Return
             value={{
-                status: $ctx.verify,
-                staging: ""
+                status: $ctx.verify
             }}
         />
     </If>
 
-    <Call module="open_stage" in={$in.root} />
-
-    <Call fn="receipt_path" />
-
     <Call
-        fn="index.unpackReceipt"
-        in={[
-            $ctx.open_stage,
-            $in.bytes,
-            $in.hex
-        ]}
+        module="open_stage"
+        in={$in.pick([
+            "root",
+            "nonce"
+        ])}
     />
-
-    <Call
-        module="../../workspace_files/write_bytes"
-        in={{
-            path: $ctx.receipt_path,
-            data: $ctx.unpackReceipt
-        }}
-    />
-
-    <Call
-        module="verify_published"
-        in={{
-            root: $ctx.open_stage,
-            expected: $in.hex,
-            allow_missing: true
-        }}
-    />
-
-    <If on={$ctx.verify_published != Cache.Status.Ready}>
-        <Return
-            value={{
-                status: $ctx.verify_published,
-                staging: ""
-            }}
-        />
-    </If>
 
     <Return
         value={{
             status: Cache.Status.Ready,
-            staging: $ctx.open_stage
+            extract: {
+                ...$in.pick([
+                    "destination",
+                    "hex",
+                    "blob_path",
+                    "downloaded",
+                    "bytes"
+                ]),
+                staging: $ctx.open_stage
+            }
         }}
     />
 </Module>

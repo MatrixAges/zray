@@ -1,0 +1,26 @@
+import type { AstWriter } from "ast_rows"
+import type { Rows } from "core/constant/rows"
+import type { Table } from "core/type_table/model"
+import type { Lowering } from "lowering_host"
+import type { Columns as Fields } from "../../../ast/fields/model"
+import type { Literal } from "../../literals/model"
+
+export type Source = {
+    writer: AstWriter,
+    frame: Lowering,
+    rows: Rows,
+    types: Table.Pick("first", "names")
+}
+
+export type Cursor = {
+    source: Source,
+    row: u64,
+    fields: Fields,
+    running: bool
+}
+
+export type Item = {
+    name: u8[],
+    type_id: u32,
+    literal: Literal
+}

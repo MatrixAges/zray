@@ -1,20 +1,16 @@
-import type { Directory } from "publication_host"
+import type { ResourceEntry } from "publication_host"
 
 export type Sidecars = {
-    directory: Directory,
+    directory: u64,
     binary_source: string,
     binary_target: string
 }
 
-export type Input = Sidecars & {
-    assembly_source?: string,
-    assembly_target?: string
-}
-
 export type SidecarWalk = {
-    directory: Directory,
+    directory: u64,
     primary: string,
     destination: string,
-    reading: bool,
+    entries: ResourceEntry[],
+    index: u64,
     valid: bool
 }

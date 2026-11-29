@@ -1,8 +1,22 @@
 <Module>
     <Type from="ir/references" as="References" />
     <Type from="result" as="Result" />
+    <Type from="core/symbol_table/model" as="Symbols" />
 
     <Args in={References.Input} out={Result.Output} />
+
+    <If on={$in.type_only}>
+        <Return
+            value={{
+                ownership: Symbols.Ownership.Copy,
+                stores_owned: true,
+                code: "",
+                message: "",
+                start: 0,
+                end: 0
+            }}
+        />
+    </If>
 
     <Call module="./initialize" in={$in} />
 

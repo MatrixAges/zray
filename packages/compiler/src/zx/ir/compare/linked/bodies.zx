@@ -39,9 +39,11 @@ export default function (in: Input): Output {
         return: state => state.equal
     })
 
+    const contract_group = columns.offsets.length - 1
+
     return equal && contracts({
-        left: left.contracts,
-        right: right.contracts,
+        left: left.bodies[contract_group],
+        right: right.bodies[contract_group],
         layout: in.contract_layout,
         left_row,
         right_row

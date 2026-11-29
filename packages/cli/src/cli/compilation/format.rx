@@ -4,6 +4,43 @@
 
     <Args in={Compile.Request} out={Compile.Outcome} />
 
+    <If on={$in.formatted != null}>
+        <If on={$in.formatted.issue != null}>
+            <Call
+                fn="../lint/source/issue_text"
+                in={{
+                    path: $in.input,
+                    issue: $in.formatted.issue
+                }}
+            />
+
+            <Return
+                value={{
+                    status: IO.Status.Failed,
+                    diagnostic: $ctx.issue_text
+                }}
+            />
+        </If>
+
+        <If on={$in.source != null}>
+            <Call
+                module="output"
+                in={{
+                    settings: $in.settings,
+                    formatting_notice: $in.formatting_notice,
+                    text: {
+                        source: $in.formatted.source,
+                        abi: "",
+                        input_path: $in.input,
+                        original: $in.source
+                    }
+                }}
+            />
+
+            <Return value={$ctx.output} />
+        </If>
+    </If>
+
     <Call
         fn="../lint/index.readInput"
         in={[
@@ -29,50 +66,12 @@
                 defer_diagnostic_flush: true
             }}
         />
-
-        <Else>
-            <Call
-                fn="../lint/index.formatSource"
-                in={[
-                    $ctx.readInput.bytes,
-                    $in.input
-                ]}
-            />
-
-            <If on={$ctx.formatSource.issue != null}>
-                <Call
-                    fn="../lint/source/issue_text"
-                    in={{
-                        path: $in.input,
-                        issue: $ctx.formatSource.issue
-                    }}
-                />
-
-                <Return
-                    value={{
-                        status: IO.Status.Failed,
-                        diagnostic: $ctx.issue_text
-                    }}
-                />
-
-                <Else>
-                    <Call
-                        module="output"
-                        in={{
-                            settings: $in.settings,
-                            formatting_notice: $in.formatting_notice,
-                            text: {
-                                source: $ctx.formatSource.source,
-                                abi: "",
-                                input_path: $in.input,
-                                original: $ctx.readInput.bytes
-                            }
-                        }}
-                    />
-
-                    <Return value={$ctx.output} />
-                </Else>
-            </If>
-        </Else>
     </If>
+
+    <Return
+        value={{
+            status: IO.Status.FormatSource,
+            source: $ctx.readInput.bytes
+        }}
+    />
 </Module>

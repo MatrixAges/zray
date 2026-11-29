@@ -9,7 +9,7 @@
 
         <Return
             value={{
-                verdict: Solver.Verdict.Unsupported,
+                proved: false,
                 fragments: $ctx.unsupported
             }}
         />
@@ -38,7 +38,7 @@
 
             <Return
                 value={{
-                    verdict: $ctx.check.verdict,
+                    proved: true,
                     fragments: $ctx.proved
                 }}
             />
@@ -55,7 +55,7 @@
 
             <Return
                 value={{
-                    verdict: $ctx.check.verdict,
+                    proved: false,
                     fragments: $ctx.counterexample
                 }}
             />
@@ -72,7 +72,7 @@
 
             <Return
                 value={{
-                    verdict: $ctx.check.verdict,
+                    proved: false,
                     fragments: $ctx.unproved
                 }}
             />
@@ -89,16 +89,19 @@
 
             <Return
                 value={{
-                    verdict: $ctx.check.verdict,
+                    proved: false,
                     fragments: $ctx.unproved
                 }}
             />
         </Case>
     </Switch>
 
+    <Call fn="failure" in={$ctx.check.verdict} />
+
     <Return
         value={{
-            verdict: $ctx.check.verdict,
+            proved: false,
+            failure: $ctx.failure,
             fragments: []
         }}
     />

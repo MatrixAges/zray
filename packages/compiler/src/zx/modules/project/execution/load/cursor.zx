@@ -1,0 +1,18 @@
+import type { Cursor, Effect } from "./model"
+
+export type Input = Effect & {
+    cursor?: Cursor
+}
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    return in.cursor ?? {
+        row: 0,
+        base: 0,
+        depth: 0,
+        count: 0,
+        suspended: 0,
+        first: 0
+    }
+}

@@ -76,11 +76,14 @@ pub fn run(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_only
         .selected = self.state_plan.selected,
     } else undefined;
 
+    const ast_writer = publication.Writer.init(self);
+    const writer = ast_writer.bind();
+
     const input: Input = .{
         .id = @backingInt(id),
         .ast = &.{
             .lower = @ptrCast(self),
-            .writer = @ptrCast(self),
+            .writer = @ptrCast(&writer),
             .elements = &element_source,
         },
         .represented = lists.selected(self, source_type),

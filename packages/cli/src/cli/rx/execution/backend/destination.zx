@@ -1,0 +1,17 @@
+import type { CommandDestination } from "native_build_host"
+import type { Files } from "../../../publication/staged/place"
+
+export type Input = Files?
+
+export type Output = CommandDestination?
+
+export default function (in: Input): Output {
+    if (in == null) {
+        return null
+    }
+
+    return in.pick([
+        "binary",
+        "assembly"
+    ])
+}

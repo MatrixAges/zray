@@ -1,0 +1,27 @@
+import type { Output as Graph } from "../graph/model"
+
+export enum Action {
+    Register,
+    Bind,
+    Publish
+}
+
+export type Input = {
+    action: Action,
+    graph?: Graph,
+    row?: u64
+}
+
+export type Cursor = {
+    order: u64[],
+    position: u64,
+    running: bool
+}
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.link.step = in
+}

@@ -2,6 +2,18 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const Origins = @import("../../modules/nominal_origins.zig");
 
+pub fn append(self: *Origins, types: ir.TypeTable, first: usize, origin: Origins.Origin) std.mem.Allocator.Error!void {
+    for (first..types.count()) |index| {
+        const name = types.at(index).nominalName() orelse continue;
+
+        try self.items.append(self.allocator, .{
+            .type_id = @fromBackingInt(@intCast(index)),
+            .origin = try @import("nominal_data").copy(self.allocator, origin),
+            .name = name,
+        });
+    }
+}
+
 pub fn valid(types: ir.TypeTable, values: Origins.Table) bool {
     if (!values.hasValidShape()) return false;
 

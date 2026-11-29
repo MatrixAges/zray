@@ -1,0 +1,22 @@
+<Module>
+    <Type from="../../result/projection" as="Projection" />
+
+    <Args in={Projection.Input} out={u32} />
+
+    <Store from="state" as="loop_state" />
+
+    <Call fn="../../result/projection" in={$in} />
+
+    <Call
+        fn="request_projection"
+        in={[
+            $store.loop_state.state,
+            $ctx.projection
+        ]}
+        setter={[$store.loop_state.state]}
+    />
+
+    <Call fn="projection_result" in={$store.loop_state.state} />
+
+    <Return value={$ctx.projection_result} />
+</Module>

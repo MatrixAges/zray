@@ -1,0 +1,17 @@
+import { library_environment_key } from "../../../backend/process/const"
+
+import type { EnvironmentEntry } from "native_build_host"
+
+export type Input = {
+    entries: EnvironmentEntry[],
+    library: string
+}
+
+export type Output = EnvironmentEntry[]
+
+export default function (in: Input): Output {
+    return in.entries.push({
+        name: library_environment_key,
+        value: in.library
+    })[0]
+}

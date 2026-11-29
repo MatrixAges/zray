@@ -1,0 +1,86 @@
+<Module>
+    <Type from="model" as="Installation" />
+
+    <Args in={Installation.Prepared} out={Installation.Result} />
+
+    <Call
+        module="locked/read"
+        in={{
+            root: $in.root,
+            manifests: $in.manifests,
+            paths: $in.member_views.paths,
+            count: $in.members
+        }}
+    />
+
+    <If on={$ctx.read.reuse != null}>
+        <Call
+            module="locked/replay"
+            in={{
+                fetch: $in.fetch,
+                root: $in.root,
+                locked_workspace: $ctx.read.reuse.locked_workspace,
+                locked_archives: $ctx.read.reuse.locked_archives,
+                locked_declarations: $ctx.read.reuse.previous.declarations
+            }}
+        />
+
+        <If on={$ctx.replay.status != Installation.Status.Installed}>
+            <Return
+                value={{
+                    status: $ctx.replay.status
+                }}
+            />
+        </If>
+
+        <Call
+            module="publish/write"
+            in={{
+                ...$in.pick([
+                    "configuration",
+                    "root"
+                ]),
+                previous: $ctx.read.reuse.previous,
+                paths: $ctx.replay.paths
+            }}
+        />
+
+        <Return value={$ctx.write} />
+    </If>
+
+    <If on={$in.frozen}>
+        <Call fn="frozen" in={$ctx.read.has_lock} />
+
+        <Return
+            value={{
+                status: $ctx.frozen
+            }}
+        />
+    </If>
+
+    <If on={$in.index != null}>
+        <Call fn="fresh/index_request" in={$in.index} />
+
+        <Call fn="effects.readFile" />
+
+        <Return
+            value={{
+                status: Installation.Status.RegistryRequired,
+                registry: {
+                    options: $in,
+                    source: $ctx.readFile
+                }
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            status: Installation.Status.RegistryRequired,
+            registry: {
+                options: $in,
+                source: $in.embedded_index
+            }
+        }}
+    />
+</Module>

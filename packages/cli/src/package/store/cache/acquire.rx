@@ -49,20 +49,9 @@
         />
     </If>
 
-    <Call
-        module="../download/read"
-        in={$in.pick([
-            "reader",
-            "source"
-        ])}
-    />
-
-    <Call fn="download_status" in={$ctx.read.status} />
-
     <Return
         value={{
-            bytes: $ctx.read.body,
-            download_failure: $ctx.download_status,
+            remote: true,
             too_large: false,
             downloaded: true
         }}

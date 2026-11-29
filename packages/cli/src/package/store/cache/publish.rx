@@ -1,0 +1,43 @@
+<Module>
+    <Type from="model" as="Cache" />
+
+    <Args in={Cache.Staged} out={Cache.Result} />
+
+    <Call
+        module="verify_published"
+        in={{
+            root: $in.staging,
+            expected: $in.hex,
+            allow_missing: true
+        }}
+    />
+
+    <If on={$ctx.verify_published != Cache.Status.Ready}>
+        <Return
+            value={{
+                status: $ctx.verify_published
+            }}
+        />
+    </If>
+
+    <If on={$in.downloaded}>
+        <Call
+            module="../../workspace_files/write_bytes"
+            in={{
+                path: $in.blob_path,
+                data: $in.bytes
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            status: Cache.Status.Ready,
+            rename: $in.pick([
+                "staging",
+                "destination",
+                "hex"
+            ])
+        }}
+    />
+</Module>

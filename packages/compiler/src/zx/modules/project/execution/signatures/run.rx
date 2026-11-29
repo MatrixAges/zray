@@ -1,1 +1,21 @@
-<Module fn="modules" />
+<Module>
+    <Type from="model" as="Signatures" />
+
+    <Args in={Signatures.Batch} out={bool} />
+
+    <Call fn="modules" in={$in} />
+
+    <Call
+        fn="position"
+        in={[
+            $ctx.modules.items,
+            0
+        ]}
+    />
+
+    <Loop on={$in.index < $in.rows.length}>
+        <Call module="load_item" />
+    </Loop>
+
+    <Return value={$ctx.modules.complete} />
+</Module>

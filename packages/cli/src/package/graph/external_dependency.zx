@@ -1,0 +1,34 @@
+import memory from "memory"
+
+import findExternal from "../../package_rules/workspace/manifest/external"
+
+import type { Input as Missing } from "./missing"
+import type { Workspace } from "./model"
+
+export type Input = Workspace.Pick("declarations", "member_paths", "member_count")
+
+export type Output = Missing?
+
+export default function (in: Input): Output {
+    const { declarations, member_count } = in
+
+    const found = findExternal({
+        production: declarations.production_requirements,
+        development: declarations.development_requirements,
+        count: member_count
+    })
+
+    if (!found.found) {
+        return null
+    }
+
+    const names = match found.development {
+        true => declarations.development_names,
+        _ => declarations.production_names
+    }
+
+    return {
+        missing_path: memory.readTextColumn(in.member_paths, found.row),
+        missing_name: memory.readListText(names, found.row, found.edge)
+    }
+}

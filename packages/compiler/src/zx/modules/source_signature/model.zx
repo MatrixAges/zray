@@ -2,14 +2,16 @@ import type { Values } from "core/constant/model"
 import type { Table } from "core/type_table/model"
 import type { Bindings } from "core/type_table/nominal"
 import type { DeclarationInput } from "../../analysis/analyzer/declarations/model"
+import type { Output as Constants } from "../../analysis/publication/constants/write"
+import type { Row as Export } from "../../analysis/publication/exports"
 import type { Diagnostic } from "../../analysis/semantic/resolving/model"
 
-export type Input = {
+export type Request = {
     declarations: DeclarationInput,
     imports?: Values
 }
 
-export type Result = {
+export type Analysis = {
     type_delta: Table
     nominal_delta: Bindings
     input_type: u32
@@ -21,4 +23,26 @@ export type Result = {
     type_only: bool
     has_store: bool
     diagnostic: Diagnostic
+}
+
+export type Surface = Analysis.Pick(
+    "export_names",
+    "export_types",
+    "constant_scope",
+    "constant_first"
+)
+
+export type Input = {
+    request?: Request,
+    surface?: Surface
+}
+
+export type Result = {
+    analysis?: Analysis,
+    surface?: Publication
+}
+
+export type Publication = {
+    exports: Export[],
+    constants: Constants
 }

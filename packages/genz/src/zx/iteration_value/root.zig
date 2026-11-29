@@ -1,4 +1,5 @@
 const std = @import("std");
+const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
@@ -167,10 +168,12 @@ pub const Literals = struct {
     fn emit(context: *Self, id: ir.TypeId, mode: @FieldType(Input, "mode"), layout: ?u32, element: u32, operands: []const ir.ExprId, fields: ?[]const u32, indices: []const u32) Lower.Error!node.ExpressionId {
         const self = context.lowering;
         const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
+        const ast_writer = AstWriterStorage.init(self);
+        const writer = ast_writer.bind();
 
         const input: Input = .{
             .frame = @ptrCast(self),
-            .writer = @ptrCast(self),
+            .writer = @ptrCast(&writer),
             .mode = mode,
             .types = &types,
             .type_id = @backingInt(id),

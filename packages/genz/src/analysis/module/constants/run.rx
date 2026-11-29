@@ -1,0 +1,53 @@
+<Module>
+    <Type from="model" as="Constants" />
+
+    <Args in={Constants.Source} out={void} />
+
+    <Store from="../workflow/execute/emission" as="emission" />
+
+    <If on={$in.rows.count != 0}>
+        <Call fn="open" in={$in} />
+
+        <Loop on={$in.running}>
+            <Call module="field" />
+        </Loop>
+
+        <Call fn="object" />
+
+        <Call fn="operations.requireAllocation" in={$ctx.object.valid} />
+
+        <Call
+            fn="operations.publishFields"
+            in={[
+                $in.writer,
+                {
+                    field: {
+                        source: $ctx.field.fields,
+                        borrow_text: true
+                    }
+                }
+            ]}
+        />
+
+        <Call
+            fn="operations.publishObject"
+            in={[
+                $in.writer,
+                {
+                    expression: $ctx.object.expression
+                }
+            ]}
+        />
+
+        <Call fn="declaration" in={$ctx.object.root} />
+
+        <Call
+            fn="../workflow/execute/publish_declarations"
+            in={{
+                rows: $ctx.declaration,
+                borrow_text: true
+            }}
+            setter={[$store.emission.operation]}
+        />
+    </If>
+</Module>

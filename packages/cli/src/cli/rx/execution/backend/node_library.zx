@@ -1,0 +1,15 @@
+import resolve from "../../../standard/path/resolve"
+
+import type { NodeLibrary as Input } from "./model"
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const path = in.path
+
+    if (!in.node || path == null) {
+        return null
+    }
+
+    return resolve([path])
+}

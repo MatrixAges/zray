@@ -1,0 +1,122 @@
+<Module>
+    <Type from="model" as="Collection" />
+    <Type from="../path/model" as="Path" />
+
+    <Args in={Collection.LoadedItem} out={Collection.Decision} />
+
+    <Store from="state" as="collection" />
+
+    <If on={$in.request.item.registration != null}>
+        <Call
+            fn="../index.recordObservedFile"
+            in={[
+                $in.request.item.registration,
+                $in.request.item.path,
+                $in.content
+            ]}
+        />
+    </If>
+
+    <If on={$in.request.action == Collection.Action.Promote}>
+        <Call
+            fn="promote_seen"
+            in={{
+                seen: $store.collection.seen,
+                index: $in.request.previous
+            }}
+            setter={[$store.collection.seen]}
+        />
+
+        <Else>
+            <Call
+                fn="add_seen"
+                in={{
+                    ...$in.request.item.pick([
+                        "source",
+                        "from_present",
+                        "from_path"
+                    ]),
+                    seen: $store.collection.seen,
+                    relative: $in.request.relative,
+                    content: $in.content
+                }}
+                setter={[$store.collection.seen]}
+            />
+        </Else>
+    </If>
+
+    <If on={$in.request.action == Collection.Action.ReadAsset}>
+        <Return value={$in.request.item.flags} />
+    </If>
+
+    <If on={$in.parse_failed}>
+        <Return
+            value={{
+                ...$in.request.item.flags,
+                valid: false,
+                issue: Path.Issue.InvalidSource
+            }}
+        />
+    </If>
+
+    <Call
+        module="../references/read"
+        in={$in.builtins}
+    />
+
+    <If on={$ctx.read.issue != null}>
+        <Return
+            value={{
+                ...$in.request.item.flags,
+                valid: false,
+                issue: $ctx.read.issue
+            }}
+        />
+    </If>
+
+    <Call
+        module="scan"
+        in={{
+            found: $ctx.read.pick([
+                "dynamic_resources",
+                "c_imports"
+            ]),
+            accumulated: $in.request.item.flags.pick([
+                "dynamic_resources",
+                "c_imports"
+            ]),
+            has_bundle: $in.request.item.has_bundle
+        }}
+    />
+
+    <If on={$ctx.scan.valid && $ctx.read.paths.length != 0}>
+        <Loop on={$in.running}>
+            <Call
+                module="enqueue_refs"
+                in={{
+                    registration: $in.request.item.registration,
+                    root: $in.request.item.root,
+                    separator: $in.request.item.separator,
+                    current_path: $in.request.item.path,
+                    relative: $in.request.relative,
+                    ref_paths: $ctx.read.paths,
+                    ref_sources: $ctx.read.sources,
+                    index: 0,
+                    running: true
+                }}
+            />
+        </Loop>
+
+        <If on={$ctx.enqueue_refs.issue != null}>
+            <Return
+                value={{
+                    ...$ctx.scan,
+                    valid: false,
+                    issue: $ctx.enqueue_refs.issue
+                }}
+            />
+        </If>
+    </If>
+
+    <Return value={$ctx.scan} />
+</Module>

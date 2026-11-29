@@ -1,0 +1,15 @@
+<Module>
+    <Type from="model" as="Walk" />
+
+    <Args in={Walk.Cursor} out={Walk.Cursor} />
+
+    <Store from="walk" as="walk" />
+
+    <Call fn="../walk" in={$in} />
+
+    <Call fn="commit" setter={[$store.walk.effect]} />
+
+    <Call fn="cursor" in={$store.walk.effect} />
+
+    <Return value={$ctx.cursor} />
+</Module>

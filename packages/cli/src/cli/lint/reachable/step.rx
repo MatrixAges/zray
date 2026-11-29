@@ -1,44 +1,60 @@
 <Module>
-    <Type from="model" as="Step" />
+    <Type from="model" as="Reachable" />
 
-    <Args in={Step.Walk} out={Step.Walk} />
+    <Args in={Reachable.Walk} out={Reachable.Walk} />
 
-    <Store from="seen" as="seen" />
+    <Call module="check" in={$in} />
 
-    <Call fn="item" in={$in} />
-
-    <Call
-        fn="admit_path"
-        in={{
-            path: $ctx.item.path,
-            visited: $store.seen.visited
-        }}
-        setter={[$store.seen.visited]}
-    />
-
-    <If on={$ctx.admit_path}>
-        <Call
-            module="check"
-            in={{
-                item: $ctx.item,
-                maximum_lines: $in.maximum_lines
+    <If on={$ctx.check.failure != null}>
+        <Return
+            value={{
+                ...$in,
+                failure: $ctx.check.failure,
+                running: false
             }}
         />
+    </If>
 
-        <If on={$ctx.check != null}>
-            <Return
-                value={{
-                    ...$in,
-                    failure: $ctx.check,
-                    running: false
+    <If on={$ctx.check.pending != null}>
+        <Call module="../source/run" in={$ctx.check.pending} />
+
+        <If on={$ctx.run.result != null}>
+            <Call
+                fn="failure"
+                in={{
+                    path: $ctx.check.pending.input_path,
+                    result: $ctx.run.result
                 }}
             />
+
+            <If on={$ctx.failure != null}>
+                <Return
+                    value={{
+                        ...$in,
+                        failure: $ctx.failure,
+                        running: false
+                    }}
+                />
+            </If>
+
+            <Else>
+                <Return
+                    value={{
+                        ...$in,
+                        pending: $ctx.check.pending,
+                        effect: $ctx.run.stage,
+                        running: false
+                    }}
+                />
+            </Else>
         </If>
     </If>
 
     <Return
         value={{
             ...$in,
+            pending: null,
+            effect: null,
             index: $in.index + 1,
             running: $in.index + 1 < $in.items.length
         }}

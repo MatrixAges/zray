@@ -138,13 +138,6 @@ pub fn listWorkspaceDirectories(allocator: std.mem.Allocator, io: std.Io, path: 
     return children.toOwnedSlice(allocator);
 }
 
-pub fn physicalPackagePath(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !?[]const u8 {
-    return std.Io.Dir.cwd().realPathFileAlloc(io, path, allocator) catch |err| switch (err) {
-        error.FileNotFound => null,
-        else => return err,
-    };
-}
-
 pub const readPackageFile = source.readPackageFile;
 pub const parsePackageManifest = source.parsePackageManifest;
 

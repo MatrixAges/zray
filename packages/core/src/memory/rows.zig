@@ -193,14 +193,22 @@ pub inline fn borrowListPath(comptime T: type, comptime fields: []const []const 
     return .init(borrowNested(List, fields, items), layout.offset, @sizeOf(Row));
 }
 
-pub inline fn borrowOptionalList(comptime field: []const u8, comptime member: []const u8, items: anytype) ListColumn {
+pub inline fn borrowOptionalList(comptime field: []const u8, comptime member: ?[]const u8, items: anytype) ListColumn {
     const Optional = @FieldType(std.meta.Child(@TypeOf(items)), field);
     const Slice = @typeInfo(Optional).optional.child;
     const Row = std.meta.Child(Slice);
 
-    comptime if (@typeInfo(Slice).pointer.size != .slice or @FieldType(Row, member) != []const u8) @compileError("Expected an optional slice with a text member");
+    comptime {
+        if (@typeInfo(Slice).pointer.size != .slice) @compileError("Expected an optional slice field");
 
-    return .init(borrowColumn(Optional, field, items), @offsetOf(Row, member), @sizeOf(Row));
+        if (member) |name| {
+            if (@FieldType(Row, name) != []const u8) @compileError("Expected a text member");
+        }
+    }
+
+    const offset = if (member) |name| @offsetOf(Row, name) else 0;
+
+    return .init(borrowColumn(Optional, field, items), offset, @sizeOf(Row));
 }
 
 pub inline fn borrowSliceColumn(comptime fields: []const []const u8, items: anytype) ListColumn {
@@ -298,10 +306,6 @@ pub inline fn readFixedBytes(source: *const anyopaque, index: u64, width: u64) e
     return column.bytes[first..][0..@intCast(width)];
 }
 
-pub inline fn readOptionalU64List(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!?[]const u64 {
-    return readColumn(?[]const u64, source, index);
-}
-
 pub inline fn readColumnOptionalU32(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!?u32 {
     return readColumn(?u32, source, index);
 }
@@ -334,10 +338,14 @@ pub inline fn optionalListLength(source: *const anyopaque, index: u64) error{Ind
 }
 
 pub inline fn readOptionalTextListItem(source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}![]const u8 {
+    return readPresentListMember([]const u8, source, index, member);
+}
+
+inline fn readPresentListMember(comptime T: type, source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}!T {
     const column: *const ListColumn = @ptrCast(@alignCast(source));
     const list = try column.list(?[]const u8, index) orelse return error.IndexOutOfBounds;
 
-    return readColumn([]const u8, &listItems(column, list), member);
+    return readColumn(T, &listItems(column, list), member);
 }
 
 pub inline fn readListText(source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}![]const u8 {
@@ -383,9 +391,7 @@ pub inline fn readListU8(source: *const anyopaque, index: u64, member: u64) erro
 }
 
 pub inline fn readListU64(source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}!u64 {
-    const column = try listColumn(source, index);
-
-    return readColumn(u64, &column, member);
+    return readPresentListMember(u64, source, index, member);
 }
 
 pub inline fn readListOptionalU32(source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}!?u32 {

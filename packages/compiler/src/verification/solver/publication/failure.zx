@@ -1,0 +1,16 @@
+import { Verdict } from "../model"
+import { Failure } from "./model"
+
+export type Input = Verdict
+
+export type Output = Failure?
+
+export default function (in: Input): Output {
+    return match in {
+        Verdict.VersionFailed => Failure.Version,
+        Verdict.SolverFailed => Failure.Solver,
+        Verdict.InvalidResponse => Failure.Response,
+        Verdict.Continue => Failure.Incomplete,
+        _ => null
+    }
+}

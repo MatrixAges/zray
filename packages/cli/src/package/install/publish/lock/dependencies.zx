@@ -1,0 +1,56 @@
+import encode from "../../../manifest/write/json/slice"
+
+import type { Edge } from "../../fresh/lock"
+
+export type Input = {
+    batches: Edge[][],
+    parts: string[]
+}
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const { batches, parts } = in
+
+    const rendered = loop({
+        batch: 0,
+        edge: 0,
+        first: true,
+        parts
+    }, {
+        while: state => state.batch < batches.length,
+        next: state => {
+            const batch = batches[state.batch]
+
+            if (state.edge == batch.length) {
+                state.batch += 1
+                state.edge = 0
+            } else {
+                const edge = batch[state.edge]
+                const name = encode({
+                    value: edge.name,
+                    indent: "          "
+                })
+
+                const requirement = encode({
+                    value: edge.requirement,
+                    indent: "          "
+                })
+
+                const development = edge.development ? "true" : "false"
+                const separator = state.first ? "[\n" : ",\n"
+                const rendered =
+                    `        {\n          "name": ${name},\n          "requirement": ${requirement},\n          "development": ${development},\n          "target": ${edge.target}\n        }`
+
+                state.parts = state.parts.push(separator)[0].push(rendered)[0]
+                state.edge += 1
+                state.first = false
+            }
+        },
+        return: state => state
+    })
+
+    const close = rendered.first ? "[]" : "\n      ]"
+
+    return rendered.parts.push(close)[0]
+}

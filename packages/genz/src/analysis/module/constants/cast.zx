@@ -1,0 +1,34 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import builtin from "../../../ast/expressions/builtin"
+import empty from "../../../ast/expressions/empty"
+import { astExpressionCount } from "../../../ast/rows/counts"
+import { ExpressionsBuiltinName } from "../../../printer/model/expressions"
+
+import type { AstWriter } from "ast_rows"
+import type { Output } from "./value"
+
+export type Input = [AstWriter, u32, u32]
+
+export default function (in: Input): Output {
+    const [writer, type_expr, value] = in
+
+    const emitted = builtin({
+        table: empty({}),
+        base: astExpressionCount(writer),
+        name: ExpressionsBuiltinName.As,
+        arguments: [
+            type_expr,
+            value
+        ]
+    })
+
+    return {
+        expression: {
+            source: emitted.table,
+            ownership: AstPayloadOwnership.BorrowingText
+        },
+        root: emitted.id,
+        valid: emitted.valid
+    }
+}

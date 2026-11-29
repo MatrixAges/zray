@@ -1,4 +1,5 @@
 const std = @import("std");
+const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
@@ -109,9 +110,12 @@ pub const Projection = struct {
             .serial = self.serial,
         };
 
+        const ast_writer = AstWriterStorage.init(self);
+        const writer = ast_writer.bind();
+
         const call: CallRequest = .{
             .frame = @ptrCast(self),
-            .writer = @ptrCast(self),
+            .writer = @ptrCast(&writer),
             .projection = &input,
         };
 

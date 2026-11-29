@@ -351,6 +351,9 @@ pub fn build(b: *std.Build) void {
             }),
         });
 
+        publish_tests.root_module.addImport("cli_source", observed.import_table.get("cli_source").?);
+        publish_tests.root_module.addImport("cli_abi", observed.import_table.get("cli_abi").?);
+        publish_tests.root_module.addImport("watch_inputs", observed.import_table.get("watch_inputs").?);
         publish_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
         publish_step.dependOn(&b.addRunArtifact(publish_tests).step);
     }

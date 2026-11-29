@@ -1,11 +1,26 @@
 <Module>
     <Type from="model" as="Argument" />
+    <Type from="../borrow/model" as="Borrow" />
 
     <Args in={Argument.ObservationCursor} out={Argument.ObservationCursor} />
 
     <Store from="../../../../expressions/cache/publication" as="cache" />
 
-    <Call fn="evaluation" in={$in} />
+    <Call
+        module="../borrow/materialize"
+        in={{
+            mode: Borrow.Mode.Auto,
+            id: $in.source.evaluation[$in.index]
+        }}
+    />
+
+    <Call
+        fn="evaluation"
+        in={[
+            $in,
+            $ctx.materialize
+        ]}
+    />
 
     <Call
         fn="../../../../expressions/cache/publish"

@@ -1,3 +1,4 @@
+import type { Builtin } from "native_resource_host"
 import type { Registration } from "snapshot_host"
 import type { Issue } from "../path/model"
 
@@ -128,7 +129,8 @@ export type Decision = Flags & {
 export type Discovery = Root & {
     entry_path?: string,
     bundle_files: string[],
-    header: bool
+    header: bool,
+    continuation?: Step
 }
 
 export type Pending = Scope & {
@@ -144,12 +146,27 @@ export type Step = Scope & {
     has_bundle: bool,
     index: u64,
     flags: Decision,
+    request?: LoadRequest,
+    loaded?: LoadedItem,
     running: bool
 }
 
-export type Read = {
-    path: string,
-    cached: string[],
-    reuse: bool,
-    index: u64
+export type LoadRequest = {
+    item: Pending,
+    relative: string,
+    previous: u64,
+    action: Action,
+    cached?: string
+}
+
+export type LoadedItem = {
+    request: LoadRequest,
+    content: string,
+    builtins: Builtin[],
+    parse_failed: bool
+}
+
+export type PlannedItem = {
+    flags: Decision,
+    request?: LoadRequest
 }

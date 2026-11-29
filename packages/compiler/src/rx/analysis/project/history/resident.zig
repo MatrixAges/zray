@@ -43,7 +43,7 @@ pub fn select(epochs: anytype, frame: *const [32]u8, shape: *const [32]u8, diges
     const earlier_digests = memory.borrowReadColumn(@FieldType(Digest, "digest"), "digest", latest.rx_digests);
     const current_digests = memory.borrowReadColumn(@FieldType(Digest, "digest"), "digest", digests);
     const frames = memory.borrowNestedColumn([32]u8, &.{ "snapshot", "frame" }, epochs);
-    const edits = memory.borrowReadColumn(?[]const u64, "edited_rx", epochs);
+    const edits = memory.borrowOptionalListColumn("edited_rx", null, epochs);
 
     const input: Input = .{
         .shape = &.{ .earlier = &latest.snapshot.shape, .current = shape, .earlier_count = earlier.len, .current_count = sources.len },

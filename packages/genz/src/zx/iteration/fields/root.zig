@@ -1,3 +1,4 @@
+const AstWriterStorage = @import("../../construction/publication.zig").Writer;
 const ir = @import("zx").ir;
 const node = @import("../../../node.zig");
 const Lower = @import("../../lower.zig");
@@ -37,13 +38,13 @@ pub fn restore(self: *const Self, lowering: *Lower, state: node.ExpressionId) Lo
 }
 
 pub const maskBorrowed = if (@import("genz_options").generated_analysis)
-    @import("ownership.zig").maskBorrowed
+    Ownership.mask
 
 else
     @import("projection_seed.zig").maskBorrowed;
 
 pub const qualify = if (@import("genz_options").generated_analysis)
-    @import("ownership.zig").qualify
+    Ownership.qualifyValue
 
 else
     @import("projection_seed.zig").qualify;
@@ -85,10 +86,12 @@ pub const Projection = struct {
         const entry = @import("generated_loop_fields_projection");
         const Input = std.meta.Child(entry.Input);
         const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), lowering.program.types);
+        const ast_writer = AstWriterStorage.init(lowering);
+        const writer = ast_writer.bind();
 
         const input: Input = .{
             .frame = @ptrCast(lowering),
-            .writer = @ptrCast(lowering),
+            .writer = @ptrCast(&writer),
             .types = &types,
             .type_id = @backingInt(context.type_id),
             .borrowed = context.borrowed,
@@ -115,6 +118,183 @@ pub const Projection = struct {
         const root = (entry.executeIn(memory.allocator(), &input) catch |err| return failure(err)) orelse return null;
 
         return @fromBackingInt(root);
+    }
+    fn failure(err: anyerror) Lower.Error {
+        return switch (err) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            else => unreachable,
+        };
+    }
+};
+
+pub const Ownership = struct {
+    const std = @import("std");
+    const zx = @import("zx");
+    const Context = Self;
+    const aggregate = @import("../../aggregate.zig");
+    const entry = @import("generated_loop_fields_ownership");
+    const publication = @import("../../construction/publication.zig");
+
+    pub fn mask(self: *Context, lowering: *Lower, body: anytype) Lower.Error!void {
+        const masked = try rebuild(self, lowering, body, .{ .value = self.seed }) orelse return;
+
+        self.seed = try aggregate.bind(lowering, body, masked);
+    }
+
+    pub fn qualifyValue(self: *const Context, lowering: *Lower, body: anytype, id: ir.ExprId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
+        const source = try aggregate.bind(lowering, body, value);
+
+        return (try rebuild(self, lowering, body, .{ .value = source, .origin = id, .layout = self.layout })).?;
+    }
+
+    const Request = struct {
+        value: node.ExpressionId,
+        origin: ?ir.ExprId = null,
+        layout: ?node.ExpressionId = null,
+    };
+    fn rebuild(self: *const Context, lowering: *Lower, body: anytype, request: Request) Lower.Error!?node.ExpressionId {
+        const Input = std.meta.Child(entry.Input);
+        const Facts = std.meta.Child(@FieldType(Input, "facts"));
+        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Facts, "types")), lowering.program.types);
+
+        const facts: Facts = .{
+            .types = &types,
+            .selected = lowering.state_plan.selected,
+            .counts = lowering.slot_counts,
+            .first = lowering.plan.slot_first,
+            .transfers = lowering.plan.transfers,
+        };
+
+        const input: Input = .{
+            .facts = &facts,
+            .type_id = @backingInt(self.type_id),
+            .borrowed = self.borrowed,
+            .origin = if (request.origin) |origin| @backingInt(origin) else null,
+            .value = @backingInt(request.value),
+            .expression_base = @intCast(lowering.builder.nodes.expressions.tags.items.len),
+        };
+
+        var scratch = std.heap.ArenaAllocator.init(lowering.workspace);
+        var buffer: [std.heap.page_size_min]u8 = undefined;
+        var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+        defer scratch.deinit();
+
+        const temporary = memory.allocator();
+        const planned = (entry.executeIn(temporary, &input) catch |err| return failure(err)) orelse return null;
+
+        if (!planned.valid) return error.OutOfMemory;
+
+        const execute = @import("generated_rebuild_loop_fields");
+        const ExecInput = std.meta.Child(execute.Input);
+        const ast_writer = publication.Writer.init(lowering);
+        const writer = ast_writer.bind();
+
+        const request_execution: ExecInput = .{
+            .frame = @ptrCast(lowering),
+            .writer = @ptrCast(&writer),
+            .origin = planned.origin,
+            .expressions = zx.columns.pointer(@FieldType(ExecInput, "expressions"), planned.expressions),
+            .requests = zx.columns.pointer(@FieldType(ExecInput, "requests"), planned.requests),
+            .values = planned.values,
+            .type_id = @backingInt(self.type_id),
+            .layout = if (request.layout) |layout| @backingInt(layout) else null,
+        };
+
+        const result = execute.executeIn(temporary, &request_execution) catch |err| return failure(err);
+
+        for (result.spans) |span| try body.append(publication.unpackSpan(span));
+
+        return try Projection.rebuild(self, lowering, request.value, @fromBackingInt(result.layout), .{
+            .values = planned.values,
+            .changed = planned.requests.fields,
+            .replacements = result.replacements,
+        });
+    }
+
+    fn failure(err: anyerror) Lower.Error {
+        return switch (err) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            else => unreachable,
+        };
+    }
+};
+
+pub const Preparation = struct {
+    const std = @import("std");
+    const zx = @import("zx");
+    const Context = Self;
+
+    pub fn prepare(self: *Lower, iteration: ir.Iteration, type_id: ir.TypeId, body: anytype, seed: node.ExpressionId) Lower.Error!?Context {
+        if (!@import("genz_options").generated_analysis) return @import("prepare_seed.zig").prepare(self, iteration, type_id, body, seed);
+        if (self.loop_fields != null or self.iteration_value != null or self.capture != null) return null;
+
+        var scratch = std.heap.ArenaAllocator.init(self.workspace);
+        var buffer: [std.heap.page_size_min]u8 = undefined;
+        var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+        defer scratch.deinit();
+
+        const entry = @import("generated_loop_fields_prepare");
+        const Input = std.meta.Child(entry.Input);
+        const Loop = std.meta.Child(@FieldType(Input, "loop"));
+        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
+        const cached = self.cache.view(std.meta.Child(@FieldType(Input, "cached")));
+        const program: *const ir.Program = &self.program;
+
+        const loop: Loop = .{
+            .expressions = zx.columns.pointer(@FieldType(Loop, "expressions"), &program.expressions),
+            .symbol_types = zx.columns.slice(@FieldType(Loop, "symbol_types"), program.symbols.types),
+            .parameter = @backingInt(iteration.parameter),
+            .condition_parameter = @backingInt(iteration.condition_parameter),
+            .initial = @backingInt(iteration.initial),
+            .body = @backingInt(iteration.body),
+            .condition = @backingInt(iteration.condition),
+            .state_type = @backingInt(type_id),
+            .field_count = types.second[@backingInt(type_id)],
+            .candidates = &.{},
+        };
+
+        const input: Input = .{
+            .loop = &loop,
+            .types = &types,
+            .selected = self.state_plan.selected,
+            .cached = &cached,
+            .flags = std.mem.sliceAsBytes(self.plan.flags),
+        };
+
+        const plan = entry.executeIn(memory.allocator(), &input) catch |err| return failure(err);
+
+        if (!plan.valid) return null;
+
+        const layout_entry = @import("generated_loop_fields_layout");
+        const Layout = std.meta.Child(layout_entry.Input);
+        const layout_types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Layout, "types")), self.program.types);
+        const ast_writer = AstWriterStorage.init(self);
+        const writer = ast_writer.bind();
+
+        const layout_input: Layout = .{
+            .frame = @ptrCast(self),
+            .writer = @ptrCast(&writer),
+            .types = &layout_types,
+            .type_id = @backingInt(type_id),
+            .borrowed = plan.borrowed,
+        };
+
+        const layout = layout_entry.executeIn(memory.allocator(), &layout_input) catch |err| return failure(err);
+
+        try body.append(@import("../../construction/publication.zig").unpackSpan(layout.span));
+        @import("../../../node/import_rows.zig").appendBorrowed(self.allocator, &self.builder.nodes.expressions, layout.expressions) catch |err| return failure(err);
+
+        return .{
+            .states = try self.allocator.dupe(bool, plan.states),
+            .symbols = try self.allocator.dupe(bool, plan.symbols),
+            .borrowed = try self.allocator.dupe(bool, plan.borrowed),
+            .type_id = type_id,
+            .layout = @fromBackingInt(layout.root),
+            .seed = seed,
+            .capacity = if (!iteration.postcondition) if (plan.capacity) |capacity| .{ .operation = @fromBackingInt(capacity.operation), .source = capacity.source } else null else null,
+        };
     }
     fn failure(err: anyerror) Lower.Error {
         return switch (err) {

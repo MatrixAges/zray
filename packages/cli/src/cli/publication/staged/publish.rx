@@ -1,35 +1,11 @@
 <Module>
     <Type from="model" as="Staged" />
 
-    <Args in={Staged.Input} out={bool} />
-
-    <If on={$in.assembly_source != null}>
-        <If on={$in.assembly_target != null}>
-            <Call
-                fn="../index.copyPublishedFile"
-                in={[
-                    $in.assembly_source,
-                    $in.assembly_target
-                ]}
-            />
-        </If>
-    </If>
-
-    <Call
-        fn="../index.openDirectory"
-        in={[
-            $in.directory,
-            true
-        ]}
-    />
+    <Args in={Staged.Sidecars} out={bool} />
 
     <Call
         module="sidecars"
-        in={$in.pick([
-            "directory",
-            "binary_source",
-            "binary_target"
-        ])}
+        in={$in}
     />
 
     <If on={!$ctx.sidecars}>
@@ -40,7 +16,8 @@
         fn="../index.copyPublishedFile"
         in={[
             $in.binary_source,
-            $in.binary_target
+            $in.binary_target,
+            null
         ]}
     />
 

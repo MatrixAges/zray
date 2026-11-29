@@ -21,14 +21,13 @@ pub fn facts(allocator: std.mem.Allocator, program: ir.Program, reporter: *zx.Re
 }
 
 fn factsWithSuffix(allocator: std.mem.Allocator, program: ir.Program, suffix: ir.FunctionTable, reporter: *zx.Reporter) zx.Error!Facts {
-    if (program.type_only) return .{ .output = .copy, .stores_owned = true };
-
     if (comptime options.generated_parser) {
         return Generated.facts(allocator, program, suffix, reporter);
     } else {
+        if (program.type_only) return .{ .output = .copy, .stores_owned = true };
+
         var merged = program;
         merged.functions = try @import("../modules/link/function_table.zig").join(allocator, program.functions, suffix);
-
         const result = try @import("ownership_seed").facts(allocator, merged, reporter);
 
         return .{ .output = result.output, .stores_owned = result.stores_owned };

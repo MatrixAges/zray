@@ -1,7 +1,10 @@
 <Module>
     <Type from="../model" as="Backend" />
+    <Type from="../index" as="IO" />
 
     <Args in={Backend.Translation} out={Backend.TranslatedModule?} />
+
+    <Store from="../translation" as="translation" />
 
     <Call
         fn="../../../../workspace_files/native_header"
@@ -30,19 +33,35 @@
     />
 
     <Call
-        fn="../index.spawnNativeTranslation"
-        in={[
-            $in.build,
-            $ctx.translation,
-            $in.observed
-        ]}
+        module="../listen"
+        in={{
+            environment: $in.environment,
+            protocol: $in.protocol,
+            arguments: $ctx.translation,
+            translation: true
+        }}
     />
 
-    <If on={$ctx.spawnNativeTranslation == null}>
+    <Call
+        fn="../record_translation"
+        in={{
+            history: $store.translation.history,
+            response: $ctx.listen,
+            observed: $in.observed,
+            succeeded: $ctx.listen.response.digest != null &&
+                $ctx.listen.response.status != IO.ProtocolStatus.BackendFailed
+        }}
+        setter={[$store.translation.history]}
+    />
+
+    <If
+        on={$ctx.listen.response.digest == null ||
+            $ctx.listen.response.status == IO.ProtocolStatus.BackendFailed}
+    >
         <Return value={null} />
 
         <Else>
-            <Call fn="../translation_digest" in={$ctx.spawnNativeTranslation.digest} />
+            <Call fn="../translation_digest" in={$ctx.listen.response.digest} />
 
             <Call
                 fn="../../../../backend_dependencies/cache_path"
@@ -61,11 +80,13 @@
                 }}
             />
 
+            <Call fn="../index.renderNativeAdapter" />
+
             <Call
                 module="../../../../workspace_files/retain_file"
                 in={{
                     path: $ctx.native_path,
-                    source: $ctx.spawnNativeTranslation.adapter
+                    source: $ctx.renderNativeAdapter
                 }}
             />
 

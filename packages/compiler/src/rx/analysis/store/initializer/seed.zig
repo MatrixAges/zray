@@ -17,7 +17,7 @@ pub fn run(state: *State) std.mem.Allocator.Error!Value {
 
     while (ranges.next()) |range| {
         for (range.first..range.end, cursor..) |row, position| {
-            const attributes = Declarations.seedAttributes(options.layout.fields[row], .Field);
+            const attributes = Declarations.seedAttributes(options.layout.field(row), .Field);
 
             try state.openField(row, attributes.first, attributes.second.?);
 

@@ -1,95 +1,69 @@
 <Module>
-    <Type from="model" as="Backend" />
+    <Type from="index" as="IO" />
+    <Type from="turn" as="Backend" />
 
-    <Args in={Backend.Preparation} out={Backend.Prepared} />
+    <Args in={Backend.Invocation} out={Backend.Step} />
 
-    <Call fn="index.validateNativePorts" in={$in.build} />
-
-    <If on={$in.node}>
-        <Call fn="index.generateNodeResources" in={$in.build} />
+    <If on={$in.native_ports}>
+        <Return
+            value={{
+                phase: Backend.Phase.Done,
+                status: IO.Status.UnsupportedHostReference
+            }}
+        />
     </If>
 
-    <Call fn="index.encodeBackendConfiguration" in={$in.build} />
-    <Call fn="index.prepareBackendAbi" in={$in.build} />
+    <If on={$in.node && !$in.has_signature}>
+        <Return
+            value={{
+                phase: Backend.Phase.Done,
+                status: IO.Status.MissingNodeSignature
+            }}
+        />
+    </If>
+
+    <If on={$in.node && $in.resources == null}>
+        <Return
+            value={{
+                phase: Backend.Phase.RenderResources
+            }}
+        />
+    </If>
 
     <If on={$in.target != null}>
         <Call fn="target" in={$in.target} />
 
-        <If on={$in.node}>
-            <Call
-                fn="index.generateNodeRunner"
-                in={[
-                    $in.build,
-                    $ctx.target.wasm
-                ]}
-            />
-        </If>
-
-        <If on={$ctx.target.wasm}>
-            <Call fn="index.generateWasmRunner" in={$in.build} />
-        </If>
-
-        <Call fn="index.writeBackendWorkspace" in={$in.build} />
-
         <Call
-            module="resources"
-            in={{
-                build: $in.build,
-                node: $in.node,
-                target: $ctx.target.node
-            }}
-        />
-
-        <If on={$in.files != null}>
-            <Call module="staged_parents" in={$in.files} />
-        </If>
-
-        <Call
-            fn="command_options"
-            in={{
-                ...$ctx.writeBackendWorkspace,
-                settings: $in.command,
-                cache: $in.cache,
-                files: $in.files,
-                node_library: $ctx.resources,
-                assembly: $in.assembly != null
-            }}
-        />
-
-        <Call
-            module="command"
+            fn="runner_plan"
             in={{
                 node: $in.node,
-                native: $in.native,
-                generated: $in.generated,
-                options: $ctx.command_options,
-                wasm: $ctx.target.wasm,
-                abi_count: $ctx.prepareBackendAbi
+                runner_supplied: $in.bundled_runner != null,
+                has_signature: $in.has_signature,
+                wasm: $ctx.target.wasm
             }}
         />
 
-        <If on={$ctx.command != null}>
+        <If on={$ctx.runner_plan.status != IO.Status.Success}>
             <Return
                 value={{
-                    command: {
-                        directory: $ctx.writeBackendWorkspace.directory,
-                        arguments: $ctx.command
-                    },
-                    invalid_target: false
+                    phase: Backend.Phase.Done,
+                    status: $ctx.runner_plan.status
                 }}
             />
         </If>
 
         <Return
             value={{
-                invalid_target: false
+                phase: Backend.Phase.RenderWorkspace,
+                runner: $ctx.runner_plan.kind
             }}
         />
     </If>
 
     <Return
         value={{
-            invalid_target: true
+            phase: Backend.Phase.Done,
+            status: IO.Status.InvalidTarget
         }}
     />
 </Module>

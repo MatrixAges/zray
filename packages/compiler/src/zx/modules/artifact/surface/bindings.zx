@@ -1,3 +1,4 @@
+import strings from "std:string"
 import memory from "memory"
 
 import remap from "./binding"
@@ -48,8 +49,12 @@ export default function (in: Input): Output {
         functions
     })
 
+    const namespace = value.namespace
+
     return {
         ...value,
+        name: strings.copy(value.name),
+        namespace: namespace == null ? null : strings.copy(namespace),
         intrinsic,
         row,
         member: in.member

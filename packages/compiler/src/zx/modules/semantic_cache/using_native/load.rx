@@ -1,36 +1,52 @@
 <Module>
     <Type from="model" as="Native" />
+    <Type from="effect" as="Load" />
 
-    <Args in={Native.Input} out={Native.Output} />
+    <Args in={Native.Input} out={void} />
 
-    <If on={$in.lookup != null}>
-        <Call fn="../state/lookup" in={$in.lookup} />
+    <Store from="cache" as="cache" />
 
-        <Return
-            value={{
-                candidate: $ctx.lookup
+    <Call fn="../state/lookup" in={$in.lookup} />
+
+    <Call module="reuse" />
+
+    <If on={!$ctx.reuse}>
+        <Call
+            fn="stage"
+            in={{
+                step: Load.Step.Build
             }}
+            setter={[$store.cache.effect]}
         />
-    </If>
 
-    <Call fn="../state/usage" in={$in.restored} />
-
-    <If on={$in.slot != null}>
         <Call module="../slot/install" in={$in.slot} />
 
-        <Return
-            value={{
-                candidate: false,
-                pending: $ctx.install,
-                usage: $ctx.usage
+        <If on={$ctx.install.replacement == null}>
+            <Call
+                fn="stage"
+                in={{
+                    step: Load.Step.Reserve,
+                    bucket: $ctx.install.bucket
+                }}
+                setter={[$store.cache.effect]}
+            />
+        </If>
+
+        <Call
+            fn="stage"
+            in={{
+                step: Load.Step.Validate
             }}
+            setter={[$store.cache.effect]}
+        />
+
+        <Call
+            fn="stage"
+            in={{
+                step: Load.Step.Publish,
+                row: $ctx.install.replacement
+            }}
+            setter={[$store.cache.effect]}
         />
     </If>
-
-    <Return
-        value={{
-            candidate: false,
-            usage: $ctx.usage
-        }}
-    />
 </Module>

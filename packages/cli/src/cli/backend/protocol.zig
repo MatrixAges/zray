@@ -1,46 +1,15 @@
 const std = @import("std");
-const Memory = @import("memory/maps");
 const builtin = @import("builtin");
 const Message = std.zig.Server.Message;
-pub const Input = struct { prefix: Message.PathPrefix, path: []const u8 };
-pub const Mode = enum { application, translation };
-pub const process = struct { pub const run = runProcess; };
-pub const constants = source.process_constants.@"zx.constants";
 
-pub const Result = struct {
-    arena: std.heap.ArenaAllocator,
-    inputs: []const Input,
-    diagnostics: std.zig.ErrorBundle,
-    digest: ?[std.Build.Cache.bin_digest_len]u8,
-    cached: bool,
-    succeeded: bool,
-    inputs_complete: bool,
-    termination: std.process.Child.Term,
-    stderr: []const u8 = "",
-    captured_stderr: []u8 = &.{},
-    pub fn deinit(self: *Result) void {
-        self.arena.child_allocator.free(self.captured_stderr);
-        self.arena.deinit();
-
-        self.* = undefined;
-    }
-    pub fn report(self: *const Result, writer: *std.Io.Writer) !void {
-        try writer.writeAll(self.stderr);
-        try self.diagnostics.renderToWriter(.{}, writer);
-    }
+pub const protocol = .{
+    .version = builtin.zig_version_string,
+    .config_size = @sizeOf(Message.Config),
+    .digest_size = std.Build.Cache.bin_digest_len,
 };
 
-pub fn decode(allocator: std.mem.Allocator, stdout: []const u8, stderr: []const u8, termination: std.process.Child.Term) !Result {
-    var result = try decodeFrames(allocator, stdout, termination, .application);
-
-    errdefer result.deinit();
-
-    result.stderr = try result.arena.allocator().dupe(u8, stderr);
-
-    return result;
-}
-
 const source = @import("cli_source");
+const constants = source.process_constants.@"zx.constants";
 const frame_constants = source.frame_constants.@"zx.constants";
 const diagnostic_constants = source.diagnostic_constants.@"zx.constants";
 
@@ -81,68 +50,6 @@ fn checkLayout(comptime T: type, comptime names: []const []const u8, comptime wi
     }
 }
 
-pub fn decodeFrames(allocator: std.mem.Allocator, stdout: []const u8, termination: std.process.Child.Term, mode: Mode) !Result {
-    var scratch = std.heap.ArenaAllocator.init(allocator);
-
-    defer scratch.deinit();
-
-    var arena = std.heap.ArenaAllocator.init(allocator);
-
-    errdefer arena.deinit();
-
-    const owned = arena.allocator();
-    var metrics: Memory.U64U32Map = .empty;
-    const table = &metrics;
-
-    const outcome = try source.decode.executeIn(scratch.allocator(), &.{
-        .bytes = stdout,
-        .metrics = @ptrCast(&table),
-        .version = builtin.zig_version_string,
-        .config_size = @sizeOf(Message.Config),
-        .digest_size = std.Build.Cache.bin_digest_len,
-        .translation = mode == .translation,
-        .exited = termination == .exited and termination.exited == 0,
-    });
-
-    switch (outcome.status) {
-        .InvalidBackendProtocol => return error.InvalidBackendProtocol,
-        .BackendDiagnosticsTooComplex => return error.BackendDiagnosticsTooComplex,
-        .BackendVersionMismatch => return error.BackendVersionMismatch,
-        .IncompleteBackendResponse => return error.IncompleteBackendResponse,
-        .Success, .SuccessWithInputs, .BackendFailed => {},
-    }
-
-    const rows = outcome.paths.rows;
-    const inputs = try owned.alloc(Input, rows.len);
-    const path_bytes = try owned.alloc(u8, @intCast(outcome.paths.length));
-    var offset: usize = 0;
-
-    for (inputs, rows) |*input, row| {
-        const path = path_bytes[offset..][0..row.path.len];
-
-        @memcpy(path, row.path);
-
-        input.* = .{ .prefix = @fromBackingInt(@intCast(row.kind)), .path = path };
-        offset += path.len;
-    }
-
-    const bundle: std.zig.ErrorBundle = if (outcome.diagnostics) |value| .{
-        .extra = try owned.dupe(u32, value.words),
-        .string_bytes = try owned.dupe(u8, value.strings),
-    } else .empty;
-
-    return .{
-        .arena = arena,
-        .inputs = inputs,
-        .diagnostics = bundle,
-        .digest = if (outcome.digest) |digest| digest[0..std.Build.Cache.bin_digest_len].* else null,
-        .cached = outcome.cached,
-        .succeeded = outcome.status != .BackendFailed,
-        .inputs_complete = outcome.status == .SuccessWithInputs,
-        .termination = termination,
-    };
-}
-
 const ClientMessage = std.zig.Client.Message;
 
 comptime {
@@ -154,7 +61,40 @@ comptime {
     }
 }
 
-fn runProcess(io: std.Io, allocator: std.mem.Allocator, arguments: []const []const u8, environment: *const std.process.Environ.Map, mode: Mode) !Result {
+pub fn checkStatus(status: anytype) !void {
+    switch (status) {
+        .InvalidBackendProtocol => return error.InvalidBackendProtocol,
+        .BackendDiagnosticsTooComplex => return error.BackendDiagnosticsTooComplex,
+        .BackendVersionMismatch => return error.BackendVersionMismatch,
+        .IncompleteBackendResponse => return error.IncompleteBackendResponse,
+        .Success, .SuccessWithInputs, .BackendFailed => {},
+    }
+}
+
+pub fn report(response: anytype, writer: *std.Io.Writer) !void {
+    try writer.writeAll(response.stderr);
+
+    if (response.response.diagnostics) |diagnostic| {
+        const bundle: std.zig.ErrorBundle = .{ .extra = diagnostic.words, .string_bytes = diagnostic.strings };
+
+        try bundle.renderToWriter(.{}, writer);
+    }
+}
+
+pub const Capture = struct {
+    stdout: []const u8 = "",
+    stderr: []const u8 = "",
+    exited: bool,
+};
+
+pub fn spawn(io: std.Io, allocator: std.mem.Allocator, arguments: []const []const u8, environment: *const std.process.Environ.Map, request: ?[]const u8) !Capture {
+    const message = request orelse {
+        var child = try std.process.spawn(io, .{ .argv = arguments, .environ_map = environment });
+        const termination = try child.wait(io);
+
+        return .{ .exited = termination == .exited and termination.exited == 0 };
+    };
+
     var child = try std.process.spawn(io, .{
         .argv = arguments,
         .environ_map = environment,
@@ -165,13 +105,9 @@ fn runProcess(io: std.Io, allocator: std.mem.Allocator, arguments: []const []con
 
     defer child.kill(io);
 
-    var scratch_buffer: [128]u8 = undefined;
-    var scratch = std.heap.FixedBufferAllocator.init(&scratch_buffer);
-    const request = try source.request.executeValue(scratch.allocator(), {});
+    std.debug.assert(message.len == 2 * @sizeOf(ClientMessage.Header));
 
-    std.debug.assert(request.len == 2 * @sizeOf(ClientMessage.Header));
-
-    try child.stdin.?.writeStreamingAll(io, request);
+    try child.stdin.?.writeStreamingAll(io, message);
 
     child.stdin.?.close(io);
 
@@ -201,15 +137,18 @@ fn runProcess(io: std.Io, allocator: std.mem.Allocator, arguments: []const []con
 
     try reader.checkAnyError();
 
-    var result = try decodeFrames(allocator, reader.reader(0).buffered(), try child.wait(io), mode);
+    const termination = try child.wait(io);
+    const stdout = reader.reader(0);
     const stderr = reader.reader(1);
 
-    if (stderr.bufferedLen() != 0) {
-        const storage = stderr.buffer;
-        result.stderr = stderr.buffered();
-        result.captured_stderr = if (allocator.resize(storage, stderr.end)) storage[0..stderr.end] else storage;
-        stderr.buffer = &.{};
-    }
+    const result: Capture = .{
+        .stdout = stdout.buffered(),
+        .stderr = stderr.buffered(),
+        .exited = termination == .exited and termination.exited == 0,
+    };
+
+    if (result.stdout.len != 0) stdout.buffer = &.{};
+    if (result.stderr.len != 0) stderr.buffer = &.{};
 
     return result;
 }

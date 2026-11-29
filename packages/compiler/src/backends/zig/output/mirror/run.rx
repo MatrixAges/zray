@@ -23,6 +23,14 @@
     </If>
 
     <Call
+        fn="../../../../genz/analysis/host/manifest/write"
+        in={$in.pick([
+            "paths",
+            "hashes"
+        ])}
+    />
+
+    <Call
         fn="../select"
         in={{
             paths: $in.path_bytes,
@@ -57,7 +65,8 @@
                 folders: $ctx.parents,
                 changed: $ctx.select.changed,
                 prune: $ctx.prune,
-                stale: []
+                stale: [],
+                manifest: $ctx.write
             }}
         />
     </If>
@@ -67,7 +76,8 @@
             folders: [],
             changed: [],
             prune: $ctx.prune,
-            stale: []
+            stale: [],
+            manifest: $ctx.write
         }}
     />
 </Module>

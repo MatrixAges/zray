@@ -9,6 +9,7 @@ const Input = @import("../../module_input.zig");
 const ModuleRecord = @import("../../module_record.zig");
 const Target = @import("../target/host.zig");
 const Loading = @import("host.zig");
+const registry = @import("../target/registry.zig");
 
 pub fn run(self: *Project, index: usize, comptime phase: Loading.Phase) zx.Error!void {
     const frames = &self.load_frames;
@@ -90,39 +91,57 @@ fn visitImport(self: *Project, frame: *LoadFrame, header: anytype, import_row: u
     const scope = frame.packageScope(self.options.package_scopes, unit.path);
     const scoped = scope.nativeInterfaces(self.options.native_interfaces);
     const externals = scope.externals(self.options.externals);
-    var delivery: Loading.DeliveryRoute = undefined;
 
-    const route = switch (try Loading.route(self.arena.child_allocator, &frame.imported_names, self.options.internal_modules, scoped, externals, item, &delivery)) {
-        .duplicate => |name| return self.reporter.fail(.name, name.span, "duplicate import binding"),
-        .selected => |selected| selected,
-    };
+    if (try frame.imported_names.claim(self.arena.child_allocator, item)) |name| {
+        return self.reporter.fail(.name, name.span, "duplicate import binding");
+    }
+
+    const target = Target.classify(item.path);
+    const internal = self.options.internal_modules;
+
+    if (target == .Package) {
+        if (registry.select(internal, "module", item.path, false).first) |index| {
+            const native = &internal[index];
+
+            try self.importNativeSeed(frame, native.*, item);
+            if (phase == .body) try self.rememberImport(frame, item, .native, native.key());
+
+            return null;
+        }
+    } else if (target == .Interface) {
+        switch (registry.native(scoped, item.path, true)) {
+            .duplicate => return self.reporter.fail(.module, item.span, "duplicate native interface module"),
+            .found => |entry| {
+                if (registry.select(externals, "specifier", item.path, false).first != null) {
+                    return self.reporter.fail(.module, item.span, "native declarations conflict with legacy external signatures");
+                }
+
+                try self.importNativeSeed(frame, entry.*, item);
+                if (phase == .body) try self.rememberImport(frame, item, .native, entry.key());
+
+                return null;
+            },
+            .missing => {},
+        }
+
+        if (item.kind != .function or item.nameCount() != 1) {
+            return self.reporter.fail(.module, item.span, "external interfaces require a default function import");
+        }
+
+        const first = registry.select(externals, "specifier", item.path, false).first orelse {
+            return self.reporter.fail(.capability, item.span, "this module has no registered pure interfaces");
+        };
+
+        try self.importExternalSeed(externals, first, item, &frame.imports);
+        if (phase == .body) try self.rememberImport(frame, item, .external, null);
+
+        return null;
+    }
 
     var path_buffer: [512]u8 = undefined;
     var path_memory = std.heap.BufferFirstAllocator.init(&path_buffer, paths.allocator());
 
     const resolved: Target.Resolved = target_block: {
-        const target = switch (route) {
-            .target => |target| target,
-            .interface => |resolved| {
-                switch (resolved) {
-                    .native => |entry| {
-                        try self.importNativeSeed(frame, entry.*, item);
-                        if (phase == .body) try self.rememberImport(frame, item, .native, entry.key());
-                    },
-                    .legacy => |first| {
-                        try self.importExternalSeed(externals, first, item, &frame.imports);
-                        if (phase == .body) try self.rememberImport(frame, item, .external, null);
-                    },
-                    .duplicate => return self.reporter.fail(.module, item.span, "duplicate native interface module"),
-                    .conflict => return self.reporter.fail(.module, item.span, "native declarations conflict with legacy external signatures"),
-                    .invalid_legacy => return self.reporter.fail(.module, item.span, "external interfaces require a default function import"),
-                    .missing_legacy => return self.reporter.fail(.capability, item.span, "this module has no registered pure interfaces"),
-                }
-
-                return null;
-            },
-        };
-
         switch (target) {
             .Invalid => return self.reporter.fail(.module, item.span, "invalid or unknown import specifier"),
             .Intrinsic => {

@@ -1,4 +1,7 @@
-import { AstPositionView, readAstPosition } from "ast_rows"
+import integers from "std:integer"
+
+import { expression_slot } from "../position"
+import readPosition from "../read_position"
 
 import type { AstWriter } from "ast_rows"
 
@@ -7,5 +10,8 @@ export type Input = AstWriter
 export type Output = u32
 
 export default function (in: Input): Output {
-    return readAstPosition(in, AstPositionView.Rows).expression_base
+    return integers.narrow(readPosition([
+        in.positions,
+        expression_slot
+    ]))
 }

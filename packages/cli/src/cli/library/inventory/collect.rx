@@ -5,7 +5,13 @@
 
     <Store from="collected" as="state" />
 
-    <Call fn="index.listPublicationDirectory" in={$in.directory} />
+    <Call
+        fn="index.listPublicationDirectory"
+        in={{
+            path: $in.directory,
+            follow_symlinks: true
+        }}
+    />
 
     <Loop on={$in.valid && $in.index < $in.entries.length}>
         <Call

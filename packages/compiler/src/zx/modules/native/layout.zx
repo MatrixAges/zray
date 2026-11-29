@@ -1,0 +1,53 @@
+import { indexOfText } from "std:bytes"
+
+import type { Diagnostic } from "../../frontend/lexer/model"
+import type { Span } from "../../frontend/lexer/token_model"
+import type { Declaration } from "../../frontend/parser/declarations/model"
+
+export type Input = {
+    source: u8[],
+    declarations: Declaration[],
+    diagnostic: Diagnostic
+}
+
+export type Output = {
+    newline: string,
+    spans: Span[],
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    if (in.diagnostic.message != "") {
+        return {
+            newline: "",
+            spans: [],
+            diagnostic: in.diagnostic
+        }
+    }
+
+    const spans: Span[] = []
+
+    const state = loop({
+        index: 0,
+        spans
+    }, {
+        while: current => current.index < in.declarations.length,
+        next: current => {
+            const declaration = in.declarations[current.index]
+
+            if (declaration.enumeration) {
+                current.spans = current.spans.push(declaration.span)[0]
+            }
+
+            current.index += 1
+        }
+    })
+
+    const has_crlf = indexOfText(in.source, 0, "\r\n") != null
+
+    return {
+        newline: has_crlf ? "\r\n" : "\n",
+        spans: state.spans,
+        diagnostic: in.diagnostic
+    }
+}

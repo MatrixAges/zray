@@ -366,3 +366,51 @@ pub const Projection = struct {
         return &Definition.layout;
     }
 };
+
+pub fn LinkedView(comptime Functions: type) type {
+    const groups = Projection.body_groups;
+    const Part = std.meta.Child(@FieldType(Functions, "prefix"));
+    const Headers = std.meta.Child(@FieldType(Part, "headers"));
+    const References = std.meta.Elem(@FieldType(Part, "bodies"));
+    const Columns = std.meta.Child(@FieldType(Functions, "columns"));
+    const Layout = std.meta.Child(@FieldType(Functions, "contract_layout"));
+
+    const Table = struct {
+        headers: Headers,
+        rows: [groups.len]memory.ReferenceColumn,
+        references: [groups.len]References,
+        view: Part,
+        fn borrow(self: *@This(), table: *const ir.FunctionTable) void {
+            self.headers = zx.columns.borrow(Headers, table);
+
+            inline for (groups, 0..) |group, index| {
+                self.rows[index] = memory.borrowReferenceRows(@field(table, group[1]));
+                self.references[index] = @ptrCast(&self.rows[index]);
+            }
+
+            self.view = .{
+                .headers = &self.headers,
+                .bodies = &self.references,
+            };
+        }
+    };
+
+    return struct {
+        prefix: Table,
+        local: Table,
+        input: Functions,
+        pub fn init(self: *@This(), prefix: *const ir.FunctionTable, local: *const ir.FunctionStorage) void {
+            const tail = local.view();
+
+            self.prefix.borrow(prefix);
+            self.local.borrow(&tail);
+
+            self.input = .{
+                .prefix = &self.prefix.view,
+                .local = &self.local.view,
+                .columns = Projection.groups(Columns, groups),
+                .contract_layout = Projection.contractLayout(Layout),
+            };
+        }
+    };
+}

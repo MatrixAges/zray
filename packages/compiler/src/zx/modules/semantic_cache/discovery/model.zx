@@ -18,7 +18,7 @@ export type Batch = {
     count: u64
 }
 
-export type Input = {
+export type Request = {
     batch: Batch,
     eligible?: u64,
     standard: Registry,
@@ -30,3 +30,18 @@ export type Output = {
     keys: string[],
     needs_scope?: u64
 }
+
+export type Input = Request.Omit("batch") & {
+    paths: Paths,
+    first: u64,
+    count: u64
+}
+
+export type Cursor = {
+    source: Input,
+    first: u64,
+    eligible?: u64,
+    needs_scope?: u64
+}
+
+export type Progress = Cursor.Pick("first", "needs_scope")

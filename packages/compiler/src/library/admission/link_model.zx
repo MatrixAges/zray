@@ -1,0 +1,42 @@
+import type { Index } from "core/bytes/index/model"
+import type { TextColumn } from "memory"
+import type { Input as Entry } from "../entry/plan"
+import type { Status } from "./model"
+
+export { Status } from "./model"
+
+export enum Step {
+    Bind,
+    Initializer,
+    Publish
+}
+
+export type Input = {
+    names: TextColumn,
+    analyzed: bool[]
+}
+
+export type Cursor = Input & {
+    index: Index,
+    row: u64,
+    status: Status
+}
+
+export type Initializers = {
+    source: u64,
+    position: u64,
+    count: u64
+}
+
+export type Request = {
+    step: Step,
+    source: u64,
+    initializer?: u64,
+    append_body: bool,
+    function_id?: u32
+}
+
+export type Operation = Request & {
+    count: u64,
+    entry: Entry
+}

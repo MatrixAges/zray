@@ -3,21 +3,27 @@
 
     <Args in={[string, string]} out={Manifest.Location?} />
 
-    <Call fn="index.physicalPackagePath" in={$in[1]} />
+    <Call
+        fn="index.resolvePublicationPath"
+        in={[
+            $in[1],
+            true
+        ]}
+    />
 
-    <If on={$ctx.physicalPackagePath != null}>
+    <If on={$ctx.resolvePublicationPath != ""}>
         <Call
             fn="../../../standard/path/relative_from"
             in={[
                 $in[0],
-                $ctx.physicalPackagePath
+                $ctx.resolvePublicationPath
             ]}
         />
 
         <Call
             fn="location"
             in={[
-                $ctx.physicalPackagePath,
+                $ctx.resolvePublicationPath,
                 $ctx.relative_from
             ]}
         />

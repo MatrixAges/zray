@@ -6,32 +6,27 @@ const source = @import("cli_source");
 const Compile = @import("../compilation/state.zig");
 const Loaded = @import("../project.zig").Loaded;
 const Paths = @import("toolchain_cache").Paths;
-const Build = @import("../build.zig");
-const State = Build.State;
-const effects = @import("../sources/effects.zig");
 const memory = @import("zx").memory;
-const Error = effects.Error;
 const layouts = @import("cli_abi").layouts.@"zig:native_build_host";
-const NodeBindings = layouts.NodeBindings;
-const CommandDestination = layouts.CommandDestination;
-const ObservedResult = layouts.ObservedResult;
-const BackendCache = layouts.BackendCache;
-const NativeTranslation = layouts.NativeTranslation;
-pub const preparation = @import("prepare.zig");
+const preparation = @import("prepare.zig");
+const observed = @import("observed.zig");
+const registration_api = @import("watch_inputs").observation.registration;
+const Invocation = std.meta.Child(application_entry.Input);
+const ObservedBuild = std.meta.Child(std.meta.Child(@FieldType(Invocation, "observed_result")));
 pub const Status = @import("cli_abi").native.@"zig:native_build_host".Status;
 pub const CompilationStatus = @import("cli_abi").native.@"zig:compilation_host".Status;
 pub const RxStatus = @import("cli_abi").native.@"zig:rx_execution_host".Status;
+const application_entry = source.build_native_application;
+const History = std.meta.Child(@FieldType(application_entry.zx_pending, "store_0"));
+
+const StoreHost = struct {
+    store_0: *History,
+    pub fn commit(self: *StoreHost, pending: application_entry.zx_pending) error{}!void {
+        if (pending.store_0) |next| self.store_0.* = next;
+    }
+};
 
 pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBundle, project: *const Loaded, toolchain: Paths) !Compile.Status {
-    var state: State = .{
-        .context = context,
-        .bundle = bundle,
-        .project = project,
-        .toolchain = toolchain,
-    };
-
-    const entry = @import("cli_source").build_native_application;
-    const reference = &state;
     var arena = std.heap.ArenaAllocator.init(context.allocator);
 
     defer arena.deinit();
@@ -92,7 +87,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
         break :target if (use_host_target) try builtin.target.zigTriple(scratch) else null;
     };
 
-    const Settings = std.meta.Child(@FieldType(std.meta.Child(entry.Input), "command"));
+    const Settings = std.meta.Child(@FieldType(std.meta.Child(application_entry.Input), "command"));
 
     const settings: Settings = .{
         .tool = toolchain.executable,
@@ -105,13 +100,59 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
         .imports = bundle.entry.imports,
     };
 
-    const invocation: std.meta.Child(entry.Input) = .{
-        .build = @ptrCast(&reference),
+    const environment = try processEnvironment(scratch, context.environment);
+    const configured_global = context.environment.get("ZIG_GLOBAL_CACHE_DIR");
+    const toolchain_root = if (configured_global == null) try @import("toolchain_cache").root(scratch, context.environment) else null;
+
+    const protocol: layouts.ProtocolConfig = .{
+        .version = backend.protocol.version,
+        .config_size = backend.protocol.config_size,
+        .digest_size = backend.protocol.digest_size,
+    };
+
+    var registration: registration_api.Context = if (context.watch) |watch|
+        .{ .inputs = watch.inputs }
+
+    else
+        undefined;
+
+    const registration_reference = &registration;
+    var random: [16]u8 = undefined;
+
+    std.Io.random(context.io, &random);
+
+    var abi: native_paths.Abi = undefined;
+    var workspace: preparation.Workspace = undefined;
+    var node_sources: ?preparation.NodeSources = null;
+    var observed_build: ObservedBuild = undefined;
+
+    defer if (node_sources) |*resources| resources.deinit();
+
+    var invocation: Invocation = .{
+        .phase = .Start,
+        .registration = if (context.watch != null) @ptrCast(&registration_reference) else null,
+        .output = options.output.?,
+        .random = &random,
+        .files = null,
+        .declaration = null,
+        .bindings = null,
+        .resources = null,
+        .workspace = null,
+        .observed_result = null,
+        .observation = null,
+        .observed_published = false,
+        .environment = environment,
+        .protocol = &protocol,
+        .configured_global = configured_global,
+        .toolchain_root = toolchain_root,
         .node = options.host == .node,
+        .separator = &.{std.fs.path.sep},
+        .bundled_runner = bundle.runner,
+        .has_signature = bundle.signature != null,
+        .native_ports = try preparation.hasNativePorts(scratch, bundle),
         .target = if (target_query) |_| &backend_target else |_| null,
         .assembly = options.assembly,
         .command = &settings,
-        .observed = context.watch != null,
         .previous_backend = previous_backend,
         .observed_paths = observed_paths,
         .generated = &.{
@@ -120,19 +161,94 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
             .imports = @ptrCast(&generated_imports),
         },
         .native = &.{
-            .build = @ptrCast(&reference),
+            .environment = environment,
+            .protocol = &protocol,
             .observed = context.watch != null,
             .count = native_modules.len,
             .imports = @ptrCast(&native_imports),
             .modules = &module_columns.view,
             .setup = &paths.setup,
-            .abi_views = &state.abi_views.view,
+            .abi_views = &abi.view,
         },
     };
 
-    defer state.deinit();
+    defer if (invocation.files) |files| {
+        std.Io.Dir.cwd().deleteTree(context.io, files.directory) catch {};
+    };
 
-    const result = entry.executeIn(scratch, &invocation, context.io) catch |err| return state.failure.unwrap(err);
+    var history: History = &.{ .responses = &.{}, .pending = null };
+    var store_host: StoreHost = .{ .store_0 = &history };
+
+    const result = while (true) {
+        const step = application_entry.executeIn(scratch, &invocation, &store_host, context.io) catch |err| {
+            if (err == error.ObservationFailure) return registration.failure.?;
+
+            return err;
+        };
+
+        switch (step.phase) {
+            .Done => break step.status.?,
+            .Prepare => {
+                invocation.phase = .Prepare;
+                invocation.files = step.files;
+                invocation.bindings = step.bindings;
+            },
+            .RenderBindings => {
+                const signature = bundle.signature.?;
+
+                invocation.declaration = try @import("napi_declarations").render(scratch, signature.types, signature.input, signature.output);
+            },
+            .RenderResources => {
+                node_sources = try preparation.nodeResources(scratch, bundle);
+                invocation.resources = try preparation.resourceView(scratch, &node_sources.?);
+            },
+            .RenderWorkspace => {
+                try workspace.init(scratch, context.options, bundle, project, if (node_sources) |*resources| resources else null, step.runner, &abi);
+
+                invocation.workspace = &workspace.input;
+                invocation.phase = .WorkspaceReady;
+            },
+            .ResolveArtifact => {
+                observed_build = step.observed_result.?.*;
+
+                if (observed_build.response.response.status != .BackendFailed) {
+                    observed_build.executable = try observed.artifactName(context.io, scratch, options);
+                }
+
+                invocation.observed_result = &observed_build;
+                invocation.phase = .ObservedReady;
+            },
+            .ReportTranslation => {
+                if (step.response) |response| try reportTranslationFailure(context.io, response);
+
+                break .Failed;
+            },
+            .ReportObserved => {
+                const observation = step.observation.?;
+                const watch = context.watch.?;
+
+                watch.backend_paths = try retainBackendPaths(watch.backend_owner.allocator(), observation.dependencies.paths);
+
+                try backend.report(observation.response, context.stderr);
+
+                invocation.observation = observation;
+                invocation.bindings = step.bindings;
+                invocation.phase = .AuthorizePublication;
+            },
+            .PublishObserved => {
+                invocation.observed_published = try observed.publish(context.io, scratch, context.watch.?.inputs, options, invocation.observation.?, invocation.bindings);
+                invocation.phase = .ObservedPublished;
+            },
+            .PublishStaged => {
+                const files = invocation.files.?;
+
+                try publishStaged(context.io, scratch, files.binary, invocation.output);
+
+                invocation.phase = .StagedPublished;
+            },
+            .Start, .WorkspaceReady, .ObservedReady, .AuthorizePublication, .ObservedPublished, .StagedPublished => unreachable,
+        }
+    };
 
     return switch (result) {
         .Success => .success,
@@ -140,10 +256,39 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
         .BackendFailed => .backend_failed,
         .Retry => .retry,
         .InvalidTarget => if (target_query) |_| unreachable else |err| err,
+        .UnsupportedNodeTarget => error.UnsupportedNodeTarget,
+        .UnsupportedHostReference => error.UnsupportedHostReference,
+        .UnsupportedNodeRunner => error.UnsupportedNodeRunner,
+        .UnsupportedWasmRunner => error.UnsupportedWasmRunner,
+        .MissingApplicationSignature => error.MissingApplicationSignature,
+        .NodeImportLibraryRequired => error.NodeImportLibraryRequired,
         .IncompleteInputs => error.IncompleteBackendInputs,
+        .UnsupportedBuildArtifact => error.UnsupportedBuildArtifact,
+        .NodeAddonExtensionRequired => error.NodeAddonExtensionRequired,
+        .MissingNodeSignature => error.MissingNodeSignature,
+        .InvalidBackendProtocol => error.InvalidBackendProtocol,
+        .BackendVersionMismatch => error.BackendVersionMismatch,
+        .BackendDiagnosticsTooComplex => error.BackendDiagnosticsTooComplex,
+        .IncompleteBackendResponse => error.IncompleteBackendResponse,
         .ConflictingOutputPaths => error.ConflictingOutputPaths,
         .NodeBindingWouldOverwriteFile => error.NodeBindingWouldOverwriteFile,
     };
+}
+
+const EnvironmentEntry = @import("cli_abi").native.@"zig:native_build_host".EnvironmentEntry;
+
+fn processEnvironment(allocator: std.mem.Allocator, map: *const std.process.Environ.Map) ![]const EnvironmentEntry {
+    const keys = map.keys();
+    const values = map.values();
+    const entries = try allocator.alloc(layouts.EnvironmentEntry, keys.len);
+    const rows = try allocator.alloc(EnvironmentEntry, keys.len);
+
+    for (keys, values, entries, rows) |name, value, *entry_value, *row| {
+        entry_value.* = .{ .name = name, .value = value };
+        row.* = entry_value;
+    }
+
+    return rows;
 }
 
 pub fn status(result: anytype) Compile.Status {
@@ -168,256 +313,55 @@ pub fn sourceStatus(result: Compile.Status) Status {
     return sourceStatusAs(Status, result);
 }
 
-pub fn createBuildBindings(allocator: std.mem.Allocator, handle: *const anyopaque) (Error || std.mem.Allocator.Error)!*const NodeBindings {
-    const self = State.get(handle);
-    const bundle = self.bundle;
+fn retainBackendPaths(allocator: std.mem.Allocator, paths: []const []const u8) ![]const []const u8 {
+    const retained = try allocator.alloc([]const u8, paths.len);
 
-    const plan = @import("cli_source").node_binding_paths.executeIn(allocator, &.{
-        .output = self.context.options.output.?,
-        .runner = bundle.runner != null,
-        .signature = bundle.signature != null,
-    }) catch |err| return self.failure.save(err);
+    for (paths, retained) |path, *row| row.* = try allocator.dupe(u8, path);
 
-    switch (plan.status) {
-        .Ready => {},
-        .UnsupportedNodeRunner => return self.failure.save(error.UnsupportedNodeRunner),
-        .NodeAddonExtensionRequired => return self.failure.save(error.NodeAddonExtensionRequired),
-        .MissingNodeSignature => return self.failure.save(error.MissingNodeSignature),
+    return retained;
+}
+
+pub fn spawnBackend(allocator: std.mem.Allocator, io: std.Io, request: *const layouts.ProcessRequest) !*const layouts.ProcessResult {
+    var environment: std.process.Environ.Map = .init(allocator);
+
+    defer environment.array_hash_map.deinit(allocator);
+
+    for (request.environment) |entry_value| {
+        try environment.array_hash_map.put(allocator, entry_value.name, entry_value.value);
     }
 
-    const paths = plan.paths.?;
-    const signature = bundle.signature.?;
-    const declarations = @import("napi_declarations").render(allocator, signature.types, signature.input, signature.output) catch |err| return self.failure.save(err);
-    const bindings = try allocator.create(NodeBindings);
+    const captured = try backend.spawn(io, allocator, request.argv, &environment, request.request);
+    const result = try allocator.create(layouts.ProcessResult);
 
-    bindings.* = .{
-        .module = paths.module,
-        .declaration = paths.declaration,
-        .module_source = paths.source,
-        .declaration_source = declarations,
-    };
-
-    return bindings;
-}
-
-pub const Staged = struct {
-    directory: []const u8,
-    binary: []const u8,
-    assembly: ?[]const u8,
-    pub fn init(io: std.Io, allocator: std.mem.Allocator, options: @import("../options.zig").Options) !Staged {
-        var random: [16]u8 = undefined;
-
-        std.Io.random(io, &random);
-
-        const files = (try source.open_staged_output.executeIn(allocator, &.{
-            .binary = options.output.?,
-            .assembly = options.assembly,
-            .separator = &.{std.fs.path.sep},
-            .random = &random,
-        }, io)) orelse return error.ConflictingOutputPaths;
-
-        return .{ .directory = files.directory, .binary = files.binary, .assembly = files.assembly };
-    }
-    pub fn deinit(self: Staged, io: std.Io) void {
-        std.Io.Dir.cwd().deleteTree(io, self.directory) catch {};
-    }
-    pub fn publish(self: Staged, io: std.Io, allocator: std.mem.Allocator, options: @import("../options.zig").Options) !void {
-        const host = @import("publication_host");
-        var failure: host.Failure = .{};
-
-        var directory: host.directory = .{
-            .io = io,
-            .allocator = allocator,
-            .failure = &failure,
-            .source = std.fs.path.dirname(self.binary).?,
-        };
-
-        defer directory.deinit();
-
-        var arena = std.heap.ArenaAllocator.init(allocator);
-
-        defer arena.deinit();
-
-        const cursor = &directory;
-        const binary_target = options.output.?;
-
-        const published = source.publish_staged.executeIn(arena.allocator(), &.{
-            .binary_source = self.binary,
-            .binary_target = binary_target,
-            .assembly_source = self.assembly,
-            .assembly_target = options.assembly,
-            .directory = @ptrCast(&cursor),
-        }, io) catch |err| return failure.unwrap(err);
-
-        if (!published) return error.UnsupportedBuildArtifact;
-    }
-};
-
-pub fn openStagedOutput(allocator: std.mem.Allocator, handle: *const anyopaque) (Error || std.mem.Allocator.Error)!*const CommandDestination {
-    const self = State.get(handle);
-    const context = self.context;
-    const staged = Staged.init(context.io, context.allocator, context.options) catch |err| return self.failure.save(err);
-
-    self.staged = staged;
-
-    const files = try allocator.create(CommandDestination);
-
-    files.* = .{ .binary = staged.binary, .assembly = staged.assembly };
-
-    return files;
-}
-
-pub fn openBackendEnvironment(handle: *const anyopaque) Error!void {
-    const self = State.get(handle);
-    const context = self.context;
-    const allocator = context.allocator;
-    var entries = context.environment.array_hash_map.clone(allocator) catch |err| return self.failure.save(err);
-
-    errdefer entries.deinit(allocator);
-    entries.put(allocator, backend.constants.library_environment_key, self.toolchain.library) catch |err| return self.failure.save(err);
-
-    self.environment = .{ .allocator = allocator, .array_hash_map = entries };
-}
-
-pub fn openBackendTranslation(allocator: std.mem.Allocator, handle: *const anyopaque) (Error || std.mem.Allocator.Error)!*const BackendCache {
-    const self = State.get(handle);
-    const context = self.context;
-    const cache = Build.Observed.Cache.init(context.io, context.allocator, context.environment) catch |err| return self.failure.save(err);
-    self.translation = .{ .arena = .init(context.allocator), .cache = cache };
-
-    const paths = try allocator.create(BackendCache);
-
-    paths.* = .{ .cwd = cache.cwd, .local = cache.local, .global = cache.global };
-
-    return paths;
-}
-
-pub fn reportStagedTranslationFailure(handle: *const anyopaque) Error!void {
-    const self = State.get(handle);
-    const failure = &self.translation.?.pending.?;
-    var buffer: [4096]u8 = undefined;
-    var stderr = std.Io.File.stderr().writer(self.context.io, &buffer);
-
-    failure.report(&stderr.interface) catch |err| return self.failure.save(err);
-    stderr.interface.flush() catch |err| return self.failure.save(err);
-}
-
-pub fn spawnStagedBackend(handle: *const anyopaque, arguments: []const []const u8) Error!bool {
-    const self = State.get(handle);
-    const io = self.context.io;
-
-    var child = std.process.spawn(io, .{
-        .argv = arguments,
-        .environ_map = &self.environment.?,
-    }) catch |err| return self.failure.save(err);
-
-    const termination = child.wait(io) catch |err| return self.failure.save(err);
-
-    return termination == .exited and termination.exited == 0;
-}
-
-pub fn publishStagedBackend(handle: *const anyopaque) Error!void {
-    const self = State.get(handle);
-    const context = self.context;
-
-    self.staged.?.publish(context.io, context.allocator, context.options) catch |err| return self.failure.save(err);
-}
-
-pub fn spawnObservedBackend(handle: *const anyopaque, arguments: []const []const u8) Error!void {
-    const self = State.get(handle);
-    const context = self.context;
-
-    self.response = backend.process.run(context.io, context.allocator, arguments, &self.environment.?, .application) catch |err| return self.failure.save(err);
-}
-
-pub fn resolveObservedNativeInputs(handle: *const anyopaque, translation_failed: bool) Error!void {
-    const self = State.get(handle);
-    const context = self.context;
-    const translation = &self.translation.?;
-    const watch = context.watch.?;
-    const response = if (translation_failed) &translation.pending else &self.response;
-    self.observed = Build.Observed.resolveBatches(context.io, &response.*.?, translation.responses.items, translation.cache, self.toolchain.library, context.options, watch.inputs, watch.backend_owner.allocator()) catch |err| return self.failure.save(err);
-    response.* = null;
-
-    translation.deinit();
-
-    self.translation = null;
-
-    self.releaseEnvironment();
-}
-
-pub fn reportObservedNativeBuild(allocator: std.mem.Allocator, handle: *const anyopaque) (Error || std.mem.Allocator.Error)!*const ObservedResult {
-    const self = State.get(handle);
-    const response = &self.observed.?.response;
-    const writer = self.context.stderr;
-
-    response.report(writer) catch |err| return self.failure.save(err);
-
-    const result = try allocator.create(ObservedResult);
-
-    result.* = .{ .succeeded = response.succeeded, .inputs_complete = response.inputs_complete };
+    result.* = .{ .stdout = captured.stdout, .stderr = captured.stderr, .exited = captured.exited };
 
     return result;
 }
 
-pub fn publishObservedNativeBuild(handle: *const anyopaque, bindings: ?*const NodeBindings) Error!bool {
-    const self = State.get(handle);
-    const context = self.context;
+fn reportTranslationFailure(io: std.Io, result: *const layouts.ReceivedResponse) !void {
+    try backend.checkStatus(result.response.status);
 
-    return self.observed.?.publish(context.io, context.allocator, context.watch.?.inputs, context.options, bindings) catch |err| self.failure.save(err);
+    var buffer: [4096]u8 = undefined;
+    var stderr = std.Io.File.stderr().writer(io, &buffer);
+
+    try backend.report(result, &stderr.interface);
+    try stderr.interface.flush();
 }
 
-pub fn spawnNativeTranslation(
-    allocator: std.mem.Allocator,
-    handle: *const anyopaque,
-    arguments: []const []const u8,
-    observed: bool,
-) (Error || std.mem.Allocator.Error)!?*const NativeTranslation {
-    const self = State.get(handle);
-    const translation = &self.translation.?;
-    var result = backend.process.run(self.context.io, translation.arena.child_allocator, arguments, &self.environment.?, .translation) catch |err| return self.failure.save(err);
-    var transferred = false;
+fn publishStaged(io: std.Io, allocator: std.mem.Allocator, binary: []const u8, output: []const u8) !void {
+    const directory = try std.Io.Dir.cwd().openDir(io, std.fs.path.dirname(binary).?, .{ .iterate = true });
 
-    defer if (!transferred) result.deinit();
+    defer directory.close(io);
 
-    if (!result.succeeded) {
-        translation.pending = result;
-        transferred = true;
+    const published = try source.publish_staged.executeIn(allocator, &.{
+        .binary_source = binary,
+        .binary_target = output,
+        .directory = @import("publication_host").directory.handleValue(directory),
+    }, io);
 
-        return null;
-    }
-
-    const digest = try allocator.dupe(u8, &result.digest.?);
-
-    if (observed) {
-        try translation.responses.append(translation.arena.allocator(), result);
-
-        transferred = true;
-    }
-
-    const generated = try allocator.create(NativeTranslation);
-
-    generated.* = .{ .digest = digest, .adapter = try compiler.zig.host.cAdapter(allocator) };
-
-    return generated;
+    if (!published) return error.UnsupportedBuildArtifact;
 }
 
-pub fn preloadBackendPath(handle: *const anyopaque, path: []const u8) Error!void {
-    const self = State.get(handle);
-    const registration = @import("watch_inputs").observation.registration;
-
-    registration.preload(self.context.watch.?.inputs, self.context.io, path) catch |err| return self.failure.save(err);
-}
-
-pub fn expireBackendPath(handle: *const anyopaque, path: []const u8) void {
-    const entries = &State.get(handle).context.watch.?.inputs.entries;
-    const entry = entries.getPtr(path) orelse return;
-
-    if (entry.backend_preloaded) _ = entries.remove(path);
-}
-
-pub fn publishBackendPaths(handle: *const anyopaque) void {
-    const self = State.get(handle);
-
-    self.context.watch.?.backend_paths = self.observed.?.input_paths;
+pub fn renderNativeAdapter(allocator: std.mem.Allocator) ![]const u8 {
+    return compiler.zig.host.cAdapter(allocator);
 }

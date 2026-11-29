@@ -57,21 +57,6 @@ const Host = struct {
 
                 result.value = try value.view(@TypeOf(result.value), allocator);
             },
-            .DescribeCall => {
-                const target = request.row.?;
-                const function = evaluator.program.functions.at(target);
-                const description = try allocator.create(std.meta.Child(@TypeOf(result.description)));
-
-                description.* = .{
-                    .calls = function.expressions.call_functions,
-                    .target = target,
-                    .stores = function.stores.count(),
-                    .external = function.external != null,
-                    .depth = evaluator.call_depth,
-                };
-
-                result.description = description;
-            },
             .FindCall => switch (try evaluator.graph.calls.lookup(evaluator.allocator, request.probe.?)) {
                 .hit => |value| result.value = try value.view(@TypeOf(result.value), allocator),
                 .miss => |key| {
@@ -121,12 +106,22 @@ pub fn execute(evaluator: *Evaluator, id: ir.ExprId, target: ir.TypeId, span: zx
     }
 
     const layout = Value.layout(std.meta.Child(@FieldType(Input, "layout")));
+    const Functions = std.meta.Child(@FieldType(Input, "functions"));
+    const table = evaluator.program.functions;
+
+    const functions: Functions = .{
+        .expressions = zx.columns.slice(@FieldType(Functions, "expressions"), table.expressions),
+        .stores = zx.columns.slice(@FieldType(Functions, "stores"), table.stores),
+        .native_modules = table.native_modules,
+    };
 
     const input: Input = .{
         .columns = &evaluator.columns.?,
         .types = &evaluator.types.?,
+        .functions = &functions,
         .id = @backingInt(id),
         .depth = depth,
+        .call_depth = evaluator.call_depth,
         .steps = evaluator.graph.steps,
         .environment = evaluator.environment,
         .layout = &layout,
@@ -144,7 +139,6 @@ pub fn execute(evaluator: *Evaluator, id: ir.ExprId, target: ir.TypeId, span: zx
             .text = "",
             .value = &.{ .text = null, .fields = &.{}, .safe = "true" },
             .key = null,
-            .description = &.{ .target = 0, .calls = &.{}, .stores = 0, .external = false, .depth = 0 },
         },
     };
 
@@ -218,23 +212,9 @@ pub const Evaluation = struct {
     }
 };
 
-/// A width of zero denotes an SMT Bool. Enumeration members share their bit-vector sort.
-pub fn symbolicWidth(target: ir.Type) ?u16 {
-    const numeric = @import("generated_verification_numeric");
-
-    const input: std.meta.Child(numeric.Input) = switch (target) {
-        .scalar => |scalar| .{ .scalar = @backingInt(scalar), .members = null },
-        .enumeration => |enumeration| .{ .scalar = null, .members = enumeration.members.len },
-        else => return null,
-    };
-
-    var scratch = std.heap.FixedBufferAllocator.init(&.{});
-
-    return numeric.executeIn(scratch.allocator(), &input) catch unreachable;
-}
-
 pub const Evaluator = struct {
     const Self = @This();
+
     allocator: std.mem.Allocator,
     scratch: *zx.Arena,
     program: ir.Program,
@@ -267,7 +247,7 @@ pub const Evaluator = struct {
     }
 
     pub fn boolean(self: *Self, value: []const u8, span: zx.Span) zx.Error![]const u8 {
-        return self.graph.bind(value, 0, .{ .file_name = self.program.file_name, .span = span });
+        return self.graph.bind(value, .{ .file_name = self.program.file_name, .span = span });
     }
 };
 
@@ -301,25 +281,31 @@ pub const Graph = struct {
     const registration = @import("generated_bind_symbolic_definition");
     const selection = @import("generated_select_symbolic_value");
     const Self = @This();
+    const Registration = std.meta.Child(registration.Input);
+    const TypeWidth = std.meta.Child(@typeInfo(@FieldType(Registration, "type_width")).optional.child);
     pub const Origin = struct { file_name: []const u8, span: zx.Span };
     pub const Definition = struct { name: []const u8, expression: []const u8, width: u16, origin: Origin };
     pub const Definitions = std.MultiArrayList(Definition);
+
     allocator: std.mem.Allocator,
     reporter: *zx.Reporter,
     definitions: Definitions = .empty,
     index: []u64 = &.{},
     calls: CallCache = .{},
     steps: usize = 0,
-    pub fn bind(self: *Self, expression: []const u8, width: u16, origin: Origin) zx.Error![]const u8 {
+    pub fn bind(self: *Self, expression: []const u8, origin: Origin) zx.Error![]const u8 {
+        return self.bindTyped(expression, origin, null);
+    }
+    fn bindTyped(self: *Self, expression: []const u8, origin: Origin, type_width: ?*const TypeWidth) zx.Error![]const u8 {
         const rows = self.definitions.slice();
 
-        const input: std.meta.Child(registration.Input) = .{
+        const input: Registration = .{
             .expression = expression,
+            .type_width = type_width,
             .lookup = &.{
                 .keys = rows.items(.expression),
                 .key = expression,
                 .widths = rows.items(.width),
-                .width = width,
                 .buckets = @ptrCast(&self.index),
                 .capacity = self.index.len,
             },
@@ -347,7 +333,7 @@ pub const Graph = struct {
             self.definitions.appendAssumeCapacity(.{
                 .name = definition.name,
                 .expression = expression,
-                .width = width,
+                .width = definition.width,
                 .origin = .{ .file_name = definition.file, .span = origin.span },
             });
 
@@ -365,9 +351,15 @@ pub const Graph = struct {
     /// Every composite is assembled from evaluations whose scalar leaves are already bound.
     pub fn retain(self: *Self, program: zx.ir.Program, type_id: zx.ir.TypeId, input: Value, span: zx.Span) zx.Error!Value {
         const text = input.scalar orelse return input;
-        const width = symbolicWidth(program.typeOf(type_id)) orelse return self.reporter.fail(.unsupported, span, "symbolic graph requires boolean, enum or fixed-width integer values");
+        const index = @backingInt(type_id);
 
-        return .{ .scalar = try self.bind(text, width, .{ .file_name = program.file_name, .span = span }) };
+        const width: TypeWidth = .{
+            .kind = program.types.kinds[index],
+            .first = program.types.first[index],
+            .second = program.types.second[index],
+        };
+
+        return .{ .scalar = try self.bindTyped(text, .{ .file_name = program.file_name, .span = span }, &width) };
     }
     pub fn select(self: *Self, program: zx.ir.Program, type_id: zx.ir.TypeId, condition: []const u8, yes: Value, no: Value, span: zx.Span) zx.Error!Value {
         const Request = std.meta.Child(selection.Input);

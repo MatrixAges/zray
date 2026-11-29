@@ -1,0 +1,25 @@
+<Module>
+    <Type from="link_model" as="Link" />
+
+    <Args in={Link.Initializers} out={Link.Initializers} />
+
+    <Store from="library_link" as="library" />
+
+    <Call
+        fn="submit"
+        in={{
+            step: Link.Step.Initializer,
+            source: $in.source,
+            append_body: false,
+            initializer: $in.position
+        }}
+        setter={[$store.library.operation]}
+    />
+
+    <Return
+        value={{
+            ...$in,
+            position: $in.position + 1
+        }}
+    />
+</Module>

@@ -112,7 +112,7 @@ pub fn merge(self: *Self, allocator: std.mem.Allocator, values: []const Entry, r
 
     defer arena.deinit();
 
-    const FunctionView = @import("../../ir/compare/linked/host.zig").View(std.meta.Child(@FieldType(Input, "functions")));
+    const FunctionView = @import("../../ir/compare/function.zig").LinkedView(std.meta.Child(@FieldType(Input, "functions")));
     var function_view: FunctionView = undefined;
 
     function_view.init(functions.prefix, functions.local);

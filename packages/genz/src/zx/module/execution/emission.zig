@@ -17,7 +17,7 @@ pub fn emitModuleImports(frame: *Frame) Error!void {
     const self = frame.lowering;
 
     const selected = frame.function orelse {
-        self.native_names = try @import("../../imports.zig").lower(self, &frame.output);
+        self.native_names = try publishNativeImports(self, &frame.output);
 
         return;
     };
@@ -43,14 +43,6 @@ pub fn emitModuleTypes(frame: *Frame) Error!void {
 
 pub fn emitModuleExports(frame: *Frame) Error!void {
     return emission.exports(frame.lowering, &frame.output);
-}
-
-pub fn emitModuleConstants(frame: *Frame) Error!void {
-    return @import("../constants.zig").append(frame.lowering, &frame.output);
-}
-
-pub fn emitModuleShape(frame: *Frame) Error!void {
-    return @import("../../shape.zig").lower(frame.lowering, &frame.output);
 }
 
 pub fn emitModuleAliases(frame: *Frame) Error!void {
@@ -94,7 +86,7 @@ pub fn suffixSeed(frame: *Frame) Error!void {
 const ParallelAllocator = struct {
     const std = @import("std");
 
-    pub fn append(self: *Lower, output: *@import("../../../node/declarations.zig").Output) Lower.Error!void {
+    pub fn append(self: *Lower, output: *@import("../../../node/blocks.zig").DeclarationSequence.Output) Lower.Error!void {
         const value = try @import("../../allocator.zig").lower(self, false);
 
         if (!@import("genz_options").generated_analysis) return output.append(self.allocator, .{ .constant = .{ .name = "zx_parallel_allocator", .value = value } });
@@ -125,7 +117,7 @@ const Declarations = struct {
     const seed = @import("../seed.zig");
     const generated = @import("genz_options").generated_analysis;
 
-    pub fn standard(self: *Lower, output: *@import("../../../node/declarations.zig").Output) Lower.Error!void {
+    pub fn standard(self: *Lower, output: *@import("../../../node/blocks.zig").DeclarationSequence.Output) Lower.Error!void {
         if (!generated) return seed.standard(self, output);
 
         const entry = @import("generated_module_standard");
@@ -141,7 +133,7 @@ const Declarations = struct {
         try publish(self, output, result);
     }
 
-    pub fn exports(self: *Lower, output: *@import("../../../node/declarations.zig").Output) Lower.Error!void {
+    pub fn exports(self: *Lower, output: *@import("../../../node/blocks.zig").DeclarationSequence.Output) Lower.Error!void {
         if (!generated) return seed.exports(self, output);
 
         const entry = @import("generated_module_exports");
@@ -163,7 +155,7 @@ const Declarations = struct {
 
         try publish(self, output, result);
     }
-    pub fn contracts(self: *Lower, output: *@import("../../../node/declarations.zig").Output) Lower.Error!void {
+    pub fn contracts(self: *Lower, output: *@import("../../../node/blocks.zig").DeclarationSequence.Output) Lower.Error!void {
         if (!generated) return seed.contracts(self, output);
 
         const query = @import("generated_module_contracts");
@@ -209,7 +201,7 @@ const Declarations = struct {
         };
     }
 
-    fn publish(self: *Lower, output: *@import("../../../node/declarations.zig").Output, result: anytype) Lower.Error!void {
+    fn publish(self: *Lower, output: *@import("../../../node/blocks.zig").DeclarationSequence.Output, result: anytype) Lower.Error!void {
         if (!result.valid) return error.OutOfMemory;
 
         const expressions = view.join(result.expressions.*, result.forms.*);
@@ -218,7 +210,7 @@ const Declarations = struct {
         try appendDeclarations(self, output, result.declarations);
     }
 
-    fn appendDeclarations(self: *Lower, output: *@import("../../../node/declarations.zig").Output, source: anytype) Lower.Error!void {
+    fn appendDeclarations(self: *Lower, output: *@import("../../../node/blocks.zig").DeclarationSequence.Output, source: anytype) Lower.Error!void {
         output.appendColumns(self.allocator, source, true) catch |err| return failure(err);
     }
 
@@ -309,3 +301,55 @@ const Ordering = struct {
         };
     }
 };
+
+fn publishNativeImports(self: *Lower, declarations: *@import("../../../node/blocks.zig").DeclarationSequence.Output) Lower.Error![]const []const u8 {
+    if (!@import("genz_options").generated_analysis) return @import("../../imports/seed.zig").lower(self, declarations);
+
+    const std = @import("std");
+    const view = @import("../../../node/view.zig");
+    const generated = @import("generated_native_imports");
+    const Input = std.meta.Child(generated.Input);
+    var scratch = std.heap.ArenaAllocator.init(self.workspace);
+
+    defer scratch.deinit();
+
+    const prelude = try declarations.spans.finish(self.allocator);
+    const expressions = view.rows(std.meta.Child(@FieldType(Input, "expressions")), self.builder.nodes.expressions);
+    const previous = view.rows(std.meta.Child(@FieldType(Input, "declarations")), self.builder.nodes.declaration_rows);
+
+    const input = Input{
+        .expressions = &expressions,
+        .declarations = &previous,
+        .first = prelude.start,
+        .count = prelude.len,
+        .publication_base = @intCast(self.builder.nodes.declaration_rows.tags.items.len),
+        .modules = self.program.native_modules.import_names,
+        .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
+    };
+
+    const output = generated.executeIn(scratch.allocator(), &input) catch |err| switch (err) {
+        error.OutOfMemory, error.IntegerOverflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    if (!output.valid) return error.OutOfMemory;
+
+    const imported = view.join(output.expressions.*, output.forms.*);
+
+    @import("../../../node/import_rows.zig").append(self.allocator, &self.builder.nodes.expressions, &imported) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.InvalidAst => unreachable,
+    };
+
+    declarations.appendColumns(self.allocator, output.declarations, false) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.InvalidAst => unreachable,
+    };
+
+    const names = try self.allocator.alloc([]const u8, output.alias_offsets.len);
+    const published = self.builder.nodes.declaration_rows.payloads.constant.fields.name.values.items;
+
+    for (names, output.alias_offsets) |*name, offset| name.* = published[offset];
+
+    return names;
+}

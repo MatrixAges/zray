@@ -1,0 +1,13 @@
+import type { BorrowedOperand, StateConversion as Output } from "ast_rows"
+
+export type Input = [BorrowedOperand, BorrowedOperand]
+
+export default function (in: Input): Output {
+    const [operand, call] = in
+
+    return {
+        root: call.root,
+        parts: operand.parts.push(operand.last)[0].concat(call.parts)[0],
+        last: call.last
+    }
+}

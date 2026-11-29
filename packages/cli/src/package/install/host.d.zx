@@ -62,19 +62,6 @@ export type Edge = {
     development: bool
 }
 
-export type Archive = {
-    source: string,
-    sha256: string,
-    declarations: Dependency[]
-}
-
-export type Package = {
-    name: string,
-    version: string,
-    workspace?: string,
-    archive?: Archive
-}
-
 export type LockedDeclarations = {
     names: Column,
     versions: Column,
@@ -90,8 +77,6 @@ export type Previous = {
     source: string
 }
 
-export declare function parseRegistry(allocator, source: u8[], limit: u64): Registry throws
-
 export declare function fetchArchive(
     allocator,
     io,
@@ -101,9 +86,3 @@ export declare function fetchArchive(
     source: string,
     release: Release
 ): string throws
-
-export declare function sealLock(
-    allocator,
-    packages: Package[],
-    dependencies: Edge[][][]
-): Previous throws

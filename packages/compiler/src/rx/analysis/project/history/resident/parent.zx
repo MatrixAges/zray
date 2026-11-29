@@ -16,14 +16,16 @@ export default function (in: Input): Output {
         while: state => state.continuing && state.before > 1,
         next: state => {
             const before = state.before - 1
-            const rows = memory.readOptionalU64List(epochs.edits, before)
+            const count = memory.optionalListLength(epochs.edits, before)
 
-            if (rows == null) {
+            if (count == null) {
                 state.continuing = false
-            } else if (overlaps({
+            } else if (overlaps([
                 digests,
-                rows
-            })) {
+                epochs.edits,
+                before,
+                count
+            ])) {
                 state.parent = before
             }
 

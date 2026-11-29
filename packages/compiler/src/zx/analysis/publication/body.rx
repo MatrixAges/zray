@@ -1,22 +1,51 @@
 <Module>
     <Type from="core/ir/body" as="IR" />
 
-    <Args in={IR.Body} out={IR.Body} />
+    <Args
+        in={{
+            body: IR.Body,
+            values_only: bool
+        }}
+        out={IR.Body}
+    />
 
-    <Call fn="../../modules/artifact/materializing/columns.control" in={$in.control} />
+    <If on={$in.values_only}>
+        <Call
+            module="values"
+            in={{
+                symbols: $in.body.symbols,
+                expressions: $in.body.expressions
+            }}
+        />
+
+        <Return
+            value={{
+                symbols: $ctx.values.symbols,
+                expressions: $ctx.values.expressions,
+                stores: $in.body.stores,
+                control: $in.body.control,
+                root: $in.body.root
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../../modules/artifact/materializing/columns.control"
+        in={$in.body.control}
+    />
 
     <Call
         module="values"
         in={{
-            symbols: $in.symbols,
-            expressions: $in.expressions
+            symbols: $in.body.symbols,
+            expressions: $in.body.expressions
         }}
     />
 
     <Call
         fn="../../modules/artifact/materializing/stores/own"
         in={{
-            source: $in.stores
+            source: $in.body.stores
         }}
     />
 
@@ -26,7 +55,7 @@
             symbols: $ctx.values.symbols,
             expressions: $ctx.values.expressions,
             control: $ctx.control,
-            root: $in.root
+            root: $in.body.root
         }}
     />
 </Module>

@@ -1,0 +1,28 @@
+<Module>
+    <Type from="model" as="Backend" />
+
+    <Args in={Backend.CacheContext} out={Backend.BackendCache} />
+
+    <Call
+        fn="../../../publication/target/index.resolvePublicationPath"
+        in={[
+            ".",
+            false
+        ]}
+    />
+
+    <Call
+        fn="../../../backend_dependencies/roots"
+        in={{
+            ...$in,
+            cwd: $ctx.resolvePublicationPath
+        }}
+    />
+
+    <Return
+        value={{
+            ...$ctx.roots,
+            cwd: $ctx.resolvePublicationPath
+        }}
+    />
+</Module>

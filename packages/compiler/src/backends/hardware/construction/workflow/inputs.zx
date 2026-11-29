@@ -1,5 +1,4 @@
 import integers from "std:integer"
-import memory from "memory"
 
 import space from "../../terms/parse/space"
 import portType from "./port_type"
@@ -11,11 +10,11 @@ export type Input = InputWalk
 export type Output = InputPort?
 
 export default function (in: Input): Output {
-    const { input_types, types, row } = in
+    const { inputs, types, row } = in
 
     const port = portType({
         types,
-        type_id: memory.readColumnU32(input_types, row)
+        type_id: inputs[row].type_id
     })
 
     const valid = space({

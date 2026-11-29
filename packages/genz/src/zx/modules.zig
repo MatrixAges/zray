@@ -2,7 +2,7 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../node.zig");
 const Lower = @import("lower.zig");
-const publication = @import("../node/declarations.zig");
+const publication = @import("../node/blocks.zig").DeclarationSequence;
 const generated = @import("genz_options").generated_analysis;
 pub const Analysis = @import("function_analysis.zig");
 pub const Names = struct { types: []const []const u8, functions: []const []const u8 };
@@ -49,7 +49,7 @@ fn signatureFiles(allocator: std.mem.Allocator, backing: std.mem.Allocator, prog
     try @import("types.zig").lower(&lower, &output, false);
 
     if (generated) {
-        try @import("modules/signature/execution.zig").lower(&lower, &output, names.functions, units);
+        try @import("modules/signature.zig").lowerUnits(&lower, &output, names.functions, units);
     } else {
         try signatureSeed(&lower, &output, names, units);
     }
@@ -126,11 +126,49 @@ pub fn publicEntry(allocator: std.mem.Allocator, backing: std.mem.Allocator, pro
     const temporary = arena.allocator();
     var lower = try initialize(temporary, backing, program, names, facts, null, !program.type_only);
     const prefix = try lower.declarations();
-    const suffix = try @import("public_exports.zig").append(&lower, names, members);
+    const suffix = try appendPublicExports(&lower, names, members);
 
     std.debug.assert(prefix.start + prefix.len == suffix.start);
 
     return @import("../render.zig").renderStored(allocator, lower.builder.nodes, .{ .start = prefix.start, .len = prefix.len + suffix.len });
+}
+
+fn appendPublicExports(lower: *Lower, names: Names, members: []const PublicMember) Error!@import("../node/stored.zig").Declarations {
+    if (comptime !@import("genz_options").generated_analysis) return @import("public_exports_seed.zig").append(lower, names, members);
+
+    const publicationFailure = @import("construction/publication.zig").failure;
+    const entry_module = @import("generated_public_exports");
+    const Input = std.meta.Child(entry_module.Input);
+    const zx = @import("zx");
+    const member_names = zx.memory.borrowTextColumn("name", members);
+    const functions = zx.memory.borrowReadColumn(ir.FunctionId, "function", members);
+    const start: u32 = @intCast(lower.builder.nodes.declaration_rows.tags.items.len);
+
+    const input: Input = .{
+        .names = zx.columns.pointer(@FieldType(Input, "names"), &member_names),
+        .functions = zx.columns.pointer(@FieldType(Input, "functions"), &functions),
+        .count = members.len,
+        .paths = names.functions,
+        .expression_base = @intCast(lower.builder.nodes.expressions.tags.items.len),
+        .declaration_base = start,
+    };
+
+    const output = zx.columns.invoke(entry_module.executeValue, lower.allocator, &input) catch |err| return publicationFailure(err);
+
+    if (!output.valid) return error.OutOfMemory;
+
+    const Output = std.meta.Child(entry_module.Output);
+    const Expressions = std.meta.Child(@FieldType(Output, "expressions"));
+    const Declarations = std.meta.Child(@FieldType(Output, "declarations"));
+    const columns = zx.columns;
+    const expressions = columns.view(Expressions, output.expressions);
+    const declarations = columns.view(Declarations, output.declarations);
+    const rows = @import("../node/import_rows.zig");
+
+    rows.appendBorrowed(lower.allocator, &lower.builder.nodes.expressions, &expressions) catch |err| return publicationFailure(err);
+    rows.appendBorrowed(lower.allocator, &lower.builder.nodes.declaration_rows, &declarations) catch |err| return publicationFailure(err);
+
+    return .{ .start = start, .len = @intCast(output.declarations.tags.len) };
 }
 
 pub fn entry(allocator: std.mem.Allocator, program: ir.Program, names: Names) Error![]u8 {
@@ -196,7 +234,7 @@ fn typesPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, progr
 
     lower.shared_types = false;
 
-    return @import("type_bundle.zig").render(allocator, &lower);
+    return TypeBundle.render(allocator, &lower);
 }
 
 fn functionPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, id: ir.FunctionId, names: Names, facts: Analysis, regular: bool, scratch: ?*TypeScratch) Error![]u8 {
@@ -226,7 +264,7 @@ fn functionPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, pr
 
     const workflow = Workflow;
     const form = workflow.functionForm(native, lower.value_functions[@backingInt(id)], regular);
-    const declarations = try @import("module/execution/function.zig").lower(&lower, id, form);
+    const declarations = try @import("module/execution/frame.zig").lowerFunction(&lower, id, form);
 
     return @import("../render.zig").renderStored(allocator, lower.builder.nodes, declarations);
 }
@@ -245,14 +283,18 @@ fn initialize(allocator: std.mem.Allocator, backing: std.mem.Allocator, program:
 
 const AbiView = struct {
     const Builder = @import("../builder.zig");
+    const zx = @import("zx");
+    const printer = @import("../printer/module.zig");
+    const abi_generator = @import("generated_abi_view");
+    const AbiInput = std.meta.Child(abi_generator.Input);
 
     pub const Alias = if (@import("genz_options").generated_analysis)
-        @import("abi_view/generated.zig").Alias
+        std.meta.Child(std.meta.Child(@FieldType(AbiInput, "aliases")))
     else
         struct { name: []const u8, identity: []const u8 };
 
     pub fn render(allocator: std.mem.Allocator, type_names: []const []const u8, aliases: []const Alias, imported: bool) std.mem.Allocator.Error![]u8 {
-        if (@import("genz_options").generated_analysis) return @import("abi_view/generated.zig").render(allocator, type_names, aliases, imported);
+        if (@import("genz_options").generated_analysis) return renderGenerated(allocator, type_names, aliases, imported);
 
         var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -281,7 +323,7 @@ const AbiView = struct {
     }
     /// Renders a generated alias list while its row pointers are still borrowed.
     pub fn renderBorrowed(allocator: std.mem.Allocator, type_names: []const []const u8, aliases: anytype, imported: bool) std.mem.Allocator.Error![]u8 {
-        if (comptime @import("genz_options").generated_analysis) return @import("abi_view/generated.zig").renderBorrowed(allocator, type_names, aliases, imported, null);
+        if (comptime @import("genz_options").generated_analysis) return renderGeneratedBorrowed(allocator, type_names, aliases, imported, null);
 
         const values = try allocator.alloc(Alias, aliases.len);
 
@@ -292,13 +334,54 @@ const AbiView = struct {
         return render(allocator, type_names, values, imported);
     }
     pub fn renderRootBorrowed(allocator: std.mem.Allocator, canonical: []const u8, aliases: anytype) std.mem.Allocator.Error![]u8 {
-        if (comptime @import("genz_options").generated_analysis) return @import("abi_view/generated.zig").renderBorrowed(allocator, &.{}, aliases, false, canonical);
+        if (comptime @import("genz_options").generated_analysis) return renderGeneratedBorrowed(allocator, &.{}, aliases, false, canonical);
 
         const root = try renderBorrowed(allocator, &.{}, aliases, false);
 
         defer allocator.free(root);
 
         return std.mem.concat(allocator, u8, &.{ canonical, "\n", root });
+    }
+    fn renderGenerated(allocator: std.mem.Allocator, type_names: []const []const u8, aliases: []const Alias, imported: bool) std.mem.Allocator.Error![]u8 {
+        var arena = std.heap.ArenaAllocator.init(allocator);
+
+        defer arena.deinit();
+
+        const temporary = arena.allocator();
+        const borrowed = try zx.columns.pointers(@FieldType(AbiInput, "aliases"), temporary, aliases);
+
+        return printGenerated(allocator, temporary, type_names, borrowed, imported, null);
+    }
+    fn renderGeneratedBorrowed(allocator: std.mem.Allocator, type_names: []const []const u8, aliases: anytype, imported: bool, canonical: ?[]const u8) std.mem.Allocator.Error![]u8 {
+        var arena = std.heap.ArenaAllocator.init(allocator);
+
+        defer arena.deinit();
+
+        return printGenerated(allocator, arena.allocator(), type_names, zx.columns.slice(@FieldType(AbiInput, "aliases"), aliases), imported, canonical);
+    }
+    fn printGenerated(allocator: std.mem.Allocator, temporary: std.mem.Allocator, type_names: []const []const u8, aliases: @FieldType(AbiInput, "aliases"), imported: bool, canonical: ?[]const u8) std.mem.Allocator.Error![]u8 {
+        const input: AbiInput = .{ .names = type_names, .aliases = aliases, .imported = imported };
+
+        const output = abi_generator.executeIn(temporary, &input) catch |err| switch (err) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        if (!output.valid) return error.OutOfMemory;
+
+        var writer: zx.memory.ByteWriter = .{ .allocator = allocator };
+
+        defer writer.deinit();
+
+        if (canonical) |canonical_types| {
+            try writer.buffer.ensureUnusedCapacity(allocator, canonical_types.len + 1);
+            try zx.memory.ByteWriter.appendBytes(&writer, canonical_types);
+            try zx.memory.ByteWriter.appendByte(&writer, '\n');
+        }
+
+        try printer.write(&writer, temporary, std.meta.Child(abi_generator.Output), output);
+
+        return writer.finish();
     }
 };
 
@@ -345,5 +428,77 @@ pub const Workflow = struct {
         }
 
         return forms;
+    }
+};
+
+pub const TypeBundle = struct {
+    const zx = @import("zx");
+    const printer = @import("../render.zig");
+    const Range = @import("../node/stored.zig").Declarations;
+
+    pub fn render(allocator: std.mem.Allocator, self: *Lower) Lower.Error![]u8 {
+        if (!@import("genz_options").generated_analysis) {
+            const declarations = try @import("type_bundle/seed.zig").declarations(self);
+            const stored = try self.builder.nodes.declarations(self.allocator, declarations);
+
+            return printer.renderStoredScoped(allocator, self.workspace, self.builder.nodes, &.{stored});
+        }
+
+        const first = self.builder.nodes.declaration_rows.tags.items.len;
+
+        try @import("types.zig").lower(self, null, true);
+
+        const end = self.builder.nodes.declaration_rows.tags.items.len;
+        const roots = try appendNamespaces(self, @intCast(end));
+
+        const ranges = [_]Range{
+            .{ .start = @intCast(first), .len = @intCast(end - first) },
+            roots,
+        };
+
+        return printer.renderStoredScoped(allocator, self.workspace, self.builder.nodes, &ranges);
+    }
+    fn appendNamespaces(self: *Lower, declaration_base: u32) Lower.Error!Range {
+        const native_entry = @import("generated_native_declarations");
+        const Input = std.meta.Child(native_entry.Input);
+        const Modules = std.meta.Child(@FieldType(Input, "modules"));
+        const Functions = std.meta.Child(@FieldType(Input, "functions"));
+        var scratch = std.heap.ArenaAllocator.init(self.workspace);
+
+        defer scratch.deinit();
+
+        var modules: Modules = undefined;
+        var functions: Functions = undefined;
+
+        inline for (@typeInfo(Modules).@"struct".field_names) |name| {
+            @field(modules, name) = zx.columns.slice(@FieldType(Modules, name), @field(self.program.native_modules, name));
+        }
+
+        inline for (@typeInfo(Functions).@"struct".field_names) |name| {
+            @field(functions, name) = zx.columns.slice(@FieldType(Functions, name), @field(self.program.functions, name));
+        }
+
+        const input = Input{
+            .modules = &modules,
+            .functions = &functions,
+            .types = @ptrCast(self.types),
+            .layouts = @ptrCast(self.layouts),
+            .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
+            .declaration_base = declaration_base,
+        };
+
+        const output = native_entry.executeIn(scratch.allocator(), &input) catch |err| switch (err) {
+            error.OutOfMemory, error.IntegerOverflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        if (!output.valid) return error.OutOfMemory;
+
+        @import("../node/import_module.zig").appendBorrowed(self.allocator, self.builder.nodes, std.meta.Child(native_entry.Output), output) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.InvalidAst => unreachable,
+        };
+
+        return .{ .start = output.root_start, .len = output.root_count };
     }
 };

@@ -69,9 +69,12 @@ pub const Emission = struct {
             .ast = &ast,
         };
 
+        const ast_writer = publication.Writer.init(self);
+        const writer = ast_writer.bind();
+
         const call: Call = .{
             .lower = @ptrCast(self),
-            .writer = @ptrCast(self),
+            .writer = @ptrCast(&writer),
             .type_id = if (id) |type_id| @backingInt(type_id) else 0,
             .request = &query,
             .condition = @backingInt(request.condition),

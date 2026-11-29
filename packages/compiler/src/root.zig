@@ -39,7 +39,36 @@ pub const formatRx = frontend.formatXml;
 pub const validateIr = frontend.validateIr;
 pub const verification = @import("verification/root.zig");
 pub const hardware = @import("backends/hardware/root.zig");
-pub const verilog = @import("backends/verilog/root.zig");
+
+pub const verilog = struct {
+    pub fn emit(allocator: std.mem.Allocator, module: hardware.ir.Module, clocked: bool) ![]u8 {
+        return emitGraph(allocator, module, clocked);
+    }
+
+    pub fn emitCircuit(allocator: std.mem.Allocator, module: hardware.Circuit, clocked: bool) ![]u8 {
+        return emitGraph(allocator, module, clocked);
+    }
+    fn emitGraph(owner: std.mem.Allocator, module: anytype, clocked: bool) ![]u8 {
+        var scratch: std.heap.ArenaAllocator = .init(owner);
+
+        defer scratch.deinit();
+
+        const allocator = scratch.allocator();
+        var view: hardware.GraphView = undefined;
+
+        try view.init(allocator, module);
+
+        const render = @import("generated_render_verilog");
+
+        const text = render.executeIn(allocator, &.{ .circuit = &view.scan(), .clocked = clocked }) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        return owner.dupe(u8, text orelse return error.InvalidHardwareIr);
+    }
+};
+
 pub const compileProjectVerified = @import("verified_compile.zig").compile;
 pub const emitProgramVerified = @import("verified_compile.zig").emit;
 pub const emitLibraryVerified = @import("verified_compile.zig").emitLibrary;

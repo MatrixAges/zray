@@ -68,7 +68,7 @@ fn lowerInvocation(self: *Lower, body: *std.ArrayList(node.Statement), value: @F
     const shared = if (!self.state_active and can_stack and self.program.expression(value.argument).value == .object and !self.cache.contains(value.argument)) analysis.sharesAggregate(self.program, function.input_type, function.output_type) else true;
 
     var argument = if ((result_mode != .pointer or !shared) and !self.state_active and can_stack and self.program.expression(value.argument).value == .object and !self.cache.contains(value.argument)) temporary: {
-        if (borrowed or !shared) break :temporary try @import("argument.zig").borrow(self, body, value.argument);
+        if (borrowed or !shared) break :temporary try @import("../invocation/execute.zig").BorrowedArgument.borrow(self, body, value.argument);
 
         const layout = try aggregate.bind(self, body, try aggregate.objectValue(self, value.argument));
 

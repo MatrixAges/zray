@@ -65,8 +65,14 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
     var store_0: Store0 = &store_0_value;
     var store_1: Store1 = &store_1_value;
     var host: StoreHost = .{ .store_0 = &store_0, .store_1 = &store_1 };
+    const Input = std.meta.Child(rule.Input);
+    const Step = std.meta.Child(std.meta.Child(@FieldType(Input, "continuation")));
+    const LoadedItem = std.meta.Child(std.meta.Child(@FieldType(Step, "loaded")));
+    var continuation: Step = undefined;
+    var loaded: LoadedItem = undefined;
 
-    const input: std.meta.Child(rule.Input) = .{
+    var input: Input = .{
+        .continuation = null,
         .registration = if (inputs != null) @ptrCast(&reference) else null,
         .directory = directory,
         .project_root = project_root,
@@ -80,11 +86,35 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
         .windows = @import("builtin").os.tag == .windows,
     };
 
-    const raw = try rule.execute(&arena, &input, &host, io);
-    const result = if (@typeInfo(@TypeOf(raw)) == .pointer) raw.* else raw;
+    const result = while (true) {
+        const raw = rule.execute(&arena, &input, &host, io) catch |err| return if (err == error.ObservationFailure) registration.failure.? else err;
+        const outcome = raw.*;
+
+        if (outcome.status != .ReadSource) break outcome;
+
+        continuation = outcome.continuation.?.*;
+        const pending = continuation.request.?;
+        const temporary = arena.allocator();
+        const content = pending.cached orelse try std.Io.Dir.cwd().readFileAllocOptions(io, pending.item.path, temporary, .unlimited, .of(u8), 0);
+        var parse_failed = false;
+
+        const builtins = if (pending.action == .ReadAsset) &.{} else ast.scanBuiltins(temporary, content) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.InvalidNativeSource => invalid: {
+                parse_failed = true;
+
+                break :invalid &.{};
+            },
+        };
+
+        loaded = .{ .request = pending, .content = content, .builtins = builtins, .parse_failed = parse_failed };
+        continuation.loaded = &loaded;
+        input.continuation = &continuation;
+    };
 
     switch (result.status) {
         .Published => {},
+        .ReadSource => unreachable,
         .AbsoluteHeader => return error.AbsoluteNativeHeaderCannotBeBundled,
         .OutputOverlap => return error.NativeBundleContainsOutput,
         .MissingBundle => return error.NativeBundleRequiresFiles,
@@ -94,6 +124,8 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
             .OutsideModule => error.NativeResourceOutsideModule,
             .InvalidSource => error.InvalidNativeSource,
             .InvalidImport => error.InvalidNativeImport,
+            .InvalidLiteral => error.InvalidLiteral,
+            .UnsupportedResource => error.UnsupportedNativeResource,
         },
     }
 
@@ -131,12 +163,3 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
         .c_imports = result.c_imports,
     };
 }
-
-pub fn readPending(allocator: std.mem.Allocator, io: std.Io, path: []const u8) ![]const u8 {
-    return std.Io.Dir.cwd().readFileAllocOptions(io, path, allocator, .unlimited, .of(u8), 0);
-}
-
-pub const resolveNative = @import("zx").native_lookup.Resolver(&.{
-    @This(),
-    ast,
-}).resolve;

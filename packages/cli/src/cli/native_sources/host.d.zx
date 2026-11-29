@@ -1,15 +1,11 @@
+export type Literal = {
+    raw: string,
+    decoded?: string,
+    invalid: bool
+}
+
 export type Builtin = {
     name: string,
     arguments: u64,
-    literal?: string
-}
-
-export declare function readPending(allocator, io, path: string): string throws
-export declare function scanBuiltins(allocator, content: string): Builtin[] throws {
-    InvalidNativeSource,
-    OutOfMemory
-}
-export declare function decodeLiteral(allocator, raw: string): string throws {
-    InvalidLiteral,
-    OutOfMemory
+    literal?: Literal
 }

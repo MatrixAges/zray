@@ -149,9 +149,16 @@ export default function (in: Input): Output {
                 const loop_body = tag == Tag.Call && parent_tag == Tag.Loop
 
                 if (parent != 0 && !loop_body) {
+                    const selection = tag == Tag.If || tag == Tag.Switch
+                    const last_child = match {
+                        selection && head != 0 => head - 1,
+                        _ => 0
+                    }
+
                     const event = bodyEvent({
                         tag,
                         slot,
+                        last_child,
                         parallel_rank: parallel ? state.parallel_tasks : null
                     })
 
@@ -186,9 +193,6 @@ export default function (in: Input): Output {
 
     return {
         ...planned,
-        tree: rows.pick([
-            "nodes",
-            "children"
-        ])
+        nodes
     }
 }

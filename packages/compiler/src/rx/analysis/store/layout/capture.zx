@@ -4,15 +4,13 @@ import columns from "memory/columns"
 import { type_attribute } from "../../../schema/attribute/const"
 import attributeRow from "../../../schema/tree/attribute_row"
 
-import type { FieldRef, Input as LayoutInput } from "./model"
-
-export type { FieldRef } from "./model"
+import type { Input as LayoutInput } from "./model"
 
 export type Input = LayoutInput.Omit("resource")
 
 export type Output = {
     expressions: string[],
-    fields: FieldRef[]
+    fields: u8[][]
 }
 
 export default function (in: Input): Output {
@@ -21,7 +19,7 @@ export default function (in: Input): Output {
     const objects = offsets.length - 1
     const width = layout.node_width
     const empty_expressions: string[] = []
-    const empty_fields: FieldRef[] = []
+    const empty_fields: u8[][] = []
 
     return loop({
         object: 0,
@@ -61,10 +59,7 @@ export default function (in: Input): Output {
                         )
 
                         inner.expressions = inner.expressions.push(expression)[0]
-                        inner.fields = inner.fields.push({
-                            object,
-                            row
-                        })[0]
+                        inner.fields = inner.fields.push(field)[0]
                     } else {
                         columns.requireColumnBounds(false)
                     }

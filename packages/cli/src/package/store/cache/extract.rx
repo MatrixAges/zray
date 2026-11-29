@@ -1,0 +1,48 @@
+<Module>
+    <Type from="model" as="Cache" />
+    <Type from="../../package/archive/extract/model" as="Extract" />
+
+    <Args in={Cache.Extraction} out={Cache.Result} />
+
+    <Call
+        module="../../package/archive/extract/receipt"
+        in={{
+            ...$in.archive,
+            digest: $in.staged.hex
+        }}
+    />
+
+    <If on={$ctx.receipt.validation != null}>
+        <Return
+            value={{
+                status: Cache.Status.ArchiveRejected,
+                tar_error: $ctx.receipt.validation
+            }}
+        />
+    </If>
+
+    <If on={$ctx.receipt.status != Extract.Status.Valid}>
+        <Return
+            value={{
+                status: Cache.Status.ArchiveRejected,
+                entry_error: $ctx.receipt.status
+            }}
+        />
+    </If>
+
+    <Call fn="receipt_path" in={$in.staged.staging} />
+
+    <Call
+        module="../../workspace_files/write_bytes"
+        in={{
+            path: $ctx.receipt_path,
+            data: $ctx.receipt.body
+        }}
+    />
+
+    <Return
+        value={{
+            status: Cache.Status.Ready
+        }}
+    />
+</Module>

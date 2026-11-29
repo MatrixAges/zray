@@ -1,0 +1,117 @@
+import bytes from "std:bytes"
+import { borrowU8Range } from "memory"
+
+import validBoundary from "./boundary"
+import resolveReference from "./resolve_reference"
+
+import type {
+    TemplateFile,
+    TemplateOrigin,
+    TemplateOutput,
+    TemplateRequest
+} from "source_loader_host"
+
+export type Input = {
+    owner: string,
+    request: TemplateRequest,
+    files: TemplateFile[]
+}
+
+export type Output = TemplateOutput
+
+export default function (in: Input): Output {
+    const { owner, request, files } = in
+
+    const backtick: u8[] = [96]
+    const origins: TemplateOrigin[] = []
+    const parts: u8[][] = []
+
+    const expanded = loop({
+        index: 0,
+        offset: 0,
+        size: 0,
+        valid: true,
+        origins,
+        parts
+    }, {
+        while: state => state.valid && state.index < request.references.length,
+        next: state => {
+            const reference = request.references[state.index]
+            const target = resolveReference({
+                owner,
+                path: reference.path,
+                root: request.root,
+                roots: request.roots
+            })
+
+            if (target == null) {
+                state.valid = false
+            } else {
+                const index = loop(0, {
+                    while: row => row < files.length && files[row].path != target.path,
+                    next: row => {
+                        row += 1
+                    }
+                })
+
+                const existing: TemplateFile? = index < files.length ? files[index] : null
+
+                if (existing == null || !validBoundary(existing.source)) {
+                    state.valid = false
+                } else {
+                    const prefix = borrowU8Range(
+                        request.source,
+                        state.offset,
+                        reference.span.start - state.offset
+                    )
+                    const start = state.size + prefix.length + 1
+                    const end = start + existing.source.length
+
+                    state.parts = state.parts.push(prefix)[0]
+                        .push(backtick)[0]
+                        .push(
+                            existing.source
+                        )[0]
+                        .push(
+                            backtick
+                        )[0]
+                    state.origins = state.origins.push({
+                        path: target.path,
+                        source: existing.source,
+                        reference: reference.span,
+                        expanded: {
+                            start,
+                            end
+                        }
+                    })[0]
+
+                    state.offset = reference.span.end
+                    state.size = end + 1
+                }
+            }
+
+            state.index += 1
+        }
+    })
+
+    if (!expanded.valid) {
+        return {
+            files
+        }
+    }
+
+    const suffix = borrowU8Range(
+        request.source,
+        expanded.offset,
+        request.source.length - expanded.offset
+    )
+
+    return {
+        files,
+        expanded: {
+            origins: expanded.origins,
+            source: bytes.join([], expanded.parts.push(suffix)[0])
+        }
+    }
+}
+

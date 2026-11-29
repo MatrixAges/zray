@@ -6,7 +6,9 @@ import { subject_attribute } from "./const"
 
 import type { Branches as Output, Input as Selection } from "./model"
 
-export type Input = Selection.Pick("tree", "slot")
+export type Input = Selection.Pick("tree", "slot") & {
+    last_child: u64
+}
 
 export default function (in: Input): Output {
     const { tree } = in
@@ -28,12 +30,10 @@ export default function (in: Input): Output {
     const children = columns.readBorrowedRowList(source, layout.node_children, width)
 
     const child_count = children.length / width
-    const borrowed = tree.borrowed
 
     const first_child = match {
-        children.length == 0 => 0,
-        borrowed != null => borrowed.children[in.slot] - child_count,
-        _ => columns.borrowedByteOffset(tree.nodes, children) / width
+        child_count == 0 => 0,
+        _ => in.last_child + 1 - child_count
     }
 
     return {

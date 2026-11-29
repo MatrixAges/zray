@@ -1,3 +1,4 @@
+const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Context = @import("root.zig");
@@ -74,9 +75,12 @@ const InputConversion = struct {
             .serial = self.serial,
         };
 
+        const ast_writer = AstWriterStorage.init(self);
+        const writer = ast_writer.bind();
+
         const call: Call = .{
             .frame = @ptrCast(self),
-            .writer = @ptrCast(self),
+            .writer = @ptrCast(&writer),
             .conversion = &input,
         };
 
@@ -174,9 +178,12 @@ const OutputConversion = struct {
             .operands = prepared.operands,
         };
 
+        const ast_writer = AstWriterStorage.init(self);
+        const writer = ast_writer.bind();
+
         const call: Call = .{
             .frame = @ptrCast(self),
-            .writer = @ptrCast(self),
+            .writer = @ptrCast(&writer),
             .request = &input,
         };
 

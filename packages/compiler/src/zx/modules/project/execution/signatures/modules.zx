@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
 import probe from "core/bytes/index/slot"
+import lexical from "lexical_path"
 import memory from "memory"
 
 import type { Batch as Input, Rows } from "./model"
@@ -7,7 +8,7 @@ import type { Batch as Input, Rows } from "./model"
 export type Output = Rows
 
 export default function (in: Input): Output {
-    const { rows, paths, units, index } = in
+    const { rows, paths, root, units, index } = in
 
     if (rows != null) {
         const end = loop(0, {
@@ -25,19 +26,33 @@ export default function (in: Input): Output {
 
     const items: u64[] = []
 
+    if (index.capacity == 0) {
+        return {
+            items,
+            complete: in.entries == 0
+        }
+    }
+
     return loop({
         items,
         complete: true
     }, {
         while: state => state.complete && state.items.length < in.entries,
         next: state => {
-            const entry = match {
-                index.capacity == 0 => 0,
-                _ => probe({
-                    ...index,
-                    key: bytes.fromText(paths[state.items.length])
-                }).entry
+            const source = paths[state.items.length]
+
+            const path = match {
+                root == null => source,
+                _ => lexical.resolvePathParts([
+                    root,
+                    source
+                ])
             }
+
+            const entry = probe({
+                ...index,
+                key: bytes.fromText(path)
+            }).entry
 
             if (entry == 0 || entry - 1 >= units) {
                 state.complete = false

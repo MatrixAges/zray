@@ -1,31 +1,50 @@
 <Module>
-    <Type from="model" as="Execution" />
+    <Type from="../load/model" as="Load" />
+    <Type from="load/model" as="Walk" />
 
-    <Args in={Execution.Load} out={Execution.LoadResult} />
+    <Args in={Load.Frame} out={void} />
 
-    <If on={$in.frame != null}>
-        <Call fn="../load/admit" in={$in.frame} />
+    <Store from="load/walk" as="walk" />
 
-        <Return
-            value={{
-                admission: $ctx.admit
+    <Call fn="../load/admit" in={$in} />
+
+    <If on={$ctx.admit == Load.Admission.Cycle}>
+        <Call
+            fn="load/commit"
+            in={{
+                action: Walk.Action.Cycle,
+                first: 0
             }}
+            setter={[$store.walk.effect]}
         />
     </If>
 
-    <If on={$in.walk != null}>
-        <Call fn="walk" in={$in.walk} />
-
-        <Return
-            value={{
-                next: $ctx.walk
+    <If on={$ctx.admit == Load.Admission.Depth}>
+        <Call
+            fn="load/commit"
+            in={{
+                action: Walk.Action.Depth,
+                first: 0
             }}
+            setter={[$store.walk.effect]}
         />
     </If>
 
-    <Return
-        value={{
-            next: null
-        }}
-    />
+    <If on={$ctx.admit == Load.Admission.Push}>
+        <Call
+            fn="load/commit"
+            in={{
+                action: Walk.Action.Push,
+                row: $in.row,
+                first: 0
+            }}
+            setter={[$store.walk.effect]}
+        />
+
+        <Call fn="load/cursor" in={$store.walk.effect} />
+
+        <Loop on={$in.depth > $in.base}>
+            <Call module="load/advance" />
+        </Loop>
+    </If>
 </Module>

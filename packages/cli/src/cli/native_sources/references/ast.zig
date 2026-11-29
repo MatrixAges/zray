@@ -1,9 +1,10 @@
 const std = @import("std");
-const BuiltinLayout = @import("native_resource_abi").layouts.@"zig:native_resource_host".Builtin;
+const layouts = @import("native_resource_abi").layouts.@"zig:native_resource_host";
+const BuiltinLayout = layouts.Builtin;
 const Builtin = @import("native_resource_abi").native.@"zig:native_resource_host".Builtin;
 
-pub fn scanBuiltins(allocator: std.mem.Allocator, content: []const u8) error{InvalidNativeSource, OutOfMemory}![]const Builtin {
-    // readPending owns a zero-terminated buffer and the Store retains its slice.
+pub fn scanBuiltins(allocator: std.mem.Allocator, content: []const u8) error{ InvalidNativeSource, OutOfMemory }![]const Builtin {
+    // The bundle reader owns a zero-terminated buffer and the Store retains its slice.
     const source = content.ptr[0..content.len :0];
     var tree = try std.zig.Ast.parse(allocator, source, .{});
 
@@ -23,8 +24,7 @@ pub fn scanBuiltins(allocator: std.mem.Allocator, content: []const u8) error{Inv
         const arguments = tree.builtinCallParams(&buffer, node) orelse continue;
 
         const literal = if (arguments.len == 1 and tree.nodeTag(arguments[0]) == .string_literal)
-            tree.tokenSlice(tree.nodeMainToken(arguments[0]))
-
+            try viewLiteral(allocator, tree.tokenSlice(tree.nodeMainToken(arguments[0])))
         else
             null;
 
@@ -45,6 +45,23 @@ pub fn scanBuiltins(allocator: std.mem.Allocator, content: []const u8) error{Inv
     return ptrs;
 }
 
-pub fn decodeLiteral(allocator: std.mem.Allocator, raw: []const u8) std.zig.string_literal.ParseError![]const u8 {
-    return std.zig.string_literal.parseAlloc(allocator, raw);
+fn viewLiteral(allocator: std.mem.Allocator, raw: []const u8) std.mem.Allocator.Error!*const layouts.Literal {
+    const result = try allocator.create(layouts.Literal);
+
+    result.* = .{ .raw = raw, .decoded = null, .invalid = false };
+
+    if (std.mem.indexOfScalar(u8, raw, '\\') != null) {
+        const decoded = std.zig.string_literal.parseAlloc(allocator, raw) catch |err| switch (err) {
+            error.InvalidLiteral => {
+                result.invalid = true;
+
+                return result;
+            },
+            error.OutOfMemory => return error.OutOfMemory,
+        };
+
+        result.decoded = decoded;
+    }
+
+    return result;
 }

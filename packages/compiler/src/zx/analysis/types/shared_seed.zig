@@ -7,7 +7,7 @@ pub fn resolve(types: *Types, first: usize, shared: Types.Shared) zx.Error!void 
 
     errdefer shared.origins.items.retainPrefix(origin_count);
 
-    try shared.origins.append(types.items.view(), first, shared.origin);
+    try @import("../semantic/seed_origins.zig").append(shared.origins, types.items.view(), first, shared.origin);
 
     var pool = Pool{ .allocator = types.allocator, .items = types.items, .origins = shared.origins.* };
 

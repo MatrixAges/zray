@@ -5,9 +5,9 @@
 
     <Args in={Plan.Input} out={Plan.Plan?} />
 
-    <If on={$in.current_constants != null}>
+    <If on={$in.current_constants.count != 0}>
         <Call
-            module="../../../../analysis/constants/validate"
+            fn="../../../../analysis/constants/validation/rows"
             in={{
                 types: {
                     base: $in.current_types,
@@ -17,7 +17,7 @@
             }}
         />
 
-        <If on={!$ctx.validate}>
+        <If on={!$ctx.rows}>
             <Return value={null} />
         </If>
     </If>
@@ -55,7 +55,7 @@
 
     <If on={!$in.decoded}>
         <Call
-            module="../../../../analysis/constants/validate_pair"
+            module="../../../../analysis/constants/validation/pair"
             in={{
                 types: {
                     base: $in.merge.source,
@@ -66,17 +66,31 @@
             }}
         />
 
-        <If on={!$ctx.validate_pair}>
+        <If on={!$ctx.pair}>
             <Return value={null} />
         </If>
     </If>
 
-    <If on={$in.current_constants != null}>
+    <If on={$in.current_constants.count != 0}>
+        <Task name="previous" out={$ctx.borrowed_values}>
+            <Call
+                fn="../../../../analysis/constants/borrowed_values"
+                in={$in.cached_constants}
+            />
+        </Task>
+
+        <Task name="current" out={$ctx.borrowed_values}>
+            <Call
+                fn="../../../../analysis/constants/borrowed_values"
+                in={$in.current_constants}
+            />
+        </Task>
+
         <Call
             module="../../../../analysis/constants/bindings"
             in={{
-                previous: $in.cached_constants,
-                current: $in.current_constants,
+                previous: $ctx.task.previous,
+                current: $ctx.task.current,
                 mapping: $ctx.types.mapping
             }}
         />

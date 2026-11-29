@@ -2,26 +2,18 @@ export { Kind as FileKind } from "std:fs"
 export { ResourceKind } from "publication_host"
 
 import type { Registration } from "snapshot_host"
-import type { Directory } from "publication_host"
+import type { ResourceEntry } from "publication_host"
 
 export type Input = {
-    walk: Directory,
     registration?: Registration,
-    root: string,
-    running: bool
+    root: string
 }
 
 export type Step = Input & {
+    entries: ResourceEntry[],
+    index: u64,
+    paths: string[],
     valid: bool
-}
-
-export type Discovered = {
-    paths: string[]
-}
-
-export type Append = {
-    discovered: Discovered,
-    path: string
 }
 
 export type Output = {

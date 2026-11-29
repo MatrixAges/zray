@@ -44,7 +44,7 @@ pub fn convert(self: *Lower, body: *std.ArrayList(node.Statement), id: ir.TypeId
             }
 
             if (input) items[fields.len] = .{
-                .name = try @import("origin.zig").name(self, id),
+                .name = try @import("conversion.zig").Origin.name(self, id),
                 .value = if (mode == .row_value) try self.builder.expression(.null_value) else if (mode == .value_layout) try self.builder.expression(.{ .address_of = value }) else value,
             };
 
@@ -87,7 +87,7 @@ pub fn convert(self: *Lower, body: *std.ArrayList(node.Statement), id: ir.TypeId
         break :blk try self.cast(try types.get(self, self.abi_types, id), pointer);
     };
 
-    const origin = try self.field(value, try @import("origin.zig").name(self, id));
+    const origin = try self.field(value, try @import("conversion.zig").Origin.name(self, id));
     const existing = try self.builder.expression(.{ .optional_unwrap = origin });
 
     return self.builder.expression(.{ .conditional = .{

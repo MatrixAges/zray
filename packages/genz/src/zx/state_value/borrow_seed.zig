@@ -52,7 +52,7 @@ pub fn lower(self: *Lower, storage: *std.ArrayList(node.Statement), body: *std.A
     try storage.append(self.allocator, .{ .variable = .{ .name = name, .type_expr = layout, .value = try self.builder.expression(.undefined_value) } });
     try rebuilt.append(self.allocator, .{ .assignment = .{ .target = slot, .value = result } });
 
-    const origin = try self.field(value, try @import("origin.zig").name(self, id));
+    const origin = try self.field(value, try @import("conversion.zig").Origin.name(self, id));
     const fallback = try @import("../aggregate.zig").finish(self, &rebuilt, try self.builder.expression(.{ .address_of = slot }));
 
     return self.builder.expression(.{ .binary = .{ .operator = .coalesce, .left = origin, .right = fallback } });

@@ -1,3 +1,4 @@
+const Owner = @This();
 const std = @import("std");
 const zx = @import("zx");
 const node = @import("../node.zig");
@@ -260,3 +261,43 @@ fn failure(err: anyerror) std.mem.Allocator.Error {
         else => unreachable,
     };
 }
+
+pub const DeclarationSequence = struct {
+    const Stored = @import("stored.zig").Declarations;
+    const import_rows = @import("import_rows.zig");
+    const DeclarationRuns = Owner.DeclarationSpans;
+    pub const Output = if (generated) Batch else std.ArrayList(node.Declaration);
+
+    pub fn init(storage: *Storage, scratch: std.mem.Allocator) Output {
+        return if (generated) .{ .spans = .{ .storage = storage, .scratch = scratch } } else .empty;
+    }
+
+    pub fn finish(output: *Output, storage: *Storage, allocator: std.mem.Allocator) std.mem.Allocator.Error!Stored {
+        if (generated) return output.spans.finish(allocator);
+
+        return storage.declarations(allocator, output.items);
+    }
+    pub const Batch = struct {
+        spans: DeclarationRuns,
+        pub fn deinit(self: *Batch) void {
+            self.spans.deinit();
+        }
+        pub fn append(self: *Batch, allocator: std.mem.Allocator, value: node.Declaration) std.mem.Allocator.Error!void {
+            const span = try self.spans.storage.declarations(allocator, &.{value});
+
+            try self.spans.append(span);
+        }
+        pub fn appendColumns(self: *Batch, allocator: std.mem.Allocator, source: anytype, comptime borrow_text: bool) import_rows.Error!void {
+            const storage = &self.spans.storage.declaration_rows;
+            const start = storage.tags.items.len;
+
+            if (borrow_text) {
+                try import_rows.appendBorrowingText(allocator, storage, source);
+            } else {
+                try import_rows.append(allocator, storage, source);
+            }
+
+            try self.spans.append(.{ .start = @intCast(start), .len = @intCast(source.tags.len) });
+        }
+    };
+};

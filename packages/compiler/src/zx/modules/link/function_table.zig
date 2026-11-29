@@ -75,16 +75,15 @@ pub fn extend(table: ir.FunctionTable, prefix: ir.FunctionTable, separate: ?*con
     const functions = view(Functions, table);
     const base = view(Functions, prefix);
     const suffix = if (separate) |part| view(Functions, part.*) else undefined;
-    var prefix_storage: @import("../../ir/verified_prefix/host.zig").Storage = .{};
-    const compare = prefix.count() != 0 and !coverage.sameColumns(&table, &prefix);
-    const borrowed = if (compare) prefix_storage.bind(&table, &prefix, prefix.count(), true) else undefined;
+    var prefix_storage: @import("../../ir/validate.zig").Coverage = .{};
+    const borrowed = if (prefix.count() != 0) prefix_storage.bind(&table, &prefix, prefix.count(), true) else null;
 
     const input: Input = .{
         .functions = &functions,
         .base = &base,
         .suffix = if (separate != null) &suffix else null,
         .maximum_count = std.math.maxInt(u32),
-        .coverage = if (compare) zx.columns.pointer(std.meta.Child(@FieldType(Input, "coverage")), &borrowed) else null,
+        .coverage = if (borrowed) |*comparison| zx.columns.pointer(std.meta.Child(@FieldType(Input, "coverage")), comparison) else null,
         .shared = if (shared) |storage| &.{
             .same_functions = storage.base_types != null or sameView(prefix, storage.functions.view()),
             .same_natives = sameView(storage.source_natives, storage.natives.view()),

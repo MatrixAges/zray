@@ -3,8 +3,6 @@
 
     <Args in={Resource.Input} out={Resource.Output} />
 
-    <Store from="collected" as="state" />
-
     <If on={$in.registration != null}>
         <Call
             module="../../observation/add"
@@ -52,19 +50,21 @@
     </If>
 
     <Call
-        fn="index.openDirectory"
-        in={[
-            $in.walk,
-            false
-        ]}
+        fn="index.listPublicationDirectory"
+        in={{
+            path: $in.root,
+            follow_symlinks: false
+        }}
     />
 
-    <Loop on={$in.running}>
+    <Loop on={$in.valid && $in.index < $in.entries.length}>
         <Call
             module="step"
             in={{
                 ...$in,
-                running: true,
+                entries: $ctx.listPublicationDirectory,
+                index: 0,
+                paths: [],
                 valid: true
             }}
         />
@@ -79,7 +79,7 @@
         />
     </If>
 
-    <Call fn="finish" in={$store.state.discovered} />
+    <Call fn="finish" in={$ctx.step.paths} />
 
     <Return value={$ctx.finish} />
 </Module>

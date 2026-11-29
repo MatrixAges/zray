@@ -1,7 +1,7 @@
 const std = @import("std");
 const node = @import("../../../node.zig");
 const Lower = @import("../../lower.zig");
-const Flags = @import("build.zig").Flags;
+const Flags = @import("../body.zig").Prelude.Flags;
 
 pub fn append(self: *Lower, body: *std.ArrayList(node.Statement), flags: Flags) Lower.Error!void {
     try body.append(self.allocator, .{ .expression = try self.builtin(.setRuntimeSafety, &.{try self.builder.expression(.{ .boolean = true })}) });

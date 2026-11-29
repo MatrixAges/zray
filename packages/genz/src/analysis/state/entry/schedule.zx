@@ -9,10 +9,12 @@ import type { Facts as Input, Jobs as Output } from "./model"
 export default function (in: Input): Output {
     const slots: u64[] = []
     const layouts: u32?[] = []
+    const values: u32[] = []
 
     return loop({
         cursor: 0,
         slots,
+        values,
         layouts
     }, {
         while: state =>
@@ -33,6 +35,7 @@ export default function (in: Input): Output {
                 })
 
                 state.slots = state.slots.push(item.position)[0]
+                state.values = state.values.push(in.values[item.position])[0]
                 state.layouts = state.layouts.push(represented ? id : null)[0]
             }
 
@@ -40,6 +43,7 @@ export default function (in: Input): Output {
         },
         return: state => state.pick([
             "slots",
+            "values",
             "layouts"
         ])
     })

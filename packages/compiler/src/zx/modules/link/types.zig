@@ -76,7 +76,7 @@ fn appendValues(self: *Self, mapping_allocator: std.mem.Allocator, temporary: st
         return @import("seed_types.zig").appendPrepared(self, temporary, values, nominal_types, first, prepared.origins, prepared.mapping);
     }
 
-    return @import("../../analysis/semantic/merge.zig").append(.{
+    return @import("../../analysis/semantic/merging/commit.zig").merge(.{
         .allocator = self.allocator,
         .mapping_allocator = mapping_allocator,
         .temporary = temporary,

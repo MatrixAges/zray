@@ -1,0 +1,30 @@
+import encode from "../../../manifest/write/json/slice"
+
+import type { Package as Input } from "../../fresh/lock"
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { archive, location } = in
+
+    if (archive == null) {
+        const workspace = encode({
+            value: location,
+            indent: "        "
+        })
+
+        return `{\n        "workspace": ${workspace}\n      }`
+    }
+
+    const location_text = encode({
+        value: location,
+        indent: "          "
+    })
+
+    const digest = encode({
+        value: archive.sha256,
+        indent: "          "
+    })
+
+    return `{\n        "archive": {\n          "archive": ${location_text},\n          "sha256": ${digest}\n        }\n      }`
+}

@@ -1,12 +1,23 @@
-export type NativeBuild = opaque
-
 export enum Status {
     Success,
     Failed,
     BackendFailed,
     Retry,
     InvalidTarget,
+    UnsupportedNodeTarget,
+    UnsupportedHostReference,
+    UnsupportedNodeRunner,
+    UnsupportedWasmRunner,
+    MissingApplicationSignature,
+    NodeImportLibraryRequired,
     IncompleteInputs,
+    UnsupportedBuildArtifact,
+    NodeAddonExtensionRequired,
+    MissingNodeSignature,
+    InvalidBackendProtocol,
+    BackendVersionMismatch,
+    BackendDiagnosticsTooComplex,
+    IncompleteBackendResponse,
     ConflictingOutputPaths,
     NodeBindingWouldOverwriteFile
 }
@@ -23,6 +34,12 @@ export enum NodeTarget {
     Ready,
     UnsupportedNodeTarget,
     NodeImportLibraryRequired
+}
+
+export enum RunnerKind {
+    Node,
+    Wasm,
+    Cli
 }
 
 export type CommandDestination = {
@@ -67,11 +84,6 @@ export type WorkspaceFiles = {
     module_paths: string[]
 }
 
-export type ObservedResult = {
-    succeeded: bool,
-    inputs_complete: bool
-}
-
 export type NodeBindings = {
     module: string,
     declaration: string,
@@ -79,76 +91,82 @@ export type NodeBindings = {
     declaration_source: string
 }
 
-export type NativeTranslation = {
-    digest: u8[],
-    adapter: string
+export type ResourceFile = {
+    path: string,
+    source: string
 }
 
-export declare function createBuildBindings(allocator, build: NativeBuild): NodeBindings
-    throws { SourceLoadFailure, OutOfMemory }
-export declare function openStagedOutput(allocator, build: NativeBuild): CommandDestination
-    throws { SourceLoadFailure, OutOfMemory }
-export declare function openBackendEnvironment(build: NativeBuild): void throws {
-    SourceLoadFailure
-}
-export declare function openBackendTranslation(allocator, build: NativeBuild): BackendCache
-    throws { SourceLoadFailure, OutOfMemory }
-export declare function reportStagedTranslationFailure(build: NativeBuild): void throws {
-    SourceLoadFailure
-}
-export declare function spawnStagedBackend(build: NativeBuild, arguments: string[]): bool throws {
-    SourceLoadFailure
-}
-export declare function publishStagedBackend(build: NativeBuild): void throws {
-    SourceLoadFailure
-}
-export declare function preloadBackendPath(build: NativeBuild, path: string): void throws {
-    SourceLoadFailure
-}
-export declare function expireBackendPath(build: NativeBuild, path: string): void
-export declare function spawnObservedBackend(build: NativeBuild, arguments: string[]): void throws {
-    SourceLoadFailure
-}
-export declare function resolveObservedNativeInputs(
-    build: NativeBuild,
-    translation_failed: bool
-): void throws {
-    SourceLoadFailure
-}
-export declare function publishBackendPaths(build: NativeBuild): void
-export declare function reportObservedNativeBuild(allocator, build: NativeBuild): ObservedResult throws {
-    SourceLoadFailure, OutOfMemory
-}
-export declare function publishObservedNativeBuild(build: NativeBuild, bindings: NodeBindings?): bool throws {
-    SourceLoadFailure
+export type NodeResources = {
+    node: ResourceFile[],
+    napi: ResourceFile[]
 }
 
-export declare function validateNativePorts(build: NativeBuild): void throws {
-    SourceLoadFailure
+export type EnvironmentEntry = {
+    name: string,
+    value: string
 }
-export declare function generateNodeResources(build: NativeBuild): void throws {
-    SourceLoadFailure
+
+export type ProcessRequest = {
+    argv: string[],
+    environment: EnvironmentEntry[],
+    request?: u8[]
 }
-export declare function encodeBackendConfiguration(build: NativeBuild): void throws {
-    SourceLoadFailure
+
+export type ProcessResult = {
+    stdout: string,
+    stderr: string,
+    exited: bool
 }
-export declare function prepareBackendAbi(build: NativeBuild): u64 throws {
-    SourceLoadFailure
+
+export type ProtocolConfig = {
+    version: string,
+    config_size: u64,
+    digest_size: u64
 }
-export declare function generateNodeRunner(build: NativeBuild, wasm: bool): void throws {
-    SourceLoadFailure
+
+export enum ProtocolStatus {
+    Success,
+    SuccessWithInputs,
+    BackendFailed,
+    InvalidBackendProtocol,
+    BackendVersionMismatch,
+    BackendDiagnosticsTooComplex,
+    IncompleteBackendResponse
 }
-export declare function generateWasmRunner(build: NativeBuild): void throws {
-    SourceLoadFailure
+
+export type DiagnosticBundle = {
+    words: u32[],
+    strings: u8[]
 }
-export declare function writeBackendWorkspace(allocator, build: NativeBuild): WorkspaceFiles
-    throws { SourceLoadFailure, OutOfMemory }
-export declare function retainNodeResources(build: NativeBuild, target: NodeTarget): string? throws {
-    SourceLoadFailure
+
+export type InputPath = {
+    kind: u8,
+    path: string
 }
-export declare function spawnNativeTranslation(
-    allocator,
-    build: NativeBuild,
-    arguments: string[],
-    observed: bool
-): NativeTranslation? throws { SourceLoadFailure, OutOfMemory }
+
+export type Paths = {
+    rows: InputPath[],
+    length: u64
+}
+
+export type DecodedResponse = {
+    status: ProtocolStatus,
+    paths: Paths,
+    digest?: string,
+    cached: bool,
+    diagnostics?: DiagnosticBundle
+}
+
+export type ReceivedResponse = {
+    response: DecodedResponse,
+    stderr: string
+}
+
+export type TranslationHistory = {
+    responses: ReceivedResponse[],
+    pending?: ReceivedResponse
+}
+
+export declare function spawnBackend(allocator, io, request: ProcessRequest): ProcessResult
+    throws
+export declare function renderNativeAdapter(allocator): string throws

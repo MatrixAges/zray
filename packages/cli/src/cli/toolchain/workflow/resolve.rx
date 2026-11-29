@@ -3,73 +3,49 @@
 
     <Args in={Toolchain.Input} out={Toolchain.Output} />
 
+    <If on={$in.completed != null}>
+        <Call
+            module="installed"
+            in={{
+                ...$in.completed,
+                windows: $in.windows,
+                library_suffixes: $in.library_suffixes
+            }}
+        />
+
+        <Return value={$ctx.installed} />
+    </If>
+
     <If on={$in.override != null}>
         <Call fn="executable" in={$in.override} />
 
-        <If on={$ctx.executable != null}>
-            <Call module="cache" in={$in} />
-
-            <If on={$ctx.cache.status != Toolchain.Status.Ready}>
-                <Return
-                    value={{
-                        status: $ctx.cache.status
-                    }}
-                />
-            </If>
-
-            <Call
-                module="library"
-                in={{
-                    executable: $ctx.executable,
-                    suffixes: $in.library_suffixes
-                }}
-            />
-
-            <If on={$ctx.cache.root != null && $ctx.library != null}>
-                <Call
-                    fn="installed_paths"
-                    in={{
-                        root: $ctx.cache.root,
-                        windows: $in.windows,
-                        executable: $ctx.executable,
-                        library: $ctx.library
-                    }}
-                />
-
-                <Return value={$ctx.installed_paths} />
-            </If>
-
+        <If on={$ctx.executable == null}>
             <Return
                 value={{
-                    status: Toolchain.Status.ZxcZigLibraryNotFound
+                    status: Toolchain.Status.ZxcZigNotFound
                 }}
             />
         </If>
 
+        <Task name="override" out={$ctx.cache}>
+            <Call module="cache" in={$in} />
+        </Task>
+
         <Return
             value={{
-                status: Toolchain.Status.ZxcZigNotFound
+                status: $ctx.task.override.status,
+                cache: $ctx.task.override.cache,
+                executable: $ctx.executable
             }}
         />
     </If>
 
     <Call module="cache" in={$in} />
 
-    <If on={$ctx.cache.root != null}>
-        <Call
-            fn="installed_paths"
-            in={{
-                root: $ctx.cache.root,
-                windows: $in.windows
-            }}
-        />
-
-        <Return value={$ctx.installed_paths} />
-    </If>
-
     <Return
         value={{
-            status: $ctx.cache.status
+            status: $ctx.cache.status,
+            cache: $ctx.cache.cache
         }}
     />
 </Module>

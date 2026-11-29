@@ -1,9 +1,18 @@
-import type { ResponseReader } from "package_download_host"
+import type { RenameStatus } from "package_cache_host"
+import type { ResponseHead } from "package_download_host"
+import type {
+    Archive as TarArchive,
+    Status as EntryStatus
+} from "../../package/archive/extract/model"
+import type { Status as TarStatus } from "../../package/archive/tar/model"
+
+export { RenameStatus } from "package_cache_host"
 
 export enum Status {
     Ready,
     InvalidPackageCacheDirectory,
     InvalidArchiveDigest,
+    ArchiveRejected,
     PackageNotCached,
     CorruptPackageStore,
     InvalidPackageReceipt,
@@ -17,47 +26,75 @@ export enum Status {
 
 export type Request = {
     offline: bool,
-    reader: ResponseReader,
     cache: string,
     expected: string,
     source: string,
-    base: string
+    base: string,
+    nonce: u8[],
+    download?: Download,
+    extraction?: Extraction,
+    staged?: Staged,
+    renamed?: Renamed
 }
 
 export type Result = {
     status: Status,
-    package?: string
+    package?: string,
+    remote?: Target,
+    body_limit?: u64,
+    extract?: Staged,
+    rename?: Rename,
+    tar_error?: TarStatus,
+    entry_error?: EntryStatus
 }
 
-export type Input = {
-    offline: bool,
-    reader: ResponseReader,
+export type Paths = {
     root: string,
     destination: string,
     hex: string,
-    digest: u8[],
-    source: string,
-    base: string
+    digest: u8[]
 }
 
-export type Output = Status
+export type Input = Paths & Request.Pick("offline", "source", "base", "nonce")
 
-export type Archive = Input.Pick("offline", "source", "base", "reader") & {
+export type Target = Paths & {
+    blob_path: string
+}
+
+export type Download = {
+    target: Target,
+    head: ResponseHead,
+    body?: u8[]
+}
+
+export type Archive = Input.Pick("offline", "source", "base") & {
     path: string
 }
 
 export type Payload = {
     bytes?: u8[],
-    download_failure?: Status,
     too_large: bool,
+    downloaded: bool,
+    remote?: bool
+}
+
+export type Stage = Target & {
+    bytes: u8[],
+    nonce: u8[],
     downloaded: bool
 }
 
-export type Stage = Input.Pick("root", "hex", "digest") & {
-    bytes: u8[]
+export type Staged = Stage.Omit("root", "digest", "nonce") & {
+    staging: string
 }
 
-export type StageResult = {
-    status: Status,
-    staging: string
+export type Extraction = {
+    archive: TarArchive,
+    staged: Staged
+}
+
+export type Rename = Staged.Pick("staging", "destination", "hex")
+
+export type Renamed = Rename & {
+    status: RenameStatus
 }

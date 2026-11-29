@@ -2,6 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../../node.zig");
+const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const Lower = @import("../lower.zig");
 const Error = Lower.Error;
 const Sequence = @import("../../node/blocks.zig").Sequence;
@@ -37,11 +38,13 @@ pub fn lowerUpdate(self: *Lower, id: ir.ExprId) Error!node.ExpressionId {
 
     var element_types: std.meta.Child(@FieldType(Elements, "types")) = undefined;
     const elements = @import("../state_value/element_emission.zig").borrowSource(Elements, self, &element_types);
+    const ast_writer = AstWriterStorage.init(self);
+    const writer = ast_writer.bind();
 
     const input: Input = .{
         .ast = &.{
             .lower = @ptrCast(self),
-            .writer = @ptrCast(self),
+            .writer = @ptrCast(&writer),
             .elements = &elements,
         },
         .represented = represented,
@@ -194,9 +197,12 @@ const Pop = struct {
             .bases = &bases,
         };
 
+        const ast_writer = AstWriterStorage.init(self);
+        const writer = ast_writer.bind();
+
         const call: Call = .{
             .frame = @ptrCast(self),
-            .writer = @ptrCast(self),
+            .writer = @ptrCast(&writer),
             .pop = &input,
         };
 

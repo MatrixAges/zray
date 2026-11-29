@@ -1,0 +1,18 @@
+import { ProtocolStatus } from "native_build_host"
+
+import type { Batch } from "../../../backend_dependencies/model"
+import type { BatchInput as Input } from "./turn"
+
+export type Output = Batch[]
+
+export default function (in: Input): Output {
+    const batches = in.history.map(item => ({
+        rows: item.response.paths.rows,
+        complete: item.response.status == ProtocolStatus.SuccessWithInputs
+    }))[0]
+
+    return batches.push({
+        rows: in.response.response.paths.rows,
+        complete: in.response.response.status == ProtocolStatus.SuccessWithInputs
+    })[0]
+}

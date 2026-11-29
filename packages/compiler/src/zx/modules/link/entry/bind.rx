@@ -1,0 +1,24 @@
+<Module>
+    <Type from="stage" as="Link" />
+
+    <Args in={Link.Cursor} out={Link.Cursor} />
+
+    <Store from="link" as="link" />
+
+    <Call
+        fn="stage"
+        in={{
+            action: Link.Action.Bind,
+            row: $in.order[$in.position]
+        }}
+        setter={[$store.link.step]}
+    />
+
+    <Return
+        value={{
+            ...$in,
+            position: $in.position + 1,
+            running: $in.position + 1 < $in.order.length
+        }}
+    />
+</Module>

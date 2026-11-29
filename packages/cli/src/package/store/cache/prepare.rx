@@ -3,6 +3,76 @@
 
     <Args in={Cache.Request} out={Cache.Result} />
 
+    <If on={$in.renamed != null}>
+        <If on={$in.renamed.status == Cache.RenameStatus.Moved}>
+            <Return
+                value={{
+                    status: Cache.Status.Ready
+                }}
+            />
+        </If>
+
+        <Call
+            module="verify_published"
+            in={{
+                root: $in.renamed.destination,
+                expected: $in.renamed.hex,
+                allow_missing: true
+            }}
+        />
+
+        <Return
+            value={{
+                status: $ctx.verify_published
+            }}
+        />
+    </If>
+
+    <If on={$in.staged != null}>
+        <Call module="publish" in={$in.staged} />
+
+        <Return value={$ctx.publish} />
+    </If>
+
+    <If on={$in.extraction != null}>
+        <Call module="extract" in={$in.extraction} />
+
+        <Return value={$ctx.extract} />
+    </If>
+
+    <If on={$in.download != null}>
+        <If on={$in.download.body != null}>
+            <Call
+                module="stage"
+                in={{
+                    ...$in.download.target,
+                    nonce: $in.nonce,
+                    bytes: $in.download.body,
+                    downloaded: true
+                }}
+            />
+
+            <Return value={$ctx.stage} />
+        </If>
+
+        <Call fn="../download/body" in={$in.download.head} />
+
+        <If on={$ctx.body.status != Cache.Status.Ready}>
+            <Return
+                value={{
+                    status: $ctx.body.status
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                status: Cache.Status.Ready,
+                body_limit: $ctx.body.limit
+            }}
+        />
+    </If>
+
     <Call
         fn="location"
         in={$in.pick([
@@ -25,16 +95,18 @@
             ...$ctx.location.paths,
             ...$in.pick([
                 "offline",
-                "reader",
                 "source",
-                "base"
+                "base",
+                "nonce"
             ])
         }}
     />
 
     <Return
         value={{
-            status: $ctx.ensure,
+            status: $ctx.ensure.status,
+            remote: $ctx.ensure.remote,
+            extract: $ctx.ensure.extract,
             package: $ctx.location.package
         }}
     />

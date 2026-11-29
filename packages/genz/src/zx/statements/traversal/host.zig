@@ -28,11 +28,14 @@ const effects_slot = storeSlot("uses_context");
 const selection_slot = storeSlot("reference");
 const continuation_slot = storeSlot("attempt");
 const launch_slot = storeSlot("task");
+const Operand = @import("../../invocation/execute.zig").BorrowedArgument.Receipt(execute);
 const Launch = @import("../../tasks/worker.zig").Launch(Store(launch_slot));
 const Continuation = @import("../../iteration_consumer.zig").Continuation(Store(continuation_slot));
 
 const StoreHost = struct {
     lowering: *Lower,
+    allocator: std.mem.Allocator,
+    operand: Operand = .{},
     selections: []Binding,
     selection_count: usize = 0,
     scopes: []Registered,
@@ -45,6 +48,7 @@ const StoreHost = struct {
     store_2: *Store("store_2") = undefined,
     store_3: *Store("store_3") = undefined,
     store_4: *Store("store_4") = undefined,
+    store_5: *Store("store_5") = undefined,
     pub fn commit(self: *StoreHost, pending: anytype) Lower.Error!void {
         if (@field(pending, locals_slot)) |next| {
             if (next.open) {
@@ -87,6 +91,10 @@ const StoreHost = struct {
 
         if (@field(pending, launch_slot)) |next| {
             @field(self, launch_slot).* = try self.launch.commit(self.lowering, next);
+        }
+
+        if (@field(pending, Operand.slot)) |next| {
+            @field(self, Operand.slot).* = try self.operand.publish(self.allocator, self.lowering, next);
         }
     }
     fn openScope(self: *StoreHost, next: Store(locals_slot)) Lower.Error!void {
@@ -149,6 +157,7 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
 
     var host: StoreHost = .{
         .lowering = self,
+        .allocator = scratch,
         .selections = selections,
         .scopes = scopes,
     };
@@ -163,6 +172,10 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
 
     @field(host, continuation_slot) = &consumer;
     @field(host, launch_slot) = &launch;
+
+    var operand: Operand.State = &host.operand.record;
+
+    @field(host, Operand.slot) = &operand;
     errdefer while (host.selection_count != 0) host.popSelection();
 
     const Execution = std.meta.Child(execute.Input);
@@ -177,10 +190,12 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
     const StoreValues = std.meta.Child(@FieldType(Context, "store_values"));
     const store_values = zx.columns.borrow(StoreValues, @as(*const ir.ExpressionTable, &self.program.expressions));
     const schedule = zx.columns.view(Schedule, plan);
+    const ast_writer = rows.Writer.init(self);
+    const writer = ast_writer.bind();
 
     const context: Context = .{
         .frame = @ptrCast(self),
-        .writer = @ptrCast(self),
+        .writer = @ptrCast(&writer),
         .control = &control,
         .expressions = &expressions,
         .consumer_expressions = zx.columns.pointer(@FieldType(Context, "consumer_expressions"), @as(*const ir.ExpressionTable, &self.program.expressions)),

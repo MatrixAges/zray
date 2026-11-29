@@ -8,7 +8,7 @@ import type { Scan as Input } from "../../hardware/graph/model"
 export type Output = string
 
 export default function (in: Input): Output {
-    const { graph, nodes } = in
+    const { count, inputs, nodes } = in
 
     const initial: string[] = []
 
@@ -16,7 +16,7 @@ export default function (in: Input): Output {
         index: 0,
         parts: initial
     }, {
-        while: state => state.index < graph.count,
+        while: state => state.index < count,
         next: state => {
             const node = readNode({
                 nodes,
@@ -26,8 +26,8 @@ export default function (in: Input): Output {
             const line = write({
                 index: state.index,
                 node,
-                input_names: graph.inputs.names,
-                widths: graph.sorts.widths
+                input_names: inputs.names,
+                widths: nodes.width
             })
 
             state.parts = state.parts.push(line)[0]

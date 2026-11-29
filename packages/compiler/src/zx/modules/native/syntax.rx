@@ -1,0 +1,18 @@
+<Module>
+    <Type from="layout" as="Layout" />
+
+    <Args in={u8[]} out={Layout.Output} />
+
+    <Call module="parse" in={$in} />
+
+    <Call
+        fn="layout"
+        in={{
+            source: $in,
+            declarations: $ctx.parse.declarations,
+            diagnostic: $ctx.parse.diagnostic
+        }}
+    />
+
+    <Return value={$ctx.layout} />
+</Module>

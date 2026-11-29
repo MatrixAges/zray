@@ -1,7 +1,17 @@
+import type { Expressions } from "core/expression_table/model"
+import type { Stores } from "core/store_table/model"
 import type { Layout } from "../../terms/layout"
 import type { Value } from "../expression/effect/model"
 
+export type Functions = {
+    expressions: Expressions[],
+    stores: Stores[],
+    native_modules: u32?[]
+}
+
 export type Input = {
+    functions: Functions,
+    call_depth: u64,
     target: u32,
     argument: u32,
     layout: Layout

@@ -1,9 +1,18 @@
 <Module>
     <Type from="model" as="Project" />
 
-    <Args in={Project.Input} out={Project.Result} />
+    <Args in={Project.Input} out={Project.Loaded} />
 
-    <If on={$in.external}>
+    <Call
+        fn="external_dependency"
+        in={$in.pick([
+            "declarations",
+            "member_paths",
+            "member_count"
+        ])}
+    />
+
+    <If on={$ctx.external_dependency != null}>
         <Call
             module="installed/read"
             in={$in.pick([
@@ -16,36 +25,44 @@
         />
 
         <If on={$ctx.read.status == Project.Status.PackagesNotInstalled}>
+            <Call fn="missing" in={$ctx.external_dependency} />
+
+            <Return
+                value={{
+                    result: {
+                        status: $ctx.read.status,
+                        diagnostic: $ctx.missing
+                    },
+                    workspace_only: false
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                result: $ctx.read,
+                workspace_only: false
+            }}
+        />
+
+        <Else>
             <Call
-                fn="missing"
+                module="workspace/read"
                 in={$in.pick([
-                    "missing_path",
-                    "missing_name"
+                    "declarations",
+                    "member_paths",
+                    "member_count",
+                    "root",
+                    "limit"
                 ])}
             />
 
             <Return
                 value={{
-                    status: $ctx.read.status,
-                    diagnostic: $ctx.missing
+                    result: $ctx.read,
+                    workspace_only: true
                 }}
             />
-        </If>
-
-        <Return value={$ctx.read} />
-
-        <Else>
-            <Call
-                module="workspace/read"
-                in={$in.omit([
-                    "registration",
-                    "external",
-                    "missing_path",
-                    "missing_name"
-                ])}
-            />
-
-            <Return value={$ctx.read} />
         </Else>
     </If>
 </Module>

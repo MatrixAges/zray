@@ -1,17 +1,31 @@
 <Module>
     <Type from="model" as="Resources" />
 
-    <Args in={u8[]} out={Resources.Output} />
+    <Args in={Resources.Request} out={Resources.Result} />
 
-    <Call fn="../lexer/scan" in={$in} />
+    <If on={$in.resolve != null}>
+        <Call fn="resolve" in={$in.resolve} />
+
+        <Return
+            value={{
+                target: $ctx.resolve
+            }}
+        />
+    </If>
+
+    <Call fn="../lexer/scan" in={$in.source} />
 
     <Call
         fn="references"
         in={{
-            source: $in,
+            source: $in.source,
             lexed: $ctx.scan
         }}
     />
 
-    <Return value={$ctx.references} />
+    <Return
+        value={{
+            scan: $ctx.references
+        }}
+    />
 </Module>

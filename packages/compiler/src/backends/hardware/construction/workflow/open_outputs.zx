@@ -1,0 +1,23 @@
+import { output_path } from "../../const"
+
+import type { OutputTree as Input, OutputWalk as Output } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        ...in.pick([
+            "graph",
+            "variables",
+            "types",
+            "value_layout"
+        ]),
+        stack: [{
+            type_id: in.type_id,
+            value: in.value,
+            path: output_path,
+            children: null
+        }],
+        ports: [],
+        valid: true,
+        running: true
+    }
+}

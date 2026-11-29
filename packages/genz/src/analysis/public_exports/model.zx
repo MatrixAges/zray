@@ -1,3 +1,4 @@
+import type { ReadColumn, TextColumn } from "memory"
 import type {
     State as Declarations,
     Columns
@@ -6,8 +7,9 @@ import type { State as Expressions } from "../../ast/expressions/builder/model"
 import type { Columns as ExpressionColumns } from "../../ast/expressions/builder/model"
 
 export type Input = {
-    names: u8[][],
-    functions: u32[],
+    names: TextColumn,
+    functions: ReadColumn,
+    count: u64,
     paths: u8[][],
     expression_base: u32,
     declaration_base: u32

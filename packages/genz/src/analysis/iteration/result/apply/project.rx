@@ -1,0 +1,22 @@
+<Module>
+    <Type from="../projection" as="Projection" />
+
+    <Args in={Projection.Input} out={u32} />
+
+    <Store from="../../transfer/history/publication" as="history" />
+
+    <Call fn="../projection" in={$in} />
+
+    <Call
+        fn="request_projection"
+        in={[
+            $store.history.record,
+            $ctx.projection
+        ]}
+        setter={[$store.history.record]}
+    />
+
+    <Call fn="projection_result" in={$store.history.record} />
+
+    <Return value={$ctx.projection_result} />
+</Module>

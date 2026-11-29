@@ -29,7 +29,7 @@ pub fn extractValidated(allocator: std.mem.Allocator, scratch: std.mem.Allocator
     errdefer arena.deinit();
 
     if (comptime @import("parser_options").generated_parser) {
-        const value = try @import("artifact/prepared/root.zig").extract(arena.allocator(), scratch, analysis, record);
+        const value = try @import("artifact/prepared/run.zig").extract(arena.allocator(), scratch, analysis, record);
 
         return .{ .arena = arena, .value = value };
     }

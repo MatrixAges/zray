@@ -80,7 +80,7 @@ pub fn append(self: *const Self, lowering: *Lower, output: *std.ArrayList(node.S
     lowering.used[@backingInt(change.previous)] = true;
 
     try output.append(lowering.allocator, .{ .assignment = .{ .target = try lowering.field(target, field.name), .value = value } });
-    try output.append(lowering.allocator, .{ .assignment = .{ .target = try lowering.field(target, try @import("../../state_value/origin.zig").name(lowering, change.type_id)), .value = try lowering.builder.expression(.null_value) } });
+    try output.append(lowering.allocator, .{ .assignment = .{ .target = try lowering.field(target, try @import("../../state_value/conversion.zig").Origin.name(lowering, change.type_id)), .value = try lowering.builder.expression(.null_value) } });
 
     return true;
 }

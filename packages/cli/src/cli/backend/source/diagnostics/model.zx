@@ -1,4 +1,4 @@
-import type { U64U32Map } from "memory/maps"
+import type { Index } from "../../core/bytes/index/model"
 
 export enum Status {
     Valid,
@@ -7,7 +7,6 @@ export enum Status {
 }
 
 export type Input = {
-    metrics: U64U32Map,
     words: u32[],
     strings: u8[]
 }
@@ -16,7 +15,12 @@ export type Node = Input & {
     key: u64
 }
 
-export type Root = Input.Omit("strings")
+export type Walk = {
+    status: Status,
+    metrics: Index
+}
+
+export type Root = Input.Pick("words") & Walk.Pick("metrics")
 
 export type Children = {
     first: u64,

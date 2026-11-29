@@ -1,5 +1,7 @@
 const std = @import("std");
-const ir = @import("zx").ir;
+const zx = @import("zx");
+const ir = zx.ir;
+const Nodes = @import("../nodes.zig");
 const Analysis = @import("../../../analysis/analyze.zig");
 const Record = @import("../../module_record.zig");
 const Origins = @import("../../nominal_origins.zig");
@@ -23,9 +25,8 @@ source: Source,
 body: std.meta.Child(@FieldType(Input, "body")),
 constants: @import("../../../analysis/constants/columns.zig").Pair(Constants),
 input: Input,
-pub fn bind(self: *Self, temporary: std.mem.Allocator, analysis: *const Analysis.Result, record: *const Record) Error!void {
-    _ = temporary;
 
+fn bind(self: *Self, analysis: *const Analysis.Result, record: *const Record) void {
     const program = &analysis.value.ir;
 
     self.view.init(record.*);
@@ -161,8 +162,6 @@ fn constantRows(source: []const ir.Constant, comptime Target: type) Target {
 }
 
 pub const Materialization = struct {
-    const zx = @import("zx");
-    const Nodes = @import("../nodes.zig");
     const remap = @import("../nodes/remap.zig");
     const surfaces = @import("../surface.zig");
     const memory = zx.memory;
@@ -247,4 +246,144 @@ pub const Materialization = struct {
             };
         }
     };
+};
+
+const Frame = struct {
+    record: *const Record,
+    allocator: std.mem.Allocator,
+    materialization: Materialization = undefined,
+    rows: Rows = .{},
+    pub fn commit(self: *Frame, pending: anytype) std.mem.Allocator.Error!void {
+        if (pending.store_0) |entry| {
+            if (entry.imported) {
+                try self.materialization.imported.publishExport(self.allocator, entry);
+            } else try self.materialization.exported.publishExport(self.allocator, entry);
+        }
+
+        if (pending.store_1) |entry| try self.rows.bindings(self.allocator, self.record, entry);
+        if (pending.store_2) |entry| try self.rows.dependency(self.allocator, self.record.imports, entry);
+    }
+};
+
+pub fn extract(allocator: std.mem.Allocator, scratch: std.mem.Allocator, analysis: *const Analysis.Result, record: Record) Error!@import("../../artifact.zig").Module {
+    var preparation: Self = undefined;
+
+    preparation.bind(analysis, &record);
+
+    var frame: Frame = .{ .record = &record, .allocator = allocator };
+
+    var input: std.meta.Child(generated.Input) = .{
+        .preparation = &preparation.input,
+        .materialization = null,
+        .prepared = null,
+    };
+
+    const plan = generated.executeIn(scratch, &input, &frame) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return error.InvalidModule,
+    };
+
+    const prepared = plan.prepared orelse return switch (plan.status) {
+        .MissingOrigin => error.MissingNominalOrigin,
+        else => error.InvalidModule,
+    };
+
+    const program = &analysis.value.ir;
+    const body = prepared.body;
+
+    const source = if (body.function_id) |row|
+        zx.ir.FunctionView.at(&program.functions, row)
+
+    else if (body.use_entry)
+        zx.ir.FunctionView.borrow(program)
+    else
+        null;
+
+    const nodes: Nodes = .{
+        .allocator = allocator,
+        .types = .{ .planned = prepared.plan.state.mapping },
+        .functions = .{ .planned = prepared.plan.functions.mapping },
+        .native_modules = .{ .planned = prepared.plan.natives.mapping },
+    };
+
+    frame.materialization.bind(&nodes, program, if (source) |*value| value else null, body.copy_entry_stores, &record);
+
+    input.materialization = &frame.materialization.input;
+    input.prepared = prepared;
+
+    const result = generated.executeIn(allocator, &input, &frame) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return error.InvalidModule,
+    };
+
+    const materialized = result.artifact orelse return error.InvalidModule;
+    const types = zx.columns.view(zx.ir.TypeTable, materialized.table);
+    const origins = zx.columns.view(Origins.Table, materialized.origins);
+    const native_modules = zx.columns.view(zx.ir.NativeModuleTable, materialized.natives);
+    const functions = zx.columns.view(zx.ir.SignatureTable, materialized.signatures);
+
+    const function = if (materialized.function) |mapped|
+        @import("../materializing/publication/host.zig").Descriptors.function(mapped)
+
+    else
+        null;
+
+    const stores: zx.ir.StoreTable = if (materialized.stores) |value| zx.columns.view(zx.ir.StoreTable, value) else .{};
+    const surface = frame.materialization.publishedSurface(frame.rows.function_imports, frame.rows.members);
+
+    return .{
+        .path = materialized.path,
+        .source_digest = record.source_digest,
+        .dependencies = frame.rows.dependencies,
+        .types = types,
+        .nominal_types = origins,
+        .exports = surface.exports,
+        .constant_exports = surface.constant_exports,
+        .constant_imports = surface.constant_imports,
+        .type_imports = surface.type_imports,
+        .function_imports = surface.function_imports,
+        .members = surface.members,
+        .functions = functions,
+        .native_modules = native_modules,
+        .function = function,
+        .stores = stores,
+    };
+}
+
+const Rows = struct {
+    function_imports: []Binding = &.{},
+    members: []Binding = &.{},
+    dependencies: []Record.Import = &.{},
+    fn bindings(self: *Rows, allocator: std.mem.Allocator, record: *const Record, entry: anytype) std.mem.Allocator.Error!void {
+        const rows = if (entry.member) &self.members else &self.function_imports;
+
+        if (rows.len == 0) {
+            rows.* = try allocator.alloc(Binding, if (entry.member) record.reexports.functions.len else record.function_imports.len);
+        }
+
+        rows.*[@intCast(entry.row)] = .{
+            .name = entry.name,
+            .namespace = entry.namespace,
+            .id = if (entry.id) |id| @fromBackingInt(id) else null,
+            .input_type = if (entry.input_type) |id| @fromBackingInt(id) else null,
+            .output_type = if (entry.output_type) |id| @fromBackingInt(id) else null,
+            .intrinsic = if (entry.intrinsic) |id| @fromBackingInt(id) else null,
+        };
+    }
+
+    fn dependency(self: *Rows, allocator: std.mem.Allocator, source: []const Record.Import, entry: anytype) std.mem.Allocator.Error!void {
+        if (self.dependencies.len == 0) self.dependencies = try allocator.alloc(Record.Import, source.len);
+
+        const index: usize = @intCast(entry.row);
+        var row = source[index];
+
+        row.specifier = entry.specifier;
+        row.identity = entry.identity;
+        row.names = entry.names;
+        row.source_names = entry.source_names;
+
+        if (entry.path) |value| row.target.path = value;
+
+        self.dependencies[index] = row;
+    }
 };

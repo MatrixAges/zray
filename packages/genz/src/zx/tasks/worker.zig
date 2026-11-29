@@ -29,10 +29,14 @@ pub fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!node.Expres
 
     defer names.restore(self);
 
+    const ast_writer = rows.Writer.init(self);
+    const writer = ast_writer.bind();
+
     const input: Input = .{
         .worker = @ptrCast(&worker),
         .lower = @ptrCast(self),
-        .writer = @ptrCast(self),
+        .writer = @ptrCast(&writer),
+        .auxiliary_base = self.task_declarations.count(),
         .captures = view.slice(@FieldType(Input, "captures"), task.captures),
         .symbol_types = self.program.symbols.types,
         .body_expr = @backingInt(task.body),
@@ -140,11 +144,16 @@ pub fn lowerComparator(self: *Lower, id: u32, child: u32, errors: ?[]const []con
         .queries = zx.columns.slice(@FieldType(Facts, "queries"), self.state_plan.queries),
     };
 
+    const ast_writer = rows.Writer.init(self);
+    const worker_writer = rows.Writer.init(&worker);
+    const writer = ast_writer.bind();
+    const worker_ast = worker_writer.bind();
+
     const input: Input = .{
-        .writer = @ptrCast(self),
+        .writer = @ptrCast(&writer),
         .lower = @ptrCast(self),
         .worker = @ptrCast(&worker),
-        .worker_writer = @ptrCast(&worker),
+        .worker_writer = @ptrCast(&worker_ast),
         .parameters = @import("../../node/view.zig").slice([]const u32, value.parameters),
         .facts = &facts,
         .state_active = worker.state_active,
@@ -231,8 +240,11 @@ pub const TaskStart = struct {
 
         defer scratch.deinit();
 
+        const ast_writer = rows.Writer.init(self);
+        const writer = ast_writer.bind();
+
         const input: std.meta.Child(workflow.Input) = .{
-            .writer = @ptrCast(self),
+            .writer = @ptrCast(&writer),
             .task = @backingInt(id),
             .concurrent = concurrent,
             .name = name,

@@ -4,19 +4,28 @@ export type DefinitionFailure = {
     message?: string
 }
 
+export type TypeWidth = {
+    kind: u8,
+    first: u32,
+    second: u32
+}
+
 export type Input = {
-    lookup: Lookup,
+    lookup: Lookup.Omit("width"),
+    type_width?: TypeWidth,
     origin: Origin,
     expression: string,
     names: string[]
 }
 
-export type Bind = Input & {
+export type Bind = Input.Omit("lookup", "type_width") & {
+    lookup: Lookup,
     selected: Selection
 }
 
 export type Definition = Identity & CommitResult & {
-    resized: bool
+    resized: bool,
+    width: u16
 }
 
 export type Output = {

@@ -1,30 +1,54 @@
 <Module>
     <Type from="model" as="References" />
+    <Type from="../path/model" as="Path" />
 
-    <Args in={string} out={References.Result} />
+    <Args in={References.InputRows} out={References.Result} />
 
-    <Call fn="../index.scanBuiltins" in={$in} />
-
-    <Call fn="read" />
+    <Call fn="read" in={$in} />
 
     <If on={$ctx.read.issue != null}>
-        <Return value={$ctx.read} />
+        <Return
+            value={{
+                ...$ctx.read.pick([
+                    "dynamic_resources",
+                    "c_imports",
+                    "issue"
+                ]),
+                paths: [],
+                sources: []
+            }}
+        />
     </If>
 
-    <If on={$ctx.read.paths.length != 0}>
+    <If on={$ctx.read.literals.length != 0}>
         <Loop on={$in.running}>
             <Call
                 module="decode_step"
                 in={{
-                    raw_paths: $ctx.read.paths,
+                    literals: $ctx.read.literals,
                     raw_sources: $ctx.read.sources,
                     index: 0,
                     paths: [],
                     sources: [],
-                    running: true
+                    running: true,
+                    invalid: false
                 }}
             />
         </Loop>
+
+        <If on={$ctx.decode_step.invalid}>
+            <Return
+                value={{
+                    ...$ctx.read.pick([
+                        "dynamic_resources",
+                        "c_imports"
+                    ]),
+                    paths: [],
+                    sources: [],
+                    issue: Path.Issue.InvalidLiteral
+                }}
+            />
+        </If>
 
         <Return
             value={{
@@ -38,5 +62,14 @@
         />
     </If>
 
-    <Return value={$ctx.read} />
+    <Return
+        value={{
+            ...$ctx.read.pick([
+                "dynamic_resources",
+                "c_imports"
+            ]),
+            paths: [],
+            sources: []
+        }}
+    />
 </Module>

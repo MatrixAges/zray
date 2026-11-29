@@ -1,10 +1,11 @@
+import type { Columns } from "../../../../ast/declarations/model"
+
 export enum Step {
     Standard,
     Imports,
     Types,
     Exports,
-    Constants,
-    Shape,
+    Declarations,
     Aliases,
     Store,
     Entry,
@@ -39,10 +40,16 @@ export enum Request {
     Value
 }
 
+export type DeclarationBatch = {
+    rows: Columns,
+    borrow_text: bool
+}
+
 export type State = {
     step?: Step,
     comparison: u64,
     request: Request,
     uses_parallel: bool,
-    comparisons: u64
+    comparisons: u64,
+    declarations?: DeclarationBatch
 }

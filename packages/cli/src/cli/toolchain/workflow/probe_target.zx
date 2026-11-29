@@ -1,0 +1,27 @@
+import { CachePhase } from "./model"
+
+import type { CachePaths } from "./model"
+
+export type Input = {
+    phase: CachePhase,
+    paths: CachePaths
+}
+
+export type Output = {
+    directory: string,
+    phase: CachePhase
+}
+
+export default function (in: Input): Output {
+    if (in.phase == CachePhase.OpenRoot) {
+        return {
+            directory: in.paths.root,
+            phase: CachePhase.ProbeRoot
+        }
+    }
+
+    return {
+        directory: in.paths.staging,
+        phase: CachePhase.ProbeStaging
+    }
+}

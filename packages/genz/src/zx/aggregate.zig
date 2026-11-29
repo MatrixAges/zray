@@ -1,4 +1,5 @@
 const std = @import("std");
+const AstWriterStorage = @import("construction/publication.zig").Writer;
 const ir = @import("zx").ir;
 const node = @import("../node.zig");
 const Lower = @import("lower.zig");
@@ -112,9 +113,12 @@ fn lowerGeneratedObject(self: *Lower, temporary: std.mem.Allocator, id: ir.ExprI
     @field(host, Host.observation_slot) = &observed;
     @field(host, Host.facts_slot) = &facts;
 
+    const ast_writer = AstWriterStorage.init(self);
+    const writer = ast_writer.bind();
+
     const input: std.meta.Child(entry.Input) = .{
         .frame = @ptrCast(self),
-        .writer = @ptrCast(self),
+        .writer = @ptrCast(&writer),
         .expression_types = self.program.expressions.types,
         .id = @backingInt(id),
         .type_id = @backingInt(type_id),
@@ -318,9 +322,11 @@ pub const Binding = struct {
 
     pub fn bind(self: *Lower, body: *Sequence, value: node.ExpressionId) Lower.Error!node.ExpressionId {
         const entry = @import("generated_operand_binding");
+        const ast_writer = AstWriterStorage.init(self);
+        const writer = ast_writer.bind();
 
         const input: std.meta.Child(entry.Input) = .{
-            .writer = @ptrCast(self),
+            .writer = @ptrCast(&writer),
             .frame = @ptrCast(self),
             .value = @backingInt(value),
         };
@@ -329,9 +335,11 @@ pub const Binding = struct {
     }
     pub fn finish(self: *Lower, body: node.Block, value: node.ExpressionId, guard: ?Binding.Guard) Lower.Error!node.ExpressionId {
         const entry = @import("generated_result_block");
+        const ast_writer = AstWriterStorage.init(self);
+        const writer = ast_writer.bind();
 
         const input: std.meta.Child(entry.Input) = .{
-            .writer = @ptrCast(self),
+            .writer = @ptrCast(&writer),
             .frame = @ptrCast(self),
             .block = &.{
                 .value = @backingInt(value),

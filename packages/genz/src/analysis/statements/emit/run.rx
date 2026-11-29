@@ -62,7 +62,17 @@
             <Return value={$ctx.publish} />
         </If>
 
-        <Call fn="binding" in={$in} />
+        <Call fn="binding_input" in={$in} />
+
+        <Call module="../../value/call/argument/borrow/materialize" />
+
+        <Call
+            fn="binding"
+            in={[
+                $in,
+                $ctx.materialize
+            ]}
+        />
 
         <If on={$ctx.binding.publication != null}>
             <Call

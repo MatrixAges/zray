@@ -1,14 +1,10 @@
-import type { ReadColumn, TextColumn } from "memory"
+import type { TextColumn } from "memory"
+import type { Binding } from "../../../../verification/execution/parameter/model"
 import type { Ports } from "../../../../verification/execution/program/model"
 import type { Layout } from "../../../../verification/terms/layout"
 import type { Sort } from "../../binary/model"
 import type { Graph, Row } from "../../terms/parse/model"
 import type { Table } from "../../terms/table"
-
-export type Sizes = {
-    inputs: u64,
-    definitions: u64
-}
 
 export type OutputTree = {
     graph: Graph,
@@ -16,8 +12,7 @@ export type OutputTree = {
     types: Ports,
     type_id: u32,
     value: u8[],
-    value_layout: Layout,
-    path: string
+    value_layout: Layout
 }
 
 export type Safety = {
@@ -26,13 +21,10 @@ export type Safety = {
     expression: string
 }
 
-export type Input = Sizes & {
+export type Input = {
     types: Ports,
-    input_types: ReadColumn,
-    input_names: TextColumn,
-    input_paths: TextColumn,
+    inputs: Binding[],
     rows: DefinitionRows,
-    output_path: string,
     output_type: u32,
     output: u8[],
     value_layout: Layout,
@@ -52,13 +44,12 @@ export type Port = {
     signed: bool
 }
 
-export type InputWalk =
-    Input.Pick("inputs", "input_types", "input_names", "input_paths", "types") & {
-        row: u64,
-        valid: bool,
-        ports: Port[],
-        nodes: Row[]
-    }
+export type InputWalk = Input.Pick("inputs", "types") & {
+    row: u64,
+    valid: bool,
+    ports: Port[],
+    nodes: Row[]
+}
 
 export type DefinitionRows = {
     names: string[],
@@ -86,7 +77,8 @@ export type OutputChildren = {
     next: u64
 }
 
-export type OutputFrame = OutputTree.Pick("type_id", "value", "path") & {
+export type OutputFrame = OutputTree.Pick("type_id", "value") & {
+    path: string,
     children?: OutputChildren
 }
 

@@ -1,9 +1,42 @@
 <Module>
     <Type from="../graph/model" as="Graph" />
+    <Type from="stage" as="Link" />
 
-    <Args in={Graph.Input} out={Graph.Output} />
+    <Args in={Graph.Input} out={Graph.Status} />
+
+    <Store from="link" as="link" />
 
     <Call module="../graph/order" in={$in} />
 
-    <Return value={$ctx.order} />
+    <If on={$ctx.order.status == Graph.Status.Ready}>
+        <Call
+            fn="stage"
+            in={{
+                action: Link.Action.Register,
+                graph: $ctx.order
+            }}
+            setter={[$store.link.step]}
+        />
+
+        <Loop on={$in.running}>
+            <Call
+                module="bind"
+                in={{
+                    order: $ctx.order.registration,
+                    position: 0,
+                    running: $ctx.order.registration.length != 0
+                }}
+            />
+        </Loop>
+
+        <Call
+            fn="stage"
+            in={{
+                action: Link.Action.Publish
+            }}
+            setter={[$store.link.step]}
+        />
+    </If>
+
+    <Return value={$ctx.order.status} />
 </Module>

@@ -1,0 +1,21 @@
+import type { BorrowedOperand } from "ast_rows"
+
+export enum Mode {
+    Auto,
+    Object,
+    BindCall,
+    Local
+}
+
+export type Request = {
+    mode: Mode,
+    id: u32,
+    bound?: u32,
+    boundary?: u32
+}
+
+export type State = BorrowedOperand & {
+    operand_request?: Request
+}
+
+export type Output = BorrowedOperand

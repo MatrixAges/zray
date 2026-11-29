@@ -4,6 +4,12 @@ export type AstCapture = {
     failure: u32
 }
 
+export type AstWriter = {
+    sink: AstSink,
+    positions: u8[][],
+    capture?: AstCapture
+}
+
 export type AstOrigin = {
     expression_base: u32,
     statement_base: u32,
@@ -16,23 +22,6 @@ export type ExpressionDetails = {
     extensions?: ExpressionExtensions,
     layouts?: ExpressionLayouts,
     selection?: ExpressionSelection
-}
-
-export enum AstPositionView {
-    Rows,
-    Origin,
-    Auxiliary
-}
-
-export type AstPosition = {
-    expression_base: u32,
-    statement_base: u32,
-    field_base: u32,
-    declaration_base: u32,
-    auxiliary_base: u64,
-    arm_base: u64,
-    serial: u64,
-    capture?: AstCapture
 }
 
 export type ExpressionPublication = {
@@ -77,10 +66,3 @@ export type AstPublication = {
     declaration?: DeclarationPublication,
     span?: SpanPublication
 }
-
-export declare function readAstPosition(
-    allocator,
-    writer: AstWriter,
-    view: AstPositionView
-): AstPosition
-    throws { OutOfMemory }

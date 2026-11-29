@@ -1,0 +1,20 @@
+import { standard_probe, windows_zig_probe, zig_library_probe, zig_probe } from "../const"
+
+export type Input = {
+    system_zig: bool,
+    windows: bool
+}
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    if (in.system_zig) {
+        return [standard_probe]
+    }
+
+    return [
+        in.windows ? windows_zig_probe : zig_probe,
+        zig_library_probe,
+        standard_probe
+    ]
+}

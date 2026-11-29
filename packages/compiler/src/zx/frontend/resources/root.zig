@@ -13,11 +13,13 @@ pub fn references(allocator: std.mem.Allocator, source: []const u8, reporter: *z
     if (comptime @import("parser_options").generated_parser) {
         const diagnostics = @import("../parse.zig").Diagnostics;
 
-        const output = generated.executeIn(allocator, source) catch |err| {
+        const scanned = generated.executeIn(allocator, &.{ .source = source, .resolve = null }) catch |err| {
             const issue = try diagnostics.generatedFailure(allocator, "resource scanner", err);
 
             return reporter.fail(issue.code, issue.span, issue.message);
         };
+
+        const output = scanned.scan.?;
 
         if (output.diagnostic.message.len != 0) return diagnostics.report(allocator, reporter, output.diagnostic);
 
@@ -61,6 +63,40 @@ pub fn references(allocator: std.mem.Allocator, source: []const u8, reporter: *z
 }
 
 pub fn resolve(allocator: std.mem.Allocator, owner: []const u8, reference: Reference, options: project.Options, reporter: *zx.Reporter) zx.Error![]const u8 {
+    if (comptime @import("parser_options").generated_parser) {
+        const roots = zx.memory.borrowTextColumn("root", options.package_scopes);
+
+        const result = generated.executeIn(allocator, &.{
+            .source = &.{},
+            .resolve = &.{
+                .roots = &.{ .items = @ptrCast(&roots), .length = roots.count },
+                .root = options.root_dir,
+                .owner = owner,
+                .reference = reference.path,
+                .windows = @import("builtin").os.tag == .windows,
+            },
+        }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        const target = result.target.?;
+
+        const message = switch (target.status) {
+            .Ready => return target.path.?,
+            .MissingOwner => "template owner does not belong to a declared package",
+            .InvalidResource => "templateFile requires a .tpl resource path",
+            .InvalidPrefix => "template paths require ./, ../ or @/",
+            .Crossed => crossed: {
+                allocator.free(target.path.?);
+
+                break :crossed "template reference crosses a package boundary";
+            },
+        };
+
+        return reporter.fail(.module, reference.span, message);
+    }
+
     const path = reference.path;
     const scope = project.package_scope.owner(options.package_scopes, owner);
     const root = if (scope) |index| options.package_scopes[index].root else options.root_dir;

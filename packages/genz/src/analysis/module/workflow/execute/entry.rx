@@ -3,7 +3,27 @@
 
     <Args in={Workflow.Entry} out={void} />
 
-    <Call fn="entry_steps" in={$in} />
+    <Task name="prefix">
+        <Call fn="entry_prefix" in={$in.local} />
 
-    <Call module="walk" />
+        <Call module="walk" />
+    </Task>
+
+    <Call module="../../constants/run" in={$in.constants} />
+
+    <If on={!$in.type_only}>
+        <Call module="../../../shape/publish" in={$in.shape} />
+    </If>
+
+    <Task name="body">
+        <Call
+            fn="entry_steps"
+            in={$in.pick([
+                "type_only",
+                "local"
+            ])}
+        />
+
+        <Call module="walk" />
+    </Task>
 </Module>

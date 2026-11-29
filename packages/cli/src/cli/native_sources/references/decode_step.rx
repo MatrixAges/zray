@@ -3,7 +3,17 @@
 
     <Args in={References.DecodeStep} out={References.DecodeStep} />
 
-    <Call fn="decode" in={$in.raw_paths[$in.index]} />
+    <If on={$in.literals[$in.index].invalid}>
+        <Return
+            value={{
+                ...$in,
+                invalid: true,
+                running: false
+            }}
+        />
+    </If>
+
+    <Call fn="decode" in={$in.literals[$in.index]} />
 
     <Call
         fn="append_decoded"
@@ -21,7 +31,7 @@
             index: $in.index + 1,
             paths: $ctx.append_decoded.paths,
             sources: $ctx.append_decoded.sources,
-            running: $in.index + 1 < $in.raw_paths.length
+            running: $in.index + 1 < $in.literals.length
         }}
     />
 </Module>

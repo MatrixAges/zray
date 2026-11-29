@@ -1,0 +1,114 @@
+<Module>
+    <Type from="index" as="IO" />
+    <Type from="turn" as="Backend" />
+
+    <Args in={Backend.Invocation} out={Backend.Step} />
+
+    <If on={$in.registration != null}>
+        <Call
+            fn="preload_dependencies"
+            in={{
+                previous: $in.previous_backend,
+                observed: $in.observed_paths
+            }}
+        />
+
+        <Loop on={$in.index < $in.paths.length}>
+            <Call
+                module="preload_dependency"
+                in={{
+                    registration: $in.registration,
+                    paths: $ctx.preload_dependencies,
+                    index: 0
+                }}
+            />
+        </Loop>
+
+        <Return
+            value={{
+                phase: Backend.Phase.Prepare
+            }}
+        />
+    </If>
+
+    <Call
+        fn="bindings/plan"
+        in={$in.pick([
+            "output",
+            "node",
+            "bundled_runner",
+            "has_signature"
+        ])}
+    />
+
+    <If on={$ctx.plan.status != IO.Status.Success}>
+        <Return
+            value={{
+                phase: Backend.Phase.Done,
+                status: $ctx.plan.status
+            }}
+        />
+    </If>
+
+    <If on={$ctx.plan.paths != null && $in.declaration == null}>
+        <Return
+            value={{
+                phase: Backend.Phase.RenderBindings
+            }}
+        />
+    </If>
+
+    <Call
+        fn="bindings/create"
+        in={{
+            paths: $ctx.plan.paths,
+            declaration: $in.declaration
+        }}
+    />
+
+    <If on={$ctx.create != null}>
+        <Call
+            module="bindings/check"
+            in={{
+                bindings: $ctx.create,
+                assembly: $in.assembly
+            }}
+        />
+
+        <If on={$ctx.check != IO.Status.Success}>
+            <Return
+                value={{
+                    phase: Backend.Phase.Done,
+                    status: $ctx.check
+                }}
+            />
+        </If>
+    </If>
+
+    <Call
+        module="../../../workspace_files/open_staged"
+        in={{
+            binary: $in.output,
+            assembly: $in.assembly,
+            separator: $in.separator,
+            random: $in.random
+        }}
+    />
+
+    <If on={$ctx.open_staged == null}>
+        <Return
+            value={{
+                phase: Backend.Phase.Done,
+                status: IO.Status.ConflictingOutputPaths
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            phase: Backend.Phase.Prepare,
+            files: $ctx.open_staged,
+            bindings: $ctx.create
+        }}
+    />
+</Module>

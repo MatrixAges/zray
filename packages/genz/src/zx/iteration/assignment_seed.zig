@@ -25,7 +25,7 @@ fn collect(self: *Lower, snapshots: *std.ArrayList(node.Statement), assignments:
                 try collect(self, snapshots, assignments, field.type_id, try self.field(target, field.name), try self.field(value, field.name));
             }
 
-            const origin = try @import("../state_value/origin.zig").name(self, type_id);
+            const origin = try @import("../state_value/conversion.zig").Origin.name(self, type_id);
 
             return save(self, snapshots, assignments, try self.field(target, origin), try self.field(value, origin));
         },
@@ -36,7 +36,7 @@ fn collect(self: *Lower, snapshots: *std.ArrayList(node.Statement), assignments:
                 try collect(self, snapshots, assignments, fields.at(index), try self.field(target, name), try self.field(value, name));
             }
 
-            const origin = try @import("../state_value/origin.zig").name(self, type_id);
+            const origin = try @import("../state_value/conversion.zig").Origin.name(self, type_id);
 
             return save(self, snapshots, assignments, try self.field(target, origin), try self.field(value, origin));
         },

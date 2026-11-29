@@ -1,11 +1,22 @@
 import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 
 import worthwhile from "./worthwhile"
 
 import type { Input, Candidates as Output } from "./model"
 
 export default function (in: Input): Output {
-    const first = integers.widen(in.types.first[integers.widen(in.loop.state_type)])
+    const id = integers.widen(in.loop.state_type)
+
+    if (kind(in.types.kinds[id]) != Kind.Object || in.loop.field_count < 2) {
+        return {
+            values: [],
+            any: false
+        }
+    }
+
+    const first = integers.widen(in.types.first[id])
     const values: bool[] = []
 
     return loop({

@@ -1,0 +1,36 @@
+<Module>
+    <Type from="model" as="Discovery" />
+
+    <Args in={Discovery.Cursor} out={Discovery.Cursor} />
+
+    <Store from="prefetch" as="prefetch" />
+
+    <Call fn="window" in={$in} />
+
+    <Call module="discover" />
+
+    <If on={$ctx.discover.needs_scope != null}>
+        <Return
+            value={{
+                source: $in.source,
+                first: $in.first,
+                needs_scope: $ctx.discover.needs_scope
+            }}
+        />
+    </If>
+
+    <If on={$ctx.discover.keys.length != 0}>
+        <Call
+            fn="stage"
+            in={$ctx.discover.keys}
+            setter={[$store.prefetch.next]}
+        />
+    </If>
+
+    <Return
+        value={{
+            source: $in.source,
+            first: $in.first + $ctx.window.batch.count
+        }}
+    />
+</Module>

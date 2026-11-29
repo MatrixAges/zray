@@ -1,0 +1,38 @@
+import host from "lowering_host"
+import { StoredType } from "lowering_host"
+
+import readAstOrigin from "../../../../../ast/rows/origin"
+
+import type { StatementSpan } from "ast_rows"
+import type { Publication } from "../model"
+import type { TupleCursor as Input } from "./model"
+
+export type Output = {
+    publication: Publication,
+    parts: StatementSpan[]
+}
+
+export default function (in: Input): Output {
+    const { source, values, parts } = in
+
+    const layout =
+        host.materializeType(source.lowering, source.type_id, StoredType.AbiLayout)
+
+    const current = readAstOrigin(source.writer)
+
+    const publication: Publication = {
+        writer: source.writer,
+        frame: source.lowering,
+        value: 0,
+        layout,
+        values,
+        expression_base: current.expression_base,
+        serial: current.serial,
+        object: null
+    }
+
+    return {
+        publication,
+        parts
+    }
+}

@@ -6,9 +6,9 @@ const model = @import("artifact.zig");
 const Origins = @import("nominal_origins.zig");
 const Types = @import("link/types.zig");
 const Builder = @import("link/build.zig");
-const graph = @import("link/graph.zig");
+const seed_graph = @import("link/graph/seed.zig");
 const result = @import("link/result/host.zig");
-pub const Error = Types.Error || Builder.Error || graph.Error;
+pub const Error = Types.Error || Builder.Error || seed_graph.Error;
 
 pub const Result = struct {
     arena: std.heap.ArenaAllocator,
@@ -21,6 +21,19 @@ pub const Result = struct {
     }
 };
 
+pub const Plan = struct {
+    registration: []const u64,
+    entry: usize,
+    dependencies: []const u64,
+    paths: []const []const u8 = &.{},
+    buckets: []const ?u32 = &.{},
+    offsets: []const u64 = &.{},
+    targets: []const u64 = &.{},
+    pub fn sources(self: Plan, row: usize) []const u64 {
+        return self.targets[@intCast(self.offsets[row])..@intCast(self.offsets[row + 1])];
+    }
+};
+
 const Binding = if (generated) @import("link/artifact/binding/host.zig").Window else void;
 
 const Frame = struct {
@@ -29,10 +42,36 @@ const Frame = struct {
     workspace: std.heap.ArenaAllocator,
     modules: []const model.Module,
     entry: []const u8,
-    plan: graph.Plan = undefined,
+    plan: Plan = undefined,
     types: Types = undefined,
     builder: Builder = undefined,
     binding: Binding = undefined,
+    program: ir.Program = undefined,
+    pub fn commit(frame: *Frame, pending: anytype) Error!void {
+        const step = pending.store_0 orelse return;
+
+        switch (step.action) {
+            .Register => {
+                const ordered = step.graph.?;
+
+                frame.plan = .{
+                    .registration = ordered.registration,
+                    .entry = @intCast(ordered.entry orelse return error.InvalidModule),
+                    .dependencies = ordered.dependencies,
+                    .paths = ordered.paths,
+                    .buckets = ordered.buckets,
+                    .offsets = ordered.offsets,
+                    .targets = ordered.targets,
+                };
+
+                try registerTypes(frame);
+
+                frame.binding.init(&frame.builder, &frame.workspace, &frame.owned);
+            },
+            .Bind => try frame.binding.bind(&frame.builder, step.row.?),
+            .Publish => frame.program = try publish(frame),
+        }
+    }
 };
 
 pub fn link(allocator: std.mem.Allocator, modules: []const model.Module, entry: []const u8) Error!Result {
@@ -48,17 +87,48 @@ pub fn link(allocator: std.mem.Allocator, modules: []const model.Module, entry: 
     defer frame.temporary.deinit();
     defer frame.workspace.deinit();
 
-    const program = if (comptime generated) program: {
-        frame.plan = try graph.plan(frame.temporary.allocator(), frame.modules, frame.entry);
-
-        try registerTypes(&frame);
-        try frame.binding.init(&frame.builder, frame.temporary.allocator(), &frame.workspace, &frame.owned);
-        try frame.binding.bind(&frame.builder, frame.plan.registration);
-
-        break :program try publish(&frame);
-    } else try seed(&frame);
+    const program = if (comptime generated) try execute(&frame) else try seed(&frame);
 
     return .{ .arena = frame.owned, .program = program, .nominal_types = frame.types.origins.items.view() };
+}
+
+fn execute(frame: *Frame) Error!ir.Program {
+    const Target = @import("module_record.zig").Target;
+    const source_paths = zx.memory.borrowTextColumn("path", frame.modules);
+    const generated_entry = @import("generated_artifact_link_execute");
+    const Input = std.meta.Child(generated_entry.Input);
+    const kinds = zx.memory.borrowNestedListColumn(Target.Kind, "dependencies", &.{ "target", "kind" }, frame.modules);
+    const dependency_paths = zx.memory.borrowNestedListColumn([]const u8, "dependencies", &.{ "target", "path" }, frame.modules);
+
+    const input: Input = .{
+        .path_columns = &.{ .source = @ptrCast(&source_paths), .count = frame.modules.len },
+        .dependencies = &.{
+            .kinds = @ptrCast(&kinds),
+            .paths = @ptrCast(&dependency_paths),
+            .kind_stride = kinds.stride,
+            .source_kind = @backingInt(Target.Kind.source),
+        },
+        .entry = frame.entry,
+    };
+
+    const status = generated_entry.executeIn(frame.temporary.allocator(), &input, frame) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.ConflictingInterface => return error.ConflictingInterface,
+        error.MissingNominalOrigin => return error.MissingNominalOrigin,
+        error.ConflictingNominalType => return error.ConflictingNominalType,
+        error.InvalidAnalysis => return error.InvalidAnalysis,
+        error.InvalidIr => return error.InvalidIr,
+        error.MissingModule => return error.MissingModule,
+        error.CyclicDependency => return error.CyclicDependency,
+        else => return error.InvalidModule,
+    };
+
+    return switch (status) {
+        .Invalid => error.InvalidModule,
+        .Missing => error.MissingModule,
+        .Cycle => error.CyclicDependency,
+        .Ready => frame.program,
+    };
 }
 
 fn registerTypes(frame: *Frame) Types.Error!void {
@@ -111,7 +181,13 @@ fn publish(frame: *Frame) model.Error!ir.Program {
 }
 
 fn seed(frame: *Frame) Error!ir.Program {
-    frame.plan = try graph.prepare(frame.temporary.allocator(), frame.modules, frame.entry);
+    const order = try seed_graph.order(frame.temporary.allocator(), frame.modules, frame.entry);
+
+    frame.plan = .{
+        .registration = order,
+        .entry = @intCast(order[order.len - 1]),
+        .dependencies = order[0 .. order.len - 1],
+    };
 
     try registerTypes(frame);
 

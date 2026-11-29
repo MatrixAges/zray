@@ -1,4 +1,5 @@
 const std = @import("std");
+const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../../node.zig");
@@ -56,8 +57,8 @@ fn append(body: *Sequence, result: Ast.ElementStatements) Lower.Error!void {
     try body.append(unpackSpan(result.body));
 }
 
-pub fn publishCollectionElement(allocator: std.mem.Allocator, frame: *anyopaque, list: u32, action: Ast.ElementAction, value: u32, symbol: ?u32) Lower.Error!*const Ast.ElementStatements {
-    const self = @import("../expressions/evaluate.zig").borrow(frame);
+pub fn publishCollectionElement(allocator: std.mem.Allocator, frame: *const Ast.AstWriter, list: u32, action: Ast.ElementAction, value: u32, symbol: ?u32) Lower.Error!*const Ast.ElementStatements {
+    const self = @import("../expressions/evaluate.zig").borrow(frame.sink);
 
     const operation: Operation = switch (action) {
         .Read => .Read,
@@ -105,10 +106,12 @@ fn run(self: *Lower, list: ir.TypeId, operation: Operation, value: u32, symbol: 
     const allocator = buffered.allocator();
     var boundary: conversion.Capture = undefined;
     const prepared: ?conversion.Input = if (!decision.passthrough and !decision.discard and !decision.stored) try conversion.prepareMode(self, allocator, @fromBackingInt(decision.type_id), @fromBackingInt(value), zx.columns.view(conversion.PlanningMode, decision.mode), conversion.captureBoundary(self, &boundary)) else null;
+    const ast_writer = AstWriterStorage.init(self);
+    const writer = ast_writer.bind();
 
     const call: Call = .{
         .frame = @ptrCast(self),
-        .writer = @ptrCast(self),
+        .writer = @ptrCast(&writer),
         .choice = &bound,
         .conversion = if (prepared) |*item| zx.columns.pointer(std.meta.Child(@FieldType(Call, "conversion")), item) else null,
         .value = value,

@@ -1,0 +1,20 @@
+import type { Input as Shape } from "../types/validation/shape"
+
+export type Limits = Shape.Pick("maximum_count", "scalar_count")
+
+export type Input = {
+    first: u64,
+    source_first: u64,
+    checked: bool,
+    limits?: Limits
+}
+
+export type Output = Limits?
+
+export default function (in: Input): Output {
+    const starts_at_root = in.source_first == 0
+    const complete = in.first == 0 || in.checked
+    const checked = starts_at_root && complete
+
+    return checked ? in.limits : null
+}

@@ -8,12 +8,11 @@
     <Call fn="read_id" in={$in} />
 
     <Call
-        fn="model.projectIterationResult"
+        module="project"
         in={[
-            $in.lower,
-            $in.buffered,
             $in.consumer,
             $in.state,
+            $in.buffered,
             $ctx.read_id
         ]}
     />
@@ -22,7 +21,7 @@
         fn="../../../expressions/cache/publish"
         in={{
             id: $ctx.read_id,
-            value: $ctx.projectIterationResult
+            value: $ctx.project
         }}
         setter={[$store.cache.entry]}
     />

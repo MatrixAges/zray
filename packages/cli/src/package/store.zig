@@ -5,12 +5,41 @@ const abi = @import("cli_abi").layouts;
 pub const constants = @import("cli_source").store_constants.@"zx.constants";
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{@This()}).resolve;
 const prepare_cache = @import("cli_source").prepare;
-const Lease = std.meta.Child(@FieldType(prepare_cache.zx_pending, "store_0"));
+const CacheInput = std.meta.Child(prepare_cache.Input);
+const Staged = std.meta.Child(@FieldType(CacheInput, "staged"));
+const Pending = prepare_cache.zx_pending;
+const RenameStatus = abi.@"zig:package_cache_host".RenameStatus;
+const ExtractRule = @import("cli_source").unpack;
+const ArchiveInput = std.meta.Child(ExtractRule.Input);
+const Gzip = std.meta.Child(@FieldType(ArchiveInput, "gzip"));
+
+fn Store(comptime name: []const u8) type {
+    return std.meta.Child(@FieldType(Pending, name));
+}
+
+fn emptyState(comptime State: type) State {
+    if (comptime @hasField(std.meta.Child(State), "path")) return &.{ .path = "" };
+
+    return &.{ .paths = &.{} };
+}
 
 const StoreHost = struct {
-    store_0: *Lease,
-    pub fn commit(self: *StoreHost, pending: anytype) error{}!void {
-        if (pending.store_0) |next| self.store_0.* = next;
+    store_0: *Store("store_0"),
+    store_1: *Store("store_1"),
+    pub fn commit(self: *StoreHost, pending: Pending) error{}!void {
+        inline for (@typeInfo(Pending).@"struct".field_names) |name| {
+            if (@field(pending, name)) |next| @field(self, name).* = next;
+        }
+    }
+
+    fn stagingPath(self: *const StoreHost) []const u8 {
+        inline for (@typeInfo(Pending).@"struct".field_names) |name| {
+            const current = @field(self, name).*;
+
+            if (comptime @hasField(std.meta.Child(@TypeOf(current)), "path")) return current.path;
+        }
+
+        @compileError("Package cache lease Store is missing");
     }
 };
 
@@ -20,34 +49,114 @@ pub fn prepare(io: std.Io, allocator: std.mem.Allocator, release: pkgs.Index.Rel
     defer arena.deinit();
 
     const temporary = arena.allocator();
-    var response: ResponseState = .{ .client = .{ .io = io, .allocator = temporary } };
-    const reader = &response;
+    var store_0 = emptyState(Store("store_0"));
+    var store_1 = emptyState(Store("store_1"));
+    var host: StoreHost = .{ .store_0 = &store_0, .store_1 = &store_1 };
 
-    defer response.close(false);
+    defer {
+        const path = host.stagingPath();
 
-    var lease: Lease = &.{ .path = "" };
-    var host: StoreHost = .{ .store_0 = &lease };
+        if (path.len != 0) std.Io.Dir.cwd().deleteTree(io, path) catch {};
+    }
 
-    defer if (lease.path.len != 0) {
-        std.Io.Dir.cwd().deleteTree(io, lease.path) catch {};
-    };
+    var nonce: [16]u8 = undefined;
 
-    const result = prepare_cache.executeIn(temporary, &.{
+    io.random(&nonce);
+
+    var input: CacheInput = .{
         .offline = offline,
-        .reader = @ptrCast(&reader),
         .cache = cache_root,
         .expected = release.sha256,
         .source = release.archive,
         .base = source_base,
-    }, &host, io) catch |err| return if (err == error.PackageDownloadHostFailure) response.failure.? else err;
+        .nonce = &nonce,
+        .download = null,
+        .extraction = null,
+        .staged = null,
+        .renamed = null,
+    };
+
+    const initial = try prepare_cache.executeIn(temporary, &input, &host, io);
+
+    var result = if (initial.remote) |target| remote: {
+        const Download = std.meta.Child(std.meta.Child(@FieldType(@TypeOf(input), "download")));
+        var head: std.meta.Child(@FieldType(Download, "head")) = undefined;
+        var download: Download = .{ .target = target, .head = &head, .body = null };
+        input.download = &download;
+        download.body = receive: {
+            const uri = try std.Uri.parse(input.source);
+            var client: std.http.Client = .{ .io = io, .allocator = temporary };
+
+            defer client.deinit();
+
+            var request = try client.request(.GET, uri, .{
+                .redirect_behavior = @fromBackingInt(constants.maximum_redirects),
+                .headers = .{ .accept_encoding = .{ .override = "identity" } },
+            });
+
+            var accepted = false;
+
+            defer {
+                if (!accepted) {
+                    if (request.connection) |connection| connection.closing = true;
+                }
+
+                request.deinit();
+            }
+
+            try request.sendBodiless();
+
+            var redirect_buffer: [8192]u8 = undefined;
+            var response = try request.receiveHead(&redirect_buffer);
+
+            head = .{
+                .ok = response.head.status == .ok,
+                .identity = response.head.content_encoding == .identity,
+                .length = response.head.content_length,
+            };
+
+            const decision = try prepare_cache.executeIn(temporary, &input, &host, io);
+            const limit = decision.body_limit orelse break :remote decision;
+            var buffer: [65536]u8 = undefined;
+            const body = try response.reader(&buffer).allocRemaining(temporary, .limited(@intCast(limit)));
+
+            accepted = true;
+
+            break :receive body;
+        };
+
+        break :remote try prepare_cache.executeIn(temporary, &input, &host, io);
+    } else initial;
+
+    input.download = null;
+
+    if (result.extract) |staged| {
+        try extractToStage(io, input, staged);
+
+        input.staged = staged;
+        result = try prepare_cache.executeIn(temporary, &input, &host, io);
+        input.staged = null;
+    }
+
+    if (result.rename) |rename| {
+        input.renamed = &.{
+            .staging = rename.staging,
+            .destination = rename.destination,
+            .hex = rename.hex,
+            .status = try renameStaging(io, rename.staging, rename.destination),
+        };
+
+        result = try prepare_cache.executeIn(temporary, &input, &host, io);
+    }
 
     return switch (result.status) {
-        .Ready => allocator.dupe(u8, result.package.?),
+        .Ready => allocator.dupe(u8, initial.package.?),
+        .ArchiveRejected => unreachable,
         inline else => |reason| @field(anyerror, @tagName(reason)),
     };
 }
 
-pub fn publishStaging(io: std.Io, staging: []const u8, destination: []const u8) !bool {
+fn renameStaging(io: std.Io, staging: []const u8, destination: []const u8) !RenameStatus {
     const moved: std.Io.Dir.RenamePreserveError!void = if (builtin.os.tag == .windows or builtin.os.tag == .linux)
         std.Io.Dir.cwd().renamePreserve(staging, .cwd(), destination, io)
 
@@ -55,88 +164,12 @@ pub fn publishStaging(io: std.Io, staging: []const u8, destination: []const u8) 
         std.Io.Dir.cwd().rename(staging, .cwd(), destination, io);
 
     moved catch |err| switch (err) {
-        error.PathAlreadyExists, error.DirNotEmpty => return false,
+        error.PathAlreadyExists => return .AlreadyExists,
+        error.DirNotEmpty => return .DirectoryNotEmpty,
         else => return err,
     };
 
-    return true;
-}
-
-pub fn stagingNonce(allocator: std.mem.Allocator, io: std.Io) std.mem.Allocator.Error![]const u8 {
-    const random = try allocator.alloc(u8, 16);
-
-    io.random(random);
-
-    return random;
-}
-
-const ResponseHead = abi.@"zig:package_download_host".ResponseHead;
-const Error = error{PackageDownloadHostFailure};
-
-const ResponseState = struct {
-    client: ?std.http.Client,
-    request: ?std.http.Client.Request = null,
-    response: std.http.Client.Response = undefined,
-    head_view: ResponseHead = undefined,
-    redirect_buffer: [8192]u8 = undefined,
-    failure: ?anyerror = null,
-    fn get(handle: *const anyopaque) *ResponseState {
-        return @as(*const *ResponseState, @ptrCast(@alignCast(handle))).*;
-    }
-    fn fail(self: *ResponseState, err: anyerror) Error {
-        self.failure = err;
-
-        return error.PackageDownloadHostFailure;
-    }
-    fn close(self: *ResponseState, accepted: bool) void {
-        const client = if (self.client) |*instance| instance else return;
-
-        if (self.request) |*request| {
-            if (!accepted) {
-                if (request.connection) |connection| connection.closing = true;
-            }
-
-            request.deinit();
-        }
-
-        client.deinit();
-
-        self.client = null;
-    }
-};
-
-pub fn receiveHead(handle: *const anyopaque, url: []const u8) Error!*const ResponseHead {
-    const self = ResponseState.get(handle);
-    const uri = std.Uri.parse(url) catch |err| return self.fail(err);
-
-    self.request = self.client.?.request(.GET, uri, .{
-        .redirect_behavior = @fromBackingInt(constants.maximum_redirects),
-        .headers = .{ .accept_encoding = .{ .override = "identity" } },
-    }) catch |err| return self.fail(err);
-
-    const request = &self.request.?;
-
-    request.sendBodiless() catch |err| return self.fail(err);
-
-    self.response = request.receiveHead(&self.redirect_buffer) catch |err| return self.fail(err);
-
-    self.head_view = .{
-        .ok = self.response.head.status == .ok,
-        .identity = self.response.head.content_encoding == .identity,
-        .length = self.response.head.content_length,
-    };
-
-    return &self.head_view;
-}
-
-pub fn readBody(allocator: std.mem.Allocator, handle: *const anyopaque, limit: u64) Error![]const u8 {
-    const self = ResponseState.get(handle);
-    var buffer: [65536]u8 = undefined;
-    const body = self.response.reader(&buffer).allocRemaining(allocator, .limited(@intCast(limit))) catch |err| return self.fail(err);
-
-    self.close(true);
-
-    return body;
+    return .Moved;
 }
 
 const receipt_abi = abi.@"zig:package_receipt_host";
@@ -332,8 +365,20 @@ pub const archive = struct {
 
         defer store_arena.deinit();
 
-        const rule = @import("cli_source").unpack;
-        const result = try runExtraction(rule, &store_arena, &unpacked, directory, io, null);
+        const State = std.meta.Child(@FieldType(ExtractRule.zx_pending, "store_0"));
+
+        const Host = struct {
+            store_0: *State,
+            pub fn commit(self: *@This(), pending: ExtractRule.zx_pending) error{}!void {
+                if (pending.store_0) |next| self.store_0.* = next;
+            }
+        };
+
+        var claimed: State = &.{ .paths = &.{} };
+        var host: Host = .{ .store_0 = &claimed };
+        var gzip: Gzip = undefined;
+        const input = archiveInput(&unpacked, &directory, &gzip);
+        const result = try ExtractRule.execute(&store_arena, &input, &host, io);
 
         try checkExtraction(result);
 
@@ -367,8 +412,8 @@ pub fn writeTarEntry(io: std.Io, handle: *const anyopaque, path: []const u8, con
     try file.writeStreamingAll(io, bytes);
 }
 
-pub fn unpackReceipt(allocator: std.mem.Allocator, io: std.Io, staging: []const u8, bytes: []const u8, digest: []const u8) ![]const u8 {
-    const directory = try std.Io.Dir.cwd().openDir(io, staging, .{ .follow_symlinks = false });
+fn extractToStage(io: std.Io, request: CacheInput, staged: Staged) !void {
+    const directory = try std.Io.Dir.cwd().openDir(io, staged.staging, .{ .follow_symlinks = false });
 
     defer directory.close(io);
 
@@ -380,19 +425,25 @@ pub fn unpackReceipt(allocator: std.mem.Allocator, io: std.Io, staging: []const 
 
     const backing = std.heap.smp_allocator;
     var temporary = std.heap.ArenaAllocator.init(backing);
-    const rule = @import("cli_source").unpack_receipt;
 
     defer temporary.deinit();
 
-    const unpacked = try decompress(backing, bytes);
+    const unpacked = try decompress(backing, staged.bytes);
 
     defer backing.free(unpacked.bytes);
 
-    const result = try runExtraction(rule, &temporary, &unpacked, package, io, digest);
+    var store_0 = emptyState(Store("store_0"));
+    var store_1 = emptyState(Store("store_1"));
+    var host: StoreHost = .{ .store_0 = &store_0, .store_1 = &store_1 };
+    var gzip: Gzip = undefined;
+    const archive_input = archiveInput(&unpacked, &package, &gzip);
+    var input = request;
 
-    try checkExtraction(result);
+    input.extraction = &.{ .archive = &archive_input, .staged = staged };
 
-    return allocator.dupe(u8, result.body);
+    const result = try prepare_cache.executeIn(temporary.allocator(), &input, &host, io);
+
+    try checkExtraction(.{ .validation = result.tar_error, .status = result.entry_error orelse .Valid });
 }
 
 const Unpacked = struct {
@@ -422,42 +473,23 @@ fn decompress(allocator: std.mem.Allocator, bytes: []const u8) !Unpacked {
     };
 }
 
-fn runExtraction(comptime rule: type, temporary: *std.heap.ArenaAllocator, unpacked: *const Unpacked, directory: std.Io.Dir, io: std.Io, digest: ?[]const u8) !rule.Output {
-    const State = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-
-    const Host = struct {
-        store_0: *State,
-        pub fn commit(self: *@This(), pending: rule.zx_pending) error{}!void {
-            if (pending.store_0) |next| self.store_0.* = next;
-        }
-    };
-
-    var claimed: State = &.{ .paths = &.{} };
-    var host: Host = .{ .store_0 = &claimed };
-    const Input = std.meta.Child(rule.Input);
-    const Gzip = std.meta.Child(@FieldType(Input, "gzip"));
-
-    const gzip: Gzip = .{
+fn archiveInput(unpacked: *const Unpacked, directory: *const std.Io.Dir, gzip: *Gzip) ArchiveInput {
+    gzip.* = .{
         .expected_crc = unpacked.expected_crc,
         .actual_crc = std.hash.Crc32.hash(unpacked.bytes),
         .expected_size = unpacked.expected_size,
-        .actual_size = @truncate(unpacked.bytes.len),
         .consumed = unpacked.consumed,
         .compressed_size = unpacked.compressed_size,
     };
 
-    var input: Input = undefined;
-
-    input.directory = @ptrCast(&directory);
-    input.source = unpacked.bytes;
-    input.names = unpacked.bytes;
-    input.maximum_name = std.fs.max_path_bytes;
-    input.maximum_entries = archive.maximum_entries;
-    input.gzip = &gzip;
-
-    if (comptime @hasField(Input, "digest")) input.digest = digest.?;
-
-    return rule.execute(temporary, &input, &host, io);
+    return .{
+        .directory = @ptrCast(directory),
+        .source = unpacked.bytes,
+        .names = unpacked.bytes,
+        .maximum_name = std.fs.max_path_bytes,
+        .maximum_entries = archive.maximum_entries,
+        .gzip = gzip,
+    };
 }
 
 fn checkExtraction(result: anytype) !void {
