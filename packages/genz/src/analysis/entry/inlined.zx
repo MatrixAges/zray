@@ -10,7 +10,8 @@ import {
     maximum_routing_fields,
     maximum_body_expressions,
     maximum_result_fields,
-    maximum_scalar_expressions
+    maximum_scalar_expressions,
+    maximum_scalar_input_fields
 } from "./const"
 import recordResult from "./record_result"
 import resultFields from "./result_fields"
@@ -49,7 +50,7 @@ export default function (in: Input): Output {
 
     if (scalar) {
         if (
-            in.types.second[input] > maximum_routing_fields ||
+            in.types.second[input] > maximum_scalar_input_fields ||
                 in.expressions.kinds.length > maximum_scalar_expressions
         ) {
             return false
@@ -116,7 +117,7 @@ export default function (in: Input): Output {
     return bounded && body({
         expressions: in.expressions,
         contracts: in.contracts,
-        allowed: in.pure,
+        allowed: scalar ? in.local : in.pure,
         limit: owner
     })
 }

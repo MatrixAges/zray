@@ -3,13 +3,13 @@ import probeSlot from "./probe_slot"
 import type { Commit as Input, CommitResult as Output } from "./model"
 
 export default function (in: Input): Output {
-    const { keys, key, capacity } = in
+    const { keys, key, capacity, count } = in
 
     if (!in.resized) {
         return {
             buckets: [],
             slot: in.position,
-            value: keys.length + 1
+            value: count + 1
         }
     }
 
@@ -26,7 +26,7 @@ export default function (in: Input): Output {
         row: 0,
         buckets: initialized
     }, {
-        while: state => state.row < keys.length,
+        while: state => state.row < count,
         next: state => {
             const row = state.row
             const slot = probeSlot({
@@ -49,11 +49,11 @@ export default function (in: Input): Output {
         key
     })
 
-    const buckets = rebuilt.splice(located, 1, [keys.length + 1])[0]
+    const buckets = rebuilt.splice(located, 1, [count + 1])[0]
 
     return {
         buckets,
         slot: located,
-        value: keys.length + 1
+        value: count + 1
     }
 }

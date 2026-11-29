@@ -436,6 +436,7 @@ const TraversalRuntime = struct {
 
         defer state.selection_memory.deinit();
         state.refreshLengths();
+        refreshFlowCursor(&state);
 
         const input: Input = .{
             .cursor = &state.cursor,
@@ -457,7 +458,7 @@ const TraversalRuntime = struct {
                 const work = host.state;
 
                 switch (effect.step) {
-                    .Refresh => refreshFlowCursor(work, effect.next),
+                    .Refresh => refreshFlowCursor(work),
                     .PrepareCall => try prepareFlowCall(work, host.reply, effect.item.?),
                     .RejectLoop => return work.call.lowering.rejectLoop(work.target.lowering.compiler),
                     .LowerLoop => try work.call.lowering.lowerLoop(work.target.lowering.compiler, effect.id),
@@ -512,18 +513,12 @@ const TraversalRuntime = struct {
         };
     }
 
-    fn refreshFlowCursor(state: *State, next: ?u64) void {
+    fn refreshFlowCursor(state: *State) void {
         switch (state.target) {
             inline else => |target| {
                 const current = target.frame();
                 const inference = @TypeOf(target) == *Inference;
                 const body = !inference and current.payload != .ParallelTask;
-
-                if (next) |position| {
-                    current.cursor.first = @intCast(position);
-
-                    return;
-                }
 
                 state.cursor = .{
                     .first = current.cursor.first,

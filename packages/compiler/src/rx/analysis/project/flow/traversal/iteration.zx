@@ -1,12 +1,11 @@
 import type { Iteration as Output, Request } from "./workflow"
 
-export type Input = [Request, bool]
+export type Input = Request
 
 export default function (in: Input): Output {
-    const [request, running] = in
-
     return {
-        request,
-        running
+        request: in,
+        positions: [in.cursor.first],
+        running: true
     }
 }

@@ -16,7 +16,7 @@ import type { Trace as Input, Continuation as Output } from "../model"
 export default function (in: Input): Output {
     const request = in.request
     const working = in.working
-    const expressions = working.context.metadata.expressions
+    const expressions = working.context.body.expressions
     const node = integers.widen(request.node)
     const payload = integers.widen(expressions.payloads[node])
     const kind = expressions.kinds[node]

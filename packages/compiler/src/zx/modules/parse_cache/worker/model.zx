@@ -12,30 +12,13 @@ export type Sources = {
     texts: TextColumn
 }
 
-export type ClassificationResult = {
-    hits: u64[],
-    digests: u8[][]
-}
-
-export type Batch = {
-    cache: Cache,
-    sources: Sources,
-    range: Range,
-    has_output: bool
-}
-
 export type Range = {
     first: u64,
     count: u64
 }
 
-export type Classification = {
+export type Batch = {
     cache: Cache,
-    sources: Sources,
-    range: Range
-}
-
-export type Dispatch = ClassificationResult & {
     sources: Sources,
     range: Range,
     has_output: bool
@@ -51,4 +34,10 @@ export type Work = {
     row: u64,
     hit?: u64,
     miss?: Miss
+}
+
+export type Scan = Batch & {
+    row: u64,
+    end: u64,
+    work: Work[]
 }

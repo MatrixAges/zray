@@ -1,0 +1,17 @@
+import memory from "memory"
+
+import { true_byte } from "../const"
+
+import type { Input as Source, Span } from "../model"
+
+export type Input = Source & Span.Pick("start", "end")
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const { source, start, end } = in
+
+    const bytes = memory.borrowU8Range(source, start, end - start)
+
+    return bytes.map(byte => byte == true_byte)[0]
+}

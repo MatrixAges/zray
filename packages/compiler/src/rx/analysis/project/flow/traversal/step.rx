@@ -1,5 +1,4 @@
 <Module>
-    <Type from="model" as="Model" />
     <Type from="workflow" as="Traversal" />
     <Type from="operation" as="Operation" />
 
@@ -7,31 +6,15 @@
 
     <Store from="operations" as="operations" />
 
-    <Call
-        fn="stage"
-        in={{
-            step: Operation.Step.Refresh,
-            next: null
-        }}
-        setter={[$store.operations.effect]}
-    />
+    <Call fn="frame" in={$in} />
 
-    <Call fn="advance" in={$in.request} />
+    <Call fn="advance" />
 
-    <Call
-        fn="stage"
-        in={{
-            step: Operation.Step.Refresh,
-            next: $ctx.advance.next
-        }}
-        setter={[$store.operations.effect]}
-    />
-
-    <If on={$in.request.cursor.first < $ctx.advance.position}>
+    <If on={$ctx.frame.cursor.first < $ctx.advance.position}>
         <Call
             fn="calls/batch"
             in={[
-                $in.request,
+                $ctx.frame,
                 $ctx.advance.position
             ]}
         />
@@ -42,7 +25,7 @@
     <Call
         fn="apply_input"
         in={[
-            $in.request,
+            $ctx.frame,
             $ctx.advance
         ]}
     />
@@ -59,13 +42,23 @@
         />
     </If>
 
+    <If on={$ctx.advance.push || $ctx.advance.pop}>
+        <Call
+            fn="stage"
+            in={{
+                step: Operation.Step.Refresh
+            }}
+            setter={[$store.operations.effect]}
+        />
+    </If>
+
     <Call
-        fn="iteration"
+        fn="resume"
         in={[
-            $in.request,
-            $ctx.advance.action != Model.Action.Done
+            $in,
+            $ctx.advance
         ]}
     />
 
-    <Return value={$ctx.iteration} />
+    <Return value={$ctx.resume} />
 </Module>

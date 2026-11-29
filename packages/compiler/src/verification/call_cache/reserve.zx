@@ -1,0 +1,39 @@
+import grow from "./grow"
+
+import type { Value } from "../execution/expression/effect/model"
+import type { Digest } from "./model"
+import type { Table as Output } from "./table"
+
+export type Input = {
+    table: Output,
+    key: Digest,
+    result: Value
+}
+
+export default function (in: Input): Output {
+    const { table, key, result } = in
+
+    const buckets = grow(table)
+
+    const padded: Output = {
+        count: table.count,
+        keys: buckets.map(value => key)[0],
+        results: buckets.map(value => result)[0],
+        buckets
+    }
+
+    return loop({
+        index: 0,
+        padded
+    }, {
+        while: state => state.index < table.count,
+        next: state => {
+            const row = state.index
+
+            state.padded.keys[row] = table.keys[row]
+            state.padded.results[row] = table.results[row]
+            state.index += 1
+        },
+        return: state => state.padded
+    })
+}

@@ -1,0 +1,61 @@
+import { OpKind } from "../../../../lint/layout/model"
+import { Kind } from "../program/order/syntax_marks"
+
+import type { ProjectionInput as Output, Op } from "../../../../lint/layout/model"
+import type { Result } from "../../lexer/model"
+import type { Mark } from "../program/order/syntax_marks"
+
+export type Input = {
+    raw: string,
+    lexical: Result,
+    marks: Mark[]
+}
+
+export default function (in: Input): Output {
+    const ops: Op[] = []
+
+    const projected = loop({
+        row: 0,
+        ops
+    }, {
+        while: state => state.row < in.marks.length,
+        next: state => {
+            const mark = in.marks[state.row]
+            const single = mark.kind == Kind.List && mark.count < 2
+
+            if (!single) {
+                const kind = match mark.kind {
+                    Kind.BlockOpen => OpKind.ExcludeStart,
+                    Kind.ObjectPattern => OpKind.ExcludeStart,
+                    Kind.BlockClose => OpKind.ExcludeEnding,
+                    Kind.MatchClose => OpKind.ExcludeEnding,
+                    Kind.Condition => OpKind.Condition,
+                    Kind.List => OpKind.List,
+                    Kind.Boundary => OpKind.Boundary,
+                    Kind.Enumeration => OpKind.MultilineEnding,
+                    _ => OpKind.ExcludeRange
+                }
+
+                const block = mark.kind == Kind.BlockOpen || mark.kind == Kind.BlockClose
+
+                state.ops = state.ops.push({
+                    kind,
+                    start: mark.span.start,
+                    end: mark.span.end,
+                    count: mark.count,
+                    flag: block
+                })[0]
+            }
+
+            state.row += 1
+        },
+        return: state => state.ops
+    })
+
+    return {
+        source_text: in.raw,
+        raw_tokens: in.lexical.tokens.map(token => token.span)[0],
+        raw_comments: in.lexical.comments,
+        ops: projected
+    }
+}

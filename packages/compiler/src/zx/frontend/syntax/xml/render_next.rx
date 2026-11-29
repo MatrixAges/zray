@@ -1,0 +1,86 @@
+<Module>
+    <Type from="render_model" as="Xml" />
+
+    <Args in={Xml.Render} out={Xml.Render} />
+
+    <Call fn="render_request" in={$in} />
+
+    <If on={!$ctx.render_request.edit.remove}>
+        <Call
+            fn="../../../../lint/layout/attribute_required"
+            in={{
+                source: $ctx.render_request.bytes,
+                level: $ctx.render_request.edit.level,
+                prefix: $ctx.render_request.edit.prefix
+            }}
+        />
+
+        <If on={$ctx.attribute_required}>
+            <Call fn="../../lexer/scan" in={$ctx.render_request.bytes} />
+
+            <Call
+                fn="render_ready"
+                in={{
+                    source: $ctx.render_request.bytes,
+                    lexical: $ctx.scan
+                }}
+            />
+
+            <If on={$ctx.render_ready}>
+                <Call
+                    module="render_marks"
+                    in={{
+                        source: $ctx.render_request.bytes,
+                        parse: $ctx.render_request.edit.parse
+                    }}
+                />
+
+                <Call
+                    fn="render_projection"
+                    in={{
+                        raw: $ctx.render_request.edit.raw,
+                        lexical: $ctx.scan,
+                        marks: $ctx.render_marks
+                    }}
+                />
+
+                <Call
+                    module="../../../../lint/layout/entry"
+                    in={{
+                        source: $ctx.render_request.bytes,
+                        newline: $in.newline,
+                        layout: {
+                            tokens: [],
+                            width: 0,
+                            level: $ctx.render_request.edit.level,
+                            indent_only: false,
+                            prefix: $ctx.render_request.edit.prefix,
+                            suffix: 1
+                        },
+                        check_attribute: false,
+                        projection: $ctx.render_projection
+                    }}
+                />
+
+                <Call
+                    fn="render_edit"
+                    in={{
+                        render: $in,
+                        formatted: $ctx.entry.formatted
+                    }}
+                />
+
+                <Return value={$ctx.render_edit} />
+            </If>
+        </If>
+    </If>
+
+    <Call
+        fn="render_edit"
+        in={{
+            render: $in
+        }}
+    />
+
+    <Return value={$ctx.render_edit} />
+</Module>

@@ -1,4 +1,4 @@
-import type { Values } from "core/constant/model"
+import type { Rows } from "core/constant/rows"
 import type { Contracts } from "core/contract_table/model"
 import type { Complete, StoreMode } from "core/function_table/complete"
 import type { Modules } from "core/native_module_table/model"
@@ -23,8 +23,8 @@ export type Exported = {
 
 export type Constants = {
     prefix: TypePrefix,
-    values: Values,
-    total?: u64
+    constants: Rows,
+    parts: u8[][]
 }
 
 export type State = {
@@ -59,6 +59,7 @@ export type Entry = Body & {
     ports: Ports,
     exported: Exported,
     contracts: Contracts,
+    constants: Rows,
     stores: Stores,
     mode: StoreMode,
     type_only: bool

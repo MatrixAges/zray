@@ -159,7 +159,7 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
             } };
         }
 
-        const expression = try adapter.expression(temporary, owned_source, output);
+        const expression = try adapter.expression(temporary, scratch.allocator(), owned_source, output);
         const tokens = try adapter.lexed(temporary, output);
         const retained = try retention.copyInto(@import("generated_expression_retention"), temporary, output, false);
 

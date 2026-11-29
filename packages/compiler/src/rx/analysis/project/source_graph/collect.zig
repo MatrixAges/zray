@@ -47,10 +47,6 @@ pub fn dependencies(self: *Self) []const project.Package {
 }
 
 pub fn store(self: *Self, path: []const u8, location: rx.ast.Location, owner: []const u8) Error!void {
-    if (comptime generated) {
-        return registered.source(self, location, .store, .{ .path = path }, .{ .boundary = self.scope(), .store_owner = owner, .relative = true });
-    }
-
     const temporary = self.temporary.allocator();
     const absolute = try std.fs.path.resolve(temporary, &.{ self.options.root_dir, path });
 
@@ -63,7 +59,7 @@ pub fn store(self: *Self, path: []const u8, location: rx.ast.Location, owner: []
     }
 
     try self.checkBoundary(absolute, location);
-    try self.sourceEdge(index.?, location, .store);
+    try self.sourceEdge(index.?, location, .store, false);
 }
 
 pub fn fail(self: *Self, location: rx.ast.Location, message: []const u8) Error {
@@ -81,17 +77,15 @@ fn source(self: *Self, path: []const u8, location: rx.ast.Location, reference: m
     const row = if (self.options.source_index == self.paths) selected_row else null;
     const index = row orelse self.paths.get(path) orelse return self.fail(location, "source module dependency is missing from the registered input set");
 
-    try self.sourceEdge(index, location, reference);
+    try self.sourceEdge(index, location, reference, false);
 }
 
-fn sourceEdge(self: *Self, index: usize, location: rx.ast.Location, reference: model.Reference) Error!void {
+fn sourceEdge(self: *Self, index: usize, location: rx.ast.Location, reference: model.Reference, named: bool) Error!void {
     try self.targets.append(self.target_allocator, index);
-    try self.edges.append(self.allocator, .{ .target = .{ .source = index }, .location = location, .reference = reference });
+    try self.edges.append(self.allocator, .{ .target = .{ .source = index }, .location = location, .reference = reference, .named = named });
 }
 
 pub fn local(self: *Self, path: []const u8, location: rx.ast.Location, reference: model.Reference) Error!void {
-    if (comptime generated) return self.registerLocal(path, location, reference, null);
-
     const temporary = self.temporary.allocator();
     const absolute = try std.fs.path.resolve(temporary, &.{ self.options.root_dir, path });
 
@@ -108,8 +102,6 @@ pub fn local(self: *Self, path: []const u8, location: rx.ast.Location, reference
 }
 
 pub fn qualified(self: *Self, path: []const u8, member: []const u8, location: rx.ast.Location) Error!void {
-    if (comptime generated) return self.registerLocal(path, location, .call, member.len);
-
     const temporary = self.temporary.allocator();
     const absolute = try std.fs.path.resolve(temporary, &.{ self.options.root_dir, path });
 
@@ -122,10 +114,6 @@ pub fn qualified(self: *Self, path: []const u8, member: []const u8, location: rx
     defer if (selected.path.ptr != absolute.ptr) temporary.free(selected.path);
 
     try self.localSelected(.{ .path = selected.path, .row = row }, location, .call, selected.named);
-}
-
-fn registerLocal(self: *Self, path: []const u8, location: rx.ast.Location, reference: model.Reference, member_width: ?usize) Error!void {
-    return registered.source(self, location, reference, .{ .path = path }, .{ .boundary = self.scope(), .relative = true, .member_width = member_width });
 }
 
 fn localSelected(self: *Self, resolved: project.SourceSelection, location: rx.ast.Location, reference: model.Reference, named: bool) Error!void {
@@ -181,12 +169,9 @@ pub fn resolveImport(self: *Self, reference: []const u8, location: rx.ast.Locati
         .source => |path| {
             defer temporary.free(path);
 
-            if (comptime generated) return registered.source(self, location, role, .{ .path = path, .row = resolved.source_row }, .{});
             try self.source(path, location, role, resolved.source_row);
         },
         .compiled => |compiled| {
-            if (comptime generated) return registered.external(self, location, role, .{ .compiled = compiled });
-
             self.modules.items(.compiled_dependency)[self.owner] = true;
 
             try self.edges.append(self.allocator, .{ .target = .{ .compiled = compiled }, .location = location, .reference = role });
@@ -196,8 +181,6 @@ pub fn resolveImport(self: *Self, reference: []const u8, location: rx.ast.Locati
 
 pub fn nativeImport(self: *Self, name: []const u8, location: rx.ast.Location, role: model.Reference) Error!void {
     const target: model.Target = .{ .native = try self.allocator.dupe(u8, name) };
-
-    if (comptime generated) return registered.external(self, location, role, target);
 
     try self.edges.append(self.allocator, .{ .target = target, .location = location, .reference = role });
 }
@@ -290,110 +273,6 @@ pub const Scan = struct {
     }
 };
 
-const registered = struct {
-    const builtin = @import("builtin");
-    const rule = @import("generated_rx_publish_source_graph_edge");
-    const Input = std.meta.Child(rule.Input);
-    const Source = std.meta.Child(@typeInfo(@FieldType(Input, "source")).optional.child);
-    const Table = std.meta.Child(@FieldType(Source, "index"));
-    const Scope = std.meta.Child(@typeInfo(@FieldType(Source, "scope")).optional.child);
-    const Location = rx.ast.Location;
-
-    const Publication = struct {
-        fn publish(
-            collector: *Self,
-            location: Location,
-            role: model.Reference,
-            store_owner: ?[]const u8,
-            external_target: model.Target,
-            selection: ?*const Source,
-            compiled: bool,
-        ) Self.Error!void {
-            const temporary = collector.temporary.allocator();
-
-            const input: Input = .{
-                .source = selection,
-                .compiled = compiled,
-            };
-
-            const result = rule.executeIn(temporary, &input) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.Overflow, error.WriteFailed => return error.OutOfMemory,
-                else => unreachable,
-            };
-
-            if (!result.ok) {
-                const message = result.message.?;
-
-                if (!result.store_error) return collector.fail(location, message);
-
-                collector.issue = .{
-                    .path = try collector.allocator.dupe(u8, store_owner.?),
-                    .location = location,
-                    .code = "capability",
-                    .message = message,
-                };
-
-                return error.InvalidGraph;
-            }
-
-            if (result.compiled) {
-                collector.modules.items(.compiled_dependency)[collector.owner] = true;
-            }
-
-            const target: model.Target = if (result.target) |value| blk: {
-                const index: usize = @intCast(value);
-
-                try collector.targets.append(collector.target_allocator, index);
-
-                break :blk .{ .source = index };
-            } else external_target;
-
-            try collector.edges.append(collector.allocator, .{
-                .target = target,
-                .location = location,
-                .reference = role,
-                .named = result.named,
-            });
-        }
-    };
-    pub fn source(collector: *Self, location: Location, role: model.Reference, selection: project.SourceSelection, details: struct {
-        store_owner: ?[]const u8 = null,
-        relative: bool = false,
-        member_width: ?usize = null,
-        boundary: ?project.ImportScope = null,
-    }) Self.Error!void {
-        const roots = zx.memory.borrowTextColumn("root", if (details.boundary) |boundary_scope| boundary_scope.scopes else &.{});
-
-        const boundary: Scope = .{
-            .roots = &.{ .items = @ptrCast(&roots), .length = roots.count },
-            .owner = if (details.boundary) |boundary_scope| boundary_scope.owner else null,
-            .windows = builtin.os.tag == .windows,
-        };
-
-        const other = collector.options.source_index;
-        const index = table(collector.paths);
-        const alternate = if (other != collector.paths) table(other.?) else undefined;
-
-        try Publication.publish(collector, location, role, details.store_owner, undefined, &.{
-            .path = selection.path,
-            .index = &index,
-            .matched = if (other == collector.paths) selection.row else null,
-            .scope = if (details.boundary != null and roots.count != 0) &boundary else null,
-            .store_start = if (details.store_owner != null) collector.sources.rx_end else null,
-            .root = if (details.relative) collector.options.root_dir else null,
-            .member_width = details.member_width,
-            .selection_index = if (other != collector.paths) &alternate else null,
-        }, false);
-    }
-
-    fn table(index: *const project.source_index.Map) Table {
-        return .{ .keys = index.keys, .buckets = @ptrCast(&index.buckets), .capacity = index.buckets.len };
-    }
-    pub fn external(collector: *Self, location: Location, role: model.Reference, target: model.Target) Self.Error!void {
-        try Publication.publish(collector, location, role, null, target, null, target == .compiled);
-    }
-};
-
 pub const references = struct {
     const Reference = @import("model.zig").Reference;
     const Edge = @import("model.zig").Edge;
@@ -402,6 +281,9 @@ pub const references = struct {
     const NativeImports = std.meta.Child(std.meta.Child(@FieldType(Input, "native_imports")));
     const ScanInput = std.meta.Child(@FieldType(Input, "scan"));
     const Registry = std.meta.Child(@typeInfo(@FieldType(ScanInput, "internal")).optional.child);
+    const Registration = std.meta.Child(@typeInfo(@FieldType(ScanInput, "registration")).optional.child);
+    const Table = std.meta.Child(@FieldType(Registration, "index"));
+    const Scope = std.meta.Child(@typeInfo(@FieldType(Registration, "scope")).optional.child);
     const internal_fields = .{ .names = "module", .specifiers = "specifier", .identities = "identity" };
     const Deliveries = rule.Output;
     const Delivery = std.meta.Elem(Deliveries);
@@ -428,6 +310,9 @@ pub const references = struct {
         const discovering = @TypeOf(collector) != *Self;
         const internal = internalColumns(if (discovering) &.{} else collector.options.internal_modules);
         const packages = zx.memory.borrowTextColumn("specifier", collector.dependencies());
+        const registration = if (discovering) {} else RegistrationView.init(collector);
+        var boundary: Scope = undefined;
+        var roots: std.meta.Child(@FieldType(Scope, "roots")) = undefined;
         const allocator = collector.temporary.allocator();
         var cursor: Cursor = .{};
 
@@ -441,6 +326,7 @@ pub const references = struct {
         try execute(collector, &.{
             .scan = &.{
                 .internal = if (discovering) null else &internalView(&internal),
+                .registration = if (discovering) null else &registration.view(&boundary, &roots),
                 .packages = &.{ .items = @ptrCast(&packages), .length = packages.count },
                 .intrinsic = if (indexed == null) project.intrinsic_import else null,
                 .discover = discovering,
@@ -469,6 +355,43 @@ pub const references = struct {
             .native_imports = null,
         });
     }
+
+    const RegistrationView = struct {
+        collector: *Self,
+        scope: project.ImportScope,
+        roots: zx.memory.TextColumn,
+        index: Table,
+        alternate: ?Table,
+        fn init(collector: *Self) RegistrationView {
+            const boundary_scope = collector.scope();
+            const paths = collector.paths;
+            const selected = collector.options.source_index.?;
+
+            return .{
+                .collector = collector,
+                .scope = boundary_scope,
+                .roots = zx.memory.borrowTextColumn("root", boundary_scope.scopes),
+                .index = table(paths),
+                .alternate = if (selected != paths) table(selected) else null,
+            };
+        }
+        fn view(self: *const RegistrationView, boundary: *Scope, roots: *std.meta.Child(@FieldType(Scope, "roots"))) Registration {
+            roots.* = .{ .items = @ptrCast(&self.roots), .length = self.roots.count };
+            boundary.* = .{ .roots = roots, .owner = self.scope.owner, .windows = @import("builtin").os.tag == .windows };
+
+            return .{
+                .index = &self.index,
+                .selection_index = if (self.alternate) |*alternate| alternate else null,
+                .scope = if (self.roots.count == 0) null else boundary,
+                .root = self.collector.options.root_dir,
+                .store_start = self.collector.sources.rx_end,
+            };
+        }
+
+        fn table(index: *const project.source_index.Map) Table {
+            return .{ .keys = index.keys, .buckets = @ptrCast(&index.buckets), .capacity = index.buckets.len };
+        }
+    };
 
     fn collectIndexedZx(collector: anytype, header: anytype) @TypeOf(collector.*).Error!void {
         const imports = header.storage.imports;
@@ -503,6 +426,7 @@ pub const references = struct {
         return execute(collector, &.{
             .scan = &.{
                 .internal = if (discovering) null else &internalView(&internal),
+                .registration = null,
                 .packages = &.{ .items = @ptrCast(&packages), .length = packages.count },
                 .intrinsic = project.intrinsic_import,
                 .discover = discovering,
@@ -544,11 +468,20 @@ pub const references = struct {
 
         return switch (delivery.kind) {
             .Diagnostic => collector.fail(location, delivery.value.?),
-            .Source => if (delivery.member) |member|
-                collector.qualified(delivery.path.?, member, location)
+            .Source => if (comptime discovering)
+                if (delivery.member) |member|
+                    collector.qualified(delivery.path.?, member, location)
+                else
+                    collector.local(delivery.path.?, location, role)
+
             else
-                collector.local(delivery.path.?, location, role),
-            .Store => collector.store(delivery.path.?, location, delivery.value.?),
+                unreachable,
+            .Store => if (comptime discovering) collector.store(delivery.path.?, location, delivery.value.?) else unreachable,
+            .RegisteredSource => if (comptime discovering)
+                unreachable
+            else
+                collector.sourceEdge(@intCast(delivery.target.?), location, role, delivery.named.?),
+            .MissingStore => if (comptime discovering) unreachable else collector.missingStore(delivery.value.?, location),
             .Import => if (comptime discovering)
                 collector.import(delivery.value.?, location, role, selection)
             else

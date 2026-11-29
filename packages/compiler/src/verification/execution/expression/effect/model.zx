@@ -1,13 +1,9 @@
-import type { Digest } from "../../../call_cache/model"
-
 export enum Step {
     Evaluate,
     Bind,
     Select,
     Retain,
-    FindCall,
     ExecuteCall,
-    PublishCall,
     Advance
 }
 
@@ -17,13 +13,6 @@ export type Value = {
     safe: string
 }
 
-export type CallKey = {
-    target: u32,
-    start: u64,
-    length: u64,
-    digest: u64
-}
-
 export type Effect = {
     step: Step,
     row?: u32,
@@ -31,15 +20,12 @@ export type Effect = {
     yes?: Value,
     no?: Value,
     value?: Value,
-    key?: CallKey,
-    probe?: Digest,
     steps?: u64
 }
 
 export type Result = {
     text: string,
-    value: Value,
-    key?: CallKey
+    value: Value
 }
 
 export type Exchange = {

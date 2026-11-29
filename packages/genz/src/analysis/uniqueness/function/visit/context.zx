@@ -2,12 +2,17 @@ import integers from "std:integer"
 import { max_u32 } from "core/const"
 import memory from "memory"
 
-import type { Metadata } from "../levels/model"
-import type { Body as Input, View as Output } from "./model"
+import type { Body } from "../levels/model"
+import type { View as Output } from "./model"
+
+export type Input = {
+    body: Body
+}
 
 export default function (in: Input): Output {
-    const { expressions, facts, index, input, output } = in
-    const { input_lengths, output_lengths } = in
+    const body = in.body
+
+    const { index, output_lengths } = body
 
     const function_index = index ?? max_u32
     const row = integers.widen(function_index)
@@ -17,41 +22,13 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const metadata: Metadata = {
-        expressions,
-        definitions: facts.definitions,
-        layout: in.layout,
-        counts: in.counts,
-        parents: facts.repeated.parent,
-        concurrent: facts.repeated.concurrent,
-        usage: {
-            plan: facts.usage.plan,
-            nodes: facts.nodes,
-            regions: facts.regions,
-            expressions,
-            def_loop: facts.definitions.repeated,
-            symbols: in.symbols,
-            held: in.held,
-            written: in.written,
-            root: 0,
-            slot: 0,
-            observe: false
-        },
-        states: facts.usage.states,
-        input,
-        output,
-        input_lengths,
-        output_lengths,
-        function_index,
-        record: in.record
-    }
-
     return {
         context: {
-            metadata,
+            body,
+            function_index,
             pending_input: [],
-            normalized: in.normalized,
-            renewed: in.renewed
+            normalized: body.normalized,
+            renewed: body.renewed
         },
         count
     }

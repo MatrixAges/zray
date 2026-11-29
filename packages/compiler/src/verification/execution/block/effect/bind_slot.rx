@@ -1,0 +1,16 @@
+<Module>
+    <Type from="model" as="Operation" />
+
+    <Args in={Operation.Binding} out={void} />
+
+    <Store from="operation" as="operation" />
+
+    <Call
+        fn="bind"
+        in={{
+            ...$in,
+            previous: $store.operation.exchange
+        }}
+        setter={[$store.operation.exchange]}
+    />
+</Module>

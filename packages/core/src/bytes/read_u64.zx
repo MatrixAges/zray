@@ -1,7 +1,7 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
 
-import { max_u32 } from "../const"
+import { u32_word_range } from "../const"
 
 export type Input = {
     source: u8[],
@@ -16,7 +16,9 @@ export default function (in: Input): Output {
 
     const first = integers.widen(bytes.readU32(source, offset, little_endian))
     const second = integers.widen(bytes.readU32(source, offset + 4, little_endian))
-    const word_range = integers.widen(max_u32) + 1
 
-    return little_endian ? second * word_range + first : first * word_range + second
+    return match {
+        little_endian => second * u32_word_range + first,
+        _ => first * u32_word_range + second
+    }
 }

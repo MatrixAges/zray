@@ -20,6 +20,7 @@ export type Input = {
 
 export default function visit(in: Input): Output {
     const context = in.environment.context
+    const body = context.body
 
     const { request, destination } = in
 
@@ -34,7 +35,8 @@ export default function visit(in: Input): Output {
     }
 
     const dependency = resolve({
-        metadata: context.metadata,
+        body,
+        function_index: context.function_index,
         request
     })
 
@@ -47,7 +49,7 @@ export default function visit(in: Input): Output {
         ]
     }
 
-    const expressions = context.metadata.expressions
+    const expressions = body.expressions
 
     const child = match {
         dependency.iteration_owner == null => dependency.child_node,
@@ -63,8 +65,8 @@ export default function visit(in: Input): Output {
     }
 
     const slots = {
-        first: context.metadata.usage.plan.slot_first,
-        symbols: context.metadata.usage.symbols
+        first: body.facts.usage.plan.slot_first,
+        symbols: body.symbols
     }
 
     const first: Output = match {

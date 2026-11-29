@@ -1,0 +1,24 @@
+import integers from "std:integer"
+
+import type { Value } from "../../expression/effect/model"
+import type { Binding, Exchange } from "./model"
+
+export type Input = Binding & {
+    previous: Exchange
+}
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const value: Value = {
+        ...in.value,
+        safe: "true"
+    }
+
+    $store.operation.exchange = {
+        ...in.previous,
+        bindings: in.previous.bindings.with(integers.widen(in.row), value)
+    }
+}

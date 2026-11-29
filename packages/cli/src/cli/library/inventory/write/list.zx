@@ -1,0 +1,23 @@
+import block from "./block"
+import text from "./text"
+
+export type Input = [string[], string]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [values, indent] = in
+
+    const child = `${indent}  `
+
+    const items = values.map(value => text({
+        value,
+        indent: child
+    }))[0]
+
+    return block({
+        items,
+        indent,
+        array: true
+    })
+}

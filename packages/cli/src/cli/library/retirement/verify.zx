@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import memory from "memory"
 
 import { digestPublishedFile } from "../../publication/file_metadata"
 
@@ -15,7 +14,7 @@ export default function (in: Input): Output {
     const { previous, index, path } = in
 
     const actual = digestPublishedFile(path)
-    const expected = (memory.readTextColumn(previous.digests, index, false) ?? "")
+    const expected = previous[index].detail
 
     return actual.length == expected.length &&
         bytes.startsWithTextIgnoreAsciiCase(bytes.fromText(actual), expected)

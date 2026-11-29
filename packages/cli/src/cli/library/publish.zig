@@ -12,7 +12,6 @@ const Modules = std.meta.Child(@FieldType(LayoutInput, "generated"));
 const stage_abi = @import("cli_abi").layouts.@"zig:library_stage_host";
 const Layout = stage_abi.PublicationLayout;
 const Export = @import("../../package/manifest/model.zig").Export;
-const StageModule = compiler.zig.host.library.Module;
 const InventoryState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
 
 pub const Request = struct {
@@ -33,8 +32,6 @@ pub const Stage = struct {
     dependencies: []Dependency,
     bundled_files: std.ArrayList(native_sources.File) = .empty,
     directory: std.Io.Dir,
-    generated_modules: []const compiler.zig.host.library.Module = &.{},
-    public_modules: []const compiler.zig.host.library.Module = &.{},
     config: project.Config = undefined,
 };
 
@@ -123,6 +120,11 @@ pub fn write(request: Request) ![]const []const u8 {
         .response = null,
     };
 
+    const native_fields = .{ .names = "name", .paths = "path", .headers = "header", .dependencies = "dependencies", .includes = "include_paths" };
+    const native_columns = memory.borrowReadFields(native_fields, state.native_modules);
+    const Build = std.meta.Child(@FieldType(Input, "build"));
+    const build_native = native_columns.bind(std.meta.Child(@FieldType(Build, "native")));
+
     var input: Input = .{
         .phase = .Start,
         .abi = &abi,
@@ -144,7 +146,8 @@ pub fn write(request: Request) ![]const []const u8 {
         .plan = null,
         .library_paths = &.{},
         .views = &.{},
-        .build_source = null,
+        .build = &.{ .native = &build_native, .libraries = config.libraries },
+        .invalid_dependency = false,
         .inventory = null,
         .invalid_layout = false,
     };
@@ -183,16 +186,16 @@ pub fn write(request: Request) ![]const []const u8 {
             },
             .Artifact => try writeStageArtifact(&state),
             .Manifest => try writeStageManifest(&state, input.plan.?, input.library_paths, input.cursor.unbundled, input.cursor.bundled),
-            .Render => input.build_source = try renderStageBuild(request.allocator, &state, input.views),
             .Inventory => {
                 const inventory = input.inventory.?;
 
-                try writeStageInventory(&state, input.cursor.external_includes, inventory.paths, inventory.digests);
+                try writeStageInventory(&state, input.plan.?, input.cursor.external_includes, inventory.paths, inventory.digests);
             },
             .Done => {
                 try bundle_abi.requireValid(input.rendered.?.status);
 
                 if (input.invalid_layout) return error.ConflictingModuleName;
+                if (input.invalid_dependency) return error.UnknownModuleDependency;
 
                 return if (input.inventory) |inventory| inventory.paths else error.InvalidLibraryInventory;
             },
@@ -243,8 +246,6 @@ fn writeStageManifest(self: *Stage, plan: *const Layout, library_paths: []const 
 fn bindManifest(self: *Stage, plan: *const Layout, library_paths: []const []const u8, unbundled: []const *const stage_abi.UnbundledModule, bundled: []const *const stage_abi.PreparedBundle) !void {
     const request = self.request;
     const config = request.loaded.config;
-    self.generated_modules = try moduleRows(request.allocator, plan.generated);
-    self.public_modules = try moduleRows(request.allocator, plan.public);
     const exports = try request.allocator.alloc(Export, plan.exports.len);
 
     for (plan.exports, exports) |item, *slot| {
@@ -291,108 +292,40 @@ fn bindManifest(self: *Stage, plan: *const Layout, library_paths: []const []cons
     };
 }
 
-fn moduleRows(allocator: std.mem.Allocator, rows: @FieldType(Layout, "generated")) std.mem.Allocator.Error![]const StageModule {
-    const modules = try allocator.alloc(StageModule, rows.len);
-
-    for (rows, modules) |item, *slot| {
-        slot.* = .{ .name = item.name, .path = item.path, .dependencies = item.dependencies };
-    }
-
-    return modules;
-}
-
-fn renderStageBuild(allocator: std.mem.Allocator, self: *Stage, views: []const ?[]const u8) ![]const u8 {
-    const library = compiler.zig.host.library;
-    const native = try allocator.alloc(library.Native, views.len);
-
-    defer allocator.free(native);
-
-    for (self.config.native_modules, views, native) |module, view, *row| {
-        row.* = .{
-            .name = module.name,
-            .path = module.path,
-            .header = module.header,
-            .dependencies = module.dependencies,
-            .include_paths = module.include_paths orelse self.config.include_paths,
-            .abi_view = view,
-        };
-    }
-
-    return library.render(allocator, .{
-        .native = native,
-        .generated = self.generated_modules,
-        .public = self.public_modules,
-        .libraries = self.config.libraries,
-        .library_paths = self.config.library_paths,
-    });
-}
-
-fn writeStageInventory(
-    self: *Stage,
-    external_includes: []const []const u8,
-    paths: []const []const u8,
-    digests: []const []const u8,
-) !void {
-    try writeInventory(self, external_includes, .{ .paths = paths, .digests = digests });
-}
-
-fn writeInventory(self: *Stage, external_includes: []const []const u8, managed: InventoryFiles) !void {
+fn writeStageInventory(self: *Stage, plan: *const Layout, external_includes: []const []const u8, paths: []const []const u8, digests: []const []const u8) !void {
     const request = self.request;
-    var file = try self.directory.createFileAtomic(request.io, constants.inventory_name, .{ .make_path = true, .replace = true });
+    const zx = @import("zx");
+    const workflow = @import("cli_source").write_library_inventory;
+    const Definition = std.meta.Child(workflow.Input);
+    var arena = std.heap.ArenaAllocator.init(request.backing);
 
-    defer file.deinit(request.io);
+    defer arena.deinit();
 
-    var buffer: [4096]u8 = undefined;
-    var writer = file.file.writerStreaming(request.io, &buffer);
+    const allocator = arena.allocator();
 
-    std.json.Stringify.value(.{
-        .format_version = constants.managed_inventory,
+    const document = try zx.columns.bridge(@FieldType(Definition, "document"), allocator, .{
         .library = self.config.library,
-        .ir_version = @import("zx").ir_version,
-        .public_modules = InventoryModules{ .rows = self.public_modules },
+        .ir_version = zx.ir_version,
+        .public_modules = plan.public,
         .store_initializers = request.bundle.store_initializers,
-        .native_sources_bundled = self.bundled_files.items.len != 0,
         .bundled_files = self.bundled_files.items,
-        .managed_files = managed,
+        .managed_paths = paths,
+        .managed_digests = digests,
         .native_dependencies = self.dependencies,
-        .generated_modules = InventoryModules{ .rows = self.generated_modules },
-        .external_build_requirements = .{
+        .generated_modules = plan.generated,
+        .requirements = .{
             .libraries = self.config.libraries,
             .include_paths = external_includes,
             .library_paths = self.config.library_paths,
         },
-    }, .{ .whitespace = .indent_2 }, &writer.interface) catch return writer.err.?;
+    });
 
-    if (writer.logicalPos() >= constants.inventory_limit) return error.StreamTooLong;
+    const written = try workflow.executeIn(allocator, &.{
+        .directory = request.directory,
+        .path = constants.inventory_name,
+        .limit = constants.inventory_limit,
+        .document = document,
+    }, request.io);
 
-    writer.interface.flush() catch return writer.err.?;
-
-    try file.replace(request.io);
+    if (!written) return error.StreamTooLong;
 }
-
-const InventoryModules = struct {
-    rows: []const compiler.zig.host.library.Module,
-    pub fn jsonStringify(self: InventoryModules, writer: anytype) !void {
-        try writer.beginArray();
-
-        for (self.rows) |row| {
-            try writer.write(.{ .name = row.name, .path = row.path, .dependencies = row.dependencies });
-        }
-
-        try writer.endArray();
-    }
-};
-
-const InventoryFiles = struct {
-    paths: []const []const u8,
-    digests: []const []const u8,
-    pub fn jsonStringify(self: InventoryFiles, writer: anytype) !void {
-        try writer.beginArray();
-
-        for (self.paths, self.digests) |path, digest| {
-            try writer.write(.{ .path = path, .sha256 = digest });
-        }
-
-        try writer.endArray();
-    }
-};

@@ -2,10 +2,10 @@ import integers from "std:integer"
 
 import member from "../../levels/member"
 
-import type { Metadata, Request } from "../../levels/model"
+import type { Body, Request } from "../../levels/model"
 
 export type Input = {
-    metadata: Metadata,
+    body: Body,
     type_id: u32,
     object: bool,
     first: u32,
@@ -16,7 +16,7 @@ export type Input = {
 export type Output = Request?
 
 export default function (in: Input): Output {
-    const expressions = in.metadata.expressions
+    const expressions = in.body.expressions
     const offset = integers.widen(in.first) + in.index
 
     const index = match {
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     }
 
     const selected = member({
-        metadata: in.metadata,
+        body: in.body,
         type_id: in.type_id,
         index
     })
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
 
     if (
         in.slot >=
-            selected.offset + in.metadata.counts[integers.widen(selected.type_id)]
+            selected.offset + in.body.counts[integers.widen(selected.type_id)]
     ) {
         return null
     }

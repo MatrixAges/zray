@@ -1,0 +1,128 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/expressions/binary"
+import builtin from "../../../../ast/expressions/builtin"
+import call from "../../../../ast/expressions/call"
+import empty from "../../../../ast/expressions/empty"
+import field from "../../../../ast/expressions/field"
+import emptyForms from "../../../../ast/expressions/forms/empty"
+import named from "../../../../ast/expressions/named"
+import wrapper from "../../../../ast/expressions/wrapper"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName,
+    ExpressionsKind
+} from "../../../../printer/model/expressions"
+
+import type { Columns } from "../../../../ast/rows/expression_columns"
+
+export type Input = {
+    base: u32,
+    little: bool
+}
+
+export type Output = Columns & {
+    root: u32,
+    valid: bool
+}
+
+export default function (in: Input): Output {
+    const { base } = in
+
+    const builtin_name = named({
+        tags: [],
+        offsets: [],
+        values: [],
+        base,
+        kind: ExpressionsKind.String,
+        name: bytes.fromText("builtin")
+    })
+
+    const module = builtin({
+        table: {
+            ...empty({}),
+            tags: builtin_name.tags,
+            offsets: builtin_name.offsets
+        },
+        base,
+        name: ExpressionsBuiltinName.Import,
+        arguments: [builtin_name.id]
+    })
+
+    const cpu = field({
+        table: module.table,
+        base,
+        target: module.id,
+        name: bytes.fromText("cpu")
+    })
+
+    const arch = field({
+        table: cpu.table,
+        base,
+        target: cpu.id,
+        name: bytes.fromText("arch")
+    })
+
+    const method = field({
+        table: arch.table,
+        base,
+        target: arch.id,
+        name: bytes.fromText("endian")
+    })
+
+    const endian = call({
+        table: method.table,
+        base,
+        callee: method.id,
+        arguments: []
+    })
+
+    const expected = named({
+        tags: endian.table.tags,
+        offsets: endian.table.offsets,
+        values: [],
+        base,
+        kind: ExpressionsKind.EnumLiteral,
+        name: bytes.fromText(in.little ? "little" : "big")
+    })
+
+    const comparison = binary({
+        table: {
+            ...endian.table,
+            tags: expected.tags,
+            offsets: expected.offsets
+        },
+        base,
+        operator: ExpressionsBinaryOperator.Equal,
+        left: endian.id,
+        right: expected.id
+    })
+
+    const folded = wrapper({
+        table: comparison.table,
+        base,
+        kind: ExpressionsKind.ComptimeValue,
+        value: comparison.id
+    })
+
+    return {
+        rows: folded.table,
+        forms: {
+            ...emptyForms({}),
+            string: builtin_name.values,
+            enum_literal: expected.values
+        },
+        root: folded.id,
+        valid: (
+            - builtin_name.valid
+            - and module.valid
+            - and cpu.valid
+            - and arch.valid
+            - and method.valid
+            - and endian.valid
+            - and expected.valid
+            - and comparison.valid
+            - and folded.valid
+        )
+    }
+}

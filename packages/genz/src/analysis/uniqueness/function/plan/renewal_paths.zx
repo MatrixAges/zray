@@ -6,7 +6,7 @@ import path from "../../slots/path"
 import type { Renewals } from "../../renewals/model"
 import type { Finish } from "./model"
 
-export type Input = Finish.Pick("metadata", "type_kinds", "keys", "writable")
+export type Input = Finish.Pick("body", "type_kinds", "keys", "writable")
 
 export type Output = Renewals
 
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
         next: state => {
             const key = in.keys[state.index]
             const owner = key / sort_owner_stride
-            const metadata = in.metadata
+            const body = in.body
 
             const writable = state.next_writable < in.writable.length &&
                 in.writable[state.next_writable] == key
@@ -39,9 +39,9 @@ export default function (in: Input): Output {
             )[0]
 
             state.paths = state.paths.push(path({
-                layout: metadata.layout,
+                layout: body.layout,
                 kinds: in.type_kinds,
-                type_id: metadata.expressions.types[owner],
+                type_id: body.expressions.types[owner],
                 slot: integers.narrow(key % slot_stride)
             }))[0]
             state.index += 1

@@ -9,6 +9,8 @@ import { ReadAction } from "../read/model"
 import readReference from "../read/reference"
 import requireRow from "../require_row"
 import conditional from "./conditional"
+import endianness from "./endianness"
+import endiannessCandidate from "./endianness/candidate"
 import operator from "./operator"
 import store from "./store"
 
@@ -17,7 +19,8 @@ import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
 import type { Projection, SpliceSource } from "../read/model"
 import type { Environment as References } from "../read/reference"
-import type { Expressions, StoreContext } from "./model"
+import type { NativeFunctions } from "./endianness/model"
+import type { Expressions, RegularOutput, StoreContext } from "./model"
 
 export type Input = {
     frame: Lowering,
@@ -27,6 +30,8 @@ export type Input = {
     projection: Projection,
     splice: SpliceSource,
     expressions: Expressions,
+    functions: NativeFunctions,
+    native_names: string[],
     types: Table,
     id: u32,
     kind: ExpressionKind,
@@ -34,17 +39,44 @@ export type Input = {
     result_type: u32
 }
 
-export type Output = {
-    used_symbol?: u32,
-    expression: u32,
-    uses_context: bool,
-    uses_io: bool
-}
+export type Output = RegularOutput
 
 export default function (in: Input): Output {
     const { frame, writer, expressions, types, id, kind, type_id, result_type } = in
 
     const payload = integers.widen(expressions.payloads[integers.widen(id)])
+
+    if (kind == ExpressionKind.Binary && endiannessCandidate({
+        operator: expressions.binary_operators[payload],
+        kinds: expressions.kinds,
+        left: expressions.binary_left[payload],
+        right: expressions.binary_right[payload]
+    })) {
+        const folded = endianness({
+            writer,
+            expressions: expressions.pick([
+                "kinds",
+                "payloads",
+                "strings",
+                "binary_operators",
+                "binary_left",
+                "binary_right",
+                "call_functions",
+                "call_arguments"
+            ]),
+            functions: in.functions,
+            native_names: in.native_names,
+            payload
+        })
+
+        if (folded != null) {
+            return {
+                expression: folded,
+                uses_context: false,
+                uses_io: false
+            }
+        }
+    }
 
     if (kind == ExpressionKind.StoreGet) {
         return {

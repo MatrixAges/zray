@@ -439,7 +439,7 @@ const Replay = struct {
 
             try replacements.ensureUnusedCapacity(staged, result.replacements.len);
 
-            const growth = if (result.restored) |restored| try installGrowth(scratch, restored) else Growth.Rows{};
+            const growth = if (result.restored) |restored| try @import("../row_output.zig").growth(scratch, restored.growth) else Growth.Rows{};
 
             for (result.replacements) |replacement| {
                 replacements.appendAssumeCapacity(.{
@@ -474,21 +474,7 @@ const Replay = struct {
                 .growth = growth,
             };
         }
-        fn installGrowth(allocator: std.mem.Allocator, restored: anytype) Error!Growth.Rows {
-            const Level = @import("../summaries.zig").Level;
-            const normalized = try allocator.alloc(Growth.Normalized, restored.normalized.len);
-            const renewed = try allocator.alloc(Growth.Renewed, restored.renewed.len);
 
-            for (normalized, restored.normalized) |*row, value| {
-                row.* = .{ .id = @fromBackingInt(value.id), .want = @bitCast(@as(u3, @intCast(value.want))) };
-            }
-
-            for (renewed, restored.renewed) |*row, value| {
-                row.* = .{ .key = value.key, .want = @as(Level, @bitCast(@as(u3, @intCast(value.want)))) };
-            }
-
-            return .{ .normalized = normalized, .renewed = renewed };
-        }
         const BoundIndex = struct {
             states: zx.memory.ListColumn,
             probe: Probe,

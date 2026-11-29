@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.repeated.length,
         next: state => {
-            const expressions = in.context.metadata.expressions
+            const expressions = in.context.body.expressions
             const owner = in.repeated[state.index]
             const node = integers.widen(owner)
             const payload = integers.widen(expressions.payloads[node])

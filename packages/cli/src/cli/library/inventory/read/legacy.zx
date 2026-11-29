@@ -1,0 +1,48 @@
+import legacy from "../../publication/legacy"
+import { Form as LegacyForm } from "../../publication/legacy"
+import decode from "./decode"
+import { Form } from "./model"
+import status from "./status"
+
+import type { Entry } from "./model"
+import type { Status } from "./status"
+
+export type Input = u8[]
+
+export type Output = {
+    legacy: bool,
+    status: Status
+}
+
+export default function (in: Input): Output {
+    const result = decode({
+        bytes: in,
+        form: Form.Legacy
+    })
+
+    if (result.inventory == null) {
+        return {
+            legacy: false,
+            status: status(result.error_name)
+        }
+    }
+
+    const modules: Entry[] = result.inventory.public_modules ?? []
+
+    if (modules.length != 1) {
+        return {
+            legacy: false,
+            status: status(null)
+        }
+    }
+
+    return {
+        legacy: legacy({
+            count: modules.length,
+            name: modules[0].detail,
+            path: modules[0].path,
+            form: LegacyForm.Facade
+        }),
+        status: status(null)
+    }
+}

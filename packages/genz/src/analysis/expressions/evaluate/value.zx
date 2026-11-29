@@ -9,6 +9,8 @@ import { Expression } from "../../value/call/model"
 import layoutTuple from "../aggregate/execute/layout_tuple"
 import emitDereference from "../read/emit_dereference"
 import conditional from "./conditional"
+import endianness from "./endianness"
+import endiannessCandidate from "./endianness/candidate"
 
 import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
@@ -17,15 +19,17 @@ import type { CaptureExpressions } from "../../capture/lower"
 import type { Query } from "../../state/queries/model"
 import type { Dispatch } from "../../value/call/model"
 import type { SequenceColumns } from "../aggregate/execute/sequence_source"
+import type { EndianExpressions, NativeFunctions } from "./endianness/model"
 import type { ConditionalExpressions } from "./model"
 
 export type Input = {
     dispatch: Dispatch.Omit("kind", "type_kind", "query", "value_function"),
     frame: Lowering,
     writer: AstWriter,
-    expressions: ConditionalExpressions & CaptureExpressions & SequenceColumns & {
-        call_functions: u32[]
-    },
+    expressions: ConditionalExpressions & CaptureExpressions &
+        SequenceColumns & EndianExpressions,
+    functions: NativeFunctions,
+    native_names: string[],
     types: Table,
     id: u32,
     selected: bool[],
@@ -42,6 +46,34 @@ export default function (in: Input): Output {
     const kind = expressions.kinds[row]
     const type_id = integers.widen(expressions.types[row])
     const payload = integers.widen(expressions.payloads[row])
+
+    if (kind == ExpressionKind.Binary && endiannessCandidate({
+        operator: expressions.binary_operators[payload],
+        kinds: expressions.kinds,
+        left: expressions.binary_left[payload],
+        right: expressions.binary_right[payload]
+    })) {
+        const folded = endianness({
+            writer,
+            expressions: expressions.pick([
+                "kinds",
+                "payloads",
+                "strings",
+                "binary_operators",
+                "binary_left",
+                "binary_right",
+                "call_functions",
+                "call_arguments"
+            ]),
+            functions: in.functions,
+            native_names: in.native_names,
+            payload
+        })
+
+        if (folded != null) {
+            return folded
+        }
+    }
 
     const value_function = match kind {
         ExpressionKind.Call =>

@@ -1,0 +1,42 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import memory from "memory"
+
+import { OpKind } from "../../../lint/layout/model"
+import lex from "../../frontend/lexer/scan"
+
+import type { EntryInput as Output } from "../../../lint/layout/model"
+import type { Walk as Input } from "./layout_model"
+
+export default function (in: Input): Output {
+    const span = in.spans[in.row]
+    const source = memory.borrowU8Range(in.source, span.start, span.end - span.start)
+    const scanned = lex(source)
+    const text = encoding.decodeUtf8(source)
+
+    return {
+        source,
+        newline: bytes.fromText(in.newline),
+        layout: {
+            tokens: [],
+            width: 0,
+            level: 0,
+            indent_only: false,
+            prefix: 0,
+            suffix: 0
+        },
+        check_attribute: false,
+        projection: {
+            source_text: text,
+            raw_tokens: scanned.tokens.map(token => token.span)[0],
+            raw_comments: scanned.comments,
+            ops: [{
+                kind: OpKind.MultilineEnding,
+                start: 0,
+                end: source.length,
+                count: 0,
+                flag: false
+            }]
+        }
+    }
+}

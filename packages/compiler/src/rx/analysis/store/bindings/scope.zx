@@ -2,14 +2,23 @@ import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import find from "../../inference/known/find"
+import publish from "../references/publish"
 
 import type { State as Known } from "core/integer/map/model"
+import type { TextColumn } from "memory"
+import type { Output as Published } from "../references/publish"
 import type { Getters } from "./model"
+
+export type Publication = {
+    scope: string,
+    identities: TextColumn
+}
 
 export type Input = {
     getters: Getters,
     known?: Known,
-    first: u64
+    first: u64,
+    publication?: Publication
 }
 
 export type Row = {
@@ -19,13 +28,29 @@ export type Row = {
 
 export type Output = {
     next: u64,
-    rows: Row[]
+    rows: Row[],
+    publication?: Published
 }
 
 export default function (in: Input): Output {
-    const { getters, known } = in
+    const { getters, known, publication } = in
 
     const empty: Row[] = []
+
+    if (publication != null) {
+        return {
+            next: in.first,
+            rows: empty,
+            publication: publish({
+                scope: publication.scope,
+                objects: {
+                    ...getters.omit(["types"]),
+                    ids: getters.types,
+                    identities: publication.identities
+                }
+            })
+        }
+    }
 
     return loop({
         next: in.first,

@@ -6,15 +6,15 @@ import qualify from "./qualify"
 
 import type { Finish } from "../plan/model"
 
-export type Input = Finish.Pick("metadata", "needed")
+export type Input = Finish.Pick("body", "needed")
 
 export type Output = u64[]
 
 export default function (in: Input): Output {
-    const { metadata, needed } = in
+    const { body, needed } = in
 
-    const first = metadata.usage.plan.slot_first
-    const symbols = metadata.usage.symbols
+    const first = body.facts.usage.plan.slot_first
+    const symbols = body.symbols
     const slots = first[first.length - 1] - first[symbols]
     const transfers = empty(integers.widen(slots))
 
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     }
 
     const loop_scope = {
-        metadata,
+        body,
         needed,
         first,
         symbols
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
                 state.slot = 0
             } else {
                 if (qualify({
-                    metadata: loop_scope.metadata,
+                    body: loop_scope.body,
                     node: integers.narrow(state.node),
                     slot: integers.narrow(state.slot)
                 })) {

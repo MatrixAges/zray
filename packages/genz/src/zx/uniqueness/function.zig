@@ -59,10 +59,8 @@ pub fn collectOperations(allocator: std.mem.Allocator, order: *const Order, expr
 
 allocator: std.mem.Allocator,
 expressions: *const ir.ExpressionTable,
-order: if (generated_analysis) void else *const Order,
-sites: if (generated_analysis) void else *Sites,
-facts: if (generated_analysis) *const Passes else void,
-symbol_count: usize,
+order: *const Order,
+sites: *Sites,
 slots: Slots,
 summaries: *Summaries,
 input: []const Level,
@@ -83,14 +81,14 @@ deferred: bool = false,
 /// Every summary level the analysis read, when given: an analysis that reads the same levels again reaches the same
 /// result, so the list tells whether a result still holds without analyzing the body again.
 record_reads: bool,
-reads: if (generated_analysis) void else std.ArrayList(Read) = if (generated_analysis) {} else .empty,
+reads: std.ArrayList(Read) = .empty,
 /// Set when recording a read ran out of memory. Levels recurse deeply and only that record allocates, so they return
 /// plain levels and each public step reports the failure once it returns.
 failed: bool = false,
 pub fn initialize(allocator: std.mem.Allocator, unit: Unit, passes: PassesRef, slots: Slots, summaries: *Summaries, record_reads: bool) std.mem.Allocator.Error!Self {
-    const levels: []Known = if (generated_analysis) &.{} else try allocator.alloc(Known, passes.sites.slot_first[passes.sites.slot_first.len - 1] - passes.sites.slot_first[unit.symbols.count()]);
+    const levels = try allocator.alloc(Known, passes.sites.slot_first[passes.sites.slot_first.len - 1] - passes.sites.slot_first[unit.symbols.count()]);
 
-    return .{ .allocator = allocator, .expressions = unit.expressions, .order = if (generated_analysis) {} else &passes.order, .sites = if (generated_analysis) {} else &passes.sites, .facts = if (generated_analysis) passes else {}, .symbol_count = unit.symbols.count(), .slots = slots, .summaries = summaries, .input = unit.input, .function = unit.function, .growth = unit.growth, .operations = if (generated_analysis) @ptrCast(passes.operations) else passes.operations, .rows = if (generated_analysis) &.{} else passes.rows, .levels = levels, .record_reads = record_reads };
+    return .{ .allocator = allocator, .expressions = unit.expressions, .order = &passes.order, .sites = &passes.sites, .slots = slots, .summaries = summaries, .input = unit.input, .function = unit.function, .growth = unit.growth, .operations = passes.operations, .rows = passes.rows, .levels = levels, .record_reads = record_reads };
 }
 
 fn close(self: *Self) std.mem.Allocator.Error!void {
@@ -245,8 +243,6 @@ fn read(self: *Self, table: Table, function: usize, values: []const Level, slot:
 pub const Contribution = struct { callee: u32, levels: []const Level };
 
 pub fn replay(allocator: std.mem.Allocator, summaries: *Summaries, contributions: []const Contribution) std.mem.Allocator.Error![]const u64 {
-    if (generated_analysis) return @import("summaries.zig").Updates.contributions(allocator, summaries, contributions);
-
     var changed: std.ArrayList(u64) = .empty;
 
     for (contributions) |contribution| {

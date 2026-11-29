@@ -11,16 +11,43 @@ export type TypeWidth = {
 }
 
 export type Input = {
-    lookup: Lookup.Omit("width"),
     type_width?: TypeWidth,
-    origin: Origin,
     expression: string,
+    file: string,
+    start: u64,
+    end: u64
+}
+
+export type Table = {
+    count: u64,
+    names: string[],
+    expressions: u8[][],
+    widths: u16[],
+    files: string[],
+    starts: u64[],
+    ends: u64[],
+    buckets: u64[]
+}
+
+export type Prepare = Input.Pick("expression", "file") & {
+    table: Table
+}
+
+export type Pending = {
+    lookup: Lookup.Omit("width"),
+    origin: Origin,
     names: string[]
 }
 
-export type Bind = Input.Omit("lookup", "type_width") & {
+export type Bind = Pending.Omit("lookup") & {
     lookup: Lookup,
+    expression: string,
     selected: Selection
+}
+
+export type Publication = Input.Omit("type_width", "file") & {
+    table: Table,
+    definition: Definition
 }
 
 export type Definition = Identity & CommitResult & {
@@ -33,3 +60,5 @@ export type Output = {
     definition?: Definition,
     failure?: DefinitionFailure
 }
+
+export type Result = Output.Pick("name", "failure")

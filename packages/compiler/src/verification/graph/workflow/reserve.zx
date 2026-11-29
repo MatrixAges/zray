@@ -1,0 +1,43 @@
+import type { Table as Output } from "./model"
+
+export type Input = {
+    table: Output,
+    buckets: u64[]
+}
+
+export default function (in: Input): Output {
+    const { table, buckets } = in
+
+    const no_expression: u8[] = []
+    const zero_width: u16 = 0
+
+    const padded: Output = {
+        count: table.count,
+        names: buckets.map(value => "")[0],
+        expressions: buckets.map(value => no_expression)[0],
+        widths: buckets.map(value => zero_width)[0],
+        files: buckets.map(value => "")[0],
+        starts: buckets.map(value => 0)[0],
+        ends: buckets.map(value => 0)[0],
+        buckets
+    }
+
+    return loop({
+        index: 0,
+        padded
+    }, {
+        while: state => state.index < table.count,
+        next: state => {
+            const row = state.index
+
+            state.padded.names[row] = table.names[row]
+            state.padded.expressions[row] = table.expressions[row]
+            state.padded.widths[row] = table.widths[row]
+            state.padded.files[row] = table.files[row]
+            state.padded.starts[row] = table.starts[row]
+            state.padded.ends[row] = table.ends[row]
+            state.index += 1
+        },
+        return: state => state.padded
+    })
+}

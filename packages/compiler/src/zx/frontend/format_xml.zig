@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const dsl = @import("dsl");
 const lint = @import("lint");
-const lex = @import("lexer").lex;
 const indexed = @import("parser_options").generated_parser;
 const adapter = @import("xml_adapter");
 pub const Parsed = if (indexed) IndexedSyntax.Result else dsl.XmlResult;
@@ -137,17 +136,12 @@ fn formatWith(allocator: std.mem.Allocator, source: []const u8, node: anytype, p
     defer release(parsed);
 
     const temporary = arena.allocator();
-    var edits: std.ArrayList(lint.spacing.Edit) = .empty;
-    const newline: []const u8 = if (std.mem.indexOf(u8, source, "\r\n") != null) "\r\n" else "\n";
+    const values = if (comptime indexed) try attributes(temporary, source, node) else null;
 
-    try attributes(temporary, source, node, 0, &edits, newline, null);
-    if (edits.items.len == 0) return finish(allocator, temporary, source, node, parsed);
+    if (values == null) return finish(allocator, temporary, source, node, parsed);
+    try reparse(parsed, allocator, values.?);
 
-    const values = try lint.spacing.format(temporary, source, edits.items);
-
-    try reparse(parsed, allocator, values);
-
-    return finish(allocator, temporary, values, root(&parsed.*.?), parsed);
+    return finish(allocator, temporary, values.?, root(&parsed.*.?), parsed);
 }
 
 fn finish(allocator: std.mem.Allocator, temporary: std.mem.Allocator, source: []const u8, node: anytype, parsed: *?Parsed) std.mem.Allocator.Error![]u8 {
@@ -159,140 +153,71 @@ fn finish(allocator: std.mem.Allocator, temporary: std.mem.Allocator, source: []
     return lint.rx.formatView(allocator, structured, root(&parsed.*.?));
 }
 
-fn attributes(allocator: std.mem.Allocator, source: []const u8, node: anytype, level: usize, edits: *std.ArrayList(lint.spacing.Edit), newline: []const u8, previous: ?PreviousOutput) std.mem.Allocator.Error!void {
-    for (0..node.attributeCount()) |index| {
-        const attribute = node.attribute(index);
+fn attributes(allocator: std.mem.Allocator, source: []const u8, node: anytype) std.mem.Allocator.Error!?[]const u8 {
+    const rule = @import("generated_syntax_order_build");
+    const Input = std.meta.Child(rule.Input);
+    const Xml = std.meta.Child(@typeInfo(@FieldType(Input, "xml")).optional.child);
+    var document: AttributeDocument(std.meta.Elem(@FieldType(Xml, "nodes"))) = .{};
+    _ = try document.add(allocator, node);
 
-        if (!attribute.expression) continue;
+    const planned = rule.executeIn(allocator, &.{
+        .header = null,
+        .trees = null,
+        .xml = &.{ .source = source, .nodes = document.nodes.items },
+    }) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
 
-        const raw = attribute.raw.?;
+    const parts = planned.xml_parts orelse return null;
 
-        if (previous) |output| {
-            if (std.mem.eql(u8, node.name(), "Call") and std.mem.eql(u8, attribute.name, "in") and output.matches(raw)) {
-                try edits.append(allocator, removeInput(source, attribute));
-
-                continue;
-            }
-        }
-
-        if (!lint.attribute_required(raw, level + 1, attribute.name.len + 2)) continue;
-
-        var reporter: zx.Reporter = .{};
-
-        const tokens = lex(allocator, raw, &reporter) catch |err| {
-            if (err == error.OutOfMemory) return error.OutOfMemory;
-
-            continue;
-        };
-
-        if (tokens.tokens.len <= 2 and std.mem.indexOfScalar(u8, raw, '\n') == null) continue;
-
-        var projection = try lint.layout.Projection.init(allocator, raw, tokens.tokens, tokens.comments);
-        const type_attribute = std.mem.eql(u8, node.name(), "Args") or (std.mem.eql(u8, node.name(), "Field") and std.mem.eql(u8, attribute.name, "type"));
-
-        if (!type_attribute and std.mem.indexOfScalar(u8, raw, '[') != null) {
-            var parsed = try @import("parse_expression.zig").parse(allocator, raw, "");
-
-            defer parsed.deinit();
-
-            if (parsed.value == .parsed) @import("module_result.zig").Layout.expression(&projection, parsed.value.parsed.expression);
-        }
-
-        const structured = try lint.layout.formatAttribute(allocator, raw, &projection, level + 1, attribute.name.len + 2, newline);
-        const text = std.mem.trimStart(u8, structured, " ");
-
-        if (std.mem.eql(u8, raw, text)) continue;
-
-        try edits.append(allocator, .{
-            .span = .{ .start = attribute.value_offset, .end = attribute.value_offset + raw.len },
-            .replacement = text,
-        });
-    }
-
-    var children = node.children();
-    var output = if (std.mem.eql(u8, node.name(), "Loop")) previous else null;
-    const sequential = !std.mem.eql(u8, node.name(), "Parallel");
-
-    while (children.next()) |child| {
-        try attributes(allocator, source, child, level + 1, edits, newline, output);
-        if (sequential) output = previousOutput(child);
-    }
+    return try std.mem.concat(allocator, u8, parts);
 }
 
 const Attribute = lint.rx.NodeView.Attribute;
-const whitespace = " \t\r\n";
 
-const PreviousOutput = struct {
-    name: []const u8,
-    prefix: []const u8,
-    pub fn matches(self: PreviousOutput, expression: []const u8) bool {
-        const text = std.mem.trim(u8, expression, whitespace);
+fn AttributeDocument(comptime NodePointer: type) type {
+    const Row = std.meta.Child(NodePointer);
+    const Attr = std.meta.Child(std.meta.Elem(@FieldType(Row, "attributes")));
 
-        return std.mem.startsWith(u8, text, self.prefix) and std.mem.eql(u8, text[self.prefix.len..], self.name);
-    }
-};
+    return struct {
+        const Self = @This();
 
-fn previousOutput(node: anytype) ?PreviousOutput {
-    if (std.mem.eql(u8, node.name(), "Loop")) {
-        var children = node.children();
-        const body = children.next() orelse return null;
+        nodes: std.ArrayList(NodePointer) = .empty,
+        fn add(self: *Self, allocator: std.mem.Allocator, node: anytype) std.mem.Allocator.Error!*Row {
+            const row = try allocator.create(Row);
+            const attrs = try allocator.alloc(*const Attr, node.attributeCount());
 
-        return call(body);
-    }
+            try self.nodes.append(allocator, row);
 
-    if (std.mem.eql(u8, node.name(), "Task")) {
-        if (find(node, "out") == null) return null;
+            for (attrs, 0..) |*slot, index| {
+                const attribute = node.attribute(index);
+                const item = try allocator.create(Attr);
 
-        const name = find(node, "name") orelse return null;
+                item.* = .{
+                    .name = attribute.name,
+                    .offset = attribute.offset,
+                    .value_offset = attribute.value_offset,
+                    .raw = attribute.raw,
+                    .expression = attribute.expression,
+                };
 
-        return valid(name, "$ctx.task.");
-    }
+                slot.* = item;
+            }
 
-    return call(node);
-}
+            row.* = .{ .name = node.name(), .attributes = attrs, .first_child = null, .next_sibling = null };
 
-fn call(node: anytype) ?PreviousOutput {
-    if (!std.mem.eql(u8, node.name(), "Call")) return null;
+            var children = node.children();
+            var link = &row.first_child;
 
-    const function = find(node, "fn");
-    const path = function orelse find(node, "module") orelse return null;
-    const slash = std.mem.lastIndexOfAny(u8, path, "/\\");
-    var name = path[if (slash) |index| index + 1 else 0..];
+            while (children.next()) |child| {
+                link.* = self.nodes.items.len;
+                link = &(try self.add(allocator, child)).next_sibling;
+            }
 
-    for ([_][]const u8{ ".zx", ".rx", ".zig" }) |suffix| {
-        if (!std.mem.endsWith(u8, name, suffix)) continue;
-
-        name = name[0 .. name.len - suffix.len];
-
-        break;
-    }
-
-    if (function != null) name = @import("../modules/project/target/host.zig").Paths.callMember(name) orelse name;
-
-    return valid(name, "$ctx.");
-}
-
-fn valid(name: []const u8, prefix: []const u8) ?PreviousOutput {
-    if (name.len == 0) return null;
-    for (name) |character| if (!(std.ascii.isAlphanumeric(character) or character == '_')) return null;
-
-    return .{ .name = name, .prefix = prefix };
-}
-
-fn find(node: anytype, name: []const u8) ?[]const u8 {
-    for (0..node.attributeCount()) |index| {
-        const attribute = node.attribute(index);
-
-        if (std.mem.eql(u8, attribute.name, name)) return attribute.raw;
-    }
-
-    return null;
-}
-
-fn removeInput(source: []const u8, attribute: Attribute) lint.spacing.Edit {
-    const prefix = std.mem.trimEnd(u8, source[0..attribute.offset], whitespace);
-
-    return .{ .span = .{ .start = prefix.len, .end = attribute.value_offset + attribute.raw.?.len + 1 }, .replacement = "" };
+            return row;
+        }
+    };
 }
 
 pub const IndexedSyntax = struct {

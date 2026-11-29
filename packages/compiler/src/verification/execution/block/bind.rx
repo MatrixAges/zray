@@ -1,6 +1,5 @@
 <Module>
     <Type from="model" as="Block" />
-    <Type from="effect/model" as="Operation" />
 
     <Args in={Block.Binding} out={Block.Outcome} />
 
@@ -17,9 +16,8 @@
 
     <If on={$in.symbol != null}>
         <Call
-            module="effect/run"
+            module="effect/bind_slot"
             in={{
-                step: Operation.Step.Bind,
                 row: $in.symbol,
                 value: $ctx.evaluate
             }}

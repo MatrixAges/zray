@@ -1,0 +1,13 @@
+import type { Iteration as Input, Request as Output } from "./workflow"
+
+export default function (in: Input): Output {
+    const { request, positions } = in
+
+    return {
+        ...request,
+        cursor: {
+            ...request.cursor,
+            first: positions[positions.length - 1]
+        }
+    }
+}

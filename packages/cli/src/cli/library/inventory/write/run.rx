@@ -1,0 +1,22 @@
+<Module>
+    <Type from="model" as="Inventory" />
+
+    <Args in={Inventory.Input} out={bool} />
+
+    <Call fn="render" in={$in.document} />
+
+    <If on={$ctx.render.length >= $in.limit}>
+        <Return value={false} />
+    </If>
+
+    <Call
+        module="../../stage/write_file"
+        in={{
+            directory: $in.directory,
+            path: $in.path,
+            source: $ctx.render
+        }}
+    />
+
+    <Return value={true} />
+</Module>

@@ -1,3 +1,5 @@
+import type { Snapshot } from "../../../function/demand/snapshot/model"
+import type { EncodedMark } from "../../../function/result/columns"
 import type { Planned } from "../../../replay/ordered/model"
 import type { Input as Cursor } from "../rows/model"
 
@@ -12,23 +14,6 @@ export type ContributionRow = {
     levels: u8[]
 }
 
-export type MarkRow = {
-    output: bool,
-    function: u32,
-    slot: u32,
-    want: u8
-}
-
-export type NormalizedRow = {
-    id: u32,
-    want: u8
-}
-
-export type RenewedRow = {
-    key: u64,
-    want: u8
-}
-
 export type Record = {
     digest: u8[],
     end: u64
@@ -40,9 +25,8 @@ export type SettlementResult = Record & {
 }
 
 export type DemandResult = Record & {
-    marks: MarkRow[],
-    normalized: NormalizedRow[],
-    renewed: RenewedRow[],
+    marks: EncodedMark[],
+    growth: Snapshot,
     grew: bool
 }
 
@@ -50,9 +34,9 @@ export type Plan = Planned & Record
 
 export type FlowFields = {
     end: u64,
-    held: u8[],
-    text_held: u8[],
-    written: u8[]
+    held: bool[],
+    text_held: bool[],
+    written: bool[]
 }
 
 export type Flow = FlowFields & Record

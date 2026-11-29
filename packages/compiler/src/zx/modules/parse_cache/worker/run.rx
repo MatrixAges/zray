@@ -1,35 +1,13 @@
 <Module>
     <Type from="model" as="Worker" />
 
-    <Args in={Worker.Batch} out={bool} />
+    <Args in={Worker.Batch} out={Worker.Work[]} />
 
-    <Store from="pending" as="pending" />
+    <Call fn="initial" in={$in} />
 
-    <Call
-        fn="classify"
-        in={$in.pick([
-            "cache",
-            "sources",
-            "range"
-        ])}
-    />
+    <Loop on={$in.row < $in.end}>
+        <Call fn="classify" />
+    </Loop>
 
-    <Call
-        fn="dispatch"
-        in={{
-            ...$in.pick([
-                "sources",
-                "range",
-                "has_output"
-            ]),
-            hits: $ctx.classify.hits,
-            digests: $ctx.classify.digests
-        }}
-    />
-
-    <If on={$ctx.dispatch.length != 0}>
-        <Call fn="stage" in={$ctx.dispatch} setter={[$store.pending.state]} />
-    </If>
-
-    <Return value={true} />
+    <Return value={$ctx.classify.work} />
 </Module>

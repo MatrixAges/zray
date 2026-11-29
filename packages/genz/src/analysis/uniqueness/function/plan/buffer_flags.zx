@@ -41,7 +41,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.stage.source.operations.length,
         next: state => {
-            const expressions = in.context.metadata.expressions
+            const expressions = in.context.body.expressions
             const node = integers.widen(in.stage.source.operations[state.index])
             const kind = expressions.kinds[node]
             const payload = integers.widen(expressions.payloads[node])

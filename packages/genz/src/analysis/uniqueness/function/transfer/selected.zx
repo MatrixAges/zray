@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         next: state => {
             const source = in.source
             const node = integers.widen(source.operations[state.index])
-            const expressions = source.context.metadata.expressions
+            const expressions = source.context.body.expressions
             const payload = integers.widen(expressions.payloads[node])
 
             const target = match expressions.kinds[node] {
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
             }
 
             if (expressions.kinds[node] == ExpressionKind.Call) {
-                const owner = source.context.metadata.layout
+                const owner = source.context.body.layout
                     .unwrapped[
                         integers.widen(
                             expressions.types[node]
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
     const repeated = loop(repeated_initial, {
         while: state => state.index < readonly_source.repeated.length,
         next: state => {
-            const expressions = readonly_source.context.metadata.expressions
+            const expressions = readonly_source.context.body.expressions
             const node = integers.widen(readonly_source.repeated[state.index])
 
             if (expressions.kinds[node] == ExpressionKind.Iteration) {

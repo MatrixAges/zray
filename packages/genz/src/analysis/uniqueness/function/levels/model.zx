@@ -1,8 +1,7 @@
 import type { Expressions } from "core/expression_table/model"
 import type { AtomicRows, ReadColumn } from "memory"
-import type { Definitions } from "../../order/plan"
-import type { Query, Usage } from "../../sites/model"
 import type { Layout } from "../../slots/model"
+import type { Output as Facts } from "../prepare/model"
 import type { Cell } from "../updates/model"
 
 export enum Knowledge {
@@ -55,25 +54,27 @@ export type GrowthRows = {
     items: Growth[]
 }
 
-export type Metadata = {
+export type Body = {
+    facts: Facts,
     expressions: Expressions,
-    definitions: Definitions,
     layout: Layout,
     counts: u32[],
-    parents: u32[],
-    concurrent: bool[],
-    usage: Query,
-    states: Usage[],
+    symbols: u64,
+    index?: u32,
     input: AtomicRows,
     output: AtomicRows,
     input_lengths: ReadColumn,
     output_lengths: ReadColumn,
-    function_index: u32,
-    record: bool
+    held: bool[][],
+    written: bool[][],
+    record: bool,
+    normalized: GrowthRows,
+    renewed: GrowthRows
 }
 
 export type Context = {
-    metadata: Metadata,
+    body: Body,
+    function_index: u32,
     pending_input: Cell[],
     normalized: GrowthRows,
     renewed: GrowthRows

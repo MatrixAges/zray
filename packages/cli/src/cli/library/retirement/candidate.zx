@@ -1,6 +1,5 @@
 import os from "std:os"
 import strings from "std:string"
-import memory from "memory"
 
 import admit from "../../native_sources/inventory/admit"
 import { backslash, slash } from "../../package/workspace/const"
@@ -19,7 +18,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { directory, previous, targets, index } = in
 
-    const entry = (memory.readTextColumn(previous.paths, index, false) ?? "")
+    const entry = previous[index].path
 
     const path = resolve([
         directory,
@@ -39,7 +38,7 @@ export default function (in: Input): Output {
     const valid = admit({
         path: relative,
         absolute: isAbsolute(relative),
-        native_only: previous.native_only
+        native_only: in.native_only
     })
 
     if (!valid) {

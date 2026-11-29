@@ -1,0 +1,40 @@
+import { load_denominator, load_numerator } from "core/bytes/index/const"
+
+import reserve from "./reserve"
+import slot from "./slot"
+
+import type { Input } from "./reserve"
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const { table, key, result } = in
+
+    const limit = table.buckets.length * load_numerator / load_denominator
+    const count = table.count + 1
+    const ready = count > limit ? reserve(in) : table
+
+    const location = slot({
+        keys: ready.keys,
+        buckets: ready.buckets,
+        key
+    })
+
+    if (location.entry != 0) {
+        $store.calls.table = {
+            ...ready,
+            results: ready.results.with(location.entry - 1, result)
+        }
+
+        return
+    }
+
+    $store.calls.table = {
+        count,
+        keys: ready.keys.with(ready.count, key),
+        results: ready.results.with(ready.count, result),
+        buckets: ready.buckets.with(location.index, count)
+    }
+}

@@ -20,10 +20,10 @@ export default function (in: Input): Output {
     const first = integers.widenByte(bytes[position])
     const second = integers.widenByte(bytes[position + 1])
 
-    return integers.narrowShort(
-        match os.endianness() {
-            "LE" => first + second * 256,
-            _ => first * 256 + second
-        }
-    )
+    const word = match {
+        os.endianness() == "LE" => first + second * 256,
+        _ => first * 256 + second
+    }
+
+    return integers.narrowShort(word)
 }

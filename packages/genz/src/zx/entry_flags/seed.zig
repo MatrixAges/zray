@@ -5,6 +5,7 @@ pub const Flags = struct { inlined: bool = false, body_process: bool, io: bool, 
 
 const minimum_record_fields = 6;
 const maximum_routing_fields = 4;
+const maximum_scalar_input_fields = 5;
 const maximum_body_expressions = 192;
 const maximum_result_fields = 4;
 const maximum_scalar_expressions = 32;
@@ -15,7 +16,7 @@ pub fn analyze(program: ir.Program, functions: anytype) Flags {
     const tasks = @import("../allocator_seed.zig").Tasks.required(program, functions.tasks);
 
     return .{
-        .inlined = !io and !process and !tasks and inlined(program, functions.self_function, functions.pure),
+        .inlined = !io and !process and !tasks and inlined(program, functions.self_function, functions.pure, functions.local),
         .value = eligibleEntry(program, functions.local),
         .scalar = scalarLocals(program, functions.local),
         .io = io,
@@ -25,8 +26,7 @@ pub fn analyze(program: ir.Program, functions: anytype) Flags {
     };
 }
 
-/// Matches Source entry/inlined: only small, bounded helpers with earlier pure callees.
-fn inlined(program: ir.Program, owner: ?ir.FunctionId, pure: []const bool) bool {
+fn inlined(program: ir.Program, owner: ?ir.FunctionId, pure: []const bool, local: []const bool) bool {
     const function = owner orelse return false;
 
     if (program.stores.count() != 0 or parallel(program.body.block())) return false;
@@ -44,7 +44,7 @@ fn inlined(program: ir.Program, owner: ?ir.FunctionId, pure: []const bool) bool 
     const primitive = result == .scalar or result == .enumeration or result == .error_set or result == .native_reference;
 
     if (primitive) {
-        if (input.object.len > maximum_routing_fields or program.expressions.count() > maximum_scalar_expressions) return false;
+        if (input.object.len > maximum_scalar_input_fields or program.expressions.count() > maximum_scalar_expressions) return false;
     } else if (input.object.len >= minimum_record_fields) {
         if (output != .object or resultFields(program.types, program.output_type, maximum_result_fields) > maximum_result_fields) return false;
     } else {
@@ -72,7 +72,7 @@ fn inlined(program: ir.Program, owner: ?ir.FunctionId, pure: []const bool) bool 
         else => {},
     };
 
-    return calls(program.expressions, program.contracts, pure[0..@backingInt(function)]);
+    return calls(program.expressions, program.contracts, (if (primitive) local else pure)[0..@backingInt(function)]);
 }
 
 fn resultFields(types: ir.TypeTable, id: ir.TypeId, limit: usize) usize {

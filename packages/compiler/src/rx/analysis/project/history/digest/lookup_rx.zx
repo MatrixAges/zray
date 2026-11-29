@@ -1,0 +1,30 @@
+import find from "core/bytes/index/sorted_text"
+import memory from "memory"
+
+import type { Digests } from "./model"
+
+export type Input = {
+    digests: Digests,
+    path: string,
+    width: u64
+}
+
+export type Output = u8[]?
+
+export default function (in: Input): Output {
+    const { digests } = in
+
+    const row = find({
+        path: in.path,
+        paths: digests.paths,
+        count: digests.count
+    })
+
+    if (row == null) {
+        return null
+    }
+
+    const first = digests.first + row * digests.stride
+
+    return memory.borrowU8Range(digests.bytes, first, in.width)
+}

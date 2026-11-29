@@ -4,7 +4,7 @@ import path from "std:path"
 import tail from "./tail"
 import walk from "./walk"
 
-import type { Request as Input, Plan as Output } from "./model"
+import type { Plan as Output, Request as Input } from "./model"
 
 export default function (in: Input): Output {
     const ending = tail(in)
@@ -12,7 +12,8 @@ export default function (in: Input): Output {
     if (!ending.valid) {
         return {
             valid: false,
-            text: []
+            text: [],
+            spelling: null
         }
     }
 
@@ -34,7 +35,8 @@ export default function (in: Input): Output {
     if (counted.parents != 0 || in.collect != true) {
         return {
             valid: counted.parents == 0,
-            text: []
+            text: [],
+            spelling: null
         }
     }
 
@@ -43,11 +45,13 @@ export default function (in: Input): Output {
         path: in.path,
         suffix: ending.suffix,
         attached: ending.attached,
-        collect: true
+        collect: true,
+        spelling: in.spelling
     })
 
     return {
         valid: true,
-        text: written.text
+        text: written.text,
+        spelling: written.spelling
     }
 }

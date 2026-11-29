@@ -2,7 +2,6 @@ const std = @import("std");
 const Artifact = @import("../artifact.zig");
 const codec = @import("codec.zig");
 const generated = @import("parser_options").generated_parser;
-const ABI = @import("project_execution_abi").layouts.@"zig:project_host";
 
 pub const Entry = struct {
     dirty: bool = true,
@@ -67,7 +66,6 @@ pub const Pending = struct {
     entries: *Map,
     value: ?Entry = null,
     added: ?NewSlot = null,
-    install: if (generated) ABI.CacheInstall else void = undefined,
     const NewSlot = struct { entry: *Entry, key: []const u8, bucket: usize };
 
     pub fn installView(self: *const Pending, comptime Layout: type, key: []const u8) Layout {

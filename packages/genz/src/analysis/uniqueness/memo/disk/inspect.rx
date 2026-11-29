@@ -1,7 +1,8 @@
 <Module>
     <Type from="model" as="Disk" />
+    <Type from="load/section/model" as="Cache" />
 
-    <Args in={Disk.Input} out={Disk.Output} />
+    <Args in={Disk.Input} out={Cache.Loaded?} />
 
     <Call fn="header" in={$in} />
 
@@ -69,16 +70,56 @@
         <Return value={null} />
     </If>
 
+    <Call
+        module="load/section/settled"
+        in={{
+            source: $in.source,
+            start: $ctx.task.settled.start,
+            count: $ctx.task.settled.count
+        }}
+    />
+
+    <Call
+        module="load/section/demanded"
+        in={{
+            source: $in.source,
+            start: $ctx.task.demanded.start,
+            count: $ctx.task.demanded.count
+        }}
+    />
+
+    <If on={!$ctx.settled.valid || !$ctx.demanded.valid}>
+        <Return value={null} />
+    </If>
+
+    <Call
+        module="load/section/planned"
+        in={{
+            source: $in.source,
+            start: $ctx.task.planned.start,
+            count: $ctx.task.planned.count
+        }}
+    />
+
+    <Call
+        module="load/section/flowed"
+        in={{
+            source: $in.source,
+            start: $ctx.task.flowed.start,
+            count: $ctx.task.flowed.count
+        }}
+    />
+
+    <If on={!$ctx.planned.valid || !$ctx.flowed.valid}>
+        <Return value={null} />
+    </If>
+
     <Return
         value={{
-            settled_start: $ctx.task.settled.start,
-            settled_count: $ctx.task.settled.count,
-            demanded_start: $ctx.task.demanded.start,
-            demanded_count: $ctx.task.demanded.count,
-            planned_start: $ctx.task.planned.start,
-            planned_count: $ctx.task.planned.count,
-            flowed_start: $ctx.task.flowed.start,
-            flowed_count: $ctx.task.flowed.count
+            settled: $ctx.settled.records,
+            demanded: $ctx.demanded.records,
+            planned: $ctx.planned.records,
+            flowed: $ctx.flowed.records
         }}
     />
 </Module>

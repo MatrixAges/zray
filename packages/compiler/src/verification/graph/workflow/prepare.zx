@@ -1,0 +1,28 @@
+import bytes from "std:bytes"
+
+import type { Pending as Output, Prepare as Input } from "./model"
+
+export default function (in: Input): Output {
+    const { table, expression, file } = in
+
+    const count = table.count
+
+    return {
+        lookup: {
+            count,
+            keys: table.expressions,
+            key: bytes.fromText(expression),
+            widths: table.widths,
+            buckets: {
+                values: table.buckets
+            },
+            capacity: table.buckets.length
+        },
+        origin: {
+            count,
+            file,
+            previous: count == 0 ? null : table.files[count - 1]
+        },
+        names: table.names
+    }
+}

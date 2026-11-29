@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     return loop(readonly_loop_initial, {
         while: state => state.index < readonly_source.operations.length,
         next: state => {
-            const expressions = state.working.context.metadata.expressions
+            const expressions = state.working.context.body.expressions
             const owner = readonly_source.operations[state.index]
 
             const node = integers.widen(owner)

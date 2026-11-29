@@ -42,15 +42,22 @@
         }}
     />
 
-    <Return
-        value={[
-            $ctx.leading.header,
-            $ctx.leading.plan,
-            $ctx.ports,
-            $ctx.build,
-            $ctx.exports,
-            $ctx.contracts,
-            $ctx.entry_state
-        ]}
+    <Call
+        fn="constants"
+        in={{
+            prefix: $in.context.prefix,
+            constants: $in.constants,
+            parts: [
+                $ctx.leading.header,
+                $ctx.leading.plan,
+                $ctx.ports,
+                $ctx.build,
+                $ctx.exports,
+                $ctx.contracts,
+                $ctx.entry_state
+            ]
+        }}
     />
+
+    <Return value={$ctx.constants} />
 </Module>

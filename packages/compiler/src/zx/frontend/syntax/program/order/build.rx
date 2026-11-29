@@ -3,7 +3,27 @@
 
     <Args in={Order.Input} out={Order.Output} />
 
-    <If on={$in.header != null}>
+    <If on={$in.xml != null}>
+        <Call module="../../xml/plan" in={$in.xml} />
+
+        <Call
+            module="../../xml/render"
+            in={{
+                source: $in.xml.source,
+                plan: $ctx.plan
+            }}
+        />
+
+        <Return
+            value={{
+                words: [],
+                marks: [],
+                xml_parts: $ctx.render
+            }}
+        />
+    </If>
+
+    <If on={$in.header != null && $in.trees != null}>
         <Call
             fn="formatting"
             in={{
@@ -20,14 +40,23 @@
         />
     </If>
 
-    <Call fn="initialize" in={$in.trees} />
+    <If on={$in.trees != null}>
+        <Call fn="initialize" in={$in.trees} />
 
-    <Call fn="expressions" />
-    <Call fn="body" />
+        <Call fn="expressions" />
+        <Call fn="body" />
+
+        <Return
+            value={{
+                words: $ctx.body,
+                marks: []
+            }}
+        />
+    </If>
 
     <Return
         value={{
-            words: $ctx.body,
+            words: [],
             marks: []
         }}
     />

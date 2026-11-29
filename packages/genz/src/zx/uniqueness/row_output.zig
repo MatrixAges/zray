@@ -115,13 +115,6 @@ pub const Retain = struct {
     pub fn plan(owner: std.mem.Allocator, source: *const Function.Plan) Error!Function.Plan {
         return (try @import("program/visits.zig").AdoptPlan.run(owner, source, null)).plan();
     }
-    pub fn marks(owner: std.mem.Allocator, source: []const Function.Mark) Error![]const Function.Mark {
-        const entry = @import("generated_uniqueness_retain_rows");
-        const input = rowInput(std.meta.Child(entry.Input), source);
-        const retained = try retain(entry, owner, input);
-
-        return copyRows(Function.Mark, owner, retained);
-    }
 
     pub fn rowInput(comptime Input: type, source: anytype) Input {
         return .{ .source = std.mem.sliceAsBytes(source), .count = source.len, .width = @sizeOf(std.meta.Elem(@TypeOf(source))) };

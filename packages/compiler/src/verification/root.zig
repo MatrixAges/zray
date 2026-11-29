@@ -150,18 +150,15 @@ const Source = struct {
     templates: []const *const Template,
 };
 
-const Binding = struct { path: []const u8, symbol: []const u8, type_id: u32 };
-
 fn encodeEvidence(comptime Evidence: type, allocator: std.mem.Allocator, sources: []const frontend.project.Source, entry: []const u8, inputs: []const Conditions.Input, program: *const zx.ir.Program) std.mem.Allocator.Error!Evidence {
     const source_rows = try zx.columns.bridge([]const *const Source, allocator, sources);
-    const input_rows = try bindingRows([]const *const Binding, allocator, inputs);
 
     return .{
         .sources = try jsonMember(allocator, source_rows),
         .entry = try jsonMember(allocator, entry),
         .version = try jsonMember(allocator, program.version),
         .types = try jsonMember(allocator, &program.types),
-        .inputs = try jsonMember(allocator, input_rows),
+        .inputs = try jsonMember(allocator, inputs),
         .program = try jsonMember(allocator, program),
     };
 }
@@ -171,24 +168,6 @@ fn jsonMember(allocator: std.mem.Allocator, value: anytype) std.mem.Allocator.Er
 
     // Keep the indentation of a nested value while dropping the array delimiters.
     return nested["[\n  ".len .. nested.len - "\n]".len];
-}
-
-fn bindingRows(comptime Rows: type, allocator: std.mem.Allocator, inputs: []const Conditions.Input) std.mem.Allocator.Error!Rows {
-    const Row = std.meta.Child(std.meta.Elem(Rows));
-    const values = try allocator.alloc(Row, inputs.len);
-    const pointers = try allocator.alloc(*const Row, inputs.len);
-
-    for (inputs, values, pointers) |input, *row, *pointer| {
-        row.* = .{
-            .symbol = input.symbol,
-            .path = input.path,
-            .type_id = @backingInt(input.type_id),
-        };
-
-        pointer.* = row;
-    }
-
-    return pointers;
 }
 
 pub const Conditions = struct {
@@ -208,9 +187,9 @@ pub const Conditions = struct {
     graph: ?*Graph = null,
     const Return = struct { path: []const u8, value: Value };
 
-    pub const Input = struct { symbol: []const u8, path: []const u8, type_id: ir.TypeId };
+    pub const Input = struct { path: []const u8, symbol: []const u8, type_id: ir.TypeId };
     pub const Query = struct { feasibility: []const u8, correctness: []const u8, inputs: []const Input };
-    pub const Model = struct { inputs: workflow.Bindings, output: expression.Evaluation, definitions: Graph.Definitions.Slice };
+    pub const Model = struct { inputs: workflow.Bindings, output: expression.Evaluation, definitions: Graph.Definitions };
 
     pub fn model(self: *Self, port_allocator: std.mem.Allocator) zx.Error!Model {
         return workflow.model(self, port_allocator);
@@ -281,15 +260,16 @@ pub const Conditions = struct {
 
             defer scratch.deinit();
 
-            const definitions = conditions.graph.?.definitions.slice();
+            const definitions = conditions.graph.?.definitions;
+            const count: usize = @intCast(definitions.count);
 
             const input: std.meta.Child(query.Input) = .{
                 .declarations = runner.declarations,
                 .precondition = runner.precondition,
                 .violations = conditions.violations,
-                .names = definitions.items(.name),
-                .expressions = definitions.items(.expression),
-                .widths = definitions.items(.width),
+                .names = definitions.names[0..count],
+                .expressions = definitions.expressions[0..count],
+                .widths = definitions.widths[0..count],
                 .precondition_count = runner.prefix,
             };
 
@@ -324,7 +304,7 @@ pub const Conditions = struct {
             return .{
                 .inputs = runner.inputs,
                 .output = runner.result,
-                .definitions = conditions.graph.?.definitions.slice(),
+                .definitions = conditions.graph.?.definitions,
             };
         }
         pub fn call(conditions: *Conditions) zx.Error!terms.Evaluation {
@@ -404,7 +384,7 @@ pub const Conditions = struct {
 
                         self.precondition = prepared.path;
                         conditions.violations = prepared.violations;
-                        self.prefix = conditions.graph.?.definitions.len;
+                        self.prefix = @intCast(conditions.graph.?.definitions.count);
                     },
                     .RunBody => self.continuation = try ContractExecution.executeBody(conditions, conditions.program.body.block(), self.precondition),
                     .CheckUnit => {
@@ -457,20 +437,9 @@ pub const ContractExecution = struct {
     const Exchange = std.meta.Child(BlockStore);
     const Reply = std.meta.Child(@FieldType(Exchange, "result"));
 
-    const Bindings = struct {
-        slots: []terms.Binding,
-        values: []std.meta.Child(terms.BoundValue),
-        fn bind(self: Bindings, symbol: u32, value: terms.Value) void {
-            const descriptor = &self.values[symbol];
-
-            descriptor.* = (terms.Evaluation{ .value = value }).descriptor(@TypeOf(descriptor.*));
-            self.slots[symbol] = descriptor;
-        }
-    };
     const Frame = struct {
         scope: *const Scope,
         evaluator: terms.Evaluator,
-        bindings: Bindings,
     };
     const BlockHost = struct {
         conditions: *Conditions,
@@ -479,26 +448,23 @@ pub const ContractExecution = struct {
         store_0: *BlockStore,
         pub fn commit(host: *BlockHost, pending: walk.zx_pending) zx.Error!void {
             const operation = pending.store_0 orelse return;
-            const request = operation.request.?;
+
+            const request = operation.request orelse {
+                host.store_0.* = operation;
+
+                return;
+            };
+
             const conditions = host.conditions;
             const allocator = host.temporary;
 
-            switch (request.step) {
-                .Bind => {
-                    host.frame.?.bindings.bind(request.row.?, terms.Evaluation.fromView(request.value.?).value);
+            if (request.step == .Return) {
+                const value = terms.Evaluation.fromView(request.value.?).value;
 
-                    return;
-                },
-                .Return => {
-                    const value = terms.Evaluation.fromView(request.value.?).value;
-
-                    try conditions.returns.append(conditions.allocator, .{ .path = request.path.?.path, .value = value });
-
-                    return;
-                },
-                else => {},
+                return conditions.returns.append(conditions.allocator, .{ .path = request.path.?.path, .value = value });
             }
 
+            var bindings = operation.bindings;
             const exchange = try allocator.create(Exchange);
             const reply = try allocator.create(Reply);
 
@@ -526,7 +492,7 @@ pub const ContractExecution = struct {
                     const frame = host.frame.?;
                     const path = request.path.?;
 
-                    const continued = try within(conditions, frame.scope, frame.bindings, request.first.?, request.count.?, &.{
+                    const continued = try within(conditions, frame.scope, &bindings, request.first.?, request.count.?, &.{
                         .path = path.path,
                         .violations = path.violations,
                     });
@@ -536,10 +502,10 @@ pub const ContractExecution = struct {
                     published.* = .{ .path = continued.path, .violations = continued.violations };
                     reply.path = published;
                 },
-                .Bind, .Return => unreachable,
+                .Return => unreachable,
             }
 
-            exchange.* = .{ .bindings = operation.bindings, .request = null, .result = reply };
+            exchange.* = .{ .bindings = bindings, .request = null, .result = reply };
             host.store_0.* = exchange;
         }
     };
@@ -564,16 +530,16 @@ pub const ContractExecution = struct {
 
         const allocator = conditions.scratch.allocator();
         const count = conditions.program.symbols.count();
+        const slots = try allocator.alloc(terms.Binding, count);
 
-        const bindings: Bindings = .{
-            .slots = try allocator.alloc(terms.Binding, count),
-            .values = try allocator.alloc(std.meta.Child(terms.BoundValue), count),
-        };
+        @memset(slots, null);
 
-        @memset(bindings.slots, null);
-        bindings.bind(0, conditions.input);
+        const initial = (terms.Evaluation{ .value = conditions.input }).descriptor(std.meta.Child(terms.BoundValue));
+        slots[0] = &initial;
 
-        const outcome = try within(conditions, &scope, bindings, statements.first, statements.len, &.{
+        var bindings = zx.columns.slice(@FieldType(Exchange, "bindings"), @as(terms.Environment, slots));
+
+        const outcome = try within(conditions, &scope, &bindings, statements.first, statements.len, &.{
             .path = path,
             .violations = conditions.violations,
         });
@@ -582,14 +548,13 @@ pub const ContractExecution = struct {
 
         return outcome.path;
     }
-    fn within(conditions: *Conditions, scope: *const Scope, bindings: Bindings, first: usize, count: usize, path: *const Path) zx.Error!Path {
+    fn within(conditions: *Conditions, scope: *const Scope, bindings: *@FieldType(Exchange, "bindings"), first: usize, count: usize, path: *const Path) zx.Error!Path {
         const checkpoint = conditions.scratch.checkpoint();
 
         defer conditions.scratch.rewindRetainingCapacity(checkpoint);
 
         var frame: Frame = .{
             .scope = scope,
-            .bindings = bindings,
             .evaluator = .{
                 .allocator = conditions.allocator,
                 .scratch = conditions.scratch,
@@ -609,7 +574,7 @@ pub const ContractExecution = struct {
             .count = count,
         }, .contracts = null };
 
-        if (try runBlock(conditions, &frame, request, path)) |continuation| return continuation;
+        if (try runBlock(conditions, &frame, bindings, request, path)) |continuation| return continuation;
 
         return conditions.reporter.fail(.unsupported, .{ .start = 0, .end = 0 }, "verification does not yet model this statement");
     }
@@ -622,7 +587,7 @@ pub const ContractExecution = struct {
         const Output = std.meta.Child(@typeInfo(@FieldType(Clauses, "output")).optional.child);
         const output = if (value) |symbolic| (terms.Evaluation{ .value = symbolic }).descriptor(Output) else undefined;
 
-        return (try runBlock(conditions, null, .{ .block = null, .contracts = &.{
+        return (try runBlock(conditions, null, null, .{ .block = null, .contracts = &.{
             .output = if (value != null) &output else null,
             .kinds = zx.columns.slice(@FieldType(Clauses, "kinds"), kinds),
             .path = path.path,
@@ -630,17 +595,15 @@ pub const ContractExecution = struct {
             .mode = mode,
         } }, path)).?;
     }
-    fn runBlock(conditions: *Conditions, frame: ?*Frame, input: BlockRequest, path: *const Path) zx.Error!?Path {
+    fn runBlock(conditions: *Conditions, frame: ?*Frame, bindings: ?*@FieldType(Exchange, "bindings"), input: BlockRequest, path: *const Path) zx.Error!?Path {
         var effects = zx.Arena.initSmall(conditions.scratch.child);
         var buffer: [2048]u8 = undefined;
         var temporary = std.heap.BufferFirstAllocator.init(&buffer, effects.allocator());
 
         defer effects.deinit();
 
-        const bindings: terms.Environment = if (frame) |scope| scope.bindings.slots else &.{};
-
         var store: BlockStore = &.{
-            .bindings = zx.columns.slice(@FieldType(Exchange, "bindings"), bindings),
+            .bindings = if (bindings) |slots| slots.* else &.{},
             .request = null,
             .result = &.{
                 .value = &.{ .text = null, .fields = &.{}, .safe = "true" },
@@ -652,6 +615,8 @@ pub const ContractExecution = struct {
 
         var host: BlockHost = .{ .conditions = conditions, .frame = frame, .temporary = temporary.allocator(), .store_0 = &store };
         const continuation = walk.executeIn(conditions.allocator, &input, &host) catch |err| return failure(err);
+
+        if (bindings) |slots| slots.* = store.bindings;
 
         return if (continuation) |next| .{ .path = next.path, .violations = next.violations } else null;
     }
@@ -732,6 +697,7 @@ pub const Expression = struct {
     pub const Binding = std.meta.Elem(Environment);
     pub const BoundValue = @typeInfo(Expression.Binding).optional.child;
     const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
+    const CallCache = std.meta.Child(@FieldType(rule.zx_pending, "store_1"));
     const Exchange = std.meta.Child(Store);
     const ExchangeResult = std.meta.Child(@FieldType(Exchange, "result"));
 
@@ -741,7 +707,10 @@ pub const Expression = struct {
         span: zx.Span,
         temporary: std.mem.Allocator,
         store_0: *Store,
-        pub fn commit(host: *Host, pending: anytype) zx.Error!void {
+        store_1: *CallCache,
+        pub fn commit(host: *Host, pending: rule.zx_pending) zx.Error!void {
+            if (pending.store_1) |updated| host.store_1.* = updated;
+
             const operation = pending.store_0 orelse return;
             const request = operation.request.?;
             const evaluator = host.evaluator;
@@ -755,8 +724,8 @@ pub const Expression = struct {
             const allocator = host.temporary;
             const exchange = try allocator.create(Exchange);
             const result = try allocator.create(ExchangeResult);
+
             result.* = operation.result.*;
-            result.key = null;
 
             switch (request.step) {
                 .Evaluate => {
@@ -779,28 +748,10 @@ pub const Expression = struct {
 
                     result.value = try value.view(@TypeOf(result.value), allocator);
                 },
-                .FindCall => switch (try evaluator.graph.calls.lookup(evaluator.allocator, request.probe.?)) {
-                    .hit => |value| result.value = try value.view(@TypeOf(result.value), allocator),
-                    .miss => |key| {
-                        const stored = try allocator.create(std.meta.Child(@typeInfo(@TypeOf(result.key)).optional.child));
-                        stored.* = .{ .target = key.target, .start = key.start, .length = key.length, .digest = key.digest };
-                        result.key = stored;
-                    },
-                },
                 .ExecuteCall => {
                     const value = try executeCallee(evaluator, request.row.?, Evaluation.fromView(request.value.?).value);
 
-                    result.value = try value.view(@TypeOf(result.value), allocator);
-                },
-                .PublishCall => {
-                    const key = request.key.?;
-
-                    try evaluator.graph.calls.publish(evaluator.allocator, .{
-                        .target = key.target,
-                        .start = @intCast(key.start),
-                        .length = @intCast(key.length),
-                        .digest = key.digest,
-                    }, Evaluation.fromView(request.value.?));
+                    result.value = try value.view(@TypeOf(result.value), evaluator.graph.allocator);
                 },
                 .Advance => unreachable,
             }
@@ -859,7 +810,6 @@ pub const Expression = struct {
             .result = &.{
                 .text = "",
                 .value = &.{ .text = null, .fields = &.{}, .safe = "true" },
-                .key = null,
             },
         };
 
@@ -869,6 +819,7 @@ pub const Expression = struct {
             .span = span,
             .temporary = temporary.allocator(),
             .store_0 = &store,
+            .store_1 = &evaluator.graph.calls,
         };
 
         const outcome = rule.executeIn(evaluator.allocator, &input, &host) catch |err| return ContractExecution.failure(err);
@@ -997,65 +948,46 @@ pub const Expression = struct {
         const Registration = std.meta.Child(registration.Input);
         const TypeWidth = std.meta.Child(@typeInfo(@FieldType(Registration, "type_width")).optional.child);
         pub const Origin = struct { file_name: []const u8, span: zx.Span };
-        pub const Definition = struct { name: []const u8, expression: []const u8, width: u16, origin: Self.Origin };
-        pub const Definitions = std.MultiArrayList(Definition);
+        pub const Definitions = std.meta.Child(@FieldType(registration.zx_pending, "store_0"));
+
+        const DefinitionHost = struct {
+            store_0: *Definitions,
+            pub fn commit(self: *@This(), pending: registration.zx_pending) error{}!void {
+                if (pending.store_0) |next| self.store_0.* = next;
+            }
+        };
         allocator: std.mem.Allocator,
         reporter: *zx.Reporter,
-        definitions: Definitions = .empty,
-        index: []u64 = &.{},
-        calls: CallCache = .{},
+        definitions: Definitions = &.{
+            .count = 0,
+            .names = &.{},
+            .expressions = &.{},
+            .widths = &.{},
+            .files = &.{},
+            .starts = &.{},
+            .ends = &.{},
+            .buckets = &.{},
+        },
+        calls: CallCache = &.{ .count = 0, .keys = &.{}, .results = &.{}, .buckets = &.{} },
         steps: usize = 0,
         pub fn bind(self: *Self, expression: []const u8, origin: Self.Origin) zx.Error![]const u8 {
             return self.bindTyped(expression, origin, null);
         }
         fn bindTyped(self: *Self, expression: []const u8, origin: Self.Origin, type_width: ?*const TypeWidth) zx.Error![]const u8 {
-            const rows = self.definitions.slice();
+            var host: DefinitionHost = .{ .store_0 = &self.definitions };
 
-            const input: Registration = .{
+            const plan = registration.executeIn(self.allocator, &.{
                 .expression = expression,
                 .type_width = type_width,
-                .lookup = &.{
-                    .keys = rows.items(.expression),
-                    .key = expression,
-                    .widths = rows.items(.width),
-                    .buckets = @ptrCast(&self.index),
-                    .capacity = self.index.len,
-                },
-                .origin = &.{
-                    .count = rows.len,
-                    .file = origin.file_name,
-                    .previous = if (rows.len == 0) null else rows.items(.origin)[rows.len - 1].file_name,
-                },
-                .names = rows.items(.name),
-            };
-
-            const plan = registration.executeIn(self.allocator, &input) catch |err| return failure(err);
+                .file = origin.file_name,
+                .start = origin.span.start,
+                .end = origin.span.end,
+            }, &host) catch |err| return failure(err);
 
             if (plan.failure) |rejected| {
                 if (rejected.message) |message| return self.reporter.fail(.unsupported, origin.span, message);
 
                 return error.InvalidSource;
-            }
-
-            if (plan.definition) |definition| {
-                try self.definitions.ensureUnusedCapacity(self.allocator, 1);
-
-                const owned_buckets = if (definition.resized) try self.allocator.dupe(u64, definition.buckets) else null;
-
-                self.definitions.appendAssumeCapacity(.{
-                    .name = definition.name,
-                    .expression = expression,
-                    .width = definition.width,
-                    .origin = .{ .file_name = definition.file, .span = origin.span },
-                });
-
-                if (owned_buckets) |next| {
-                    self.allocator.free(self.index);
-
-                    self.index = next;
-                } else {
-                    self.index[@intCast(definition.slot)] = definition.value;
-                }
             }
 
             return plan.name.?;
@@ -1126,65 +1058,5 @@ pub const Expression = struct {
 
             return result;
         }
-        fn Lookup(comptime Key: type) type {
-            return union(enum) { hit: Evaluation, miss: Key };
-        }
-        fn equalTerms(left_target: u32, left_terms: []const []const u8, right_target: u32, right_terms: []const []const u8) bool {
-            const equal = @import("generated_verification_call_equal");
-
-            const input: std.meta.Child(equal.Input) = .{
-                .left = &.{ .target = left_target, .terms = left_terms },
-                .right = &.{ .target = right_target, .terms = right_terms },
-            };
-
-            var empty = std.heap.FixedBufferAllocator.init(&.{});
-
-            return zx.columns.invoke(equal.executeValue, empty.allocator(), &input) catch unreachable;
-        }
-        const CallCache = struct {
-            const Allocator = std.mem.Allocator;
-            pub const Key = struct { target: u32, start: usize, length: usize, digest: u64 };
-
-            const Context = struct {
-                leaves: []const []const u8,
-                pub fn hash(_: Context, key: Key) u64 {
-                    return key.digest;
-                }
-                pub fn eql(self: Context, left: Key, right: Key) bool {
-                    return equalTerms(left.target, self.leaves[left.start..][0..left.length], right.target, self.leaves[right.start..][0..right.length]);
-                }
-            };
-            const ProbeKey = struct { target: u32, terms: []const []const u8, digest: u64 };
-
-            const ProbeContext = struct {
-                leaves: []const []const u8,
-                pub fn hash(_: ProbeContext, key: ProbeKey) u64 {
-                    return key.digest;
-                }
-                pub fn eql(self: ProbeContext, probe: ProbeKey, stored: Key) bool {
-                    return equalTerms(probe.target, probe.terms, stored.target, self.leaves[stored.start..][0..stored.length]);
-                }
-            };
-            rows: std.HashMapUnmanaged(Key, Evaluation, Context, std.hash_map.default_max_load_percentage) = .empty,
-            leaves: std.ArrayList([]const u8) = .empty,
-            pub fn lookup(self: *CallCache, allocator: Allocator, key: anytype) Allocator.Error!Lookup(Key) {
-                if (self.rows.getAdapted(
-                    ProbeKey{ .target = key.target, .terms = key.terms, .digest = key.digest },
-                    ProbeContext{ .leaves = self.leaves.items },
-                )) |value| {
-                    return .{ .hit = value };
-                }
-
-                // Offsets survive pool growth while a nested call evaluates this miss.
-                const start = self.leaves.items.len;
-
-                try self.leaves.appendSlice(allocator, key.terms);
-
-                return .{ .miss = .{ .target = key.target, .start = start, .length = key.terms.len, .digest = key.digest } };
-            }
-            pub fn publish(self: *CallCache, allocator: Allocator, key: Key, result: Evaluation) Allocator.Error!void {
-                try self.rows.putContext(allocator, key, result, .{ .leaves = self.leaves.items });
-            }
-        };
     };
 };

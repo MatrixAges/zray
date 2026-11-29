@@ -1,4 +1,5 @@
-import type { TextColumn } from "memory"
+import type { Entry } from "../inventory/read/model"
+import type { Status as ParseStatus } from "../inventory/read/status"
 
 export type Kept = {
     paths: string[]
@@ -21,13 +22,6 @@ export enum Inspection {
     Modified
 }
 
-export type Entries = {
-    paths: TextColumn,
-    digests: TextColumn,
-    count: u64,
-    native_only: bool
-}
-
 export type Observed = {
     cwd: string,
     logical: string[],
@@ -39,7 +33,8 @@ export type Plan = {
     format_version: u32,
     managed: string[],
     observed: Observed,
-    previous: Entries,
+    previous: Entry[],
+    native_only: bool,
     separator: u8
 }
 
@@ -61,4 +56,13 @@ export enum Status {
 export type Walk = Candidate & {
     status: Status,
     running: bool
+}
+
+export type Request = Plan.Omit("previous", "format_version", "native_only") & {
+    bytes: u8[]
+}
+
+export type Result = {
+    status: Status,
+    parse_status: ParseStatus
 }

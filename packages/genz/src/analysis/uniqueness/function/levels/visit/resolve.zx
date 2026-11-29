@@ -11,18 +11,19 @@ import collection from "./collection"
 import control from "./control"
 import reference from "./reference"
 
-import type { Metadata, Request } from "../model"
+import type { Body, Request } from "../model"
 import type { Resolution as Output } from "./model"
 
 export type Input = {
-    metadata: Metadata,
+    body: Body,
+    function_index: u32,
     request: Request
 }
 
 export default function (in: Input): Output {
-    const metadata = in.metadata
+    const body = in.body
     const request = in.request
-    const expressions = metadata.expressions
+    const expressions = body.expressions
     const node = integers.widen(request.node)
     const payload = integers.widen(expressions.payloads[node])
     const kind = expressions.kinds[node]
@@ -45,7 +46,7 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
         const selected = projection({
-            metadata,
+            body,
             slot: request.slot,
             target: expressions.projection_targets[payload],
             index: expressions.projection_indices[payload]
@@ -74,13 +75,13 @@ export default function (in: Input): Output {
 
     const current = {
         ...base,
-        linear_root: integers.narrow(metadata.usage.symbols + node),
+        linear_root: integers.narrow(body.symbols + node),
         empty: kind == ExpressionKind.List && expressions.sequence_count[payload] == 0
     }
 
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
         const selected = aggregate({
-            metadata,
+            body,
             node: request.node,
             slot: request.slot
         })
@@ -103,7 +104,7 @@ export default function (in: Input): Output {
             }
 
         case ExpressionKind.Call:
-            if (metadata.output_lengths.count == 0) {
+            if (body.output_lengths.count == 0) {
                 return current
             }
 
@@ -111,7 +112,7 @@ export default function (in: Input): Output {
 
             return match {
                 integers.widen(request.slot) >= memory.readColumnIndex(
-                    metadata.output_lengths,
+                    body.output_lengths,
                     integers.widen(callee)
                 ) => current,
                 _ => {
@@ -123,7 +124,8 @@ export default function (in: Input): Output {
 
         case ExpressionKind.ListOperation:
             return collection({
-                ...in,
+                body,
+                request,
                 base: current
             })
 
@@ -159,7 +161,8 @@ export default function (in: Input): Output {
 
             return match {
                 branching => control({
-                    ...in,
+                    body,
+                    request,
                     base: current
                 }),
                 _ => current

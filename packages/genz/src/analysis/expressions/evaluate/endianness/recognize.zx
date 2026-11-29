@@ -1,0 +1,66 @@
+import integers from "std:integer"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import { endianness_member, platform_namespace, standard_module } from "./const"
+
+import type { Comparison, Input as Source } from "./model"
+
+export type Input = Source.Omit("writer")
+
+export type Output = Comparison?
+
+export default function (in: Input): Output {
+    const { expressions, functions, native_names, payload } = in
+
+    const left = integers.widen(expressions.binary_left[payload])
+    const right = integers.widen(expressions.binary_right[payload])
+    const string_first = expressions.kinds[left] == ExpressionKind.String
+    const literal = string_first ? left : right
+    const call = string_first ? right : left
+
+    const invocation = integers.widen(expressions.payloads[call])
+    const callee = integers.widen(expressions.call_functions[invocation])
+    const module = functions.native_modules[callee]
+
+    if (module == null) {
+        return null
+    }
+
+    if (native_names[integers.widen(module)] != standard_module) {
+        return null
+    }
+
+    const member = functions.native_members[callee]
+
+    if (member.length != 2) {
+        return null
+    }
+
+    const namespace = member[0] == platform_namespace
+    const method = member[1] == endianness_member
+
+    if (!namespace || !method) {
+        return null
+    }
+
+    const fallible = functions.native_fallible[callee]
+    const allocating = functions.native_allocators[callee]
+    const runtime = functions.native_io[callee] || functions.native_process[callee]
+
+    const requires_runtime = fallible || allocating || runtime
+
+    if (requires_runtime) {
+        return null
+    }
+
+    const argument = integers.widen(expressions.call_arguments[invocation])
+
+    if (expressions.kinds[argument] != ExpressionKind.Unit) {
+        return null
+    }
+
+    return {
+        literal: expressions.strings[integers.widen(expressions.payloads[literal])],
+        equal: expressions.binary_operators[payload] == BinaryOperator.Equal
+    }
+}

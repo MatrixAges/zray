@@ -67,28 +67,28 @@ pub const Checkpoint = extern struct {
     }
 };
 
-/// Digest words and presence flags occupy one allocation and are borrowed by the reuse scan.
+/// Owned SHA-256 data, indexed by source graph row.
 pub const SourceDigests = struct {
-    const Words = [32 / @sizeOf(u64)]u64;
+    const DigestBytes = [32]u8;
+    const width = @sizeOf(DigestBytes);
 
-    words: []Words = &.{},
-    present: []bool = &.{},
+    data: if (generated) []const u8 else []u8 = &.{},
+    present: if (generated) []const bool else []bool = &.{},
     pub fn init(allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error!SourceDigests {
-        const size = std.math.mul(usize, count, @sizeOf(Words) + @sizeOf(bool)) catch return error.OutOfMemory;
-        const data = try allocator.alignedAlloc(u8, .of(Words), size);
-        const end = count * @sizeOf(Words);
+        const size = std.math.mul(usize, count, width + @sizeOf(bool)) catch return error.OutOfMemory;
+        const storage = try allocator.alloc(u8, size);
+        const end = count * width;
 
-        return .{ .words = std.mem.bytesAsSlice(Words, data[0..end]), .present = @ptrCast(data[end..]) };
+        return .{ .data = storage[0..end], .present = @ptrCast(storage[end..]) };
     }
-
-    pub fn set(self: SourceDigests, index: usize, digest: ?*const [32]u8) void {
+    pub fn set(self: SourceDigests, index: usize, digest: ?*const DigestBytes) void {
         self.present[index] = digest != null;
 
-        if (digest) |value| self.words[index] = @bitCast(value.*);
+        if (digest) |value| @memcpy(self.data[index * width ..][0..width], value);
     }
 
-    pub fn at(self: SourceDigests, index: usize) ?*const [32]u8 {
-        return if (self.present[index]) @ptrCast(&self.words[index]) else null;
+    pub fn at(self: SourceDigests, index: usize) ?*const DigestBytes {
+        return if (self.present[index]) self.data[index * width ..][0..width] else null;
     }
 };
 
@@ -339,45 +339,36 @@ pub const DigestPublication = struct {
     const memory = @import("zx").memory;
     const project = @import("frontend").project;
 
-    pub fn publishSource(cache: *const project.ParseCache, paths: []const []const u8, sources: []const project.Source, retained: ?*const Retained, target: SourceDigests) void {
-        if (comptime @import("rx_options").generated_graph) {
-            return writeSource(cache, paths, sources, retained, target);
-        }
-
+    pub fn publishSourceSeed(cache: *const project.ParseCache, paths: []const []const u8, sources: []const project.Source, retained: ?*const Retained, target: SourceDigests) void {
         for (paths, sources, 0..) |path, source, index| {
             if (retained) |previous| {
-                if (@import("zx").bytes.equal(previous.sources[index].source, source.source)) {
+                if (zx.bytes.equal(previous.sources[index].source, source.source)) {
                     target.set(index, previous.digests.at(index));
 
                     continue;
                 }
             }
 
-            setFromCache(cache, path, target, index);
+            const digest = cache.sourceDigest(path);
+
+            target.set(index, if (digest != null) &digest.? else null);
         }
     }
-
-    fn writeRows(target: SourceDigests, rows: anytype) void {
-        for (rows, 0..) |row, index| {
-            target.present[index] = row.present;
-
-            if (row.present) @memcpy(std.mem.asBytes(&target.words[index]), row.bytes);
-        }
-    }
-    fn writeSource(cache: *const project.ParseCache, paths: []const []const u8, sources: []const project.Source, retained: ?*const Retained, target: SourceDigests) void {
+    pub fn collect(allocator: std.mem.Allocator, cache: *const project.ParseCache, graph: *const Graph, sources: []const project.Source, rx_digests: []const Digest, retained: ?*const Retained) std.mem.Allocator.Error!SourceDigests {
         const rule = @import("generated_rx_history_digest_source");
         const Input = std.meta.Child(rule.Input);
         const Borrowed = std.meta.Child(@typeInfo(@FieldType(Input, "retained")).optional.child);
         const entries = &cache.entries;
         const digests = memory.borrowReferenceColumn("digest", entries.values.items);
+        const names = memory.borrowTextColumn("path", rx_digests);
         const current = memory.borrowTextColumn("source", sources);
         const earlier = if (retained) |previous| memory.borrowTextColumn("source", previous.sources) else undefined;
 
         const borrowed: Borrowed = if (retained) |previous| .{
             .earlier = @ptrCast(&earlier),
             .current = @ptrCast(&current),
-            .data = std.mem.sliceAsBytes(previous.digests.words),
-            .present = std.mem.sliceAsBytes(previous.digests.present),
+            .data = previous.digests.data,
+            .present = previous.digests.present,
         } else undefined;
 
         const input: Input = .{
@@ -387,59 +378,25 @@ pub const DigestPublication = struct {
                 .capacity = entries.buckets.len,
                 .digests = @ptrCast(&digests),
             },
-            .paths = paths,
-            .width = @sizeOf(std.meta.Elem(@TypeOf(target.words))),
-            .retained = if (retained != null) &borrowed else null,
-        };
-
-        var arena = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
-
-        defer arena.deinit();
-
-        var scratch_buf: [4096]u8 = undefined;
-        var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
-        const rows = rule.executeIn(fallback.allocator(), &input) catch unreachable;
-
-        writeRows(target, rows);
-    }
-
-    fn setFromCache(cache: *const project.ParseCache, path: []const u8, target: SourceDigests, index: usize) void {
-        const digest = cache.sourceDigest(path);
-
-        target.set(index, if (digest != null) &digest.? else null);
-    }
-
-    pub fn publish(digests: []const Digest, paths: []const []const u8, target: SourceDigests) void {
-        if (paths.len == 0) return;
-
-        if (digests.len == 0) {
-            @memset(target.present, false);
-
-            return;
-        }
-
-        const rule = @import("generated_rx_history_digest_publish");
-        const names = memory.borrowTextColumn("path", digests);
-        var arena = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
-
-        defer arena.deinit();
-
-        var scratch_buf: [4096]u8 = undefined;
-        var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
-
-        const rows = rule.executeIn(fallback.allocator(), &.{
-            .digests = &.{
+            .paths = graph.modules.items(.path),
+            .zx_count = graph.sources.zx_count,
+            .rx_end = graph.sources.rx_end,
+            .rx_digests = &.{
                 .paths = @ptrCast(&names),
-                .count = digests.len,
-                .bytes = std.mem.sliceAsBytes(digests),
+                .count = rx_digests.len,
+                .bytes = std.mem.sliceAsBytes(rx_digests),
                 .first = @offsetOf(Digest, "digest"),
                 .stride = @sizeOf(Digest),
             },
-            .paths = paths,
-            .width = @sizeOf(@FieldType(Digest, "digest")),
-        }) catch unreachable;
+            .retained = if (retained != null) &borrowed else null,
+        };
 
-        writeRows(target, rows);
+        const result = rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        return .{ .data = result.data, .present = result.present };
     }
 };
 

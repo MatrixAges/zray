@@ -82,7 +82,8 @@ export default function (in: Input): Output {
 
             state.deliveries = state.deliveries.push(delivery)[0]
             state.remaining = row_index
-            state.done = delivery.kind == DeliveryKind.Diagnostic
+            state.done = delivery.kind == DeliveryKind.Diagnostic ||
+                delivery.kind == DeliveryKind.MissingStore
         },
         return: state => state.deliveries
     })

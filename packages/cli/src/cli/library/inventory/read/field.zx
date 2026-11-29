@@ -1,0 +1,124 @@
+import { Kind } from "../../../package/manifest/json/model"
+import skip from "../../../package/manifest/json/skip"
+import token from "../../../package/manifest/json/token"
+import version from "../../../package/manifest/json/version"
+import entries from "./entries"
+import { Form } from "./model"
+
+import type { Inventory } from "./model"
+
+export type Input = {
+    source: string,
+    offset: u64,
+    name?: string,
+    form: Form,
+    inventory: Inventory
+}
+
+export type Output = {
+    offset: u64,
+    inventory: Inventory,
+    error_name?: string
+}
+
+export default function (in: Input): Output {
+    const { source, offset, name, form, inventory } = in
+
+    const cursor = {
+        source,
+        offset
+    }
+
+    if (form == Form.Retirement && name == "format_version") {
+        const item = token(cursor)
+
+        const parsed = version(item.pick([
+            "kind",
+            "text"
+        ]))
+
+        const error_name: string? = match {
+            inventory.format_version != null => "DuplicateField",
+            parsed == null => "InvalidNumber",
+            _ => null
+        }
+
+        return {
+            offset: item.after,
+            inventory: {
+                ...inventory,
+                format_version: parsed
+            },
+            error_name
+        }
+    }
+
+    if (form == Form.Retirement && name == "managed_files") {
+        const item = token(cursor)
+
+        if (inventory.managed_present || item.kind == Kind.Null) {
+            return {
+                offset: item.after,
+                inventory: {
+                    ...inventory,
+                    managed_present: true
+                },
+                error_name: inventory.managed_present ? "DuplicateField" : null
+            }
+        }
+    }
+
+    const legacy = form == Form.Legacy && name == "public_modules"
+    const bundled = form == Form.Retirement && name == "bundled_files"
+    const managed = form == Form.Retirement && name == "managed_files"
+
+    const recognized = legacy || bundled || managed
+
+    if (recognized) {
+        const item = entries({
+            ...cursor,
+            detail_key: legacy ? "name" : "sha256"
+        })
+
+        const duplicate = match {
+            legacy => inventory.public_modules != null,
+            bundled => inventory.bundled_files != null,
+            _ => false
+        }
+
+        const updated: Inventory = match {
+            legacy => {
+                ...inventory,
+                public_modules: item.values
+            },
+            bundled => {
+                ...inventory,
+                bundled_files: item.values
+            },
+            _ => {
+                ...inventory,
+                managed_files: item.values,
+                managed_present: true
+            }
+        }
+
+        const error_name: string? = match {
+            duplicate => "DuplicateField",
+            _ => item.error_name
+        }
+
+        return {
+            offset: item.after,
+            inventory: updated,
+            error_name
+        }
+    }
+
+    const ignored = skip(cursor)
+
+    return {
+        offset: ignored.after,
+        inventory,
+        error_name: ignored.error_name
+    }
+}

@@ -7,28 +7,32 @@ import { Definition } from "../../../order/model"
 import { Table } from "../model"
 import projection from "../projection"
 
-import type { Input, Output } from "./model"
+import type { Input as Source, Output } from "./model"
+
+export type Input = Source & {
+    function_index: u32
+}
 
 export default function (in: Input): Output {
-    const metadata = in.metadata
+    const body = in.body
     const request = in.request
-    const expressions = metadata.expressions
+    const expressions = body.expressions
     const node = integers.widen(request.node)
     const payload = integers.widen(expressions.payloads[node])
     const symbol = expressions.references[payload]
     const symbol_index = integers.widen(symbol)
 
     if (crosses({
-        parents: metadata.parents,
-        concurrent: metadata.concurrent,
-        inner: metadata.usage.nodes.repeated[node],
-        outer: metadata.usage.def_loop[symbol_index]
+        parents: body.facts.repeated.parent,
+        concurrent: body.facts.repeated.concurrent,
+        inner: body.facts.nodes.repeated[node],
+        outer: body.facts.definitions.repeated[symbol_index]
     })) {
         return in.base
     }
 
-    const definition = metadata.definitions.kind[symbol_index]
-    const target = metadata.definitions.value[symbol_index]
+    const definition = body.facts.definitions.kind[symbol_index]
+    const target = body.facts.definitions.value[symbol_index]
     const target_index = integers.widen(target)
 
     const reference = {
@@ -45,10 +49,10 @@ export default function (in: Input): Output {
     if (definition == Definition.Value || definition == Definition.Part) {
         const selected = match {
             definition == Definition.Part => projection({
-                metadata,
+                body,
                 slot: request.slot,
                 target,
-                index: metadata.definitions.index[symbol_index]
+                index: body.facts.definitions.index[symbol_index]
             }),
             _ => {
                 node: target,
@@ -66,12 +70,12 @@ export default function (in: Input): Output {
 
     switch (definition) {
         case Definition.Input:
-            const row = integers.widen(metadata.function_index)
+            const row = integers.widen(in.function_index)
 
             if (
-                row >= metadata.input_lengths.count ||
+                row >= body.input_lengths.count ||
                     integers.widen(request.slot) >=
-                    memory.readColumnIndex(metadata.input_lengths, row)
+                    memory.readColumnIndex(body.input_lengths, row)
             ) {
                 return reference
             }
@@ -79,7 +83,7 @@ export default function (in: Input): Output {
             return {
                 ...reference,
                 read_table: Table.Input,
-                read_function: metadata.function_index
+                read_function: in.function_index
             }
 
         case Definition.Carried:

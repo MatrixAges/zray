@@ -4,6 +4,8 @@
 
     <Args in={Call.Solve} out={Operation.Value} />
 
+    <Store from="../../call_cache/cache" as="calls" />
+
     <Call
         fn="../../call_cache/lookup"
         in={{
@@ -14,41 +16,36 @@
         }}
     />
 
-    <Task name="probe" out={$ctx.run}>
-        <Call
-            module="../expression/effect/run"
-            in={{
-                step: Operation.Step.FindCall,
-                probe: $ctx.lookup
-            }}
-        />
-    </Task>
+    <Call
+        fn="../../call_cache/find"
+        in={{
+            table: $store.calls.table,
+            key: $ctx.lookup
+        }}
+    />
 
-    <If on={$ctx.task.probe.key == null}>
-        <Return value={$ctx.task.probe.value} />
+    <If on={$ctx.find != null}>
+        <Return value={$ctx.find} />
     </If>
 
-    <Task name="execution" out={$ctx.run}>
-        <Call
-            module="../expression/effect/run"
-            in={{
-                step: Operation.Step.ExecuteCall,
-                row: $in.target,
-                value: $in.argument
-            }}
-        />
-    </Task>
+    <Call
+        module="../expression/effect/run"
+        in={{
+            step: Operation.Step.ExecuteCall,
+            row: $in.target,
+            value: $in.argument
+        }}
+    />
 
-    <Task name="publish">
-        <Call
-            module="../expression/effect/run"
-            in={{
-                step: Operation.Step.PublishCall,
-                key: $ctx.task.probe.key,
-                value: $ctx.task.execution.value
-            }}
-        />
-    </Task>
+    <Call
+        fn="../../call_cache/publish"
+        in={{
+            table: $store.calls.table,
+            key: $ctx.lookup,
+            result: $ctx.run.value
+        }}
+        setter={[$store.calls.table]}
+    />
 
-    <Return value={$ctx.task.execution.value} />
+    <Return value={$ctx.run.value} />
 </Module>

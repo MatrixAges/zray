@@ -1156,6 +1156,7 @@ pub const Fingerprint = struct {
             const context = facts.borrow();
             const program: *const zx.ir.Program = &state.program;
             const view = zx.memory.borrowNamedRows("type_id", program.exports);
+            const constant_rows = @import("frontend").ConstantRows.borrow(program.constant_exports);
 
             const ports: Ports = .{
                 .prefix = context.prefix,
@@ -1178,6 +1179,7 @@ pub const Fingerprint = struct {
                 .context = &context,
                 .ports = &ports,
                 .exported = &exported,
+                .constants = &constant_rows.view(std.meta.Child(@FieldType(Input, "constants"))),
                 .contracts = zx.columns.pointer(@FieldType(Input, "contracts"), &program.contracts),
                 .stores = zx.columns.pointer(@FieldType(Input, "stores"), &program.stores),
                 .symbols = zx.columns.pointer(@FieldType(Input, "symbols"), &program.symbols),
@@ -1187,43 +1189,6 @@ pub const Fingerprint = struct {
                 .mode = @fromBackingInt(@backingInt(program.store_mode)),
                 .type_only = program.type_only,
             });
-
-            try constants(allocator, &state.hash, context.prefix, program.constant_exports);
-        }
-        fn constants(allocator: std.mem.Allocator, hash: *zx.Sha256, prefix: anytype, source: []const zx.ir.Constant) std.mem.Allocator.Error!void {
-            if (source.len == 0) return;
-
-            const rule = @import("generated_generation_key_constants");
-            const Input = std.meta.Child(rule.Input);
-            const Values = std.meta.Child(@FieldType(Input, "values"));
-            const Literal = std.meta.Child(std.meta.Child(@FieldType(Values, "values")));
-            const chunk_size = 32;
-            var names: [chunk_size][]const u8 = undefined;
-            var literals: [chunk_size]Literal = undefined;
-            var pointers: [chunk_size]*const Literal = undefined;
-            var remaining = source;
-            var total: ?u64 = source.len;
-
-            while (remaining.len > 0) {
-                const count = @min(remaining.len, chunk_size);
-
-                for (remaining[0..count], names[0..count], literals[0..count], pointers[0..count]) |row, *name, *literal, *pointer| {
-                    name.* = row.name;
-                    literal.* = zx.ir.Constant.borrow(Literal, row);
-                    pointer.* = literal;
-                }
-
-                const values: Values = .{ .names = names[0..count], .values = pointers[0..count] };
-
-                hash.update(try execute(rule, allocator, .{
-                    .prefix = zx.columns.pointer(@FieldType(Input, "prefix"), prefix),
-                    .values = &values,
-                    .total = total,
-                }));
-
-                total = null;
-                remaining = remaining[count..];
-            }
         }
         fn Facts(comptime Context: type) type {
             return struct {

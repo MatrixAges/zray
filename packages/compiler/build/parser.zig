@@ -55,6 +55,7 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
 
     b.addNamedLazyPath("memory_interface", declarations.index);
     b.addNamedLazyPath("memory_columns_interface", declarations.columns);
+    b.addNamedLazyPath("ast_rows_interface", ast_rows);
 
     const manifest_roots = [_]manifest.Root{
         .{ .path = directories[0] },

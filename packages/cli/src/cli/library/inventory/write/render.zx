@@ -1,0 +1,89 @@
+import { managed_inventory } from "../../publication/const"
+import block from "./block"
+import dependency from "./dependency"
+import file from "./file"
+import initializer from "./initializer"
+import list from "./list"
+import managed from "./managed"
+import moduleRow from "./module"
+import text from "./text"
+
+import type { Document as Input } from "./model"
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const library = text({
+        value: in.library,
+        indent: "  "
+    })
+
+    const public_modules = block({
+        items: in.public_modules.map(item => moduleRow(item))[0],
+        indent: "  ",
+        array: true
+    })
+
+    const initializers = block({
+        items: in.store_initializers.map(item => initializer(item))[0],
+        indent: "  ",
+        array: true
+    })
+
+    const bundled_files = block({
+        items: in.bundled_files.map(item => file(item))[0],
+        indent: "  ",
+        array: true
+    })
+
+    const managed_files = block({
+        items: in.managed_paths.map((path, row) => managed([
+            path,
+            in.managed_digests[row]
+        ]))[0],
+        indent: "  ",
+        array: true
+    })
+
+    const native_dependencies = block({
+        items: in.native_dependencies.map(item => dependency(item))[0],
+        indent: "  ",
+        array: true
+    })
+
+    const generated_modules = block({
+        items: in.generated_modules.map(item => moduleRow(item))[0],
+        indent: "  ",
+        array: true
+    })
+
+    const requirements = block({
+        items: [
+            `"libraries": ${list([in.requirements.libraries, "    "])}`,
+            `"include_paths": ${list([in.requirements.include_paths, "    "])}`,
+            `"library_paths": ${list([in.requirements.library_paths, "    "])}`
+        ],
+        indent: "  ",
+        array: false
+    })
+
+    const bundled = in.bundled_files.length != 0 ? "true" : "false"
+
+    return block({
+        items: [
+            `"format_version": ${managed_inventory}`,
+            `"library": ${library}`,
+            `"ir_version": ${in.ir_version}`,
+            `"public_modules": ${public_modules}`,
+            `"store_initializers": ${initializers}`,
+            `"native_sources_bundled": ${bundled}`,
+            `"bundled_files": ${bundled_files}`,
+            `"managed_files": ${managed_files}`,
+            `"native_dependencies": ${native_dependencies}`,
+            `"generated_modules": ${generated_modules}`,
+            `"external_build_requirements": ${requirements}`
+        ],
+        indent: "",
+        array: false
+    })
+}

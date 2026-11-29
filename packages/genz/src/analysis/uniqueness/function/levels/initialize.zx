@@ -15,13 +15,13 @@ export type Input = {
 export default function (in: Input): Output {
     const empty: Knowledge[] = []
     const reads: Read[] = []
-    const first = in.context.metadata.usage.plan.slot_first
+    const first = in.context.body.facts.usage.plan.slot_first
 
-    const total = first[first.length - 1] - first[in.context.metadata.usage.symbols]
+    const total = first[first.length - 1] - first[in.context.body.symbols]
 
     const known = unknowns(integers.widen(total))
 
-    const carried = in.context.metadata.expressions.kinds.map(kind => empty)[0]
+    const carried = in.context.body.expressions.kinds.map(kind => empty)[0]
 
     return loop({
         index: 0,
@@ -33,9 +33,9 @@ export default function (in: Input): Output {
         next: state => {
             const repetition = in.repetitions[state.index]
             const owner = integers.widen(repetition.owner)
-            const type_id = in.context.metadata.expressions.types[owner]
+            const type_id = in.context.body.expressions.types[owner]
 
-            const size = in.context.metadata.counts[integers.widen(type_id)]
+            const size = in.context.body.counts[integers.widen(type_id)]
 
             const values: Knowledge[] = []
 
@@ -56,12 +56,12 @@ export default function (in: Input): Output {
                     const slot = integers.narrow(current.slot)
                     const condition = row_scope.repetition.condition
                     const linear = usage({
-                        metadata: row_scope.context.metadata,
+                        body: row_scope.context.body,
                         root: row_scope.repetition.parameter,
                         slot,
                         observe: false
                     }) && (condition == null || usage({
-                        metadata: row_scope.context.metadata,
+                        body: row_scope.context.body,
                         root: condition,
                         slot,
                         observe: true

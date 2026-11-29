@@ -3,7 +3,15 @@
 
     <Args in={Visit.Execution} out={Visit.Executed} />
 
-    <Call module="run" in={$in.omit(["memo"])} />
+    <Call fn="context" in={$in.pick(["body"])} />
+
+    <Call
+        module="run"
+        in={{
+            ...$in.omit(["memo"]),
+            view: $ctx.context
+        }}
+    />
 
     <If on={$in.memo != null}>
         <Call module="../../memo/table/store" in={$in.memo} />

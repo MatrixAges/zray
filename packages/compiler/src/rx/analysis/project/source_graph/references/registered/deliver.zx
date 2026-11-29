@@ -1,0 +1,57 @@
+import { role_store } from "../const"
+import { Kind } from "../send"
+import send from "../send"
+import publish from "./publish"
+
+import type { ReferenceDelivery, Site } from "../send"
+import type { Registration } from "./model"
+
+export type Input = {
+    registration: Registration,
+    site: Site,
+    path: string,
+    member_width?: u64,
+    store_owner?: string
+}
+
+export type Output = ReferenceDelivery
+
+export default function (in: Input): Output {
+    const { registration, site, store_owner } = in
+
+    const edge = publish({
+        compiled: false,
+        source: {
+            ...registration,
+            path: in.path,
+            member_width: in.member_width,
+            store_start: store_owner == null ? null : registration.store_start
+        }
+    })
+
+    if (edge.store_error) {
+        return send({
+            kind: Kind.MissingStore,
+            site,
+            value: store_owner
+        })
+    }
+
+    if (!edge.ok) {
+        return send({
+            kind: Kind.Diagnostic,
+            site,
+            value: edge.message
+        })
+    }
+
+    return send({
+        kind: Kind.RegisteredSource,
+        site: {
+            ...site,
+            role: store_owner == null ? site.role : role_store
+        },
+        target: edge.target,
+        named: edge.named
+    })
+}

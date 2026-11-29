@@ -1,0 +1,59 @@
+import type { StageModule } from "library_stage_host"
+
+export type Include = {
+    source: string,
+    destination: string
+}
+
+export type Dependency = {
+    name: string,
+    header?: string,
+    c_imports: bool,
+    dynamic_resources: bool,
+    include_relocations: Include[]
+}
+
+export enum Kind {
+    Zig,
+    Asset
+}
+
+export type File = {
+    path: string,
+    sha256: string,
+    kind: Kind,
+    referenced_from?: string
+}
+
+export type Initializer = {
+    identity: string,
+    schema_version: u32,
+    module_name: string,
+    type_name: string
+}
+
+export type Requirements = {
+    libraries: string[],
+    include_paths: string[],
+    library_paths: string[]
+}
+
+export type Document = {
+    library?: string,
+    ir_version: u32,
+    public_modules: StageModule[],
+    store_initializers: Initializer[],
+    bundled_files: File[],
+    managed_paths: string[],
+    managed_digests: string[],
+    native_dependencies: Dependency[],
+    generated_modules: StageModule[],
+    requirements: Requirements
+}
+
+export type Input = {
+    directory: string,
+    path: string,
+    limit: u64,
+    document: Document
+}

@@ -1,0 +1,23 @@
+import strings from "std:string"
+
+export type Input = {
+    items: string[],
+    indent: string,
+    array: bool
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const opening = in.array ? "[" : "{"
+    const closing = in.array ? "]" : "}"
+
+    if (in.items.length == 0) {
+        return `${opening}${closing}`
+    }
+
+    const child = `\n${in.indent}  `
+    const body = strings.join(`,${child}`, in.items)
+
+    return `${opening}${child}${body}\n${in.indent}${closing}`
+}

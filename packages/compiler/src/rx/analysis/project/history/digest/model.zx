@@ -15,12 +15,27 @@ export type Retained = {
     earlier: TextColumn,
     current: TextColumn,
     data: u8[],
-    present: u8[]
+    present: bool[]
+}
+
+export type Digests = {
+    paths: TextColumn,
+    count: u64,
+    bytes: u8[],
+    first: u64,
+    stride: u64
+}
+
+export type Snapshot = {
+    data: u8[],
+    present: bool[]
 }
 
 export type Publication = {
     cache: Cache,
     paths: string[],
-    width: u64,
+    zx_count: u64,
+    rx_end: u64,
+    rx_digests: Digests,
     retained?: Retained
 }

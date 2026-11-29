@@ -1,4 +1,5 @@
 import bytes from "std:bytes"
+import encoding from "std:encoding"
 import { ascii_dot, ascii_slash } from "core/ascii/const"
 
 import { directory_separator } from "../../zx/modules/path/const"
@@ -8,7 +9,8 @@ import type { Position } from "./model"
 export type Input = {
     source: u8[],
     initial: Position,
-    collect: bool
+    collect: bool,
+    spelling?: string
 }
 
 export type Output = Position
@@ -16,13 +18,15 @@ export type Output = Position
 export default function (in: Input): Output {
     const source = in.source
     const separator = bytes.fromText(directory_separator)
+    const spelling = in.spelling
 
     return loop({
         offset: source.length,
         parents: in.initial.parents,
         length: in.initial.length,
         attached: in.initial.attached,
-        parts: in.initial.parts
+        parts: in.initial.parts,
+        text_parts: in.initial.text_parts
     }, {
         while: state => state.offset != 0,
         next: state => {
@@ -57,7 +61,12 @@ export default function (in: Input): Output {
                             state.length += 1
 
                             if (in.collect) {
-                                state.parts = state.parts.push(separator)[0]
+                                if (spelling == null) {
+                                    state.parts = state.parts.push(separator)[0]
+                                } else {
+                                    state.text_parts =
+                                        state.text_parts.push(directory_separator)[0]
+                                }
                             }
                         }
 
@@ -65,13 +74,23 @@ export default function (in: Input): Output {
                         state.attached = false
 
                         if (in.collect) {
-                            state.parts = state.parts.push(
-                                bytes.readU8s(
-                                    source,
-                                    start,
-                                    end
-                                )
-                            )[0]
+                            if (spelling == null) {
+                                state.parts = state.parts.push(
+                                    bytes.readU8s(
+                                        source,
+                                        start,
+                                        end
+                                    )
+                                )[0]
+                            } else {
+                                state.text_parts = state.text_parts.push(
+                                    encoding.sliceBytes(
+                                        spelling,
+                                        start,
+                                        end
+                                    )
+                                )[0]
+                            }
                         }
                     }
                 }
@@ -81,7 +100,8 @@ export default function (in: Input): Output {
             parents: state.parents,
             length: state.length,
             attached: state.attached,
-            parts: state.parts
+            parts: state.parts,
+            text_parts: state.text_parts
         })
     })
 }

@@ -36,7 +36,7 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
     const genz = b.dependency("genz", .{ .target = target, .optimize = optimize });
     const genz_source = genz.path("src");
 
-    for ([_][]const u8{ "analysis/abi/view", "printer" }) |directory| {
+    for ([_][]const u8{ "analysis/abi/view", "analysis/host/library", "printer" }) |directory| {
         _ = files.addCopyDirectory(genz.path(b.fmt("src/{s}", .{directory})), b.fmt("genz/{s}", .{directory}), .{ .include_extensions = &.{ ".rx", ".zx" } });
     }
 
@@ -47,31 +47,63 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
         "analysis/host/bindings/declare.zx",
         "analysis/host/bindings/model.zx",
         "analysis/native_namespaces/const.zx",
+        "ast/context/boolean.zx",
+        "ast/context/builtin.zx",
+        "ast/context/call.zx",
+        "ast/context/field.zx",
+        "ast/context/identifier.zx",
+        "ast/context/initialize.zx",
+        "ast/context/method.zx",
+        "ast/context/model.zx",
+        "ast/context/object.zx",
+        "ast/context/path.zx",
+        "ast/context/pointer.zx",
+        "ast/context/primitive.zx",
+        "ast/context/text.zx",
         "ast/declarations/constants.zx",
         "ast/declarations/empty.zx",
+        "ast/declarations/function.zx",
         "ast/declarations/model.zx",
+        "ast/declarations/table/constant.zx",
+        "ast/declarations/table/create.zx",
+        "ast/declarations/table/function.zx",
+        "ast/declarations/table/model.zx",
+        "ast/expressions/builtin.zx",
+        "ast/expressions/call.zx",
+        "ast/expressions/catch.zx",
+        "ast/expressions/empty.zx",
+        "ast/expressions/fallible.zx",
+        "ast/expressions/field.zx",
+        "ast/expressions/forms/empty.zx",
+        "ast/expressions/forms/model.zx",
         "ast/expressions/header.zx",
+        "ast/expressions/identifier.zx",
+        "ast/expressions/model.zx",
+        "ast/expressions/named.zx",
         "ast/expressions/namespace.zx",
+        "ast/expressions/object.zx",
+        "ast/expressions/wrapper.zx",
+        "ast/fields/append.zx",
+        "ast/fields/empty.zx",
+        "ast/fields/model.zx",
         "ast/snapshot/empty_declarations.zx",
         "ast/snapshot/empty_expressions.zx",
         "ast/snapshot/empty_statements.zx",
+        "ast/snapshot/expressions.zx",
+        "ast/statements/builder/binding.zx",
+        "ast/statements/builder/close.zx",
+        "ast/statements/builder/evaluate.zx",
+        "ast/statements/builder/header.zx",
+        "ast/statements/builder/initialize.zx",
+        "ast/statements/builder/model.zx",
+        "ast/statements/builder/publish.zx",
+        "ast/statements/empty.zx",
+        "ast/statements/model.zx",
     }) |file| {
         _ = files.addCopyFile(genz_source.path(b, file), b.fmt("genz/{s}", .{file}));
     }
 
-    const row_sources = [_][]const u8{ "expressions.d.zx", "statements.d.zx", "declarations.d.zx" };
-    var row_parts: [row_sources.len][]const u8 = undefined;
-
-    for (row_sources, &row_parts) |file, *part| {
-        const source = b.fmt("src/ast/rows/{s}", .{file});
-
-        b.dependOnFileContents(genz.path(source));
-
-        const path = genz.builder.root.joinString(b.allocator, source) catch @panic("out of memory");
-        part.* = std.Io.Dir.cwd().readFileAlloc(b.graph.io, path, b.allocator, .limited(1024 * 1024)) catch @panic("unable to read printer declarations");
-    }
-
-    _ = files.add("genz_rows/printer_rows.d.zx", std.mem.join(b.allocator, "\n", &row_parts) catch @panic("out of memory"));
+    _ = files.addCopyFile(compiler.namedLazyPath("ast_rows_interface"), "genz_rows/printer_rows.d.zx");
     _ = files.addCopyDirectory(core.path("src/row_buffer"), "core/row_buffer", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyDirectory(core.path("src/native_module_table"), "core/native_module_table", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyDirectory(core.path("src/bytes/index"), "core/bytes/index", .{ .include_extensions = &.{".zx"} });

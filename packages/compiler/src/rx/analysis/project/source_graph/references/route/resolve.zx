@@ -1,5 +1,7 @@
+import bytes from "std:bytes"
+
 import select from "../../../../../../zx/modules/project/target/select"
-import resolve from "../../../../../path_segments/reference/resolve"
+import normalize from "../../../../../path_segments/normalize"
 import { Kind } from "./model"
 import pathKind from "./path_kind"
 
@@ -18,17 +20,23 @@ export default function (in: Input): Output {
                 kind: Kind.Package,
                 first: found.first,
                 duplicate: found.duplicate,
-                path: []
+                path: ""
             }
         }
     }
 
     const placement = pathKind(in.target)
 
-    const resolved = resolve({
+    const resolved = normalize({
         kind: placement.path,
-        directory: in.directory,
-        reference: in.reference
+        directory: bytes.fromText(in.directory),
+        path: bytes.fromText(in.reference),
+        suffix: "",
+        collect: true,
+        spelling: {
+            directory: in.directory,
+            path: in.reference
+        }
     })
 
     const kind = resolved.valid ? placement.destination : Kind.Invalid
@@ -37,6 +45,6 @@ export default function (in: Input): Output {
         kind,
         first: null,
         duplicate: false,
-        path: resolved.path
+        path: resolved.spelling ?? ""
     }
 }

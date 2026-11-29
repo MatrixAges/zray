@@ -1,1 +1,30 @@
-<Module fn="bind" />
+<Module>
+    <Type from="model" as="Store" />
+
+    <Args in={Store.Request} out={Store.Output} />
+
+    <Call fn="bind" in={$in} />
+
+    <If on={$ctx.bind.compatible && $in.getters != null && $in.source.getters != null}>
+        <Call
+            module="../linking/store_get/publish"
+            in={{
+                ...$in.getters,
+                getters: {
+                    names: $in.source.getters.names,
+                    types: $in.source.getters.types,
+                    count: $in.source.getters.count
+                }
+            }}
+        />
+
+        <Return
+            value={{
+                ...$ctx.bind,
+                getters: $ctx.publish
+            }}
+        />
+    </If>
+
+    <Return value={$ctx.bind} />
+</Module>

@@ -396,32 +396,6 @@ const ParseWork = struct {
     next: std.atomic.Value(usize) = .init(0),
     failed: std.atomic.Value(bool) = .init(false),
     const rule = @import("generated_parse_cache_worker");
-    const StoreState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-
-    const Publisher = struct {
-        work: *ParseWork,
-        staged: std.mem.Allocator,
-        scratch: *zx.Arena,
-        store_0: *StoreState,
-        pub fn commit(self: *Publisher, pending: anytype) std.mem.Allocator.Error!void {
-            const next = pending.store_0 orelse return;
-            const work = self.work;
-            const entries = work.cache.entries.values.items;
-
-            for (next.work) |item| {
-                const row: usize = @intCast(item.row);
-
-                if (item.miss) |miss| {
-                    work.results[row] = try stageResult(self.staged, self.scratch, .{ .path = miss.path, .source = miss.source }, miss.digest[0..@sizeOf(Digest)].*);
-                    work.ready[row] = true;
-                } else {
-                    work.output.bind(row, entries[@intCast(item.hit.?)]);
-                }
-            }
-
-            self.store_0.* = next;
-        }
-    };
     fn run(work: *ParseWork, participant: usize) void {
         const memory = zx.memory;
         var scratch = zx.Arena.init(std.heap.page_allocator);
@@ -468,24 +442,33 @@ const ParseWork = struct {
                 .has_output = work.output != .none,
             };
 
-            const ok = ok: {
-                defer _ = batch_arena.reset(.retain_capacity);
-                var batch_buf: [4096]u8 = undefined;
-                var batch_fallback = std.heap.BufferFirstAllocator.init(&batch_buf, batch_arena.allocator());
-                var state: std.meta.Child(StoreState) = .{ .work = &.{} };
-                var state_ptr: StoreState = &state;
-                var publisher: Publisher = .{ .work = work, .staged = staged, .scratch = &scratch, .store_0 = &state_ptr };
+            defer _ = batch_arena.reset(.retain_capacity);
+            var batch_buf: [4096]u8 = undefined;
+            var batch_fallback = std.heap.BufferFirstAllocator.init(&batch_buf, batch_arena.allocator());
 
-                break :ok rule.executeIn(batch_fallback.allocator(), &input, &publisher) catch |err| switch (@as(anyerror, err)) {
-                    error.OutOfMemory => false,
-                    else => unreachable,
-                };
-            };
-
-            if (!ok) {
+            work.parseBatch(staged, &scratch, batch_fallback.allocator(), &input) catch {
                 work.failed.store(true, .monotonic);
 
                 return;
+            };
+        }
+    }
+    fn parseBatch(work: *ParseWork, staged: std.mem.Allocator, scratch: *zx.Arena, temporary: std.mem.Allocator, input: rule.Input) std.mem.Allocator.Error!void {
+        const items = rule.executeIn(temporary, input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        const entries = work.cache.entries.values.items;
+
+        for (items) |item| {
+            const row: usize = @intCast(item.row);
+
+            if (item.miss) |miss| {
+                work.results[row] = try stageResult(staged, scratch, .{ .path = miss.path, .source = miss.source }, miss.digest[0..@sizeOf(Digest)].*);
+                work.ready[row] = true;
+            } else {
+                work.output.bind(row, entries[@intCast(item.hit.?)]);
             }
         }
     }
@@ -543,13 +526,6 @@ const Adoption = struct {
     cache: *Self,
     path: []const u8,
     found: Index.Slot,
-    fn replace(self: *const Adoption, entry: *Entry, value: *const Entry) std.mem.Allocator.Error!void {
-        try self.cache.replace(entry);
-
-        entry.* = value.*;
-        entry.mark = self.cache.clock.current;
-        self.cache.parsed += 1;
-    }
     fn insert(self: *const Adoption, value: *const Entry) std.mem.Allocator.Error!*Entry {
         const cache = self.cache;
         const slot = try cache.entries.prepare(cache.allocator, self.path, self.found.position);
@@ -568,28 +544,6 @@ const Adoption = struct {
         return entry;
     }
 };
-
-fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *Entry) std.mem.Allocator.Error!*Entry {
-    const adoption: Adoption = .{ .cache = self, .path = path, .found = found };
-    const has_existing = found.existing != null;
-
-    const replace_existing = if (comptime generated) decision: {
-        const rule = @import("generated_parse_cache_adopt");
-        var scratch = std.heap.FixedBufferAllocator.init(&.{});
-
-        break :decision (rule.executeValue(scratch.allocator(), has_existing) catch unreachable) == .Replace;
-    } else has_existing;
-
-    if (replace_existing) {
-        const entry = found.existing.?;
-
-        try adoption.replace(entry, value);
-
-        return entry;
-    }
-
-    return adoption.insert(value);
-}
 
 const Replacement = struct {
     cache: *Self,
@@ -612,8 +566,9 @@ const Replacement = struct {
     }
 };
 
-fn replace(self: *Self, entry: *const Entry) std.mem.Allocator.Error!void {
-    const replacement: Replacement = .{ .cache = self, .entry = entry };
+fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *Entry) std.mem.Allocator.Error!*Entry {
+    const adoption: Adoption = .{ .cache = self, .path = path, .found = found };
+    const entry = found.existing;
 
     if (comptime generated) {
         const rule = @import("generated_parse_cache_replacement");
@@ -621,7 +576,7 @@ fn replace(self: *Self, entry: *const Entry) std.mem.Allocator.Error!void {
         const input: std.meta.Child(rule.Input) = .{
             .keeps_replaced = self.keeps_replaced,
             .transactional = self.transactional,
-            .mark = entry.mark,
+            .mark = if (entry) |previous| previous.mark else null,
             .published = self.clock.published,
         };
 
@@ -629,20 +584,39 @@ fn replace(self: *Self, entry: *const Entry) std.mem.Allocator.Error!void {
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const decision = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
 
-        return switch (decision.action) {
+        if (decision.action == .Insert) return adoption.insert(value);
+
+        const replacement: Replacement = .{ .cache = self, .entry = entry.? };
+
+        switch (decision.action) {
+            .Insert => unreachable,
             .Discard => replacement.discard(),
-            .Keep => replacement.keep(),
-            .Queue => replacement.queue(.{
+            .Keep => try replacement.keep(),
+            .Queue => try replacement.queue(.{
                 .keep_on_publish = decision.keep_on_publish,
                 .keep_on_abort = decision.keep_on_abort,
             }),
-        };
+        }
+    } else {
+        const previous = entry orelse return adoption.insert(value);
+        const replacement: Replacement = .{ .cache = self, .entry = previous };
+
+        if (!self.keeps_replaced) {
+            replacement.discard();
+        } else if (!self.transactional) {
+            try replacement.keep();
+        } else {
+            try replacement.queue(self.clock.classify(previous.mark));
+        }
     }
 
-    if (!self.keeps_replaced) return replacement.discard();
-    if (!self.transactional) return replacement.keep();
+    const current = entry.?;
 
-    return replacement.queue(self.clock.classify(entry.mark));
+    current.* = value.*;
+    current.mark = self.clock.current;
+    self.parsed += 1;
+
+    return current;
 }
 
 fn getEntry(self: *Self, comptime native: bool, source: []const u8, path: []const u8) std.mem.Allocator.Error!*Entry {

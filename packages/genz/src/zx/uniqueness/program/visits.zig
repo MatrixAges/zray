@@ -459,9 +459,8 @@ pub const Analysis = struct {
     const record = @import("../memo/table.zig").Record;
     const publication = @import("../memo/table.zig").Publication;
     const generated = @import("generated_uniqueness_function_visit");
-    const body_view = @import("generated_uniqueness_body_view");
     const Input = std.meta.Child(generated.Input);
-    const Body = std.meta.Child(body_view.Input);
+    const Body = rows.Target(Input, "body");
 
     const Frame = struct {
         body: Bodies.View,
@@ -541,11 +540,6 @@ pub const Analysis = struct {
             .renewed = &renewed.rows,
         };
 
-        const view = body_view.executeIn(frame.scratch, &body) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => std.debug.panic("ownership body view failed: {s}", .{@errorName(err)}),
-        };
-
         var stored: record.Frame(kind, rows.Target(Input, "memo")) = undefined;
         var host: publication.StoreHost(generated) = .{};
         const inline_memo = kind != .planned and frame.memo != null;
@@ -556,22 +550,16 @@ pub const Analysis = struct {
 
         const demand_input_lengths = zx.memory.borrowSliceLengths(metadata.inputs);
         const demand_output_lengths = zx.memory.borrowSliceLengths(metadata.outputs);
-        const Settlement = rows.Target(Input, "settlement");
         const Demand = rows.Target(Input, "demand");
         const Exchange = std.meta.Child(@FieldType(Demand, "exchange"));
 
         const input: Input = .{
-            .view = zx.columns.pointer(@FieldType(Input, "view"), view),
-            .facts = zx.columns.pointer(@FieldType(Input, "facts"), facts),
-            .index = index,
+            .body = &body,
             .types = &types,
             .deferred = deferred,
             .independent = independent,
             .memo = if (inline_memo) &stored.target else null,
-            .settlement = if (kind == .settled) &.{
-                .input = @ptrCast(&metadata.input),
-                .input_lengths = zx.columns.pointer(@FieldType(Settlement, "input_lengths"), &input_lengths),
-            } else null,
+            .settling = kind == .settled,
             .demand = if (kind == .demanded) &.{
                 .exchange = &.{
                     .return_allocations = metadata.return_allocations,

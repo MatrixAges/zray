@@ -220,8 +220,11 @@ pub const Result = union(enum) {
         defer arena.deinit();
 
         const projection = switch (self.*) {
-            .native => |result| try Layout.native(arena.allocator(), result.value.parsed),
-            .indexed => |result| if (indexed_enabled) try Layout.indexed(arena.allocator(), result.source, result.output) else unreachable,
+            .native => |result| if (indexed_enabled)
+                try Layout.program(arena.allocator(), result.value.parsed.source, result.value.parsed.lexed, result.value.parsed.output)
+            else
+                unreachable,
+            .indexed => |result| if (indexed_enabled) try Layout.program(arena.allocator(), result.source, result.output, result.output) else unreachable,
         };
 
         return lint.layout.format(allocator, self.text().?, &projection, lint.layout.use_default_width, 0);
@@ -248,38 +251,18 @@ pub const Result = union(enum) {
 };
 
 pub const Layout = struct {
-    const syntax = zx.syntax.borrow;
     const Projection = lint.layout.Projection;
 
-    pub fn native(allocator: std.mem.Allocator, parsed: parser.Parsed) std.mem.Allocator.Error!Projection {
-        var result = try Projection.init(allocator, parsed.source, parsed.lexed.tokens, parsed.lexed.comments);
+    fn program(allocator: std.mem.Allocator, source: []const u8, lexical: anytype, output: anytype) std.mem.Allocator.Error!Projection {
+        var result = try Projection.init(allocator, source, lexical.tokens, lexical.comments);
+        const layout = try IndexedSyntax.project(allocator, output, .program);
 
-        for (parsed.ast.imports) |item| result.excludeRange(item.span);
-
-        for (parsed.ast.declarations) |item| {
-            result.boundary(item.span.start);
-
-            if (item.value.* == .enumeration) result.multilineEnding(item.span.end);
-        }
-
-        for (parsed.ast.constants) |item| {
-            result.boundary(item.span.start);
-            expression(&result, item.value);
-        }
-
-        for (parsed.ast.contracts) |item| expression(&result, item.predicate);
-
-        if (parsed.ast.body) |value| {
-            result.boundary(parsed.ast.function_start);
-            block(&result, value);
-        }
+        apply(&result, layout);
 
         return result;
     }
-    pub fn indexed(allocator: std.mem.Allocator, source: []const u8, output: anytype) std.mem.Allocator.Error!Projection {
-        var result = try Projection.init(allocator, source, output.tokens, output.comments);
-        const layout = try IndexedSyntax.project(allocator, output, true);
 
+    fn apply(result: *Projection, layout: IndexedSyntax.build.Output) void {
         for (layout.marks) |mark| {
             const span = zx.syntax.header.span(mark.span);
 
@@ -294,117 +277,6 @@ pub const Layout = struct {
                 .Condition => result.condition(span),
                 .List => result.list(span.start, @intCast(mark.count)),
             }
-        }
-
-        return result;
-    }
-    fn block(result: *Projection, value: anytype) void {
-        result.excludeStart(value.span.start, true);
-
-        for (0..value.statements.len) |index| {
-            const statement = syntax.item(value.statements, index);
-
-            result.boundary(statement.span.start);
-
-            switch (statement.value) {
-                .constant => |item| expression(result, item.value),
-                .destructure => |item| {
-                    expression(result, item.value);
-
-                    if (item.pattern) |pattern| bindingPattern(result, pattern);
-                },
-                .result => |item| if (item) |child| expression(result, child),
-                .evaluate => |item| expression(result, item),
-                .state_update => |item| {
-                    expression(result, item.target);
-                    expression(result, item.value);
-                },
-                .store_set => |item| {
-                    expression(result, item.target);
-                    expression(result, item.value);
-                },
-                .branch => |item| {
-                    expression(result, item.condition);
-                    block(result, item.yes);
-                    if (item.no) |child| block(result, child);
-                },
-                .switch_stmt => |item| {
-                    result.excludeEnding(statement.span.end, true);
-                    expression(result, item.subject);
-
-                    for (0..item.cases.len) |row| {
-                        const case = syntax.item(item.cases, row);
-
-                        if (case.value) |child| expression(result, child);
-
-                        block(result, case.body);
-                    }
-                },
-            }
-        }
-    }
-
-    pub fn expression(result: *Projection, value: anytype) void {
-        if (value.condition_list) result.condition(value.span);
-
-        switch (syntax.value(value)) {
-            .field => |item| expression(result, item.target),
-            .index => |item| {
-                result.excludeEnding(value.span.end, true);
-                expression(result, item.target);
-                expression(result, item.index);
-            },
-            .capture, .task, .await_task, .cancel_task => |item| expression(result, item),
-            .unary => |item| expression(result, item.operand),
-            .binary => |item| {
-                expression(result, item.left);
-                expression(result, item.right);
-            },
-            .conditional => |item| {
-                expression(result, item.condition);
-                expression(result, item.yes);
-                expression(result, item.no);
-            },
-            .pipeline => |item| {
-                expression(result, item.input);
-                expression(result, item.stage);
-            },
-            .lambda => |item| expression(result, item.body),
-            .state_block => |item| block(result, item),
-            .list => |items| {
-                result.list(value.span.start, items.len);
-
-                for (0..items.len) |index| expression(result, syntax.item(items, index));
-            },
-            .object => |items| for (0..items.len) |index| expression(result, syntax.item(items, index).value),
-            .call => |item| {
-                expression(result, item.callee);
-
-                for (0..item.arguments.len) |index| expression(result, syntax.item(item.arguments, index));
-            },
-            .match_expr => |item| {
-                result.excludeEnding(value.span.end, false);
-
-                if (item.subject) |child| expression(result, child);
-
-                for (0..item.arms.len) |index| {
-                    const arm = syntax.item(item.arms, index);
-
-                    expression(result, arm.condition);
-                    expression(result, arm.result);
-                }
-
-                expression(result, item.fallback);
-            },
-            else => {},
-        }
-    }
-
-    fn bindingPattern(result: *Projection, pattern: anytype) void {
-        if (syntax.bindingKind(pattern) == .object) result.excludeStart(pattern.span.start, false);
-
-        for (0..syntax.bindingCount(pattern)) |index| {
-            if (syntax.bindingChild(pattern, index)) |child| bindingPattern(result, child);
         }
     }
 };
@@ -427,21 +299,22 @@ pub const IndexedSyntax = struct {
 
         var scratch: [2048]u8 = undefined;
         var fallback = std.heap.BufferFirstAllocator.init(&scratch, arena.allocator());
-        const result = try project(fallback.allocator(), storage, false);
+        const result = try project(fallback.allocator(), storage, .order);
 
         return allocator.dupe(u64, result.words);
     }
-    fn project(allocator: std.mem.Allocator, storage: anytype, comptime formatting: bool) std.mem.Allocator.Error!build.Output {
+    fn project(allocator: std.mem.Allocator, storage: anytype, comptime purpose: enum { order, program }) std.mem.Allocator.Error!build.Output {
         const Input = std.meta.Child(build.Input);
-        const Trees = std.meta.Child(@FieldType(Input, "trees"));
+        const Trees = std.meta.Child(@typeInfo(@FieldType(Input, "trees")).optional.child);
         const HeaderLayout = std.meta.Child(@typeInfo(@FieldType(Input, "header")).optional.child);
 
         const input: Input = .{
+            .xml = null,
             .trees = &.{
                 .expressions = zx.columns.pointer(@FieldType(Trees, "expressions"), storage.expressions),
                 .blocks = zx.columns.pointer(@FieldType(Trees, "blocks"), storage.blocks),
             },
-            .header = if (formatting) &.{
+            .header = if (purpose == .program) &.{
                 .imports = zx.columns.slice(@FieldType(HeaderLayout, "imports"), storage.imports),
                 .declarations = zx.columns.slice(@FieldType(HeaderLayout, "declarations"), storage.declarations),
                 .constants = zx.columns.slice(@FieldType(HeaderLayout, "constants"), storage.constants),
@@ -497,6 +370,7 @@ pub const IndexedSyntax = struct {
                 const node = self.storage.blocks.blocks[id];
 
                 return .{
+                    .index = id,
                     .span = Header.span(node.span),
                     .statements = .{ .context = self, .first = if (node.count == 0) 0 else @intCast(self.order.blocks[id]), .len = @intCast(node.count) },
                 };
@@ -605,7 +479,7 @@ pub const IndexedSyntax = struct {
                 }
             };
 
-            pub const Block = struct { span: zx.Span, statements: Sequence(.statements) };
+            pub const Block = struct { index: usize, span: zx.Span, statements: Sequence(.statements) };
 
             pub const Statement = struct {
                 span: zx.Span,
@@ -632,6 +506,7 @@ pub const IndexedSyntax = struct {
                     context: *const Context,
                     first: usize,
                     len: usize,
+                    hole_span: if (kind == .names) ?zx.Span else void = if (kind == .names) null else {},
                     pub const Item = switch (kind) {
                         .arguments => Expression,
                         .parameters, .names => zx.ast.Name,
@@ -704,7 +579,7 @@ pub const IndexedSyntax = struct {
             .names => value: {
                 const node = context.storage.blocks.names[id];
 
-                break :value if (node.kind == .Hole) .{ .text = "_", .span = Header.span(node.span) } else context.name(node.span);
+                break :value if (node.kind == .Hole) .{ .text = "_", .span = sequence.hole_span orelse Header.span(node.span) } else context.name(node.span);
             },
             .fields => block: {
                 const edge = context.storage.expressions.fields[id];
@@ -733,10 +608,11 @@ pub const IndexedSyntax = struct {
 
     fn readStatement(context: anytype, index: usize) @TypeOf(context.*).Model.Statement {
         const node = context.storage.blocks.statements[index];
+        const pattern: ?@TypeOf(context.*).Model.BindingPattern = if (node.kind != .Destructure or node.second == 0) null else .{ .context = context, .index = @intCast(node.second - 1), .span = Header.span(context.storage.blocks.names[@intCast(node.second - 1)].span) };
 
         return .{ .span = zx.syntax.header.span(node.span), .value = switch (node.kind) {
             .Constant => .{ .constant = .{ .name = context.name(node.name), .annotation = if (node.annotation == 0) null else context.typeValue(node.annotation - 1), .value = context.expression(node.first) } },
-            .Destructure => .{ .destructure = .{ .names = .{ .context = context, .first = if (node.count == 0) 0 else @intCast(context.order.statements[index]), .len = @intCast(node.count) }, .pattern = if (node.second == 0) null else .{ .context = context, .index = @intCast(node.second - 1), .span = zx.syntax.header.span(context.storage.blocks.names[@intCast(node.second - 1)].span) }, .value = context.expression(node.first) } },
+            .Destructure => .{ .destructure = .{ .names = .{ .context = context, .first = if (node.count == 0) 0 else @intCast(context.order.statements[index]), .len = @intCast(node.count), .hole_span = if (pattern) |value| value.span else null }, .pattern = pattern, .value = context.expression(node.first) } },
             .Result => .{ .result = if (node.first == 0) null else context.expression(node.first - 1) },
             .Branch => .{ .branch = .{ .condition = context.expression(node.first), .yes = context.block(node.second), .no = if (node.third == 0) null else context.block(node.third - 1) } },
             .Switch => .{ .switch_stmt = .{ .subject = context.expression(node.first), .cases = .{ .context = context, .first = if (node.count == 0) 0 else @intCast(context.order.statements[index]), .len = @intCast(node.count) } } },
@@ -776,73 +652,22 @@ pub fn formatNative(allocator: std.mem.Allocator, source: []const u8) std.mem.Al
 
     defer arena.deinit();
 
-    var layout: NativeLayout = .{
-        .allocator = arena.allocator(),
-        .source = source,
-        .newline = undefined,
+    const parsed = @import("generated_native_syntax").executeIn(arena.allocator(), source) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
     };
 
-    if (comptime @import("parser_options").generated_parser) {
-        const parsed = @import("generated_native_syntax").executeIn(layout.allocator, source) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => unreachable,
-        };
+    const issue = parsed.diagnostic;
 
-        const issue = parsed.diagnostic;
-
-        if (issue.message.len != 0) return .{ .diagnostic = .{
-            .code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code) orelse unreachable,
-            .span = .{ .start = @intCast(issue.start), .end = @intCast(issue.end) },
-            .message = try allocator.dupe(u8, issue.message),
-            .message_allocator = allocator,
-        } };
-
-        layout.newline = parsed.newline;
-
-        for (parsed.spans) |span| try layout.enumeration(zx.syntax.header.span(span));
-    } else {
-        layout.newline = if (std.mem.indexOf(u8, source, "\r\n") != null) "\r\n" else "\n";
-
-        var reporter: zx.Reporter = .{};
-
-        const parsed = @import("../modules/declarations.zig").parse(layout.allocator, source, &reporter) catch |err| {
-            if (err == error.OutOfMemory) return error.OutOfMemory;
-
-            return .{ .diagnostic = try reporter.diagnostic.?.clone(allocator) };
-        };
-
-        for (parsed.types) |declaration| {
-            if (declaration.value.* == .enumeration) try layout.enumeration(declaration.span);
-        }
-    }
+    if (issue.message.len != 0) return .{ .diagnostic = .{
+        .code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code) orelse unreachable,
+        .span = .{ .start = @intCast(issue.start), .end = @intCast(issue.end) },
+        .message = try allocator.dupe(u8, issue.message),
+        .message_allocator = allocator,
+    } };
 
     return .{ .source = .{
-        .text = try lint.spacing.format(allocator, source, layout.edits.items),
-        .first_change = if (layout.edits.items.len == 0) null else layout.edits.items[0].span,
+        .text = try std.mem.concat(allocator, u8, parsed.parts),
+        .first_change = if (parsed.first_change) |span| zx.syntax.header.span(span) else null,
     } };
 }
-
-const NativeLayout = struct {
-    allocator: std.mem.Allocator,
-    source: []const u8,
-    newline: []const u8,
-    edits: std.ArrayList(lint.spacing.Edit) = .empty,
-    fn enumeration(self: *NativeLayout, span: zx.Span) std.mem.Allocator.Error!void {
-        const text = self.source[span.start..span.end];
-        var reporter: zx.Reporter = .{};
-
-        const tokens = @import("lexer").lex(self.allocator, text, &reporter) catch |err| {
-            if (err == error.OutOfMemory) return error.OutOfMemory;
-
-            unreachable;
-        };
-
-        var projection = try lint.layout.Projection.init(self.allocator, text, tokens.tokens, tokens.comments);
-
-        projection.multilineEnding(text.len);
-
-        const formatted = try lint.layout.formatWithLineEnding(self.allocator, text, &projection, lint.layout.use_default_width, 0, self.newline);
-
-        if (!std.mem.eql(u8, text, formatted)) try self.edits.append(self.allocator, .{ .span = span, .replacement = formatted });
-    }
-};

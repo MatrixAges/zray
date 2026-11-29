@@ -371,13 +371,6 @@ pub fn publishLibrary(self: *State) !bool {
     };
 }
 
-const Inventory = struct {
-    format_version: u32,
-    bundled_files: []const File = &.{},
-    managed_files: ?[]const File = null,
-    const File = struct { path: []const u8, sha256: []const u8 };
-};
-
 const PublicationInput = std.meta.Child(rules.library_publish_step.Input);
 const RetirementInputs = @FieldType(PublicationInput, "inputs");
 
@@ -389,9 +382,6 @@ fn retirementPaths(io: std.Io, allocator: std.mem.Allocator, path: []const u8, d
         else => return err,
     };
 
-    const inventory = try std.json.parseFromSliceLeaky(Inventory, allocator, bytes, .{ .ignore_unknown_fields = true });
-    const files = inventory.managed_files orelse inventory.bundled_files;
-    const columns = zx.memory.borrowReadFields(.{ .paths = "path", .digests = "sha256" }, files);
     const workflow = rules.library_retirement_plan;
     const Store = std.meta.Child(@FieldType(workflow.zx_pending, "store_0"));
 
@@ -408,22 +398,21 @@ fn retirementPaths(io: std.Io, allocator: std.mem.Allocator, path: []const u8, d
     const result = try workflow.executeIn(allocator, &.{
         .directory = directory,
         .managed = managed,
-        .format_version = inventory.format_version,
+        .bytes = bytes,
         .observed = &.{
             .cwd = inputs.cwd,
             .logical = inputs.logical_inputs,
             .physical = inputs.physical_inputs,
         },
-        .previous = &.{
-            .paths = @ptrCast(columns.column("paths")),
-            .digests = @ptrCast(columns.column("digests")),
-            .count = columns.count,
-            .native_only = inventory.managed_files == null,
-        },
         .separator = std.fs.path.sep,
     }, &host, io);
 
-    return switch (result) {
+    switch (result.parse_status) {
+        .Ready => {},
+        inline else => |failure| return @field(anyerror, @tagName(failure)),
+    }
+
+    return switch (result.status) {
         .Ready => kept.paths,
         .InvalidInventory => error.InvalidLibraryInventory,
         .Modified => error.LibraryResourceModified,

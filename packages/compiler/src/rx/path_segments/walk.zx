@@ -1,4 +1,5 @@
 import bytes from "std:bytes"
+import strings from "std:string"
 
 import scan from "./scan"
 
@@ -9,9 +10,20 @@ export type Input = Walk
 export default function (in: Input): Output {
     const suffix = bytes.fromText(in.suffix)
     const empty: u8[][] = []
+    const text: string[] = []
+    const spelling = in.spelling
 
-    const initial =
-        in.collect && suffix.length != 0 ? empty.push(suffix)[0] : empty
+    const collect_suffix = in.collect && suffix.length != 0
+
+    const initial = match {
+        collect_suffix && spelling == null => empty.push(suffix)[0],
+        _ => empty
+    }
+
+    const initial_text = match {
+        collect_suffix && spelling != null => text.push(in.suffix)[0],
+        _ => text
+    }
 
     const tail = scan({
         source: in.path,
@@ -19,21 +31,47 @@ export default function (in: Input): Output {
             parents: 0,
             length: suffix.length,
             attached: in.attached,
-            parts: initial
+            parts: initial,
+            text_parts: initial_text
         },
-        collect: in.collect
+        collect: in.collect,
+        spelling: spelling == null ? null : spelling.path
     })
 
     const done = scan({
         source: in.directory,
         initial: tail,
-        collect: in.collect
+        collect: in.collect,
+        spelling: spelling == null ? null : spelling.directory
     })
+
+    if (in.collect && spelling != null) {
+        const ordered = loop({
+            index: done.text_parts.length,
+            items: text
+        }, {
+            while: state => state.index != 0,
+            next: state => {
+                state.index -= 1
+                state.items = state.items.push(done.text_parts[state.index])[0]
+            },
+            return: state => state.items
+        })
+
+        const result = strings.join("", ordered)
+
+        return {
+            ...done,
+            text: bytes.fromText(result),
+            spelling: result
+        }
+    }
 
     if (!in.collect || done.parts.length == 0) {
         return {
             ...done,
-            text: []
+            text: [],
+            spelling: null
         }
     }
 
@@ -53,6 +91,7 @@ export default function (in: Input): Output {
 
     return {
         ...done,
-        text: bytes.join([], ordered)
+        text: bytes.join([], ordered),
+        spelling: null
     }
 }

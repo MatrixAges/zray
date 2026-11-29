@@ -1,49 +1,47 @@
-import retain from "./retain"
-import write from "./write"
+import bytes from "std:bytes"
+import { sha256_digest_width } from "core/const"
 
-import type { DigestRow, Publication as Input } from "./model"
+import lookupRx from "./lookup_rx"
+import lookupZx from "./lookup_zx"
 
-export type Output = DigestRow[]
+import type { Publication as Input, Snapshot as Output } from "./model"
 
 export default function (in: Input): Output {
-    const { cache, paths, width, retained } = in
-
-    const end = paths.length
-    const empty_rows: DigestRow[] = []
+    const missing = bytes.repeat(sha256_digest_width, 0)
+    const data: u8[] = []
+    const present: bool[] = []
 
     return loop({
-        first: 0,
-        rows: empty_rows
+        row: 0,
+        data,
+        present
     }, {
-        while: state => state.first < end,
+        while: state => state.row < in.paths.length,
         next: state => {
-            const batch = match {
-                retained == null => {
-                    next: state.first,
-                    rows: empty_rows
-                },
-                _ => retain({
-                    retained,
-                    width,
-                    first: state.first,
-                    end
-                })
+            const { row } = state
+            const path = in.paths[row]
+            const digest = match {
+                row < in.zx_count => lookupZx({
+                    cache: in.cache,
+                    retained: in.retained,
+                    path,
+                    row
+                }),
+                row < in.rx_end => lookupRx({
+                    digests: in.rx_digests,
+                    path,
+                    width: sha256_digest_width
+                }),
+                _ => null
             }
 
-            state.rows = state.rows.concat(batch.rows)[0]
-
-            if (batch.next == end) {
-                state.first = end
-            } else {
-                const entry = write({
-                    cache,
-                    path: paths[batch.next]
-                })
-
-                state.rows = state.rows.push(entry)[0]
-                state.first = batch.next + 1
-            }
+            state.data = state.data.concat(digest ?? missing)[0]
+            state.present = state.present.push(digest != null)[0]
+            state.row += 1
         },
-        return: state => state.rows
+        return: state => ({
+            data: state.data,
+            present: state.present
+        })
     })
 }

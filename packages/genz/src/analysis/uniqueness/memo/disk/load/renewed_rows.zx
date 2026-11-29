@@ -3,15 +3,16 @@ import integers from "std:integer"
 import { renewed_width } from "../const"
 import entry from "../rows/renewed"
 
-import type { RenewedRow, Rows as Input } from "./model"
+import type { Row } from "../../../function/demand/snapshot/model"
+import type { Rows as Input } from "./model"
 
-export type Output = RenewedRow[]
+export type Output = Row[]
 
 export default function (in: Input): Output {
     const { source, start } = in
 
     const count = integers.widen(in.count)
-    const empty: RenewedRow[] = []
+    const empty: Row[] = []
 
     return loop({
         index: 0,

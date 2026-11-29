@@ -234,27 +234,13 @@ pub const StoreBindings = struct {
     const Source = std.meta.Child(@FieldType(Input, "source"));
     const Slots = std.meta.Child(@FieldType(Source, "slots"));
     const Getters = std.meta.Child(@typeInfo(@FieldType(Source, "getters")).optional.child);
+    const GetterInput = std.meta.Child(@typeInfo(@FieldType(Input, "getters")).optional.child);
+    const GetterOutput = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(rule.Output), "getters")).optional.child);
 
     pub fn write(builder: *Builder, source: ir.StoreTable, target: []u32) Builder.Error!void {
         std.debug.assert(source.count() == target.len);
 
-        const slots = zx.columns.view(Slots, source);
-
-        return bind(builder, &.{ .slots = &slots, .getters = null }, target);
-    }
-
-    pub fn reads(builder: *Builder, getters: []const Binding, target: []u32) Builder.Error!void {
-        std.debug.assert(getters.len == target.len);
-
-        const paths = zx.memory.borrowTextColumn("path", getters);
-        const types = zx.memory.borrowReadColumn(ir.TypeId, "type_id", getters);
-        const incoming: Getters = .{ .paths = @ptrCast(&paths), .types = @ptrCast(&types), .count = getters.len };
-        const empty = zx.columns.view(Slots, @as(ir.StoreTable, .{}));
-
-        return bind(builder, &.{ .slots = &empty, .getters = &incoming }, target);
-    }
-    fn bind(builder: *Builder, source: *const Source, target_arg: []u32) Builder.Error!void {
-        if (target_arg.len == 0) return;
+        if (target.len == 0) return;
 
         var buffer: [1024]u8 = undefined;
         var first = std.heap.BufferFirstAllocator.init(&buffer, builder.allocator);
@@ -262,6 +248,12 @@ pub const StoreBindings = struct {
 
         defer scratch.deinit();
 
+        const slots = zx.columns.view(Slots, source);
+
+        _ = try bind(builder, scratch.allocator(), &.{ .slots = &slots, .getters = null }, target, null);
+    }
+
+    fn bind(builder: *Builder, scratch: std.mem.Allocator, source: *const Source, target: []u32, getters: ?*const GetterInput) Builder.Error!?*const GetterOutput {
         const storage = &builder.stores;
         const existing = storage.paths.items.len;
         const registered = zx.columns.view(Slots, storage.view());
@@ -269,10 +261,11 @@ pub const StoreBindings = struct {
         const input: Input = .{
             .registered = &registered,
             .source = source,
-            .count = target_arg.len,
+            .count = target.len,
+            .getters = getters,
         };
 
-        const result = rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        const result = rule.executeIn(scratch, &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => return error.InvalidModule,
         };
@@ -309,12 +302,12 @@ pub const StoreBindings = struct {
             }
         }
 
-        @memcpy(target_arg, result.mapping);
+        @memcpy(target, result.mapping);
+
+        return result.getters;
     }
 
     const Columns = @import("store/references.zig").Bindings.Columns;
-    const getter_rule = @import("generated_rx_link_store_get");
-    const GetterInput = std.meta.Child(getter_rule.Input);
 
     pub fn publishGetters(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, getters: []const Binding, span: zx.Span) Builder.Error!void {
         const count = getters.len;
@@ -327,14 +320,12 @@ pub const StoreBindings = struct {
 
         const slots = expressions.stores.unusedCapacitySlice()[0..count];
 
-        try reads(builder, getters, slots);
         try expressions.reserveHeaders(builder.allocator, count);
 
         inline for (fields) |name| try @field(symbols, name).ensureUnusedCapacity(builder.allocator, count);
 
         try builder.bindings.ensureUnusedCapacity(builder.allocator, count);
 
-        const getters_view = Columns.init(getters);
         const Kind = std.meta.Elem(@FieldType(ir.ExpressionTable, "kinds"));
         var arena = std.heap.ArenaAllocator.init(builder.allocator);
 
@@ -344,7 +335,6 @@ pub const StoreBindings = struct {
         var fallback = std.heap.BufferFirstAllocator.init(&scratch_bytes, arena.allocator());
 
         const input: GetterInput = .{
-            .getters = &getters_view.view(std.meta.Child(@FieldType(GetterInput, "getters"))),
             .span = &.{ .start = span.start, .end = span.end },
             .first_payload = @intCast(expressions.stores.items.len),
             .kind = @backingInt(Kind.StoreGet),
@@ -353,10 +343,11 @@ pub const StoreBindings = struct {
             .first_expression = @intCast(expressions.count()),
         };
 
-        const result = getter_rule.executeIn(fallback.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => return error.InvalidModule,
-        };
+        const paths = zx.memory.borrowTextColumn("path", getters);
+        const columns = Columns.init(getters);
+        const incoming: Getters = .{ .paths = @ptrCast(&paths), .names = @ptrCast(&columns.names), .types = @ptrCast(&columns.types), .count = columns.count };
+        const empty = zx.columns.view(Slots, @as(ir.StoreTable, .{}));
+        const result = (try bind(builder, fallback.allocator(), &.{ .slots = &empty, .getters = &incoming }, slots, &input)).?;
 
         for (result.symbols) |row| {
             const name = try builder.allocator.dupe(u8, row.name);
@@ -393,10 +384,8 @@ pub const inlineValue = Linker.inlineValue;
 const Linker = struct {
     const entry = @import("generated_rx_inline_expression");
     const Request = std.meta.Child(entry.Input);
-    const Payload = std.meta.Child(@typeInfo(@FieldType(Request, "payload")).optional.child);
-    const Output = entry.Output;
-    const PlanInput = std.meta.Child(@typeInfo(@FieldType(Request, "plan")).optional.child);
-    const PublicationSource = std.meta.Child(@typeInfo(@FieldType(Request, "source")).optional.child);
+    const PlanInput = std.meta.Child(@FieldType(Request, "plan"));
+    const PublicationSource = std.meta.Child(@FieldType(Request, "source"));
     const Error = Builder.Error;
 
     fn run(builder: *Builder, program: *const ir.Program, borrow_text: bool, allocator: std.mem.Allocator) Error!ir.ExprId {
@@ -417,7 +406,15 @@ const Linker = struct {
             @field(literals, name) = if (comptime std.mem.eql(u8, name, "strings")) &text else @field(table, name);
         }
 
-        var input: Request = .{
+        var operand_rows: operands.Frame = .{};
+
+        operand_rows.initialize(storage, table);
+
+        var bases: LiteralBases = undefined;
+
+        inline for (literal_names) |name| @field(bases, name) = @field(storage, name).items.len;
+
+        const input: Request = .{
             .plan = &.{
                 .body = &.{
                     .statement_kinds = zx.columns.slice(@FieldType(Body, "statement_kinds"), control.statement_kinds[block.first..][0..block.len]),
@@ -455,12 +452,16 @@ const Linker = struct {
                 },
                 .literals = &literals,
             },
-            .payload = null,
-            .operands = null,
-            .first = null,
+            .operands = &operand_rows.input,
+            .literal_bases = &bases,
+            .target_symbols = target.count(),
         };
 
-        const planned = try execute(allocator, &input);
+        const planned = entry.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow, error.IndexOutOfBounds, error.InvalidModule => return error.InvalidModule,
+            else => unreachable,
+        };
 
         if (planned.rejected) |status| {
             return switch (status) {
@@ -478,32 +479,9 @@ const Linker = struct {
         const publication = planned.publication.?;
 
         if (publication.symbols) |rows| try publishSymbols(builder, rows);
+        try publishLiterals(builder, publication.literals);
 
-        const bases = try publishLiterals(builder, publication.literals);
-
-        const payload: Payload = .{
-            .kinds = zx.columns.slice(@FieldType(Payload, "kinds"), table.kinds),
-            .payloads = table.payloads,
-            .rows = initial.rows,
-            .literals = &bases,
-            .base = base,
-            .count = count,
-        };
-
-        var operand_rows: operands.Frame = .{};
-
-        operand_rows.initialize(storage, table);
-        operand_rows.bind(initial.bindings, target.count(), program.symbols.count(), initial.rows);
-
-        input.plan = null;
-        input.source = null;
-        input.payload = &payload;
-        input.operands = &operand_rows.input;
-        input.first = initial.first;
-
-        if (initial.first != null) {
-            const linked = (try execute(allocator, &input)).linked orelse return error.InvalidModule;
-
+        if (planned.linked) |linked| {
             try operands.publish(storage, builder.allocator, linked.columns);
 
             @memcpy(storage.payloads.unusedCapacitySlice()[0..count], linked.payloads);
@@ -512,14 +490,6 @@ const Linker = struct {
         commitHeaders(storage, table, initial.ranges, count);
 
         return @fromBackingInt(initial.returned);
-    }
-    fn execute(allocator: std.mem.Allocator, input: *const Request) Error!Output {
-        return entry.executeIn(allocator, input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => if (input.plan != null) error.OutOfMemory else error.InvalidModule,
-            error.IndexOutOfBounds, error.InvalidModule => error.InvalidModule,
-            else => unreachable,
-        };
     }
     fn commitHeaders(storage: *ir.ExpressionStorage, source: *const ir.ExpressionTable, ranges: anytype, count: usize) void {
         for (ranges) |range| {
@@ -566,18 +536,14 @@ const Linker = struct {
     }
 
     const LiteralRows = std.meta.Child(@FieldType(PublicationSource, "literals"));
-    const LiteralBases = std.meta.Child(@FieldType(Payload, "literals"));
+    const LiteralBases = std.meta.Child(@FieldType(Request, "literal_bases"));
     const literal_names = @typeInfo(LiteralBases).@"struct".field_names;
 
-    fn publishLiterals(builder: *Builder, rows: *const LiteralRows) Builder.Error!LiteralBases {
+    fn publishLiterals(builder: *Builder, rows: *const LiteralRows) Builder.Error!void {
         const storage = &builder.expressions;
-        var bases: LiteralBases = undefined;
 
         inline for (literal_names) |name| {
-            const list = &@field(storage, name);
             const values = if (comptime std.mem.eql(u8, name, "strings")) rows.strings.values else @field(rows, name);
-
-            @field(bases, name) = list.items.len;
 
             try storage.reserveColumns(builder.allocator, &.{name}, values.len);
         }
@@ -591,9 +557,8 @@ const Linker = struct {
         }
 
         storage.strings.items.len += strings;
-
-        return bases;
     }
+
     fn publishSymbols(builder: *Builder, rows: anytype) Builder.Error!void {
         const storage = &builder.symbols;
         const count = rows.names.values.len;
@@ -615,8 +580,7 @@ const Linker = struct {
         storage.names.items.len += count;
     }
     const operands = struct {
-        const Source = std.meta.Child(@typeInfo(@FieldType(Request, "operands")).optional.child);
-        const Symbols = std.meta.Child(@FieldType(Source, "symbols"));
+        const Source = std.meta.Child(@FieldType(Request, "operands"));
         const Metadata = std.meta.Child(@FieldType(Source, "metadata"));
         const rules = @import("generated_rx_operand_layout");
         const Kind = rules.Input;
@@ -656,7 +620,6 @@ const Linker = struct {
         };
 
         const column_names = @typeInfo(Column).@"enum".field_names;
-        const empty_length = column_names.len;
         const evaluation_column = @backingInt(Column.object_evaluation_values);
         const header_columns = columnIndices(false);
         const member_columns = columnIndices(true);
@@ -680,23 +643,10 @@ const Linker = struct {
 
             return result;
         }
-        const length_slots = blk: {
-            var slots: [1 + 2 * layouts.len]u64 = undefined;
-            slots[0] = evaluation_column;
-
-            for (layouts, 0..) |layout, index| {
-                const first = 1 + index * 2;
-                slots[first] = if (layout.header_len == 0) empty_length else @backingInt(layout.header[0]);
-                slots[first + 1] = if (layout.members_len == 0) empty_length else @backingInt(layout.members[0]);
-            }
-
-            break :blk slots;
-        };
         pub const Frame = struct {
             input: Source = undefined,
-            symbols: Symbols = undefined,
             metadata: Metadata = undefined,
-            lengths: [column_names.len + 1]u64 = undefined,
+            lengths: [column_names.len]u64 = undefined,
             pub fn initialize(self: *Frame, storage: *zx.ir.ExpressionStorage, source: *const zx.ir.ExpressionTable) void {
                 comptime std.debug.assert(@sizeOf(std.meta.Elem(@TypeOf(source.kinds))) == @sizeOf(u8));
 
@@ -705,8 +655,6 @@ const Linker = struct {
 
                     self.lengths[@backingInt(column)] = @field(storage, name).items.len;
                 }
-
-                self.lengths[empty_length] = 0;
 
                 self.metadata = .{
                     .kinds = std.mem.sliceAsBytes(source.kinds),
@@ -721,19 +669,12 @@ const Linker = struct {
                 self.input = .{
                     .data = zx.columns.pointer(@FieldType(Source, "data"), source),
                     .metadata = &self.metadata,
-                    .symbols = &self.symbols,
-                    .mapping = &.{},
                     .headers = &headers,
                     .header_columns = &header_columns,
                     .member_columns = &member_columns,
                     .evaluation_column = evaluation_column,
                     .lengths = &self.lengths,
-                    .length_slots = &length_slots,
                 };
-            }
-            pub fn bind(self: *Frame, bindings: []const u32, locals_base: usize, symbol_count: usize, expressions: []const u32) void {
-                self.symbols = .{ .bindings = bindings, .locals_base = locals_base, .count = symbol_count };
-                self.input.mapping = expressions;
             }
         };
         fn publish(storage: *ir.ExpressionStorage, allocator: std.mem.Allocator, columns: anytype) std.mem.Allocator.Error!void {

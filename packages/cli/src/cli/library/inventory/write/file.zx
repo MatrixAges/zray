@@ -1,0 +1,34 @@
+import block from "./block"
+import { Kind } from "./model"
+import text from "./text"
+
+import type { File } from "./model"
+
+export type Input = File
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const path = text({
+        value: in.path,
+        indent: "      "
+    })
+
+    const source = text({
+        value: in.referenced_from,
+        indent: "      "
+    })
+
+    const kind = in.kind == Kind.Asset ? "asset" : "zig"
+
+    return block({
+        items: [
+            `"path": ${path}`,
+            `"kind": "${kind}"`,
+            `"sha256": "${in.sha256}"`,
+            `"referenced_from": ${source}`
+        ],
+        indent: "    ",
+        array: false
+    })
+}

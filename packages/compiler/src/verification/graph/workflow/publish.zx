@@ -1,0 +1,39 @@
+import bytes from "std:bytes"
+
+import reserve from "./reserve"
+
+import type { Publication as Input } from "./model"
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const { table, definition, expression, start, end } = in
+
+    const ready = match {
+        definition.resized => reserve({
+            table,
+            buckets: definition.buckets
+        }),
+        _ => table
+    }
+
+    const index = ready.count
+
+    const buckets = match {
+        definition.resized => ready.buckets,
+        _ => ready.buckets.with(definition.slot, definition.value)
+    }
+
+    $store.graph.table = {
+        count: index + 1,
+        names: ready.names.with(index, definition.name),
+        expressions: ready.expressions.with(index, bytes.fromText(expression)),
+        widths: ready.widths.with(index, definition.width),
+        files: ready.files.with(index, definition.file),
+        starts: ready.starts.with(index, start),
+        ends: ready.ends.with(index, end),
+        buckets
+    }
+}

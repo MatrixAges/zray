@@ -1,0 +1,29 @@
+import block from "./block"
+import text from "./text"
+
+import type { Include } from "./model"
+
+export type Input = Include
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const source = text({
+        value: in.source,
+        indent: "          "
+    })
+
+    const destination = text({
+        value: in.destination,
+        indent: "          "
+    })
+
+    return block({
+        items: [
+            `"source": ${source}`,
+            `"destination": ${destination}`
+        ],
+        indent: "        ",
+        array: false
+    })
+}

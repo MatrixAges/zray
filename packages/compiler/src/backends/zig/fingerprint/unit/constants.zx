@@ -1,9 +1,18 @@
 import bytes from "std:bytes"
 import floats from "std:float"
-import integers from "std:integer"
-import { ExpressionKind } from "core/expression_table/kinds"
+import readU32 from "core/column_view/u32"
+import {
+    scalar_boolean,
+    scalar_enumeration,
+    scalar_float,
+    scalar_negative_integer,
+    scalar_string
+} from "core/constant/const"
 import text from "core/ir/fingerprint/text"
+import memory from "memory"
+import { readBorrowedRowText } from "memory/columns"
 
+import payloadWord from "../../../../core/constant/payload_word"
 import {
     expression_integer,
     expression_negative_integer,
@@ -16,96 +25,78 @@ import { constant_enumeration } from "./const"
 
 import type { Constants as Input } from "./model"
 
-export type Output = u8[]
+export type Output = u8[][]
 
 export default function (in: Input): Output {
-    const { prefix, values, total } = in
+    const { prefix, constants, parts } = in
 
-    const start_index: u64 = 0
-    const empty_parts: u8[][] = []
+    const values = constants.values
 
-    const { parts } = loop(
-        {
-            index: start_index,
-            parts: empty_parts
-        },
-        {
-            while: state => state.index < values.names.length,
-            next: state => {
-                const value = values.values[state.index]
-
-                const with_head = state.parts
-                    .push(text(values.names[state.index]))[0]
-                    .push(
-                        typeKey({
-                            prefix,
-                            id: value.type_id
-                        })
-                    )[0]
-
-                switch (value.kind) {
-                    case ExpressionKind.Integer:
-                        const tag = match value.negative {
-                            true => expression_negative_integer,
-                            _ => expression_integer
-                        }
-
-                        state.parts = with_head.push(
-                            bytes.encodeU64sLe([
-                                tag,
-                                value.integer
-                            ])
-                        )[0]
-                    case ExpressionKind.Float:
-                        state.parts = with_head.push(
-                            bytes.encodeU64sLe([
-                                expression_float,
-                                floats.bits(value.floating)
-                            ])
-                        )[0]
-                    case ExpressionKind.String:
-                        state.parts = with_head
-                            .push(bytes.encodeU64Le(expression_string))[0]
-                            .push(
-                                text(
-                                    value.text
-                                )
-                            )[0]
-                    case ExpressionKind.Boolean:
-                        const flag_byte: u8 = value.boolean ? 1 : 0
-
-                        state.parts = with_head
-                            .push(bytes.encodeU64Le(expression_boolean))[0]
-                            .push(
-                                [
-                                    flag_byte
-                                ]
-                            )[0]
-                    default:
-                        state.parts = with_head.push(
-                            bytes.encodeU64sLe([
-                                constant_enumeration,
-                                integers.widen(value.enumeration)
-                            ])
-                        )[0]
-                }
-
-                state.index += 1
-            }
-        }
-    )
-
-    const body = bytes.join(bytes.fromText(""), parts)
-
-    if (total != null) {
-        return bytes.join(
-            bytes.fromText(""),
-            [
-                bytes.encodeU64Le(total),
-                body
-            ]
-        )
+    if (constants.count == 0) {
+        return parts
     }
 
-    return body
+    const first = parts.push(bytes.encodeU64Le(constants.count))[0]
+
+    return loop({
+        row: 0,
+        parts: first
+    }, {
+        while: state => state.row < constants.count,
+        next: state => {
+            const row = state.row
+            const name = (memory.readTextColumn(constants.names, row, false) ?? "")
+
+            const id = readU32({
+                ...constants.types,
+                row
+            })
+
+            const key = typeKey({
+                prefix,
+                id
+            })
+
+            const kind = memory.readScalarKind(values, row)
+            const payload = memory.borrowScalarPayload(values, row)
+            const head = state.parts.push(text(name))[0].push(key)[0]
+
+            const tag = match kind {
+                scalar_negative_integer => expression_negative_integer,
+                scalar_enumeration => constant_enumeration,
+                scalar_float => expression_float,
+                scalar_boolean => expression_boolean,
+                scalar_string => expression_string,
+                _ => expression_integer
+            }
+
+            if (kind == scalar_boolean) {
+                state.parts =
+                    head.push(bytes.encodeU64Le(tag))[0].push([
+                        payload[0]
+                    ])[0]
+            } else if (kind == scalar_string) {
+                const value = (readBorrowedRowText(payload, 0, false) ?? "")
+
+                state.parts =
+                    head.push(bytes.encodeU64Le(tag))[0].push(text(value))[0]
+            } else {
+                const word = match kind {
+                    scalar_float => floats.bits(memory.readScalarFloat(values, row)),
+                    _ => payloadWord({
+                        payload,
+                        kind
+                    })
+                }
+
+                state.parts = head.push(bytes.encodeU64sLe([
+                    tag,
+                    word
+                ]))[0]
+            }
+
+            state.row += 1
+        },
+        return: state => state.parts
+    })
 }

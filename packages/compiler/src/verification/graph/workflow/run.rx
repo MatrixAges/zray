@@ -1,9 +1,26 @@
 <Module>
     <Type from="model" as="Graph" />
 
-    <Args in={Graph.Input} out={Graph.Output} />
+    <Args in={Graph.Input} out={Graph.Result} />
 
-    <Call fn="typed_lookup" in={$in} />
+    <Store from="definitions" as="graph" />
+
+    <Call
+        fn="prepare"
+        in={{
+            expression: $in.expression,
+            file: $in.file,
+            table: $store.graph.table
+        }}
+    />
+
+    <Call
+        fn="typed_lookup"
+        in={{
+            lookup: $ctx.prepare.lookup,
+            type_width: $in.type_width
+        }}
+    />
 
     <If on={$ctx.typed_lookup != null}>
         <Call fn="../admit" in={$ctx.typed_lookup} />
@@ -11,15 +28,33 @@
         <Call
             fn="bind"
             in={{
+                ...$ctx.prepare.omit(["lookup"]),
                 lookup: $ctx.typed_lookup,
-                origin: $in.origin,
                 expression: $in.expression,
-                names: $in.names,
                 selected: $ctx.admit
             }}
         />
 
-        <Return value={$ctx.bind} />
+        <If on={$ctx.bind.definition != null}>
+            <Call
+                fn="publish"
+                in={{
+                    table: $store.graph.table,
+                    definition: $ctx.bind.definition,
+                    expression: $in.expression,
+                    start: $in.start,
+                    end: $in.end
+                }}
+                setter={[$store.graph.table]}
+            />
+        </If>
+
+        <Return
+            value={$ctx.bind.pick([
+                "name",
+                "failure"
+            ])}
+        />
     </If>
 
     <Return

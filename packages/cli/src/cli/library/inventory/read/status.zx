@@ -1,0 +1,27 @@
+export enum Status {
+    Ready,
+    DuplicateField,
+    InvalidNumber,
+    InvalidUtf8,
+    MissingField,
+    SyntaxError,
+    UnexpectedEndOfInput,
+    UnexpectedToken
+}
+
+export type Input = string?
+
+export type Output = Status
+
+export default function (in: Input): Output {
+    return match in ?? "" {
+        "" => Status.Ready,
+        "DuplicateField" => Status.DuplicateField,
+        "InvalidNumber" => Status.InvalidNumber,
+        "InvalidUtf8" => Status.InvalidUtf8,
+        "MissingField" => Status.MissingField,
+        "UnexpectedEndOfInput" => Status.UnexpectedEndOfInput,
+        "UnexpectedToken" => Status.UnexpectedToken,
+        _ => Status.SyntaxError
+    }
+}

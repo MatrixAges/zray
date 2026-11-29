@@ -1,0 +1,13 @@
+<Module>
+    <Type from="model" as="Xml" />
+
+    <Args in={Xml.Input} out={Xml.Edit[]} />
+
+    <Call fn="initial" in={$in} />
+
+    <Loop on={$in.stack.length != 0}>
+        <Call fn="advance" />
+    </Loop>
+
+    <Return value={$ctx.advance.edits} />
+</Module>

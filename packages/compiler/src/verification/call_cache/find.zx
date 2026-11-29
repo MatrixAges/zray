@@ -1,0 +1,28 @@
+import slot from "./slot"
+
+import type { Value } from "../execution/expression/effect/model"
+import type { Digest } from "./model"
+import type { Table } from "./table"
+
+export type Input = {
+    table: Table,
+    key: Digest
+}
+
+export type Output = Value?
+
+export default function (in: Input): Output {
+    const { table, key } = in
+
+    if (table.buckets.length == 0) {
+        return null
+    }
+
+    const location = slot({
+        keys: table.keys,
+        buckets: table.buckets,
+        key
+    })
+
+    return location.entry == 0 ? null : table.results[location.entry - 1]
+}

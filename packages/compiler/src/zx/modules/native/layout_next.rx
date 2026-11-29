@@ -1,0 +1,19 @@
+<Module>
+    <Type from="layout_model" as="Layout" />
+
+    <Args in={Layout.Walk} out={Layout.Walk} />
+
+    <Call fn="layout_slice" in={$in} />
+
+    <Call module="../../../lint/layout/entry" />
+
+    <Call
+        fn="layout_edit"
+        in={{
+            walk: $in,
+            formatted: $ctx.entry.formatted
+        }}
+    />
+
+    <Return value={$ctx.layout_edit} />
+</Module>

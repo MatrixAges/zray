@@ -1,0 +1,32 @@
+<Module>
+    <Type from="model" as="Retirement" />
+    <Type from="../inventory/read/status" as="Parse" />
+
+    <Args in={Retirement.Request} out={Retirement.Result} />
+
+    <Call fn="../inventory/read/retirement" in={$in.bytes} />
+
+    <If on={$ctx.retirement.status != Parse.Status.Ready}>
+        <Return
+            value={{
+                parse_status: $ctx.retirement.status,
+                status: Retirement.Status.InvalidInventory
+            }}
+        />
+    </If>
+
+    <Call
+        module="plan"
+        in={{
+            ...$in.omit(["bytes"]),
+            ...$ctx.retirement.omit(["status"])
+        }}
+    />
+
+    <Return
+        value={{
+            status: $ctx.plan,
+            parse_status: Parse.Status.Ready
+        }}
+    />
+</Module>

@@ -60,8 +60,8 @@ const Limits = extern struct {
     peak_job_memory: usize,
 };
 
-extern "kernel32" fn CreateJobObjectW(?*anyopaque, ?[*:0]const u16) callconv(.winapi) ?windows.HANDLE;
-extern "kernel32" fn SetInformationJobObject(windows.HANDLE, c_int, *const anyopaque, u32) callconv(.winapi) c_int;
+extern "kernel32" fn CreateJobObjectW(?*windows.SECURITY_ATTRIBUTES, ?[*:0]const u16) callconv(.winapi) ?windows.HANDLE;
+extern "kernel32" fn SetInformationJobObject(windows.HANDLE, c_int, *const Limits, u32) callconv(.winapi) c_int;
 extern "kernel32" fn AssignProcessToJobObject(windows.HANDLE, windows.HANDLE) callconv(.winapi) c_int;
 extern "kernel32" fn ResumeThread(windows.HANDLE) callconv(.winapi) u32;
 extern "kernel32" fn WaitForSingleObject(windows.HANDLE, u32) callconv(.winapi) u32;

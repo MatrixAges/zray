@@ -1,0 +1,36 @@
+import block from "./block"
+import text from "./text"
+
+import type { Initializer } from "./model"
+
+export type Input = Initializer
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const identity = text({
+        value: in.identity,
+        indent: "      "
+    })
+
+    const module_name = text({
+        value: in.module_name,
+        indent: "      "
+    })
+
+    const type_name = text({
+        value: in.type_name,
+        indent: "      "
+    })
+
+    return block({
+        items: [
+            `"identity": ${identity}`,
+            `"schema_version": ${in.schema_version}`,
+            `"module_name": ${module_name}`,
+            `"type_name": ${type_name}`
+        ],
+        indent: "    ",
+        array: false
+    })
+}

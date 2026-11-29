@@ -1,0 +1,42 @@
+import { sha256_digest_width } from "core/const"
+import memory from "memory"
+
+import cached from "./write"
+
+import type { Cache, Retained } from "./model"
+
+export type Input = {
+    cache: Cache,
+    retained?: Retained,
+    path: string,
+    row: u64
+}
+
+export type Output = u8[]?
+
+export default function (in: Input): Output {
+    const { retained, row } = in
+
+    if (retained != null) {
+        const previous = memory.readTextColumn(retained.earlier, row, false) ?? ""
+        const incoming = memory.readTextColumn(retained.current, row, false) ?? ""
+
+        if (previous == incoming) {
+            return match {
+                retained.present[row] => memory.borrowU8Range(
+                    retained.data,
+                    row * sha256_digest_width,
+                    sha256_digest_width
+                ),
+                _ => null
+            }
+        }
+    }
+
+    const result = cached({
+        cache: in.cache,
+        path: in.path
+    })
+
+    return result.present ? result.bytes : null
+}

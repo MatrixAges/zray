@@ -1,6 +1,7 @@
 import classify from "../cache_retention/classify"
 
 export enum Action {
+    Insert,
     Discard,
     Keep,
     Queue
@@ -9,7 +10,7 @@ export enum Action {
 export type Input = {
     keeps_replaced: bool,
     transactional: bool,
-    mark: u64,
+    mark?: u64,
     published: u64
 }
 
@@ -20,6 +21,16 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const mark = in.mark
+
+    if (mark == null) {
+        return {
+            action: Action.Insert,
+            keep_on_publish: false,
+            keep_on_abort: false
+        }
+    }
+
     if (!in.keeps_replaced) {
         return {
             action: Action.Discard,
@@ -37,7 +48,7 @@ export default function (in: Input): Output {
     }
 
     const retention = classify({
-        mark: in.mark,
+        mark,
         published: in.published
     })
 

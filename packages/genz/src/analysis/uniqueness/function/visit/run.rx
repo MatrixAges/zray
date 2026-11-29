@@ -3,18 +3,18 @@
 
     <Args in={Visit.Input} out={Visit.Output} />
 
-    <If on={$in.settlement != null}>
+    <If on={$in.settling}>
         <Call
             module="../result/settle_visit"
             in={{
                 analysis: {
                     context: $in.view.context,
-                    repeated: $in.facts.repeated.owner,
-                    operations: $in.facts.operations,
-                    inputs: $in.settlement.input,
-                    input_lengths: $in.settlement.input_lengths,
+                    repeated: $in.body.facts.repeated.owner,
+                    operations: $in.body.facts.operations,
+                    inputs: $in.body.input,
+                    input_lengths: $in.body.input_lengths,
                     deferred: $in.deferred,
-                    results: $in.facts.results,
+                    results: $in.body.facts.results,
                     count: $in.view.count
                 }
             }}
@@ -37,13 +37,13 @@
             in={{
                 analysis: {
                     context: $in.view.context,
-                    repeated: $in.facts.repeated.owner,
+                    repeated: $in.body.facts.repeated.owner,
                     source: {
                         kinds: $in.types.kinds,
                         exchange: $in.demand.exchange,
-                        function_index: $in.index,
-                        operations: $in.facts.operations,
-                        results: $in.facts.results
+                        function_index: $in.body.index,
+                        operations: $in.body.facts.operations,
+                        results: $in.body.facts.results
                     }
                 },
                 restored_growth: $in.demand.restored_growth
@@ -65,10 +65,10 @@
         in={{
             context: $in.view.context,
             types: $in.types,
-            time: $in.facts.nodes.time,
-            operations: $in.facts.operations,
-            repeated: $in.facts.repeated.owner,
-            results: $in.facts.results,
+            time: $in.body.facts.nodes.time,
+            operations: $in.body.facts.operations,
+            repeated: $in.body.facts.repeated.owner,
+            results: $in.body.facts.results,
             independent: $in.independent
         }}
     />

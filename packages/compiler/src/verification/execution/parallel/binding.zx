@@ -1,20 +1,24 @@
-import { Step } from "../block/effect/model"
-
-import type { Effect } from "../block/effect/model"
+import type { Binding } from "../block/effect/model"
 import type { Bindings as Input } from "./model"
 
 export type Output = {
-    effect: Effect,
+    effect?: Binding,
     cursor: Input
 }
 
 export default function (in: Input): Output {
-    return {
-        effect: {
-            step: Step.Bind,
-            row: in.symbols[in.first + in.index],
+    const row = in.symbols[in.first + in.index]
+
+    const effect: Binding? = match {
+        row == null => null,
+        _ => {
+            row,
             value: in.values[in.index]
-        },
+        }
+    }
+
+    return {
+        effect,
         cursor: {
             ...in,
             index: in.index + 1

@@ -23,7 +23,8 @@ export default function (in: Input): Output {
             next: cursor.end,
             item: 0,
             position,
-            pop: cursor.region != Region.Root
+            pop: cursor.region != Region.Root,
+            push: false
         }
     }
 
@@ -33,15 +34,27 @@ export default function (in: Input): Output {
             next: cursor.first + 1,
             item: 0,
             position,
-            pop: false
+            pop: false,
+            push: true
         }
     }
 
+    const next_action = action(kinds[position])
+
+    const push = match next_action {
+        Action.OpenTask => true,
+        Action.OpenParallelTask => in.returns != null,
+        Action.OpenParallel => true,
+        Action.OpenSelection => true,
+        _ => false
+    }
+
     return {
-        action: action(kinds[position]),
+        action: next_action,
         next: position + 1,
         item: items[position],
         position,
-        pop: false
+        pop: false,
+        push
     }
 }

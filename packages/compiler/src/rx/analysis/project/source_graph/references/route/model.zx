@@ -2,9 +2,10 @@ import type {
     Rows as Packages
 } from "../../../../../../zx/modules/project/target/select"
 import type { Target } from "../../../../../dependency_graph/reference/model"
-import type { Input as Reference } from "../../../../../path_segments/reference/model"
 
-export type Input = Reference.Omit("kind") & {
+export type Input = {
+    directory: string,
+    reference: string,
     target: Target,
     package_allowed: bool,
     packages: Packages
@@ -21,5 +22,5 @@ export type Output = {
     kind: Kind,
     first?: u64,
     duplicate: bool,
-    path: u8[]
+    path: string
 }

@@ -1,0 +1,42 @@
+import decode from "./decode"
+import { Form } from "./model"
+import status from "./status"
+
+import type { Entry } from "./model"
+import type { Status } from "./status"
+
+export type Input = u8[]
+
+export type Output = {
+    format_version: u32,
+    previous: Entry[],
+    native_only: bool,
+    status: Status
+}
+
+export default function (in: Input): Output {
+    const decoded = decode({
+        bytes: in,
+        form: Form.Retirement
+    })
+
+    const inventory = decoded.inventory
+
+    if (inventory == null) {
+        return {
+            format_version: 0,
+            previous: [],
+            native_only: true,
+            status: status(decoded.error_name)
+        }
+    }
+
+    const bundled: Entry[] = inventory.bundled_files ?? []
+
+    return {
+        format_version: inventory.format_version ?? 0,
+        previous: inventory.managed_files ?? bundled,
+        native_only: inventory.managed_files == null,
+        status: status(null)
+    }
+}

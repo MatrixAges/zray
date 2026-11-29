@@ -155,12 +155,6 @@ fn keyedSeed(self: *Self, comptime kind: Kind, summaries: *const Summaries, stat
 pub fn putSettled(self: *Self, key: Digest, passed: []const Function.Contribution, output: []const Level) std.mem.Allocator.Error!Settled {
     const allocator = self.arena.allocator();
 
-    if (generated_encoding) {
-        const held = try retainSettlement(allocator, passed, output);
-
-        return self.putOwnedSettled(key, held.passed, held.output);
-    }
-
     return self.putOwnedSettled(key, try Function.copyContributions(allocator, passed), try allocator.dupe(Level, output));
 }
 
@@ -179,14 +173,14 @@ pub fn getDemanded(self: *Self, summaries: *const Summaries, state: State) std.m
 /// Records the demand pass of the state `getDemanded` digested into `key`, with the growth copies it left.
 pub fn putDemanded(self: *Self, key: Digest, marks: []const Function.Mark, records: *const Growth.Store, grew: bool) std.mem.Allocator.Error!Demanded {
     const allocator = self.arena.allocator();
-    const retained = if (generated_encoding) try @import("row_output.zig").Retain.marks(allocator, marks) else try allocator.dupe(Function.Mark, marks);
+    const retained = try allocator.dupe(Function.Mark, marks);
 
     return self.putOwnedDemanded(key, retained, records, grew);
 }
 
 pub fn putOwnedDemanded(self: *Self, key: Digest, marks: []const Function.Mark, records: *const Growth.Store, grew: bool) std.mem.Allocator.Error!Demanded {
     const allocator = self.arena.allocator();
-    const growth = if (generated_encoding) records.* else try records.capture(allocator);
+    const growth = try records.capture(allocator);
 
     const value = Demanded{
         .marks = marks,
@@ -645,26 +639,3 @@ const Encoding = struct {
         return self.buffer.items;
     }
 };
-
-fn retainSettlement(owner: std.mem.Allocator, passed: []const Function.Contribution, output: []const Level) std.mem.Allocator.Error!Settled {
-    const retaining = @import("generated_uniqueness_result_retain");
-    const Input = std.meta.Child(retaining.Input);
-    const rows = @import("row_output.zig");
-    const source = rows.ContributionRows.init(passed);
-
-    const input: Input = .{
-        .source = &source.view(rows.Target(Input, "source")),
-        .output = @ptrCast(output),
-    };
-
-    var scratch = std.heap.ArenaAllocator.init(owner);
-
-    defer scratch.deinit();
-
-    const result = retaining.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => std.debug.panic("contribution retention failed: {s}", .{@errorName(err)}),
-    };
-
-    return rows.settlement(owner, result);
-}

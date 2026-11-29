@@ -1,0 +1,36 @@
+import block from "./block"
+import list from "./list"
+import text from "./text"
+
+import type { StageModule } from "library_stage_host"
+
+export type Input = StageModule
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const name = text({
+        value: in.name,
+        indent: "      "
+    })
+
+    const path = text({
+        value: in.path,
+        indent: "      "
+    })
+
+    const dependencies = list([
+        in.dependencies,
+        "      "
+    ])
+
+    return block({
+        items: [
+            `"name": ${name}`,
+            `"path": ${path}`,
+            `"dependencies": ${dependencies}`
+        ],
+        indent: "    ",
+        array: false
+    })
+}

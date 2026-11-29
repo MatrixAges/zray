@@ -76,17 +76,16 @@ fn build(comptime Graph: type, allocator: std.mem.Allocator, scratch: std.mem.Al
     const program_types: *const zx.ir.TypeTable = &program.types;
     const types = zx.columns.borrow(Table, program_types);
     const rows = model.definitions;
-    const origins = rows.items(.origin);
-    const definition_files = zx.memory.borrowTextColumn("file_name", origins);
+    const count: usize = @intCast(rows.count);
 
     const input: Input = .{
         .types = &types,
         .inputs = model.inputs,
         .rows = &.{
-            .names = rows.items(.name),
-            .expressions = rows.items(.expression),
-            .widths = rows.items(.width),
-            .files = @ptrCast(&definition_files),
+            .names = rows.names[0..count],
+            .expressions = rows.expressions[0..count],
+            .widths = rows.widths[0..count],
+            .files = rows.files[0..count],
         },
         .output_type = @backingInt(program.output_type),
         .output = std.mem.asBytes(&model.output.value),
@@ -112,7 +111,12 @@ fn build(comptime Graph: type, allocator: std.mem.Allocator, scratch: std.mem.Al
                 previous_file = location.file;
             }
 
-            break :loc .{ .file_name = owned_file, .span = origins[@intCast(location.row)].span };
+            const row_id: usize = @intCast(location.row);
+
+            break :loc .{ .file_name = owned_file, .span = .{
+                .start = @intCast(rows.starts[row_id]),
+                .end = @intCast(rows.ends[row_id]),
+            } };
         } else null;
 
         const value = zx.columns.view(node.Node, row.node);

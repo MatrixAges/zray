@@ -1,0 +1,19 @@
+import slice from "../../../package/manifest/write/json/slice"
+
+export type Input = {
+    value?: string,
+    indent: string
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (in.value == null) {
+        return "null"
+    }
+
+    return slice({
+        value: in.value,
+        indent: in.indent
+    })
+}

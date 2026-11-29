@@ -59,10 +59,10 @@ export default function (in: Input): Output {
     const node = integers.widen(in.node)
 
     const linear =
-        in.context.metadata.expressions.kinds[node] != ExpressionKind.Reference &&
+        in.context.body.expressions.kinds[node] != ExpressionKind.Reference &&
         usage({
-            metadata: in.context.metadata,
-            root: integers.narrow(in.context.metadata.usage.symbols + node),
+            body: in.context.body,
+            root: integers.narrow(in.context.body.symbols + node),
             slot: in.slot,
             observe: false
         })

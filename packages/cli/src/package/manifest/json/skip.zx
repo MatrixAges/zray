@@ -1,0 +1,115 @@
+import { Kind } from "./model"
+import token from "./token"
+
+import type { Cursor as Input } from "./model"
+
+export type Output = {
+    after: u64,
+    error_name?: string
+}
+
+export enum Next {
+    Value,
+    ArrayStart,
+    ArrayEnd,
+    ObjectStart,
+    ObjectEnd,
+    Key,
+    Colon
+}
+
+export default function (in: Input): Output {
+    const stack: Next[] = [Next.Value]
+    const error_name: string? = null
+
+    const result = loop({
+        offset: in.offset,
+        stack,
+        error_name
+    }, {
+        while: state => state.stack.length != 0 && state.error_name == null,
+        next: state => {
+            const offset = state.offset
+            const next = state.stack[state.stack.length - 1]
+            const rest = state.stack.pop()[0]
+            const item = token({
+                source: in.source,
+                offset: state.offset
+            })
+
+            state.stack = rest
+            state.offset = item.after
+
+            switch (next) {
+                case Next.Value:
+                    switch (item.kind) {
+                        case Kind.OpenArray:
+                            state.stack = rest.push(Next.ArrayStart)[0]
+                        case Kind.OpenObject:
+                            state.stack = rest.push(Next.ObjectStart)[0]
+                        default:
+                            const scalar = match item.kind {
+                                Kind.Text => true,
+                                Kind.Number => true,
+                                Kind.True => true,
+                                Kind.False => true,
+                                Kind.Null => true,
+                                _ => false
+                            }
+
+                            if (!scalar) {
+                                state.error_name = "SyntaxError"
+                            }
+                    }
+                case Next.ArrayStart:
+                    if (item.kind != Kind.CloseArray) {
+                        state.offset = offset
+                        state.stack =
+                            rest.push(Next.ArrayEnd)[0].push(Next.Value)[0]
+                    }
+                case Next.ArrayEnd:
+                    if (item.kind == Kind.Comma) {
+                        state.stack =
+                            rest.push(Next.ArrayEnd)[0].push(Next.Value)[0]
+                    } else if (item.kind != Kind.CloseArray) {
+                        state.error_name = "SyntaxError"
+                    }
+                case Next.ObjectStart:
+                    if (item.kind == Kind.Text) {
+                        state.stack =
+                            rest.push(Next.ObjectEnd)[0].push(Next.Colon)[0]
+                    } else if (item.kind != Kind.CloseObject) {
+                        state.error_name = "SyntaxError"
+                    }
+                case Next.ObjectEnd:
+                    if (item.kind == Kind.Comma) {
+                        state.stack =
+                            rest.push(Next.ObjectEnd)[0].push(Next.Key)[0]
+                    } else if (item.kind != Kind.CloseObject) {
+                        state.error_name = "SyntaxError"
+                    }
+                case Next.Key:
+                    if (item.kind == Kind.Text) {
+                        state.stack = rest.push(Next.Colon)[0]
+                    } else {
+                        state.error_name = "SyntaxError"
+                    }
+                case Next.Colon:
+                    if (item.kind == Kind.Colon) {
+                        state.stack = rest.push(Next.Value)[0]
+                    } else {
+                        state.error_name = "SyntaxError"
+                    }
+            }
+
+            if (item.kind == Kind.End) {
+                state.error_name = "UnexpectedEndOfInput"
+            }
+        }
+    })
+
+    return {
+        after: result.offset,
+        error_name: result.error_name
+    }
+}

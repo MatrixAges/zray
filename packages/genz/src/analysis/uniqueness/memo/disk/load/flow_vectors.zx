@@ -1,4 +1,4 @@
-import bytes from "std:bytes"
+import booleanVector from "./boolean_vector"
 
 import type { Input as Source, Flowed as Shape } from "../model"
 import type { FlowFields as Output } from "./model"
@@ -12,8 +12,20 @@ export default function (in: Input): Output {
 
     return {
         end: shape.end,
-        held: bytes.readU8s(source, shape.held_start, shape.held_end),
-        text_held: bytes.readU8s(source, shape.text_held_start, shape.text_held_end),
-        written: bytes.readU8s(source, shape.written_start, shape.written_end)
+        held: booleanVector({
+            source,
+            start: shape.held_start,
+            end: shape.held_end
+        }),
+        text_held: booleanVector({
+            source,
+            start: shape.text_held_start,
+            end: shape.text_held_end
+        }),
+        written: booleanVector({
+            source,
+            start: shape.written_start,
+            end: shape.written_end
+        })
     }
 }

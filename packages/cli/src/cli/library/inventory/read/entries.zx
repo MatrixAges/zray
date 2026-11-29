@@ -1,0 +1,78 @@
+import member from "../../../package/manifest/json/member"
+import { Kind } from "../../../package/manifest/json/model"
+import token from "../../../package/manifest/json/token"
+import entry from "./entry"
+
+import type { Cursor } from "../../../package/manifest/json/model"
+import type { Entry } from "./model"
+
+export type Input = Cursor & {
+    detail_key: string
+}
+
+export type Output = {
+    after: u64,
+    values?: Entry[],
+    error_name?: string
+}
+
+export default function (in: Input): Output {
+    const first = token(in.pick([
+        "source",
+        "offset"
+    ]))
+
+    if (first.kind != Kind.OpenArray) {
+        return {
+            after: first.after,
+            error_name: "UnexpectedToken"
+        }
+    }
+
+    const values: Entry[] = []
+    const error_name: string? = null
+
+    const result = loop({
+        offset: first.after,
+        first: true,
+        done: false,
+        values,
+        error_name
+    }, {
+        while: state => !state.done && state.error_name == null,
+        next: state => {
+            const field = member({
+                source: in.source,
+                offset: state.offset,
+                first: state.first,
+                closing: Kind.CloseArray
+            })
+
+            state.first = false
+            state.done = field.done
+            state.offset = field.offset
+            state.error_name = field.error_name
+
+            if (!field.done) {
+                const item = entry({
+                    source: in.source,
+                    offset: field.offset,
+                    detail_key: in.detail_key
+                })
+
+                state.offset = item.after
+                state.error_name = item.error_name
+
+                if (item.value != null) {
+                    state.values = state.values.push(item.value)[0]
+                }
+            }
+        }
+    })
+
+    return {
+        after: result.offset,
+        values: result.error_name == null ? result.values : null,
+        error_name: result.error_name
+    }
+}

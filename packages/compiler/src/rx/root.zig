@@ -152,20 +152,19 @@ const AttributePosition = struct {
     pub fn byteOffset(attribute: ast.Attribute, offset: usize, end_bias: bool) ?usize {
         if (!generated) return dsl.attributeByteOffset(attribute, offset, end_bias);
 
-        const source = attribute.raw_value orelse return null;
-        const relative = relativeOffset(attribute, source, offset, end_bias) orelse return null;
+        const location = resolve(attribute, offset, end_bias, false) orelse return null;
 
-        return attribute.value_location.offset + relative;
+        return location.offset;
     }
     pub fn locate(attribute: ast.Attribute, offset: usize) ?ast.Location {
         if (!generated) return dsl.attributeLocation(attribute, offset);
 
-        return locateWithBias(attribute, offset, false);
+        return resolve(attribute, offset, false, true);
     }
     pub fn locateEnd(attribute: ast.Attribute, offset: usize) ?ast.Location {
         if (!generated) return dsl.attributeEndLocation(attribute, offset);
 
-        return locateWithBias(attribute, offset, true);
+        return resolve(attribute, offset, true, true);
     }
     pub fn locateSource(source: []const u8, offset: usize) ast.Location {
         var result = rawLocation(source, .{ .offset = 0, .line = 1, .column = 1 }, @min(offset, source.len), false);
@@ -173,17 +172,9 @@ const AttributePosition = struct {
 
         return result;
     }
-    fn locateWithBias(attribute: ast.Attribute, offset: usize, end_bias: bool) ?ast.Location {
-        const source = attribute.raw_value orelse return null;
-        const relative = relativeOffset(attribute, source, offset, end_bias) orelse return null;
+    fn resolve(attribute: ast.Attribute, offset: usize, end_bias: bool, locate_position: bool) ?ast.Location {
+        const raw = attribute.raw_value orelse return null;
         const start = attribute.value_location;
-
-        return rawLocation(source, start, start.offset + relative, true);
-    }
-    fn relativeOffset(attribute: ast.Attribute, raw: []const u8, offset: usize, end_bias: bool) ?usize {
-        if (offset > attribute.value.len) return null;
-        if (offset == 0 or attribute.kind == .expression) return offset;
-
         var empty = std.heap.FixedBufferAllocator.init(&.{});
 
         const result = @import("generated_rx_attribute_offset").executeValue(empty.allocator(), &.{
@@ -191,9 +182,14 @@ const AttributePosition = struct {
             .decoded = attribute.value,
             .offset = offset,
             .end_bias = end_bias,
+            .expression = attribute.kind == .expression,
+            .start = start.offset,
+            .line = start.line,
+            .column = start.column,
+            .locate = locate_position,
         }) catch unreachable;
 
-        return if (result) |relative| @intCast(relative) else null;
+        return .{ .offset = @intCast(result.offset orelse return null), .line = @intCast(result.line), .column = @intCast(result.column) };
     }
     pub fn rawLocation(raw: []const u8, start: ast.Location, offset: usize, xml_newlines: bool) ast.Location {
         if (offset == start.offset) return start;
@@ -201,7 +197,7 @@ const AttributePosition = struct {
 
         var empty = std.heap.FixedBufferAllocator.init(&.{});
 
-        const coords = @import("generated_rx_attribute_coordinates").executeValue(empty.allocator(), &.{
+        const coords = @import("generated_rx_attribute_coordinates").executeValue(empty.allocator(), .{
             .raw = raw,
             .count = offset - start.offset,
             .line = start.line,
@@ -458,7 +454,7 @@ pub const Paths = struct {
     fn validateKind(path: []const u8, kind: Kind, suffix: []const u8) Error!void {
         var empty = std.heap.FixedBufferAllocator.init(&.{});
 
-        _ = try run(empty.allocator(), &.{ .directory = &.{}, .owner = null, .path = path, .kind = kind, .suffix = suffix, .collect = false });
+        _ = try run(empty.allocator(), &.{ .directory = &.{}, .owner = null, .path = path, .kind = kind, .suffix = suffix, .collect = false, .spelling = null });
     }
     fn resolvePath(allocator: std.mem.Allocator, owner: ?[]const u8, path: []const u8, kind: Kind, suffix: []const u8) Error![]const u8 {
         var arena = std.heap.ArenaAllocator.init(allocator);
@@ -467,7 +463,7 @@ pub const Paths = struct {
 
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-        const result = try run(scratch.allocator(), &.{ .directory = &.{}, .owner = owner, .path = path, .kind = kind, .suffix = suffix, .collect = true });
+        const result = try run(scratch.allocator(), &.{ .directory = &.{}, .owner = owner, .path = path, .kind = kind, .suffix = suffix, .collect = true, .spelling = null });
 
         return allocator.dupe(u8, result.text);
     }

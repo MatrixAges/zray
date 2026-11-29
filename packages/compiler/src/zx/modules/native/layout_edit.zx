@@ -1,0 +1,37 @@
+import bytes from "std:bytes"
+import memory from "memory"
+
+import type { Walk } from "./layout_model"
+
+export type Input = {
+    walk: Walk,
+    formatted: u8[]
+}
+
+export type Output = Walk
+
+export default function (in: Input): Output {
+    const { walk, formatted } = in
+
+    const row = walk.row
+    const span = walk.spans[row]
+    const source = memory.borrowU8Range(walk.source, span.start, span.end - span.start)
+
+    if (bytes.equals(source, formatted)) {
+        return {
+            ...walk,
+            row: row + 1
+        }
+    }
+
+    return {
+        ...walk,
+        row: row + 1,
+        first_change: walk.first_change ?? span,
+        edits: walk.edits.push({
+            start: span.start,
+            end: span.end,
+            replacement: formatted
+        })[0]
+    }
+}

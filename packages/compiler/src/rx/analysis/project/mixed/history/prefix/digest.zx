@@ -1,6 +1,8 @@
-import { digest_width } from "./const"
+import bytes from "std:bytes"
+import { sha256_digest_width } from "core/const"
+import memory from "memory"
 
-import type { Digests } from "./model"
+import type { Snapshot as Digests } from "../../../history/digest/model"
 
 export type Input = {
     earlier: Digests,
@@ -17,20 +19,14 @@ export default function (in: Input): Output {
         return false
     }
 
-    const first = index * digest_width
-    const end = first + digest_width
+    const first = index * sha256_digest_width
 
-    return loop({
-        row: first,
-        same: true
-    }, {
-        while: state => state.row < end && state.same,
-        next: state => {
-            const { row } = state
-
-            state.same = earlier.words[row] == current.words[row]
-            state.row += 1
-        },
-        return: state => state.same
-    })
+    return bytes.equals(
+        memory.borrowU8Range(
+            earlier.data,
+            first,
+            sha256_digest_width
+        ),
+        memory.borrowU8Range(current.data, first, sha256_digest_width)
+    )
 }

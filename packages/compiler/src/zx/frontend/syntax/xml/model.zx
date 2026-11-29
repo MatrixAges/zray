@@ -1,0 +1,47 @@
+import type { Span } from "../../lexer/token_model"
+
+export type Attribute = {
+    name: string,
+    offset: u64,
+    value_offset: u64,
+    raw?: string,
+    expression: bool
+}
+
+export type Node = {
+    name: string,
+    attributes: Attribute[],
+    first_child?: u64,
+    next_sibling?: u64
+}
+
+export type Input = {
+    source: string,
+    nodes: Node[]
+}
+
+export type OutputName = {
+    name: string,
+    task: bool
+}
+
+export type Position = {
+    row: u64,
+    level: u64,
+    parallel: bool,
+    previous?: OutputName
+}
+
+export type Edit = {
+    span: Span,
+    raw: string,
+    level: u64,
+    prefix: u64,
+    remove: bool,
+    parse: bool
+}
+
+export type Walk = Input & {
+    stack: Position[],
+    edits: Edit[]
+}

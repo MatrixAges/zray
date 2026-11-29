@@ -1,0 +1,55 @@
+import attributes from "./attributes"
+import output from "./output"
+
+import type { Walk } from "./model"
+
+export type Input = Walk
+
+export type Output = Walk
+
+export default function (in: Input): Output {
+    const current = in.stack[in.stack.length - 1]
+    const node = in.nodes[current.row]
+
+    const { first_child, next_sibling } = node
+
+    const remaining = in.stack.pop()[0]
+
+    const with_sibling = match {
+        next_sibling == null => remaining,
+        _ => remaining.push({
+            ...current,
+            row: next_sibling,
+            previous: match {
+                current.parallel => null,
+                _ => output({
+                    nodes: in.nodes,
+                    row: current.row
+                })
+            }
+        })[0]
+    }
+
+    const stack = match {
+        first_child == null => with_sibling,
+        _ => with_sibling.push({
+            row: first_child,
+            level: current.level + 1,
+            parallel: node.name == "Parallel",
+            previous: node.name == "Loop" ? current.previous : null
+        })[0]
+    }
+
+    const edits = attributes({
+        source: in.source,
+        node,
+        position: current,
+        edits: in.edits
+    })
+
+    return {
+        ...in,
+        stack,
+        edits
+    }
+}

@@ -452,24 +452,14 @@ fn legacySingle(allocator: std.mem.Allocator, options: Options) !bool {
 
     if (options.inputs) |inputs| try inputs.record(options.io, path, bytes);
 
-    const Metadata = struct { public_modules: []const struct { name: []const u8, path: []const u8 } = &.{} };
     var scratch = std.heap.ArenaAllocator.init(options.backing);
 
     defer scratch.deinit();
 
-    const metadata = try std.json.parseFromSliceLeaky(Metadata, scratch.allocator(), bytes, .{ .ignore_unknown_fields = true });
-    const modules = metadata.public_modules;
-    const layout = @import("cli_source").library_legacy_output;
-    const Legacy = std.meta.Child(layout.Input);
+    const result = try rules.library_legacy_output.executeIn(scratch.allocator(), bytes);
 
-    const facade: Legacy = .{
-        .count = modules.len,
-        .name = if (modules.len == 0) null else modules[0].name,
-        .path = if (modules.len == 0) null else modules[0].path,
-        .form = .Facade,
+    return switch (result.status) {
+        .Ready => result.legacy,
+        inline else => |failure| @field(anyerror, @tagName(failure)),
     };
-
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
-
-    return zx.columns.invoke(layout.executeValue, fixed.allocator(), &facade) catch unreachable;
 }

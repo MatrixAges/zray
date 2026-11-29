@@ -4,6 +4,7 @@ import { Target } from "../../../../dependency_graph/reference/model"
 import { invalid_reference, missing_reference, role_call } from "./const"
 import publishImport from "./import"
 import member from "./member"
+import register from "./registered/deliver"
 import { Kind } from "./route/model"
 import resolve from "./route/resolve"
 import { Kind as DeliveryKind } from "./send"
@@ -24,6 +25,8 @@ export type Output = ReferenceDelivery
 
 export default function (in: Input): Output {
     const { scan, reference, site } = in
+
+    const registration = scan.registration
 
     if (reference == null) {
         return send({
@@ -82,6 +85,15 @@ export default function (in: Input): Output {
                 _ => null
             }
 
+            if (registration != null) {
+                return register({
+                    registration,
+                    site,
+                    path: route.path,
+                    member_width: export_name == null ? null : export_name.length
+                })
+            }
+
             return send({
                 kind: DeliveryKind.Source,
                 site,
@@ -89,6 +101,15 @@ export default function (in: Input): Output {
                 member: export_name
             })
         case Kind.Store:
+            if (registration != null) {
+                return register({
+                    registration,
+                    site,
+                    path: route.path,
+                    store_owner: in.owner
+                })
+            }
+
             return send({
                 kind: DeliveryKind.Store,
                 site,

@@ -1,9 +1,9 @@
 import integers from "std:integer"
 
-import type { Metadata } from "./model"
+import type { Body } from "./model"
 
 export type Input = {
-    metadata: Metadata,
+    body: Body,
     type_id: u32,
     index: u32
 }
@@ -15,14 +15,14 @@ export type Output = {
 
 export default function (in: Input): Output {
     const owner =
-        integers.widen(in.metadata.layout.unwrapped[integers.widen(
+        integers.widen(in.body.layout.unwrapped[integers.widen(
             in.type_id
         )])
 
     const index = integers.widen(in.index)
 
     return {
-        offset: in.metadata.layout.offsets[owner][index],
-        type_id: in.metadata.layout.members[owner][index]
+        offset: in.body.layout.offsets[owner][index],
+        type_id: in.body.layout.members[owner][index]
     }
 }

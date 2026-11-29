@@ -1,5 +1,5 @@
 <Module>
-    <Type from="layout" as="Layout" />
+    <Type from="layout_model" as="Layout" />
 
     <Args in={u8[]} out={Layout.Output} />
 
@@ -14,5 +14,41 @@
         }}
     />
 
-    <Return value={$ctx.layout} />
+    <If on={$ctx.layout.diagnostic.message != ""}>
+        <Return
+            value={{
+                parts: [],
+                diagnostic: $ctx.layout.diagnostic
+            }}
+        />
+    </If>
+
+    <Loop on={$in.row < $in.spans.length}>
+        <Call
+            module="layout_next"
+            in={{
+                source: $in,
+                newline: $ctx.layout.newline,
+                spans: $ctx.layout.spans,
+                row: 0,
+                edits: []
+            }}
+        />
+    </Loop>
+
+    <Call
+        fn="../../../lint/source/edit_parts"
+        in={{
+            source: $in,
+            edits: $ctx.layout_next.edits
+        }}
+    />
+
+    <Return
+        value={{
+            parts: $ctx.edit_parts,
+            first_change: $ctx.layout_next.first_change,
+            diagnostic: $ctx.layout.diagnostic
+        }}
+    />
 </Module>

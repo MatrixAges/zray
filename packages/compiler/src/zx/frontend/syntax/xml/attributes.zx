@@ -1,0 +1,82 @@
+import bytes from "std:bytes"
+import { ascii_open_bracket } from "core/ascii/const"
+
+import defaultInput from "./default_input"
+import whitespace from "./whitespace"
+
+import type { Edit, Node, Position } from "./model"
+
+export type Input = {
+    source: string,
+    node: Node,
+    position: Position,
+    edits: Edit[]
+}
+
+export type Output = Edit[]
+
+export default function (in: Input): Output {
+    const { node, position } = in
+
+    const level = position.level + 1
+    const previous = position.previous
+    const source = bytes.fromText(in.source)
+
+    return loop({
+        row: 0,
+        edits: in.edits
+    }, {
+        while: state => state.row < node.attributes.length,
+        next: state => {
+            const attr = node.attributes[state.row]
+            const raw = attr.raw
+
+            if (attr.expression && raw != null) {
+                const call_input = node.name == "Call" && attr.name == "in"
+                const remove = match {
+                    !call_input => false,
+                    previous == null => false,
+                    _ => defaultInput({
+                        raw,
+                        previous
+                    })
+                }
+
+                const start = match {
+                    remove => loop({
+                        index: attr.offset
+                    }, {
+                        while: state =>
+                            state.index > 0 && whitespace(source[state.index - 1]),
+                        next: state => {
+                            state.index -= 1
+                        },
+                        return: state => state.index
+                    }),
+                    _ => attr.value_offset
+                }
+
+                const type_attribute = node.name == "Args" ||
+                    (node.name == "Field" && attr.name == "type")
+                const list =
+                    bytes.indexOfScalar(bytes.fromText(raw), 0, ascii_open_bracket)
+                const parse_list = !type_attribute && list != null
+
+                state.edits = state.edits.push({
+                    span: {
+                        start,
+                        end: attr.value_offset + raw.length + (remove ? 1 : 0)
+                    },
+                    raw,
+                    level,
+                    prefix: attr.name.length + 2,
+                    remove,
+                    parse: !remove && parse_list
+                })[0]
+            }
+
+            state.row += 1
+        },
+        return: state => state.edits
+    })
+}

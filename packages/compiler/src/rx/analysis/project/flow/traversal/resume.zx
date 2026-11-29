@@ -1,0 +1,32 @@
+import { Action } from "./model"
+
+import type { Batch } from "./model"
+import type { Iteration as Output } from "./workflow"
+
+export type Input = [Output, Batch]
+
+export default function (in: Input): Output {
+    const [walk, step] = in
+    const { request, positions } = walk
+
+    if (step.pop) {
+        return {
+            request,
+            positions: positions.pop()[0],
+            running: true
+        }
+    }
+
+    const current = positions.with(positions.length - 1, step.next)
+
+    const next = match {
+        step.push => current.push(request.cursor.first)[0],
+        _ => current
+    }
+
+    return {
+        request,
+        positions: next,
+        running: step.action != Action.Done
+    }
+}

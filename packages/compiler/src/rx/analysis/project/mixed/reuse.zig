@@ -29,40 +29,38 @@ boundaries: []history.Checkpoint = &.{},
 pub fn begin(state: *State, cache: *const project.ParseCache, record: ?*history.History, derived: history.Frame, sources: []const project.Source, prefix: *Prefix) std.mem.Allocator.Error!Self {
     const owner = record orelse return .{ .record = null, .derived = derived };
     const count = state.graph.modules.len;
+    const retained = if (owner.bodies_only) &owner.previous.? else null;
+    const Publication = history.DigestPublication;
 
     var self = Self{
         .record = record,
         .derived = derived,
         .redone = try state.allocator.alloc(bool, count),
-        .digests = try .init(state.allocator, count),
+        .digests = if (comptime generated)
+            try Publication.collect(state.allocator, cache, &state.graph, sources, owner.rx_digests, retained)
+        else
+            try .init(state.allocator, count),
         .boundaries = try state.allocator.alloc(history.Checkpoint, state.graph.order.len + 1),
     };
 
     @memset(self.redone, false);
 
-    if (comptime !generated) writeSeed(state, &self.boundaries[0]);
+    if (comptime !generated) {
+        writeSeed(state, &self.boundaries[0]);
 
-    const retained = if (owner.bodies_only) &owner.previous.? else null;
-    const paths = state.graph.modules.items(.path);
-    const ranges = state.graph.sources;
+        const paths = state.graph.modules.items(.path);
+        const ranges = state.graph.sources;
 
-    // A failed request can replace a parse while the last successful analysis still owns its digest.
-    @import("../history.zig").DigestPublication.publishSource(cache, paths[0..ranges.zx_count], sources, retained, self.digests);
+        Publication.publishSourceSeed(cache, paths[0..ranges.zx_count], sources, retained, self.digests);
 
-    if (comptime generated) {
-        @import("../history.zig").DigestPublication.publish(owner.rx_digests, paths[ranges.zx_count..ranges.rx_end], .{
-            .words = self.digests.words[ranges.zx_count..ranges.rx_end],
-            .present = self.digests.present[ranges.zx_count..ranges.rx_end],
-        });
-    } else {
         for (paths[ranges.zx_count..ranges.rx_end], ranges.zx_count..) |path, index| {
             const digest = owner.rxDigest(path);
 
             self.digests.set(index, if (digest != null) &digest.? else null);
         }
-    }
 
-    @memset(self.digests.present[ranges.rx_end..], false);
+        @memset(self.digests.present[ranges.rx_end..], false);
+    }
 
     const previous = if (owner.previous) |*value| value else null;
 
@@ -338,11 +336,11 @@ const HistoryReplay = struct {
                     .redone = redone,
                 },
                 .earlier = .{
-                    .words = std.mem.bytesAsSlice(u64, std.mem.sliceAsBytes(previous.digests.words)),
+                    .data = previous.digests.data,
                     .present = previous.digests.present,
                 },
                 .current = .{
-                    .words = std.mem.bytesAsSlice(u64, std.mem.sliceAsBytes(digests.words)),
+                    .data = digests.data,
                     .present = digests.present,
                 },
                 .checkpoint_words = columns.words(std.mem.sliceAsBytes(previous.boundaries)),

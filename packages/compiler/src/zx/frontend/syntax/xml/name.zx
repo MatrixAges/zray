@@ -1,0 +1,33 @@
+import bytes from "std:bytes"
+import {
+    ascii_digit_first,
+    ascii_digit_last,
+    ascii_lower_first,
+    ascii_lower_last,
+    ascii_underscore,
+    ascii_upper_first,
+    ascii_upper_last
+} from "core/const"
+
+export type Input = string
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.length == 0) {
+        return false
+    }
+
+    return bytes.fromText(in).every(byte => {
+        const digit = byte >= ascii_digit_first && byte <= ascii_digit_last
+        const upper = byte >= ascii_upper_first && byte <= ascii_upper_last
+        const lower = byte >= ascii_lower_first && byte <= ascii_lower_last
+
+        return (
+            - digit
+            - or upper
+            - or lower
+            - or byte == ascii_underscore
+        )
+    })
+}

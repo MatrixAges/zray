@@ -21,19 +21,6 @@ export type Span = {
     count: u32
 }
 
-export type Layout = {
-    settled_start: u64,
-    settled_count: u32,
-    demanded_start: u64,
-    demanded_count: u32,
-    planned_start: u64,
-    planned_count: u32,
-    flowed_start: u64,
-    flowed_count: u32
-}
-
-export type Output = Layout?
-
 export type Record = {
     source: u8[],
     start: u64,
@@ -54,6 +41,8 @@ export type GrowthLayout = {
     renewed_start: u64,
     renewed_count: u32
 }
+
+export type GrowthInput = Input & GrowthLayout
 
 export type Demanded = GrowthLayout & {
     end: u64,

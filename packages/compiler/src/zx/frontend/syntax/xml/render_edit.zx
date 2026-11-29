@@ -1,0 +1,62 @@
+import bytes from "std:bytes"
+import { ascii_space } from "core/ascii/const"
+import memory from "memory"
+
+import type { Render } from "./render_model"
+
+export type Input = {
+    render: Render,
+    formatted?: u8[]
+}
+
+export type Output = Render
+
+export default function (in: Input): Output {
+    const { render, formatted } = in
+
+    const edit = render.plan[render.row]
+    const row = render.row + 1
+
+    const replacement: u8[]? = match {
+        edit.remove => [],
+        formatted != null => loop({
+            index: 0
+        }, {
+            while: state => state.index < formatted.length &&
+                formatted[state.index] == ascii_space,
+            next: state => {
+                state.index += 1
+            },
+            return: state => memory.borrowU8Range(
+                formatted,
+                state.index,
+                formatted.length - state.index
+            )
+        }),
+        _ => null
+    }
+
+    const unchanged = replacement != null && bytes.equals(
+        replacement,
+        bytes.fromText(edit.raw)
+    )
+
+    const changed = edit.remove || !unchanged
+
+    if (replacement != null && changed) {
+        return {
+            ...render,
+            row,
+            edits: render.edits.push({
+                start: edit.span.start,
+                end: edit.span.end,
+                replacement
+            })[0]
+        }
+    }
+
+    return {
+        ...render,
+        row
+    }
+}

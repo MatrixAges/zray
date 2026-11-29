@@ -1,0 +1,38 @@
+import type { AstWriter } from "ast_rows"
+import type {
+    BinaryOperator,
+    ExpressionKind
+} from "core/expression_table/kinds"
+
+export type NativeFunctions = {
+    native_modules: u32?[],
+    native_members: string[][],
+    native_fallible: bool[],
+    native_allocators: bool[],
+    native_io: bool[],
+    native_process: bool[]
+}
+
+export type EndianExpressions = {
+    kinds: ExpressionKind[],
+    payloads: u32[],
+    strings: string[],
+    binary_operators: BinaryOperator[],
+    binary_left: u32[],
+    binary_right: u32[],
+    call_functions: u32[],
+    call_arguments: u32[]
+}
+
+export type Input = {
+    writer: AstWriter,
+    expressions: EndianExpressions,
+    functions: NativeFunctions,
+    native_names: string[],
+    payload: u64
+}
+
+export type Comparison = {
+    literal: string,
+    equal: bool
+}

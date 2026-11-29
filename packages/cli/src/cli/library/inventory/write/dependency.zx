@@ -1,0 +1,42 @@
+import block from "./block"
+import include from "./include"
+import text from "./text"
+
+import type { Dependency } from "./model"
+
+export type Input = Dependency
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const name = text({
+        value: in.name,
+        indent: "      "
+    })
+
+    const header = text({
+        value: in.header,
+        indent: "      "
+    })
+
+    const relocations = block({
+        items: in.include_relocations.map(item => include(item))[0],
+        indent: "      ",
+        array: true
+    })
+
+    const c_imports = in.c_imports ? "true" : "false"
+    const dynamic = in.dynamic_resources ? "true" : "false"
+
+    return block({
+        items: [
+            `"name": ${name}`,
+            `"header": ${header}`,
+            `"c_imports": ${c_imports}`,
+            `"dynamic_resources": ${dynamic}`,
+            `"include_relocations": ${relocations}`
+        ],
+        indent: "    ",
+        array: false
+    })
+}

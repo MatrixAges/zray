@@ -1,0 +1,41 @@
+<Module>
+    <Type from="../program/order/syntax_marks" as="Marks" />
+
+    <Args
+        in={{
+            source: u8[],
+            parse: bool
+        }}
+        out={Marks.Mark[]}
+    />
+
+    <If on={!$in.parse}>
+        <Return value={[]} />
+    </If>
+
+    <Call
+        module="../../parser/expression_text"
+        in={{
+            source: $in.source,
+            omit_tokens: true,
+            omit_comments: true
+        }}
+    />
+
+    <If on={$ctx.expression_text.diagnostic == null}>
+        <Call
+            fn="../program/order/syntax_marks"
+            in={{
+                trees: $ctx.expression_text.pick([
+                    "blocks",
+                    "expressions"
+                ]),
+                marks: []
+            }}
+        />
+
+        <Return value={$ctx.syntax_marks} />
+    </If>
+
+    <Return value={[]} />
+</Module>

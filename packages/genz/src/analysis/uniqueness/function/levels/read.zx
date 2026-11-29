@@ -22,8 +22,8 @@ export type Output = {
 
 export default function (in: Input): Output {
     const rows = match {
-        in.table == Table.Input => in.context.metadata.input,
-        _ => in.context.metadata.output
+        in.table == Table.Input => in.context.body.input,
+        _ => in.context.body.output
     }
 
     const row = integers.widen(in.function_index)
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
 
     return {
         reads: match {
-            in.context.metadata.record => in.reads.push({
+            in.context.body.record => in.reads.push({
                 ...in.pick([
                     "table",
                     "function_index",

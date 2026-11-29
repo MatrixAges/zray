@@ -1,9 +1,9 @@
-import { PatternKind, StatementKind } from "../../../parser/body/model"
-import { ExprKind } from "../../../parser/expressions/state/model"
+import syntaxMarks from "./syntax_marks"
+import { Kind } from "./syntax_marks"
 
-import type { Span } from "../../../lexer/token_model"
 import type { Program } from "../../../parser/syntax/model"
 import type { Trees } from "./model"
+import type { Mark } from "./syntax_marks"
 
 export type Header = Program.Pick(
     "imports",
@@ -12,24 +12,6 @@ export type Header = Program.Pick(
     "body",
     "function_start"
 )
-
-export enum Kind {
-    Import,
-    Boundary,
-    Enumeration,
-    BlockOpen,
-    ObjectPattern,
-    BlockClose,
-    MatchClose,
-    Condition,
-    List
-}
-
-export type Mark = {
-    kind: Kind,
-    span: Span,
-    count: u64
-}
 
 export type Input = {
     trees: Trees,
@@ -40,7 +22,6 @@ export type Output = Mark[]
 
 export default function (in: Input): Output {
     const { header, trees } = in
-    const { blocks, expressions } = trees
 
     const imports = header.imports.map(item => ({
         kind: Kind.Import,
@@ -97,88 +78,16 @@ export default function (in: Input): Output {
         _ => constants
     }
 
-    const opened = blocks.blocks.reduce(
-        (marks, item) => marks.push({
-            kind: Kind.BlockOpen,
-            span: item.span,
-            count: 0
-        })[0],
-        boundaries
-    )[1]
-
-    const statements = loop({
-        index: 0,
-        marks: opened
-    }, {
-        while: state => state.index < blocks.statements.length,
-        next: state => {
-            const item = blocks.statements[state.index]
-            state.marks = state.marks.push({
-                kind: Kind.Boundary,
-                span: item.span,
-                count: 0
-            })[0]
-
-            if (item.kind == StatementKind.Switch) {
-                state.marks = state.marks.push({
-                    kind: Kind.BlockClose,
-                    span: item.span,
-                    count: 0
-                })[0]
-            }
-
-            state.index += 1
-        },
-        return: state => state.marks
+    const body = syntaxMarks({
+        trees,
+        marks: boundaries
     })
 
-    const patterns = blocks.names.reduce((marks, item) => match {
-        item.kind == PatternKind.Object => marks.push({
-            kind: Kind.ObjectPattern,
-            span: item.span,
-            count: 0
-        })[0],
-        _ => marks
-    }, statements)[1]
-
-    return loop({
-        index: expressions.nodes.length,
-        marks: patterns
-    }, {
-        while: state => state.index != 0,
-        next: state => {
-            state.index -= 1
-
-            const item = expressions.nodes[state.index]
-
-            if (item.condition_list) {
-                state.marks = state.marks.push({
-                    kind: Kind.Condition,
-                    span: item.span,
-                    count: 0
-                })[0]
-            }
-
-            if (item.kind == ExprKind.List) {
-                state.marks = state.marks.push({
-                    kind: Kind.List,
-                    span: item.span,
-                    count: item.count
-                })[0]
-            } else if (item.kind == ExprKind.Index) {
-                state.marks = state.marks.push({
-                    kind: Kind.BlockClose,
-                    span: item.span,
-                    count: 0
-                })[0]
-            } else if (item.kind == ExprKind.Match) {
-                state.marks = state.marks.push({
-                    kind: Kind.MatchClose,
-                    span: item.span,
-                    count: 0
-                })[0]
-            }
+    return header.constants.reduce((marks, item) => syntaxMarks({
+        trees: {
+            blocks: item.blocks,
+            expressions: item.expressions
         },
-        return: state => state.marks
-    })
+        marks
+    }), body)[1]
 }

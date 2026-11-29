@@ -13,12 +13,12 @@ export default function (in: Input): Output {
     const request = in.request
     const working = in.working
     const context = working.context
-    const expressions = context.metadata.expressions
+    const expressions = context.body.expressions
     const node = integers.widen(request.node)
     const payload = integers.widen(expressions.payloads[node])
     const symbol = integers.widen(expressions.references[payload])
-    const definition = context.metadata.definitions.kind[symbol]
-    const target = context.metadata.definitions.value[symbol]
+    const definition = context.body.facts.definitions.kind[symbol]
+    const target = context.body.facts.definitions.value[symbol]
 
     if (definition == Definition.Input) {
         const function_index = in.source.function_index
@@ -51,9 +51,9 @@ export default function (in: Input): Output {
     if (definition == Definition.Value || definition == Definition.Part) {
         const slot = match {
             definition == Definition.Part => member({
-                metadata: context.metadata,
+                body: context.body,
                 type_id: expressions.types[integers.widen(target)],
-                index: context.metadata.definitions.index[symbol]
+                index: context.body.facts.definitions.index[symbol]
             }).offset + request.slot,
             _ => request.slot
         }

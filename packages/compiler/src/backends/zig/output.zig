@@ -36,17 +36,7 @@ pub fn changes(workspace: std.mem.Allocator, input: Input) std.mem.Allocator.Err
     if (comptime !available) return .{ .arena = arena, .value = try @import("output_seed.zig").changes(allocator, input) };
 
     const entry = @import("generated_output_changes");
-    const Fields = std.meta.Child(entry.Input);
-
-    const fields: Fields = .{
-        .paths = input.paths,
-        .hashes = input.hashes,
-        .previous_paths = input.previous_paths,
-        .previous_hashes = input.previous_hashes,
-        .present = input.present,
-    };
-
-    const result = zx.columns.invoke(entry.executeValue, allocator, &fields) catch |err| return failure(err);
+    const result = zx.columns.invoke(entry.executeValue, allocator, &input) catch |err| return failure(err);
 
     return .{ .arena = arena, .value = .{ .changed = result.changed, .aligned = result.aligned } };
 }

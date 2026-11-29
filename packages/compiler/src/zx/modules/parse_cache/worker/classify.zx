@@ -7,99 +7,85 @@ import columns from "memory/columns"
 import hash from "../hash"
 import matches from "../matches"
 
-import type { Classification as Input, ClassificationResult } from "./model"
+import type { Scan, Work } from "./model"
 
-export type Output = ClassificationResult
+export type Input = Scan
+
+export type Output = Scan
 
 export default function (in: Input): Output {
-    const { cache, sources, range } = in
+    const { cache, sources, row, has_output } = in
 
-    const empty_hits: u64[] = []
-    const empty_digests: u8[][] = []
+    const path = memory.readTextColumn(sources.paths, row, false) ?? ""
+    const source = memory.readTextColumn(sources.texts, row, false) ?? ""
+    const source_bytes = bytes.fromText(source)
 
-    return loop({
-        row: 0,
-        hits: empty_hits,
-        digests: empty_digests
-    }, {
-        while: state => state.row < range.count,
-        next: state => {
-            const index = range.first + state.row
-            const source = bytes.fromText(
-                (
-                    memory.readTextColumn(
-                        sources.texts,
-                        index,
-                        false
-                    ) ?? ""
-                )
-            )
+    const entry = match {
+        cache.capacity == 0 => 0,
+        _ => slot({
+            ...cache.pick([
+                "keys",
+                "buckets",
+                "capacity"
+            ]),
+            key: bytes.fromText(path)
+        }).entry
+    }
 
-            const entry = match {
-                cache.capacity == 0 => 0,
-                _ => slot({
-                    ...cache.pick([
-                        "keys",
-                        "buckets",
-                        "capacity"
-                    ]),
-                    key: bytes.fromText(
-                        (
-                            memory.readTextColumn(
-                                sources.paths,
-                                index,
-                                false
-                            ) ?? ""
-                        )
-                    )
-                }).entry
-            }
+    const text = match entry {
+        0 => null,
+        _ => columns.readBorrowedRowText(
+            readReferencedBytes({
+                column: cache.texts,
+                index: entry - 1
+            }),
+            0,
+            true
+        )
+    }
 
-            const text = match entry {
-                0 => null,
-                _ => columns.readBorrowedRowText(
-                    readReferencedBytes({
-                        column: cache.texts,
-                        index: entry - 1
-                    }),
-                    0,
-                    true
-                )
-            }
-
-            const fresh = text != null && matches({
-                bytes: source,
-                cached: bytes.fromText(text)
-            })
-
-            if (fresh) {
-                const empty: u8[] = []
-
-                state.hits = state.hits.push(entry)[0]
-                state.digests = state.digests.push(empty)[0]
-            } else {
-                const digest = hash(source)
-
-                const matching = match entry {
-                    0 => false,
-                    _ => matches({
-                        bytes: digest,
-                        cached: readReferencedBytes({
-                            column: cache.digests,
-                            index: entry - 1
-                        })
-                    })
-                }
-
-                state.hits = state.hits.push(matching ? entry : 0)[0]
-                state.digests = state.digests.push(digest)[0]
-            }
-
-            state.row += 1
-        },
-        return: state => ({
-            hits: state.hits,
-            digests: state.digests
-        })
+    const fresh = text != null && matches({
+        bytes: source_bytes,
+        cached: bytes.fromText(text)
     })
+
+    if (!fresh) {
+        const digest = hash(source_bytes)
+
+        const matches_digest = entry != 0 && matches({
+            bytes: digest,
+            cached: readReferencedBytes({
+                column: cache.digests,
+                index: entry - 1
+            })
+        })
+
+        if (!matches_digest) {
+            const miss: Work = {
+                row,
+                miss: {
+                    path,
+                    source,
+                    digest
+                }
+            }
+
+            return {
+                ...in,
+                row: row + 1,
+                work: in.work.push(miss)[0]
+            }
+        }
+    }
+
+    const hit: Work = {
+        row,
+        hit: entry - 1
+    }
+
+    return {
+        ...in,
+        row: row + 1,
+        work: has_output ? in.work.push(hit)[0] : in.work
+    }
 }

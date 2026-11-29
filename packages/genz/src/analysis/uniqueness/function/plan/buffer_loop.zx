@@ -15,7 +15,7 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    const expressions = in.source.context.metadata.expressions
+    const expressions = in.source.context.body.expressions
     const node = integers.widen(in.node)
     const type_id = expressions.types[node]
     const target = kind(in.source.types.kinds[integers.widen(type_id)])
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
     return loop(result_initial, {
         while: state => state.valid &&
             state.slot < integers.widen(
-                result_scope.source.context.metadata
+                result_scope.source.context.body
                     .counts[integers.widen(
                         result_scope.type_id
                     )]
@@ -50,14 +50,14 @@ export default function (in: Input): Output {
         next: state => {
 
             const list = listType({
-                layout: result_scope.source.context.metadata.layout,
+                layout: result_scope.source.context.body.layout,
                 kinds: result_scope.source.types.kinds,
                 type_id: result_scope.type_id,
                 slot: integers.narrow(state.slot)
             })
 
             const child = result_scope.source.types.first[integers.widen(list)]
-            const bare = result_scope.source.context.metadata.layout
+            const bare = result_scope.source.context.body.layout
                 .unwrapped[integers.widen(
                     child
                 )]
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
                 kind(result_scope.source.types.kinds[integers.widen(bare)])
 
             state.valid =
-                result_scope.source.context.metadata.counts[integers.widen(
+                result_scope.source.context.body.counts[integers.widen(
                     child
                 )] == 0
             state.product = state.product || target == Kind.Object || target == Kind.Tuple

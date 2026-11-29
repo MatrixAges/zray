@@ -3,6 +3,15 @@
 
     <Args in={Cache.Section} out={Cache.SettledOutcome} />
 
+    <If on={$in.count == 0}>
+        <Return
+            value={{
+                valid: true,
+                records: []
+            }}
+        />
+    </If>
+
     <Loop on={$in.running}>
         <Call
             module="read_settled"
@@ -11,7 +20,7 @@
                 offset: $in.start,
                 remaining: $in.count,
                 records: [],
-                running: $in.count != 0 && $in.start != 0
+                running: $in.start != 0
             }}
         />
     </Loop>

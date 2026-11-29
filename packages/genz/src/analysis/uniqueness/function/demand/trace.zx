@@ -22,7 +22,7 @@ export default function trace(in: Input): Output {
     const working = prepared.working
     const request = in.request
     const context = working.context
-    const expressions = context.metadata.expressions
+    const expressions = context.body.expressions
     const node = integers.widen(request.node)
     const payload = integers.widen(expressions.payloads[node])
     const kind = expressions.kinds[node]
@@ -42,7 +42,7 @@ export default function trace(in: Input): Output {
 
     if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
         const selected = projection({
-            metadata: context.metadata,
+            body: context.body,
             slot: request.slot,
             target: expressions.projection_targets[payload],
             index: expressions.projection_indices[payload]
@@ -116,7 +116,7 @@ export default function trace(in: Input): Output {
             while: state => state.index < integers.widen(count),
             next: state => {
                 const selected = aggregateChild({
-                    metadata: state.working.context.metadata,
+                    body: state.working.context.body,
                     type_id,
                     object,
                     first,
@@ -182,7 +182,7 @@ export default function trace(in: Input): Output {
                         conditional => expressions.conditional_no[payload],
                         _ => expressions.binary_right[payload]
                     },
-                    _ => state.working.context.metadata.expressions
+                    _ => state.working.context.body.expressions
                         .match_results[
                             integers.widen(
                                 first

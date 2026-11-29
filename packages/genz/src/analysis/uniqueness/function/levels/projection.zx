@@ -2,10 +2,10 @@ import integers from "std:integer"
 
 import member from "./member"
 
-import type { Metadata, Request } from "./model"
+import type { Body, Request } from "./model"
 
 export type Input = {
-    metadata: Metadata,
+    body: Body,
     slot: u32,
     target: u32,
     index: u32
@@ -15,8 +15,8 @@ export type Output = Request
 
 export default function (in: Input): Output {
     const selected = member({
-        metadata: in.metadata,
-        type_id: in.metadata.expressions.types[integers.widen(in.target)],
+        body: in.body,
+        type_id: in.body.expressions.types[integers.widen(in.target)],
         index: in.index
     })
 

@@ -12,7 +12,7 @@ export type Output = Prepared?
 
 export default function (in: Input): Output {
     const { source, route } = in
-    const { data, metadata, lengths, length_slots } = source
+    const { data, metadata, lengths } = source
 
     const index = integers.widen(in.index)
 
@@ -45,7 +45,9 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const slot = 1 + kind_index * 2
+    const header_column = source.header_columns[kind_index][0]
+    const member_columns = source.member_columns[kind_index]
+    const members_first = member_columns.length == 0 ? 0 : lengths[member_columns[0]]
 
     return {
         kind: code,
@@ -53,7 +55,6 @@ export default function (in: Input): Output {
         work: {
             ...source.omit([
                 "lengths",
-                "length_slots",
                 "headers",
                 "header_columns",
                 "member_columns",
@@ -63,9 +64,9 @@ export default function (in: Input): Output {
             index,
             row,
             slots: header,
-            payload: integers.narrow(lengths[length_slots[slot]]),
-            members_first: lengths[length_slots[slot + 1]],
-            evaluation_first: lengths[length_slots[0]],
+            payload: integers.narrow(lengths[header_column]),
+            members_first,
+            evaluation_first: lengths[source.evaluation_column],
             route
         }
     }

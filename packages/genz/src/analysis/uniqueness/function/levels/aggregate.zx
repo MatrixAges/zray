@@ -5,10 +5,10 @@ import locate from "../../slots/locate"
 import member from "./member"
 import objectMember from "./object_member"
 
-import type { Metadata, Request } from "./model"
+import type { Body, Request } from "./model"
 
 export type Input = {
-    metadata: Metadata,
+    body: Body,
     node: u32,
     slot: u32
 }
@@ -16,7 +16,7 @@ export type Input = {
 export type Output = Request?
 
 export default function (in: Input): Output {
-    const expressions = in.metadata.expressions
+    const expressions = in.body.expressions
     const node = integers.widen(in.node)
     const payload = integers.widen(expressions.payloads[node])
     const object = expressions.kinds[node] == ExpressionKind.Object
@@ -32,12 +32,12 @@ export default function (in: Input): Output {
 
     const type_id = expressions.types[node]
 
-    const owner = in.metadata.layout.unwrapped[integers.widen(type_id)]
-    const offsets = in.metadata.layout.offsets[integers.widen(owner)]
+    const owner = in.body.layout.unwrapped[integers.widen(type_id)]
+    const offsets = in.body.layout.offsets[integers.widen(owner)]
 
     if (
         offsets.length == 0 ||
-            in.slot >= in.metadata.counts[integers.widen(type_id)]
+            in.slot >= in.body.counts[integers.widen(type_id)]
     ) {
         return null
     }
@@ -48,14 +48,14 @@ export default function (in: Input): Output {
     })
 
     const selected = member({
-        metadata: in.metadata,
+        body: in.body,
         type_id,
         index
     })
 
     if (
         in.slot < selected.offset || in.slot >= selected.offset +
-            in.metadata.counts[integers.widen(selected.type_id)]
+            in.body.counts[integers.widen(selected.type_id)]
     ) {
         return null
     }

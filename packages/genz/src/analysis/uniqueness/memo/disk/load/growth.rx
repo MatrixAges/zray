@@ -1,0 +1,35 @@
+<Module>
+    <Type from="../model" as="Disk" />
+    <Type from="../../../function/demand/snapshot/model" as="Growth" />
+
+    <Args in={Disk.GrowthInput} out={Growth.Snapshot} />
+
+    <Call
+        fn="normalized_rows"
+        in={{
+            source: $in.source,
+            start: $in.normalized_start,
+            count: $in.normalized_count
+        }}
+    />
+
+    <Call
+        fn="renewed_rows"
+        in={{
+            source: $in.source,
+            start: $in.renewed_start,
+            count: $in.renewed_count
+        }}
+    />
+
+    <Return
+        value={{
+            normalized: {
+                items: $ctx.normalized_rows
+            },
+            renewed: {
+                items: $ctx.renewed_rows
+            }
+        }}
+    />
+</Module>

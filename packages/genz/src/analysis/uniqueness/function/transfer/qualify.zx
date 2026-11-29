@@ -7,10 +7,10 @@ import aggregate from "../levels/aggregate"
 import projection from "../levels/projection"
 import usage from "../levels/usage"
 
-import type { Metadata } from "../levels/model"
+import type { Body } from "../levels/model"
 
 export type Input = {
-    metadata: Metadata,
+    body: Body,
     node: u32,
     slot: u32
 }
@@ -18,22 +18,22 @@ export type Input = {
 export type Output = bool
 
 export default function qualify(in: Input): Output {
-    const metadata = in.metadata
-    const expressions = metadata.expressions
+    const body = in.body
+    const expressions = body.expressions
     const node = integers.widen(in.node)
     const payload = integers.widen(expressions.payloads[node])
     const kind = expressions.kinds[node]
 
     if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
         const selected = projection({
-            metadata,
+            body,
             slot: in.slot,
             target: expressions.projection_targets[payload],
             index: expressions.projection_indices[payload]
         })
 
         return qualify({
-            metadata,
+            body,
             node: selected.node,
             slot: selected.slot
         })
@@ -42,7 +42,7 @@ export default function qualify(in: Input): Output {
     if (kind == ExpressionKind.Reference) {
         const symbol = expressions.references[payload]
         const index = integers.widen(symbol)
-        const definition = metadata.definitions.kind[index]
+        const definition = body.facts.definitions.kind[index]
 
         const is_condition = definition == Definition.Condition
         const is_element = definition == Definition.Element
@@ -55,16 +55,16 @@ export default function qualify(in: Input): Output {
         )
 
         if (unavailable || crosses({
-            parents: metadata.parents,
-            concurrent: metadata.concurrent,
-            inner: metadata.usage.nodes.repeated[node],
-            outer: metadata.usage.def_loop[index]
+            parents: body.facts.repeated.parent,
+            concurrent: body.facts.repeated.concurrent,
+            inner: body.facts.nodes.repeated[node],
+            outer: body.facts.definitions.repeated[index]
         })) {
             return false
         }
 
         if (!usage({
-            metadata,
+            body,
             root: symbol,
             slot: in.slot,
             observe: false
@@ -72,18 +72,18 @@ export default function qualify(in: Input): Output {
             return false
         }
 
-        const target = metadata.definitions.value[index]
+        const target = body.facts.definitions.value[index]
 
         if (definition == Definition.Part) {
             const selected = projection({
-                metadata,
+                body,
                 slot: in.slot,
                 target,
-                index: metadata.definitions.index[index]
+                index: body.facts.definitions.index[index]
             })
 
             return qualify({
-                metadata,
+                body,
                 node: selected.node,
                 slot: selected.slot
             })
@@ -96,8 +96,8 @@ export default function qualify(in: Input): Output {
     }
 
     if (!usage({
-        metadata,
-        root: integers.narrow(metadata.usage.symbols + node),
+        body,
+        root: integers.narrow(body.symbols + node),
         slot: in.slot,
         observe: false
     })) {
@@ -106,13 +106,13 @@ export default function qualify(in: Input): Output {
 
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
         const selected = aggregate({
-            metadata,
+            body,
             node: in.node,
             slot: in.slot
         })
 
         return selected != null && qualify({
-            metadata,
+            body,
             node: selected.node,
             slot: selected.slot
         })

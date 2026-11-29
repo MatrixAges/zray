@@ -84,27 +84,6 @@
         </Case>
 
         <Case value={Stage.Phase.Manifest}>
-            <If on={$in.rendered != null}>
-                <Call
-                    fn="../publication/native_views"
-                    in={{
-                        names: $in.resources.modules.names,
-                        count: $in.resources.count,
-                        views: $in.rendered.views
-                    }}
-                />
-
-                <Return
-                    value={{
-                        ...$in,
-                        phase: Stage.Phase.Render,
-                        views: $ctx.native_views
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Stage.Phase.Render}>
             <Call module="inventory" in={$in} />
 
             <Return value={$ctx.inventory} />

@@ -1,16 +1,6 @@
-import find from "core/bytes/index/sorted_text"
-import memory from "memory"
+import lookup from "./lookup_rx"
 
-import type { TextColumn } from "memory"
-import type { DigestRow } from "./model"
-
-export type Digests = {
-    paths: TextColumn,
-    count: u64,
-    bytes: u8[],
-    first: u64,
-    stride: u64
-}
+import type { DigestRow, Digests } from "./model"
 
 export type Input = {
     paths: string[],
@@ -32,25 +22,16 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < paths.length,
         next: state => {
-            const previous = find({
+            const digest = lookup({
+                digests,
                 path: paths[state.row],
-                paths: digests.paths,
-                count: digests.count
+                width
             })
 
-            if (previous == null) {
-                state.rows = state.rows.push({
-                    present: false,
-                    bytes: empty_bytes
-                })[0]
-            } else {
-                const first = digests.first + previous * digests.stride
-
-                state.rows = state.rows.push({
-                    present: true,
-                    bytes: memory.borrowU8Range(digests.bytes, first, width)
-                })[0]
-            }
+            state.rows = state.rows.push({
+                present: digest != null,
+                bytes: digest ?? empty_bytes
+            })[0]
 
             state.row += 1
         },

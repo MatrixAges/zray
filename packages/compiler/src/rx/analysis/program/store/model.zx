@@ -1,6 +1,10 @@
 import type { Stores } from "core/store_table/model"
 import type { ReadColumn, TextColumn } from "memory"
 import type { Getters } from "../../store/bindings/model"
+import type {
+    Input as GetterInput,
+    Output as GetterOutput
+} from "../linking/store_get/model"
 
 export type Slots = Stores.Omit("handles")
 
@@ -11,7 +15,7 @@ export type Slot = {
     writable: bool
 }
 
-export type GetterRows = Getters.Pick("types", "count") & {
+export type GetterRows = Getters & {
     paths: TextColumn
 }
 
@@ -23,7 +27,8 @@ export type Source = {
 export type Request = {
     registered: Slots,
     source: Source,
-    count: u64
+    count: u64,
+    getters?: GetterInput.Omit("getters")
 }
 
 export type Output = {
@@ -31,5 +36,6 @@ export type Output = {
     readable: bool[],
     writable: bool[],
     appended: Slot[],
-    mapping: u32[]
+    mapping: u32[],
+    getters?: GetterOutput
 }

@@ -31,20 +31,15 @@
         />
 
         <Call
-            fn="normalized_rows"
+            module="growth"
             in={{
                 source: $in.source,
-                start: $ctx.demanded.normalized_start,
-                count: $ctx.demanded.normalized_count
-            }}
-        />
-
-        <Call
-            fn="renewed_rows"
-            in={{
-                source: $in.source,
-                start: $ctx.demanded.renewed_start,
-                count: $ctx.demanded.renewed_count
+                ...$ctx.demanded.pick([
+                    "normalized_start",
+                    "normalized_count",
+                    "renewed_start",
+                    "renewed_count"
+                ])
             }}
         />
 
@@ -53,8 +48,7 @@
                 digest: $ctx.split.digest,
                 end: $ctx.demanded.end,
                 marks: $ctx.marks,
-                normalized: $ctx.normalized_rows,
-                renewed: $ctx.renewed_rows,
+                growth: $ctx.growth,
                 grew: $ctx.demanded.grew
             }}
         />

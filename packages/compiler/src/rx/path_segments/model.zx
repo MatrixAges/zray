@@ -6,7 +6,13 @@ export type Request = {
     path: u8[],
     kind: Kind,
     suffix: string,
-    collect?: bool
+    collect?: bool,
+    spelling?: Spelling
+}
+
+export type Spelling = {
+    directory: string,
+    path: string
 }
 
 export type Tail = {
@@ -17,14 +23,16 @@ export type Tail = {
 
 export type Plan = {
     valid: bool,
-    text: u8[]
+    text: u8[],
+    spelling?: string
 }
 
 export type Position = {
     parents: u64,
     length: u64,
     attached: bool,
-    parts: u8[][]
+    parts: u8[][],
+    text_parts: string[]
 }
 
 export type Walk = {
@@ -32,9 +40,11 @@ export type Walk = {
     path: u8[],
     suffix: string,
     attached: bool,
-    collect: bool
+    collect: bool,
+    spelling?: Spelling
 }
 
 export type Output = Position & {
-    text: u8[]
+    text: u8[],
+    spelling?: string
 }

@@ -7,20 +7,15 @@
 
     <If on={$ctx.inspect != null}>
         <Call
-            fn="../disk/load/normalized_rows"
+            module="../disk/load/growth"
             in={{
                 source: $in.source,
-                start: $ctx.inspect.normalized_start,
-                count: $ctx.inspect.normalized_count
-            }}
-        />
-
-        <Call
-            fn="../disk/load/renewed_rows"
-            in={{
-                source: $in.source,
-                start: $ctx.inspect.renewed_start,
-                count: $ctx.inspect.renewed_count
+                ...$ctx.inspect.pick([
+                    "normalized_start",
+                    "normalized_count",
+                    "renewed_start",
+                    "renewed_count"
+                ])
             }}
         />
 
@@ -36,8 +31,7 @@
         <Return
             value={{
                 ...$ctx.publish,
-                normalized: $ctx.normalized_rows,
-                renewed: $ctx.renewed_rows
+                growth: $ctx.growth
             }}
         />
     </If>

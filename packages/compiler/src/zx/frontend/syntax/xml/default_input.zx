@@ -1,0 +1,56 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import whitespace from "./whitespace"
+
+import type { OutputName } from "./model"
+
+export type Input = {
+    previous: OutputName,
+    raw: string
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const source = bytes.fromText(in.raw)
+    const prefix = in.previous.task ? "$ctx.task." : "$ctx."
+
+    const first = loop({
+        index: 0
+    }, {
+        while: state =>
+            state.index < source.length && whitespace(source[state.index]),
+        next: state => {
+            state.index += 1
+        },
+        return: state => state.index
+    })
+
+    const end = first + prefix.length + in.previous.name.length
+
+    if (end > source.length) {
+        return false
+    }
+
+    if (!bytes.startsWithText(source, first, prefix)) {
+        return false
+    }
+
+    const name = encoding.sliceBytes(in.raw, first + prefix.length, end)
+
+    if (name != in.previous.name) {
+        return false
+    }
+
+    return loop({
+        index: end
+    }, {
+        while: state =>
+            state.index < source.length && whitespace(source[state.index]),
+        next: state => {
+            state.index += 1
+        },
+        return: state => state.index
+    }) == source.length
+}

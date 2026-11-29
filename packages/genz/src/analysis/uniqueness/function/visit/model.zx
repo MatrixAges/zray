@@ -1,37 +1,12 @@
-import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
-import type { AtomicRows, ReadColumn } from "memory"
 import type { Store as MemoTarget } from "../../memo/table/model"
-import type { Layout } from "../../slots/model"
 import type { Exchange } from "../demand/model"
 import type { Snapshot } from "../demand/snapshot/model"
-import type { Context as FactsContext } from "../levels/model"
+import type { Body, Context } from "../levels/model"
 import type { Published } from "../plan/model"
-import type { Output as Facts } from "../prepare/model"
 import type { EncodedMark, EncodedRead } from "../result/columns"
 import type { Contribution } from "../summary/model"
 import type { Batch } from "../updates/model"
-
-export type Body = FactsContext.Pick("normalized", "renewed") & {
-    facts: Facts,
-    expressions: Expressions,
-    layout: Layout,
-    counts: u32[],
-    symbols: u64,
-    index?: u32,
-    input: AtomicRows,
-    output: AtomicRows,
-    input_lengths: ReadColumn,
-    output_lengths: ReadColumn,
-    held: bool[][],
-    written: bool[][],
-    record: bool
-}
-
-export type Settlement = {
-    input: AtomicRows,
-    input_lengths: ReadColumn
-}
 
 export type Demand = {
     exchange: Exchange,
@@ -39,17 +14,16 @@ export type Demand = {
 }
 
 export type View = {
-    context: FactsContext,
+    context: Context,
     count: u64
 }
 
 export type Input = {
+    body: Body,
     view: View,
-    facts: Facts,
-    index?: u32,
     types: Table,
     deferred: bool,
-    settlement?: Settlement,
+    settling: bool,
     demand?: Demand,
     independent: bool
 }
@@ -64,7 +38,7 @@ export type Output = Batch & {
     plan?: Published
 }
 
-export type Execution = Input & {
+export type Execution = Input.Omit("view") & {
     memo?: MemoTarget
 }
 

@@ -3,7 +3,7 @@ import type { Output as Headers } from "./headers"
 import type { Input as Literals } from "./literals/model"
 import type { Input as Plan } from "./model"
 import type { Column, Source as Operands } from "./operands/workflow"
-import type { Columns } from "./payload/model"
+import type { Columns, LiteralBases } from "./payload/model"
 import type { Output as SymbolRows } from "./symbols/model"
 import type { Source as Symbols } from "./symbols/suffix"
 
@@ -13,11 +13,11 @@ export type Source = {
 }
 
 export type Request = {
-    plan?: Plan,
-    source?: Source,
-    payload?: Columns,
-    operands?: Operands,
-    first?: u64
+    plan: Plan,
+    source: Source,
+    operands: Operands.Omit("symbols", "mapping"),
+    literal_bases: LiteralBases,
+    target_symbols: u64
 }
 
 export type Initial = {

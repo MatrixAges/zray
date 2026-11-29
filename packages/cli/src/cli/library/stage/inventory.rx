@@ -1,15 +1,57 @@
 <Module>
     <Type from="model" as="Stage" />
+    <Type from="../../genz/analysis/host/library/model" as="Library" />
 
     <Args in={Stage.Input} out={Stage.Input} />
 
-    <If on={$in.build_source != null}>
+    <If on={$in.rendered != null && $in.plan != null}>
+        <Call
+            fn="../publication/native_views"
+            in={{
+                names: $in.resources.modules.names,
+                count: $in.resources.count,
+                views: $in.rendered.views
+            }}
+        />
+
+        <Call
+            fn="build_native"
+            in={{
+                ...$in.build,
+                views: $ctx.native_views
+            }}
+        />
+
+        <Call
+            module="../../genz/analysis/host/library/build"
+            in={{
+                native: $ctx.build_native,
+                generated: $in.plan.generated,
+                public: $in.plan.public,
+                libraries: $in.build.libraries,
+                library_paths: $in.library_paths
+            }}
+        />
+
+        <If on={$ctx.build.status != Library.Status.Ready}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Stage.Phase.Done,
+                    invalid_dependency: true
+                }}
+            />
+        </If>
+
+        <Call fn="../../abi/index.requireAllocation" in={$ctx.build.chunks != null} />
+        <Call fn="../../abi/printed_text" in={$ctx.build.chunks ?? []} />
+
         <Call
             module="write_file"
             in={{
                 directory: $in.resources.directory,
                 path: $in.files.build_path,
-                source: $in.build_source
+                source: $ctx.printed_text
             }}
         />
 

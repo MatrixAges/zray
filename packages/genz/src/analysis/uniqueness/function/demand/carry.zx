@@ -20,7 +20,7 @@ export type Output = Continuation
 export default function (in: Input): Output {
     const working = in.trace.working
     const context = working.context
-    const expressions = context.metadata.expressions
+    const expressions = context.body.expressions
     const owner = integers.widen(in.owner)
     const payload = integers.widen(expressions.payloads[owner])
     const iteration = expressions.kinds[owner] == ExpressionKind.Iteration
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
     const desired = value(in.trace.request.wanted)
 
     const consumed = desired.unique && usage({
-        metadata: context.metadata,
+        body: context.body,
         root: parameter,
         slot: in.trace.request.slot,
         observe: false
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
         !consumed => false,
         condition == null => true,
         _ => usage({
-            metadata: context.metadata,
+            body: context.body,
             root: condition,
             slot: in.trace.request.slot,
             observe: true

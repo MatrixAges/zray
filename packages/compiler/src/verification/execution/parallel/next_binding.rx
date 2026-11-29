@@ -5,7 +5,9 @@
 
     <Call fn="binding" in={$in} />
 
-    <Call module="../block/effect/run" in={$ctx.binding.effect} />
+    <If on={$ctx.binding.effect != null}>
+        <Call module="../block/effect/bind_slot" in={$ctx.binding.effect} />
+    </If>
 
     <Return value={$ctx.binding.cursor} />
 </Module>

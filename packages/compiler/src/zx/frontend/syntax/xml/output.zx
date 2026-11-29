@@ -1,0 +1,119 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import { ascii_backslash, ascii_dot, ascii_slash } from "core/ascii/const"
+
+import member from "../../../modules/path/call_member"
+import {
+    module_extension,
+    native_extension,
+    rx_extension
+} from "../../../modules/path/const"
+import attribute from "./attribute"
+import validName from "./name"
+
+import type { Node, OutputName } from "./model"
+
+export type Input = {
+    nodes: Node[],
+    row: u64
+}
+
+export type Output = OutputName?
+
+export default function (in: Input): Output {
+    const node = in.nodes[in.row]
+    const first = node.first_child
+
+    if (node.name == "Task") {
+        const attributes = node.attributes
+
+        const out = attribute({
+            attributes,
+            name: "out"
+        })
+
+        if (out == null) {
+            return null
+        }
+
+        const raw = attribute({
+            attributes,
+            name: "name"
+        })
+
+        if (raw == null) {
+            return null
+        }
+
+        return match validName(raw) {
+            true => {
+                name: raw,
+                task: true
+            },
+            _ => null
+        }
+    }
+
+    const target = match {
+        node.name == "Loop" && first != null => in.nodes[first],
+        _ => node
+    }
+
+    if (target.name != "Call") {
+        return null
+    }
+
+    const attributes = target.attributes
+
+    const target_fn = attribute({
+        attributes,
+        name: "fn"
+    })
+
+    const path = match {
+        target_fn != null => target_fn,
+        _ => attribute({
+            attributes,
+            name: "module"
+        })
+    }
+
+    if (path == null) {
+        return null
+    }
+
+    const source = bytes.fromText(path)
+    const slash = bytes.lastIndexOfScalar(source, ascii_slash)
+    const backslash = bytes.lastIndexOfScalar(source, ascii_backslash)
+    const from_slash: u64 = slash == null ? 0 : slash + 1
+    const from_backslash: u64 = backslash == null ? 0 : backslash + 1
+    const start = from_slash > from_backslash ? from_slash : from_backslash
+
+    const basename = encoding.sliceBytes(path, start, source.length)
+    const basename_bytes = bytes.fromText(basename)
+    const dot = bytes.lastIndexOfScalar(basename_bytes, ascii_dot)
+
+    const suffix = match {
+        dot == null => "",
+        _ => encoding.sliceBytes(basename, dot, basename.length)
+    }
+
+    const width: u64 = match suffix {
+        module_extension => module_extension.length,
+        rx_extension => rx_extension.length,
+        native_extension => native_extension.length,
+        _ => 0
+    }
+
+    const stem = encoding.sliceBytes(basename, 0, basename.length - width)
+    const part = target_fn == null ? null : member(stem)
+    const name = encoding.sliceBytes(stem, part ?? 0, stem.length)
+
+    return match validName(name) {
+        true => {
+            name,
+            task: false
+        },
+        _ => null
+    }
+}

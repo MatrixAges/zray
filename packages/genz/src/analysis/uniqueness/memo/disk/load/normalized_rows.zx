@@ -3,15 +3,16 @@ import integers from "std:integer"
 import { normalized_width } from "../const"
 import entry from "../rows/normalized"
 
-import type { NormalizedRow, Rows as Input } from "./model"
+import type { Row } from "../../../function/demand/snapshot/model"
+import type { Rows as Input } from "./model"
 
-export type Output = NormalizedRow[]
+export type Output = Row[]
 
 export default function (in: Input): Output {
     const { source, start } = in
 
     const count = integers.widen(in.count)
-    const empty: NormalizedRow[] = []
+    const empty: Row[] = []
 
     return loop({
         index: 0,
@@ -25,7 +26,7 @@ export default function (in: Input): Output {
             })
 
             state.items = state.items.push({
-                id: row.id,
+                key: integers.widen(row.id),
                 want: row.want
             })[0]
             state.index += 1

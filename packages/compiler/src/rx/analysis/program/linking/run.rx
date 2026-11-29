@@ -4,73 +4,74 @@
 
     <Args in={Linking.Request} out={Linking.Output} />
 
-    <If on={$in.first != null && $in.payload != null && $in.operands != null}>
+    <Call fn="admission" in={$in.plan} />
+
+    <If on={$ctx.admission != Admission.Output.Ready}>
+        <Return
+            value={{
+                rejected: $ctx.admission
+            }}
+        />
+    </If>
+
+    <Call module="plan" in={$in.plan} />
+
+    <Call fn="initial_result" />
+
+    <If on={$ctx.initial_result.initial != null}>
+        <Call
+            fn="symbols/suffix"
+            in={[
+                $in.source.symbols,
+                $ctx.initial_result.initial.bindings.length + 1
+            ]}
+        />
+
+        <Call module="symbols/publish" />
+
         <Call
             module="drive"
             in={{
-                columns: $in.payload,
-                operands: $in.operands,
-                first: $in.first
+                columns: {
+                    kinds: $in.plan.expressions.kinds,
+                    payloads: $in.plan.expressions.payloads,
+                    rows: $ctx.initial_result.initial.rows,
+                    literals: $in.literal_bases,
+                    base: $in.plan.base,
+                    count: $ctx.initial_result.initial.count
+                },
+                operands: {
+                    ...$in.operands,
+                    mapping: $ctx.initial_result.initial.rows,
+                    symbols: {
+                        bindings: $ctx.initial_result.initial.bindings,
+                        locals_base: $in.target_symbols,
+                        count: $in.plan.symbol_count
+                    }
+                },
+                first: $ctx.initial_result.initial.first
             }}
         />
 
+        <If on={$ctx.initial_result.initial.first != null && $ctx.drive == null}>
+            <Return
+                value={{
+                    rejected: Admission.Output.InvalidModule
+                }}
+            />
+        </If>
+
         <Return
             value={{
+                ...$ctx.initial_result,
+                publication: {
+                    symbols: $ctx.publish,
+                    literals: $in.source.literals
+                },
                 linked: $ctx.drive
             }}
         />
     </If>
 
-    <If on={$in.plan != null && $in.source != null}>
-        <Call fn="admission" in={$in.plan} />
-
-        <If on={$ctx.admission != Admission.Output.Ready}>
-            <Return
-                value={{
-                    rejected: $ctx.admission
-                }}
-            />
-        </If>
-
-        <Call module="plan" in={$in.plan} />
-
-        <Call fn="initial_result" />
-
-        <If on={$ctx.initial_result.initial != null}>
-            <Call
-                fn="symbols/suffix"
-                in={[
-                    $in.source.symbols,
-                    $ctx.initial_result.initial.bindings.length + 1
-                ]}
-            />
-
-            <If on={$ctx.suffix != null}>
-                <Call module="symbols/publish" in={$ctx.suffix} />
-
-                <Return
-                    value={{
-                        ...$ctx.initial_result,
-                        publication: {
-                            symbols: $ctx.publish,
-                            literals: $in.source.literals
-                        }
-                    }}
-                />
-            </If>
-
-            <Return
-                value={{
-                    ...$ctx.initial_result,
-                    publication: {
-                        literals: $in.source.literals
-                    }
-                }}
-            />
-        </If>
-
-        <Return value={$ctx.initial_result} />
-    </If>
-
-    <Return value={{}} />
+    <Return value={$ctx.initial_result} />
 </Module>

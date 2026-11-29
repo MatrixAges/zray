@@ -7,6 +7,8 @@ const target = @import("../call/target.zig");
 const Graph = @import("../project/source_graph/model.zig");
 const Declarations = @import("../project/prepare.zig").Declarations;
 const generated = @import("rx_options").generated_graph;
+const scope_rule = if (generated) @import("generated_rx_store_scope_bindings") else void;
+const ScopeInput = if (generated) std.meta.Child(scope_rule.Input) else void;
 
 const Row = struct {
     name: []const u8,
@@ -34,8 +36,6 @@ pub const Scope = struct {
 pub fn resolve(allocator: std.mem.Allocator, temporary: std.mem.Allocator, source: rx.ModuleSource, edges: []const Graph.Edge, sources: Graph.Sources, definitions: []const Store.Definition, issue: *?target.Diagnostic) Declarations.Error!Scope {
     if (definitions.len == 0 or edges.len == 0) return .{};
 
-    var bindings: Storage = .empty;
-
     var work: Work = .{
         .allocator = allocator,
         .temporary = temporary,
@@ -44,14 +44,13 @@ pub fn resolve(allocator: std.mem.Allocator, temporary: std.mem.Allocator, sourc
         .sources = sources,
         .definitions = definitions,
         .issue = issue,
-        .bindings = &bindings,
     };
 
     defer if (!generated) work.namespaces.deinit(temporary);
 
     try Declarations.walk(source.node, .Store, &work);
 
-    const rows = bindings.slice();
+    const rows = work.bindings.slice();
 
     return .{ .names = rows.items(.name), .paths = rows.items(.path), .types = rows.items(.type_id) };
 }
@@ -64,7 +63,7 @@ const Work = struct {
     sources: Graph.Sources,
     definitions: []const Store.Definition,
     issue: *?target.Diagnostic,
-    bindings: *Storage,
+    bindings: Storage = .empty,
     namespaces: if (generated) void else std.StringHashMapUnmanaged(void) = if (generated) {} else .empty,
     pub fn append(self: *Work, attributes: Declarations.Attributes) Declarations.Error!void {
         const row = self.references.next(.store).row;
@@ -74,7 +73,10 @@ const Work = struct {
 
         if (!seedIdentifier(name)) return self.fail(at.value_location, "Store namespace must be an identifier; use as for a different display name");
         if ((try self.namespaces.getOrPut(self.temporary, name)).found_existing) return self.fail(at.value_location, "Store namespace is already registered in this module");
-        try self.publish(item, attributes.first, name);
+
+        if (!try publishSeed(self.allocator, self.temporary, name, item.objects, &self.bindings)) {
+            return self.fail(attributes.first.value_location, "Store Object names must be identifiers");
+        }
     }
     fn definition(self: *const Work, row: usize) *const Store.Definition {
         const source = self.references.edges[row].target.source;
@@ -82,16 +84,25 @@ const Work = struct {
         return &self.definitions[self.sources.at(source).store];
     }
     pub fn publishDeclaration(self: *Work, row: usize, from: *const rx.ast.Attribute, namespace: []const u8) Declarations.Error!void {
-        try self.publish(self.definition(row), from, namespace);
-    }
-    fn publish(self: *Work, item: *const Store.Definition, from: *const rx.ast.Attribute, namespace: []const u8) Declarations.Error!void {
-        const published = if (comptime generated)
-            try publishGenerated(self.allocator, self.temporary, namespace, item.objects, self.bindings)
-        else
-            try publishSeed(self.allocator, self.temporary, namespace, item.objects, self.bindings);
+        const objects = self.definition(row).objects;
 
-        if (!published) return self.fail(from.value_location, "Store Object names must be identifiers");
+        if (objects.len == 0) return;
+
+        const identities = zx.memory.borrowTextColumn("identity", objects);
+        const columns: Bindings.Columns = .{ .names = zx.memory.borrowTextColumn("name", objects), .types = zx.memory.borrowNestedColumn(zx.ir.TypeId, &.{ "initial", "output_type" }, objects), .count = objects.len };
+        const Publication = std.meta.Child(std.meta.Child(@FieldType(ScopeInput, "publication")));
+        const publication = zx.columns.view(Publication, .{ .scope = namespace, .identities = &identities });
+        const result = try executeScope(self.temporary, &.{ .first = 0, .getters = &columns.view(std.meta.Child(@FieldType(ScopeInput, "getters"))), .known = null, .publication = &publication });
+        const published = result.publication.?;
+
+        if (!published.valid) return self.fail(from.value_location, "Store Object names must be identifiers");
+        try self.bindings.ensureUnusedCapacity(self.temporary, published.rows.len);
+
+        for (published.rows) |object| {
+            self.bindings.appendAssumeCapacity(.{ .name = try self.allocator.dupe(u8, object.name), .path = object.path, .type_id = object.type_id });
+        }
     }
+
     pub fn fail(self: *Work, location: rx.ast.Location, message: []const u8) Declarations.Error {
         const failed = try target.failure(self.allocator, .{ .path = self.owner, .location = location, .code = "capability", .message = message });
 
@@ -117,49 +128,6 @@ fn publishSeed(allocator: std.mem.Allocator, storage: std.mem.Allocator, scope: 
 
 fn seedIdentifier(name: []const u8) bool {
     return frontend.binding_path.valid(name) and std.mem.indexOfAny(u8, name, ".$") == null;
-}
-
-const memory = zx.memory;
-const binding_rule = @import("generated_rx_store_reference_bindings");
-const Input = std.meta.Child(binding_rule.Input);
-const Object = Store.Object;
-
-fn publishGenerated(allocator: std.mem.Allocator, storage: std.mem.Allocator, scope: []const u8, objects: []const Object, bindings: *Storage) std.mem.Allocator.Error!bool {
-    if (objects.len == 0) return true;
-
-    const names = memory.borrowTextColumn("name", objects);
-    const identities = memory.borrowTextColumn("identity", objects);
-    const ids = memory.borrowNestedColumn(zx.ir.TypeId, &.{ "initial", "output_type" }, objects);
-
-    const input: Input = .{
-        .scope = scope,
-        .objects = &.{ .names = @ptrCast(&names), .identities = @ptrCast(&identities), .ids = @ptrCast(&ids), .count = objects.len },
-    };
-
-    const result = binding_rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-        else => unreachable,
-    };
-
-    defer if (result.rows.len != 0) allocator.free(result.rows);
-
-    if (!result.valid) {
-        for (result.rows) |row| allocator.free(row.name);
-
-        return false;
-    }
-
-    try bindings.ensureUnusedCapacity(storage, result.rows.len);
-
-    for (result.rows) |row| {
-        bindings.appendAssumeCapacity(.{
-            .name = row.name,
-            .path = row.path,
-            .type_id = row.type_id,
-        });
-    }
-
-    return true;
 }
 
 pub const Bindings = struct {
@@ -250,8 +218,6 @@ pub const Bindings = struct {
 
         defer arena.deinit();
 
-        const rule = @import("generated_rx_store_scope_bindings");
-        const ScopeInput = std.meta.Child(rule.Input);
         const Known = std.meta.Child(@typeInfo(@FieldType(ScopeInput, "known")).optional.child);
         const known = if (graph) |g| g.pending.known_types.borrow(Known) else undefined;
 
@@ -259,12 +225,10 @@ pub const Bindings = struct {
             .getters = &columns.view(std.meta.Child(@FieldType(ScopeInput, "getters"))),
             .known = if (graph != null) &known else null,
             .first = first,
+            .publication = null,
         };
 
-        const result = rule.executeIn(arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => unreachable,
-        };
+        const result = try executeScope(arena.allocator(), &input);
 
         for (result.rows, 0..) |row, offset| {
             names[first + offset] = row.name;
@@ -274,3 +238,10 @@ pub const Bindings = struct {
         return @intCast(result.next);
     }
 };
+
+fn executeScope(allocator: std.mem.Allocator, input: scope_rule.Input) std.mem.Allocator.Error!scope_rule.Output {
+    return scope_rule.executeIn(allocator, input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+        else => unreachable,
+    };
+}

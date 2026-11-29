@@ -146,22 +146,12 @@ pub fn applyEntry(target: *ir.Program, function: ?ir.FunctionId, initializer: bo
         .initializer = if (initializer) &init else null,
     };
 
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+    const Row = std.meta.Child(@typeInfo(entry.Output).optional.child);
+    var row: Row = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(std.mem.asBytes(&row));
     const body = (columns.invoke(entry.executeValue, fixed.allocator(), &input) catch unreachable) orelse return;
 
-    frontend.applyFunctionBody(@ptrCast(target), &.{
-        .files = body.file,
-        .input_types = body.input_type,
-        .output_types = body.output_type,
-        .ownership = body.ownership,
-        .store_modes = body.store_mode,
-        .contracts = body.contracts,
-        .symbols = body.symbols,
-        .expressions = body.expressions,
-        .control = body.control,
-        .roots = body.root,
-        .stores = body.stores,
-    });
+    frontend.applyFunctionBody(target, body);
 }
 
 pub const Error = Types.Error || artifact.Error || error{ ConflictingInterface, InvalidAnalysis, InvalidIr, DuplicateExport, ConflictingStore, InvalidLibrary, InvalidInitializer, ConflictingInitializer };
