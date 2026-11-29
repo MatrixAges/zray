@@ -19,9 +19,7 @@ pub fn lower(self: *Lower, output: ?*@import("../node/blocks.zig").DeclarationSe
     self.abi_types = self.types;
     self.abi_layouts = self.layouts;
 
-    if (@import("genz_options").generated_analysis) {
-        try buildStateTypes(self, output, exported);
-    } else {
+    if (!@import("genz_options").generated_analysis) {
         try @import("type_bundle/seed.zig").stateTypes(self, output, exported);
     }
 
@@ -172,21 +170,13 @@ fn shared(self: *Lower, output: *@import("../node/blocks.zig").DeclarationSequen
     for ([_][]node.ExpressionId{ self.abi_types, self.abi_layouts, self.state_types, self.state_layouts, self.view_types }) |table| @memset(table, unset);
 }
 
-pub fn allocateAbiTables(allocator: std.mem.Allocator, count: usize) Lower.Error!struct {
-    values: []node.ExpressionId,
-    layouts: []node.ExpressionId,
-} {
-    const columns = try workspaceColumns(@import("generated_lowering_workspace_abi"), allocator, count);
-
-    return .{ .values = adoptIds(columns.values), .layouts = adoptIds(columns.layouts) };
-}
-
 fn prepareShared(self: *Lower) Lower.Error!void {
-    const columns = try workspaceColumns(@import("generated_lowering_workspace_shared"), self.allocator, self.types.len);
+    const columns = try workspaceColumns(@import("generated_lowering_workspace_shared"), self.allocator, self.program.types.count());
 
-    @memcpy(self.abi_types, adoptIds(columns.values));
-    @memcpy(self.abi_layouts, self.abi_types);
-
+    self.types = adoptIds(columns.abi_types);
+    self.layouts = adoptIds(columns.abi_layouts);
+    self.abi_types = self.types;
+    self.abi_layouts = self.layouts;
     self.state_types = adoptIds(columns.values);
     self.state_layouts = adoptIds(columns.layouts);
     self.view_types = adoptIds(columns.views);
@@ -332,53 +322,44 @@ const TypeDefinitions = struct {
 
     pub fn build(self: *Lower, declarations: ?*@import("../node/blocks.zig").DeclarationSequence.Output, exported: bool) Lower.Error!bool {
         const Input = std.meta.Child(generated.Input);
-        const Output = std.meta.Child(@FieldType(std.meta.Child(generated.Output), "types"));
         const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
-        var scratch = std.heap.ArenaAllocator.init(self.workspace);
-
-        defer scratch.deinit();
 
         const input: Input = .{
             .types = &types,
+            .selected = self.state_plan.selected,
+            .element_storage = self.state_plan.element_storage,
+            .borrowed = self.state_plan.borrowed,
+            .keys = std.mem.sliceAsBytes(self.state_plan.keys),
             .names = self.type_names,
             .base = @intCast(self.builder.nodes.expressions.tags.items.len),
             .field_base = @intCast(self.builder.nodes.field_columns.count()),
             .exported = exported,
         };
 
-        const result = @import("zx").columns.invoke(generated.executeValue, scratch.allocator(), &input) catch |err| switch (err) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => unreachable,
-        };
+        const result = (@import("zx").columns.invoke(generated.executeValue, self.allocator, &input) catch |err|
+            return @import("construction/publication.zig").failure(err)) orelse return error.OutOfMemory;
 
-        const output = result.types;
+        try appendTypeRows(self, declarations, result.abi);
+        try appendTypeRows(self, declarations, result.state);
 
-        if (!output.valid) return error.OutOfMemory;
+        self.types = adoptIds(result.abi.values);
+        self.layouts = adoptIds(result.abi.layouts);
+        self.state_types = adoptIds(result.state.values);
+        self.state_layouts = adoptIds(result.state.layouts);
+        self.view_types = adoptIds(result.state.views);
 
-        @memcpy(std.mem.sliceAsBytes(self.types), std.mem.sliceAsBytes(output.values));
-        @memcpy(std.mem.sliceAsBytes(self.layouts), std.mem.sliceAsBytes(output.layouts));
-
-        try appendTypeRows(self, declarations, Output, output, result.fields, if (self.type_names != null) .text else .owned);
-
-        return output.has_lists;
+        return result.abi.has_lists;
     }
 };
 
 pub const ExportNames = struct {
     const Analysis = @import("state_value/analysis.zig");
 
-    pub fn build(owned: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, base_names: []const []const u8, state_plan: Analysis) std.mem.Allocator.Error![]const []const u8 {
+    pub fn build(owned: std.mem.Allocator, _: std.mem.Allocator, program: ir.Program, base_names: []const []const u8, state_plan: Analysis) std.mem.Allocator.Error![]const []const u8 {
         if (!@import("genz_options").generated_analysis) return seed(owned, program, base_names, state_plan);
 
         const generated = @import("generated_abi_type_names");
         const Input = std.meta.Child(generated.Input);
-        var scratch = std.heap.ArenaAllocator.init(workspace);
-        var buffer: [std.heap.page_size_min]u8 = undefined;
-        var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-        defer scratch.deinit();
-
-        const temporary = buffered.allocator();
 
         const input: Input = .{
             .kinds = program.types.kinds,
@@ -387,25 +368,10 @@ pub const ExportNames = struct {
             .keys = std.mem.sliceAsBytes(state_plan.keys),
         };
 
-        const output = generated.executeIn(temporary, &input) catch |err| switch (err) {
+        return generated.executeIn(owned, &input) catch |err| switch (err) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };
-
-        const names = try owned.alloc([]const u8, output.names.len);
-
-        errdefer owned.free(names);
-
-        var copied: usize = 0;
-
-        errdefer for (names[0..copied], output.origins[0..copied]) |name, origin| if (origin == null) owned.free(name);
-
-        for (output.names, output.origins, names) |name, origin, *target| {
-            target.* = if (origin) |id| base_names[id] else try owned.dupe(u8, name);
-            copied += 1;
-        }
-
-        return names;
     }
     fn seed(owned: std.mem.Allocator, program: ir.Program, base_names: []const []const u8, state_plan: Analysis) std.mem.Allocator.Error![]const []const u8 {
         var type_names: std.ArrayList([]const u8) = .empty;
@@ -568,67 +534,13 @@ pub fn materializeType(frame: *anyopaque, id: u32, representation: @import("expr
     });
 }
 
-fn appendTypeRows(self: *Lower, declarations: ?*@import("../node/blocks.zig").DeclarationSequence.Output, comptime Output: type, output: anytype, fields: anytype, mode: module.Mode) Lower.Error!void {
-    const columns = @import("zx").columns;
-    const expressions = columns.view(std.meta.Child(@FieldType(Output, "expressions")), output.expressions);
-    const constants = columns.view(std.meta.Child(@FieldType(Output, "declarations")), output.declarations);
+fn appendTypeRows(self: *Lower, declarations: ?*@import("../node/blocks.zig").DeclarationSequence.Output, rows: anytype) Lower.Error!void {
     const nodes = self.builder.nodes;
     const start = nodes.declaration_rows.tags.items.len;
 
-    switch (mode) {
-        inline else => |selected| module.appendColumns(self.allocator, nodes, .{
-            .expressions = expressions,
-            .statements = {},
-            .fields = fields,
-            .declarations = constants,
-        }, .{
-            .expressions = selected,
-            .declarations = if (selected == .owned) .owned else .borrowed,
-            .borrow_field_text = true,
-        }) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.InvalidAst => unreachable,
-        },
-    }
+    module.appendBorrowed(self.allocator, nodes, @TypeOf(rows), rows) catch |err| return @import("construction/publication.zig").failure(err);
 
-    if (declarations) |roots| try roots.spans.append(.{ .start = @intCast(start), .len = @intCast(constants.tags.len) });
-}
-
-fn buildStateTypes(self: *Lower, declarations: ?*@import("../node/blocks.zig").DeclarationSequence.Output, exported: bool) Lower.Error!void {
-    const generated = @import("generated_state_types");
-    const node_view = @import("../node/view.zig");
-    const Input = std.meta.Child(generated.Input);
-    const Output = std.meta.Child(@FieldType(std.meta.Child(generated.Output), "types"));
-    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
-    const allocator = self.allocator;
-
-    const input: Input = .{
-        .types = &types,
-        .selected = self.state_plan.selected,
-        .element_storage = self.state_plan.element_storage,
-        .borrowed = self.state_plan.borrowed,
-        .keys = std.mem.sliceAsBytes(self.state_plan.keys),
-        .names = self.type_names,
-        .abi_types = node_view.slice(@FieldType(Input, "abi_types"), @as([]const node.ExpressionId, self.abi_types)),
-        .abi_layouts = node_view.slice(@FieldType(Input, "abi_layouts"), @as([]const node.ExpressionId, self.abi_layouts)),
-        .base = @intCast(self.builder.nodes.expressions.tags.items.len),
-        .field_base = @intCast(self.builder.nodes.field_columns.count()),
-        .exported = exported,
-    };
-
-    const result = @import("zx").columns.invoke(generated.executeValue, allocator, &input) catch |err| switch (err) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-        else => unreachable,
-    };
-
-    const output = result.types;
-
-    if (!output.valid) return error.OutOfMemory;
-    try appendTypeRows(self, declarations, Output, output, result.fields, .borrowed);
-
-    self.state_types = adoptIds(output.values);
-    self.state_layouts = adoptIds(output.layouts);
-    self.view_types = adoptIds(output.views);
+    if (declarations) |roots| try roots.spans.append(.{ .start = @intCast(start), .len = @intCast(rows.declarations.tags.len) });
 }
 
 /// Takes a table allocated by the generated type builder.

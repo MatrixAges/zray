@@ -80,36 +80,6 @@ export type ParsedManifest = {
     layout?: LayoutColumns
 }
 
-export type ScopeTextColumn = {
-    bytes: u8[],
-    count: u64,
-    offset: u64,
-    stride: u64
-}
-
-export type ScopeListColumn = {
-    bytes: u8[],
-    count: u64,
-    list_offset: u64,
-    list_stride: u64,
-    offset: u64,
-    stride: u64
-}
-
-export type MemberColumns = {
-    names: ScopeTextColumn,
-    versions: ScopeTextColumn,
-    production_names: ScopeListColumn,
-    production_requirements: ScopeListColumn,
-    development_names: ScopeListColumn,
-    development_requirements: ScopeListColumn
-}
-
-export type ProjectMembers = {
-    paths: ScopeTextColumn,
-    declarations: MemberColumns
-}
-
 export type LayoutColumns = {
     kinds: i32[],
     starts: u64[],
@@ -122,9 +92,3 @@ export declare function parsePackageManifest(
     bytes: u8[],
     with_layout: bool
 ): ParsedManifest throws
-
-export declare function projectMemberColumns(
-    allocator,
-    paths: string[],
-    manifests: ManifestData[]
-): ProjectMembers throws { OutOfMemory }

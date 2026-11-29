@@ -101,13 +101,12 @@ pub fn checkView(allocator: std.mem.Allocator, source: []const u8, comments: any
 
     const temporary = arena.allocator();
     const output = try execute(temporary, try prepareView(temporary, false, source, comments, view, body));
-
-    if (!output.has_edits) return null;
+    const message = output.message orelse return null;
 
     return .{
         .code = .spacing,
         .span = .{ .start = @intCast(output.first_start), .end = @intCast(output.first_end) },
-        .message = "import order or blank lines do not match built-in rules; run zxc fmt",
+        .message = message,
     };
 }
 
@@ -346,7 +345,7 @@ pub const readability = struct {
         if (!expression.condition_list or expression.span.start >= text.len) return false;
 
         if (comptime !seed) {
-            return run(.{ .mode = .Bullet, .terms = 0, .list = true, .steps = 0, .width = 0, .text = text[0 .. expression.span.start + 1], .nested = false }) != null;
+            return run(.{ .mode = .Bullet, .terms = 0, .list = true, .steps = 0, .text = text[0 .. expression.span.start + 1], .nested = false }) != null;
         }
 
         if (text[expression.span.start] != '-') return false;
@@ -358,8 +357,7 @@ pub const readability = struct {
     }
     pub fn item(source: []const u8, expression: anytype, nested: bool) ?zx.Diagnostic {
         const text = source[expression.span.start..expression.span.end];
-        const width = std.unicode.utf8CountCodepoints(text) catch text.len;
-        const message = checkItem(expression.condition_terms, width, text, nested) orelse return null;
+        const message = checkItem(expression.condition_terms, text, nested) orelse return null;
 
         return .{ .code = .style, .span = expression.span, .message = message };
     }
@@ -372,7 +370,7 @@ pub const readability = struct {
             cursor = syntax.value(cursor).pipeline.input;
         }
 
-        if (checkPipeline(steps, 0, "")) |message| return .{ .code = .style, .span = expression.span, .message = message };
+        if (checkPipeline(steps, "")) |message| return .{ .code = .style, .span = expression.span, .message = message };
 
         const text = source orelse return null;
 
@@ -388,33 +386,30 @@ pub const readability = struct {
     }
     fn part(source: []const u8, expression: anytype, steps: u64) ?zx.Diagnostic {
         const text = source[expression.span.start..expression.span.end];
-        const width = std.unicode.utf8CountCodepoints(text) catch text.len;
-        const message = checkPipeline(steps, width, text) orelse return null;
+        const message = checkPipeline(steps, text) orelse return null;
 
         return .{ .code = .style, .span = expression.span, .message = message };
     }
     pub fn ternary(source: ?[]const u8, expression: anytype) ?zx.Diagnostic {
         const value = syntax.value(expression).conditional;
         const text = if (source) |raw| raw[expression.span.start..expression.span.end] else "";
-        const complex = !simple(value.condition) or !simple(value.yes) or !simple(value.no);
+        const complex = !simple(value.condition, true) or !simple(value.yes, true) or !simple(value.no, true);
         const message = checkTernary(text, complex) orelse return null;
 
         return .{ .code = .style, .span = expression.span, .message = message };
     }
-    fn simple(expression: anytype) bool {
+    fn simple(expression: anytype, allow_call: bool) bool {
         return switch (syntax.value(expression)) {
             .identifier, .number, .string, .boolean, .null_value => true,
-            .field => |value| simple(value.target),
-            .index => |value| simple(value.target) and simple(value.index),
-            .unary => |value| simple(value.operand),
-            .binary => |value| simple(value.left) and simple(value.right),
+            .field => |value| simple(value.target, allow_call),
+            .index => |value| simple(value.target, allow_call) and simple(value.index, allow_call),
+            .unary => |value| simple(value.operand, allow_call),
+            .binary => |value| simple(value.left, allow_call) and simple(value.right, allow_call),
             .call => |value| result: {
-                if (!simpleValue(value.callee)) break :result false;
+                if (!allow_call or !simple(value.callee, false)) break :result false;
 
                 for (0..value.arguments.len) |index| {
-                    const argument = syntax.item(value.arguments, index);
-
-                    if (!simpleValue(argument)) break :result false;
+                    if (!simple(syntax.item(value.arguments, index), false)) break :result false;
                 }
 
                 break :result true;
@@ -423,36 +418,25 @@ pub const readability = struct {
         };
     }
 
-    fn simpleValue(expression: anytype) bool {
-        return switch (syntax.value(expression)) {
-            .identifier, .number, .string, .boolean, .null_value => true,
-            .field => |value| simpleValue(value.target),
-            .index => |value| simpleValue(value.target) and simpleValue(value.index),
-            .unary => |value| simpleValue(value.operand),
-            .binary => |value| simpleValue(value.left) and simpleValue(value.right),
-            else => false,
-        };
+    pub fn conditionMessage(terms: u64, list: bool, branch: bool) ?[]const u8 {
+        if (comptime seed) return if (!policy.check(terms, list, branch)) null else if (branch) "if conditions with more than two terms must use a separate condition binding" else "boolean expressions with more than three terms must use a condition list";
+
+        return run(.{ .mode = if (branch) .Branch else .Shortcut, .terms = terms, .list = list, .steps = 0, .text = "", .nested = false });
     }
+    fn checkPipeline(steps: u64, text: []const u8) ?[]const u8 {
+        if (comptime seed) return policy.checkPipeline(steps, std.unicode.utf8CountCodepoints(text) catch text.len, hasLineBreak(text));
 
-    pub fn checkCondition(terms: u64, list: bool, branch: bool) bool {
-        if (comptime seed) return policy.check(terms, list, branch);
-
-        return run(.{ .mode = if (branch) .Branch else .Shortcut, .terms = terms, .list = list, .steps = 0, .width = 0, .text = "", .nested = false }) != null;
+        return run(.{ .mode = .Pipeline, .terms = 0, .list = false, .steps = steps, .text = text, .nested = false });
     }
-    fn checkPipeline(steps: u64, width: u64, text: []const u8) ?[]const u8 {
-        if (comptime seed) return policy.checkPipeline(steps, width, hasLineBreak(text));
+    fn checkItem(terms: u64, text: []const u8, nested: bool) ?[]const u8 {
+        if (comptime seed) return policy.checkItem(terms, std.unicode.utf8CountCodepoints(text) catch text.len, hasLineBreak(text), nested);
 
-        return run(.{ .mode = .Pipeline, .terms = 0, .list = false, .steps = steps, .width = width, .text = text, .nested = false });
-    }
-    fn checkItem(terms: u64, width: u64, text: []const u8, nested: bool) ?[]const u8 {
-        if (comptime seed) return policy.checkItem(terms, width, hasLineBreak(text), nested);
-
-        return run(.{ .mode = .Item, .terms = terms, .list = true, .steps = 0, .width = width, .text = text, .nested = nested });
+        return run(.{ .mode = .Item, .terms = terms, .list = true, .steps = 0, .text = text, .nested = nested });
     }
     fn checkTernary(text: []const u8, complex: bool) ?[]const u8 {
         if (comptime seed) return policy.checkTernary(hasLineBreak(text), complex);
 
-        return run(.{ .mode = .Ternary, .terms = 0, .list = false, .steps = 0, .width = 0, .text = text, .nested = complex });
+        return run(.{ .mode = .Ternary, .terms = 0, .list = false, .steps = 0, .text = text, .nested = complex });
     }
     fn hasLineBreak(text: []const u8) bool {
         return std.mem.indexOfAny(u8, text, "\r\n") != null;

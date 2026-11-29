@@ -10,14 +10,12 @@ export type Input = Request.Pick("tuple_expressions", "selected") & {
 export type Output = Tuple?
 
 export default function (in: Input): Output {
-    const expressions = in.tuple_expressions
-
-    if (!in.enabled || expressions == null) {
+    if (!in.enabled) {
         return null
     }
 
     return {
-        expressions,
+        expressions: in.tuple_expressions,
         types: in.types,
         active: in.active,
         selected: in.selected

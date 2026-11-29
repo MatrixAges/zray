@@ -5,7 +5,13 @@
     <Args in={Publication.Input} out={Publication.Output} />
 
     <If on={$in.query != null}>
-        <Call fn="evidence/write" in={$in.query.evidence} />
+        <Call
+            fn="evidence/write"
+            in={{
+                ...$in.query.evidence,
+                bindings: $in.query.bindings
+            }}
+        />
 
         <Call
             fn="prepare"

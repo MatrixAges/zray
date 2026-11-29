@@ -1,0 +1,37 @@
+import readTextFields from "../../manifest/json/text_fields"
+
+import type { Release as Row } from "../../../package_rules/registry/model"
+import type { Cursor as Input } from "../../manifest/json/model"
+
+export type Output = {
+    value?: Row,
+    after: u64,
+    error_name?: string
+}
+
+export default function (in: Input): Output {
+    const row = readTextFields({
+        ...in,
+        names: [
+            "version",
+            "archive",
+            "sha256"
+        ]
+    })
+
+    if (row.error_name != null) {
+        return {
+            after: row.after,
+            error_name: row.error_name
+        }
+    }
+
+    return {
+        after: row.after,
+        value: {
+            version: row.values[0],
+            archive: row.values[1],
+            sha256: row.values[2]
+        }
+    }
+}

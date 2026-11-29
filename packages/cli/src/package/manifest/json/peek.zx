@@ -1,0 +1,37 @@
+import { Kind } from "./model"
+import space from "./space"
+
+import type { Cursor as Input } from "./model"
+
+export type Output = {
+    kind: Kind,
+    offset: u64
+}
+
+export default function (in: Input): Output {
+    const offset = space(in)
+
+    if (offset == in.source.length) {
+        return {
+            kind: Kind.End,
+            offset
+        }
+    }
+
+    const byte = in.source[offset]
+    const number = byte >= 48 && byte <= 57
+
+    return {
+        offset,
+        kind: match {
+            byte == 91 => Kind.OpenArray,
+            byte == 123 => Kind.OpenObject,
+            byte == 34 => Kind.Text,
+            byte == 45 || number => Kind.Number,
+            byte == 116 => Kind.True,
+            byte == 102 => Kind.False,
+            byte == 110 => Kind.Null,
+            _ => Kind.Invalid
+        }
+    }
+}

@@ -1,0 +1,67 @@
+import type { ManifestData } from "package_workspace_host"
+import type { Column } from "../../package_rules/metadata/text"
+import type { Entry } from "../../package_rules/workspace/manifest/declarations"
+import type { Manifests } from "../../package_rules/workspace/manifest/model"
+
+export type Input = [string[], ManifestData[]]
+
+export type Output = {
+    paths: Column,
+    declarations: Manifests
+}
+
+export default function (in: Input): Output {
+    const [paths, manifests] = in
+
+    const names: string[] = []
+    const versions: string[] = []
+    const production: Entry[][] = []
+    const development: Entry[][] = []
+
+    const rows = loop({
+        index: 0,
+        names,
+        versions,
+        production,
+        development
+    }, {
+        while: state => state.index < manifests.length,
+        next: state => {
+            const manifest = manifests[state.index]
+
+            state.names = state.names.push(manifest.name)[0]
+            state.versions = state.versions.push(manifest.version)[0]
+            state.production = state.production.push(manifest.dependencies)[0]
+            state.development = state.development.push(manifest.dev_dependencies)[0]
+            state.index += 1
+        }
+    })
+
+    return {
+        paths: {
+            values: paths
+        },
+        declarations: {
+            names: {
+                values: rows.names
+            },
+            versions: {
+                values: rows.versions
+            },
+            production_names: {
+                rows: rows.production
+            },
+            production_requirements: {
+                rows: rows.production,
+                requirement: true
+            },
+            development_names: {
+                rows: rows.development
+            },
+            development_requirements: {
+                rows: rows.development,
+                requirement: true
+            }
+        }
+    }
+}

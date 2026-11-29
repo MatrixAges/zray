@@ -1,14 +1,15 @@
-import type { Previous } from "installation_host"
-import type { TextColumn } from "memory"
-import type { Origins } from "package_graph_host"
+import type { Column as Text } from "../../../package_rules/metadata/text"
 import type { Manifests } from "../../../package_rules/workspace/manifest/model"
+import type { Origins } from "../../graph/data"
 import type { LockedArchives } from "../model"
+import type { Previous } from "./previous"
 
 export type Input = {
     root: string,
     manifests: Manifests,
-    paths: TextColumn,
-    count: u64
+    paths: Text,
+    count: u64,
+    limit: u64
 }
 
 export type Reusable = {
@@ -20,6 +21,7 @@ export type Reusable = {
 export type Output = {
     has_lock: bool,
     unreadable?: bool,
+    error_name?: string,
     reuse?: Reusable
 }
 

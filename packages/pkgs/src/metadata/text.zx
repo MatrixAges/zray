@@ -1,0 +1,26 @@
+import memory from "memory"
+
+import type { TextColumn } from "memory"
+
+export type Column = {
+    native?: TextColumn,
+    values?: string[]
+}
+
+export type Input = [Column, u64]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [column, row] = in
+
+    const values = column.values
+
+    if (values != null) {
+        return values[row]
+    }
+
+    const native = column.native
+
+    return native == null ? "" : (memory.readTextColumn(native, row, false) ?? "")
+}

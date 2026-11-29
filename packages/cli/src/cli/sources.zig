@@ -5,14 +5,6 @@ const Libraries = @import("library/inputs.zig");
 const Text = @import("sources/text.zig");
 const zx = @import("zx");
 
-pub fn read(io: std.Io, allocator: std.mem.Allocator, source: []const u8, project: compiler.project.Options, cache: *compiler.project.ParseCache) ![]const compiler.project.Source {
-    return readWithInputs(io, allocator, source, project, cache, null);
-}
-
-pub fn readWithInputs(io: std.Io, allocator: std.mem.Allocator, source: []const u8, project: compiler.project.Options, cache: *compiler.project.ParseCache, inputs: ?*Inputs) ![]const compiler.project.Source {
-    return readWithLibraries(io, allocator, source, project, cache, inputs, null);
-}
-
 pub fn readWithLibraries(io: std.Io, allocator: std.mem.Allocator, source: []const u8, project: compiler.project.Options, cache: *compiler.project.ParseCache, inputs: ?*Inputs, libraries: ?*Libraries) ![]const compiler.project.Source {
     var traversal: Traversal = .{ .io = io, .allocator = allocator, .project = project, .cache = cache, .inputs = inputs, .libraries = libraries };
 
@@ -60,24 +52,15 @@ pub const Traversal = struct {
 
         var state_value: std.meta.Child(StoreState) = .{ .paths = traversal.seen_paths, .has_rx = false };
         var state_ptr: StoreState = &state_value;
-        var host: StoreHost = .{ .store_0 = &state_ptr };
+        var host: StoreHost = undefined;
+        host.store_0 = &state_ptr;
         const arena = &traversal.seen_arena.?;
 
-        var exchange: std.meta.Child(rule.Input) = .{
-            .phase = .Start,
-            .waiting = false,
+        var exchange = (try @import("cli_source").initial_source_discovery.executeIn(arena.allocator(), &.{
             .root = project.root_dir,
             .root_path = path,
             .known = known,
-            .row = 0,
-            .index = 0,
-            .owner = "",
-            .imports = &.{},
-            .resolved = null,
-            .path = null,
-            .bytes = null,
-            .valid = false,
-        };
+        })).*;
 
         while (true) {
             const step = try rule.execute(arena, &exchange, &host);
@@ -116,13 +99,7 @@ const abi = @import("cli_abi").layouts.@"zig:source_loader_host";
 const rule = @import("cli_source").discover_sources;
 pub const KnownSources = *const abi.KnownSources;
 const StoreState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-
-const StoreHost = struct {
-    store_0: *StoreState,
-    pub fn commit(self: *StoreHost, pending: anytype) error{}!void {
-        if (pending.store_0) |next| self.store_0.* = next;
-    }
-};
+const StoreHost = Inputs.StoreHost(rule, null);
 
 const Discovery = struct {
     traversal: *Traversal,

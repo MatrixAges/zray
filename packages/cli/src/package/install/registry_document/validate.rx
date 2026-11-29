@@ -1,0 +1,40 @@
+<Module>
+    <Type from="model" as="Registry" />
+
+    <Args in={[string, u64]} out={Registry.Output} />
+
+    <Call fn="decode" in={$in[0]} />
+
+    <If on={$ctx.decode.value != null}>
+        <Call
+            fn="rows"
+            in={[
+                $ctx.decode.value,
+                $in[1]
+            ]}
+        />
+
+        <Call fn="../../../package_rules/registry/validate_rows" />
+        <Call fn="../../../package_rules/registry/status_name" />
+
+        <If on={$ctx.status_name != null}>
+            <Return
+                value={{
+                    error_name: $ctx.status_name
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                rows: $ctx.rows
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            error_name: $ctx.decode.error_name
+        }}
+    />
+</Module>

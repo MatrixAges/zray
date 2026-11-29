@@ -28,15 +28,22 @@ export type Ast = {
     conditional_error_capture: u8[]?[]
 }
 
+export type Origin = {
+    expressions: Expressions,
+    forms: Forms,
+    null_count: u64,
+    base: u32,
+    root: u32,
+    valid: bool
+}
+
 export type Input = {
     mode: Mode,
-    ast: Ast,
+    origin?: Origin,
     value: u32,
     layout: u32,
     type_expr: u32,
     storage_layout: u32,
-    is_tuple: bool,
-    arity: u64,
     capture?: Capture,
     expression_base: u32,
     statement_base: u32,
@@ -45,8 +52,7 @@ export type Input = {
 
 export type Request = {
     construction: Input,
-    target?: u32,
-    origin: bool
+    target?: u32
 }
 
 export type State = {

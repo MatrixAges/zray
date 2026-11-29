@@ -1,0 +1,24 @@
+import type { Columns as FieldColumns } from "../../../ast/fields/model"
+import type { Input as State, Published as StateTypes } from "../state/model"
+import type { Input as Definitions, Output, Published } from "./model"
+
+export type Input = Definitions & State.Pick(
+    "selected",
+    "element_storage",
+    "borrowed",
+    "keys"
+)
+
+export type Rows = {
+    abi: Published & {
+        fields: FieldColumns
+    },
+    state: StateTypes & {
+        fields: FieldColumns
+    }
+}
+
+export type Layouts = {
+    source: Input,
+    abi: Output
+}

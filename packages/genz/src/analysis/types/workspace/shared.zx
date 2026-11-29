@@ -5,6 +5,8 @@ export type Input = {
 }
 
 export type Output = {
+    abi_types: u32[],
+    abi_layouts: u32[],
     values: u32[],
     layouts: u32[],
     views: u32[]
@@ -15,18 +17,24 @@ export default function (in: Input): Output {
 
     return loop({
         index: 0,
+        abi_types: empty,
+        abi_layouts: empty,
         values: empty,
         layouts: empty,
         views: empty
     }, {
         while: state => state.index < in.count,
         next: state => {
+            state.abi_types = state.abi_types.push(max_u32)[0]
+            state.abi_layouts = state.abi_layouts.push(max_u32)[0]
             state.values = state.values.push(max_u32)[0]
             state.layouts = state.layouts.push(max_u32)[0]
             state.views = state.views.push(max_u32)[0]
             state.index += 1
         },
         return: state => ({
+            abi_types: state.abi_types,
+            abi_layouts: state.abi_layouts,
             values: state.values,
             layouts: state.layouts,
             views: state.views

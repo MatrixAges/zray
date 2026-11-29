@@ -1,0 +1,21 @@
+import memory from "memory"
+
+import type { Rows } from "./model"
+
+export type Input = [Rows, u64, u64]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [rows, owner, edge] = in
+
+    const values = rows.values
+
+    if (values != null) {
+        return values[owner][edge].target
+    }
+
+    const native = rows.native
+
+    return native == null ? 0 : memory.readListIndex(native, owner, edge)
+}

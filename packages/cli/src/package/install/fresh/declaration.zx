@@ -1,4 +1,4 @@
-import memory from "memory"
+import { read } from "../../../package_rules/workspace/manifest/declarations"
 
 import type { DeclarationInput } from "./model"
 
@@ -25,9 +25,17 @@ export default function (in: Input): Output {
 
     if (cursor < production) {
         return {
-            name: memory.readListText(workspace.production_names, owner, cursor),
+            name: read([
+                workspace.production_names,
+                owner,
+                cursor
+            ]),
             requirement:
-                memory.readListText(workspace.production_requirements, owner, cursor),
+                read([
+                    workspace.production_requirements,
+                    owner,
+                    cursor
+                ]),
             development: false
         }
     }
@@ -35,9 +43,17 @@ export default function (in: Input): Output {
     const row = cursor - production
 
     return {
-        name: memory.readListText(workspace.development_names, owner, row),
+        name: read([
+            workspace.development_names,
+            owner,
+            row
+        ]),
         requirement:
-            memory.readListText(workspace.development_requirements, owner, row),
+            read([
+                workspace.development_requirements,
+                owner,
+                row
+            ]),
         development: true
     }
 }

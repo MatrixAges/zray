@@ -1,4 +1,4 @@
-import memory from "memory"
+import readText from "../../../package_rules/metadata/text"
 
 import type { Projection as Input, Reusable as Output } from "./model"
 
@@ -16,16 +16,12 @@ export default function (in: Input): Output {
             if (origins.local[state.index] == 0) {
                 state.paths = state.paths.push(null)[0]
             } else {
-                state.paths =
-                    state.paths.push(
-                        (
-                            memory.readTextColumn(
-                                origins.workspace_paths,
-                                state.index,
-                                false
-                            ) ?? ""
-                        )
-                    )[0]
+                const path = readText([
+                    origins.workspace_paths,
+                    state.index
+                ])
+
+                state.paths = state.paths.push(path)[0]
             }
 
             state.index += 1

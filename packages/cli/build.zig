@@ -74,9 +74,7 @@ pub fn build(b: *std.Build) void {
     native_resources.addImport("native_resource_abi", host.import_table.get("cli_source").?.import_table.get("zxc_abi").?);
 
     for ([_][]const u8{
-        "package_graph_host",
         "package_workspace_host",
-        "lint_workflow_host",
         "source_loader_host",
         "native_build_host",
     }) |name| cli_source.addImport(name, host);

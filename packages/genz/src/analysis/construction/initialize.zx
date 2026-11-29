@@ -1,22 +1,50 @@
 import initialize from "../../ast/context/initialize"
 import empty from "../../ast/statements/empty"
+import relocate from "./origin/relocate"
 
 import type { Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
+    const context = initialize({
+        ...in.pick([
+            "capture",
+            "expression_base",
+            "statement_base",
+            "serial"
+        ]),
+        field_base: 0
+    })
+
+    const origin = in.origin
+
+    if (origin == null) {
+        return {
+            source: in,
+            context,
+            storage: empty({}),
+            root: in.value,
+            uses_allocator: false
+        }
+    }
+
+    const prepared = relocate({
+        origin,
+        base: in.expression_base
+    })
+
     return {
         source: in,
-        context: initialize({
-            ...in.pick([
-                "capture",
-                "expression_base",
-                "statement_base",
-                "serial"
-            ]),
-            field_base: 0
-        }),
+        context: {
+            ...context,
+            ...prepared.pick([
+                "expressions",
+                "forms",
+                "null_count",
+                "valid"
+            ])
+        },
         storage: empty({}),
-        root: in.value,
+        root: prepared.root,
         uses_allocator: false
     }
 }

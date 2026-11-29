@@ -1,10 +1,11 @@
-import type { TextColumn } from "memory"
-import type { Locked, Mapping, Origins } from "package_graph_host"
 import type { ManifestData } from "package_workspace_host"
 import type { ObservationContext } from "snapshot_host"
+import type { Column as Text } from "../../package_rules/metadata/text"
 import type { Edge } from "../../package_rules/workspace/edges/model"
+import type { Locked } from "../../package_rules/workspace/manifest/model"
 import type { Manifests } from "../../package_rules/workspace/manifest/model"
 import type { Status as ReceiptStatus } from "../../store/receipt/model"
+import type { Mapping, Origins } from "./data"
 
 export enum Status {
     Valid,
@@ -25,12 +26,13 @@ export type Read = {
 }
 
 export type Members = {
-    member_paths: TextColumn,
+    member_paths: Text,
     member_count: u64
 }
 
 export type Installed = Read & Members & {
-    declarations: Manifests
+    declarations: Manifests,
+    limit: u64
 }
 
 export type Input = Workspace & {

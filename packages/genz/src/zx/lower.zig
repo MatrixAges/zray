@@ -405,7 +405,7 @@ pub fn construct(self: *Self, type_id: ir.TypeId, value: node.ExpressionId) Erro
 }
 
 pub fn constructWithLayout(self: *Self, id: ir.TypeId, value: node.ExpressionId, layout: ?node.ExpressionId) Error!node.ExpressionId {
-    const entry = ConstructionSnapshot.entry;
+    const entry = @import("generated_construction");
     const publication = @import("construction/publication.zig");
     const Input = std.meta.Child(entry.Input);
     const Preparation = std.meta.Child(@FieldType(Input, "preparation"));
@@ -417,14 +417,7 @@ pub fn constructWithLayout(self: *Self, id: ir.TypeId, value: node.ExpressionId,
     const program: *const ir.Program = &self.program;
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Borrow, "types")), program.types);
     const nodes = self.builder.nodes;
-
-    const functions: Functions = .{
-        .output_types = program.functions.output_types,
-        .native_modules = program.functions.native_modules,
-        .expressions = zx.columns.slice(@FieldType(Functions, "expressions"), program.functions.expressions),
-        .stores = zx.columns.slice(@FieldType(Functions, "stores"), program.functions.stores),
-        .contracts = zx.columns.slice(@FieldType(Functions, "contracts"), program.functions.contracts),
-    };
+    const functions = zx.columns.borrow(Functions, &program.functions);
 
     const borrow: Borrow = .{
         .types = &types,
@@ -444,6 +437,7 @@ pub fn constructWithLayout(self: *Self, id: ir.TypeId, value: node.ExpressionId,
 
     const input: Input = .{
         .writer = @ptrCast(&writer),
+        .ast = &publication.borrowExpressionColumns(std.meta.Child(@FieldType(Input, "ast")), self),
         .preparation = &.{
             .frame = @ptrCast(self),
             .id = index,
@@ -461,64 +455,10 @@ pub fn constructWithLayout(self: *Self, id: ir.TypeId, value: node.ExpressionId,
 
     defer scratch.deinit();
 
-    var state: ConstructionSnapshot.State = &ConstructionSnapshot.initial;
-
-    var host: ConstructionSnapshot = .{
-        .lowering = self,
-        .store_0 = &state,
-        .before = ConstructionSnapshot.positions(self),
-    };
-
-    const root = entry.executeIn(buffered.allocator(), &input, &host) catch |err| return publication.failure(err);
+    const root = entry.executeIn(buffered.allocator(), &input) catch |err| return publication.failure(err);
 
     return @fromBackingInt(root);
 }
-
-const ConstructionSnapshot = struct {
-    const entry = @import("generated_construction");
-    const State = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
-    const Snapshot = std.meta.Child(State);
-    const Ast = std.meta.Child(@FieldType(Snapshot, "ast"));
-    const Positions = struct { serial: usize, declarations: usize, statements: usize, references: usize };
-
-    const initial: Snapshot = .{
-        .requested = false,
-        .ast = &.{
-            .tags = &.{},
-            .offsets = &.{},
-            .tuple = &.{},
-            .conditional_condition = &.{},
-            .conditional_yes = &.{},
-            .conditional_no = &.{},
-            .conditional_capture = &.{},
-            .conditional_error_capture = &.{},
-        },
-    };
-    lowering: *Self,
-    store_0: *State,
-    before: Positions,
-    ast: Ast = undefined,
-    snapshot: Snapshot = undefined,
-    fn positions(lowering: *const Self) Positions {
-        return .{
-            .serial = lowering.serial,
-            .declarations = lowering.task_declarations.count(),
-            .statements = lowering.builder.nodes.statements.tags.items.len,
-            .references = lowering.referenceBatches(),
-        };
-    }
-    pub fn commit(self: *@This(), pending: anytype) Error!void {
-        const request = pending.store_0 orelse return;
-
-        std.debug.assert(request.requested);
-        std.debug.assert(std.meta.eql(self.before, positions(self.lowering)));
-
-        // Type materialization can grow the expression columns before this snapshot.
-        self.ast = @import("construction/publication.zig").borrowExpressionColumns(Ast, self.lowering);
-        self.snapshot = .{ .ast = &self.ast, .requested = false };
-        self.store_0.* = &self.snapshot;
-    }
-};
 
 pub fn fresh(self: *Self, prefix: []const u8) Error![]const u8 {
     if (!@import("genz_options").generated_analysis) {
@@ -528,21 +468,11 @@ pub fn fresh(self: *Self, prefix: []const u8) Error![]const u8 {
     }
 
     const entry = @import("generated_fresh_name_suffix");
-    var memory = std.heap.FixedBufferAllocator.init(&.{});
-    const output = entry.executeValue(memory.allocator(), self.serial) catch unreachable;
-
-    const words = [_]u64{
-        std.mem.nativeToLittle(u64, output.first),
-        std.mem.nativeToLittle(u64, output.middle),
-        std.mem.nativeToLittle(u64, output.last),
-    };
-
-    const suffix = std.mem.asBytes(&words)[0..@intCast(output.length)];
-    const name = try std.mem.concat(self.allocator, u8, &.{ prefix, suffix });
+    const output = zx.columns.invoke(entry.executeValue, self.allocator, &.{ .serial = @as(u64, self.serial), .prefix = prefix }) catch |err| return @import("construction/publication.zig").failure(err);
 
     self.serial = @intCast(output.serial);
 
-    return name;
+    return output.name;
 }
 
 pub fn statements(self: *Self, values: ir.Block) Error!node.Block {

@@ -1,0 +1,36 @@
+import bytes from "std:bytes"
+
+export type Input = {
+    rows: u8[][][],
+    indent: string
+}
+
+export type Output = u8[][]
+
+export default function (in: Input): Output {
+    if (in.rows.length == 0) {
+        return [bytes.fromText("[]")]
+    }
+
+    const first: u8[][] = [bytes.fromText("[\n")]
+
+    const parts = loop({
+        row: 0,
+        parts: first
+    }, {
+        while: state => state.row < in.rows.length,
+        next: state => {
+            if (state.row != 0) {
+                state.parts = state.parts.push(bytes.fromText(",\n"))[0]
+            }
+
+            state.parts = state.parts.concat(in.rows[state.row])[0]
+            state.row += 1
+        },
+        return: state => state.parts
+    })
+
+    const end = `\n${in.indent}]`
+
+    return parts.push(bytes.fromText(end))[0]
+}

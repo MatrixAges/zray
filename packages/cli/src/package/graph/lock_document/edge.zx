@@ -1,0 +1,140 @@
+import integers from "std:integer"
+
+import readBool from "../../manifest/json/bool_value"
+import field from "../../manifest/json/field"
+import { Kind } from "../../manifest/json/model"
+import readNext from "../../manifest/json/next"
+import readText from "../../manifest/json/string_value"
+import tokenProblem from "../../manifest/json/token_problem"
+import readUint from "../../manifest/json/uint"
+
+import type { Edge as Row } from "../../../package_rules/graph/edges"
+import type { LockCursor } from "./model"
+
+export type Input = LockCursor
+
+export type Output = {
+    value?: Row,
+    after: u64,
+    error_name?: string
+}
+
+export type Fields = {
+    name?: string,
+    requirement?: string,
+    development?: bool,
+    target?: u64
+}
+
+export default function (in: Input): Output {
+    const cursor = in
+
+    const open = readNext({
+        source: cursor.source,
+        offset: cursor.offset
+    })
+
+    if (open.kind != Kind.OpenObject) {
+        return {
+            after: open.after,
+            error_name: tokenProblem(open.kind)
+        }
+    }
+
+    const names: string[] = [
+        "name",
+        "requirement",
+        "development",
+        "target"
+    ]
+
+    const values: Fields = {}
+    const error_name: string? = null
+
+    const parsed = loop({
+        offset: open.after,
+        seen: 0,
+        values,
+        done: false,
+        error_name
+    }, {
+        while: state => !state.done && state.error_name == null,
+        next: state => {
+            const next = field({
+                source: cursor.source,
+                offset: state.offset,
+                names,
+                seen: state.seen
+            })
+
+            state.offset = next.offset
+            state.seen = next.seen
+            state.done = next.done
+            state.error_name = next.error_name
+
+            if (!next.done) {
+                const value_cursor = {
+                    ...cursor,
+                    offset: next.offset
+                }
+
+                switch (next.index ?? names.length) {
+                    case 0:
+                        const value = readText({
+                            source: cursor.source,
+                            offset: next.offset
+                        })
+                        state.offset = value.after
+                        state.error_name = value.error_name
+                        state.values.name = value.value
+                    case 1:
+                        const value = readText({
+                            source: cursor.source,
+                            offset: next.offset
+                        })
+                        state.offset = value.after
+                        state.error_name = value.error_name
+                        state.values.requirement = value.value
+                    case 2:
+                        const value = readBool({
+                            source: cursor.source,
+                            offset: next.offset
+                        })
+                        state.offset = value.after
+                        state.error_name = value.error_name
+                        state.values.development = value.value
+                    case 3:
+                        const value = readUint(value_cursor)
+                        state.offset = value.after
+                        state.error_name = value.error_name
+                        state.values.target = value.value
+                }
+            }
+        }
+    })
+
+    const complete = parsed.seen == integers.bitMask(names.length) - 1
+
+    const problem: string? = match {
+        parsed.error_name != null => parsed.error_name,
+        !complete => "MissingField",
+        _ => null
+    }
+
+    if (problem != null) {
+        return {
+            after: parsed.offset,
+            error_name: problem
+        }
+    }
+
+    return {
+        after: parsed.offset,
+        value: {
+            name: parsed.values.name ?? "",
+            requirement: parsed.values.requirement ?? "",
+            development: parsed.values.development ?? false,
+            target: parsed.values.target ?? 0
+        }
+    }
+}

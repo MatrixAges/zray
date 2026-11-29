@@ -1,0 +1,71 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import translate from "./translate_id"
+
+import type { Origin } from "../model"
+
+export type Input = {
+    origin: Origin,
+    base: u32
+}
+
+export type Output = Origin
+
+export default function (in: Input): Output {
+    const { origin, base } = in
+
+    const first = origin.base
+    const count = origin.expressions.tags.length
+    const fits = integers.widen(base) + count <= integers.widen(max_u32)
+
+    if (!origin.valid || !fits) {
+        return {
+            ...origin,
+            valid: false
+        }
+    }
+
+    if (first == base || count == 0) {
+        return origin
+    }
+
+    // Only the appended tuple slot and the rebuilt branch results can name new rows.
+    const forms = origin.forms
+
+    const tuples = forms.tuple.map(items => {
+        const last = items.length - 1
+
+        return items.with(last, translate([
+            items[last],
+            first,
+            base
+        ]))
+    })[0]
+
+    return {
+        ...origin,
+        base,
+        root: translate([
+            origin.root,
+            first,
+            base
+        ]),
+        forms: {
+            ...forms,
+            tuple: tuples,
+            conditional_yes:
+                forms.conditional_yes.map(id => translate([
+                    id,
+                    first,
+                    base
+                ]))[0],
+            conditional_no:
+                forms.conditional_no.map(id => translate([
+                    id,
+                    first,
+                    base
+                ]))[0]
+        }
+    }
+}

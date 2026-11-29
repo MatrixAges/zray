@@ -1,0 +1,83 @@
+import integers from "std:integer"
+
+import type { Digits as Input } from "./model"
+
+export type Output = {
+    value: u64,
+    width: u64,
+    wide: bool
+}
+
+export default function (in: Input): Output {
+    const limit: u64 = in.radix == 2 ? 113 : 34
+
+    if (in.whole > limit + 1) {
+        return {
+            value: 0,
+            width: 114,
+            wide: true
+        }
+    }
+
+    const word: u64 = 4294967296
+
+    const parsed = loop({
+        index: 0,
+        first: 0,
+        second: 0,
+        third: 0,
+        fourth: 0
+    }, {
+        while: state => state.index < in.whole,
+        next: state => {
+            const digit = match {
+                state.index < in.significant =>
+                    integers.widenByte(in.digits[state.index]),
+                _ => 0
+            }
+
+            const a = state.first * in.radix + digit
+            const b = state.second * in.radix + a / word
+            const c = state.third * in.radix + b / word
+            const d = state.fourth * in.radix + c / word
+
+            state.first = a % word
+            state.second = b % word
+            state.third = c % word
+            state.fourth = d
+            state.index += 1
+        }
+    })
+
+    const base = match {
+        parsed.fourth != 0 => 96,
+        parsed.third != 0 => 64,
+        parsed.second != 0 => 32,
+        _ => 0
+    }
+
+    const top = match base {
+        96 => parsed.fourth,
+        64 => parsed.third,
+        32 => parsed.second,
+        _ => parsed.first
+    }
+
+    const width = loop({
+        value: top,
+        count: base
+    }, {
+        while: state => state.value != 0,
+        next: state => {
+            state.value = state.value / 2
+            state.count += 1
+        },
+        return: state => state.count
+    })
+
+    return {
+        value: parsed.first + parsed.second * word,
+        width,
+        wide: base >= 64
+    }
+}

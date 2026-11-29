@@ -18,15 +18,7 @@ const Store0 = std.meta.Child(@FieldType(SemanticWalk.zx_pending, "store_0"));
 const Store1 = std.meta.Child(@FieldType(SemanticWalk.zx_pending, "store_1"));
 const WalkInput = std.meta.Child(SemanticWalk.Input);
 const Event = std.meta.Child(std.meta.Child(@FieldType(WalkInput, "event")));
-
-const StoreHost = struct {
-    store_0: *Store0,
-    store_1: *Store1,
-    pub fn commit(self: *StoreHost, pending: SemanticWalk.zx_pending) error{}!void {
-        if (pending.store_0) |value| self.store_0.* = value;
-        if (pending.store_1) |value| self.store_1.* = value;
-    }
-};
+const StoreHost = Inputs.StoreHost(SemanticWalk, null);
 
 fn initialCacheStore(comptime Pointer: type) Pointer {
     if (@hasField(std.meta.Child(Pointer), "keys")) return &.{ .keys = &.{}, .values = &.{}, .buckets = &.{} };
@@ -106,32 +98,21 @@ pub fn run(context: Context) !Status {
     const Request = std.meta.Child(Entry.Input);
     var formatted: std.meta.Child(std.meta.Child(@FieldType(Request, "formatted"))) = undefined;
 
-    var request: Request = .{
-        .formatted = null,
+    var request = (try rules.initial_compile_command.executeIn(allocator, &.{
         .settings = settings,
         .cache_digest = &cache_digest,
         .watching = context.watch != null,
         .input = context.options.input,
         .explicit_config = context.options.config_kind != null,
         .formatting_notice = @import("lint").source.formatting_required,
-        .stage = .Initial,
-        .source = null,
-        .project_failure = null,
-        .dependencies = null,
-        .cache_error = null,
-        .cache_stats = null,
-        .generation_stats = null,
-        .analysis_diagnostic = null,
-        .accepted = false,
-        .toolchain_error = null,
         .zig_version = @import("bundle").zig_version,
-        .text = null,
-        .module_issue = null,
-    };
+    })).*;
 
     var store_0 = initialCacheStore(Store0);
     var store_1 = initialCacheStore(Store1);
-    var cache_host: StoreHost = .{ .store_0 = &store_0, .store_1 = &store_1 };
+    var cache_host: StoreHost = undefined;
+    cache_host.store_0 = &store_0;
+    cache_host.store_1 = &store_1;
 
     const result = while (true) {
         const step = try Entry.executeIn(allocator, &request, context.io);

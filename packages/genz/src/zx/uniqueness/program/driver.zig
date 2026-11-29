@@ -340,9 +340,6 @@ const Replay = struct {
             const recorded = Reads.init(&.{"value"}, trace.planned.entries);
             const replacement = Reads.init(&.{"value"}, replacements);
             const View = std.meta.Child(@FieldType(Input, "recorded"));
-            var scratch = std.heap.ArenaAllocator.init(allocator);
-
-            defer scratch.deinit();
 
             const input: Input = .{
                 .planned = trace.planned.starts,
@@ -351,13 +348,13 @@ const Replay = struct {
                 .replacements = &replacement.view(View),
             };
 
-            const result = publishing.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+            const result = publishing.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory, error.Overflow => return error.OutOfMemory,
                 else => unreachable,
             };
 
-            for (result.functions) |update| output.rows[@intCast(update.body)] = try Function.Plan.fromColumns(update.value).copy(allocator);
-            if (result.entry) |entry| output.entry = try Function.Plan.fromColumns(entry).copy(allocator);
+            for (result.functions) |update| output.rows[@intCast(update.body)] = Function.Plan.fromColumns(update.value);
+            if (result.entry) |entry| output.entry = Function.Plan.fromColumns(entry);
 
             for (replacements) |replacement_row| {
                 trace.planned.entries[replacement_row.visit].value = replacement_row.value;
@@ -405,7 +402,6 @@ const Replay = struct {
                     .demanded = trace.demanded.starts,
                     .planned = trace.planned.starts,
                     .changed = ctx.replay.changed,
-                    .agreed = cursor.phase == .Start,
                     .demand_count = storage.demands.len,
                     .cursor = &.{ .body = cursor.body, .visit = cursor.visit, .phase = @fromBackingInt(@intCast(@backingInt(cursor.phase))) },
                 },

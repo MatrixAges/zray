@@ -1,0 +1,27 @@
+<Module>
+    <Type from="../lint/data" as="Config" />
+
+    <Args in={[string, Config.Layout]} out={string?} />
+
+    <If on={$in[1] == Config.Layout.Lock}>
+        <Call
+            module="../package/graph/lock_document/validate"
+            in={[
+                $in[0],
+                18446744073709551615
+            ]}
+        />
+
+        <Return value={$ctx.validate.error_name} />
+    </If>
+
+    <Call
+        module="../package/install/registry_document/validate"
+        in={[
+            $in[0],
+            18446744073709551615
+        ]}
+    />
+
+    <Return value={$ctx.validate.error_name} />
+</Module>

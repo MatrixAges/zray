@@ -34,7 +34,7 @@ pub fn prefix(self: Self, len: usize) Self {
     result.second = self.second[0..len];
     result.labels = self.labels[0..len];
 
-    const ends = if (comptime Layouts != void) retainedEnds(&result, len) else result.seedEnds();
+    const ends = if (comptime Layouts != void) layout(&result, len, false) else result.seedEnds();
     result.children = self.children[0..ends.children];
     result.field_types = self.field_types[0..ends.fields];
     result.field_names = self.field_names[0..ends.fields];
@@ -43,7 +43,7 @@ pub fn prefix(self: Self, len: usize) Self {
     return result;
 }
 
-pub const Ends = struct { children: usize = 0, fields: usize = 0, names: usize = 0 };
+pub const Ends = struct { children: usize = 0, fields: usize = 0, names: usize = 0, valid: bool = true };
 
 fn seedEnds(self: Self) Ends {
     var ends: Ends = .{};
@@ -88,13 +88,14 @@ pub fn at(self: Self, index: usize) model.Type {
 pub fn validStructure(table: Self) bool {
     const rows = table.count();
 
-    if (rows > std.math.maxInt(u32)) return false;
     if (table.first.len != rows or table.second.len != rows or table.labels.len != rows) return false;
     if (table.field_names.len != table.field_types.len) return false;
 
     inline for (@typeInfo(Self).@"struct".field_names) |name| {
         if (@field(table, name).len > std.math.maxInt(u32)) return false;
     }
+
+    if (comptime Layouts != void) return layout(&table, rows, true).valid;
 
     var child_end: usize = 0;
     var field_end: usize = 0;
@@ -140,18 +141,17 @@ const first_rule = @import("generated_type_delta_first");
 const FirstInput = std.meta.Child(first_rule.Input);
 const Offsets = std.meta.Child(@typeInfo(@FieldType(FirstInput, "offsets")).optional.child);
 
-fn retainedEnds(table: *const Self, length: usize) Ends {
+fn layout(table: *const Self, length: usize, validate: bool) Ends {
     const request: std.meta.Child(retained.Input) = .{
-        .kinds = table.kinds,
-        .first = table.first,
-        .second = table.second,
+        .table = &borrow(std.meta.Child(@FieldType(std.meta.Child(retained.Input), "table")), table.*),
         .count = length,
+        .validate = validate,
     };
 
     var scratch = std.heap.FixedBufferAllocator.init(&.{});
     const result = @import("../columns.zig").invoke(retained.executeValue, scratch.allocator(), &request) catch unreachable;
 
-    return .{ .children = @intCast(result.children), .fields = @intCast(result.fields), .names = @intCast(result.names) };
+    return .{ .children = @intCast(result.children), .fields = @intCast(result.fields), .names = @intCast(result.names), .valid = result.valid };
 }
 
 pub fn writeFirst(allocator: std.mem.Allocator, delta: *const Self, destination: []u32, child_offset: u32, field_offset: u32, name_offset: u32) std.mem.Allocator.Error!void {

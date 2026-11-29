@@ -1,0 +1,39 @@
+import { format_version } from "./const"
+import { Status } from "./model"
+import validatePackage from "./package"
+import count from "./validation/count"
+import name from "./validation/name"
+
+import type { ValidationRows as Input } from "./model"
+
+export type Output = Status
+
+export default function (in: Input): Output {
+    if (in.format != format_version) {
+        return Status.UnsupportedIndexVersion
+    }
+
+    return loop({
+        row: 0,
+        status: Status.Valid
+    }, {
+        while: s => s.status == Status.Valid && s.row < in.count,
+        next: s => {
+            const row = s.row
+            s.status = validatePackage({
+                rows: in,
+                name: name([
+                    in,
+                    row
+                ]),
+                row,
+                length: count([
+                    in,
+                    row
+                ])
+            })
+            s.row += 1
+        },
+        return: s => s.status
+    })
+}

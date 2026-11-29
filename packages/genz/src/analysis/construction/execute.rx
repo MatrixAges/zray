@@ -3,8 +3,6 @@
 
     <Args in={Construction.Execute} out={u32} />
 
-    <Store from="snapshot" as="snapshot" />
-
     <Call
         fn="shape"
         in={$in.preparation.pick([
@@ -13,15 +11,34 @@
         ])}
     />
 
-    <Call module="prepare/run" in={$in.preparation} />
+    <Call module="prepare/choose" in={$in.preparation} />
 
     <Call
-        fn="request_snapshot"
-        in={$store.snapshot.source}
-        setter={[$store.snapshot.source]}
+        fn="origin/capture"
+        in={{
+            ...$in.pick([
+                "writer",
+                "ast",
+                "value"
+            ]),
+            ...$ctx.shape,
+            mode: $ctx.choose,
+            enabled: $in.preparation.target == null || $in.preparation.selected
+        }}
     />
 
-    <Call fn="read_snapshot" in={$store.snapshot.source} />
+    <Call
+        module="prepare/run"
+        in={{
+            ...$in.preparation.pick([
+                "frame",
+                "id",
+                "target"
+            ]),
+            mode: $ctx.choose
+        }}
+    />
+
     <Call fn="../../ast/rows/origin" in={$in.writer} />
 
     <Call
@@ -35,12 +52,10 @@
                     "statement_base",
                     "serial"
                 ]),
-                ast: $ctx.read_snapshot,
-                ...$ctx.shape,
+                origin: $ctx.capture,
                 value: $in.value
             },
-            target: $in.preparation.target,
-            origin: $in.preparation.selected
+            target: $in.preparation.target
         }}
     />
 

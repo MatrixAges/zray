@@ -1,12 +1,12 @@
+import bytes from "std:bytes"
 import sorted from "core/bytes/index/sorted_text"
-import memory from "memory"
 
-import find from "../../registry/find"
+import readText from "../../metadata/text"
 
-import type { TextColumn } from "memory"
+import type { Column as Text } from "../../metadata/text"
 
 export type Input = {
-    paths: TextColumn,
+    paths: Text,
     count: u64,
     ordinal: u64,
     path: string
@@ -19,24 +19,64 @@ export default function (in: Input): Output {
 
     if (
         ordinal < count &&
-            (memory.readTextColumn(paths, ordinal, false) ?? "") == path
+            readText([
+                paths,
+                ordinal
+            ]) == path
     ) {
         return ordinal
     }
 
-    const position = sorted({
-        path,
-        count,
-        paths
-    })
+    const native = paths.native
+    const target = bytes.fromText(path)
 
-    if (position != null) {
-        return position
+    const position = match {
+        native != null => sorted({
+            path,
+            count,
+            paths: native
+        }),
+        _ => loop({
+            low: 0,
+            high: count
+        }, {
+            while: state => state.low < state.high,
+            next: state => {
+                const center = state.low + (state.high - state.low) / 2
+                const candidate = bytes.fromText(readText([
+                    paths,
+                    center
+                ]))
+
+                if (bytes.lessThan(candidate, target)) {
+                    state.low = center + 1
+                } else {
+                    state.high = center
+                }
+            },
+            return: state => state.low
+        })
     }
 
-    return find({
-        names: paths,
-        name: path,
-        count
+    if (position != null) {
+        const row = position ?? count
+
+        if (row < count && readText([
+            paths,
+            row
+        ]) == path) {
+            return row
+        }
+    }
+
+    return loop(0, {
+        while: row => row < count && readText([
+            paths,
+            row
+        ]) != path,
+        next: row => {
+            row += 1
+        },
+        return: row => row < count ? row : null
     })
 }

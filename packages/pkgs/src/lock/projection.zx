@@ -1,0 +1,80 @@
+import { maximum_dependencies } from "./const"
+
+import type { Edge } from "../graph/edges"
+import type { Input as Validation } from "./model"
+import type { Document } from "./rows"
+
+export type Input = [Document, u64]
+
+export type Output = Validation
+
+export default function (in: Input): Output {
+    const [document, limit] = in
+    const { packages } = document
+
+    const names: string[] = []
+    const versions: string[] = []
+    const paths: string[] = []
+    const archives: string[] = []
+    const digests: string[] = []
+    const local: u8[] = []
+    const dependencies: Edge[][] = []
+
+    const rows = loop({
+        row: 0,
+        names,
+        versions,
+        paths,
+        archives,
+        digests,
+        local,
+        dependencies
+    }, {
+        while: state => state.row < packages.length,
+        next: state => {
+            const item = packages[state.row]
+            const archive = item.source.archive
+            const flag: u8 = archive == null ? 1 : 0
+
+            state.names = state.names.push(item.name)[0]
+            state.versions = state.versions.push(item.version)[0]
+            state.paths = state.paths.push(item.source.workspace ?? "")[0]
+            state.archives =
+                state.archives.push(archive == null ? "" : archive.archive)[0]
+            state.digests =
+                state.digests.push(archive == null ? "" : archive.sha256)[0]
+            state.local = state.local.push(flag)[0]
+            state.dependencies = state.dependencies.push(item.dependencies)[0]
+            state.row += 1
+        }
+    })
+
+    return {
+        packages: {
+            names: {
+                values: rows.names
+            },
+            versions: {
+                values: rows.versions
+            },
+            paths: {
+                values: rows.paths
+            },
+            archives: {
+                values: rows.archives
+            },
+            digests: {
+                values: rows.digests
+            },
+            flags: rows.local,
+            count: packages.length,
+            limit
+        },
+        edges: {
+            targets: {
+                values: rows.dependencies
+            }
+        },
+        maximum_edges: maximum_dependencies
+    }
+}

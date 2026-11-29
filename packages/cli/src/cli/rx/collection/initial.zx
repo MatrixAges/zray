@@ -1,0 +1,19 @@
+import { Phase } from "./workflow"
+
+import type { Input as Collection } from "./workflow"
+
+export type Input = Collection.Pick("entry", "root", "physical_root")
+
+export type Output = Collection
+
+export default function (in: Input): Output {
+    return {
+        ...in,
+        phase: Phase.Start,
+        index: 0,
+        waiting: false,
+        select_zx: false,
+        retained: false,
+        parsed: false
+    }
+}

@@ -1,13 +1,12 @@
-import memory from "memory"
-
+import readText from "../../../package_rules/metadata/text"
 import { Kind } from "../../../package_rules/workspace/specifier"
 import { Status as Selection } from "../../../package_rules/workspace/target/model"
 import query from "../../../package_rules/workspace/target/query"
 import select from "../../../package_rules/workspace/target/select"
 import { Status } from "../model"
 
-import type { Members } from "installation_host"
 import type { Output as Specifier } from "../../../package_rules/workspace/specifier"
+import type { Rows as Members } from "../../../package_rules/workspace/target/model"
 
 export type Input = {
     members: Members,
@@ -32,7 +31,10 @@ export default function (in: Input): Output {
 
     const target = query({
         spec: in.spec,
-        owner: (memory.readTextColumn(in.members.paths, in.owner, false) ?? "")
+        owner: readText([
+            in.members.paths,
+            in.owner
+        ])
     })
 
     const selected = select({

@@ -1,10 +1,12 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
 
-import member from "./member"
+import delimiter from "./delimiter"
 import { Kind } from "./model"
+import peek from "./peek"
 import token from "./token"
-import version from "./version"
+import tokenProblem from "./token_problem"
+import uint from "./uint"
 
 import type { Cursor as Input } from "./model"
 
@@ -15,19 +17,25 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const next = token(in)
+    const next = peek(in)
 
     if (next.kind == Kind.Text) {
+        const text = token({
+            source: in.source,
+            offset: next.offset
+        })
+
         return {
-            after: next.after,
-            value: bytes.fromText(next.text)
+            after: text.after,
+            value: text.kind == Kind.Text ? bytes.fromText(text.text) : null,
+            error_name: text.kind == Kind.Text ? null : tokenProblem(text.kind)
         }
     }
 
     if (next.kind != Kind.OpenArray) {
         return {
-            after: next.after,
-            error_name: "UnexpectedToken"
+            after: next.offset,
+            error_name: tokenProblem(next.kind)
         }
     }
 
@@ -35,7 +43,7 @@ export default function (in: Input): Output {
     const initial_error: string? = null
 
     const decoded = loop({
-        after: next.after,
+        after: next.offset + 1,
         first: true,
         done: false,
         bytes: empty,
@@ -43,11 +51,11 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.done,
         next: state => {
-            const item = member({
+            const item = delimiter({
                 source: in.source,
                 offset: state.after,
                 first: state.first,
-                closing: Kind.CloseArray
+                closing: 93
             })
 
             state.done = item.done
@@ -56,27 +64,20 @@ export default function (in: Input): Output {
             state.error_name = item.error_name
 
             if (!item.done) {
-                const byte = token({
+                const byte = uint({
                     source: in.source,
-                    offset: item.offset
-                })
-                const value = version({
-                    kind: byte.kind,
-                    text: byte.text
+                    offset: item.offset,
+                    maximum: 255
                 })
 
                 state.after = byte.after
+                state.error_name = byte.error_name
 
-                if (value != null && value <= 255) {
-                    state.bytes = state.bytes.push(
-                        integers.narrowByte(
-                            integers.widen(
-                                value
-                            )
-                        )
-                    )[0]
+                const value = byte.value
+
+                if (value != null) {
+                    state.bytes = state.bytes.push(integers.narrowByte(value))[0]
                 } else {
-                    state.error_name = "InvalidNumber"
                     state.done = true
                 }
             }

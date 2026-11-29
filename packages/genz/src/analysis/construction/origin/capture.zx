@@ -1,0 +1,59 @@
+import initialize from "../../../ast/context/initialize"
+import { astExpressionCount } from "../../../ast/rows/counts"
+import { Mode } from "../model"
+import normalize from "./tuple"
+
+import type { AstWriter } from "ast_rows"
+import type { Ast, Origin } from "../model"
+
+export type Input = {
+    writer: AstWriter,
+    ast: Ast,
+    value: u32,
+    mode: Mode,
+    enabled: bool,
+    is_tuple: bool,
+    arity: u64
+}
+
+export type Output = Origin?
+
+export default function (in: Input): Output {
+    const skip = (
+        - !in.enabled
+        - or !in.is_tuple
+        - or in.mode == Mode.Heap
+    )
+
+    if (skip) {
+        return null
+    }
+
+    const base = astExpressionCount(in.writer)
+
+    const context = initialize({
+        expression_base: base,
+        statement_base: 0,
+        field_base: 0,
+        serial: 0
+    })
+
+    const result = normalize({
+        context,
+        table: in.ast,
+        value: in.value,
+        enabled: true,
+        arity: in.arity
+    })
+
+    return {
+        ...result.state.pick([
+            "expressions",
+            "forms",
+            "null_count",
+            "valid"
+        ]),
+        base,
+        root: result.id
+    }
+}

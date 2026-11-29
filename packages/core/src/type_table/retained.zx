@@ -3,20 +3,29 @@ import integers from "std:integer"
 import {
     kind_enumeration,
     kind_error_set,
+    kind_list,
+    kind_native_reference,
     kind_object,
-    kind_tuple
+    kind_optional,
+    kind_scalar,
+    kind_task,
+    kind_tuple,
+    scalar_string
 } from "./const"
 
 import type { Table } from "./model"
 
-export type Input = Table.Pick("kinds", "first", "second") & {
-    count: u64
+export type Input = {
+    table: Table,
+    count: u64,
+    validate: bool
 }
 
 export type Output = {
     children: u64,
     fields: u64,
-    names: u64
+    names: u64,
+    valid: bool
 }
 
 export default function (in: Input): Output {
@@ -24,31 +33,68 @@ export default function (in: Input): Output {
         row: 0,
         children: 0,
         fields: 0,
-        names: 0
+        names: 0,
+        valid: true
     }, {
-        while: state => state.row < in.count,
+        while: state => state.valid && state.row < in.count,
         next: state => {
             const index = state.row
-            const first = integers.widen(in.first[index])
-            const end = first + integers.widen(in.second[index])
+            const code = in.table.kinds[index]
+            const first = integers.widen(in.table.first[index])
+            const length = integers.widen(in.table.second[index])
+            const end = first + length
 
-            switch (in.kinds[index]) {
-                case kind_object:
-                    state.fields = end > state.fields ? end : state.fields
-                case kind_tuple:
-                    state.children = end > state.children ? end : state.children
-                case kind_error_set:
-                    state.names = end > state.names ? end : state.names
-                case kind_enumeration:
-                    state.names = end > state.names ? end : state.names
+            if (in.validate) {
+                const nominal = code == kind_enumeration || code == kind_native_reference
+
+                state.valid = nominal || in.table.labels[index] == ""
+
+                state.valid = state.valid && match code {
+                    kind_object =>
+                        first == state.fields && end <= in.table.field_types.length,
+                    kind_tuple =>
+                        first == state.children && end <= in.table.children.length,
+                    kind_enumeration =>
+                        first == state.names && end <= in.table.names.length,
+                    kind_error_set =>
+                        first == state.names && end <= in.table.names.length,
+                    kind_scalar =>
+                        first <= integers.widen(scalar_string) && length == 0,
+                    kind_native_reference => first <= 1 && length == 0,
+                    kind_optional => length == 0,
+                    kind_list => length == 0,
+                    kind_task => true,
+                    _ => false
+                }
+            }
+
+            if (state.valid) {
+                switch (code) {
+                    case kind_object:
+                        state.fields = end > state.fields ? end : state.fields
+                    case kind_tuple:
+                        state.children = end > state.children ? end : state.children
+                    case kind_error_set:
+                        state.names = end > state.names ? end : state.names
+                    case kind_enumeration:
+                        state.names = end > state.names ? end : state.names
+                }
             }
 
             state.row += 1
         },
-        return: state => ({
-            children: state.children,
-            fields: state.fields,
-            names: state.names
-        })
+        return: state => {
+            const children = state.children == in.table.children.length
+            const fields = state.fields == in.table.field_types.length
+            const names = state.names == in.table.names.length
+            const complete = children && fields && names
+
+            return {
+                children: state.children,
+                fields: state.fields,
+                names: state.names,
+                valid: state.valid && (!in.validate || complete)
+            }
+        }
     })
 }

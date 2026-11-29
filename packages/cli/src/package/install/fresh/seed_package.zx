@@ -1,8 +1,7 @@
-import memory from "memory"
-
+import readText from "../../../package_rules/metadata/text"
 import resolvePathParts from "../../../standard/path/resolve"
 
-import type { Members } from "installation_host"
+import type { Rows as Members } from "../../../package_rules/workspace/target/model"
 import type { Build, Package } from "./lock"
 
 export type Input = {
@@ -19,11 +18,20 @@ export default function (in: Input, {
 }): Output {
     const { build, members, row } = in
 
-    const workspace = (memory.readTextColumn(members.paths, row, false) ?? "")
+    const workspace = readText([
+        members.paths,
+        row
+    ])
 
     const entry: Package = {
-        name: (memory.readTextColumn(members.names, row, false) ?? ""),
-        version: (memory.readTextColumn(members.versions, row, false) ?? ""),
+        name: readText([
+            members.names,
+            row
+        ]),
+        version: readText([
+            members.versions,
+            row
+        ]),
         location: workspace
     }
 

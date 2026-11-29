@@ -127,6 +127,7 @@ pub const entries: []const Package = &.{
     .{ .specifier = "core/expression_table/append/value", .entry = "core/expression_table/append/value.zx" },
     .{ .specifier = "core/expression_table/child", .entry = "core/expression_table/child.zx" },
     .{ .specifier = "core/expression_table/empty", .entry = "core/expression_table/empty.zx" },
+    .{ .specifier = "core/expression_table/header", .entry = "core/expression_table/header.zx" },
     .{ .specifier = "core/ir/copy/expressions", .entry = "core/ir/copy/expressions.zx" },
     .{ .specifier = "core/expression_table/kinds", .entry = "core/expression_table/kinds.zx" },
     .{ .specifier = "core/expression_table/model", .entry = "core/expression_table/model.zx" },

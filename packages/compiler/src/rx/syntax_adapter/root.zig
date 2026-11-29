@@ -201,9 +201,6 @@ pub const references = struct {
         pub fn get(self: Flow, node: *const ast.Node) Fact {
             return self.facts[self.row(node)];
         }
-        pub fn rootUnit(self: Flow) Unit {
-            return self.unit(&self.base[0]);
-        }
         pub fn unit(self: Flow, node: *const ast.Node) Unit {
             const index = self.row(node);
 

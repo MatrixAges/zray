@@ -1,4 +1,4 @@
-import memory from "memory"
+import edgeCount from "../../../package_rules/graph/edges/count"
 
 import type { Routes as Input } from "./model"
 
@@ -15,5 +15,12 @@ export default function (in: Input): Output {
 
     const locked = graph.locked
 
-    return locked == null ? 0 : memory.listLength(locked.targets, owner)
+    if (locked == null) {
+        return 0
+    }
+
+    return edgeCount([
+        locked.locked.edges.targets,
+        owner
+    ])
 }

@@ -1,19 +1,63 @@
 <Module>
-    <Type from="model" as="Definitions" />
+    <Type from="bundle_model" as="Bundle" />
 
-    <Args in={Definitions.Input} out={Definitions.Output} />
+    <Args in={Bundle.Input} out={Bundle.Rows?} />
 
-    <Call fn="keys" in={$in} />
+    <Call
+        fn="keys"
+        in={$in.pick([
+            "types",
+            "names",
+            "base",
+            "field_base",
+            "exported"
+        ])}
+    />
 
     <Call fn="construct" />
 
     <Call
         fn="fields"
         in={{
-            source: $in,
+            source: $in.pick([
+                "types",
+                "names",
+                "base",
+                "field_base",
+                "exported"
+            ]),
             types: $ctx.construct
         }}
     />
 
-    <Return value={$ctx.fields} />
+    <If on={!$ctx.fields.types.valid}>
+        <Return value={null} />
+    </If>
+
+    <Call
+        fn="state_layout"
+        in={{
+            source: $in,
+            abi: $ctx.fields
+        }}
+    />
+
+    <Call module="../state/build" />
+
+    <If on={!$ctx.build.types.valid}>
+        <Return value={null} />
+    </If>
+
+    <Return
+        value={{
+            abi: {
+                ...$ctx.fields.types,
+                fields: $ctx.fields.fields
+            },
+            state: {
+                ...$ctx.build.types,
+                fields: $ctx.build.fields
+            }
+        }}
+    />
 </Module>

@@ -27,47 +27,56 @@
     <Call fn="../../graph/effects/index.decodeUtf8" in={$ctx.observed_file.bytes ?? []} />
 
     <Call
-        fn="../../graph/effects/index.parseGraphLock"
+        module="../../graph/lock_document/validate"
         in={[
             $ctx.decodeUtf8,
-            true
+            $in.limit
         ]}
     />
 
-    <Call
-        fn="../../graph/effects/index.compare"
-        in={{
-            manifests: $in.manifests,
-            locked: $ctx.parseGraphLock.locked,
-            paths: $in.paths,
-            count: $in.count,
-            ordinal: 0,
-            local: $ctx.parseGraphLock.local,
-            length: $ctx.parseGraphLock.count,
-            locked_paths: $ctx.parseGraphLock.workspace_paths
-        }}
-    />
+    <If on={$ctx.validate.origins != null}>
+        <Call
+            fn="../../graph/effects/index.compare"
+            in={{
+                manifests: $in.manifests,
+                locked: $ctx.validate.origins.locked,
+                paths: $in.paths,
+                count: $in.count,
+                ordinal: 0,
+                local: $ctx.validate.origins.local,
+                length: $ctx.validate.origins.count,
+                locked_paths: $ctx.validate.origins.workspace_paths
+            }}
+        />
 
-    <If on={$ctx.compare == null || $ctx.compare != $in.count}>
+        <If on={$ctx.compare == null || $ctx.compare != $in.count}>
+            <Return
+                value={{
+                    has_lock: true
+                }}
+            />
+        </If>
+
+        <Call
+            fn="view"
+            in={{
+                origins: $ctx.validate.origins,
+                source: $ctx.decodeUtf8
+            }}
+        />
+
         <Return
             value={{
-                has_lock: true
+                has_lock: true,
+                reuse: $ctx.view
             }}
         />
     </If>
 
-    <Call
-        fn="view"
-        in={{
-            origins: $ctx.parseGraphLock,
-            source: $ctx.decodeUtf8
-        }}
-    />
-
     <Return
         value={{
             has_lock: true,
-            reuse: $ctx.view
+            error_name: $ctx.validate.error_name
         }}
     />
 </Module>

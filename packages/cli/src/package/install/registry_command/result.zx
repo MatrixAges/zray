@@ -1,11 +1,24 @@
 import { Status } from "../../../package_rules/registry/model"
 import quote from "../../manifest/write/json/quote"
 
-import type { SelectedRelease as Input } from "../../../package_rules/registry/model"
+import type { SelectedRelease } from "../../../package_rules/registry/model"
+
+export type Query = {
+    source: u8[],
+    path?: string,
+    limit: u64,
+    name?: string,
+    range?: string
+}
+
+export type Input = SelectedRelease & {
+    name: string,
+    range: string
+}
 
 export type Output = {
     body?: string,
-    failure?: string
+    diagnostic?: string
 }
 
 export default function (in: Input): Output {
@@ -17,14 +30,16 @@ export default function (in: Input): Output {
         }
 
         return {
-            failure
+            diagnostic: `${in.name}: ${in.range}: ${failure}\n`
         }
     }
 
     const release = in.value
 
     if (release == null) {
-        return {}
+        return {
+            diagnostic: `${in.name}: no indexed version satisfies ${in.range}\n`
+        }
     }
 
     const version = quote(release.version)
@@ -33,6 +48,6 @@ export default function (in: Input): Output {
 
     return {
         body:
-            `{\n  "version": ${version},\n  "archive": ${archive},\n  "sha256": ${sha256}\n}`
+            `{\n  "version": ${version},\n  "archive": ${archive},\n  "sha256": ${sha256}\n}\n`
     }
 }

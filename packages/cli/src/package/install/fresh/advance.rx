@@ -7,9 +7,9 @@
 
     <If on={$ctx.scan.pending != null}>
         <Call
-            module="../../../package_rules/registry/select"
+            module="../../../package_rules/registry/select_rows"
             in={{
-                ...$in.catalog,
+                rows: $in.catalog,
                 ...$ctx.scan.pending
             }}
         />
@@ -19,7 +19,7 @@
             in={{
                 scan: $ctx.scan,
                 name: $ctx.scan.pending.name,
-                selected: $ctx.select
+                selected: $ctx.select_rows
             }}
         />
 

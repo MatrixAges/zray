@@ -23,25 +23,29 @@
     />
 
     <Call
-        fn="../../graph/effects/index.parseGraphLock"
+        module="../../graph/lock_document/validate"
         in={[
             $ctx.text,
-            false
+            18446744073709551615
         ]}
     />
 
-    <Call
-        module="revalidate"
-        in={[
-            $in.configuration,
-            {
-                declarations: $ctx.parseGraphLock.locked,
-                paths: $ctx.parseGraphLock.workspace_paths,
-                local: $ctx.parseGraphLock.local,
-                source: $ctx.text
-            }
-        ]}
-    />
+    <If on={$ctx.validate.origins != null}>
+        <Call
+            module="revalidate"
+            in={[
+                $in.configuration,
+                {
+                    declarations: $ctx.validate.origins.locked,
+                    paths: $ctx.validate.origins.workspace_paths,
+                    local: $ctx.validate.origins.local,
+                    source: $ctx.text
+                }
+            ]}
+        />
 
-    <Return value={$ctx.revalidate} />
+        <Return value={$ctx.revalidate} />
+    </If>
+
+    <Return value={null} />
 </Module>

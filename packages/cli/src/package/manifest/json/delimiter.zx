@@ -1,0 +1,72 @@
+import space from "./space"
+
+import type { Cursor } from "./model"
+
+export type Input = Cursor & {
+    first: bool,
+    closing: u8
+}
+
+export type Output = {
+    offset: u64,
+    done: bool,
+    error_name?: string
+}
+
+export default function (in: Input): Output {
+    const { source } = in
+
+    const offset = space({
+        source: in.source,
+        offset: in.offset
+    })
+
+    if (offset == source.length) {
+        return {
+            offset,
+            done: true,
+            error_name: "UnexpectedEndOfInput"
+        }
+    }
+
+    const byte = source[offset]
+
+    if (byte == in.closing) {
+        return {
+            offset: offset + 1,
+            done: true
+        }
+    }
+
+    if (in.first) {
+        return {
+            offset,
+            done: false
+        }
+    }
+
+    if (byte != 44) {
+        return {
+            offset,
+            done: true,
+            error_name: "SyntaxError"
+        }
+    }
+
+    const next = space({
+        source,
+        offset: offset + 1
+    })
+
+    const error_name: string? = match {
+        next == source.length => "UnexpectedEndOfInput",
+        source[next] == in.closing => "SyntaxError",
+        _ => null
+    }
+
+    return {
+        offset: next,
+        done: error_name != null,
+        error_name
+    }
+}

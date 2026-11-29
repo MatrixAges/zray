@@ -82,17 +82,7 @@ const rule = @import("cli_source").collect_rx_sources;
 const WorkState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
 const RecordState = std.meta.Child(@FieldType(rule.zx_pending, "store_1"));
 const PhysicalState = std.meta.Child(@FieldType(rule.zx_pending, "store_2"));
-
-const StoreHost = struct {
-    store_0: *WorkState,
-    store_1: *RecordState,
-    store_2: *PhysicalState,
-    pub fn commit(self: *StoreHost, pending: anytype) error{}!void {
-        if (pending.store_0) |next| self.store_0.* = next;
-        if (pending.store_1) |next| self.store_1.* = next;
-        if (pending.store_2) |next| self.store_2.* = next;
-    }
-};
+const StoreHost = Inputs.StoreHost(rule, null);
 
 pub const State = struct {
     result: *Result,
@@ -138,31 +128,16 @@ pub const State = struct {
         var seen: PhysicalState = &.{ .real_paths = &.{}, .logical_paths = &.{} };
         var records: RecordState = &.{ .functions = &.{}, .modules = &.{}, .stores = &.{}, .gateway = null };
         var work: WorkState = &.{ .paths = &.{}, .seen = &.{ .keys = &.{}, .values = &.{}, .buckets = &.{} } };
-        var host: StoreHost = .{ .store_0 = &work, .store_1 = &records, .store_2 = &seen };
+        var host: StoreHost = undefined;
+        host.store_0 = &work;
+        host.store_1 = &records;
+        host.store_2 = &seen;
 
-        var input: std.meta.Child(rule.Input) = .{
-            .phase = .Start,
-            .waiting = false,
+        var input = (try @import("cli_source").initial_rx_collection.executeIn(allocator, &.{
             .entry = options.entry,
             .root = root,
             .physical_root = physical_root,
-            .index = 0,
-            .candidate = null,
-            .select_zx = false,
-            .chosen = null,
-            .selected = null,
-            .kind = null,
-            .retained = false,
-            .physical = null,
-            .file = null,
-            .document = null,
-            .references = null,
-            .parsed = false,
-            .validation = null,
-            .routes = null,
-            .records = null,
-            .issue = null,
-        };
+        })).*;
 
         var physical: PhysicalResolution = undefined;
         var file: FileRead = undefined;

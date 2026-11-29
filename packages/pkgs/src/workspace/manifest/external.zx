@@ -1,14 +1,14 @@
 import bytes from "std:bytes"
 import { bucket_ratio, capacity_growth } from "core/bytes/index/const"
-import memory from "memory"
 
 import { scheme } from "../const"
+import { count, read } from "./declarations"
 
-import type { ListColumn } from "memory"
+import type { Column } from "./declarations"
 
 export type Input = {
-    production: ListColumn,
-    development: ListColumn,
+    production: Column,
+    development: Column,
     count: u64
 }
 
@@ -33,13 +33,19 @@ export default function (in: Input): Output {
         while: s => s.row < in.count && !s.found,
         next: s => {
             const column = s.development ? in.development : in.production
-            const length = memory.listLength(column, s.row)
+            const length = count([
+                column,
+                s.row
+            ])
 
             if (s.edge == length) {
                 s.total += length
 
                 if (s.development) {
-                    const degree = length + memory.listLength(in.production, s.row)
+                    const degree = length + count([
+                        in.production,
+                        s.row
+                    ])
 
                     if (degree > 1 && degree * bucket_ratio > s.capacity) {
                         s.capacity = loop(1, {
@@ -56,7 +62,11 @@ export default function (in: Input): Output {
                 s.development = !s.development
                 s.edge = 0
             } else {
-                const item = memory.readListText(column, s.row, s.edge)
+                const item = read([
+                    column,
+                    s.row,
+                    s.edge
+                ])
                 const local = bytes.startsWithText(bytes.fromText(item), 0, scheme)
 
                 if (local) {

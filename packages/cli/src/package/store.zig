@@ -7,41 +7,23 @@ pub const resolveNative = @import("zx").native_lookup.Resolver(&.{@This()}).reso
 const prepare_cache = @import("cli_source").prepare;
 const CacheInput = std.meta.Child(prepare_cache.Input);
 const Staged = std.meta.Child(@FieldType(CacheInput, "staged"));
-const Pending = prepare_cache.zx_pending;
 const RenameStatus = abi.@"zig:package_cache_host".RenameStatus;
 const ExtractRule = @import("cli_source").unpack;
 const ArchiveInput = std.meta.Child(ExtractRule.Input);
 const Gzip = std.meta.Child(@FieldType(ArchiveInput, "gzip"));
 
-fn Store(comptime name: []const u8) type {
-    return std.meta.Child(@FieldType(Pending, name));
+fn ArchiveHost(comptime Rule: type) type {
+    return struct {
+        const Slot = std.meta.Child(@FieldType(Rule.zx_pending, "store_0"));
+
+        store_0: *Slot,
+        pub fn commit(self: *@This(), pending: Rule.zx_pending) error{}!void {
+            if (pending.store_0) |next| self.store_0.* = next;
+        }
+    };
 }
 
-fn emptyState(comptime State: type) State {
-    if (comptime @hasField(std.meta.Child(State), "path")) return &.{ .path = "" };
-
-    return &.{ .paths = &.{} };
-}
-
-const StoreHost = struct {
-    store_0: *Store("store_0"),
-    store_1: *Store("store_1"),
-    pub fn commit(self: *StoreHost, pending: Pending) error{}!void {
-        inline for (@typeInfo(Pending).@"struct".field_names) |name| {
-            if (@field(pending, name)) |next| @field(self, name).* = next;
-        }
-    }
-
-    fn stagingPath(self: *const StoreHost) []const u8 {
-        inline for (@typeInfo(Pending).@"struct".field_names) |name| {
-            const current = @field(self, name).*;
-
-            if (comptime @hasField(std.meta.Child(@TypeOf(current)), "path")) return current.path;
-        }
-
-        @compileError("Package cache lease Store is missing");
-    }
-};
+const PreparationHost = ArchiveHost(prepare_cache);
 
 pub fn prepare(io: std.Io, allocator: std.mem.Allocator, release: pkgs.Index.Release, source_base: []const u8, cache_root: []const u8, offline: bool) ![]u8 {
     var arena = std.heap.ArenaAllocator.init(allocator);
@@ -49,15 +31,12 @@ pub fn prepare(io: std.Io, allocator: std.mem.Allocator, release: pkgs.Index.Rel
     defer arena.deinit();
 
     const temporary = arena.allocator();
-    var store_0 = emptyState(Store("store_0"));
-    var store_1 = emptyState(Store("store_1"));
-    var host: StoreHost = .{ .store_0 = &store_0, .store_1 = &store_1 };
+    var lease: PreparationHost.Slot = &.{ .path = "" };
+    var host: PreparationHost = .{ .store_0 = &lease };
 
-    defer {
-        const path = host.stagingPath();
-
-        if (path.len != 0) std.Io.Dir.cwd().deleteTree(io, path) catch {};
-    }
+    defer if (lease.path.len != 0) {
+        std.Io.Dir.cwd().deleteTree(io, lease.path) catch {};
+    };
 
     var nonce: [16]u8 = undefined;
 
@@ -71,7 +50,6 @@ pub fn prepare(io: std.Io, allocator: std.mem.Allocator, release: pkgs.Index.Rel
         .base = source_base,
         .nonce = &nonce,
         .download = null,
-        .extraction = null,
         .staged = null,
         .renamed = null,
     };
@@ -131,7 +109,7 @@ pub fn prepare(io: std.Io, allocator: std.mem.Allocator, release: pkgs.Index.Rel
     input.download = null;
 
     if (result.extract) |staged| {
-        try extractToStage(io, input, staged);
+        try extractToStage(io, staged);
 
         input.staged = staged;
         result = try prepare_cache.executeIn(temporary, &input, &host, io);
@@ -352,16 +330,8 @@ pub const archive = struct {
 
         defer store_arena.deinit();
 
-        const State = std.meta.Child(@FieldType(ExtractRule.zx_pending, "store_0"));
-
-        const Host = struct {
-            store_0: *State,
-            pub fn commit(self: *@This(), pending: ExtractRule.zx_pending) error{}!void {
-                if (pending.store_0) |next| self.store_0.* = next;
-            }
-        };
-
-        var claimed: State = &.{ .paths = &.{} };
+        const Host = ArchiveHost(ExtractRule);
+        var claimed: Host.Slot = &.{ .paths = &.{} };
         var host: Host = .{ .store_0 = &claimed };
         var gzip: Gzip = undefined;
         const input = archiveInput(&unpacked, directory, &gzip);
@@ -401,7 +371,7 @@ pub fn writeTarEntry(io: std.Io, handle: u64, path: []const u8, content: ?[]cons
     try file.writeStreamingAll(io, bytes);
 }
 
-fn extractToStage(io: std.Io, request: CacheInput, staged: Staged) !void {
+fn extractToStage(io: std.Io, staged: Staged) !void {
     const directory = try std.Io.Dir.cwd().openDir(io, staged.staging, .{ .follow_symlinks = false });
 
     defer directory.close(io);
@@ -421,16 +391,13 @@ fn extractToStage(io: std.Io, request: CacheInput, staged: Staged) !void {
 
     defer backing.free(unpacked.bytes);
 
-    var store_0 = emptyState(Store("store_0"));
-    var store_1 = emptyState(Store("store_1"));
-    var host: StoreHost = .{ .store_0 = &store_0, .store_1 = &store_1 };
+    const stage = @import("cli_source").extract_staged_archive;
+    const Host = ArchiveHost(stage);
+    var claimed: Host.Slot = &.{ .paths = &.{} };
+    var host: Host = .{ .store_0 = &claimed };
     var gzip: Gzip = undefined;
     const archive_input = archiveInput(&unpacked, package, &gzip);
-    var input = request;
-
-    input.extraction = &.{ .archive = &archive_input, .staged = staged };
-
-    const result = try prepare_cache.executeIn(temporary.allocator(), &input, &host, io);
+    const result = try stage.execute(&temporary, &.{ .archive = &archive_input, .staged = staged }, &host, io);
 
     try checkExtraction(.{ .validation = result.tar_error, .status = result.entry_error orelse .Valid });
 }

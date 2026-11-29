@@ -1,0 +1,48 @@
+import integers from "std:integer"
+
+import type { Cursor } from "../model"
+
+export type Input = Cursor & {
+    limit: u64
+}
+
+export type Output = {
+    amount: u64,
+    negative: bool
+}
+
+export default function (in: Input): Output {
+    const { source, offset, limit } = in
+
+    if (offset == source.length) {
+        return {
+            amount: 0,
+            negative: false
+        }
+    }
+
+    const first = source[offset]
+    const signed = first == 43 || first == 45
+
+    const amount = loop({
+        index: signed ? offset + 1 : offset,
+        value: 0
+    }, {
+        while: state => state.index < source.length && state.value < limit,
+        next: state => {
+            const byte = source[state.index]
+
+            if (byte != 95) {
+                state.value = state.value * 10 + integers.widenByte(byte) - 48
+            }
+
+            state.index += 1
+        },
+        return: state => state.value >= limit ? limit : state.value
+    })
+
+    return {
+        amount,
+        negative: first == 45
+    }
+}

@@ -1,8 +1,7 @@
-import readListBool from "core/column_view/list/bool"
-import memory from "memory"
+import { matches } from "../effects"
 
-import type { Locked } from "package_graph_host"
 import type { ManifestData } from "package_workspace_host"
+import type { Locked } from "../../../package_rules/workspace/manifest/model"
 
 export type Input = {
     manifest?: ManifestData,
@@ -19,64 +18,30 @@ export default function (in: Input): Output {
         return false
     }
 
-    const name = (memory.readTextColumn(locked.names, row, false) ?? "")
-    const version = (memory.readTextColumn(locked.versions, row, false) ?? "")
-    const count = memory.listLength(locked.edge_names, row)
+    const dependencies = [manifest.dependencies]
 
-    const allowed = manifest.workspace == null
-    const same_name = manifest.name == name
-    const same_version = manifest.version == version
-
-    const identity = (
-        - allowed
-        - and same_name
-        - and same_version
-    )
-
-    if (!identity) {
-        return false
-    }
-
-    if (count != manifest.dependencies.length) {
-        return false
-    }
-
-    return loop({
-        index: 0,
-        valid: true
-    }, {
-        while: state => state.valid && state.index < count,
-        next: state => {
-            const item = manifest.dependencies[state.index]
-            const position = match {
-                memory.readListText(locked.edge_names, row, state.index) == item.name =>
-                    state.index,
-                _ => loop(0, {
-                    while: i =>
-                        i < count &&
-                        memory.readListText(locked.edge_names, row, i) != item.name,
-                    next: i => {
-                        i += 1
-                    }
-                })
-            }
-
-            if (position == count) {
-                state.valid = false
-            } else {
-                const requirement =
-                    memory.readListText(locked.requirements, row, position)
-                const development = readListBool({
-                    column: locked.kinds,
-                    row,
-                    member: position
-                })
-
-                state.valid = requirement == item.requirement && !development
-            }
-
-            state.index += 1
+    return matches({
+        manifests: {
+            names: {
+                values: [manifest.name]
+            },
+            versions: {
+                values: [manifest.version]
+            },
+            production_names: {
+                rows: dependencies
+            },
+            production_requirements: {
+                rows: dependencies,
+                requirement: true
+            },
+            development_names: {},
+            development_requirements: {}
         },
-        return: state => state.valid
+        locked,
+        member: 0,
+        package: row,
+        archive: true,
+        has_workspace: manifest.workspace != null
     })
 }

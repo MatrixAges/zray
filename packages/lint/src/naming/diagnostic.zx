@@ -1,0 +1,15 @@
+import { NameKind } from "./model"
+
+export type Input = NameKind
+
+export type Output = string
+
+export default function (in: Input): Output {
+    return match in {
+        NameKind.Value => "value names must use snake_case",
+        NameKind.Callable => "function names must use camelCase",
+        NameKind.TypeDecl => "type names must use PascalCase",
+        _ =>
+            "named imports must use camelCase functions, snake_case constants or PascalCase types"
+    }
+}

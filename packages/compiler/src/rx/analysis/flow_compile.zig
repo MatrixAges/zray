@@ -572,18 +572,15 @@ pub const ParallelTask = struct {
                         .RejectCapture => return task.rejectCapture(),
                         .ReadCaptures => {
                             task.types.items = try task.nested.takeTypeStorage();
-                            const count = task.environment.types.len - task.captures.remaining;
-
-                            if (count > (std.math.maxInt(u32) - 1) / 3) return error.OutOfMemory;
 
                             host.capture = .{
-                                .count = count,
+                                .remaining = task.captures.remaining,
                                 .types = @ptrCast(task.environment.types),
                                 .parameters = @ptrCast(task.nested.bindings.items(.type_id)),
                                 .marked = task.captures.marked.items,
                             };
 
-                            host.snapshot.capture = if (count == 0) null else &host.capture;
+                            host.snapshot.capture = &host.capture;
                         },
                         .CompileBody => {
                             try compileBody(task);

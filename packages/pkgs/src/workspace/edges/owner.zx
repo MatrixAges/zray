@@ -1,5 +1,5 @@
-import memory from "memory"
-
+import readText from "../../metadata/text"
+import { count, read } from "../manifest/declarations"
 import insertName from "./insert_name"
 import { Status } from "./model"
 import resolve from "./target"
@@ -17,9 +17,21 @@ export default function (in: Input): Output {
     const { manifests, row } = in
     const { production_names, development_names } = manifests
 
-    const production = memory.listLength(production_names, row)
-    const length = production + memory.listLength(development_names, row)
-    const owner = (memory.readTextColumn(in.paths, row, false) ?? "")
+    const production = count([
+        production_names,
+        row
+    ])
+
+    const length = production + count([
+        development_names,
+        row
+    ])
+
+    const owner = readText([
+        in.paths,
+        row
+    ])
+
     const empty_buckets: u64[] = []
     const empty_edges: Edge[] = []
 
@@ -44,7 +56,11 @@ export default function (in: Input): Output {
                 true => manifests.development_requirements,
                 _ => manifests.production_requirements
             }
-            const name = memory.readListText(names, row, index)
+            const name = read([
+                names,
+                row,
+                index
+            ])
 
             const inserted = match {
                 length > 1 => insertName({
@@ -68,7 +84,11 @@ export default function (in: Input): Output {
                     ...in.omit(["row"]),
                     name,
                     owner,
-                    requirement: memory.readListText(requirements, row, index)
+                    requirement: read([
+                        requirements,
+                        row,
+                        index
+                    ])
                 })
 
                 s.status = target.status

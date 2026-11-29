@@ -1,7 +1,6 @@
-import memory from "memory"
-
 import { workspace_root } from "../../graph/const"
 import { Status as Archive } from "../../metadata/archive"
+import readText from "../../metadata/text"
 import validateArchive from "../../metadata/validate"
 import { Kind } from "../../workspace/path/valid"
 import validPath from "../../workspace/path/valid"
@@ -31,7 +30,10 @@ export default function (in: Input): Output {
     if (local) {
         const valid = validPath({
             owner: "",
-            path: (memory.readTextColumn(paths, row, false) ?? ""),
+            path: readText([
+                paths,
+                row
+            ]),
             kind: Kind.Stored
         })
 
@@ -43,8 +45,14 @@ export default function (in: Input): Output {
         }
     } else {
         const archive = validateArchive({
-            archive: (memory.readTextColumn(archives, row, false) ?? ""),
-            digest: (memory.readTextColumn(digests, row, false) ?? ""),
+            archive: readText([
+                archives,
+                row
+            ]),
+            digest: readText([
+                digests,
+                row
+            ]),
             lowercase: true
         })
 

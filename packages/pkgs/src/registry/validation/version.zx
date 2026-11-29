@@ -1,0 +1,18 @@
+import memory from "memory"
+
+import type { ValidationRows } from "../model"
+
+export type Input = [ValidationRows, u64, u64]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [rows, row, index] = in
+    const { packages, native } = rows
+
+    return match {
+        native != null => memory.readListText(native.versions, row, index),
+        packages != null => packages[row].versions[index].version,
+        _ => ""
+    }
+}

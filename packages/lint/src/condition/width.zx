@@ -1,0 +1,30 @@
+import encoding from "std:encoding"
+
+export type Input = u8[]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [failure, _] = try encoding.decodeUtf8(in)
+
+    if (failure != null) {
+        return in.length
+    }
+
+    return loop({
+        index: 0,
+        count: 0
+    }, {
+        while: state => state.index < in.length,
+        next: state => {
+            const byte = in[state.index]
+
+            if (byte < 128 || byte >= 192) {
+                state.count += 1
+            }
+
+            state.index += 1
+        },
+        return: state => state.count
+    })
+}

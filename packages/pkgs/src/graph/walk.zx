@@ -1,8 +1,8 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
-import memory from "memory"
 
 import { dependency_depth_limit, finished, visiting, workspace_root } from "./const"
+import { count, target as edgeTarget } from "./edges"
 import { Status } from "./model"
 
 import type { Input, Result } from "./model"
@@ -55,7 +55,10 @@ export default function (in: Input): Output {
                 const frame = s.nodes.length - 1
                 const owner = s.nodes[frame]
                 const edge = s.cursors[frame]
-                const length = memory.listLength(targets, owner)
+                const length = count([
+                    targets,
+                    owner
+                ])
 
                 if (edge == length) {
                     s.marks = s.marks.splice(owner, 1, [finished])[0]
@@ -72,7 +75,11 @@ export default function (in: Input): Output {
                         }
                     }
                 } else {
-                    const target = memory.readListIndex(targets, owner, edge)
+                    const target = edgeTarget([
+                        targets,
+                        owner,
+                        edge
+                    ])
                     const mark = s.marks[target]
                     const revisit = mark == finished
                     const check_depth = ranked || !revisit

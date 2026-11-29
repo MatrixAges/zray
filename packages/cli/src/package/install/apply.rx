@@ -9,14 +9,16 @@
             root: $in.root,
             manifests: $in.manifests,
             paths: $in.member_views.paths,
-            count: $in.members
+            count: $in.members,
+            limit: $in.limit
         }}
     />
 
-    <If on={$ctx.read.unreadable == true}>
+    <If on={$ctx.read.unreadable == true || $ctx.read.error_name != null}>
         <Return
             value={{
-                status: Installation.Status.LockFileUnreadable
+                status: Installation.Status.LockFileUnreadable,
+                error_name: $ctx.read.error_name
             }}
         />
     </If>
@@ -62,24 +64,24 @@
 
         <Call fn="effects.readFile" />
 
-        <Return
-            value={{
-                status: Installation.Status.RegistryRequired,
-                registry: {
-                    options: $in,
-                    source: $ctx.readFile
-                }
+        <Call
+            module="fresh/install"
+            in={{
+                options: $in,
+                source: $ctx.readFile
             }}
         />
+
+        <Return value={$ctx.install} />
     </If>
 
-    <Return
-        value={{
-            status: Installation.Status.RegistryRequired,
-            registry: {
-                options: $in,
-                source: $in.embedded_index
-            }
+    <Call
+        module="fresh/install"
+        in={{
+            options: $in,
+            source: $in.embedded_index
         }}
     />
+
+    <Return value={$ctx.install} />
 </Module>

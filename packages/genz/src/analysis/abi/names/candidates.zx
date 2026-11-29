@@ -7,16 +7,16 @@ import { view_prefix } from "../../types/state/const"
 import stateKey from "../../types/state/key"
 import stateName from "../../types/state/name"
 
-import type { Input, Output } from "./model"
+import type { Input } from "./model"
+
+export type Output = string[]
 
 export default function (in: Input): Output {
     const names: string[] = []
-    const origins: u32?[] = []
 
     const result = loop({
         source: in,
         names,
-        origins,
         index: 0
     }, {
         while: current => current.index < current.source.kinds.length,
@@ -35,8 +35,6 @@ export default function (in: Input): Output {
                 if (target != Kind.List) {
                     current.names =
                         current.names.push(current.source.names[index])[0]
-                    current.origins =
-                        current.origins.push(integers.narrow(index))[0]
                 }
 
                 if (current.source.selected[index]) {
@@ -50,7 +48,6 @@ export default function (in: Input): Output {
                     })
 
                     current.names = current.names.push(state)[0]
-                    current.origins = current.origins.push(null)[0]
 
                     if (aggregate) {
                         current.names = current.names.push(
@@ -62,7 +59,6 @@ export default function (in: Input): Output {
                                 ]
                             )
                         )[0]
-                        current.origins = current.origins.push(null)[0]
                     }
                 }
             }
@@ -71,8 +67,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        names: result.names,
-        origins: result.origins
-    }
+    return result.names
 }

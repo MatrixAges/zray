@@ -1,5 +1,4 @@
 import borrowText from "core/bytes/borrow_text"
-import memory from "memory"
 
 import order from "../version/core_order"
 import matches from "../version/matches"
@@ -7,17 +6,24 @@ import { Order, ParseStatus } from "../version/model"
 import parse from "../version/parse/partial"
 import preOrder from "../version/pre_order"
 import { Status } from "./model"
+import count from "./validation/count"
+import version from "./validation/version"
 
-import type { Query, Selection as Output } from "./model"
+import type { RowQuery, Selection as Output } from "./model"
 
-export type Input = Query.Pick("range", "versions", "limit") & {
+export type Input = RowQuery.Pick("range", "rows") & {
     row: u64
 }
 
 export default function (in: Input): Output {
-    const { range, versions, limit, row } = in
+    const { range, rows, row } = in
 
-    const length = memory.listLength(versions, row)
+    const length = count([
+        rows,
+        row
+    ])
+
+    const limit = rows.limit
 
     return loop({
         i: 0,
@@ -31,7 +37,11 @@ export default function (in: Input): Output {
     }, {
         while: s => s.i < length && s.status == Status.Valid,
         next: s => {
-            const text = memory.readListText(versions, row, s.i)
+            const text = version([
+                rows,
+                row,
+                s.i
+            ])
             const value = parse({
                 text,
                 start: 0,

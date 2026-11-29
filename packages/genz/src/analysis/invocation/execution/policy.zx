@@ -1,0 +1,48 @@
+import integers from "std:integer"
+import header from "core/expression_table/header"
+
+import type { Input as Header } from "core/expression_table/header"
+import type { Policy, Source } from "./model"
+
+export type Input = Source & {
+    expressions: Header.Omit("id"),
+    operand: u32
+}
+
+export type Output = {
+    policy: Policy,
+    operand_type: u32
+}
+
+export default function (in: Input): Output {
+    const signatures = in.signatures
+    const index = in.function
+    const input = signatures.input_types[index]
+    const output = signatures.output_types[index]
+
+    const expression = header({
+        kinds: in.expressions.kinds,
+        types: in.expressions.types,
+        id: in.operand
+    })
+
+    return {
+        policy: {
+            ...in.omit([
+                "signatures",
+                "queries",
+                "expressions",
+                "operand"
+            ]),
+            input,
+            output,
+            input_query: in.queries[integers.widen(input)],
+            output_query: in.queries[integers.widen(output)],
+            argument_kind: expression.kind,
+            expand_tuple:
+                signatures.native_modules[index] != null &&
+                signatures.native_tuples[index]
+        },
+        operand_type: expression.type_id
+    }
+}

@@ -1,4 +1,4 @@
-import memory from "memory"
+import { count } from "../../../package_rules/workspace/manifest/declarations"
 
 import type { Workspace } from "../model"
 
@@ -17,9 +17,15 @@ export default function (in: Input): Output {
         while: state => state.row < in.member_count,
         next: state => {
             const production =
-                memory.listLength(in.declarations.production_names, state.row)
+                count([
+                    in.declarations.production_names,
+                    state.row
+                ])
             const development =
-                memory.listLength(in.declarations.development_names, state.row)
+                count([
+                    in.declarations.development_names,
+                    state.row
+                ])
 
             state.total += production + development
             state.offsets = state.offsets.push(state.total)[0]

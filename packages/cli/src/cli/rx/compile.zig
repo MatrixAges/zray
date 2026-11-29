@@ -115,7 +115,6 @@ pub fn run(context: Compile.Context) !Compile.Status {
 }
 
 const entry = @import("cli_source").run_rx_application;
-const Input = std.meta.Child(entry.Input);
 const Outcome = std.meta.Child(@FieldType(std.meta.Child(entry.Output), "outcome"));
 
 fn execute(self: *State, allocator: std.mem.Allocator) !Outcome {
@@ -123,17 +122,10 @@ fn execute(self: *State, allocator: std.mem.Allocator) !Outcome {
     const settings = try @import("cli_source").compile_settings.executeIn(context.allocator, &context.options);
     var loaded: ApplicationLoad = undefined;
 
-    var input: Input = .{
-        .phase = .Start,
+    var input = (try @import("cli_source").initial_rx_application.executeIn(allocator, &.{
         .input_path = context.options.input,
         .settings = settings,
-        .loaded = null,
-        .stores = null,
-        .valid = false,
-        .linked = false,
-        .text = null,
-        .backend_status = .Failed,
-    };
+    })).*;
 
     while (true) {
         const step = try entry.executeIn(allocator, &input, context.io);

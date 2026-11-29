@@ -1,15 +1,16 @@
-import memory from "memory"
-
 import { Status as ArchiveStatus } from "../metadata/archive"
 import archive from "../metadata/validate"
 import { ParseStatus } from "../version/model"
 import parse from "../version/parse/partial"
 import identity from "./identity"
 import { Status } from "./model"
+import release from "./validation/release"
+import version from "./validation/version"
 
-import type { Validation } from "./model"
+import type { ValidationRows } from "./model"
 
-export type Input = Validation.Omit("names", "count", "format") & {
+export type Input = {
+    rows: ValidationRows,
     row: u64,
     length: u64
 }
@@ -17,7 +18,7 @@ export type Input = Validation.Omit("names", "count", "format") & {
 export type Output = Status
 
 export default function (in: Input): Output {
-    const { versions, row, length, limit } = in
+    const { rows, row, length } = in
 
     return loop({
         i: 0,
@@ -25,12 +26,16 @@ export default function (in: Input): Output {
     }, {
         while: s => s.status == Status.Valid && s.i < length,
         next: s => {
-            const text = memory.readListText(versions, row, s.i)
+            const text = version([
+                rows,
+                row,
+                s.i
+            ])
             const parsed = parse({
                 text,
                 start: 0,
                 end: text.length,
-                limit,
+                limit: rows.limit,
                 release: true
             })
 
@@ -40,9 +45,14 @@ export default function (in: Input): Output {
                     _ => Status.InvalidVersion
                 }
             } else {
+                const current = release([
+                    rows,
+                    row,
+                    s.i
+                ])
                 const source = archive({
-                    archive: memory.readListText(in.archives, row, s.i),
-                    digest: memory.readListText(in.digests, row, s.i),
+                    archive: current.archive,
+                    digest: current.sha256,
                     lowercase: false
                 })
 
@@ -57,7 +67,11 @@ export default function (in: Input): Output {
                     const duplicate = loop(0, {
                         while: i => i < last && !identity({
                             left: text,
-                            right: memory.readListText(versions, row, i)
+                            right: version([
+                                rows,
+                                row,
+                                i
+                            ])
                         }),
                         next: i => {
                             i += 1

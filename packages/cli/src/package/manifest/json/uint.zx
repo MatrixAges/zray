@@ -1,0 +1,108 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import fromFloat from "./integer/float"
+import { Kind } from "./model"
+import token from "./token"
+import tokenProblem from "./token_problem"
+
+import type { Value } from "./integer/model"
+import type { Cursor } from "./model"
+
+export type Input = Cursor & {
+    maximum: u64
+}
+
+export type Output = Value & {
+    after: u64
+}
+
+export default function (in: Input): Output {
+    const item = token({
+        source: in.source,
+        offset: in.offset
+    })
+
+    if (item.kind != Kind.Number && item.kind != Kind.Text) {
+        return {
+            after: item.after,
+            error_name: tokenProblem(item.kind)
+        }
+    }
+
+    const { text } = item
+
+    const raw = bytes.fromText(text)
+
+    const point = bytes.indexOfScalar(raw, 0, 46)
+    const upper = bytes.indexOfScalar(raw, 0, 69)
+    const lower = bytes.indexOfScalar(raw, 0, 101)
+    const floating = point != null || upper != null || lower != null
+
+    if (floating) {
+        return {
+            after: item.after,
+            ...fromFloat([
+                text,
+                in.maximum
+            ])
+        }
+    }
+
+    const first = text.length == 0 ? 0 : text[0]
+    const start = first == 43 || first == 45 ? 1 : 0
+
+    if (start >= text.length) {
+        return {
+            after: item.after,
+            error_name: "InvalidCharacter"
+        }
+    }
+
+    if (text[start] == 95 || text[text.length - 1] == 95) {
+        return {
+            after: item.after,
+            error_name: "InvalidCharacter"
+        }
+    }
+
+    const error_name: string? = null
+
+    const parsed = loop({
+        offset: start,
+        value: 0,
+        error_name
+    }, {
+        while: state => state.offset < text.length && state.error_name == null,
+        next: state => {
+            const byte = text[state.offset]
+
+            if (byte >= 48 && byte <= 57) {
+                const digit = integers.widenByte(byte) - 48
+                const maximum = in.maximum
+                const negative = first == 45 && digit != 0
+
+                const overflow = match {
+                    digit > maximum => true,
+                    _ => state.value > (maximum - digit) / 10
+                }
+
+                if (negative || overflow) {
+                    state.error_name = "Overflow"
+                } else {
+                    state.value = state.value * 10 + digit
+                }
+            } else if (byte != 95) {
+                state.error_name = "InvalidCharacter"
+            }
+
+            state.offset += 1
+        }
+    })
+
+    return {
+        after: item.after,
+        value: parsed.error_name == null ? parsed.value : null,
+        error_name: parsed.error_name
+    }
+}

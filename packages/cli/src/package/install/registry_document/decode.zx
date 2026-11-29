@@ -1,0 +1,128 @@
+import integers from "std:integer"
+
+import field from "../../manifest/json/field"
+import { Kind } from "../../manifest/json/model"
+import readNext from "../../manifest/json/next"
+import space from "../../manifest/json/space"
+import tokenProblem from "../../manifest/json/token_problem"
+import readUint from "../../manifest/json/uint"
+import readPackages from "./packages"
+
+import type { IndexedPackage } from "../../../package_rules/registry/model"
+import type { Document as Row } from "../../../package_rules/registry/model"
+import type { Cursor } from "../../manifest/json/model"
+
+export type Input = string
+
+export type Output = {
+    value?: Row,
+    after: u64,
+    error_name?: string
+}
+
+export type Fields = {
+    format_version?: u32,
+    packages?: IndexedPackage[]
+}
+
+export default function (in: Input): Output {
+    const cursor: Cursor = {
+        source: in,
+        offset: 0
+    }
+
+    const open = readNext(cursor)
+
+    if (open.kind != Kind.OpenObject) {
+        return {
+            after: open.after,
+            error_name: tokenProblem(open.kind)
+        }
+    }
+
+    const names: string[] = [
+        "format_version",
+        "packages"
+    ]
+
+    const values: Fields = {}
+    const error_name: string? = null
+
+    const parsed = loop({
+        offset: open.after,
+        seen: 0,
+        values,
+        done: false,
+        error_name
+    }, {
+        while: state => !state.done && state.error_name == null,
+        next: state => {
+            const next = field({
+                source: cursor.source,
+                offset: state.offset,
+                names,
+                seen: state.seen
+            })
+
+            state.offset = next.offset
+            state.seen = next.seen
+            state.done = next.done
+            state.error_name = next.error_name
+
+            if (!next.done) {
+                const value_cursor = {
+                    ...cursor,
+                    offset: next.offset
+                }
+
+                switch (next.index ?? names.length) {
+                    case 0:
+                        const value = readUint({
+                            ...value_cursor,
+                            maximum: 4294967295
+                        })
+                        state.offset = value.after
+                        state.error_name = value.error_name
+                        state.values.format_version = match {
+                            value.value != null => integers.narrow(value.value),
+                            _ => null
+                        }
+                    case 1:
+                        const value = readPackages(value_cursor)
+                        state.offset = value.after
+                        state.error_name = value.error_name
+                        state.values.packages = value.value
+                }
+            }
+        }
+    })
+
+    const complete = parsed.seen == integers.bitMask(names.length) - 1
+
+    const trailing = space({
+        source: cursor.source,
+        offset: parsed.offset
+    }) < cursor.source.length
+
+    const problem: string? = match {
+        parsed.error_name != null => parsed.error_name,
+        !complete => "MissingField",
+        trailing => "SyntaxError",
+        _ => null
+    }
+
+    if (problem != null) {
+        return {
+            after: parsed.offset,
+            error_name: problem
+        }
+    }
+
+    return {
+        after: parsed.offset,
+        value: {
+            format_version: parsed.values.format_version ?? 0,
+            packages: parsed.values.packages ?? []
+        }
+    }
+}

@@ -1,5 +1,4 @@
-import memory from "memory"
-
+import { count } from "../../../package_rules/workspace/manifest/declarations"
 import { Kind } from "../../../package_rules/workspace/specifier"
 import specifier from "../../../package_rules/workspace/specifier"
 import { Status } from "../model"
@@ -16,13 +15,19 @@ export default function (in: Input): Output {
     const pending: Pending? = null
 
     const production = match {
-        archive == null => memory.listLength(workspace.production_names, owner),
+        archive == null => count([
+            workspace.production_names,
+            owner
+        ]),
         _ => 0
     }
 
     const total = match {
         archive != null => archive.length,
-        _ => production + memory.listLength(workspace.development_names, owner)
+        _ => production + count([
+            workspace.development_names,
+            owner
+        ])
     }
 
     return loop({

@@ -157,16 +157,7 @@ fn appendPublicExports(lower: *Lower, names: Names, members: []const PublicMembe
 
     if (!output.valid) return error.OutOfMemory;
 
-    const Output = std.meta.Child(entry_module.Output);
-    const Expressions = std.meta.Child(@FieldType(Output, "expressions"));
-    const Declarations = std.meta.Child(@FieldType(Output, "declarations"));
-    const columns = zx.columns;
-    const expressions = columns.view(Expressions, output.expressions);
-    const declarations = columns.view(Declarations, output.declarations);
-    const rows = @import("../node/import_payloads.zig").Dense;
-
-    rows.appendBorrowed(lower.allocator, &lower.builder.nodes.expressions, &expressions) catch |err| return publicationFailure(err);
-    rows.appendBorrowed(lower.allocator, &lower.builder.nodes.declaration_rows, &declarations) catch |err| return publicationFailure(err);
+    @import("../node/import_module.zig").appendBorrowed(lower.allocator, lower.builder.nodes, std.meta.Child(entry_module.Output), output) catch |err| return publicationFailure(err);
 
     return .{ .start = start, .len = @intCast(output.declarations.tags.len) };
 }
@@ -452,16 +443,8 @@ pub const TypeBundle = struct {
 
         defer scratch.deinit();
 
-        var modules: Modules = undefined;
-        var functions: Functions = undefined;
-
-        inline for (@typeInfo(Modules).@"struct".field_names) |name| {
-            @field(modules, name) = zx.columns.slice(@FieldType(Modules, name), @field(self.program.native_modules, name));
-        }
-
-        inline for (@typeInfo(Functions).@"struct".field_names) |name| {
-            @field(functions, name) = zx.columns.slice(@FieldType(Functions, name), @field(self.program.functions, name));
-        }
+        const modules = zx.columns.borrow(Modules, @as(*const ir.NativeModuleTable, &self.program.native_modules));
+        const functions = zx.columns.borrow(Functions, @as(*const ir.FunctionTable, &self.program.functions));
 
         const input = Input{
             .modules = &modules,

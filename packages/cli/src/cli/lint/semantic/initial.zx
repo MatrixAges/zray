@@ -1,0 +1,21 @@
+import { Stage } from "./model"
+
+import type { Input as Semantic } from "./model"
+
+export type Input = Semantic.Pick(
+    "maximum_lines",
+    "formatting_notice",
+    "configuration"
+)
+
+export type Output = Semantic
+
+export default function (in: Input): Output {
+    return {
+        ...in,
+        stage: Stage.Start,
+        gateway: false,
+        manifest: false,
+        valid: false
+    }
+}

@@ -3,10 +3,7 @@ const Inputs = @import("watch_inputs").Inputs;
 const compiler = @import("compiler");
 const source = @import("manifest.zig");
 const Manifest = @import("manifest/model.zig").Manifest;
-const ManifestDependency = @import("manifest/model.zig").Dependency;
-const pkgs = @import("pkgs");
 const memory = @import("zx").memory;
-const abi = @import("cli_abi").layouts.@"zig:package_workspace_host";
 const rules = @import("cli_source");
 const Entry = rules.workspace_project;
 const Package = compiler.project.Package;
@@ -72,63 +69,6 @@ pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, scratch: std.mem
     for (data, manifests) |manifest, *target| target.* = try source.materialize(allocator, manifest, true);
 
     return .{ .scopes = scopes, .manifests = manifests, .entry = try allocator.dupe(u8, outcome.entry.?), .owner = @intCast(owner) };
-}
-
-pub fn projectMemberColumns(allocator: std.mem.Allocator, paths: []const []const u8, manifests: []const *const abi.ManifestData) !*const abi.ProjectMembers {
-    const GraphMember = struct {
-        path: []const u8,
-        manifest: struct {
-            name: []const u8,
-            version: []const u8,
-            dependencies: []const ManifestDependency,
-            dev_dependencies: []const ManifestDependency,
-        },
-    };
-
-    const members = try allocator.alloc(GraphMember, manifests.len);
-
-    for (members, paths, manifests) |*member, path, manifest| {
-        member.* = .{
-            .path = path,
-            .manifest = .{
-                .name = manifest.name,
-                .version = manifest.version,
-                .dependencies = try dependencyRows(allocator, manifest.dependencies),
-                .dev_dependencies = try dependencyRows(allocator, manifest.dev_dependencies),
-            },
-        };
-    }
-
-    const view = try allocator.create(struct {
-        paths: memory.TextColumn,
-        columns: pkgs.workspace.manifest.Manifests,
-        declarations: abi.MemberColumns,
-        result: abi.ProjectMembers,
-    });
-
-    view.paths = memory.borrowTextColumn("path", members);
-    view.columns = pkgs.workspace.manifest.Manifests.borrow(&.{"manifest"}, members);
-
-    inline for (@typeInfo(abi.MemberColumns).@"struct".field_names) |name| {
-        @field(view.declarations, name) = @ptrCast(&@field(view.columns, name));
-    }
-
-    view.result = .{
-        .paths = @ptrCast(&view.paths),
-        .declarations = &view.declarations,
-    };
-
-    return &view.result;
-}
-
-fn dependencyRows(allocator: std.mem.Allocator, values: []const *const abi.YamlDependency) ![]const ManifestDependency {
-    const rows = try allocator.alloc(ManifestDependency, values.len);
-
-    for (values, rows) |value, *row| {
-        row.* = .{ .name = value.name, .requirement = value.requirement };
-    }
-
-    return rows;
 }
 
 fn materializeScopes(allocator: std.mem.Allocator, scratch: std.mem.Allocator, surfaces: anytype, plans: anytype) ![]compiler.project.PackageScope {

@@ -1,5 +1,9 @@
 import memory from "memory"
 
+import { count as edgeCount } from "../../graph/edges"
+import readText from "../../metadata/text"
+import { count } from "./declarations"
+
 import type { Pair as Input } from "./model"
 
 export type Output = {
@@ -11,23 +15,52 @@ export type Output = {
 export default function (in: Input): Output {
     const { manifests, locked, member, package, archive } = in
 
-    const same_name = (memory.readTextColumn(manifests.names, member, false) ?? "") ==
-        (memory.readTextColumn(locked.names, package, false) ?? "")
+    const same_name = readText([
+        manifests.names,
+        member
+    ]) ==
+        readText([
+            locked.names,
+            package
+        ])
 
     const same_version =
-        (memory.readTextColumn(manifests.versions, member, false) ?? "") ==
-        (memory.readTextColumn(locked.versions, package, false) ?? "")
+        readText([
+            manifests.versions,
+            member
+        ]) ==
+        readText([
+            locked.versions,
+            package
+        ])
 
     const allowed = !archive || !in.has_workspace
-    const production = memory.listLength(manifests.production_names, member)
+
+    const production = count([
+        manifests.production_names,
+        member
+    ])
 
     const development = match {
         archive => 0,
-        _ => memory.listLength(manifests.development_names, member)
+        _ => count([
+            manifests.development_names,
+            member
+        ])
     }
 
     const total = production + development
-    const same_count = total == memory.listLength(locked.edge_names, package)
+    const names = locked.edges.edge_names
+
+    const length = match {
+        names != null => memory.listLength(names, package),
+        _ => edgeCount([
+            locked.edges.targets,
+            package
+        ])
+    }
+
+    const same_count = total == length
     const identity = same_name && same_version
 
     return {

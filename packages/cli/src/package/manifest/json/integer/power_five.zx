@@ -1,0 +1,60 @@
+export type Input = u64
+
+export type Output = u64[]
+
+export const limb_base: u64 = 1000000000
+
+export default function (in: Input): Output {
+    const initial: u64[] = [1]
+
+    // Thirteen factors fit in one multiply with a base-10^9 limb and carry.
+    return loop({
+        remaining: in,
+        limbs: initial
+    }, {
+        while: state => state.remaining != 0,
+        next: state => {
+            const full = state.remaining >= 13
+            const count: u64 = full ? 13 : state.remaining
+
+            const factor = match {
+                full => 1220703125,
+                _ => loop({
+                    remaining: count,
+                    value: 1
+                }, {
+                    while: step => step.remaining != 0,
+                    next: step => {
+                        step.remaining -= 1
+                        step.value *= 5
+                    },
+                    return: step => step.value
+                })
+            }
+
+            const converted = loop({
+                index: 0,
+                carry: 0,
+                limbs: state.limbs
+            }, {
+                while: step => step.index < step.limbs.length,
+                next: step => {
+                    const product = step.limbs[step.index] * factor + step.carry
+                    step.limbs = step.limbs.with(step.index, product % limb_base)
+                    step.carry = product / limb_base
+                    step.index += 1
+                }
+            })
+
+            state.limbs = match {
+                converted.carry >= limb_base =>
+                    converted.limbs.push(converted.carry % limb_base)[0]
+                    .push(converted.carry / limb_base)[0],
+                converted.carry != 0 => converted.limbs.push(converted.carry)[0],
+                _ => converted.limbs
+            }
+            state.remaining -= count
+        },
+        return: state => state.limbs
+    })
+}

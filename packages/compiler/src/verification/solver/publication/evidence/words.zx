@@ -1,0 +1,31 @@
+import bytes from "std:bytes"
+
+export type Input = u32[]
+
+export type Output = u8[][]
+
+export default function (in: Input): Output {
+    if (in.length == 0) {
+        return [bytes.fromText("[]")]
+    }
+
+    const first: Output = [bytes.fromText("[")]
+
+    const parts = loop({
+        row: 0,
+        parts: first
+    }, {
+        while: state => state.row < in.length,
+        next: state => {
+            const prefix = state.row == 0 ? "\n      " : ",\n      "
+            const value = in[state.row]
+            const part = `${prefix}${value}`
+
+            state.parts = state.parts.push(bytes.fromText(part))[0]
+            state.row += 1
+        },
+        return: state => state.parts
+    })
+
+    return parts.push(bytes.fromText("\n    ]"))[0]
+}

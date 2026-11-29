@@ -1,0 +1,70 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import text from "./text"
+import texts from "./texts"
+import words from "./words"
+
+import type { Table as Input } from "core/type_table/model"
+
+export type Output = u8[][]
+
+export default function (in: Input): Output {
+    const kinds = text({
+        text: encoding.decodeUtf8(in.kinds),
+        indent: "    ",
+        parts: [bytes.fromText("{\n    \"kinds\": ")]
+    })
+
+    const first = kinds.push(bytes.fromText(",\n    \"first\": "))[0]
+        .concat(
+            words(
+                in.first
+            )
+        )[0]
+
+    const second = first.push(bytes.fromText(",\n    \"second\": "))[0]
+        .concat(
+            words(
+                in.second
+            )
+        )[0]
+
+    const labels = second.push(bytes.fromText(",\n    \"labels\": "))[0]
+        .concat(
+            texts(
+                in.labels
+            )
+        )[0]
+
+    const children = labels.push(bytes.fromText(",\n    \"children\": "))[0]
+        .concat(
+            words(
+                in.children
+            )
+        )[0]
+
+    const field_types = children.push(bytes.fromText(",\n    \"field_types\": "))[0]
+        .concat(
+            words(
+                in.field_types
+            )
+        )[0]
+
+    const field_names =
+        field_types.push(bytes.fromText(",\n    \"field_names\": "))[0]
+        .concat(
+            texts(
+                in.field_names
+            )
+        )[0]
+
+    const names = field_names.push(bytes.fromText(",\n    \"names\": "))[0]
+        .concat(
+            texts(
+                in.names
+            )
+        )[0]
+
+    return names.push(bytes.fromText("\n  }"))[0]
+}

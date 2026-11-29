@@ -1,0 +1,40 @@
+<Module>
+    <Type from="model" as="Lock" />
+
+    <Args in={Lock.Native} out={Lock.Status} />
+
+    <Call
+        module="validate"
+        in={{
+            packages: {
+                names: {
+                    native: $in.packages.names
+                },
+                versions: {
+                    native: $in.packages.versions
+                },
+                paths: {
+                    native: $in.packages.paths
+                },
+                archives: {
+                    native: $in.packages.archives
+                },
+                digests: {
+                    native: $in.packages.digests
+                },
+                flags: $in.packages.flags,
+                count: $in.packages.count,
+                limit: $in.packages.limit
+            },
+            edges: {
+                ...$in.edges.omit(["targets"]),
+                targets: {
+                    native: $in.edges.targets
+                }
+            },
+            maximum_edges: $in.maximum_edges
+        }}
+    />
+
+    <Return value={$ctx.validate} />
+</Module>

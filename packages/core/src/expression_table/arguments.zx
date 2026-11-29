@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import { borrowU32Range } from "memory"
 
+import header from "./header"
 import { ExpressionKind } from "./kinds"
 
 import type { Expressions } from "memory/columns"
@@ -33,7 +34,14 @@ export default function (in: Input): Output {
     const { expressions } = in
 
     const index = integers.widen(in.id)
-    const kind = expressions.kinds[index]
+
+    const expression = header({
+        kinds: expressions.kinds,
+        types: expressions.types,
+        id: in.id
+    })
+
+    const kind = expression.kind
     const payload = integers.widen(expressions.payloads[index])
     const call = kind == ExpressionKind.Call
 
@@ -48,7 +56,7 @@ export default function (in: Input): Output {
 
     return {
         kind,
-        type_id: expressions.types[index],
+        type_id: expression.type_id,
         callee: call ? expressions.call_functions[payload] : null,
         operand: call ? expressions.call_arguments[payload] : null,
         items

@@ -1,12 +1,47 @@
 <Module>
-    <Type from="../../../package_rules/registry/model" as="Registry" />
     <Type from="result" as="Report" />
 
-    <Args in={Registry.Query} out={Report.Output} />
+    <Args in={Report.Query} out={Report.Output} />
 
-    <Call module="../../../package_rules/registry/select" in={$in} />
+    <If on={$in.path != null}>
+        <Call fn="../fresh/index_request" in={$in.path} />
 
-    <Call fn="result" />
+        <Call
+            fn="../../../sources/read_file"
+            in={[
+                $in.path,
+                $ctx.index_request.max_bytes + 1
+            ]}
+        />
 
-    <Return value={$ctx.result} />
+        <If on={$ctx.read_file.bytes != null}>
+            <Call
+                module="document"
+                in={{
+                    ...$in,
+                    source: $ctx.read_file.bytes
+                }}
+            />
+
+            <Return value={$ctx.document} />
+        </If>
+
+        <Call
+            fn="read_error"
+            in={[
+                $in.path,
+                $ctx.read_file.error_name
+            ]}
+        />
+
+        <Return
+            value={{
+                diagnostic: $ctx.read_error
+            }}
+        />
+    </If>
+
+    <Call module="document" in={$in} />
+
+    <Return value={$ctx.document} />
 </Module>

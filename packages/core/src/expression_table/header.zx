@@ -1,0 +1,22 @@
+import integers from "std:integer"
+
+import type { Expressions } from "memory/columns"
+import type { ExpressionKind } from "./kinds"
+
+export type Input = Expressions.Pick("kinds", "types") & {
+    id: u32
+}
+
+export type Output = {
+    kind: ExpressionKind,
+    type_id: u32
+}
+
+export default function (in: Input): Output {
+    const row = integers.widen(in.id)
+
+    return {
+        kind: in.kinds[row],
+        type_id: in.types[row]
+    }
+}

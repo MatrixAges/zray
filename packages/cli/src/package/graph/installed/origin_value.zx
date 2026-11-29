@@ -1,6 +1,6 @@
-import memory from "memory"
+import readText from "../../../package_rules/metadata/text"
 
-import type { Origins } from "package_graph_host"
+import type { Origins } from "../data"
 
 export type Input = {
     origins: Origins,
@@ -17,5 +17,8 @@ export default function (in: Input): Output {
         _ => origins.workspace_paths
     }
 
-    return (memory.readTextColumn(column, index, false) ?? "")
+    return readText([
+        column,
+        index
+    ])
 }

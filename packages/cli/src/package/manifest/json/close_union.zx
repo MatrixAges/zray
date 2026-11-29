@@ -1,0 +1,47 @@
+import delimiter from "./delimiter"
+import { Kind } from "./model"
+import readNext from "./next"
+
+import type { Cursor as Input } from "./model"
+
+export type Output = {
+    after: u64,
+    error_name?: string
+}
+
+export default function (in: Input): Output {
+    const close = delimiter({
+        source: in.source,
+        offset: in.offset,
+        first: false,
+        closing: 125
+    })
+
+    if (close.done) {
+        return {
+            after: close.offset,
+            error_name: close.error_name
+        }
+    }
+
+    if (in.source[close.offset] != 34) {
+        return {
+            after: close.offset,
+            error_name: "SyntaxError"
+        }
+    }
+
+    const next = readNext({
+        source: in.source,
+        offset: close.offset
+    })
+
+    return {
+        after: next.after,
+        error_name: match next.kind {
+            Kind.Text => "UnexpectedToken",
+            Kind.End => "UnexpectedEndOfInput",
+            _ => "SyntaxError"
+        }
+    }
+}

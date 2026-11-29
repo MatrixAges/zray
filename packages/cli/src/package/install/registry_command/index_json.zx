@@ -1,0 +1,67 @@
+import strings from "std:string"
+
+import quote from "../../manifest/write/json/quote"
+
+import type { Document as Input } from "../../../package_rules/registry/model"
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const prefix = `{\n  "format_version": ${in.format_version},\n  "packages": `
+
+    const { packages } = in
+
+    if (packages.length == 0) {
+        return `${prefix}[]\n}\n`
+    }
+
+    const parts: string[] = [`${prefix}[\n`]
+
+    const rows = loop({
+        index: 0,
+        parts
+    }, {
+        while: state => state.index < packages.length,
+        next: state => {
+            const item = packages[state.index]
+
+            if (state.index != 0) {
+                state.parts = state.parts.push(",\n")[0]
+            }
+
+            const name = quote(item.name)
+            const start = `    {\n      "name": ${name},\n      "versions": [\n`
+            state.parts = state.parts.push(start)[0]
+
+            state.parts = loop({
+                row: 0,
+                parts: state.parts
+            }, {
+                while: entries => entries.row < item.versions.length,
+                next: entries => {
+                    const release = item.versions[entries.row]
+
+                    if (entries.row != 0) {
+                        entries.parts = entries.parts.push(",\n")[0]
+                    }
+
+                    const version = quote(release.version)
+                    const archive = quote(release.archive)
+                    const digest = quote(release.sha256)
+                    const json =
+                        `        {\n          "version": ${version},\n          "archive": ${archive},\n          "sha256": ${digest}\n        }`
+
+                    entries.parts = entries.parts.push(json)[0]
+                    entries.row += 1
+                },
+                return: entries => entries.parts
+            })
+
+            state.parts = state.parts.push("\n      ]\n    }")[0]
+            state.index += 1
+        },
+        return: state => state.parts
+    })
+
+    return strings.join("", rows.push("\n  ]\n}\n")[0])
+}

@@ -1,0 +1,25 @@
+import readListBool from "core/column_view/list/bool"
+
+import type { Dependencies } from "../../model"
+
+export type Input = [Dependencies, u64, u64]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [edges, owner, offset] = in
+
+    const rows = edges.targets.values
+
+    if (rows != null) {
+        return rows[owner][offset].development
+    }
+
+    const column = edges.development
+
+    return column != null && readListBool({
+        column,
+        row: owner,
+        member: offset
+    })
+}

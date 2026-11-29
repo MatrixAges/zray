@@ -1,0 +1,23 @@
+import type { Edge } from "../graph/edges"
+
+export type Archive = {
+    archive: string,
+    sha256: string
+}
+
+export type Origin = {
+    workspace?: string,
+    archive?: Archive
+}
+
+export type Package = {
+    name: string,
+    version: string,
+    source: Origin,
+    dependencies: Edge[]
+}
+
+export type Document = {
+    format_version: u32,
+    packages: Package[]
+}

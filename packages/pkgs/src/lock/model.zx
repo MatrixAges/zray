@@ -1,4 +1,6 @@
 import type { ListColumn, TextColumn } from "memory"
+import type { Rows } from "../graph/edges"
+import type { Column as Text } from "../metadata/text"
 
 export enum Status {
     Valid,
@@ -29,6 +31,30 @@ export enum Status {
 }
 
 export type Packages = {
+    names: Text,
+    versions: Text,
+    paths: Text,
+    archives: Text,
+    digests: Text,
+    flags: u8[],
+    count: u64,
+    limit: u64
+}
+
+export type Dependencies = {
+    targets: Rows,
+    edge_names?: ListColumn,
+    requirements?: ListColumn,
+    development?: ListColumn
+}
+
+export type Input = {
+    packages: Packages,
+    edges: Dependencies,
+    maximum_edges: u64
+}
+
+export type NativePackages = {
     names: TextColumn,
     versions: TextColumn,
     paths: TextColumn,
@@ -39,15 +65,15 @@ export type Packages = {
     limit: u64
 }
 
-export type Dependencies = {
+export type NativeDependencies = {
     targets: ListColumn,
     edge_names: ListColumn,
     requirements: ListColumn,
     development: ListColumn
 }
 
-export type Input = {
-    packages: Packages,
-    edges: Dependencies,
+export type Native = {
+    packages: NativePackages,
+    edges: NativeDependencies,
     maximum_edges: u64
 }

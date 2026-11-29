@@ -1,6 +1,5 @@
 const std = @import("std");
 const manifest = @import("manifest.zig");
-const pkgs = @import("pkgs");
 const rules = @import("cli_source");
 const constants = @import("cli_source").workspace_constants.@"zx.constants";
 
@@ -122,64 +121,16 @@ fn initialize(io: std.Io, allocator: std.mem.Allocator, args: []const []const u8
 }
 
 fn registry(io: std.Io, allocator: std.mem.Allocator, request: anytype, output: *std.Io.Writer, errors: *std.Io.Writer) !bool {
-    const path = request.path;
+    const result = try rules.package_index_resolve.executeIn(allocator, &.{
+        .source = @import("bundle").index,
+        .path = request.path,
+        .name = request.name,
+        .range = request.range,
+        .limit = std.math.maxInt(usize),
+    }, io);
 
-    const source = if (path) |file| std.Io.Dir.cwd().readFileAlloc(io, file, allocator, .limited(16 * 1024 * 1024)) catch |err| {
-        if (err == error.OutOfMemory) return err;
+    if (result.diagnostic) |message| try errors.writeAll(message);
+    if (result.body) |body| try output.writeAll(body);
 
-        try errors.print("{s}: index: {s}\n", .{ file, @errorName(err) });
-
-        return false;
-    } else @import("bundle").index;
-
-    defer if (path != null) allocator.free(source);
-
-    const parsed = pkgs.Index.parse(allocator, source) catch |err| {
-        if (err == error.OutOfMemory) return err;
-
-        try errors.print("{s}: index: {s}\n", .{ path orelse "embedded index", @errorName(err) });
-
-        return false;
-    };
-
-    defer parsed.deinit();
-
-    if (request.name) |name| {
-        const range = request.range.?;
-        var temporary = std.heap.ArenaAllocator.init(allocator);
-
-        defer temporary.deinit();
-
-        const scratch = temporary.allocator();
-        const rows = try @import("install.zig").registryColumns(scratch, parsed.value, std.math.maxInt(usize));
-
-        const selection = try rules.package_index_resolve.executeIn(scratch, &.{
-            .name = name,
-            .range = range,
-            .names = @ptrCast(rows.names),
-            .versions = @ptrCast(rows.versions),
-            .archives = @ptrCast(rows.archives),
-            .digests = @ptrCast(rows.digests),
-            .count = rows.count,
-            .limit = rows.limit,
-        });
-
-        if (selection.failure) |message| {
-            try errors.print("{s}: {s}: {s}\n", .{ name, range, message });
-
-            return false;
-        }
-
-        const rendered = selection.body orelse {
-            try errors.print("{s}: no indexed version satisfies {s}\n", .{ name, range });
-
-            return false;
-        };
-
-        try output.writeAll(rendered);
-    } else try std.json.Stringify.value(parsed.value, .{ .whitespace = .indent_2 }, output);
-
-    try output.writeByte('\n');
-
-    return true;
+    return result.body != null;
 }

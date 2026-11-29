@@ -126,10 +126,8 @@ fn initializeWorkspace(temporary: std.mem.Allocator, workspace: std.mem.Allocato
 
     if (!reusable) {
         if (generated) {
-            const tables = try @import("types.zig").allocateAbiTables(temporary, count);
-
-            type_values = tables.values;
-            type_layouts = tables.layouts;
+            type_values = &.{};
+            type_layouts = &.{};
         } else {
             type_values = try temporary.alloc(node.ExpressionId, count);
             type_layouts = try temporary.alloc(node.ExpressionId, count);

@@ -10,7 +10,7 @@ const Operation = @FieldType(@FieldType(ir.ExpressionRow, "value"), "call");
 const entry = @import("generated_lower_invocation");
 const Input = std.meta.Child(entry.Input);
 const Error = Lower.Error;
-const PlanInput = std.meta.Child(@FieldType(Input, "policy"));
+const PlanInput = std.meta.Child(@FieldType(Input, "source"));
 const requests = @import("../functions/requests.zig");
 
 pub fn planned(self: *Lower, invocation: Operation) Error!node.ExpressionId {
@@ -43,8 +43,6 @@ pub fn borrowed(allocator: std.mem.Allocator, lowering: *Lower, operation: Opera
 fn execute(self: *Lower, allocator: std.mem.Allocator, invocation: Operation, borrowed_argument: bool, pointer: ?bool) Error!entry.Output {
     const index = @backingInt(invocation.function);
     const functions = &self.program.functions;
-    const input_type = functions.input_types[index];
-    const output_type = functions.output_types[index];
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(PlanInput, "types")), self.program.types);
     const argument = @backingInt(invocation.argument);
     const cache = argumentCache(self, std.meta.Child(@FieldType(PlanInput, "cache")), invocation.argument);
@@ -52,12 +50,8 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, invocation: Operation, bo
     const source: PlanInput = .{
         .types = &types,
         .cache = &cache,
-        .input = input_type,
-        .output = output_type,
-        .input_query = zx.columns.view(@FieldType(PlanInput, "input_query"), self.state_plan.queries[input_type]),
-        .output_query = zx.columns.view(@FieldType(PlanInput, "output_query"), self.state_plan.queries[output_type]),
-        .argument_kind = zx.columns.view(@FieldType(PlanInput, "argument_kind"), self.program.expressions.kinds[argument]),
-        .expand_tuple = functions.native_modules[index] != null and functions.native_tuples[index],
+        .signatures = &zx.columns.borrow(std.meta.Child(@FieldType(PlanInput, "signatures")), @as(*const ir.FunctionTable, functions)),
+        .queries = zx.columns.slice(@FieldType(PlanInput, "queries"), self.state_plan.queries),
         .active = self.state_active,
         .allows_allocation = self.allows_allocation,
         .function = index,
@@ -74,17 +68,15 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, invocation: Operation, bo
     const ast_writer = publication.Writer.init(self);
     const writer = ast_writer.bind();
     const reference = requests.referenceSource(self, invocation.function, .regular);
-    const ExpressionView = std.meta.Child(std.meta.Child(@FieldType(Input, "tuple_expressions")));
-    const tuple = if (pointer == null and source.expand_tuple) zx.columns.borrow(ExpressionView, @as(*const ir.ExpressionTable, &self.program.expressions)) else undefined;
+    const ExpressionView = std.meta.Child(@FieldType(Input, "tuple_expressions"));
 
     const input: Input = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(&writer),
         .reference = zx.columns.pointer(@FieldType(Input, "reference"), &reference),
         .operand = argument,
-        .operand_type = self.program.expressions.types[argument],
-        .policy = &source,
-        .tuple_expressions = if (pointer == null and source.expand_tuple) &tuple else null,
+        .source = &source,
+        .tuple_expressions = &zx.columns.borrow(ExpressionView, @as(*const ir.ExpressionTable, &self.program.expressions)),
         .selected = self.state_plan.selected,
         .borrowed = borrowed_argument,
         .pointer = pointer,

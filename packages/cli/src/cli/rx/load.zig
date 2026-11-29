@@ -87,18 +87,7 @@ pub fn check(io: std.Io, allocator: std.mem.Allocator, result_allocator: std.mem
 }
 
 fn execute(state: *State) !bool {
-    var input: Input = .{
-        .phase = .Start,
-        .check = null,
-        .buckets = &.{},
-        .index = 0,
-        .calls = null,
-        .valid = false,
-        .path = null,
-        .root = null,
-        .has_rx = null,
-        .signatures = null,
-    };
+    var input = (try @import("cli_source").initial_rx_check.executeIn(state.allocator, {})).*;
 
     while (true) {
         const step = try rule.executeIn(state.allocator, &input);

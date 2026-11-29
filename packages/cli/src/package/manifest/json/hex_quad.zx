@@ -1,33 +1,47 @@
-import bytes from "std:bytes"
-import encoding from "std:encoding"
 import integers from "std:integer"
 
 import type { Cursor as Input } from "./model"
 
-export type Output = u64?
+export type Output = {
+    value?: u64,
+    after: u64
+}
 
 export default function (in: Input): Output {
     const { source, offset } = in
 
-    if (source.length - offset < 4) {
-        return null
-    }
+    const result = loop({
+        cursor: offset,
+        value: 0,
+        valid: true
+    }, {
+        while: state => {
+            const room = state.cursor < source.length
+            const pending = state.cursor - offset < 4
 
-    const part = encoding.sliceBytes(source, offset, offset + 4)
+            return state.valid && room && pending
+        },
+        next: state => {
+            const byte = source[state.cursor]
+            const code = integers.widenByte(byte)
+            const digit: u64? = match {
+                byte >= 48 && byte <= 57 => code - 48,
+                byte >= 65 && byte <= 70 => code - 55,
+                byte >= 97 && byte <= 102 => code - 87,
+                _ => null
+            }
 
-    const valid = bytes.fromText(part).every(
-        byte => {
-            const number = byte >= 48 && byte <= 57
-            const lower = byte >= 97 && byte <= 102
-            const upper = byte >= 65 && byte <= 70
-
-            return number || lower || upper
+            if (digit != null) {
+                state.value = state.value * 16 + digit
+                state.cursor += 1
+            } else {
+                state.valid = false
+            }
         }
-    )
+    })
 
-    if (valid) {
-        return integers.parseHex(part)
+    return {
+        value: result.cursor - offset == 4 ? result.value : null,
+        after: result.cursor
     }
-
-    return null
 }

@@ -1,12 +1,12 @@
 import type {
     Dependency as Declaration,
     Edge,
-    MemberDeclarations,
-    Members,
-    Registry,
     Release
 } from "installation_host"
 import type { ManifestData } from "package_workspace_host"
+import type { ValidationRows } from "../../../package_rules/registry/model"
+import type { MemberDeclarations } from "../../../package_rules/workspace/manifest/model"
+import type { Rows as Members } from "../../../package_rules/workspace/target/model"
 import type { Closure, DependencyState, Status } from "../model"
 
 export type Edges = Closure.Omit("maximum_edges", "consumed", "running", "status") & {
@@ -53,7 +53,7 @@ export type Advance = Scan.Omit("pending") & {
 }
 
 export type AdvanceInput = ScanInput & {
-    catalog: Registry
+    catalog: ValidationRows
 }
 
 export type CachedArchive = {

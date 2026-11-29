@@ -1,12 +1,13 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
-import memory from "memory"
 
-import type { TextColumn } from "memory"
+import readText from "../../metadata/text"
+
+import type { Column as Text } from "../../metadata/text"
 
 export type Input = {
-    keys: TextColumn,
-    versions: TextColumn,
+    keys: Text,
+    versions: Text,
     flags: u8[],
     slots: u32[],
     row: u64,
@@ -24,11 +25,19 @@ export default function (in: Input): Output {
     const { keys, versions, flags, row, capacity, offset, compound } = in
 
     const kind = flags[row]
-    const key = (memory.readTextColumn(keys, row, false) ?? "")
+
+    const key = readText([
+        keys,
+        row
+    ])
+
     const hash = bytes.hash(bytes.fromText(key))
 
     const version = match {
-        compound => (memory.readTextColumn(versions, row, false) ?? ""),
+        compound => readText([
+            versions,
+            row
+        ]),
         _ => ""
     }
 
@@ -58,16 +67,17 @@ export default function (in: Input): Output {
                 const previous = integers.widen(entry) - 1
                 if (flags[previous] == kind) {
                     if (
-                        (
-                            memory.readTextColumn(keys, previous, false) ?? ""
-                        ) == key
+                        readText([
+                            keys,
+                            previous
+                        ]) == key
                     ) {
                         s.done =
                             !compound ||
-                            (
-                                memory.readTextColumn(versions, previous, false) ??
-                                    ""
-                            ) == version
+                            readText([
+                                versions,
+                                previous
+                            ]) == version
                     }
                 }
 

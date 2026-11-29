@@ -1,11 +1,12 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
-import memory from "memory"
 
-import type { ListColumn } from "memory"
+import { name as edgeName } from "./read"
+
+import type { Dependencies } from "../model"
 
 export type Input = {
-    names: ListColumn,
+    edges: Dependencies,
     name: string,
     row: u64,
     edge: u64,
@@ -19,7 +20,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { names, name, row, edge, mask } = in
+    const { edges, name, row, edge, mask } = in
 
     const hash = bytes.hash(bytes.fromText(name))
 
@@ -38,7 +39,11 @@ export default function (in: Input): Output {
                 s.done = true
             } else {
                 const previous = integers.widen(entry) - 1
-                s.done = memory.readListText(names, row, previous) == name
+                s.done = edgeName([
+                    edges,
+                    row,
+                    previous
+                ]) == name
                 s.slot = integers.andBits(s.slot + 1, mask)
             }
         },

@@ -1,0 +1,21 @@
+import memory from "memory"
+
+import type { Column } from "./model"
+
+export type Input = [Column, u64]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [column, row] = in
+
+    const rows = column.rows
+
+    if (rows != null) {
+        return rows[row].length
+    }
+
+    const native = column.native
+
+    return native == null ? 0 : memory.listLength(native, row)
+}

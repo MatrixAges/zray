@@ -35,54 +35,66 @@
     <Call fn="../effects.decodeUtf8" in={$ctx.observed_file.bytes ?? []} />
 
     <Call
-        fn="../effects.parseGraphLock"
+        module="../lock_document/validate"
         in={[
             $ctx.decodeUtf8,
-            true
+            $in.limit
         ]}
     />
 
-    <Call
-        fn="../effects.compare"
-        in={{
-            manifests: $in.declarations,
-            locked: $ctx.parseGraphLock.locked,
-            paths: $in.member_paths,
-            count: $in.member_count,
-            ordinal: 0,
-            local: $ctx.parseGraphLock.local,
-            length: $ctx.parseGraphLock.count,
-            locked_paths: $ctx.parseGraphLock.workspace_paths
-        }}
-    />
-
-    <If on={$ctx.compare == null || $ctx.compare != $in.member_count}>
-        <Return
-            value={{
-                status: Project.Status.LockFileOutdated
+    <If on={$ctx.validate.origins != null}>
+        <Call
+            fn="../effects.compare"
+            in={{
+                manifests: $in.declarations,
+                locked: $ctx.validate.origins.locked,
+                paths: $in.member_paths,
+                count: $in.member_count,
+                ordinal: 0,
+                local: $ctx.validate.origins.local,
+                length: $ctx.validate.origins.count,
+                locked_paths: $ctx.validate.origins.workspace_paths
             }}
         />
+
+        <If on={$ctx.compare == null || $ctx.compare != $in.member_count}>
+            <Return
+                value={{
+                    status: Project.Status.LockFileOutdated
+                }}
+            />
+        </If>
+
+        <Call fn="lock_digest" in={$ctx.decodeUtf8} />
+
+        <Call
+            fn="mapping_path"
+            in={{
+                root: $in.root,
+                digest: $ctx.lock_digest
+            }}
+        />
+
+        <Call
+            module="read_mapping"
+            in={{
+                ...$in.omit([
+                    "declarations",
+                    "limit"
+                ]),
+                path: $ctx.mapping_path,
+                expected: $ctx.lock_digest,
+                origins: $ctx.validate.origins
+            }}
+        />
+
+        <Return value={$ctx.read_mapping} />
     </If>
 
-    <Call fn="lock_digest" in={$ctx.decodeUtf8} />
-
-    <Call
-        fn="mapping_path"
-        in={{
-            root: $in.root,
-            digest: $ctx.lock_digest
+    <Return
+        value={{
+            status: Project.Status.InvalidPackageInstallation,
+            error_name: $ctx.validate.error_name
         }}
     />
-
-    <Call
-        module="read_mapping"
-        in={{
-            ...$in.omit(["declarations"]),
-            path: $ctx.mapping_path,
-            expected: $ctx.lock_digest,
-            origins: $ctx.parseGraphLock
-        }}
-    />
-
-    <Return value={$ctx.read_mapping} />
 </Module>

@@ -1,5 +1,7 @@
-import memory from "memory"
 import columns from "memory/columns"
+
+import edgeTarget from "../../../package_rules/graph/edges/target"
+import edgeName from "../../../package_rules/lock/dependency/read/name"
 
 import type { Edge as Output, Routes } from "./model"
 
@@ -26,8 +28,16 @@ export default function (in: Input): Output {
 
     if (locked != null) {
         return {
-            name: memory.readListText(locked.locked.edge_names, owner, in.index),
-            target: memory.readListIndex(locked.targets, owner, in.index)
+            name: edgeName([
+                locked.locked.edges,
+                owner,
+                in.index
+            ]),
+            target: edgeTarget([
+                locked.locked.edges.targets,
+                owner,
+                in.index
+            ])
         }
     }
 

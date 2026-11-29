@@ -1,0 +1,77 @@
+<Module>
+    <Type from="model" as="Index" />
+
+    <Args in={Index.RowQuery} out={Index.SelectedRelease} />
+
+    <Call
+        fn="../version/matches"
+        in={{
+            text: $in.range,
+            major: 0,
+            minor: 0,
+            patch: 0,
+            pre: "",
+            prerelease: false,
+            limit: $in.rows.limit
+        }}
+    />
+
+    <If on={$ctx.matches == null}>
+        <Return
+            value={{
+                status: Index.Status.InvalidRange
+            }}
+        />
+    </If>
+
+    <Call
+        fn="validation/find"
+        in={$in.pick([
+            "name",
+            "rows"
+        ])}
+    />
+
+    <If on={$ctx.find == null}>
+        <Return
+            value={{
+                status: Index.Status.Valid
+            }}
+        />
+    </If>
+
+    <Call
+        fn="highest"
+        in={{
+            ...$in.pick([
+                "rows",
+                "range"
+            ]),
+            row: $ctx.find ?? 0
+        }}
+    />
+
+    <If on={$ctx.highest.status == Index.Status.Valid && $ctx.highest.found}>
+        <Call
+            fn="validation/release"
+            in={[
+                $in.rows,
+                $ctx.highest.package,
+                $ctx.highest.release
+            ]}
+        />
+
+        <Return
+            value={{
+                status: Index.Status.Valid,
+                value: $ctx.release
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            status: $ctx.highest.status
+        }}
+    />
+</Module>

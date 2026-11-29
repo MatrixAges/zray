@@ -1,0 +1,68 @@
+import bytes from "std:bytes"
+
+import array from "./array"
+import origin from "./origin"
+import resource from "./resource"
+import text from "./text"
+
+import type { Input as Origin } from "./origin"
+import type { Input as Template } from "./resource"
+
+export type Source = {
+    original?: string,
+    path: string,
+    source: string,
+    template_origins: Origin[],
+    templates: Template[]
+}
+
+export type Input = Source[]
+
+export type Output = u8[][]
+
+export default function (in: Input): Output {
+    const rows = in.map(row => {
+        const indent = "      "
+        const original = text({
+            text: row.original,
+            indent,
+            parts: [bytes.fromText("    {\n      \"original\": ")]
+        })
+        const path = text({
+            text: row.path,
+            indent,
+            parts: original.push(bytes.fromText(",\n      \"path\": "))[0]
+        })
+        const source = text({
+            text: row.source,
+            indent,
+            parts: path.push(bytes.fromText(",\n      \"source\": "))[0]
+        })
+        const origins = array({
+            rows: row.template_origins.map(item => origin(item))[0],
+            indent
+        })
+        const templates = array({
+            rows: row.templates.map(item => resource(item))[0],
+            indent
+        })
+
+        const with_origins = source
+            .push(bytes.fromText(",\n      \"template_origins\": "))[0]
+            .concat(
+                origins
+            )[0]
+        const with_templates = with_origins
+            .push(bytes.fromText(",\n      \"templates\": "))[0]
+            .concat(
+                templates
+            )[0]
+
+        return with_templates.push(bytes.fromText("\n    }"))[0]
+    })[0]
+
+    return array({
+        rows,
+        indent: "  "
+    })
+}

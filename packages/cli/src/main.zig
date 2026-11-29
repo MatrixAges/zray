@@ -2,10 +2,7 @@ const std = @import("std");
 pub const native_lookup = @import("zx").native_lookup;
 
 pub const resolveNative = native_lookup.Resolver(&.{
-    @import("package/graph.zig"),
     @import("package/manifest.zig"),
-    @import("package/project.zig"),
-    @import("cli/configuration/root.zig"),
     @import("cli/sources.zig"),
     @import("cli/build/native.zig"),
 }).resolve;

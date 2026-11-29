@@ -1,5 +1,4 @@
-import memory from "memory"
-
+import readText from "../../metadata/text"
 import { Decision } from "../../version/accepts"
 import accepts from "../../version/accepts"
 import { Status } from "./model"
@@ -15,7 +14,10 @@ export type Output = Status
 
 export default function (in: Input): Output {
     const decision = accepts({
-        version: (memory.readTextColumn(in.versions, in.row, false) ?? ""),
+        version: readText([
+            in.versions,
+            in.row
+        ]),
         ...in.pick([
             "limit",
             "range"

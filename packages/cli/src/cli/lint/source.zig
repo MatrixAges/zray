@@ -4,8 +4,8 @@ const lint = @import("lint");
 const rx = @import("rx");
 const zx = @import("zx");
 const Compile = @import("../compilation/state.zig");
-const layouts = @import("cli_abi").layouts.@"zig:lint_workflow_host";
-const Issue = layouts.SourceIssue;
+const Issue = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(@import("cli_source").lint_source.Input), "issue")));
+const Formatted = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(@import("cli_source").compile_command.Input), "formatted")));
 const Error = std.mem.Allocator.Error;
 
 pub fn check(context: Compile.Context, source: []const u8) !Compile.Status {
@@ -124,7 +124,7 @@ fn sourceIssue(allocator: std.mem.Allocator, source: []const u8, issue: anytype)
     return issueRow(allocator, location.line, location.column, @tagName(issue.code), issue.message);
 }
 
-pub fn formatSource(allocator: std.mem.Allocator, source: []const u8, path: []const u8) Error!layouts.FormattedSource {
+pub fn formatSource(allocator: std.mem.Allocator, source: []const u8, path: []const u8) Error!Formatted {
     switch (try compiler.format(allocator, source, path)) {
         .diagnostic => |issue| {
             defer issue.deinit();

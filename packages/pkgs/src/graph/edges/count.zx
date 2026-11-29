@@ -1,0 +1,21 @@
+import memory from "memory"
+
+import type { Rows } from "./model"
+
+export type Input = [Rows, u64]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [rows, owner] = in
+
+    const values = rows.values
+
+    if (values != null) {
+        return values[owner].length
+    }
+
+    const native = rows.native
+
+    return native == null ? 0 : memory.listLength(native, owner)
+}

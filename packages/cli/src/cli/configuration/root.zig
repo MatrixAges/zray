@@ -1,8 +1,6 @@
 const std = @import("std");
 const Compile = @import("../compilation/state.zig");
-const pkgs = @import("pkgs");
-const Error = error{ OutOfMemory, Canceled };
-const Layout = @import("cli_abi").native.@"zig:lint_workflow_host".Layout;
+const Layout = @FieldType(std.meta.Child(@import("cli_source").configuration_workflow.Input), "explicit_kind");
 
 pub fn toLayout(kind: @FieldType(Compile.Options, "config_kind")) Layout {
     return switch (kind orelse return .Unknown) {
@@ -49,26 +47,4 @@ pub fn report(context: Compile.Context, result: anytype) !Compile.Status {
     if (result.output) |output| try context.stdout.writeAll(output);
 
     return if (result.valid) .success else .failed;
-}
-
-fn errorName(err: anyerror) Error![]const u8 {
-    return switch (err) {
-        error.OutOfMemory => error.OutOfMemory,
-        error.Canceled => error.Canceled,
-        else => @errorName(err),
-    };
-}
-
-pub fn validateConfiguration(allocator: std.mem.Allocator, input: []const u8, lock: bool) Error!?[]const u8 {
-    if (lock) {
-        const checked = pkgs.Lock.parse(allocator, input) catch |err| return try errorName(err);
-
-        checked.deinit();
-    } else {
-        const checked = pkgs.Index.parse(allocator, input) catch |err| return try errorName(err);
-
-        checked.deinit();
-    }
-
-    return null;
 }

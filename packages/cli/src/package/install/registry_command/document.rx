@@ -1,0 +1,67 @@
+<Module>
+    <Type from="result" as="Report" />
+
+    <Args in={Report.Query} out={Report.Output} />
+
+    <Call fn="../effects.decodeUtf8" in={$in.source} />
+
+    <Call
+        module="../registry_document/validate"
+        in={[
+            $ctx.decodeUtf8,
+            $in.limit
+        ]}
+    />
+
+    <If on={$ctx.validate.rows != null}>
+        <If on={$in.name == null}>
+            <Call
+                fn="index_json"
+                in={{
+                    format_version: $ctx.validate.rows.format,
+                    packages: $ctx.validate.rows.packages ?? []
+                }}
+            />
+
+            <Return
+                value={{
+                    body: $ctx.index_json
+                }}
+            />
+        </If>
+
+        <Call
+            module="../../../package_rules/registry/select_rows"
+            in={{
+                name: $in.name ?? "",
+                range: $in.range ?? "",
+                rows: $ctx.validate.rows
+            }}
+        />
+
+        <Call
+            fn="result"
+            in={{
+                ...$ctx.select_rows,
+                name: $in.name ?? "",
+                range: $in.range ?? ""
+            }}
+        />
+
+        <Return value={$ctx.result} />
+    </If>
+
+    <Call
+        fn="read_error"
+        in={[
+            $in.path,
+            $ctx.validate.error_name
+        ]}
+    />
+
+    <Return
+        value={{
+            diagnostic: $ctx.read_error
+        }}
+    />
+</Module>

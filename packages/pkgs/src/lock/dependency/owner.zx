@@ -1,12 +1,12 @@
 import integers from "std:integer"
 import capacityFor from "core/bytes/map/capacity"
-import readListBool from "core/column_view/list/bool"
-import memory from "memory"
 
 import { workspace_root } from "../../graph/const"
+import { count, target as edgeTarget } from "../../graph/edges"
 import validName from "../../metadata/name"
 import { Status } from "../model"
 import claim from "./claim"
+import { development, name as edgeName, requirement } from "./read"
 import checkTarget from "./target"
 
 import type { Input as Lock } from "../model"
@@ -23,9 +23,13 @@ export type Output = {
 
 export default function (in: Input): Output {
     const { row, packages, edges } = in
-    const { targets, edge_names, requirements, development } = edges
+    const { targets } = edges
 
-    const length = memory.listLength(targets, row)
+    const length = count([
+        targets,
+        row
+    ])
+
     const capacity = capacityFor(integers.narrow(length)).capacity
     const local = packages.flags[row] == workspace_root
 
@@ -52,14 +56,22 @@ export default function (in: Input): Output {
         while: s => s.edge < length && s.status == Status.Valid,
         next: s => {
             const edge = s.edge
-            const name = memory.readListText(edge_names, row, edge)
-            const target = memory.readListIndex(targets, row, edge)
+            const name = edgeName([
+                edges,
+                row,
+                edge
+            ])
+            const target = edgeTarget([
+                targets,
+                row,
+                edge
+            ])
 
             if (!validName(name)) {
                 s.status = Status.InvalidPackageName
             } else if (length > 1) {
                 const claimed = claim({
-                    names: edge_names,
+                    edges,
                     name,
                     row,
                     edge,
@@ -77,11 +89,11 @@ export default function (in: Input): Output {
             if (s.status == Status.Valid) {
                 if (target >= packages.count) {
                     s.status = Status.InvalidLockTarget
-                } else if (!local && readListBool({
-                    column: development,
+                } else if (!local && development([
+                    edges,
                     row,
-                    member: edge
-                })) {
+                    edge
+                ])) {
                     s.status = Status.ArchiveHasDevelopmentDependency
                 } else {
                     s.status = checkTarget({
@@ -89,11 +101,11 @@ export default function (in: Input): Output {
                         row,
                         target,
                         name,
-                        requirement: memory.readListText(
-                            requirements,
+                        requirement: requirement([
+                            edges,
                             row,
                             edge
-                        )
+                        ])
                     })
                 }
             }

@@ -1,8 +1,32 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import memory from "memory"
+
 import type { Input as Capture } from "../task_captures/layout/model"
 import type { Effect as Input } from "./effect"
 
 export type Output = Capture?
 
 export default function (in: Input): Output {
-    return in.capture
+    const capture = in.capture
+
+    if (capture == null) {
+        return null
+    }
+
+    const count = capture.types.length - capture.remaining
+
+    if (count == 0) {
+        return null
+    }
+
+    // One call and up to three expression rows per captured binding.
+    const limit = (integers.widen(max_u32) - 1) / 3
+
+    memory.requireAllocation(count <= limit)
+
+    return {
+        ...capture.omit(["remaining"]),
+        count
+    }
 }

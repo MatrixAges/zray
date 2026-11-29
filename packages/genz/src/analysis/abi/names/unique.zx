@@ -3,12 +3,12 @@ import integers from "std:integer"
 
 import probe from "./probe"
 
-import type { Output } from "./model"
+export type Input = string[]
 
-export type Input = Output
+export type Output = string[]
 
 export default function (in: Input): Output {
-    if (in.names.length == 0) {
+    if (in.length == 0) {
         return in
     }
 
@@ -16,7 +16,7 @@ export default function (in: Input): Output {
 
     const buckets = loop({
         values: empty,
-        count: in.names.length * 2 + 1
+        count: in.length * 2 + 1
     }, {
         while: current => current.values.length < current.count,
         next: current => { current.values = current.values.push(null)[0] },
@@ -24,14 +24,11 @@ export default function (in: Input): Output {
     })
 
     const names: string[] = []
-    const origins: u32?[] = []
 
     const result = loop({
-        source: in.names,
-        source_origins: in.origins,
+        source: in,
         buckets,
         names,
-        origins,
         index: 0
     }, {
         while: current => current.index < current.source.length,
@@ -49,17 +46,11 @@ export default function (in: Input): Output {
             if (fresh) {
                 current.buckets[slot] = integers.narrow(current.index)
                 current.names = current.names.push(name)[0]
-                current.origins = current.origins.push(
-                    current.source_origins[current.index]
-                )[0]
             }
 
             current.index += 1
         }
     })
 
-    return {
-        names: result.names,
-        origins: result.origins
-    }
+    return result.names
 }

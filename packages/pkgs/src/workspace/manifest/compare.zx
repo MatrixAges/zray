@@ -1,14 +1,13 @@
-import memory from "memory"
-
+import readText from "../../metadata/text"
 import matches from "./matches"
 import member from "./member"
 
-import type { TextColumn } from "memory"
+import type { Column as Text } from "../../metadata/text"
 import type { Input as Lookup } from "./member"
 import type { Pair } from "./model"
 
 export type Input = Pair.Pick("manifests", "locked") & Lookup.Omit("path") & {
-    locked_paths: TextColumn,
+    locked_paths: Text,
     local: u8[],
     length: u64
 }
@@ -31,9 +30,10 @@ export default function (in: Input): Output {
                     paths,
                     count,
                     ordinal: s.ordinal,
-                    path: (
-                        memory.readTextColumn(in.locked_paths, row, false) ?? ""
-                    )
+                    path: readText([
+                        in.locked_paths,
+                        row
+                    ])
                 })
 
                 if (position == null) {

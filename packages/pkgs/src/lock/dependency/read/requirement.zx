@@ -1,0 +1,21 @@
+import memory from "memory"
+
+import type { Dependencies } from "../../model"
+
+export type Input = [Dependencies, u64, u64]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [edges, owner, offset] = in
+
+    const rows = edges.targets.values
+
+    if (rows != null) {
+        return rows[owner][offset].requirement
+    }
+
+    const column = edges.requirements
+
+    return column == null ? "" : memory.readListText(column, owner, offset)
+}

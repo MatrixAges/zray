@@ -1,0 +1,75 @@
+<Module>
+    <Type from="native" as="Native" />
+    <Type from="model" as="Selection" />
+    <Type from="../specifier" as="Specifier" />
+
+    <Args in={Native.Input} out={Selection.Result} />
+
+    <If on={$in.owner >= $in.count || $in.local[$in.owner] == 0}>
+        <Return
+            value={{
+                status: Selection.Status.InvalidLockWorkspaceTarget,
+                row: 0
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../specifier"
+        in={$in.pick([
+            "name",
+            "requirement"
+        ])}
+    />
+
+    <If
+        on={$ctx.specifier.kind == Specifier.Kind.Invalid ||
+            $ctx.specifier.kind == Specifier.Kind.External}
+    >
+        <Return
+            value={{
+                status: Selection.Status.InvalidLockWorkspaceTarget,
+                row: 0
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../../metadata/text"
+        in={[
+            {
+                native: $in.paths
+            },
+            $in.owner
+        ]}
+    />
+
+    <Call
+        fn="query"
+        in={{
+            owner: $ctx.text,
+            spec: $ctx.specifier
+        }}
+    />
+
+    <Call
+        fn="select"
+        in={{
+            ...$ctx.query,
+            names: {
+                native: $in.names
+            },
+            paths: {
+                native: $in.paths
+            },
+            versions: {
+                native: $in.versions
+            },
+            count: $in.count,
+            local: $in.local,
+            limit: $in.limit
+        }}
+    />
+
+    <Return value={$ctx.select} />
+</Module>

@@ -106,7 +106,7 @@ const naming = @import("naming");
 pub const NameKind = if (seed) naming.NameKind else enum { value, callable, type_decl, imported_value };
 
 const ExpressionContext = struct {
-    kind: enum { zx, rx, zx_style, rx_style },
+    kind: enum { zx, rx, zx_style },
     source: ?[]const u8 = null,
     condition_item: bool = false,
 };
@@ -115,11 +115,22 @@ const readability = source.readability;
 const loop_postfix = @import("loop_postfix");
 
 pub fn checkName(name: []const u8, kind: NameKind) bool {
-    if (comptime seed) return naming.checkName(name, kind);
+    return bindingMessage(name, kind) == null;
+}
+
+fn bindingMessage(name: []const u8, kind: NameKind) ?[]const u8 {
+    if (comptime seed) {
+        return if (naming.checkName(name, kind)) null else switch (kind) {
+            .value => "value names must use snake_case",
+            .callable => "function names must use camelCase",
+            .type_decl => "type names must use PascalCase",
+            .imported_value => "named imports must use camelCase functions, snake_case constants or PascalCase types",
+        };
+    }
 
     var fixed = std.heap.FixedBufferAllocator.init(&.{});
 
-    return naming.executeValue(fixed.allocator(), .{ .name = name, .kind = switch (kind) {
+    return naming.executeIn(fixed.allocator(), &.{ .name = name, .kind = switch (kind) {
         .value => .Value,
         .callable => .Callable,
         .type_decl => .TypeDecl,
@@ -127,14 +138,12 @@ pub fn checkName(name: []const u8, kind: NameKind) bool {
     } }) catch unreachable;
 }
 
-const LoopKind = if (seed) loop_postfix.Kind else @FieldType(std.meta.Child(loop_postfix.Input), "kind");
-
-fn checkLoopPostfix(kind: LoopKind, receiver: LoopKind, callee: LoopKind, name: []const u8) bool {
-    if (comptime seed) return loop_postfix.check(kind, receiver, callee, name);
+fn loopPostfixMessage(callee: []const u8) ?[]const u8 {
+    if (comptime seed) return if (loop_postfix.check(.Field, .Call, .Identifier, callee)) "move loop result processing into its return callback" else null;
 
     var fixed = std.heap.FixedBufferAllocator.init(&.{});
 
-    return loop_postfix.executeIn(fixed.allocator(), &.{ .kind = kind, .receiver = receiver, .callee = callee, .name = name }) catch unreachable;
+    return loop_postfix.executeIn(fixed.allocator(), callee) catch unreachable;
 }
 
 pub fn checkNames(program: zx.ast.Program) ?zx.Diagnostic {
@@ -142,13 +151,7 @@ pub fn checkNames(program: zx.ast.Program) ?zx.Diagnostic {
 }
 
 pub fn checkViewNames(view: anytype, contracts: anytype, body: anytype) ?zx.Diagnostic {
-    if (checkHeaderNames(view)) |issue| return issue;
-
-    for (0..contracts.len) |index| {
-        if (checkExpression(syntax.item(contracts, index).predicate)) |issue| return issue;
-    }
-
-    return if (body) |value| checkBlock(value, .{ .kind = .zx }) else null;
+    return checkProgram(view, contracts, body, .{ .kind = .zx });
 }
 
 pub fn checkHeaderNames(view: anytype) ?zx.Diagnostic {
@@ -180,14 +183,9 @@ pub fn checkHeaderNames(view: anytype) ?zx.Diagnostic {
 }
 
 fn checkBinding(name: zx.ast.Name, kind: NameKind) ?zx.Diagnostic {
-    if (checkName(name.text, kind)) return null;
+    const message = bindingMessage(name.text, kind) orelse return null;
 
-    return .{ .code = .naming, .span = name.span, .message = switch (kind) {
-        .value => "value names must use snake_case",
-        .callable => "function names must use camelCase",
-        .type_decl => "type names must use PascalCase",
-        .imported_value => "named imports must use camelCase functions, snake_case constants or PascalCase types",
-    } };
+    return .{ .code = .naming, .span = name.span, .message = message };
 }
 
 fn checkBlock(block: anytype, context: ExpressionContext) ?zx.Diagnostic {
@@ -215,7 +213,7 @@ fn checkBlock(block: anytype, context: ExpressionContext) ?zx.Diagnostic {
                 if (checkNestedExpression(binding.value, false, context)) |issue| return issue;
             },
             .branch => |branch| {
-                if ((context.kind == .zx_style or context.kind == .rx_style) and readability.checkCondition(branch.condition.condition_terms, branch.condition.condition_list, true)) return .{ .code = .style, .span = branch.condition.span, .message = "if conditions with more than two terms must use a separate condition binding" };
+                if (context.kind == .zx_style) if (readability.conditionMessage(branch.condition.condition_terms, branch.condition.condition_list, true)) |message| return .{ .code = .style, .span = branch.condition.span, .message = message };
                 if (checkNestedExpression(branch.condition, false, context)) |issue| return issue;
                 if (checkBlock(branch.yes, context)) |issue| return issue;
 
@@ -253,13 +251,17 @@ pub fn checkViewStyle(view: anytype, contracts: anytype, body: anytype) ?zx.Diag
 }
 
 pub fn checkSourceStyle(text: ?[]const u8, view: anytype, contracts: anytype, body: anytype) ?zx.Diagnostic {
+    return checkProgram(view, contracts, body, .{ .kind = .zx_style, .source = text });
+}
+
+fn checkProgram(view: anytype, contracts: anytype, body: anytype, context: ExpressionContext) ?zx.Diagnostic {
     if (checkHeaderNames(view)) |issue| return issue;
 
     for (0..contracts.len) |index| {
-        if (checkReadableExpression(text, syntax.item(contracts, index).predicate)) |issue| return issue;
+        if (checkNestedExpression(syntax.item(contracts, index).predicate, false, context)) |issue| return issue;
     }
 
-    return if (body) |value| checkBlock(value, .{ .kind = .zx_style, .source = text }) else null;
+    return if (body) |value| checkBlock(value, context) else null;
 }
 
 pub fn checkReadableExpression(text: ?[]const u8, expression: anytype) ?zx.Diagnostic {
@@ -281,14 +283,14 @@ pub fn checkRxExpression(expression: anytype) ?zx.Diagnostic {
 pub const nested_rx_conditional = "nested conditional values are not allowed in RX; use If or Switch, or move the decision to ZX and use Call.fn";
 
 fn checkNestedExpression(expression: anytype, nested: bool, context: ExpressionContext) ?zx.Diagnostic {
-    if (context.kind == .zx_style or context.kind == .rx_style) {
+    if (context.kind == .zx_style) {
         if (readability.condition(context.source, expression)) {
             if (context.condition_item) return readability.item(context.source.?, expression, true);
 
             return checkConditionList(expression, expression.span.start, nested, context);
         }
 
-        if (readability.checkCondition(expression.condition_terms, expression.condition_list, false)) return .{ .code = .style, .span = expression.span, .message = "boolean expressions with more than three terms must use a condition list" };
+        if (readability.conditionMessage(expression.condition_terms, expression.condition_list, false)) |message| return .{ .code = .style, .span = expression.span, .message = message };
 
         const value = syntax.value(expression);
 
@@ -301,17 +303,14 @@ fn checkNestedExpression(expression: anytype, nested: bool, context: ExpressionC
 
         if (receiver) |target| {
             const target_value = syntax.value(target);
-            const callee = if (target_value == .call) syntax.value(target_value.call.callee) else target_value;
 
-            const kind: LoopKind = switch (value) {
-                .field => .Field,
-                .index => .Index,
-                .call => .Call,
-                else => .Other,
-            };
+            if (target_value == .call) {
+                const callee = syntax.value(target_value.call.callee);
 
-            if (checkLoopPostfix(kind, if (target_value == .call) .Call else .Other, if (callee == .identifier) .Identifier else .Other, if (callee == .identifier) callee.identifier.text else "")) {
-                return .{ .code = .style, .span = .{ .start = target.span.end, .end = expression.span.end }, .message = "move loop result processing into its return callback" };
+                if (callee == .identifier) {
+                    if (loopPostfixMessage(callee.identifier.text)) |message|
+                        return .{ .code = .style, .span = .{ .start = target.span.end, .end = expression.span.end }, .message = message };
+                }
             }
         }
     }
@@ -333,7 +332,7 @@ fn checkNestedExpression(expression: anytype, nested: bool, context: ExpressionC
         .unary => |unary| return checkNestedExpression(unary.operand, nested, context),
         .binary => |binary| return checkNestedExpression(binary.left, nested, context) orelse checkNestedExpression(binary.right, nested, context),
         .pipeline => {
-            if (context.kind == .zx_style or context.kind == .rx_style) {
+            if (context.kind == .zx_style) {
                 if (readability.pipeline(context.source, expression)) |issue| return issue;
             }
 
@@ -350,11 +349,11 @@ fn checkNestedExpression(expression: anytype, nested: bool, context: ExpressionC
             return checkNestedExpression(cursor, nested, context);
         },
         .conditional => |value| {
-            if (context.kind == .zx_style or context.kind == .rx_style) {
+            if (context.kind == .zx_style) {
                 if (readability.ternary(context.source, expression)) |issue| return issue;
             }
 
-            if (nested) return .{ .code = .style, .span = expression.span, .message = if (context.kind == .rx or context.kind == .rx_style) nested_rx_conditional else "nested conditional expressions are not allowed; use match" };
+            if (nested) return .{ .code = .style, .span = expression.span, .message = if (context.kind == .rx) nested_rx_conditional else "nested conditional expressions are not allowed; use match" };
 
             return checkNestedExpression(value.condition, true, context) orelse checkNestedExpression(value.yes, true, context) orelse checkNestedExpression(value.no, true, context);
         },
@@ -582,9 +581,9 @@ pub const layout = struct {
         const output = generated.executeValue(temporary, .{
             .projection = .{
                 .source_text = text,
-                .raw_tokens = try borrowRows(RawSpan, temporary, projection.raw_tokens),
-                .raw_comments = try borrowRows(RawSpan, temporary, projection.raw_comments),
-                .ops = try borrowRows(Op, temporary, projection.ops.items),
+                .raw_tokens = try zx.columns.pointers(@FieldType(ProjectionInput, "raw_tokens"), temporary, projection.raw_tokens),
+                .raw_comments = try zx.columns.pointers(@FieldType(ProjectionInput, "raw_comments"), temporary, projection.raw_comments),
+                .ops = try zx.columns.pointers(@FieldType(ProjectionInput, "ops"), temporary, projection.ops.items),
             },
             .source = text,
             .newline = newline,
@@ -596,13 +595,6 @@ pub const layout = struct {
         };
 
         return allocator.dupe(u8, output.formatted);
-    }
-    fn borrowRows(comptime Row: type, allocator: std.mem.Allocator, items: []const Row) std.mem.Allocator.Error![]const *const Row {
-        const pointers = try allocator.alloc(*const Row, items.len);
-
-        for (items, pointers) |*item, *slot| slot.* = item;
-
-        return pointers;
     }
 };
 

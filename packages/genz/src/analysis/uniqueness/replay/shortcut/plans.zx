@@ -1,5 +1,7 @@
 import integers from "std:integer"
 
+import retainRenewals from "../../renewals/retain"
+import retainVectors from "../../retain/vectors"
 import readPlan from "../record/read_plan"
 
 import type { Planned } from "../ordered/model"
@@ -23,10 +25,16 @@ export default function (in: Input): Output {
 
             if (start != in.planned[body + 1]) {
                 const replaced = in.changed[body]
-                const value = readPlan({
+                const source = readPlan({
                     source: replaced ? in.replacements : in.recorded,
                     row: replaced ? state.replacement : integers.widen(start)
                 })
+
+                const vectors = retainVectors(source.omit(["renewals"]))
+                const value: Planned = {
+                    ...vectors,
+                    renewals: retainRenewals(source.renewals)
+                }
 
                 if (body == last) {
                     state.entry = value

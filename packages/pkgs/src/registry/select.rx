@@ -4,80 +4,24 @@
     <Args in={Index.Query} out={Index.SelectedRelease} />
 
     <Call
-        fn="../version/matches"
+        module="select_rows"
         in={{
-            text: $in.range,
-            major: 0,
-            minor: 0,
-            patch: 0,
-            pre: "",
-            prerelease: false,
-            limit: $in.limit
+            name: $in.name,
+            range: $in.range,
+            rows: {
+                format: 0,
+                limit: $in.limit,
+                count: $in.count,
+                native: {
+                    format: 0,
+                    ...$in.omit([
+                        "name",
+                        "range"
+                    ])
+                }
+            }
         }}
     />
 
-    <If on={$ctx.matches == null}>
-        <Return
-            value={{
-                status: Index.Status.InvalidRange
-            }}
-        />
-    </If>
-
-    <Call
-        fn="find"
-        in={$in.pick([
-            "name",
-            "names",
-            "count"
-        ])}
-    />
-
-    <If on={$ctx.find == null}>
-        <Return
-            value={{
-                status: Index.Status.Valid
-            }}
-        />
-    </If>
-
-    <Call
-        fn="highest"
-        in={{
-            ...$in.pick([
-                "versions",
-                "range",
-                "limit"
-            ]),
-            row: $ctx.find ?? 0
-        }}
-    />
-
-    <If on={$ctx.highest.status == Index.Status.Valid && $ctx.highest.found}>
-        <Call
-            fn="release"
-            in={{
-                ...$in.pick([
-                    "versions",
-                    "archives",
-                    "digests"
-                ]),
-                row: $ctx.highest.package,
-                release: $ctx.highest.release
-            }}
-        />
-
-        <Return
-            value={{
-                status: Index.Status.Valid,
-                value: $ctx.release
-            }}
-        />
-    </If>
-
-    <Return
-        value={{
-            status: $ctx.highest.status
-        }}
-    />
+    <Return value={$ctx.select_rows} />
 </Module>

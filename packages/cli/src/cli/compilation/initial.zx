@@ -1,0 +1,23 @@
+import { Status } from "compilation_host"
+
+import type { Request } from "./model"
+
+export type Input = Request.Pick(
+    "settings",
+    "cache_digest",
+    "watching",
+    "input",
+    "explicit_config",
+    "formatting_notice",
+    "zig_version"
+)
+
+export type Output = Request
+
+export default function (in: Input): Output {
+    return {
+        ...in,
+        stage: Status.Initial,
+        accepted: false
+    }
+}

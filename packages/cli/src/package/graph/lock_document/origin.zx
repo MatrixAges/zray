@@ -1,0 +1,97 @@
+import closeUnion from "../../manifest/json/close_union"
+import field from "../../manifest/json/field"
+import { Kind } from "../../manifest/json/model"
+import readNext from "../../manifest/json/next"
+import readText from "../../manifest/json/string_value"
+import tokenProblem from "../../manifest/json/token_problem"
+import readArchive from "./archive"
+
+import type { Origin as Row } from "../../../package_rules/lock/rows"
+import type { Cursor as Input } from "../../manifest/json/model"
+import type { Output as Path } from "../../manifest/json/string_value"
+import type { Output as Archive } from "./archive"
+
+export type Output = {
+    value?: Row,
+    after: u64,
+    error_name?: string
+}
+
+export default function (in: Input): Output {
+    const open = readNext(in)
+
+    if (open.kind != Kind.OpenObject) {
+        return {
+            after: open.after,
+            error_name: tokenProblem(open.kind)
+        }
+    }
+
+    const tag = field({
+        source: in.source,
+        offset: open.after,
+        seen: 0,
+        names: [
+            "workspace",
+            "archive"
+        ]
+    })
+
+    if (tag.done) {
+        return {
+            after: tag.offset,
+            error_name: tag.error_name ?? "UnexpectedToken"
+        }
+    }
+
+    const cursor = {
+        source: in.source,
+        offset: tag.offset
+    }
+
+    const path: Path? = match {
+        tag.index == 0 => readText(cursor),
+        _ => null
+    }
+
+    const archive: Archive? = match {
+        tag.index == 1 => readArchive(cursor),
+        _ => null
+    }
+
+    const after = match {
+        path != null => path.after,
+        archive != null => archive.after,
+        _ => tag.offset
+    }
+
+    const error_name: string? = match {
+        path != null => path.error_name,
+        archive != null => archive.error_name,
+        _ => null
+    }
+
+    if (error_name != null) {
+        return {
+            after,
+            error_name
+        }
+    }
+
+    const close = closeUnion({
+        source: in.source,
+        offset: after
+    })
+
+    return {
+        after: close.after,
+        value: match {
+            close.error_name == null => {
+                workspace: path != null ? path.value : null,
+                archive: archive != null ? archive.value : null
+            },
+            _ => null
+        },
+        error_name: close.error_name
+    }
+}

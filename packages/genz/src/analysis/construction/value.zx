@@ -1,24 +1,15 @@
 import builtin from "../../ast/context/builtin"
 import { ExpressionsBuiltinName } from "../../printer/model/expressions"
-import normalize from "./origin/tuple"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const normalized = normalize({
-        context: in.context,
-        table: in.source.ast,
-        value: in.root,
-        enabled: in.source.is_tuple,
-        arity: in.source.arity
-    })
-
     const value = builtin({
-        state: normalized.state,
+        state: in.context,
         name: ExpressionsBuiltinName.As,
         arguments: [
             in.source.layout,
-            normalized.id
+            in.root
         ]
     })
 

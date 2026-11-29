@@ -59,10 +59,7 @@ pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         .queries = zx.columns.slice(@FieldType(Store, "queries"), self.state_plan.queries),
         .active = self.state_active,
         .count = self.program.stores.count(),
-        .mode = switch (self.program.store_mode) {
-            .transaction => .transaction,
-            .orchestration => .orchestration,
-        },
+        .mode = zx.columns.view(@FieldType(Store, "mode"), self.program.store_mode),
     };
 
     const storage: Storage = .{

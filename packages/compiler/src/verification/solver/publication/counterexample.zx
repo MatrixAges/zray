@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import memory from "memory"
 
 import { binding_separator, counterexample_header, line_end } from "./const"
 
@@ -9,7 +8,6 @@ export type Output = u8[][]
 
 export default function (in: Input): Output {
     const { model, bindings } = in
-    const { symbols, paths, count } = bindings
 
     const newline = bytes.fromText(line_end)
     const separator = bytes.fromText(binding_separator)
@@ -24,10 +22,9 @@ export default function (in: Input): Output {
         index: 0,
         fragments: header
     }, {
-        while: state => state.index < count,
+        while: state => state.index < bindings.length,
         next: state => {
-            const symbol = (memory.readTextColumn(symbols, state.index, false) ?? "")
-            const path = (memory.readTextColumn(paths, state.index, false) ?? "")
+            const { symbol, path } = bindings[state.index]
 
             state.fragments = state.fragments.push(bytes.fromText(symbol))[0]
             state.fragments = state.fragments.push(separator)[0]

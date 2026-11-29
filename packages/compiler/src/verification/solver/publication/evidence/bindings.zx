@@ -1,0 +1,34 @@
+import bytes from "std:bytes"
+
+import array from "./array"
+import text from "./text"
+
+import type { Binding } from "../../../execution/parameter/model"
+
+export type Input = Binding[]
+
+export type Output = u8[][]
+
+export default function (in: Input): Output {
+    const rows = in.map(binding => {
+        const indent = "      "
+        const path = text({
+            text: binding.path,
+            indent,
+            parts: [bytes.fromText("    {\n      \"path\": ")]
+        })
+        const symbol = text({
+            text: binding.symbol,
+            indent,
+            parts: path.push(bytes.fromText(",\n      \"symbol\": "))[0]
+        })
+        const end = `,\n      \"type_id\": ${binding.type_id}\n    }`
+
+        return symbol.push(bytes.fromText(end))[0]
+    })[0]
+
+    return array({
+        rows,
+        indent: "  "
+    })
+}

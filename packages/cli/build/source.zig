@@ -114,7 +114,7 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
     _ = files.addCopyFile(compiler.namedLazyPath("memory_interface"), "memory/index.d.zx");
     _ = files.addCopyFile(compiler.namedLazyPath("memory_columns_interface"), "memory/columns.d.zx");
 
-    for ([_][]const u8{ "graph", "install/archive", "metadata", "registry", "version", "workspace" }) |directory| {
+    for ([_][]const u8{ "graph", "install/archive", "lock", "metadata", "registry", "version", "workspace" }) |directory| {
         _ = files.addCopyDirectory(pkgs.path(b.fmt("src/{s}", .{directory})), b.fmt("package_rules/{s}", .{directory}), .{ .include_extensions = &.{ ".rx", ".zx" } });
     }
 

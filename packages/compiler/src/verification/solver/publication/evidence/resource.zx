@@ -1,0 +1,28 @@
+import bytes from "std:bytes"
+
+import text from "./text"
+
+export type Input = {
+    path: string,
+    source: string
+}
+
+export type Output = u8[][]
+
+export default function (in: Input): Output {
+    const indent = "          "
+
+    const path = text({
+        text: in.path,
+        indent,
+        parts: [bytes.fromText("        {\n          \"path\": ")]
+    })
+
+    const source = text({
+        text: in.source,
+        indent,
+        parts: path.push(bytes.fromText(",\n          \"source\": "))[0]
+    })
+
+    return source.push(bytes.fromText("\n        }"))[0]
+}

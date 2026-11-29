@@ -9,22 +9,15 @@ const configuration = @import("../configuration/root.zig");
 const library = @import("../library/analyze.zig");
 const lint_source = @import("source.zig");
 const rule = @import("cli_source").lint_semantics;
-const abi = @import("cli_abi").layouts.@"zig:lint_workflow_host";
 const Input = std.meta.Child(rule.Input);
+const SemanticProject = std.meta.Child(std.meta.Child(@FieldType(Input, "project")));
+const LintItem = std.meta.Child(std.meta.Elem(std.meta.Child(@FieldType(Input, "items"))));
 const Special = std.meta.Child(std.meta.Child(@FieldType(Input, "special")));
 const Reachable = std.meta.Child(std.meta.Child(@FieldType(Input, "continuation")));
 const SourceInput = std.meta.Child(std.meta.Child(@FieldType(Reachable, "pending")));
 const Store0 = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
 const Store1 = std.meta.Child(@FieldType(rule.zx_pending, "store_1"));
-
-const StoreHost = struct {
-    store_0: *Store0,
-    store_1: *Store1,
-    pub fn commit(self: *StoreHost, pending: rule.zx_pending) error{}!void {
-        if (pending.store_0) |next| self.store_0.* = next;
-        if (pending.store_1) |next| self.store_1.* = next;
-    }
-};
+const StoreHost = @import("watch_inputs").Inputs.StoreHost(rule, null);
 
 fn initialStore(comptime Pointer: type) Pointer {
     if (@hasField(std.meta.Child(Pointer), "paths")) return &.{ .paths = &.{} };
@@ -72,21 +65,15 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
 
     var store_0 = initialStore(Store0);
     var store_1 = initialStore(Store1);
-    var host: StoreHost = .{ .store_0 = &store_0, .store_1 = &store_1 };
-    var project: abi.SemanticProject = undefined;
+    var host: StoreHost = undefined;
+    host.store_0 = &store_0;
+    host.store_1 = &store_1;
+    var project: SemanticProject = undefined;
     var continuation: Reachable = undefined;
     var special: Special = undefined;
     var pending: SourceInput = undefined;
 
-    var input: Input = .{
-        .stage = .Start,
-        .gateway = false,
-        .special = null,
-        .continuation = null,
-        .manifest = false,
-        .valid = false,
-        .project = null,
-        .items = null,
+    var input = (try @import("cli_source").initial_lint_semantics.executeIn(arena.allocator(), &.{
         .maximum_lines = context.options.max_lines,
         .formatting_notice = @import("lint").source.formatting_required,
         .configuration = &.{
@@ -97,7 +84,7 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
             .check = context.options.check,
             .write = context.options.write,
         },
-    };
+    })).*;
 
     while (true) {
         const step = try rule.execute(arena, &input, &host, context.io);
@@ -182,7 +169,7 @@ fn report(context: Compile.Context, step: anytype) !Compile.Status {
     };
 }
 
-fn loadProject(resources: *Resources, context: Compile.Context, is_manifest: bool) !?abi.SemanticProject {
+fn loadProject(resources: *Resources, context: Compile.Context, is_manifest: bool) !?SemanticProject {
     resources.loaded = try project_loader.load(context.io, context.allocator, context.options.input, context.options.project);
 
     if (resources.loaded.diagnostic) |message| {
@@ -200,7 +187,7 @@ fn loadProject(resources: *Resources, context: Compile.Context, is_manifest: boo
     };
 }
 
-fn analyzeLibrary(resources: *Resources, context: Compile.Context, entry: ?[]const u8) !?[]const *const abi.LintItem {
+fn analyzeLibrary(resources: *Resources, context: Compile.Context, entry: ?[]const u8) !?[]const *const LintItem {
     var loaded = resources.loaded;
     const fallback: [1]manifest.Export = if (entry) |path| .{.{ .path = ".", .source = path }} else undefined;
 
@@ -218,7 +205,7 @@ fn analyzeLibrary(resources: *Resources, context: Compile.Context, entry: ?[]con
     return try collectItems(context.allocator, analyzed.modules, resources.loaded.project.root_dir);
 }
 
-fn collectItems(allocator: std.mem.Allocator, modules: []const library.Module, root: []const u8) ![]const *const abi.LintItem {
+fn collectItems(allocator: std.mem.Allocator, modules: []const library.Module, root: []const u8) ![]const *const LintItem {
     const memory = @import("zx").memory;
     const paths = memory.borrowListColumn([]const u8, "sources", "path", modules);
     const contents = memory.borrowListColumn([]const u8, "sources", "source", modules);
@@ -264,7 +251,7 @@ fn collectTypes(resources: *Resources, context: Compile.Context) !bool {
 
 const GatewayResult = struct {
     valid: bool,
-    services: ?[]const *const abi.LintItem,
+    services: ?[]const *const LintItem,
 };
 
 fn analyzeGateway(resources: *Resources, context: Compile.Context, path: []const u8) !GatewayResult {

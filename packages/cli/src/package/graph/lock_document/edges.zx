@@ -1,0 +1,73 @@
+import delimiter from "../../manifest/json/delimiter"
+import { Kind } from "../../manifest/json/model"
+import peek from "../../manifest/json/peek"
+import tokenProblem from "../../manifest/json/token_problem"
+import read from "./edge"
+
+import type { Edge as Row } from "../../../package_rules/graph/edges"
+import type { LockCursor as Input } from "./model"
+
+export type Output = {
+    value?: Row[],
+    after: u64,
+    error_name?: string
+}
+
+export default function (in: Input): Output {
+    const open = peek({
+        source: in.source,
+        offset: in.offset
+    })
+
+    if (open.kind != Kind.OpenArray) {
+        return {
+            after: open.offset,
+            error_name: tokenProblem(open.kind)
+        }
+    }
+
+    const values: Row[] = []
+    const error_name: string? = null
+
+    return loop({
+        offset: open.offset + 1,
+        done: false,
+        values,
+        error_name
+    }, {
+        while: state => !state.done && state.error_name == null,
+        next: state => {
+            const next = delimiter({
+                source: in.source,
+                offset: state.offset,
+                first: state.values.length == 0,
+                closing: 93
+            })
+
+            state.offset = next.offset
+            state.done = next.done
+            state.error_name = next.error_name
+
+            if (!next.done) {
+                const item = read({
+                    ...in,
+                    offset: next.offset
+                })
+
+                state.offset = item.after
+                state.error_name = item.error_name
+
+                const value = item.value
+
+                if (value != null) {
+                    state.values = state.values.push(value)[0]
+                }
+            }
+        },
+        return: state => ({
+            value: state.error_name == null ? state.values : null,
+            after: state.offset,
+            error_name: state.error_name
+        })
+    })
+}

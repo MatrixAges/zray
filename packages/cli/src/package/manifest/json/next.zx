@@ -1,0 +1,20 @@
+import { Kind } from "./model"
+import peek from "./peek"
+import text from "./text"
+import token from "./token"
+
+import type { Cursor as Input, Read as Output } from "./model"
+
+export default function (in: Input): Output {
+    const next = peek(in)
+
+    if (next.kind == Kind.Text) {
+        return text({
+            source: in.source,
+            offset: next.offset,
+            first_part: true
+        })
+    }
+
+    return token(in)
+}

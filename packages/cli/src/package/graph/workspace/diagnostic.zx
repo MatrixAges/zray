@@ -1,6 +1,6 @@
-import memory from "memory"
-
+import readText from "../../../package_rules/metadata/text"
 import { Status as WorkspaceStatus } from "../../../package_rules/workspace/edges/model"
+import { count, read } from "../../../package_rules/workspace/manifest/declarations"
 import {
     cyclic_dependencies,
     dependency_depth,
@@ -12,7 +12,7 @@ import {
 } from "../const"
 import { Status } from "../model"
 
-import type { TextColumn } from "memory"
+import type { Column as Text } from "../../../package_rules/metadata/text"
 import type {
     Result as AssemblyOutcome
 } from "../../../package_rules/workspace/edges/model"
@@ -23,7 +23,7 @@ export { Status as WorkspaceStatus } from "../../../package_rules/workspace/edge
 
 export type Input = {
     assembly: AssemblyOutcome,
-    paths: TextColumn,
+    paths: Text,
     declarations: Manifests
 }
 
@@ -37,10 +37,16 @@ export default function (in: Input): Output {
     }
 
     if (package_issue != "") {
-        const owner_path = (memory.readTextColumn(in.paths, owner, false) ?? "")
+        const owner_path = readText([
+            in.paths,
+            owner
+        ])
 
         const owner_name =
-            (memory.readTextColumn(in.declarations.names, owner, false) ?? "")
+            readText([
+                in.declarations.names,
+                owner
+            ])
 
         return {
             status: Status.InvalidPackageGraph,
@@ -59,17 +65,29 @@ export default function (in: Input): Output {
     }
 
     if (message != "") {
-        const owner_path = (memory.readTextColumn(in.paths, owner, false) ?? "")
+        const owner_path = readText([
+            in.paths,
+            owner
+        ])
+
         const production = in.declarations.production_names
-        const count = memory.listLength(production, owner)
+
+        const production_count = count([
+            production,
+            owner
+        ])
 
         const edge_name = match {
-            edge < count => memory.readListText(production, owner, edge),
-            _ => memory.readListText(
+            edge < production_count => read([
+                production,
+                owner,
+                edge
+            ]),
+            _ => read([
                 in.declarations.development_names,
                 owner,
-                edge - count
-            )
+                edge - production_count
+            ])
         }
 
         return {

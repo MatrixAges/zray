@@ -1,5 +1,5 @@
-import readListBool from "core/column_view/list/bool"
-import memory from "memory"
+import { development, name as edgeName, requirement } from "../../lock/dependency/read"
+import { read } from "./declarations"
 
 import type { Output as Header } from "./header"
 import type { Pair } from "./model"
@@ -10,7 +10,7 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const { production, total, manifests, locked, member, package } = in
-    const { edge_names, requirements, kinds } = locked
+    const { edges } = locked
 
     return loop({
         row: 0,
@@ -26,15 +26,27 @@ export default function (in: Input): Output {
                 _ => manifests.production_requirements
             }
             const index = dev ? row - production : row
-            const name = memory.readListText(names, member, index)
+            const name = read([
+                names,
+                member,
+                index
+            ])
             const ordered =
-                memory.readListText(edge_names, package, row) == name
+                edgeName([
+                    edges,
+                    package,
+                    row
+                ]) == name
             const position = match {
                 ordered => row,
                 _ => loop(0, {
                     while: i =>
                         i < total &&
-                        memory.readListText(edge_names, package, i) != name,
+                        edgeName([
+                            edges,
+                            package,
+                            i
+                        ]) != name,
                     next: i => {
                         i += 1
                     }
@@ -44,15 +56,23 @@ export default function (in: Input): Output {
             if (position == total) {
                 s.valid = false
             } else {
-                const wanted = memory.readListText(specs, member, index)
-                const requirement =
-                    memory.readListText(requirements, package, position)
-                const same_kind = readListBool({
-                    column: kinds,
-                    row: package,
-                    member: position
-                }) == dev
-                s.valid = requirement == wanted && same_kind
+                const wanted = read([
+                    specs,
+                    member,
+                    index
+                ])
+                const actual = requirement([
+                    edges,
+                    package,
+                    position
+                ])
+                const same_kind = development([
+                    edges,
+                    package,
+                    position
+                ]) == dev
+
+                s.valid = actual == wanted && same_kind
             }
 
             s.row += 1

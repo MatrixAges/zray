@@ -113,16 +113,10 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
     var node_sources: NodeSources = undefined;
     var observed_build: ObservedBuild = undefined;
 
-    var invocation: Invocation = .{
-        .phase = .Start,
+    var invocation = (try source.initial_native_application.executeIn(scratch, &.{
         .registration = if (tracking != null) &observation_context else null,
         .output = options.output.?,
         .random = &random,
-        .files = null,
-        .declaration = null,
-        .bindings = null,
-        .resources = null,
-        .node_sources = null,
         .cli_options = &options,
         .abi_input = &.{
             .names = bundle.type_names,
@@ -130,21 +124,15 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
             .identities = bundle.native_modules.identities,
             .plan = &abi,
         },
-        .workspace = null,
-        .observed_result = null,
-        .observation = null,
-        .observed_published = false,
         .environment = environment,
         .protocol = &protocol,
         .configured_global = configured_global,
         .toolchain_root = toolchain_root,
-        .node = options.host == .node,
         .separator = &.{std.fs.path.sep},
         .bundled_runner = bundle.runner,
         .has_signature = bundle.signature != null,
         .native_ports = try hasNativePorts(scratch, bundle),
         .target = if (target_query) |_| &backend_target else |_| null,
-        .assembly = options.assembly,
         .command = &settings,
         .previous_backend = previous_backend,
         .observed_paths = observed_paths,
@@ -162,7 +150,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
             .modules = &native_input.modules,
             .setup = &native_input.setup,
         },
-    };
+    })).*;
 
     defer if (invocation.files) |files| {
         std.Io.Dir.cwd().deleteTree(context.io, files.directory) catch {};

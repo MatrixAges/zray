@@ -1,0 +1,127 @@
+import integers from "std:integer"
+
+import exponent from "./exponent"
+
+import type { Digits as Output } from "./model"
+
+export type Input = string
+
+export default function (in: Input): Output {
+    // Include the largest integer prefix and the smallest binary128 midpoint.
+    // Keep the position of later nonzero digits separately.
+    const retained_digits: u64 = 16609
+
+    const negative = in[0] == 45
+    const signed = negative || in[0] == 43
+    const start: u64 = signed ? 1 : 0
+
+    const hexadecimal = match {
+        in.length < start + 2 => false,
+        in[start] != 48 => false,
+        _ => in[start + 1] == 120 || in[start + 1] == 88
+    }
+
+    const radix: u64 = hexadecimal ? 2 : 10
+    const digits: u8[] = []
+
+    const mantissa = loop({
+        index: hexadecimal ? start + 2 : start,
+        digits,
+        significant: 0,
+        count: 0,
+        leading: 0,
+        whole: 0,
+        fraction: false,
+        done: false
+    }, {
+        while: state => !state.done && state.index < in.length,
+        next: state => {
+            const byte = in[state.index]
+            const exponent_mark = match {
+                hexadecimal => byte == 112 || byte == 80,
+                _ => byte == 101 || byte == 69
+            }
+
+            if (exponent_mark) {
+                state.done = true
+            } else if (byte == 46) {
+                state.fraction = true
+            } else if (byte != 95) {
+                const code = integers.widenByte(byte)
+                const digit = match {
+                    byte <= 57 => code - 48,
+                    byte <= 70 => code - 55,
+                    _ => code - 87
+                }
+
+                const count: u64 = hexadecimal ? 4 : 1
+
+                const appended = loop({
+                    position: 0,
+                    digits: state.digits,
+                    leading: state.leading,
+                    count: state.count,
+                    significant: state.significant
+                }, {
+                    while: row => row.position < count,
+                    next: row => {
+                        const value = match {
+                            !hexadecimal => digit,
+                            row.position == 0 => digit / 8,
+                            row.position == 1 => digit / 4 % 2,
+                            row.position == 2 => digit / 2 % 2,
+                            _ => digit % 2
+                        }
+
+                        if (row.count == 0 && value == 0) {
+                            row.leading += 1
+                        } else {
+                            if (row.count < retained_digits) {
+                                row.digits =
+                                    row.digits.push(integers.narrowByte(
+                                        value
+                                    ))[0]
+                            }
+
+                            row.count += 1
+                            if (value != 0) {
+                                row.significant = row.count
+                            }
+                        }
+
+                        row.position += 1
+                    }
+                })
+
+                state.digits = appended.digits
+                state.leading = appended.leading
+                state.count = appended.count
+                state.significant = appended.significant
+
+                if (!state.fraction) {
+                    state.whole += count
+                }
+            }
+
+            state.index += 1
+        }
+    })
+
+    const shift = exponent({
+        source: in,
+        offset: mantissa.index,
+        limit: mantissa.leading + mantissa.count + 20000
+    })
+
+    const before = mantissa.whole + (shift.negative ? 0 : shift.amount)
+    const after = mantissa.leading + (shift.negative ? shift.amount : 0)
+
+    return {
+        radix,
+        negative,
+        digits: mantissa.digits,
+        significant: mantissa.significant,
+        whole: before > after ? before - after : 0,
+        leading_fraction: after > before ? after - before : 0
+    }
+}

@@ -1,12 +1,6 @@
-import type { TextColumn } from "memory"
+import type { Binding } from "../../execution/parameter/model"
 import type { Proof } from "../model"
 import type { Input as Evidence } from "./evidence/write"
-
-export type Bindings = {
-    symbols: TextColumn,
-    paths: TextColumn,
-    count: u64
-}
 
 export type Input = {
     diagnostic?: string,
@@ -16,8 +10,8 @@ export type Input = {
 }
 
 export type Query = Proof.Pick("feasibility", "correctness") & {
-    bindings: Bindings,
-    evidence: Evidence
+    bindings: Binding[],
+    evidence: Evidence.Omit("bindings")
 }
 
 export type Prepare =
@@ -28,7 +22,7 @@ export type Path = Proof.Pick("feasibility", "correctness", "evidence")
 
 export type Counterexample = {
     model: u8[],
-    bindings: Bindings
+    bindings: Binding[]
 }
 
 export enum Failure {

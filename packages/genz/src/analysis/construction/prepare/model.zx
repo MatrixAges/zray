@@ -12,6 +12,8 @@ export { materializeType, StoredType } from "lowering_host"
 export { default as lowerType } from "../../types/type_expression"
 export { Mode } from "../model"
 
+import type { Mode } from "../model"
+
 export type Input = {
     frame: Lowering,
     id: u32,
@@ -19,6 +21,10 @@ export type Input = {
     selected: bool,
     borrow: Borrow,
     target?: u32
+}
+
+export type Materialization = Input.Pick("frame", "id", "target") & {
+    mode: Mode
 }
 
 export type Borrow = {

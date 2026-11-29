@@ -1,61 +1,67 @@
-import integers from "std:integer"
+import bytes from "std:bytes"
 import { ascii_underscore, decimal_radix } from "core/const"
 
 import { decimal_digits } from "../../const"
-import { byte_radix, bytes_per_word, high_byte_divisor } from "./const"
 
-export type Input = u64
+export type Input = {
+    serial: u64,
+    prefix: string
+}
 
 export type Output = {
     serial: u64,
-    length: u64,
-    first: u64,
-    middle: u64,
-    last: u64
+    name: u8[]
 }
 
 export default function (in: Input): Output {
-    const serial = in + 1
+    const serial = in.serial + 1
+    const prefix = bytes.fromText(in.prefix)
 
-    return loop({
+    const digits = loop({
         value: serial,
-        length: 0,
-        first: 0,
-        middle: 0,
-        last: 0,
-        done: false
+        count: 0
     }, {
-        while: current => !current.done,
-        next: current => {
-            const value = current.value
-            const byte = match value {
-                0 => ascii_underscore,
-                _ => decimal_digits[value % decimal_radix]
-            }
-
-            if (current.length >= bytes_per_word) {
-                current.last =
-                    current.last * byte_radix + current.middle / high_byte_divisor
-
-                const middle = current.middle % high_byte_divisor
-
-                current.middle =
-                    middle * byte_radix + current.first / high_byte_divisor
-            }
-
-            const first = current.first % high_byte_divisor
-
-            current.first = first * byte_radix + integers.widenByte(byte)
-            current.length += 1
-            current.value = value / decimal_radix
-            current.done = value == 0
+        do: state => {
+            state.count += 1
+            state.value = state.value / decimal_radix
         },
-        return: state => ({
-            serial,
-            length: state.length,
-            first: state.first,
-            middle: state.middle,
-            last: state.last
-        })
+        while: state => state.value != 0,
+        return: state => state.count
     })
+
+    const length = prefix.length + 1 + digits
+    const name = bytes.repeat(length, ascii_underscore)
+
+    const named = loop({
+        name,
+        position: 0
+    }, {
+        while: state => state.position < prefix.length,
+        next: state => {
+            state.name[state.position] = prefix[state.position]
+            state.position += 1
+        },
+        return: state => state.name
+    })
+
+    const written = loop({
+        name: named,
+        value: serial,
+        position: length
+    }, {
+        do: state => {
+            const digit = decimal_digits[state.value % decimal_radix]
+
+            state.position -= 1
+            state.name[state.position] = digit
+            state.value = state.value / decimal_radix
+        },
+        while: state => state.value != 0,
+        return: state => state.name
+    })
+
+    return {
+        serial,
+        name: written
+    }
 }

@@ -1,0 +1,108 @@
+import integers from "std:integer"
+
+import delimiter from "./delimiter"
+import { Kind } from "./model"
+import space from "./space"
+import token from "./token"
+
+import type { Cursor } from "./model"
+
+export type Input = Cursor & {
+    names: string[],
+    seen: u64
+}
+
+export type Output = {
+    offset: u64,
+    index?: u64,
+    seen: u64,
+    done: bool,
+    error_name?: string
+}
+
+export default function (in: Input): Output {
+    const { source, names, seen } = in
+
+    const next = delimiter({
+        source,
+        offset: in.offset,
+        first: seen == 0,
+        closing: 125
+    })
+
+    if (next.done) {
+        return {
+            ...next,
+            seen
+        }
+    }
+
+    if (source[next.offset] != 34) {
+        return {
+            offset: next.offset,
+            done: true,
+            seen,
+            error_name: "SyntaxError"
+        }
+    }
+
+    const key = token({
+        source,
+        offset: next.offset
+    })
+
+    if (key.kind != Kind.Text) {
+        return {
+            offset: key.after,
+            done: true,
+            seen,
+            error_name: key.kind == Kind.End ? "UnexpectedEndOfInput" : "SyntaxError"
+        }
+    }
+
+    const index = loop(0, {
+        while: row => row < names.length && names[row] != key.text,
+        next: row => {
+            row += 1
+        }
+    })
+
+    if (index == names.length) {
+        return {
+            offset: key.after,
+            done: true,
+            seen,
+            error_name: "UnknownField"
+        }
+    }
+
+    const mask = integers.bitMask(index)
+
+    if (integers.andBits(mask, seen) != 0) {
+        return {
+            offset: key.after,
+            done: true,
+            seen,
+            error_name: "DuplicateField"
+        }
+    }
+
+    const colon = space({
+        source,
+        offset: key.after
+    })
+
+    const error_name: string? = match {
+        colon == source.length => "UnexpectedEndOfInput",
+        source[colon] != 58 => "SyntaxError",
+        _ => null
+    }
+
+    return {
+        offset: error_name == null ? colon + 1 : colon,
+        index,
+        seen: integers.orBits(seen, mask),
+        done: error_name != null,
+        error_name
+    }
+}

@@ -1,31 +1,64 @@
 import bytes from "std:bytes"
-import strings from "std:string"
+import encoding from "std:encoding"
+
+import bindings from "./bindings"
+import source from "./source"
+import text from "./text"
+import types from "./types"
+
+import type { Table } from "core/type_table/model"
+import type { Binding } from "../../../execution/parameter/model"
+import type { Source } from "./source"
 
 export type Input = {
-    sources: string,
+    sources: Source[],
     entry: string,
-    version: string,
-    types: string,
-    inputs: string,
+    version: u32,
+    types: Table,
+    bindings: Binding[],
     program: string
 }
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    return bytes.fromText(strings.join("", [
-        "{\n  \"sources\": ",
-        in.sources,
-        ",\n  \"entry\": ",
-        in.entry,
-        ",\n  \"ir_version\": ",
-        in.version,
-        ",\n  \"types\": ",
-        in.types,
-        ",\n  \"inputs\": ",
-        in.inputs,
-        ",\n  \"ir\": ",
-        in.program,
-        "\n}"
-    ]))
+    const sources = source(in.sources)
+    const head: u8[][] = [bytes.fromText("{\n  \"sources\": ")]
+    const source_parts = head.concat(sources)[0]
+
+    const entry = text({
+        text: in.entry,
+        indent: "  ",
+        parts: source_parts.push(bytes.fromText(",\n  \"entry\": "))[0]
+    })
+
+    const array_start = bytes.fromText("[\n  ").length
+    const array_end = bytes.fromText("\n]").length
+
+    const program =
+        encoding.sliceBytes(
+            in.program,
+            array_start,
+            bytes.fromText(in.program).length - array_end
+        )
+
+    const type_key = `,\n  \"ir_version\": ${in.version},\n  \"types\": `
+
+    const prefix =
+        entry.push(bytes.fromText(type_key))[0].concat(types(in.types))[0]
+
+    const inputs = prefix.push(bytes.fromText(",\n  \"inputs\": "))[0]
+        .concat(
+            bindings(
+                in.bindings
+            )
+        )[0]
+
+    const parts = inputs.concat([
+        bytes.fromText(",\n  \"ir\": "),
+        bytes.fromText(program),
+        bytes.fromText("\n}")
+    ])[0]
+
+    return bytes.join([], parts)
 }

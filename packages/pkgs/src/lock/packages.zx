@@ -1,8 +1,9 @@
 import integers from "std:integer"
 import capacityFor from "core/bytes/map/capacity"
-import memory from "memory"
 
+import { count as edgeCount } from "../graph/edges"
 import validName from "../metadata/name"
+import readText from "../metadata/text"
 import { ParseStatus } from "../version/model"
 import parse from "../version/parse/partial"
 import identity from "./identity/package"
@@ -35,20 +36,18 @@ export default function (in: Input): Output {
         next: s => {
             const row = s.row
 
-            if (
-                !validName(
-                    (
-                        memory.readTextColumn(
-                            names,
-                            row,
-                            false
-                        ) ?? ""
-                    )
-                )
-            ) {
+            const name = readText([
+                names,
+                row
+            ])
+
+            if (!validName(name)) {
                 s.status = Status.InvalidPackageName
             } else {
-                const text = (memory.readTextColumn(versions, row, false) ?? "")
+                const text = readText([
+                    versions,
+                    row
+                ])
                 const parsed = parse({
                     text,
                     start: 0,
@@ -75,7 +74,10 @@ export default function (in: Input): Output {
             }
 
             if (s.status == Status.Valid) {
-                const length = memory.listLength(in.edges.targets, row)
+                const length = edgeCount([
+                    in.edges.targets,
+                    row
+                ])
 
                 if (length > maximum_edges - s.total) {
                     s.status = Status.TooManyLockDependencies

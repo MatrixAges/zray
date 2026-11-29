@@ -1,57 +1,58 @@
 <Module>
     <Type from="../model" as="Installation" />
-    <Type from="../../../package_rules/registry/model" as="Registry" />
 
-    <Args in={Installation.RegistryResume} out={Installation.Result} />
+    <Args in={Installation.RegistryRequest} out={Installation.Result} />
+
+    <Call fn="../effects.decodeUtf8" in={$in.source} />
 
     <Call
-        fn="../../../package_rules/registry/validate"
-        in={{
-            ...$in.rows,
-            format: $in.format
-        }}
+        module="../registry_document/validate"
+        in={[
+            $ctx.decodeUtf8,
+            $in.options.limit
+        ]}
     />
 
-    <If on={$ctx.validate != Registry.Status.Valid}>
-        <Return
-            value={{
-                status: Installation.Status.InvalidRegistry,
-                registry_error: $ctx.validate
+    <If on={$ctx.validate.rows != null}>
+        <Call fn="../../workspace/collection/listed_root" in={$in.options.index ?? "."} />
+
+        <Call fn="../effects.realpath" />
+
+        <Call
+            module="resolve"
+            in={{
+                ...$in.options.pick([
+                    "limit",
+                    "member_views",
+                    "workspace_declarations",
+                    "fetch",
+                    "members",
+                    "maximum_edges",
+                    "maximum_packages",
+                    "root"
+                ]),
+                catalog: {
+                    registry: $ctx.validate.rows,
+                    index_base: $ctx.realpath
+                }
             }}
         />
+
+        <Call
+            module="finish"
+            in={{
+                configuration: $in.options.configuration,
+                closure: $ctx.resolve
+            }}
+        />
+
+        <Return value={$ctx.finish} />
     </If>
 
-    <Call fn="../../workspace/collection/listed_root" in={$in.options.index ?? "."} />
-
-    <Call fn="../effects.realpath" />
-
-    <Call
-        module="resolve"
-        in={{
-            ...$in.options.pick([
-                "limit",
-                "member_views",
-                "workspace_declarations",
-                "fetch",
-                "members",
-                "maximum_edges",
-                "maximum_packages",
-                "root"
-            ]),
-            catalog: {
-                registry: $in.rows,
-                index_base: $ctx.realpath
-            }
+    <Return
+        value={{
+            status: Installation.Status.InvalidRegistry,
+            error_name: $ctx.validate.error_name
         }}
     />
-
-    <Call
-        module="finish"
-        in={{
-            configuration: $in.options.configuration,
-            closure: $ctx.resolve
-        }}
-    />
-
-    <Return value={$ctx.finish} />
 </Module>

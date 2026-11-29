@@ -16,7 +16,7 @@ export default function (in: Input): Output {
 
     if (end || invalid) {
         return {
-            kind: Kind.Invalid,
+            kind: first == source.length ? Kind.End : Kind.Invalid,
             text: "",
             after: first
         }
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
 
     if (has_fraction && fraction == whole + 1) {
         return {
-            kind: Kind.Invalid,
+            kind: fraction == source.length ? Kind.End : Kind.Invalid,
             text: "",
             after: fraction
         }
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
 
     if (has_exponent && after == exponent) {
         return {
-            kind: Kind.Invalid,
+            kind: after == source.length ? Kind.End : Kind.Invalid,
             text: "",
             after
         }

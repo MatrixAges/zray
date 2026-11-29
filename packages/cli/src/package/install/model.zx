@@ -1,26 +1,25 @@
 import type {
-    Catalog,
     Edge,
-    LockedDeclarations,
-    Members,
-    MemberDeclarations,
-    Previous,
-    Registry,
     Release
 } from "installation_host"
-import type { TextColumn } from "memory"
-import type { Status as RegistryStatus } from "../../package_rules/registry/model"
+import type { Column as Text } from "../../package_rules/metadata/text"
+import type { ValidationRows } from "../../package_rules/registry/model"
+import type {
+    Locked as LockedDeclarations
+} from "../../package_rules/workspace/manifest/model"
+import type { MemberDeclarations } from "../../package_rules/workspace/manifest/model"
 import type { Manifests } from "../../package_rules/workspace/manifest/model"
+import type { Rows as Members } from "../../package_rules/workspace/target/model"
 import type {
     Input as CacheEnvironment,
     Status as CacheStatus
 } from "../../toolchain/cache/model"
+import type { Previous } from "./locked/previous"
 
 export enum Status {
     Installed,
     InvalidWorkspace,
     CacheUnavailable,
-    RegistryRequired,
     ArchiveRequired,
     InvalidRegistry,
     LockFileMissing,
@@ -52,10 +51,10 @@ export enum Phase {
 }
 
 export type LockedArchives = {
-    names: TextColumn,
-    versions: TextColumn,
-    sources: TextColumn,
-    digests: TextColumn
+    names: Text,
+    versions: Text,
+    sources: Text,
+    digests: Text
 }
 
 export type Fetch = {
@@ -86,7 +85,6 @@ export type Prepared = Input.Omit("cache_environment", "offline") & {
 
 export type Request = {
     start: Input,
-    decoded?: RegistryResume,
     resumed?: FetchResume
 }
 
@@ -95,10 +93,9 @@ export type RegistryRequest = {
     source: u8[]
 }
 
-export type RegistryResume = {
-    options: Prepared,
-    rows: Registry,
-    format: u32
+export type Catalog = {
+    registry: ValidationRows,
+    index_base: string
 }
 
 export type Fresh = {
@@ -175,9 +172,8 @@ export type Publication = {
 export type Result = {
     status: Status,
     count?: u64,
+    error_name?: string,
     cache_error?: CacheStatus,
-    registry?: RegistryRequest,
-    registry_error?: RegistryStatus,
     archive?: FetchTurn
 }
 

@@ -1,0 +1,87 @@
+import bytes from "std:bytes"
+import floats from "std:float"
+
+import readDigits from "./digits"
+import within from "./fraction"
+import readWhole from "./whole"
+
+import type { Value as Output } from "./model"
+
+export type Input = [string, u64]
+
+export default function (in: Input): Output {
+    const [text, maximum] = in
+
+    // Use the existing Zig float grammar. Integer conversion below works on the
+    // original digits, since f64 cannot preserve the boundaries of u64 or f128.
+    if (floats.parse64(bytes.fromText(text)) == null) {
+        return {
+            error_name: "InvalidCharacter"
+        }
+    }
+
+    const number = readDigits(text)
+
+    if (number.significant == 0) {
+        return {
+            value: 0
+        }
+    }
+
+    const whole = readWhole(number)
+
+    if (whole.width >= 113) {
+        return {
+            error_name: "Overflow"
+        }
+    }
+
+    const has_fraction = number.significant > number.whole
+    const above = whole.wide || whole.value > maximum
+    const zero = whole.width == 0
+
+    const places = zero ? 114 : 114 - whole.width
+    const half_minimum = number.radix == 2 ? 16494 : 4965
+
+    const rounds_down = match {
+        !has_fraction => true,
+        !zero => within({
+            number,
+            places,
+            upper: false
+        }),
+        number.leading_fraction != half_minimum =>
+            number.leading_fraction > half_minimum,
+        number.radix == 2 => number.significant == 1,
+        _ => within({
+            number,
+            places: 16495,
+            upper: false
+        })
+    }
+
+    const rounds_up = !rounds_down && within({
+        number,
+        places,
+        upper: true
+    })
+
+    if (!rounds_down && !rounds_up) {
+        return {
+            error_name: "InvalidNumber"
+        }
+    }
+
+    const negative = number.negative && (!zero || rounds_up)
+    const outside = above || (rounds_up && whole.value == maximum)
+
+    if (negative || outside) {
+        return {
+            error_name: "Overflow"
+        }
+    }
+
+    return {
+        value: whole.value + (rounds_up ? 1 : 0)
+    }
+}

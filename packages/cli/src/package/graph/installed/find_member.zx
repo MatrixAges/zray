@@ -1,5 +1,4 @@
-import bytes from "std:bytes"
-import memory from "memory"
+import member from "../../../package_rules/workspace/manifest/member"
 
 import type { Members } from "../model"
 
@@ -11,57 +10,10 @@ export type Input = Members & {
 export type Output = u64?
 
 export default function (in: Input): Output {
-    const { member_paths, member_count, ordinal, relative } = in
-
-    if (
-        ordinal < member_count &&
-            (memory.readTextColumn(member_paths, ordinal, false) ?? "") == relative
-    ) {
-        return ordinal
-    }
-
-    const target = bytes.fromText(relative)
-
-    const position = loop({
-        first: 0,
-        end: member_count
-    }, {
-        while: state => state.first < state.end,
-        next: state => {
-            const center = state.first + (state.end - state.first) / 2
-            const candidate =
-                (memory.readTextColumn(member_paths, center, false) ?? "")
-
-            if (bytes.lessThan(bytes.fromText(candidate), target)) {
-                state.first = center + 1
-            } else {
-                state.end = center
-            }
-        },
-        return: state => state.first
-    })
-
-    if (position < member_count) {
-        if (
-            (memory.readTextColumn(member_paths, position, false) ?? "") == relative
-        ) {
-            return position
-        }
-    }
-
-    return loop({
-        row: 0,
-        found: false
-    }, {
-        while: state => !state.found && state.row < member_count,
-        next: state => {
-            state.found =
-                (memory.readTextColumn(member_paths, state.row, false) ?? "") == relative
-
-            if (!state.found) {
-                state.row += 1
-            }
-        },
-        return: state => state.found ? state.row : null
+    return member({
+        paths: in.member_paths,
+        count: in.member_count,
+        ordinal: in.ordinal,
+        path: in.relative
     })
 }

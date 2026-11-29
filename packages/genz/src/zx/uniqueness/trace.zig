@@ -312,19 +312,9 @@ const Publication = struct {
     const zx = @import("zx");
     const build = @import("generated_uniqueness_trace_publication");
     const Input = std.meta.Child(build.Input);
-    const Group = std.meta.Child(@FieldType(Input, "settled"));
 
     pub fn capture(allocator: std.mem.Allocator, replay: *const Self.Replay, trace: *Self) std.mem.Allocator.Error!void {
         const kinds = @typeInfo(Self.Kind).@"enum".field_names;
-        const count = kinds.len;
-        var groups: [count]Group = undefined;
-
-        inline for (kinds, 0..) |kind, index| {
-            groups[index] = .{
-                .count = replay.identities.len,
-                .owners = @field(replay, kind).owners.items,
-            };
-        }
 
         const input: Input = .{
             .identities = &.{
@@ -333,9 +323,9 @@ const Publication = struct {
                 .width = @sizeOf(Self.Digest),
             },
             .graph = &.{ .callees = replay.callees },
-            .settled = &groups[0],
-            .demanded = &groups[1],
-            .planned = &groups[2],
+            .settled = replay.settled.owners.items,
+            .demanded = replay.demanded.owners.items,
+            .planned = replay.planned.owners.items,
         };
 
         const built = zx.columns.invoke(build.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {

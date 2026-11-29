@@ -1,5 +1,6 @@
 <Module>
     <Type from="model" as="Scan" />
+    <Type from="../model" as="Trace" />
 
     <Args in={Scan.Input} out={Scan.Output} />
 
@@ -21,7 +22,13 @@
         <Return value={$ctx.resume} />
     </If>
 
-    <Call module="../advance" in={$in.replay} />
+    <Call
+        module="../advance"
+        in={{
+            ...$in.replay,
+            agreed: $in.replay.cursor.phase == Trace.Phase.Start
+        }}
+    />
 
     <Return
         value={{

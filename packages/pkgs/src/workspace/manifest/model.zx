@@ -1,21 +1,23 @@
-import type { ListColumn, TextColumn } from "memory"
+import type { Dependencies } from "../../lock/model"
+import type { Column as Text } from "../../metadata/text"
+import type { Column as Declarations } from "./declarations"
 
-export type Identity = {
-    names: TextColumn,
-    versions: TextColumn
+export type MemberDeclarations = {
+    production_names: Declarations,
+    production_requirements: Declarations,
+    development_names: Declarations,
+    development_requirements: Declarations
 }
 
-export type Manifests = Identity & {
-    production_names: ListColumn,
-    production_requirements: ListColumn,
-    development_names: ListColumn,
-    development_requirements: ListColumn
+export type Manifests = MemberDeclarations & {
+    names: Text,
+    versions: Text
 }
 
-export type Locked = Identity & {
-    edge_names: ListColumn,
-    requirements: ListColumn,
-    kinds: ListColumn
+export type Locked = {
+    names: Text,
+    versions: Text,
+    edges: Dependencies
 }
 
 export type Pair = {

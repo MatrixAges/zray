@@ -187,12 +187,7 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
     defer invocation.deinit();
     defer analysis.deinit();
 
-    var input: std.meta.Child(workflow.Input) = .{
-        .phase = .Start,
-        .index = 0,
-        .entry = null,
-        .inference = null,
-        .has_rx = false,
+    var input = (try rules.initial_library_analysis.executeIn(invocation.allocator(), &.{
         .export_count = exports.len,
         .exports = &.{
             .root = options.loaded.project.root_dir,
@@ -203,7 +198,7 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
             .source = &.{ .count = exports.len, .names = @ptrCast(&names), .modules = @ptrCast(&modules) },
             .preserve_legacy = options.preserve_zig_entry,
         } else null,
-    };
+    })).*;
 
     while (true) {
         const step = try workflow.executeIn(invocation.allocator(), &input);

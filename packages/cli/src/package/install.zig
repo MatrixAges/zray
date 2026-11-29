@@ -1,7 +1,5 @@
 const std = @import("std");
 const pkgs = @import("pkgs");
-const memory = @import("zx").memory;
-const native_install = @import("cli_abi").layouts.@"zig:installation_host";
 const arguments = @import("cli_source").package_install;
 pub const Options = std.meta.Child(arguments.Output);
 pub const usage = "zxc pkg install [pkg.yaml] [--index index.json] [--offline] [--frozen-lockfile]\n";
@@ -66,23 +64,23 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, args: []const []const u8, e
         return false;
     }
 
-    const count = install(io, temporary, options.*, environment) catch |err| {
+    const count = install(io, temporary, options.*, environment, errors) catch |err| {
         if (err == error.OutOfMemory) return err;
+
         try errors.print("{s}: install: {s}\n", .{ options.path, @errorName(err) });
 
         return false;
-    };
+    } orelse return false;
 
     try output.print("Installed {d} packages; pkg.lock.json is up to date.\n", .{count});
 
     return true;
 }
 
-fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environment: *const std.process.Environ.Map) !usize {
+fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environment: *const std.process.Environ.Map, errors: *std.Io.Writer) !?usize {
     var store = try StoreHost.init(allocator, null);
 
     var request: std.meta.Child(rule.Input) = .{
-        .decoded = null,
         .resumed = null,
         .start = &.{
             .configuration = options.path,
@@ -102,20 +100,7 @@ fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
         },
     };
 
-    const initial = try execute(&store, io, allocator, &request);
-
-    var result = if (initial.registry) |registry| loaded: {
-        const index = try std.json.parseFromSliceLeaky(pkgs.Index, allocator, registry.source, .{});
-        const rows = try registryColumns(allocator, index, registry.options.limit);
-
-        request.decoded = &.{
-            .options = registry.options,
-            .rows = rows,
-            .format = index.format_version,
-        };
-
-        break :loaded try execute(&store, io, allocator, &request);
-    } else initial;
+    var result = try execute(&store, io, allocator, &request);
 
     while (result.archive) |turn| {
         const next = turn.request;
@@ -130,46 +115,20 @@ fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
         result = try execute(&store, io, allocator, &request);
     }
 
+    if (result.error_name) |name| {
+        try errors.print("{s}: install: {s}\n", .{ options.path, name });
+
+        return null;
+    }
+
     return switch (result.status) {
-        .Installed => @intCast(result.count.?),
+        .Installed => @as(usize, @intCast(result.count.?)),
         .CacheUnavailable => switch (result.cache_error.?) {
             .Ready => unreachable,
             inline else => |failure| @field(anyerror, @tagName(failure)),
         },
-        .InvalidRegistry => switch (result.registry_error.?) {
-            .Valid => unreachable,
-            inline else => |failure| @field(anyerror, @tagName(failure)),
-        },
-        .RegistryRequired, .ArchiveRequired => unreachable,
+        .ArchiveRequired => unreachable,
         .InstalledManifestMissing => error.FileNotFound,
         inline else => |failure| @field(anyerror, @tagName(failure)),
     };
-}
-
-pub fn registryColumns(allocator: std.mem.Allocator, index: pkgs.Index, limit: u64) !*const native_install.Registry {
-    const packages = index.packages;
-
-    const storage = try allocator.create(struct {
-        names: memory.TextColumn,
-        versions: memory.ListColumn,
-        archives: memory.ListColumn,
-        digests: memory.ListColumn,
-        view: native_install.Registry,
-    });
-
-    storage.names = memory.borrowTextColumn("name", packages);
-    storage.versions = memory.borrowListColumn([]const u8, "versions", "version", packages);
-    storage.archives = memory.borrowListColumn([]const u8, "versions", "archive", packages);
-    storage.digests = memory.borrowListColumn([]const u8, "versions", "sha256", packages);
-
-    storage.view = .{
-        .names = @ptrCast(&storage.names),
-        .versions = @ptrCast(&storage.versions),
-        .archives = @ptrCast(&storage.archives),
-        .digests = @ptrCast(&storage.digests),
-        .count = packages.len,
-        .limit = limit,
-    };
-
-    return &storage.view;
 }

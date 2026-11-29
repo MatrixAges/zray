@@ -1,0 +1,29 @@
+import { Kind } from "./model"
+import next from "./next"
+import tokenProblem from "./token_problem"
+
+import type { Cursor as Input } from "./model"
+
+export type Output = {
+    value?: bool,
+    after: u64,
+    error_name?: string
+}
+
+export default function (in: Input): Output {
+    const item = next(in)
+
+    return {
+        after: item.after,
+        value: match item.kind {
+            Kind.True => true,
+            Kind.False => false,
+            _ => null
+        },
+        error_name: match item.kind {
+            Kind.True => null,
+            Kind.False => null,
+            _ => tokenProblem(item.kind)
+        }
+    }
+}

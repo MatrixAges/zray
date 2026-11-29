@@ -2,6 +2,7 @@ import bytes from "std:bytes"
 
 import { Kind } from "./model"
 import number from "./number"
+import space from "./space"
 import text from "./text"
 
 import type { Cursor as Input, Read as Output } from "./model"
@@ -9,22 +10,7 @@ import type { Cursor as Input, Read as Output } from "./model"
 export default function (in: Input): Output {
     const { source } = in
 
-    const offset = loop(in.offset, {
-        while: cursor => {
-            const byte = cursor < source.length ? source[cursor] : 0
-
-            return match byte {
-                32 => true,
-                9 => true,
-                10 => true,
-                13 => true,
-                _ => false
-            }
-        },
-        next: cursor => {
-            cursor += 1
-        }
-    })
+    const offset = space(in)
 
     if (offset == source.length) {
         return {
@@ -42,7 +28,10 @@ export default function (in: Input): Output {
     }
 
     if (byte == 34) {
-        return text(cursor)
+        return text({
+            ...cursor,
+            first_part: false
+        })
     }
 
     const digit = byte >= 48 && byte <= 57
@@ -70,6 +59,26 @@ export default function (in: Input): Output {
                 kind,
                 text: literal,
                 after: offset + literal.length
+            }
+        }
+
+        const available = source.length - offset
+
+        if (available < literal.length) {
+            const prefix = loop(0, {
+                while: index => index < available &&
+                    source[offset + index] == literal[index],
+                next: index => {
+                    index += 1
+                }
+            })
+
+            if (prefix == available) {
+                return {
+                    kind: Kind.End,
+                    text: "",
+                    after: source.length
+                }
             }
         }
     }

@@ -1,0 +1,41 @@
+import bytes from "std:bytes"
+
+import span from "./span"
+import text from "./text"
+
+import type { Input as Span } from "./span"
+
+export type Input = {
+    expanded: Span,
+    path: string,
+    reference: Span,
+    source: string
+}
+
+export type Output = u8[][]
+
+export default function (in: Input): Output {
+    const indent = "          "
+
+    const path = text({
+        text: in.path,
+        indent,
+        parts: [
+            bytes.fromText("        {\n          \"expanded\": "),
+            bytes.fromText(span(in.expanded)),
+            bytes.fromText(",\n          \"path\": ")
+        ]
+    })
+
+    const source = text({
+        text: in.source,
+        indent,
+        parts: path.concat([
+            bytes.fromText(",\n          \"reference\": "),
+            bytes.fromText(span(in.reference)),
+            bytes.fromText(",\n          \"source\": ")
+        ])[0]
+    })
+
+    return source.push(bytes.fromText("\n        }"))[0]
+}

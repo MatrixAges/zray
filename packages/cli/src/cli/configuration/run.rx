@@ -79,19 +79,21 @@
                 </If>
             </If>
 
+            <Call fn="../lint/index.decodeUtf8" in={$ctx.readInput.bytes} />
+
             <Call
-                fn="../lint/index.validateConfiguration"
+                module="validate"
                 in={[
-                    $ctx.readInput.bytes,
-                    $ctx.resolve_layout == IO.Layout.Lock
+                    $ctx.decodeUtf8,
+                    $ctx.resolve_layout
                 ]}
             />
 
-            <If on={$ctx.validateConfiguration != null}>
+            <If on={$ctx.validate != null}>
                 <Return
                     value={{
                         valid: false,
-                        error_name: $ctx.validateConfiguration
+                        error_name: $ctx.validate
                     }}
                 />
             </If>
@@ -114,12 +116,8 @@
                 />
             </If>
 
-            <Call
-                fn="../lint/index.decodeUtf8"
-                in={$ctx.readInput.bytes}
-            />
+            <Call fn="index_tokens" in={$ctx.decodeUtf8} />
 
-            <Call fn="index_tokens" />
             <Call fn="format_index" />
 
             <Call

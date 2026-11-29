@@ -1,0 +1,83 @@
+import integers from "std:integer"
+
+import powerFive from "./power_five"
+
+import type { Digits } from "./model"
+
+export type Input = {
+    number: Digits,
+    places: u64,
+    upper: bool
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { number, places, upper } = in
+    const { whole, leading_fraction, radix, significant, digits } = number
+
+    const powers: u64[] = [
+        1,
+        10,
+        100,
+        1000,
+        10000,
+        100000,
+        1000000,
+        10000000,
+        100000000
+    ]
+
+    const limbs: u64[] = match {
+        radix == 10 => powerFive(places),
+        _ => []
+    }
+
+    // The fractional radix-10 digits of 2^-n are 5^n padded to n places.
+    // In binary it is a single 1. The upper threshold is the radix complement.
+    const comparison = loop({
+        position: 0,
+        less: false,
+        greater: false
+    }, {
+        while: state => {
+            const equal = !state.less && !state.greater
+
+            return equal && state.position < places
+        },
+        next: state => {
+            const remaining = places - state.position - 1
+            const limb = remaining / 9
+            const boundary = match {
+                radix == 2 => remaining == 0 ? 1 : 0,
+                limb < limbs.length => limbs[limb] / powers[remaining % 9] % 10,
+                _ => 0
+            }
+            const threshold = match {
+                upper => radix - 1 - boundary + (remaining == 0 ? 1 : 0),
+                _ => boundary
+            }
+            const zero = state.position < leading_fraction
+            const index = match {
+                zero => 0,
+                _ => whole + state.position - leading_fraction
+            }
+            const digit = match {
+                !zero && index < significant => integers.widenByte(digits[index]),
+                _ => 0
+            }
+
+            state.less = digit < threshold
+            state.greater = digit > threshold
+            state.position += 1
+        }
+    })
+
+    if (upper) {
+        return !comparison.less
+    }
+
+    const tail = significant + leading_fraction > whole + places
+
+    return comparison.less || (!comparison.greater && !tail)
+}

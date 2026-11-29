@@ -81,7 +81,6 @@ pub fn check(io: std.Io, backing_allocator: std.mem.Allocator, program: zx.ir.Pr
     const proof = @import("generated_publish_verification_proof");
     const Request = std.meta.Child(proof.Input);
     const Query = std.meta.Child(@typeInfo(@FieldType(Request, "query")).optional.child);
-    const bindings = zx.memory.borrowReadFields(.{ .symbols = "symbol", .paths = "path" }, if (generated.value == .query) generated.value.query.inputs else &.{});
 
     const input: Request = .{
         .diagnostic = if (generated.value == .diagnostic) generated.value.diagnostic.message else null,
@@ -90,8 +89,8 @@ pub fn check(io: std.Io, backing_allocator: std.mem.Allocator, program: zx.ir.Pr
         .query = if (generated.value == .query) &.{
             .feasibility = generated.value.query.feasibility,
             .correctness = generated.value.query.correctness,
-            .bindings = &bindings.bind(std.meta.Child(@FieldType(Query, "bindings"))),
-            .evidence = &try encodeEvidence(std.meta.Child(@FieldType(Query, "evidence")), allocator, sources, entry, generated.value.query.inputs, &program),
+            .bindings = zx.columns.slice(@FieldType(Query, "bindings"), generated.value.query.inputs),
+            .evidence = &try encodeEvidence(std.meta.Child(@FieldType(Query, "evidence")), allocator, sources, entry, &program),
         } else null,
     };
 
@@ -107,42 +106,18 @@ pub fn check(io: std.Io, backing_allocator: std.mem.Allocator, program: zx.ir.Pr
     };
 }
 
-const Template = struct { path: []const u8, source: []const u8 };
-const Span = struct { end: u64, start: u64 };
-
-const Origin = struct {
-    expanded: *const Span,
-    path: []const u8,
-    reference: *const Span,
-    source: []const u8,
-};
-
-const Source = struct {
-    original: ?[]const u8,
-    path: []const u8,
-    source: []const u8,
-    template_origins: []const *const Origin,
-    templates: []const *const Template,
-};
-
-fn encodeEvidence(comptime Evidence: type, allocator: std.mem.Allocator, sources: []const frontend.project.Source, entry: []const u8, inputs: []const Conditions.Input, program: *const zx.ir.Program) std.mem.Allocator.Error!Evidence {
-    const source_rows = try zx.columns.bridge([]const *const Source, allocator, sources);
-
+fn encodeEvidence(comptime Evidence: type, allocator: std.mem.Allocator, sources: []const frontend.project.Source, entry: []const u8, program: *const zx.ir.Program) std.mem.Allocator.Error!Evidence {
     return .{
-        .sources = try jsonMember(allocator, source_rows),
-        .entry = try jsonMember(allocator, entry),
-        .version = try jsonMember(allocator, program.version),
-        .types = try jsonMember(allocator, &program.types),
-        .inputs = try jsonMember(allocator, inputs),
+        .sources = try zx.columns.bridge(@FieldType(Evidence, "sources"), allocator, sources),
+        .entry = entry,
+        .version = program.version,
+        .types = try zx.columns.bridge(@FieldType(Evidence, "types"), allocator, program.types),
         .program = try jsonMember(allocator, program),
     };
 }
 
 fn jsonMember(allocator: std.mem.Allocator, value: anytype) std.mem.Allocator.Error![]const u8 {
-    const nested = try std.json.Stringify.valueAlloc(allocator, [_]@TypeOf(value){value}, .{ .whitespace = .indent_2 });
-
-    // Keep the indentation of a nested value while dropping the array delimiters.
-    return nested["[\n  ".len .. nested.len - "\n]".len];
+    return std.json.Stringify.valueAlloc(allocator, [_]@TypeOf(value){value}, .{ .whitespace = .indent_2 });
 }
 
 pub const Conditions = struct {
@@ -162,8 +137,7 @@ pub const Conditions = struct {
     graph: ?*Graph = null,
     const Return = struct { path: []const u8, value: Value };
 
-    pub const Input = struct { path: []const u8, symbol: []const u8, type_id: ir.TypeId };
-    pub const Query = struct { feasibility: []const u8, correctness: []const u8, inputs: []const Input };
+    pub const Query = struct { feasibility: []const u8, correctness: []const u8, inputs: workflow.Bindings };
     pub const Model = struct { inputs: workflow.Bindings, output: expression.Evaluation, definitions: Graph.Definitions };
 
     pub fn model(self: *Self, port_allocator: std.mem.Allocator) zx.Error!Model {
@@ -257,16 +231,10 @@ pub const Conditions = struct {
 
             errdefer result.free(feasibility);
 
-            const inputs = try result.alloc(Conditions.Input, runner.inputs.len);
-
-            for (inputs, runner.inputs) |*input_row, binding| {
-                input_row.* = .{ .symbol = binding.symbol, .path = binding.path, .type_id = @fromBackingInt(binding.type_id) };
-            }
-
             return .{
                 .feasibility = feasibility,
                 .correctness = try result.dupe(u8, assembled.correctness),
-                .inputs = inputs,
+                .inputs = runner.inputs,
             };
         }
         pub fn model(conditions: *Conditions, result: std.mem.Allocator) zx.Error!Conditions.Model {

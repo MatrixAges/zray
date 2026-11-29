@@ -8,15 +8,33 @@
     <Call module="../graph/capture" in={$in.graph} />
 
     <Task name="settled" out={$ctx.build}>
-        <Call module="../../group/borrowed/build" in={$in.settled} />
+        <Call
+            module="../../group/borrowed/build"
+            in={{
+                count: $in.identities.count,
+                owners: $in.settled
+            }}
+        />
     </Task>
 
     <Task name="demanded" out={$ctx.build}>
-        <Call module="../../group/borrowed/build" in={$in.demanded} />
+        <Call
+            module="../../group/borrowed/build"
+            in={{
+                count: $in.identities.count,
+                owners: $in.demanded
+            }}
+        />
     </Task>
 
     <Task name="planned" out={$ctx.build}>
-        <Call module="../../group/borrowed/build" in={$in.planned} />
+        <Call
+            module="../../group/borrowed/build"
+            in={{
+                count: $in.identities.count,
+                owners: $in.planned
+            }}
+        />
     </Task>
 
     <Return

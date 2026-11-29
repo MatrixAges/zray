@@ -1,1 +1,15 @@
-<Module fn="check" />
+<Module>
+    <Type from="check" as="Binding" />
+
+    <Args in={Binding.Input} out={string?} />
+
+    <Call fn="check" in={$in} />
+
+    <If on={$ctx.check}>
+        <Return value={null} />
+    </If>
+
+    <Call fn="diagnostic" in={$in.kind} />
+
+    <Return value={$ctx.diagnostic} />
+</Module>

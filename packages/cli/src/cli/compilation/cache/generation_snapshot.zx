@@ -1,0 +1,44 @@
+import type { GenerationStats } from "compilation_host"
+
+export type Counts = GenerationStats.Omit(
+    "enabled",
+    "show_stats"
+)
+
+export type Input = {
+    active?: Counts,
+    enabled: bool,
+    show_stats: bool
+}
+
+export type Output = GenerationStats?
+
+export default function (in: Input): Output {
+    const { active, show_stats } = in
+
+    if (active == null) {
+        return match {
+            show_stats => {
+                enabled: false,
+                show_stats,
+                generated: 0,
+                reused: 0,
+                loaded: 0,
+                written: 0,
+                discarded: 0,
+                io_errors: 0
+            },
+            _ => null
+        }
+    }
+
+    if (!show_stats && active.error_name == null) {
+        return null
+    }
+
+    return {
+        ...active,
+        enabled: in.enabled,
+        show_stats
+    }
+}

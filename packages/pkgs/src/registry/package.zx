@@ -1,9 +1,16 @@
 import validName from "../metadata/name"
-import find from "./find"
 import { Status } from "./model"
 import releases from "./releases"
+import nameAt from "./validation/name"
 
-import type { Package as Input } from "./model"
+import type { ValidationRows } from "./model"
+
+export type Input = {
+    rows: ValidationRows,
+    name: string,
+    row: u64,
+    length: u64
+}
 
 export type Output = Status
 
@@ -16,18 +23,19 @@ export default function (in: Input): Output {
         return Status.PackageHasNoVersions
     }
 
-    const existing = find({
-        name: in.name,
-        names: in.names,
-        count: in.row
+    const previous = loop(0, {
+        while: row => row < in.row && nameAt([
+            in.rows,
+            row
+        ]) != in.name,
+        next: row => {
+            row += 1
+        }
     })
 
-    if (existing != null) {
+    if (previous < in.row) {
         return Status.DuplicatePackage
     }
 
-    return releases(in.omit([
-        "name",
-        "names"
-    ]))
+    return releases(in.omit(["name"]))
 }

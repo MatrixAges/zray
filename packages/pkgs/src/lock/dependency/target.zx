@@ -1,6 +1,5 @@
-import memory from "memory"
-
 import { workspace_root } from "../../graph/const"
+import readText from "../../metadata/text"
 import equalPath from "../../workspace/path/equal"
 import { Kind as Path } from "../../workspace/path/valid"
 import validPath from "../../workspace/path/valid"
@@ -33,12 +32,18 @@ export default function (in: Input): Output {
     const local = flags[target] == workspace_root
 
     if (spec.kind == Kind.External) {
-        if (local || name != (memory.readTextColumn(names, target, false) ?? "")) {
+        if (local || name != readText([
+            names,
+            target
+        ])) {
             return Status.InvalidLockArchiveTarget
         }
 
         return checkVersion({
-            version: (memory.readTextColumn(versions, target, false) ?? ""),
+            version: readText([
+                versions,
+                target
+            ]),
             range: requirement,
             limit
         })
@@ -55,7 +60,10 @@ export default function (in: Input): Output {
     const { path, range } = spec
 
     if (path != null) {
-        const owner = (memory.readTextColumn(paths, row, false) ?? "")
+        const owner = readText([
+            paths,
+            row
+        ])
 
         const valid = validPath({
             owner,
@@ -70,19 +78,28 @@ export default function (in: Input): Output {
         const same = equalPath({
             owner,
             path,
-            target: (memory.readTextColumn(paths, target, false) ?? "")
+            target: readText([
+                paths,
+                target
+            ])
         })
 
         return same ? Status.Valid : Status.InvalidLockWorkspaceTarget
     }
 
-    if (spec.name != (memory.readTextColumn(names, target, false) ?? "")) {
+    if (spec.name != readText([
+        names,
+        target
+    ])) {
         return Status.InvalidLockWorkspaceTarget
     }
 
     if (range != null) {
         return checkVersion({
-            version: (memory.readTextColumn(versions, target, false) ?? ""),
+            version: readText([
+                versions,
+                target
+            ]),
             range,
             limit
         })

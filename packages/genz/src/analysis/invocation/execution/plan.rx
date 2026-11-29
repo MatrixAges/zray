@@ -5,11 +5,23 @@
     <Args in={Call.Request} out={Call.Input} />
 
     <Call
+        fn="policy"
+        in={{
+            ...$in.source,
+            operand: $in.operand,
+            expressions: $in.tuple_expressions.pick([
+                "kinds",
+                "types"
+            ])
+        }}
+    />
+
+    <Call
         module="select"
-        in={$in.pick([
-            "policy",
-            "pointer"
-        ])}
+        in={{
+            policy: $ctx.policy.policy,
+            pointer: $in.pointer
+        }}
     />
 
     <If on={$ctx.select.regular != null}>
@@ -26,7 +38,7 @@
                         "tuple_expressions",
                         "selected"
                     ]),
-                    ...$in.policy.pick([
+                    ...$ctx.policy.policy.pick([
                         "types",
                         "active"
                     ]),
@@ -38,12 +50,12 @@
                 value={{
                     ...$in.pick([
                         "frame",
-                        "writer",
-                        "operand",
-                        "operand_type"
+                        "writer"
                     ]),
-                    input_type: $in.policy.input,
-                    output_type: $in.policy.output,
+                    operand: $in.operand,
+                    operand_type: $ctx.policy.operand_type,
+                    input_type: $ctx.policy.policy.input,
+                    output_type: $ctx.policy.policy.output,
                     target: {
                         reference: $in.reference,
                         io: $ctx.select.regular.io,
@@ -66,7 +78,7 @@
     <Call
         module="../../value/call/build"
         in={{
-            ...$in.policy.pick([
+            ...$ctx.policy.policy.pick([
                 "types",
                 "cache",
                 "input",
@@ -88,12 +100,12 @@
         value={{
             ...$in.pick([
                 "frame",
-                "writer",
-                "operand",
-                "operand_type"
+                "writer"
             ]),
-            input_type: $in.policy.input,
-            output_type: $in.policy.output,
+            operand: $in.operand,
+            operand_type: $ctx.policy.operand_type,
+            input_type: $ctx.policy.policy.input,
+            output_type: $ctx.policy.policy.output,
             target: {
                 reference: {
                     ...$in.reference,

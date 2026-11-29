@@ -8,14 +8,15 @@ import type { Cursor as Input, Escape as Output } from "./model"
 export default function (in: Input): Output {
     const { source, offset } = in
 
-    const point = hex(in)
-    const end = offset + 4
+    const first = hex(in)
+    const point = first.value
+    const end = first.after
 
     const invalid = point != null && point >= 56320 && point < 57344
 
     if (point == null || invalid) {
         return {
-            after: offset
+            after: first.after - (invalid ? 1 : 0)
         }
     }
 
@@ -23,21 +24,24 @@ export default function (in: Input): Output {
 
     if (supplementary) {
         if (!bytes.startsWithText(bytes.fromText(source), end, "\\u")) {
+            const truncated = end + 1 == source.length && source[end] == 92
+
             return {
-                after: end
+                after: truncated ? source.length : end
             }
         }
 
-        const low = hex({
+        const second = hex({
             source,
             offset: end + 2
         })
 
+        const low = second.value
         const paired = low != null && low >= 56320 && low < 57344
 
         if (low == null || !paired) {
             return {
-                after: end
+                after: low == null ? second.after : second.after - 1
             }
         }
 

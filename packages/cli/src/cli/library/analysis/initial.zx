@@ -1,0 +1,16 @@
+import { Phase } from "./model"
+
+import type { Input as Analysis } from "./model"
+
+export type Input = Analysis.Pick("export_count", "exports", "compiled")
+
+export type Output = Analysis
+
+export default function (in: Input): Output {
+    return {
+        ...in,
+        phase: Phase.Start,
+        index: 0,
+        has_rx: false
+    }
+}

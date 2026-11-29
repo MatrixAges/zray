@@ -58,7 +58,7 @@ pub fn validate(target: anytype, source: anytype) payloads.Error!payloads.Counts
 
     var counts: payloads.Counts(@TypeOf(target)) = @splat(0);
 
-    try payloads.checkHeaders(target.tags.items.len, source.tags, source.offsets, &counts, null);
+    try payloads.checkHeaders(target.tags.items.len, source.tags, source.offsets, &counts);
 
     comptime var column_count: usize = 2;
     var valid = true;

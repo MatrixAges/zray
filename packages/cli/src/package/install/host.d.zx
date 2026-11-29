@@ -1,48 +1,3 @@
-export type Column = {
-    bytes: u8[],
-    count: u64,
-    offset: u64,
-    stride: u64
-}
-
-export type List = {
-    bytes: u8[],
-    count: u64,
-    list_offset: u64,
-    list_stride: u64,
-    offset: u64,
-    stride: u64
-}
-
-export type Members = {
-    names: Column,
-    paths: Column,
-    versions: Column,
-    count: u64,
-    local: u8[]
-}
-
-export type MemberDeclarations = {
-    production_names: List,
-    production_requirements: List,
-    development_names: List,
-    development_requirements: List
-}
-
-export type Registry = {
-    names: Column,
-    versions: List,
-    archives: List,
-    digests: List,
-    count: u64,
-    limit: u64
-}
-
-export type Catalog = {
-    registry: Registry,
-    index_base: string
-}
-
 export type Dependency = {
     name: string,
     requirement: string
@@ -60,19 +15,4 @@ export type Edge = {
     requirement: string,
     target: u64,
     development: bool
-}
-
-export type LockedDeclarations = {
-    names: Column,
-    versions: Column,
-    edge_names: List,
-    requirements: List,
-    kinds: List
-}
-
-export type Previous = {
-    declarations: LockedDeclarations,
-    paths: Column,
-    local: u8[],
-    source: string
 }

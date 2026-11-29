@@ -4,7 +4,11 @@ import encoding from "std:encoding"
 import escape from "./escape"
 import { Kind } from "./model"
 
-import type { Cursor as Input, Read as Output } from "./model"
+import type { Cursor, Read as Output } from "./model"
+
+export type Input = Cursor & {
+    first_part: bool
+}
 
 export default function (in: Input): Output {
     const { source } = in
@@ -16,32 +20,47 @@ export default function (in: Input): Output {
         offset: first,
         start: first,
         parts: empty,
-        valid: true
+        valid: true,
+        partial: false
     }, {
-        while: state =>
-            state.valid && state.offset < source.length && source[state.offset] != 34,
+        while: state => {
+            const pending = state.valid && !state.partial
+            const in_string = state.offset < source.length && source[state.offset] != 34
+
+            return pending && in_string
+        },
         next: state => {
             const byte = source[state.offset]
 
             if (byte < 32) {
                 state.valid = false
             } else if (byte == 92) {
-                const decoded = escape({
-                    source,
-                    offset: state.offset + 1
-                })
-
-                if (decoded.value == null) {
-                    state.offset = decoded.after
-                    state.valid = false
+                if (in.first_part && state.offset != state.start) {
+                    state.partial = true
                 } else {
-                    const segment =
-                        encoding.sliceBytes(source, state.start, state.offset)
+                    const decoded = escape({
+                        source,
+                        offset: state.offset + 1
+                    })
 
-                    state.parts = state.parts.push(bytes.fromText(segment))[0]
-                    state.parts = state.parts.push(decoded.value)[0]
-                    state.offset = decoded.after
-                    state.start = decoded.after
+                    if (decoded.value == null) {
+                        state.offset = decoded.after
+                        state.valid = false
+                    } else if (in.first_part) {
+                        const escaped = source[state.offset + 1]
+                        const plain = escaped == 34 || escaped == 47 || escaped == 92
+
+                        state.partial = !plain
+                        state.offset = decoded.after
+                    } else {
+                        const segment =
+                            encoding.sliceBytes(source, state.start, state.offset)
+
+                        state.parts = state.parts.push(bytes.fromText(segment))[0]
+                        state.parts = state.parts.push(decoded.value)[0]
+                        state.offset = decoded.after
+                        state.start = decoded.after
+                    }
                 }
             } else {
                 state.offset += 1
@@ -49,9 +68,17 @@ export default function (in: Input): Output {
         }
     })
 
+    if (scanned.partial) {
+        return {
+            kind: Kind.Text,
+            text: "",
+            after: scanned.offset
+        }
+    }
+
     if (!scanned.valid || scanned.offset == source.length) {
         return {
-            kind: Kind.Invalid,
+            kind: scanned.offset == source.length ? Kind.End : Kind.Invalid,
             text: "",
             after: scanned.offset
         }

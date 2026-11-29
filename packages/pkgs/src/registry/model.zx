@@ -53,8 +53,26 @@ export type Query = Catalog & ReleaseColumns & {
     range: string
 }
 
-export type Package = Validation.Omit("format", "count") & {
+export type IndexedPackage = {
     name: string,
-    row: u64,
-    length: u64
+    versions: Release[]
+}
+
+export type Document = {
+    format_version: u32,
+    packages: IndexedPackage[]
+}
+
+export type ValidationRows = {
+    format: u32,
+    limit: u64,
+    count: u64,
+    native?: Validation,
+    packages?: IndexedPackage[]
+}
+
+export type RowQuery = {
+    rows: ValidationRows,
+    name: string,
+    range: string
 }

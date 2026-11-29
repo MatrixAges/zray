@@ -17,6 +17,7 @@ import type {
     SequenceColumns
 } from "../../expressions/aggregate/execute/sequence_source"
 import type { Source as Reference } from "../../functions/requests/reference/model"
+import type { Query } from "../../state/queries/model"
 import type { Input as StoreAdapter } from "../../store/adapter/execute"
 import type { Output as ValuePolicy } from "../../value/call/model"
 import type { Input as RegularPolicy, Output as RegularPlan } from "../regular/model"
@@ -54,22 +55,42 @@ export type Policy = RegularPolicy.Omit("types") & {
     types: Table
 }
 
+export type Signatures = {
+    input_types: u32[],
+    output_types: u32[],
+    native_modules: u32?[],
+    native_tuples: bool[]
+}
+
+export type Source = Policy.Omit(
+    "input",
+    "output",
+    "input_query",
+    "output_query",
+    "argument_kind",
+    "expand_tuple"
+) & {
+    signatures: Signatures,
+    queries: Query[]
+}
+
 export type Request = Input.Pick(
     "frame",
     "writer",
     "operand",
-    "operand_type",
     "store"
 ) & {
-    policy: Policy,
+    source: Source,
     reference: Reference,
-    tuple_expressions?: SequenceColumns,
+    tuple_expressions: SequenceColumns,
     selected: bool[],
     borrowed: bool,
     pointer?: bool
 }
 
-export type Selection = Request.Pick("policy", "pointer")
+export type Selection = Request.Pick("pointer") & {
+    policy: Policy
+}
 
 export type Decision = {
     regular?: RegularPlan,

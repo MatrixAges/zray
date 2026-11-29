@@ -1,5 +1,5 @@
-import memory from "memory"
-
+import readText from "../../package_rules/metadata/text"
+import { read } from "../../package_rules/workspace/manifest/declarations"
 import findExternal from "../../package_rules/workspace/manifest/external"
 
 import type { Input as Missing } from "./missing"
@@ -29,7 +29,14 @@ export default function (in: Input): Output {
 
     return {
         missing_path:
-            (memory.readTextColumn(in.member_paths, found.row, false) ?? ""),
-        missing_name: memory.readListText(names, found.row, found.edge)
+            readText([
+                in.member_paths,
+                found.row
+            ]),
+        missing_name: read([
+            names,
+            found.row,
+            found.edge
+        ])
     }
 }

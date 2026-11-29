@@ -419,7 +419,6 @@ pub const main = [_]Entry{
     .{ .path = "genz/analysis/types/definitions/build.rx", .name = "abi_definitions", .owner = .genz },
     .{ .path = "genz/analysis/types/abi/build.rx", .name = "shared_abi", .owner = .genz },
     .{ .path = "genz/analysis/types/shared/build.rx", .name = "shared_state", .owner = .genz },
-    .{ .path = "genz/analysis/types/workspace/abi.zx", .name = "lowering_workspace_abi", .owner = .genz },
     .{ .path = "genz/analysis/types/workspace/shared.zx", .name = "lowering_workspace_shared", .owner = .genz },
     .{ .path = "genz/analysis/types/cache/scratch/plan.zx", .name = "type_scratch_plan", .owner = .genz },
     .{ .path = "genz/analysis/types/cache/scratch/bind.zx", .name = "type_scratch_bind", .owner = .genz },

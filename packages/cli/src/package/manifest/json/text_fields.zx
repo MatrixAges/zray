@@ -1,0 +1,86 @@
+import integers from "std:integer"
+
+import field from "./field"
+import { Kind } from "./model"
+import readNext from "./next"
+import readText from "./string_value"
+import tokenProblem from "./token_problem"
+
+import type { Cursor } from "./model"
+
+export type Input = Cursor & {
+    names: string[]
+}
+
+export type Output = {
+    values: string[],
+    after: u64,
+    error_name?: string
+}
+
+export default function (in: Input): Output {
+    const open = readNext({
+        source: in.source,
+        offset: in.offset
+    })
+
+    const values = in.names.map(name => "")[0]
+
+    if (open.kind != Kind.OpenObject) {
+        return {
+            values,
+            after: open.after,
+            error_name: tokenProblem(open.kind)
+        }
+    }
+
+    const error_name: string? = null
+
+    const parsed = loop({
+        offset: open.after,
+        seen: 0,
+        done: false,
+        values,
+        error_name
+    }, {
+        while: state => !state.done && state.error_name == null,
+        next: state => {
+            const next = field({
+                ...in,
+                offset: state.offset,
+                seen: state.seen
+            })
+
+            state.offset = next.offset
+            state.seen = next.seen
+            state.done = next.done
+            state.error_name = next.error_name
+
+            if (!next.done) {
+                const value = readText({
+                    source: in.source,
+                    offset: next.offset
+                })
+
+                state.offset = value.after
+                state.error_name = value.error_name
+                state.values = state.values.with(
+                    next.index ?? 0,
+                    value.value ?? ""
+                )
+            }
+        }
+    })
+
+    const complete = parsed.seen == integers.bitMask(in.names.length) - 1
+
+    return {
+        values: parsed.values,
+        after: parsed.offset,
+        error_name: match {
+            parsed.error_name != null => parsed.error_name,
+            !complete => "MissingField",
+            _ => null
+        }
+    }
+}

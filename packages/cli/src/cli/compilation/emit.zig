@@ -159,40 +159,39 @@ pub fn emitCompilationModules(allocator: std.mem.Allocator, self: *State, origin
 
 pub fn finishCompilationGeneration(allocator: std.mem.Allocator, self: *State, show_stats: bool) std.mem.Allocator.Error!?*const GenerationStats {
     const cache = if (self.generation) |*active| active else null;
-    const stats = generationStats(cache, self.options().cache, show_stats) orelse return null;
-    const view = try allocator.create(GenerationStats);
-    view.* = stats;
 
-    return view;
+    return generationStats(allocator, cache, self.options().cache, show_stats);
 }
 
-fn generationStats(cache: ?*Cache, enabled: bool, show_stats: bool) ?GenerationStats {
+fn generationStats(allocator: std.mem.Allocator, cache: ?*Cache, enabled: bool, show_stats: bool) std.mem.Allocator.Error!?*const GenerationStats {
     if (cache) |active| active.flush();
 
-    const last_error = if (cache) |active| active.last_io_error else null;
-
-    if (!show_stats and last_error == null) return null;
-
-    return .{
-        .enabled = cache != null and enabled,
+    return rules.generation_cache_snapshot.executeIn(allocator, &.{
+        .active = if (cache) |active| &.{
+            .error_name = if (active.last_io_error) |err| @errorName(err) else null,
+            .generated = active.generated,
+            .reused = active.reused,
+            .loaded = active.loaded,
+            .written = active.written,
+            .discarded = active.discarded,
+            .io_errors = active.io_errors,
+        } else null,
+        .enabled = enabled,
         .show_stats = show_stats,
-        .error_name = if (last_error) |err| @errorName(err) else null,
-        .generated = if (cache) |active| active.generated else 0,
-        .reused = if (cache) |active| active.reused else 0,
-        .loaded = if (cache) |active| active.loaded else 0,
-        .written = if (cache) |active| active.written else 0,
-        .discarded = if (cache) |active| active.discarded else 0,
-        .io_errors = if (cache) |active| active.io_errors else 0,
+    }) catch |err| switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        else => unreachable,
     };
 }
 
 pub fn reportGeneration(cache: ?*Cache, context: *const @import("state.zig").Context) !void {
-    const stats = generationStats(cache, context.options.cache, context.options.cache_stats) orelse return;
     var arena = std.heap.ArenaAllocator.init(context.allocator);
 
     defer arena.deinit();
 
-    const notices = try rules.generation_cache_report.executeIn(arena.allocator(), &stats);
+    const allocator = arena.allocator();
+    const stats = try generationStats(allocator, cache, context.options.cache, context.options.cache_stats) orelse return;
+    const notices = try rules.generation_cache_report.executeIn(allocator, stats);
 
     if (notices.io_notice) |message| try context.stderr.writeAll(message);
     if (notices.stats) |message| try context.stderr.writeAll(message);
@@ -290,13 +289,7 @@ pub fn runFpga(context: @import("state.zig").Context, program: *const compiler.i
 
 const publication = rules.library_publish_step;
 const PublicationStore = std.meta.Child(@FieldType(publication.zx_pending, "store_0"));
-
-const PublicationHost = struct {
-    store_0: *PublicationStore,
-    pub fn commit(self: *@This(), pending: publication.zx_pending) error{}!void {
-        if (pending.store_0) |paths| self.store_0.* = paths;
-    }
-};
+const PublicationHost = @import("watch_inputs").Inputs.StoreHost(publication, null);
 
 pub fn publishLibrary(self: *State) !bool {
     const context = &self.context;
@@ -319,7 +312,8 @@ pub fn publishLibrary(self: *State) !bool {
 
     const Request = std.meta.Child(publication.Input);
     var kept: PublicationStore = &.{ .paths = &.{} };
-    var effects: PublicationHost = .{ .store_0 = &kept };
+    var effects: PublicationHost = undefined;
+    effects.store_0 = &kept;
     const paths = try @import("watch_inputs").Inputs.collectPaths(allocator, inputs);
 
     var request: std.meta.Child(@FieldType(Request, "publication")) = .{

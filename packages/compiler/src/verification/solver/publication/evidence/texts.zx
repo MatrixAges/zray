@@ -1,0 +1,21 @@
+import bytes from "std:bytes"
+
+import array from "./array"
+import text from "./text"
+
+export type Input = string[]
+
+export type Output = u8[][]
+
+export default function (in: Input): Output {
+    const rows = in.map(value => text({
+        text: value,
+        indent: "      ",
+        parts: [bytes.fromText("      ")]
+    }))[0]
+
+    return array({
+        rows,
+        indent: "    "
+    })
+}

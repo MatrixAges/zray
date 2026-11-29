@@ -1,0 +1,19 @@
+import { Status } from "rx_execution_host"
+
+import { Phase } from "./model"
+
+import type { Exchange } from "./model"
+
+export type Input = Exchange.Pick("settings", "input_path")
+
+export type Output = Exchange
+
+export default function (in: Input): Output {
+    return {
+        ...in,
+        phase: Phase.Start,
+        valid: false,
+        linked: false,
+        backend_status: Status.Failed
+    }
+}

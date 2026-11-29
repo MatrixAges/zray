@@ -1,0 +1,29 @@
+<Module>
+    <Type from="model" as="Preparation" />
+
+    <Args in={Preparation.Input} out={Preparation.Mode} />
+
+    <If on={$in.target != null}>
+        <Return value={Preparation.Mode.Value} />
+    </If>
+
+    <Call
+        fn="borrow"
+        in={[
+            $in.borrow,
+            $in.id,
+            $in.selected
+        ]}
+    />
+
+    <Call
+        fn="../policy"
+        in={{
+            active: $in.active,
+            selected: $in.selected,
+            borrowed: $ctx.borrow
+        }}
+    />
+
+    <Return value={$ctx.policy} />
+</Module>

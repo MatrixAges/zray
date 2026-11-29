@@ -1,9 +1,6 @@
 const std = @import("std");
 const Inputs = @import("watch_inputs").Inputs;
 const manifest_input = @import("manifest.zig");
-const pkgs = @import("pkgs");
-const memory = @import("zx").memory;
-const native_graph = @import("cli_abi").layouts.@"zig:package_graph_host";
 const Dependency = struct { name: []const u8, target: u64, development: bool };
 const command = @import("cli_source").graph_load;
 const Output = std.meta.Child(command.Output);
@@ -108,87 +105,15 @@ const OpenEdges = struct {
 };
 
 const LockedEdges = struct {
-    origins: *const native_graph.Origins,
+    origins: *const std.meta.Child(@typeInfo(@FieldType(Result, "origins")).optional.child),
     row: usize,
     pub fn jsonStringify(self: LockedEdges, writer: *std.json.Stringify) std.Io.Writer.Error!void {
-        const locked = self.origins.locked;
-        const targets = self.origins.targets;
-        const count = memory.listLength(targets, self.row) catch unreachable;
-
         try writer.beginArray();
 
-        for (0..@intCast(count)) |index| {
-            try writer.write(Dependency{
-                .name = memory.readListText(locked.edge_names, self.row, index) catch unreachable,
-                .target = memory.readListIndex(targets, self.row, index) catch unreachable,
-                .development = memory.readListBool(locked.kinds, self.row, index) catch unreachable,
-            });
+        for (self.origins.locked.edges.targets.values.?[self.row]) |edge| {
+            try writer.write(Dependency{ .name = edge.name, .target = edge.target, .development = edge.development });
         }
 
         try writer.endArray();
     }
 };
-
-pub fn parseGraphLock(allocator: std.mem.Allocator, source: []const u8, own_text: bool) !*const native_graph.Origins {
-    const lock = try std.json.parseFromSliceLeaky(pkgs.Lock, allocator, source, .{
-        .allocate = if (own_text) .alloc_always else .alloc_if_needed,
-    });
-
-    try lock.validate(allocator);
-
-    return projectLock(allocator, lock);
-}
-
-fn projectLock(allocator: std.mem.Allocator, lock: pkgs.Lock) !*const native_graph.Origins {
-    const packages = lock.packages;
-    const flags = try allocator.alloc(u8, packages.len);
-
-    pkgs.workspace.graph.prepare(flags, packages, .lock);
-
-    const projection = try allocator.create(struct {
-        names: memory.TextColumn,
-        versions: memory.TextColumn,
-        paths: memory.TextColumn,
-        sources: memory.TextColumn,
-        digests: memory.TextColumn,
-        edge_names: memory.ListColumn,
-        requirements: memory.ListColumn,
-        kinds: memory.ListColumn,
-        targets: memory.ListColumn,
-        locked: native_graph.Locked,
-        view: native_graph.Origins,
-    });
-
-    var sample: pkgs.Lock.Package = undefined;
-    sample.source = .{ .workspace = undefined };
-    projection.names = memory.borrowTextColumn("name", packages);
-    projection.versions = memory.borrowTextColumn("version", packages);
-    projection.paths = memory.borrowProjectedText(packages, &sample, &sample.source.workspace);
-    sample.source = .{ .archive = undefined };
-    projection.sources = memory.borrowProjectedText(packages, &sample, &sample.source.archive.archive);
-    projection.digests = memory.borrowProjectedText(packages, &sample, &sample.source.archive.sha256);
-    projection.edge_names = memory.borrowListColumn([]const u8, "dependencies", "name", packages);
-    projection.requirements = memory.borrowListColumn([]const u8, "dependencies", "requirement", packages);
-    projection.kinds = memory.borrowListColumn(bool, "dependencies", "development", packages);
-    projection.targets = memory.borrowListColumn(usize, "dependencies", "target", packages);
-
-    projection.locked = .{
-        .names = @ptrCast(&projection.names),
-        .versions = @ptrCast(&projection.versions),
-        .edge_names = @ptrCast(&projection.edge_names),
-        .requirements = @ptrCast(&projection.requirements),
-        .kinds = @ptrCast(&projection.kinds),
-    };
-
-    projection.view = .{
-        .local = flags,
-        .count = packages.len,
-        .workspace_paths = @ptrCast(&projection.paths),
-        .archive_sources = @ptrCast(&projection.sources),
-        .archive_digests = @ptrCast(&projection.digests),
-        .locked = &projection.locked,
-        .targets = @ptrCast(&projection.targets),
-    };
-
-    return &projection.view;
-}
