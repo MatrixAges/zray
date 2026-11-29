@@ -1,0 +1,33 @@
+<Module>
+    <Type from="../model" as="Installation" />
+
+    <Args in={[Installation.FreshResume, string]} out={Installation.Result} />
+
+    <Call
+        fn="resume_closure"
+        in={[
+            $in[0].closure,
+            $in[1]
+        ]}
+    />
+
+    <If on={$ctx.resume_closure != null}>
+        <Call module="walk" in={$ctx.resume_closure} />
+
+        <Call
+            module="finish"
+            in={{
+                configuration: $in[0].configuration,
+                closure: $ctx.walk
+            }}
+        />
+
+        <Return value={$ctx.finish} />
+    </If>
+
+    <Return
+        value={{
+            status: Installation.Status.InvalidWorkspace
+        }}
+    />
+</Module>

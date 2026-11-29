@@ -2,7 +2,7 @@
     <Type from="model" as="Definition" />
     <Type from="effect" as="Effect" />
 
-    <Args in={Definition.Input} out={void} />
+    <Args in={Definition.Request} out={void} />
 
     <Store from="definition" as="definition" />
 
@@ -14,7 +14,13 @@
         setter={[$store.definition.effect]}
     />
 
-    <Call module="check" in={$in} />
+    <Call
+        module="check"
+        in={$in.pick([
+            "shared",
+            "aliases"
+        ])}
+    />
 
     <Call
         fn="stage"
@@ -32,7 +38,14 @@
         setter={[$store.definition.effect]}
     />
 
-    <Call fn="open_objects" in={$store.definition.effect} />
+    <Call
+        fn="open_objects"
+        in={[
+            $store.definition.effect,
+            $in.table,
+            $in.owner
+        ]}
+    />
 
     <Loop on={$in.row < $in.count}>
         <Call module="compile" />
@@ -45,6 +58,10 @@
         }}
         setter={[$store.definition.effect]}
     />
+
+    <Loop on={$in.row < $in.count}>
+        <Call module="freeze" in={$ctx.open_objects} />
+    </Loop>
 
     <Call
         fn="stage"

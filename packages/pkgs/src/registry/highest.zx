@@ -1,3 +1,4 @@
+import borrowText from "core/bytes/borrow_text"
 import memory from "memory"
 
 import order from "../version/core_order"
@@ -51,11 +52,11 @@ export default function (in: Input): Output {
                     "patch"
                 ])
                 const pre =
-                    memory.borrowTextRange(
-                        text,
-                        value.pre_start,
-                        value.pre_end - value.pre_start
-                    )
+                    borrowText({
+                        source: text,
+                        first: value.pre_start,
+                        count: value.pre_end - value.pre_start
+                    })
                 const prerelease = pre.length > 0
                 const accepted = matches({
                     ...core,

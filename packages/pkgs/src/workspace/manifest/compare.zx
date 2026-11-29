@@ -31,7 +31,9 @@ export default function (in: Input): Output {
                     paths,
                     count,
                     ordinal: s.ordinal,
-                    path: memory.readTextColumn(in.locked_paths, row)
+                    path: (
+                        memory.readTextColumn(in.locked_paths, row, false) ?? ""
+                    )
                 })
 
                 if (position == null) {

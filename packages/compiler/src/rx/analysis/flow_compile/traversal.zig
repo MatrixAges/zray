@@ -5,7 +5,7 @@ const zx = @import("zx");
 const Compiler = @import("../flow_compile.zig");
 const Flow = @import("../program.zig").Flow;
 const Prepared = @import("../project/flow.zig");
-const condition = @import("../condition.zig");
+const condition = @import("../expression.zig").Condition;
 const traversal = @import("../project/flow.zig");
 const Cursor = traversal.Cursor;
 const Region = traversal.Region;
@@ -120,7 +120,7 @@ pub const Host = struct {
         const plan = compiler.plan;
 
         if (parallel_task) {
-            _ = try @import("../parallel_task.zig").compile(compiler, &plan.tasks[item], &current.payload.Parallel);
+            _ = try Compiler.ParallelTask.compile(compiler, &plan.tasks[item], &current.payload.Parallel);
 
             return;
         }
@@ -193,7 +193,7 @@ pub const Host = struct {
         const selected = &current.payload.Selection;
         const present = compiler.plan.selections[selected.item].cases[row].truth orelse return;
 
-        const scope: condition.Scope = .{
+        const scope: condition.Facts = .{
             .allocator = compiler.allocator,
             .bindings = compiler.bindings.items(.name),
             .facts = &compiler.nonnull,

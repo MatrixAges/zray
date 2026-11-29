@@ -1,4 +1,5 @@
 import capacityFor from "core/bytes/index/fixed_capacity"
+import { max_u64 } from "core/const"
 import memory from "memory"
 
 import probe from "./index_slots/probe"
@@ -13,7 +14,11 @@ export type Input = {
 export type Output = u64[]
 
 export default function (in: Input): Output {
-    const capacity = capacityFor(in.count)
+    const capacity = capacityFor({
+        count: in.count,
+        limit: max_u64
+    })
+
     const zero: u64 = 0
     const empty: Output = []
 
@@ -33,7 +38,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < in.count,
         next: state => {
-            const key = memory.readTextColumn(in.keys, state.row)
+            const key = (memory.readTextColumn(in.keys, state.row, false) ?? "")
             const slot = probe({
                 keys: in.keys,
                 buckets: state.buckets,

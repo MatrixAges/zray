@@ -3,13 +3,43 @@
 
     <Args in={Flow.Run} out={void} />
 
-    <If on={$in.body == null}>
-        <Call module="../invocation/run" in={$in.invocation} />
+    <If on={$in.raw != null && $in.assembly != null}>
+        <Call module="raw/run" in={$in.raw} />
+
+        <Call
+            module="visit"
+            in={{
+                invocation: $in.invocation,
+                capacity: $ctx.run.capacity,
+                remaining: $ctx.run.events.length,
+                body: {
+                    index: $ctx.run.pick([
+                        "facts",
+                        "events",
+                        "unit_firsts",
+                        "unit_counts",
+                        "step_rows",
+                        "parallel_tasks"
+                    ]),
+                    rows: $in.assembly.rows,
+                    tree: {
+                        nodes: [],
+                        borrowed: $ctx.run.nodes,
+                        layout: $in.raw.layout
+                    },
+                    labels: $in.assembly.labels
+                }
+            }}
+        />
 
         <Else>
-            <Loop on={$in.remaining != 0}>
-                <Call module="step" in={$in} />
-            </Loop>
+            <If on={$in.body == null}>
+                <Call module="../invocation/run" in={$in.invocation} />
+
+                <Else>
+                    <Call module="visit" in={$in} />
+                </Else>
+            </If>
         </Else>
     </If>
 </Module>

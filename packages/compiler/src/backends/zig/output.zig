@@ -4,6 +4,7 @@ const Ledger = @This();
 pub const available = @import("parser_options").generated_parser;
 pub const manifest_read = if (available) @import("generated_output_manifest_read") else null;
 pub const inventory = assembly.Inventory;
+pub const ManifestEntries = struct { paths: []const []const u8, hashes: []const u64 };
 
 pub const Input = struct {
     paths: []const []const u8,
@@ -54,6 +55,31 @@ fn failure(err: anyerror) std.mem.Allocator.Error {
     return switch (err) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
         else => @panic("invalid generated file ledger"),
+    };
+}
+
+pub fn renderModule(allocator: std.mem.Allocator, workspace: std.mem.Allocator, comptime Module: type, output: anytype) std.mem.Allocator.Error![]u8 {
+    const genz = @import("genz");
+
+    if (comptime genz.render_module.available) return genz.render_module.render(allocator, workspace, Module, output);
+
+    const builder = try genz.Builder.init(workspace);
+
+    genz.import_module.appendBorrowed(workspace, builder.nodes, Module, output) catch |err| return renderFailure(err);
+
+    const first: usize = if (@hasField(Module, "first")) output.first else 0;
+    const end = builder.nodes.declaration_rows.tags.items.len;
+    const declarations = try workspace.alloc(genz.node.Declaration, end - first);
+
+    for (declarations, first..end) |*declaration, row| declaration.* = try builder.nodes.materializeDeclaration(workspace, @intCast(row));
+
+    return genz.render(allocator, builder.nodes, declarations);
+}
+
+fn renderFailure(err: anyerror) std.mem.Allocator.Error {
+    return switch (err) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+        else => @panic("invalid generated module AST"),
     };
 }
 
@@ -378,8 +404,8 @@ const Mirror = struct {
     const memory = zx.memory;
     const parallel = Workers;
     const File = Partition.File;
-    const file_manifest = @import("output/manifest.zig");
-    const manifest_name = file_manifest.name;
+    const seed = @import("output_seed.zig");
+    const manifest_name = ".zxc-files";
     const stamp_name = @import("../../inputs/generation.zig").stamp_name;
 
     /// Publishes a generated tree while preserving unchanged files and their timestamps.
@@ -413,7 +439,7 @@ const Mirror = struct {
         defer manifest.deinit();
 
         try manifest.writer.ensureUnusedCapacity(frame.hashing.paths.len * 64);
-        try file_manifest.writeManifest(&manifest.writer, frame.hashing.paths, frame.hashing.hashes);
+        try seed.writeManifest(&manifest.writer, frame.hashing.paths, frame.hashing.hashes);
 
         const changed = frame.selected.?.value.changed;
 
@@ -429,7 +455,7 @@ const Mirror = struct {
         workspace: std.mem.Allocator,
         directory: std.Io.Dir,
         files: Files,
-        previous: ?file_manifest.Listed,
+        previous: ?ManifestEntries,
         arenas: ?parallel.Arenas = null,
         hashing: Hashing = undefined,
         selected: ?Ledger.Changes = null,
@@ -709,13 +735,17 @@ const Mirror = struct {
             return .{ .head = &self.head, .functions = &self.functions };
         }
     };
-    fn recorded(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir) !?file_manifest.Listed {
+    fn recorded(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir) !?ManifestEntries {
         const text = directory.readFileAlloc(io, manifest_name, allocator, .unlimited) catch |err| switch (err) {
             error.FileNotFound => return null,
             else => return err,
         };
 
-        return try file_manifest.list(Ledger.manifest_read, allocator, text);
+        if (comptime !Ledger.available) return try seed.readManifest(allocator, text);
+
+        const listed = try Ledger.manifest_read.executeValue(allocator, &.{ .text = text });
+
+        return .{ .paths = listed.paths, .hashes = listed.hashes };
     }
     fn remove(io: std.Io, directory: std.Io.Dir, path: []const u8) !void {
         directory.deleteFile(io, path) catch |err| switch (err) {
@@ -900,7 +930,6 @@ pub const Workers = struct {
 
 pub const Partition = struct {
     const genz = @import("genz");
-    const node = genz.node;
     pub const groups = genz.zx.partition;
     pub const layout = struct {
         pub const available = @import("parser_options").generated_parser;
@@ -1041,7 +1070,7 @@ pub const Partition = struct {
 
         if (!output.valid) return error.OutOfMemory;
 
-        return render(allocator, arena.allocator(), std.meta.Child(entry.Output), output);
+        return renderModule(allocator, arena.allocator(), std.meta.Child(entry.Output), output);
     }
     pub fn indexedRoot(allocator: std.mem.Allocator, workspace: std.mem.Allocator, files: layout.FunctionFiles, callees: ?[]const u32) ![]const u8 {
         if (comptime !layout.available) {
@@ -1062,12 +1091,6 @@ pub const Partition = struct {
         const input: std.meta.Child(entry.Input) = .{ .paths = files.paths, .names = files.names, .callees = callees };
 
         return renderEntry(allocator, workspace, entry, &input);
-    }
-    fn renderFailure(err: anyerror) std.mem.Allocator.Error {
-        return switch (err) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-            else => @panic("invalid partition root AST"),
-        };
     }
     pub fn exports(allocator: std.mem.Allocator, entries: []const Export) ![]const u8 {
         return exportsBacked(allocator, allocator, entries);
@@ -1094,7 +1117,7 @@ pub const Partition = struct {
 
         if (!output.valid) return error.OutOfMemory;
 
-        return render(allocator, arena.allocator(), std.meta.Child(entry.Output), output);
+        return renderModule(allocator, arena.allocator(), std.meta.Child(entry.Output), output);
     }
     pub fn indexedExports(allocator: std.mem.Allocator, workspace: std.mem.Allocator, names: []const []const u8, entries: []const u32, variants: []const []const u8) ![]const u8 {
         const entry = @import("generated_partition_indexed_exports");
@@ -1125,20 +1148,7 @@ pub const Partition = struct {
 
         if (!output.valid) return error.OutOfMemory;
 
-        return render(allocator, arena.allocator(), std.meta.Child(entry.Output), output);
-    }
-    fn render(allocator: std.mem.Allocator, workspace: std.mem.Allocator, comptime ModuleType: type, output: anytype) std.mem.Allocator.Error![]u8 {
-        if (comptime genz.render_module.available) return genz.render_module.render(allocator, workspace, ModuleType, output);
-
-        const builder = try genz.Builder.init(workspace);
-
-        genz.import_module.appendBorrowed(workspace, builder.nodes, ModuleType, output) catch |err| return renderFailure(err);
-
-        const declarations = try workspace.alloc(node.Declaration, builder.nodes.declaration_rows.tags.items.len);
-
-        for (declarations, 0..) |*declaration, index| declaration.* = try builder.nodes.materializeDeclaration(workspace, @intCast(index));
-
-        return genz.render(allocator, builder.nodes, declarations);
+        return renderModule(allocator, arena.allocator(), std.meta.Child(entry.Output), output);
     }
     /// Groups public entry closures into separately compiled units.
     pub fn planFiles(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocator, temporary: std.mem.Allocator, functions: []const File, columns: layout.FunctionFiles, top: []const File, count: u32) ![]File {

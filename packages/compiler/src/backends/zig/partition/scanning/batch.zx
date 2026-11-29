@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < end && state.status == Status.Valid,
         next: state => {
-            const source = memory.readTextColumn(sources, state.row)
+            const source = (memory.readTextColumn(sources, state.row, false) ?? "")
             const scanned = references({
                 source,
                 index

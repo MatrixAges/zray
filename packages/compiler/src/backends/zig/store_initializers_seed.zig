@@ -4,7 +4,7 @@ const frontend = @import("frontend");
 const modules = @import("modules.zig");
 const names = @import("genz").zx.names;
 pub const Initializer = @import("frontend").project.SourceStoreInitializer;
-const Options = @import("../zig.zig").store_initializers.Options;
+const Options = @import("library.zig").store_initializers.Options;
 
 pub const Error = modules.Error || error{ InvalidInitializer, DuplicateInitializer, MissingInitializer };
 

@@ -6,7 +6,7 @@ import type { Input } from "./model"
 export type Output = bool
 
 export default function (in: Input): Output {
-    const { counts, groups, allocator } = in
+    const { counts, groups } = in
 
     const copied = loop({
         group: 0,
@@ -18,7 +18,6 @@ export default function (in: Input): Output {
 
             if (count != 0) {
                 state.ready = copy({
-                    allocator,
                     groups,
                     index: state.group,
                     first: 0,
@@ -49,7 +48,6 @@ export default function (in: Input): Output {
                 while: slot => count != 0 && slot != 0,
                 next: slot => {
                     slot = discard({
-                        allocator,
                         columns,
                         cursor: slot,
                         count

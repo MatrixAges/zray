@@ -1,11 +1,34 @@
 <Module>
     <Type from="../model" as="Protocol" />
+    <Type from="fields" as="Fields" />
 
-    <Args in={Protocol.RequestFrame} out={Protocol.Request} />
+    <Args in={u8[]} out={Protocol.Request} />
+
+    <Store from="stream" as="frame" />
+
+    <Call fn="open" in={$in} />
+
+    <Loop on={$in.fields.length < $in.count}>
+        <Call module="next_field" />
+    </Loop>
+
+    <Call
+        fn="read"
+        in={Fields.Part.Options}
+        setter={[$store.frame.operation]}
+    />
+
+    <Call
+        fn="frame"
+        in={[
+            $ctx.next_field,
+            $store.frame.operation
+        ]}
+    />
 
     <Call
         fn="read_identity"
-        in={$in.pick([
+        in={$ctx.frame.pick([
             "identity",
             "path"
         ])}
@@ -13,7 +36,7 @@
 
     <Call
         fn="read_paths"
-        in={$in.omit([
+        in={$ctx.frame.omit([
             "identity",
             "path"
         ])}

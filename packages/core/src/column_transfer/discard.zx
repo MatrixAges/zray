@@ -2,10 +2,9 @@ import memory from "memory"
 
 import { ColumnLayout } from "./model"
 
-import type { Allocator, TransferColumn } from "memory"
+import type { TransferColumn } from "memory"
 
 export type Input = {
-    allocator: Allocator,
     columns: TransferColumn[],
     cursor: u64,
     count: u64
@@ -14,7 +13,7 @@ export type Input = {
 export type Output = u64
 
 export default function (in: Input): Output {
-    const { allocator, columns, cursor, count } = in
+    const { columns, cursor, count } = in
 
     const previous = cursor - 1
     const column = columns[previous]
@@ -23,7 +22,7 @@ export default function (in: Input): Output {
         const released = loop(0, {
             while: row => row < count,
             next: row => {
-                memory.releaseTransferItem(allocator, column.target, row)
+                memory.releaseTransferItem(column.target, row)
                 row += 1
             }
         })

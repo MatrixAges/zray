@@ -1,4 +1,5 @@
 import bytes from "std:bytes"
+import readU64 from "core/bytes/read_u64"
 import memory from "memory"
 
 import { fingerprint_width } from "../const"
@@ -34,7 +35,13 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (memory.readU64Bytes(payload, count_at, true) != count) {
+    const stored_count = readU64({
+        source: payload,
+        offset: count_at,
+        little_endian: true
+    })
+
+    if (stored_count != count) {
         return null
     }
 

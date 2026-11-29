@@ -37,9 +37,9 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < count && current.status == Status.Valid,
         next: current => {
-            const path = memory.readOptionalTextColumn(paths, current.index)
-            const header = memory.readOptionalTextColumn(headers, current.index)
-            const name = memory.readTextColumn(names, current.index)
+            const path = memory.readTextColumn(paths, current.index, true)
+            const header = memory.readTextColumn(headers, current.index, true)
+            const name = (memory.readTextColumn(names, current.index, false) ?? "")
 
             current.status = match (path == null) == (header == null) {
                 true => Status.InvalidNativeModule,
@@ -61,7 +61,13 @@ export default function (in: Input): Output {
                             state.done = true
                         } else {
                             const candidate =
-                                memory.readTextColumn(names, row - 1)
+                                (
+                                    memory.readTextColumn(
+                                        names,
+                                        row - 1,
+                                        false
+                                    ) ?? ""
+                                )
 
                             if (
                                 bytes.equals(

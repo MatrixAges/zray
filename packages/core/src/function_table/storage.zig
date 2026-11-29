@@ -1,31 +1,32 @@
 const std = @import("std");
+const Layouts = @import("../ir.zig").Layouts;
+const column_storage = @import("../columns.zig").storage;
 const ir = @import("../ir.zig");
-const schema = @import("../ir/schema.zig");
 const Self = @This();
 const Table = @import("root.zig");
 
-files: schema.storage(Table, "files") = .empty,
-input_types: schema.storage(Table, "input_types") = .empty,
-output_types: schema.storage(Table, "output_types") = .empty,
-ownership: schema.storage(Table, "ownership") = .empty,
-store_modes: schema.storage(Table, "store_modes") = .empty,
-contracts: schema.storage(Table, "contracts") = .empty,
-native_inputs: schema.storage(Table, "native_inputs") = .empty,
-native_modules: schema.storage(Table, "native_modules") = .empty,
-native_members: schema.storage(Table, "native_members") = .empty,
-native_exports: schema.storage(Table, "native_exports") = .empty,
-native_allocators: schema.storage(Table, "native_allocators") = .empty,
-native_io: schema.storage(Table, "native_io") = .empty,
-native_process: schema.storage(Table, "native_process") = .empty,
-native_tuples: schema.storage(Table, "native_tuples") = .empty,
-native_fallible: schema.storage(Table, "native_fallible") = .empty,
-native_errors: schema.storage(Table, "native_errors") = .empty,
-native_concurrent: schema.storage(Table, "native_concurrent") = .empty,
-symbols: schema.storage(Table, "symbols") = .empty,
-expressions: schema.storage(Table, "expressions") = .empty,
-control: schema.storage(Table, "control") = .empty,
-roots: schema.storage(Table, "roots") = .empty,
-stores: schema.storage(Table, "stores") = .empty,
+files: column_storage.List(Table, "files") = .empty,
+input_types: column_storage.List(Table, "input_types") = .empty,
+output_types: column_storage.List(Table, "output_types") = .empty,
+ownership: column_storage.List(Table, "ownership") = .empty,
+store_modes: column_storage.List(Table, "store_modes") = .empty,
+contracts: column_storage.List(Table, "contracts") = .empty,
+native_inputs: column_storage.List(Table, "native_inputs") = .empty,
+native_modules: column_storage.List(Table, "native_modules") = .empty,
+native_members: column_storage.List(Table, "native_members") = .empty,
+native_exports: column_storage.List(Table, "native_exports") = .empty,
+native_allocators: column_storage.List(Table, "native_allocators") = .empty,
+native_io: column_storage.List(Table, "native_io") = .empty,
+native_process: column_storage.List(Table, "native_process") = .empty,
+native_tuples: column_storage.List(Table, "native_tuples") = .empty,
+native_fallible: column_storage.List(Table, "native_fallible") = .empty,
+native_errors: column_storage.List(Table, "native_errors") = .empty,
+native_concurrent: column_storage.List(Table, "native_concurrent") = .empty,
+symbols: column_storage.List(Table, "symbols") = .empty,
+expressions: column_storage.List(Table, "expressions") = .empty,
+control: column_storage.List(Table, "control") = .empty,
+roots: column_storage.List(Table, "roots") = .empty,
+stores: column_storage.List(Table, "stores") = .empty,
 pub fn count(self: *const Self) usize {
     return self.files.items.len;
 }
@@ -82,7 +83,7 @@ pub fn appendOwnedAssumeCapacity(self: *Self, value: ir.Function, owned: Descrip
 }
 
 pub fn appendBodyAssumeCapacity(self: *Self, signature: ir.Signature, store_mode: ir.StoreMode, body: ir.ControlBody, owned: Descriptors) void {
-    if (comptime schema.generated) return Publication.append(self, signature, store_mode, body, owned);
+    if (comptime Layouts != void) return Publication.append(self, signature, store_mode, body, owned);
 
     self.appendPorts(signature);
     self.store_modes.appendAssumeCapacity(store_mode);
@@ -249,7 +250,7 @@ const Publication = struct {
     const generated = @import("generated_function_table_publish");
     const OptionalNative = @typeInfo(@TypeOf(generated.executeValue)).@"fn".param_types[1].?;
     const Native = std.meta.Child(OptionalNative);
-    const Body = @import("../ir/schema.zig").Columns.FunctionBodyRow;
+    const Body = Layouts.FunctionBodyRow;
 
     pub fn append(storage: *ir.FunctionStorage, signature: ir.Signature, store_mode: ir.StoreMode, control: ir.ControlBody, owned: ir.FunctionStorage.Descriptors) void {
         const body: Body = .{

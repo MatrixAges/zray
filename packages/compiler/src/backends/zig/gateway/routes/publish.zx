@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import ordered from "./services"
@@ -49,13 +50,13 @@ export default function (in: Input): Output {
             }
 
             state.items = state.items.push({
-                path: memory.readTextColumn(routes.paths, row),
+                path: (memory.readTextColumn(routes.paths, row, false) ?? ""),
                 method: name,
                 service: integers.widen(
-                    memory.readColumnU32(
-                        routes.services,
+                    readU32({
+                        ...routes.services,
                         row
-                    )
+                    })
                 )
             })[0]
             state.row += 1

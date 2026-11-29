@@ -1,5 +1,7 @@
 import integers from "std:integer"
 import capacityFor from "core/bytes/index/fixed_capacity"
+import readU32 from "core/column_view/u32"
+import { max_u64 } from "core/const"
 import memory from "memory"
 
 import insert from "./insert"
@@ -10,7 +12,10 @@ import type { Cursor as Output, Request as Input } from "./model"
 export default function (in: Input): Output {
     const { keys, units, values } = in
 
-    const capacity = capacityFor(units.count)
+    const capacity = capacityFor({
+        count: units.count,
+        limit: max_u64
+    })
 
     const empty_pending: u64[] = []
     const empty_groups: u64[] = []
@@ -25,7 +30,10 @@ export default function (in: Input): Output {
         next: current => {
             const row = current.position
             const regular = memory.readColumnBool(units.regular, row)
-            const index = integers.widen(memory.readColumnU32(units.ids, row))
+            const index = integers.widen(readU32({
+                ...units.ids,
+                row
+            }))
             const wanted = !regular && values[index]
 
             if (wanted) {

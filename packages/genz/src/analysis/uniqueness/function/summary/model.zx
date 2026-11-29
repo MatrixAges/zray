@@ -1,4 +1,4 @@
-import type { AtomicRows } from "memory"
+import type { AtomicRows, ReadColumn } from "memory"
 import type { Context, Knowledge, Read } from "../levels/model"
 import type { Batch } from "../updates/model"
 
@@ -30,6 +30,7 @@ export type ArgumentSource = {
     carried: Knowledge[][],
     operations: u32[],
     inputs: AtomicRows,
+    input_lengths: ReadColumn,
     deferred: bool
 }
 
@@ -54,6 +55,7 @@ export type Settlement = {
     repeated: u32[],
     operations: u32[],
     inputs: AtomicRows,
+    input_lengths: ReadColumn,
     deferred: bool,
     results: u32[],
     count: u64

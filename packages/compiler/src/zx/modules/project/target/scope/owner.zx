@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < roots.length,
         next: state => {
-            const root = memory.readTextColumn(roots.items, state.row)
+            const root = (memory.readTextColumn(roots.items, state.row, false) ?? "")
             const preferred = state.index == null || root.length > state.width
 
             if (preferred && contains({

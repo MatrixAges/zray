@@ -9,7 +9,7 @@ const names = ir.Export;
 const constants = @import("generated_artifact_surface_constants");
 const memory = zx.memory;
 const constant_value = @import("../../analysis/constants/input.zig");
-const ConstantRows = @import("../../analysis/constants/columns.zig").Rows;
+const ConstantRows = @import("../../analysis/constants/input.zig").Rows;
 const ConstantInput = std.meta.Child(constants.Input);
 pub const Mapping = std.meta.Child(@FieldType(ConstantInput, "types"));
 

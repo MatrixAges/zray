@@ -1,0 +1,69 @@
+import { AstPayloadOwnership, publishAstRows } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import emptyExpressions from "../../ast/expressions/empty"
+import emptyForms from "../../ast/expressions/forms/empty"
+import effects from "../../ast/rows/effects"
+import retainText from "../../ast/rows/retain_text"
+
+import type { AstWriter } from "ast_rows"
+import type { Output as Prepared } from "./prepare"
+
+export type Input = [AstWriter, Prepared]
+
+export type Output = {
+    name: u8[],
+    label: u8[]
+}
+
+export default function (in: Input): Output {
+    const [writer, prepared] = in
+
+    requireAllocation(prepared.valid)
+
+    const name = retainText([
+        writer,
+        prepared.name
+    ])
+
+    const label = retainText([
+        writer,
+        prepared.label
+    ])
+
+    const published_effects = publishAstRows(
+        writer,
+        {
+            effects: effects([
+                prepared.serial,
+                false
+            ])
+        }
+    )
+
+    const published_expression = publishAstRows(
+        writer,
+        {
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    ...prepared.nodes.omit([
+                        "tuple",
+                        "identifier"
+                    ]),
+                    identifier: [name]
+                },
+                forms: {
+                    ...emptyForms({}),
+                    tuple: prepared.nodes.tuple
+                },
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    )
+
+    return {
+        name,
+        label
+    }
+}

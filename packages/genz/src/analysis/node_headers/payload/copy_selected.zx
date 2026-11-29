@@ -6,7 +6,7 @@ import type { Input } from "./model"
 export type Output = u64
 
 export default function (in: Input): Output {
-    const { tags, mask, offsets, groups, allocator } = in
+    const { tags, mask, offsets, groups } = in
 
     return loop({
         row: 0,
@@ -19,7 +19,6 @@ export default function (in: Input): Output {
             const index = integers.widen(offsets[state.row])
 
             state.ready = copy({
-                allocator,
                 groups,
                 index: group,
                 first: index,

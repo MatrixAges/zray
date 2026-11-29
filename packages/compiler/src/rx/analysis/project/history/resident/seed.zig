@@ -61,3 +61,11 @@ fn sameSources(previous: []const Source, current: []const Source) bool {
 
     return true;
 }
+
+pub fn exact(epochs: anytype, fingerprint: *const [32]u8) usize {
+    var count = epochs.len;
+
+    while (count != 0 and !bytes.equal(&epochs[count - 1].fingerprint, fingerprint)) count -= 1;
+
+    return count;
+}

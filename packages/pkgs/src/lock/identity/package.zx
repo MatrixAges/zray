@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     if (local) {
         const valid = validPath({
             owner: "",
-            path: memory.readTextColumn(paths, row),
+            path: (memory.readTextColumn(paths, row, false) ?? ""),
             kind: Kind.Stored
         })
 
@@ -43,8 +43,8 @@ export default function (in: Input): Output {
         }
     } else {
         const archive = validateArchive({
-            archive: memory.readTextColumn(archives, row),
-            digest: memory.readTextColumn(digests, row),
+            archive: (memory.readTextColumn(archives, row, false) ?? ""),
+            digest: (memory.readTextColumn(digests, row, false) ?? ""),
             lowercase: true
         })
 

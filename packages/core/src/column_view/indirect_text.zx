@@ -1,0 +1,16 @@
+import columns from "memory/columns"
+
+import type { ReferenceColumn } from "memory/columns"
+
+export type Input = {
+    column: ReferenceColumn,
+    index: u64
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const cell = columns.readReferencedBytes(in.column, in.index)
+
+    return columns.readBorrowedRowText(cell, 0, false) ?? ""
+}

@@ -1,60 +1,63 @@
 <Module>
     <Type from="../model" as="Installation" />
 
-    <Args in={Installation.ArchiveSource} out={Installation.ArchiveOutcome} />
-
-    <Call
-        fn="../effects.fetchArchive"
-        in={[
-            $in.root,
-            $in.fetch.cache,
-            $in.fetch.offline,
-            $in.source,
-            $in.release
-        ]}
-    />
-
-    <Call fn="../../workspace/paths/manifest" />
-
-    <Call
-        fn="../../manifest/input/read_request"
-        in={{
-            path: $ctx.manifest
+    <Args
+        in={Installation.ArchiveSource & {
+            fetched?: string
         }}
+        out={Installation.ArchiveOutcome}
     />
 
-    <Call fn="../../manifest/input/index.readPackageFile" />
+    <If on={$in.fetched != null}>
+        <Call fn="../../workspace/paths/manifest" in={$in.fetched} />
 
-    <If on={$ctx.readPackageFile.content == null}>
+        <Call
+            fn="../../manifest/input/read_request"
+            in={{
+                path: $ctx.manifest
+            }}
+        />
+
+        <Call fn="../../manifest/input/index.readPackageFile" />
+
+        <If on={$ctx.readPackageFile.content == null}>
+            <Return
+                value={{
+                    status: Installation.Status.InstalledManifestMissing
+                }}
+            />
+        </If>
+
+        <Call
+            fn="../../manifest/input/index.parsePackageManifest"
+            in={$ctx.readPackageFile.content ?? ""}
+        />
+
+        <If on={$ctx.parsePackageManifest.data != null}>
+            <Call
+                module="accept_archive"
+                in={{
+                    source: $in.source,
+                    release: $in.release,
+                    directory: $in.fetched,
+                    manifest: $ctx.parsePackageManifest.data
+                }}
+            />
+
+            <Return value={$ctx.accept_archive} />
+        </If>
+
         <Return
             value={{
-                status: Installation.Status.InstalledManifestMissing
+                status: Installation.Status.InvalidInstalledManifest
             }}
         />
-    </If>
-
-    <Call
-        fn="../../manifest/input/index.parsePackageManifest"
-        in={$ctx.readPackageFile.content ?? ""}
-    />
-
-    <If on={$ctx.parsePackageManifest.data != null}>
-        <Call
-            module="accept_archive"
-            in={{
-                source: $in.source,
-                release: $in.release,
-                directory: $ctx.fetchArchive,
-                manifest: $ctx.parsePackageManifest.data
-            }}
-        />
-
-        <Return value={$ctx.accept_archive} />
     </If>
 
     <Return
         value={{
-            status: Installation.Status.InvalidInstalledManifest
+            status: Installation.Status.ArchiveRequired,
+            pending: $in.omit(["fetched"])
         }}
     />
 </Module>

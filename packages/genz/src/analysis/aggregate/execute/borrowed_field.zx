@@ -3,12 +3,12 @@ import {
     AstPayloadOwnership
 } from "ast_rows"
 import { publishAstRows } from "ast_rows"
-import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import addressColumns from "../../../ast/rows/address_columns"
 import effects from "../../../ast/rows/effects"
 import readAstOrigin from "../../../ast/rows/origin"
+import retainText from "../../../ast/rows/retain_text"
 import emptyStatements from "../../../ast/statements/empty"
 import discard from "../../statements/basic/discard"
 import blockRows from "../binding/block_rows"
@@ -17,10 +17,8 @@ import plan from "../binding/plan"
 import pointer from "../layout/borrowed/pointer"
 
 import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
 
 export type Input = {
-    frame: Lowering,
     writer: AstWriter,
     seed: u32,
     name: string,
@@ -30,7 +28,7 @@ export type Input = {
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { frame, writer, seed, name, evaluated } = in
+    const { writer, seed, name, evaluated } = in
 
     const current = readAstOrigin(writer)
 
@@ -54,7 +52,10 @@ export default function (in: Input): Output {
 
     requireAllocation(planned.valid)
 
-    const label = host.retainLoweringText(frame, planned.name)
+    const label = retainText([
+        writer,
+        planned.name
+    ])
 
     const columns = addressColumns(address.nodes)
 

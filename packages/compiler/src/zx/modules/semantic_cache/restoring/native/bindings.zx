@@ -58,7 +58,7 @@ export default function (in: Input): Output {
                 binding.intrinsic != null => true,
                 signatures.files[index] != declaration.path => true,
                 integers.widen(binding.id ?? 0) != index => true,
-                memory.readOptionalTextColumn(imports.namespaces, index) != null => true,
+                memory.readTextColumn(imports.namespaces, index, true) != null => true,
                 input_type != signatures.input_types[index] => true,
                 _ => output_type != signatures.output_types[index]
             }
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
 
                 current.valid =
                     same_namespace && member[namespace.length] == name &&
-                    memory.readTextColumn(imports.names, index) == name
+                    (memory.readTextColumn(imports.names, index, false) ?? "") == name
             }
 
             current.index += 1

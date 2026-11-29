@@ -1,7 +1,6 @@
-import host from "lowering_host"
-
 import header from "../../../../ast/expressions/header"
 import append from "../../../../ast/fields/append"
+import retainText from "../../../../ast/rows/retain_text"
 import { ExpressionsKind } from "../../../../printer/model/expressions"
 import describe from "../../../construction/origin/describe"
 
@@ -14,7 +13,10 @@ export default function (in: Input): Output {
     })
 
     const origin_name = match {
-        name.owned => host.retainLoweringText(in.source.frame, name.name),
+        name.owned => retainText([
+            in.source.writer,
+            name.name
+        ]),
         _ => name.name
     }
 

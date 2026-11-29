@@ -9,7 +9,6 @@
     <Call
         fn="lead_names"
         in={[
-            $in.source.frame,
             $in.source.writer,
             $ctx.readAstOrigin.serial
         ]}
@@ -27,20 +26,15 @@
         ]}
     />
 
-    <Call
-        fn="model.lowerTerm"
-        in={[
-            $in.source.frame,
-            $in.source.functions[$in.index],
-            Parallel.LowerTerm.FunctionReference
-        ]}
-    />
+    <Call fn="function_reference" in={$in} />
+
+    <Call module="../../../functions/requests/reference/execute" />
 
     <Call
         fn="worker_input"
         in={[
             $in,
-            $ctx.lowerTerm
+            $ctx.execute
         ]}
     />
 
@@ -49,10 +43,7 @@
     <Call
         module="name"
         in={{
-            ...$in.source.pick([
-                "frame",
-                "writer"
-            ]),
+            writer: $in.source.writer,
             kind: Label.Kind.Thread
         }}
     />

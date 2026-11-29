@@ -44,9 +44,12 @@ export default function (in: Input): Output {
             if (item == null) {
                 state.done = true
             } else {
-                const value = columns.readBorrowedRowText(
-                    item.attribute ?? [],
-                    cursor.layout.attribute_value
+                const value = (
+                    columns.readBorrowedRowText(
+                        item.attribute ?? [],
+                        cursor.layout.attribute_value,
+                        false
+                    ) ?? ""
                 )
 
                 state.references = state.references.push(value)[0]

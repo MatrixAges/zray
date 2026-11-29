@@ -1,20 +1,19 @@
 <Module>
     <Type from="model" as="Schema" />
 
-    <Args in={Schema.Input} out={Schema.Output} />
+    <Args in={Schema.Attributes} out={Schema.Output} />
 
-    <Call fn="inspect" in={$in.attributes} />
+    <Call fn="inspect" in={$in} />
 
-    <If
-        on={$ctx.inspect.issue != Schema.Issue.None ||
-            $in.reference.policy == Schema.Policy.Common}
-    >
+    <If on={$ctx.inspect.issue != Schema.Issue.None}>
         <Call fn="diagnostic" in={$ctx.inspect} />
 
         <Return value={$ctx.diagnostic} />
     </If>
 
-    <Call fn="reference" in={$in.reference} />
+    <Call fn="reference_input" in={$in} />
+
+    <Call fn="reference" />
 
     <Call
         fn="diagnostic"

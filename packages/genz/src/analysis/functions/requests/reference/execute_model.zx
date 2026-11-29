@@ -1,15 +1,13 @@
 import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
 import type { Output, Source } from "./model"
 
 export { astExpressionCount } from "../../../../ast/rows/counts"
 
 export type Execute = {
-    frame: Lowering,
     writer: AstWriter,
     target: Source
 }
 
-export type Publish = Execute.Pick("frame", "writer") & {
+export type Publish = Execute.Pick("writer") & {
     output: Output
 }

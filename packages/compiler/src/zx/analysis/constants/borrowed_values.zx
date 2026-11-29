@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         next: current => {
             const row = current.row
             const type_id = memory.readColumnU32(in.types, row)
-            const name = memory.readTextColumn(in.names, row)
+            const name = (memory.readTextColumn(in.names, row, false) ?? "")
             const source = in.values
             const tag = memory.readScalarKind(source, row)
             const integer = tag == scalar_integer || tag == scalar_negative_integer
@@ -63,12 +63,15 @@ export default function (in: Input): Output {
                 },
                 text: match {
                     tag == scalar_string =>
-                        readBorrowedRowText(
-                            memory.borrowScalarPayload(
-                                source,
-                                row
-                            ),
-                            0
+                        (
+                            readBorrowedRowText(
+                                memory.borrowScalarPayload(
+                                    source,
+                                    row
+                                ),
+                                0,
+                                false
+                            ) ?? ""
                         ),
                     _ => ""
                 },

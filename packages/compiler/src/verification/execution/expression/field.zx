@@ -1,3 +1,4 @@
+import rowList from "core/column_view/row_list"
 import memory from "memory"
 import columns from "memory/columns"
 
@@ -12,8 +13,12 @@ export default function (in: Input): Output {
     const row = memory.borrowU8Range(value.fields, index * layout.width, layout.width)
 
     return {
-        text: columns.readBorrowedRowOptionalText(row, layout.text),
-        fields: columns.readBorrowedRowList(row, layout.children, layout.width),
+        text: columns.readBorrowedRowText(row, layout.text, true),
+        fields: rowList({
+            row,
+            offset: layout.children,
+            width: layout.width
+        }),
         safe: value.safe
     }
 }

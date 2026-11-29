@@ -46,7 +46,7 @@ fn execute(types: *Types, view: anytype, request: ResolveRequest(@TypeOf(view)))
     const base = zx.ir.TypeTable.borrow(Abi.Table, types.items.view());
     const Aliases = std.meta.Child(@FieldType(Abi.Context, "aliases"));
     const aliases = zx.ir.Export.borrowNames(types.aliases);
-    const alias_view = @import("../semantic/resolving/batch/host.zig").viewAliasRows(Aliases, &aliases);
+    const alias_view = Batch.viewAliasRows(Aliases, &aliases);
     const resolved = types.resolved.view(Abi.Cache);
 
     const context: Abi.Context = .{
@@ -471,5 +471,115 @@ pub const NativeInput = struct {
     }
     pub fn sourceName(name: ast.Name) Abi.Name {
         return .{ .text = name.text, .start = name.span.start, .end = name.span.end };
+    }
+};
+
+pub const Batch = struct {
+    const rule = @import("generated_type_batch_resolution");
+    const Input = std.meta.Child(rule.Input);
+    const Source = std.meta.Child(@FieldType(Input, "source"));
+    const Aliases = std.meta.Child(@FieldType(Input, "aliases"));
+    const Cache = std.meta.Child(@FieldType(Input, "resolved"));
+    const Group = std.meta.Child(@typeInfo(@FieldType(Input, "grouping")).optional.child);
+    const Store = std.meta.Child(@typeInfo(@FieldType(Input, "store")).optional.child);
+
+    pub const Grouping = struct {
+        owners: []const u64,
+        imports: *const zx.memory.ReadColumn,
+    };
+    pub const StoreFields = struct {
+        mismatch: ?usize,
+        ends: []const u64,
+        expressions: []const []const u8,
+    };
+
+    pub const Request = struct {
+        allocator: std.mem.Allocator,
+        target: *ir.TypeStorage,
+        ids: []ir.TypeId,
+        aliases: []const ir.Export = &.{},
+        resolved: ?*const @FieldType(Types, "resolved") = null,
+        grouping: ?Grouping = null,
+        store: ?StoreFields = null,
+    };
+    pub fn resolve(arena: *std.heap.ArenaAllocator, request: Request, text: []const u8, parsed: anytype) std.mem.Allocator.Error!?zx.Diagnostic {
+        const tree = zx.columns.view(std.meta.Child(@FieldType(Source, "types")), parsed.types);
+
+        const source: Source = .{
+            .bytes = text,
+            .types = &tree,
+            .order = parsed.type_order,
+            .declarations = zx.columns.slice(@FieldType(Source, "declarations"), parsed.declarations),
+            .members = &.{},
+        };
+
+        const base = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "base")), request.target.view());
+        const resolved = if (request.resolved) |names| names.view(Cache) else Cache{ .names = &.{}, .ids = &.{} };
+        const rows = ir.Export.borrowNames(request.aliases);
+        const aliases = viewAliasRows(Aliases, &rows);
+        const Names = std.meta.Child(@FieldType(Group, "names"));
+        const Ids = std.meta.Child(@FieldType(Group, "ids"));
+        const group_names = if (request.grouping) |group| aliasColumn(Names, group.imports, "name") else undefined;
+        const group_ids = if (request.grouping) |group| aliasColumn(Ids, group.imports, "type_id") else undefined;
+
+        const grouping: ?Group = if (request.grouping) |group| .{
+            .owners = group.owners,
+            .names = &group_names,
+            .ids = &group_ids,
+        } else null;
+
+        const store = if (request.store) |fields| Store{
+            .mismatch = if (fields.mismatch) |row| row else null,
+            .ends = fields.ends,
+            .expressions = fields.expressions,
+        } else null;
+
+        const input: Input = .{
+            .source = &source,
+            .base = &base,
+            .resolved = &resolved,
+            .aliases = &aliases,
+            .grouping = if (grouping) |*view| view else null,
+            .store = if (store) |*rules| rules else null,
+        };
+
+        const result = rule.execute(arena, &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        if (result.diagnostic.message.len != 0) return .{
+            .code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), result.diagnostic.code) orelse unreachable,
+            .span = .{ .start = @intCast(result.diagnostic.start), .end = @intCast(result.diagnostic.end) },
+            .message = result.diagnostic.message,
+        };
+
+        for (result.ids, 0..) |id, index| request.ids[index] = @fromBackingInt(id);
+
+        if (result.delta.kinds.len != 0) {
+            try @import("../semantic/merging/commit.zig").appendTypes(request.allocator, request.target, result.delta.*);
+        }
+
+        return null;
+    }
+    fn aliasColumn(comptime Column: type, source: *const zx.memory.ReadColumn, comptime field: []const u8) Column {
+        return .{
+            .bytes = source.bytes,
+            .count = source.count,
+            .list_offset = source.offset,
+            .list_stride = source.stride,
+            .offset = @offsetOf(ir.Export, field),
+            .stride = @sizeOf(ir.Export),
+        };
+    }
+
+    pub fn viewAliasRows(comptime View: type, rows: *const ir.Export.NameRows) View {
+        return .{
+            .group = null,
+            .rows = if (rows.count == 0) null else zx.columns.pointer(@typeInfo(@FieldType(View, "rows")).optional.child, rows),
+            .row_count = rows.count,
+            .names = &.{},
+            .ids = &.{},
+        };
     }
 };

@@ -1,0 +1,23 @@
+import bytes from "std:bytes"
+
+import member from "./call_member"
+import { directory_separator } from "./const"
+
+import type { Input as Request } from "./request"
+
+export type Input = Request.Pick("path", "basename")
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const source = bytes.fromText(in.path)
+
+    if (
+        source.length != 0 &&
+            bytes.startsWithText(source, source.length - 1, directory_separator)
+    ) {
+        return null
+    }
+
+    return member(in.basename)
+}

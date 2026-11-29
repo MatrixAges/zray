@@ -1,0 +1,36 @@
+<Module>
+    <Type from="range" as="Entries" />
+
+    <Args in={Entries.Input} out={Entries.Input} />
+
+    <Store from="operation" as="entry" />
+
+    <Call fn="range" in={$in} />
+
+    <Call
+        fn="submit"
+        in={{
+            ...$ctx.range,
+            index: $in.index,
+            step: Entries.Step.Analyze
+        }}
+        setter={[$store.entry.operation]}
+    />
+
+    <Call
+        fn="submit"
+        in={{
+            ...$ctx.range,
+            index: $in.index,
+            step: Entries.Step.Publish
+        }}
+        setter={[$store.entry.operation]}
+    />
+
+    <Return
+        value={{
+            ...$in,
+            index: $in.index + 1
+        }}
+    />
+</Module>

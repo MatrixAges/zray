@@ -176,23 +176,16 @@ pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     const expressions = zx.columns.borrow(Expressions, @as(*const ir.ExpressionTable, &self.program.expressions));
     const Dispatch = std.meta.Child(@FieldType(Input, "dispatch"));
     const row = @backingInt(id);
-    const expression_table = &self.program.expressions;
-    const category = expression_table.kinds[row];
-    const type_id = expression_table.types[row];
     const flags = self.plan.get(id);
     const Cache = std.meta.Child(@FieldType(Dispatch, "cache"));
     const state = self.cache.view(std.meta.Child(@FieldType(Cache, "state")));
     const cached: Cache = .{ .state = &state, .key = row };
 
     const dispatch: Dispatch = .{
-        .kind = zx.columns.view(@FieldType(Dispatch, "kind"), category),
-        .type_kind = self.program.types.kinds[type_id],
-        .query = zx.columns.view(@FieldType(Dispatch, "query"), self.state_plan.queries[type_id]),
         .normalize = flags.normalize,
         .renew = flags.renew,
         .active = self.state_active,
         .cache = &cached,
-        .value_function = if (category == .Call) self.value_functions[expression_table.call_functions[expression_table.payloads[row]]] else false,
     };
 
     const ast_writer = AstWriterStorage.init(self);
@@ -206,6 +199,8 @@ pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         .id = @backingInt(id),
         .dispatch = &dispatch,
         .selected = self.state_plan.selected,
+        .queries = zx.columns.slice(@FieldType(Input, "queries"), self.state_plan.queries),
+        .value_functions = self.value_functions,
     };
 
     return invokeWith(self, value_entry, &input);
@@ -448,19 +443,12 @@ pub const Native = struct {
 
         return @backingInt(try self.exprWithCache(expression, probe));
     }
-    pub fn retainLoweringText(frame: *anyopaque, text: []const u8) Error![]const u8 {
-        return borrow(frame).allocator.dupe(u8, text);
-    }
     pub fn lowerTerm(frame: *anyopaque, id: u32, operation: Api.LowerTerm) Error!u32 {
         const self = borrow(frame);
-
-        if (operation == .FunctionReference) return @backingInt(try self.functionReference(@fromBackingInt(id)));
-
         const expression: ir.ExprId = @fromBackingInt(id);
         const row = self.program.expression(expression);
 
         return @backingInt(switch (operation) {
-            .FunctionReference => unreachable,
             .Match => try lowerMatch(self, row.value.match_expr, false),
             .ValueMatch => try lowerMatch(self, row.value.match_expr, true),
             .Object => try aggregate.object(self, expression, row.value.object),

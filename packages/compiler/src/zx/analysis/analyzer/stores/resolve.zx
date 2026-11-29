@@ -53,8 +53,10 @@ export default function (in: Input): Output {
                 }
             } else {
                 const index = current.index
-                const path = memory.readTextColumn(bindings.paths, index)
-                const handle = memory.readTextColumn(bindings.handles, index)
+                const path =
+                    (memory.readTextColumn(bindings.paths, index, false) ?? "")
+                const handle =
+                    (memory.readTextColumn(bindings.handles, index, false) ?? "")
                 const readable = memory.readColumnBool(bindings.readable, index)
                 const writable = memory.readColumnBool(bindings.writable, index)
 

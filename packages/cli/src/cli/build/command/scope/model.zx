@@ -1,4 +1,4 @@
-import type { Allocator, ReadColumn, TextColumn } from "memory"
+import type { ReadColumn, TextColumn } from "memory"
 import type { Input as Locator } from "./locate"
 
 export type Columns = Locator.Omit("last", "name") & {
@@ -7,7 +7,6 @@ export type Columns = Locator.Omit("last", "name") & {
 }
 
 export type Setup = {
-    owner: Allocator,
     root: string,
     includes: string[],
     libraries: string[],
@@ -18,13 +17,6 @@ export type Selection = {
     setup: Setup,
     index?: u64,
     explicit?: string[]
-}
-
-export type Views = {
-    names: TextColumn,
-    targets: TextColumn,
-    files: TextColumn,
-    count: u64
 }
 
 export type NativeModules = {

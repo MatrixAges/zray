@@ -38,9 +38,12 @@ export default function (in: Input): Output {
                 0 => true,
                 _ => bytes.equals(
                     bytes.fromText(
-                        memory.readTextColumn(
-                            keys,
-                            integers.widen(entry) - 1
+                        (
+                            memory.readTextColumn(
+                                keys,
+                                integers.widen(entry) - 1,
+                                false
+                            ) ?? ""
                         )
                     ),
                     key

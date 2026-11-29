@@ -1,6 +1,7 @@
 const std = @import("std");
 const ir = @import("../ir.zig");
 const Self = @This();
+const column_storage = @import("../columns.zig").storage;
 
 handles: []const []const u8 = &.{},
 paths: []const []const u8 = &.{},
@@ -22,7 +23,7 @@ pub fn validStructure(self: Self) bool {
 }
 
 pub fn fromValues(allocator: std.mem.Allocator, values: []const ir.StoreSlot) std.mem.Allocator.Error!Self {
-    var storage: @import("storage.zig") = .{};
+    var storage: Storage = .{};
 
     errdefer storage.deinit(allocator);
 
@@ -30,3 +31,40 @@ pub fn fromValues(allocator: std.mem.Allocator, values: []const ir.StoreSlot) st
 
     return storage.finish(allocator);
 }
+
+pub const Storage = struct {
+    const Table = Self;
+
+    paths: column_storage.List(Table, "paths") = .empty,
+    types: column_storage.List(Table, "types") = .empty,
+    handles: column_storage.List(Table, "handles") = .empty,
+    readable: column_storage.List(Table, "readable") = .empty,
+    writable: column_storage.List(Table, "writable") = .empty,
+    pub fn count(self: *const Storage) usize {
+        return self.paths.items.len;
+    }
+    pub fn at(self: *const Storage, index: usize) ir.StoreSlot {
+        return self.view().at(index);
+    }
+    pub fn append(self: *Storage, allocator: std.mem.Allocator, value: ir.StoreSlot) std.mem.Allocator.Error!void {
+        if (self.count() == std.math.maxInt(u32)) return error.OutOfMemory;
+
+        try column_storage.reserve(self, allocator, 1);
+
+        self.paths.appendAssumeCapacity(value.path);
+        self.types.appendAssumeCapacity(@backingInt(value.type_id));
+        self.handles.appendAssumeCapacity(value.handle);
+        self.readable.appendAssumeCapacity(value.readable);
+        self.writable.appendAssumeCapacity(value.writable);
+    }
+
+    pub fn view(self: *const Storage) Table {
+        return column_storage.items(Table, self);
+    }
+    pub fn finish(self: *Storage, allocator: std.mem.Allocator) std.mem.Allocator.Error!Table {
+        return column_storage.finish(Table, self, allocator);
+    }
+    pub fn deinit(self: *Storage, allocator: std.mem.Allocator) void {
+        column_storage.deinit(self, allocator);
+    }
+};

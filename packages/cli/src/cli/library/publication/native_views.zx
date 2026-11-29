@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.count,
         next: state => {
-            const name = memory.readTextColumn(in.names, state.index)
+            const name = (memory.readTextColumn(in.names, state.index, false) ?? "")
             const absent: string? = null
 
             const view = loop({

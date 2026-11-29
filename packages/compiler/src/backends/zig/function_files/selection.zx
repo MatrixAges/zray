@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import memory from "memory"
+import readU32 from "core/column_view/u32"
 
 import type { Selected as Output, Traversal as Input } from "./model"
 
@@ -7,7 +7,12 @@ export default function (in: Input): Output {
     const { registry, native_ids } = in.source
 
     const position = in.source.selected[in.row]
-    const id = integers.widen(memory.readColumnU32(registry.ids, position))
+
+    const id = integers.widen(readU32({
+        ...registry.ids,
+        row: position
+    }))
+
     const native = native_ids[id]
 
     return {

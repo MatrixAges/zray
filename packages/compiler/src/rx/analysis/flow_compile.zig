@@ -2,11 +2,12 @@ const std = @import("std");
 const frontend = @import("frontend");
 const rx = @import("rx");
 const zx = @import("zx");
+const ir = zx.ir;
+const generated = @import("rx_options").generated_graph;
 const Module = @import("module.zig");
 const Prepared = @import("project/flow.zig");
 const Flow = @import("program.zig").Flow;
 const expression = @import("expression.zig");
-const Captures = @import("task_captures.zig");
 const Self = @This();
 pub const Error = std.mem.Allocator.Error || error{InvalidFlow};
 
@@ -243,8 +244,6 @@ pub fn metadataAllocator(self: *const Self) std.mem.Allocator {
 pub const Call = struct {
     const Compiler = Self;
     const Work = @This();
-    const generated = @import("rx_options").generated_graph;
-
     row: u32,
     invocation: Module.Call,
     input: ?*const rx.ast.Attribute,
@@ -356,5 +355,457 @@ pub const Call = struct {
         self.invocation.out = result.name;
 
         return compiler.appendCall(self.invocation);
+    }
+};
+
+pub const Captures = struct {
+    const CaptureState = @This();
+    const mark = if (generated) @import("generated_rx_task_capture_mark") else void;
+    const Marked = if (generated) @FieldType(@typeInfo(@TypeOf(mark.executeState)).@"fn".param_types[1].?, "marked") else []bool;
+
+    marked: Marked,
+    remaining: usize,
+    pub fn init(allocator: std.mem.Allocator, types: []const zx.ir.TypeId) std.mem.Allocator.Error!CaptureState {
+        if (comptime generated) {
+            const rule = @import("generated_rx_task_capture_init");
+
+            const marked = rule.executeState(allocator, .{ .items = @ptrCast(types), .storage = .plain }) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+                else => unreachable,
+            };
+
+            return .{ .marked = marked, .remaining = types.len };
+        }
+
+        const marked = try allocator.alloc(bool, types.len);
+
+        @memset(marked, false);
+
+        return .{ .marked = marked, .remaining = types.len };
+    }
+    pub fn observeMapped(self: *CaptureState, references: []const u32, mapping: ?[]const u32) void {
+        if (self.remaining == 0 or references.len == 0) return;
+
+        if (comptime !generated) {
+            for (references) |symbol| {
+                if (symbol == 0) continue;
+
+                const index = symbol - 1;
+                const position = if (mapping) |mapped| if (index < mapped.len) mapped[index] else continue else index;
+
+                if (position >= self.marked.len) continue;
+
+                if (!self.marked[position]) {
+                    self.marked[position] = true;
+                    self.remaining -= 1;
+                }
+
+                if (self.remaining == 0) break;
+            }
+
+            return;
+        }
+
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+        const result = mark.executeState(empty.allocator(), .{
+            .references = .{ .items = references, .storage = .plain },
+            .positions = if (mapping) |items| .{ .items = items, .storage = .plain } else null,
+            .marked = self.marked,
+            .remaining = self.remaining,
+            .cursor = 0,
+        }) catch unreachable;
+
+        std.debug.assert(result.marked.items.ptr == self.marked.items.ptr);
+
+        self.marked = result.marked;
+        self.remaining = @intCast(result.remaining);
+    }
+    pub fn seedPositions(self: CaptureState, allocator: std.mem.Allocator) std.mem.Allocator.Error![]const u32 {
+        const count = self.marked.len - self.remaining;
+        const selected = try allocator.alloc(u32, count);
+        var written: usize = 0;
+
+        for (self.marked, 0..) |marked, index| {
+            if (!marked) continue;
+
+            selected[written] = @intCast(index);
+            written += 1;
+        }
+
+        return selected;
+    }
+    pub const Layout = struct {
+        const Expressions = @import("frontend").expressions;
+        const LayoutType = @This();
+
+        positions: []const u32 = &.{},
+        source_types: []const ir.TypeId = &.{},
+        parameter_types: []const ir.TypeId = &.{},
+        elements: []const ir.ExprId = &.{},
+        optional_count: usize = 0,
+        fn seedPlan(allocator: std.mem.Allocator, types: []const ir.TypeId, captures: *const CaptureState, parameters: []const ir.TypeId) std.mem.Allocator.Error!LayoutType {
+            const count = types.len - captures.remaining;
+
+            if (count == 0) return .{};
+            if (count > (std.math.maxInt(u32) - 1) / 3) return error.OutOfMemory;
+
+            const positions = try captures.seedPositions(allocator);
+
+            return @import("task_captures/layout/seed.zig").plan(allocator, types, positions, parameters);
+        }
+        pub fn scope(allocator: std.mem.Allocator, types: ir.TypeTable, bindings: Expressions.BindingColumns, facts: []const []const u8) std.mem.Allocator.Error!Expressions.BindingStorage {
+            var selected: Expressions.BindingStorage = .empty;
+
+            try selected.resize(allocator, bindings.names.len);
+
+            @memcpy(selected.items(.name), bindings.names);
+
+            const selected_types = selected.items(.type_id);
+
+            if (facts.len == 0 or bindings.names.len == 0) {
+                @memcpy(selected_types, bindings.types);
+
+                return selected;
+            }
+
+            if (comptime !generated) {
+                @import("task_captures/layout/seed.zig").narrow(types, bindings, facts, selected_types);
+
+                return selected;
+            }
+
+            const rule = @import("generated_rx_task_capture_narrow");
+            const Input = std.meta.Child(rule.Input);
+            var arena = std.heap.ArenaAllocator.init(allocator);
+
+            defer arena.deinit();
+
+            var buffer: [512]u8 = undefined;
+            var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+
+            const input: Input = .{
+                .names = bindings.names,
+                .types = @ptrCast(bindings.types),
+                .kinds = types.kinds,
+                .children = types.first,
+                .facts = facts,
+            };
+
+            const narrowed = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => unreachable,
+            };
+
+            @memcpy(selected_types, @as([]const ir.TypeId, @ptrCast(narrowed)));
+
+            return selected;
+        }
+    };
+};
+
+pub const ParallelTask = struct {
+    const Branch = @import("project/flow.zig").Task;
+    const Layout = Captures.Layout;
+    const CaptureSource = @import("program/capture/source.zig");
+    const Work = struct {
+        parent: *Self,
+        branch: *const Branch,
+        outputs: *frontend.expressions.BindingStorage,
+        temporary: std.mem.Allocator,
+        environment: frontend.expressions.BindingColumns,
+        reporter: zx.Reporter = .{},
+        types: frontend.types = undefined,
+        captures: Captures = undefined,
+        nested: Self = undefined,
+        selected: CaptureSource.Parameters = undefined,
+        layout: Layout = undefined,
+        input_type: zx.ir.TypeId = undefined,
+        environment_type: zx.ir.TypeId = undefined,
+        program: zx.ir.Program = undefined,
+        suffix: ?*const zx.ir.FunctionTable = null,
+        argument: zx.ir.Program = undefined,
+        fn bind(self: *Work) Error!void {
+            const parent = self.parent;
+            const temporary = self.temporary;
+            const children = self.environment.types;
+
+            self.types = .{
+                .allocator = parent.allocator,
+                .reporter = &self.reporter,
+                .declarations = &.{},
+                .items = try parent.takeTypeStorage(),
+            };
+
+            const output_type = parent.tasks[self.branch.id.?];
+
+            self.captures = try Captures.init(temporary, children);
+
+            self.nested = .{
+                .allocator = parent.allocator,
+                .scratch = parent.scratch,
+                .binding_allocator = temporary,
+                .owner = parent.owner,
+                .aliases = parent.aliases,
+                .types = self.types.items.view(),
+                .type_storage = self.types.items,
+                .native_modules = parent.native_modules,
+                .shared_functions = parent.shared_functions,
+                .verified_functions = parent.verified_functions,
+                .output_type = output_type,
+                .inputs = parent.inputs,
+                .results = parent.results,
+                .tasks = parent.tasks,
+                .plan = parent.plan,
+                .captures = &self.captures,
+                .next_binding = parent.next_binding,
+                .unit_input = parent.unit_input,
+                .bindings = try Layout.scope(temporary, self.types.items.view(), self.environment, parent.nonnull.items),
+            };
+
+            self.types.items = .{};
+        }
+        fn rejectCapture(self: *Work) Error {
+            return self.fail(.{
+                .code = .ownership,
+                .span = .{ .start = 0, .end = 0 },
+                .message = "tasks cannot be placed in tuples",
+            });
+        }
+        fn span(self: *const Work) zx.Span {
+            const offset = self.branch.node.location.offset;
+
+            return .{ .start = offset, .end = offset };
+        }
+        fn fail(self: *Work, issue: zx.Diagnostic) Error {
+            self.parent.issue = .{ .location = self.branch.node.location, .issue = issue };
+
+            return error.InvalidFlow;
+        }
+        fn rejectEffects(self: *Work) Error {
+            return self.fail(.{
+                .code = .unsupported,
+                .span = self.span(),
+                .message = "Parallel Task requires pure computation without Store access or native external calls",
+            });
+        }
+        fn diagnostic(self: *Work, err: anyerror) Error {
+            return if (err == error.OutOfMemory) error.OutOfMemory else self.fail(self.reporter.diagnostic.?);
+        }
+        fn publish(self: *Work, result: Result) Error!u32 {
+            try result.publish(self.parent.binding_allocator, self.outputs);
+
+            return self.parent.appendCall(.{
+                .callee = self.program,
+                .callee_suffix = self.suffix,
+                .argument = self.argument,
+                .out = result.name,
+            });
+        }
+    };
+    pub fn compile(parent: *Self, branch: *const Branch, outputs: *frontend.expressions.BindingStorage) Error!u32 {
+        var arena = std.heap.ArenaAllocator.init(parent.scratch);
+        var buffer: [std.heap.page_size_min / 8]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+
+        defer arena.deinit();
+
+        var work: Work = .{
+            .parent = parent,
+            .branch = branch,
+            .outputs = outputs,
+            .temporary = scratch.allocator(),
+            .environment = frontend.expressions.BindingColumns.view(parent.bindings.slice()),
+        };
+
+        if (comptime generated) {
+            const entry = @import("generated_rx_compile_parallel_task");
+            const Input = std.meta.Child(entry.Input);
+            const Tables = std.meta.Child(@FieldType(Input, "tables"));
+            const Table = std.meta.Child(@FieldType(Tables, "base"));
+            const base = ir.TypeTable.borrow(Table, parent.types);
+            const delta = ir.TypeTable.borrow(Table, .{});
+            const input: Input = .{ .result_types = @ptrCast(parent.results.types), .tables = &.{ .base = &base, .delta = &delta }, .children = @ptrCast(work.environment.types) };
+            const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
+            const CaptureInput = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(Store), "capture")));
+
+            var snapshot: std.meta.Child(Store) = .{
+                .step = .CompileBody,
+                .row = null,
+                .visible = null,
+                .result_row = 0,
+                .capture = null,
+                .layout = null,
+                .id = 0,
+            };
+
+            var store: Store = &snapshot;
+
+            const Host = struct {
+                work: *Work,
+                snapshot: *std.meta.Child(Store),
+                store_0: *Store,
+                capture: CaptureInput = undefined,
+                pub fn commit(host: *@This(), pending: anytype) Error!void {
+                    const effect = pending.store_0 orelse return;
+                    const task = host.work;
+
+                    switch (effect.step) {
+                        .Bind => try task.bind(),
+                        .RejectCapture => return task.rejectCapture(),
+                        .ReadCaptures => {
+                            task.types.items = try task.nested.takeTypeStorage();
+                            const count = task.environment.types.len - task.captures.remaining;
+
+                            if (count > (std.math.maxInt(u32) - 1) / 3) return error.OutOfMemory;
+
+                            host.capture = .{
+                                .count = count,
+                                .types = @ptrCast(task.environment.types),
+                                .parameters = @ptrCast(task.nested.bindings.items(.type_id)),
+                                .marked = task.captures.marked.items,
+                            };
+
+                            host.snapshot.capture = if (count == 0) null else &host.capture;
+                        },
+                        .CompileBody => {
+                            try compileBody(task);
+
+                            host.snapshot.result_row = task.parent.next_binding;
+                        },
+                        .CheckCalls => try checkCalls(task),
+                        .Capture => {
+                            const layout: Layout = if (effect.layout) |result| .{
+                                .positions = result.positions,
+                                .source_types = @ptrCast(result.source_types),
+                                .parameter_types = @ptrCast(result.parameter_types),
+                                .optional_count = @intCast(result.optional_count),
+                            } else .{};
+
+                            try resolveCaptures(task, layout);
+                        },
+                        .Lower => try lowerProgram(task),
+                        .CheckProgram => try checkProgram(task),
+                        .Ownership => try analyzeOwnership(task),
+                        .Validate => try validateProgram(task),
+                        .Argument => try buildArgument(task),
+                        .Publish => host.snapshot.id = try task.publish(task.parent.selectedResult(effect.row.?, effect.visible.?)),
+                    }
+                }
+            };
+
+            var host: Host = .{ .work = &work, .snapshot = &snapshot, .store_0 = &store };
+
+            return entry.executeIn(scratch.allocator(), &input, &host) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+                error.InvalidFlow => error.InvalidFlow,
+                else => unreachable,
+            };
+        }
+
+        for (work.environment.types) |id| {
+            if (parent.types.at(@backingInt(id)) == .task) return work.rejectCapture();
+        }
+
+        try work.bind();
+        try compileBody(&work);
+        try checkCalls(&work);
+
+        work.types.items = try work.nested.takeTypeStorage();
+        const layout = try Layout.seedPlan(work.temporary, work.environment.types, &work.captures, work.nested.bindings.items(.type_id));
+
+        try resolveCaptures(&work, layout);
+        try lowerProgram(&work);
+        try checkProgram(&work);
+        try analyzeOwnership(&work);
+        try validateProgram(&work);
+        try buildArgument(&work);
+
+        return work.publish(parent.seedResult());
+    }
+    fn compileBody(work: *Work) Error!void {
+        _ = work.nested.root(work.branch.body) catch |err| {
+            work.parent.issue = work.nested.issue;
+
+            return err;
+        };
+
+        work.parent.next_binding = work.nested.next_binding;
+    }
+    fn checkCalls(work: *Work) Error!void {
+        for (work.nested.calls.items) |*compiled| {
+            if (compiled.getters.len != 0 or !try frontend.isParallelSafeWithSuffix(work.parent.allocator, compiled.callee, compiled.callee_suffix)) return work.rejectEffects();
+
+            compiled.callee.types = work.nested.types;
+            compiled.argument.types = work.nested.types;
+        }
+    }
+    fn resolveCaptures(work: *Work, layout: Layout) Error!void {
+        work.layout = layout;
+        work.selected = .{ .names = work.environment.names, .positions = work.layout.positions, .types = work.layout.parameter_types };
+        work.input_type = work.types.tuple(work.selected.types) catch |err| return work.diagnostic(err);
+
+        work.environment_type = if (work.layout.optional_count != 0)
+            work.types.tuple(work.layout.source_types) catch |err| return work.diagnostic(err)
+
+        else
+            work.input_type;
+
+        work.parent.type_storage = work.types.items;
+        work.parent.types = work.parent.type_storage.view();
+    }
+    fn lowerProgram(work: *Work) Error!void {
+        const parent = work.parent;
+        const allocator = parent.allocator;
+        const owner = try std.fmt.allocPrint(allocator, "{s}#parallel-task-{d}", .{ parent.owner, work.branch.id.? });
+
+        const lowered = @import("program.zig").lower(allocator, .{
+            .owner = owner,
+            .types = parent.types,
+            .input_type = work.input_type,
+            .output_type = work.nested.output_type,
+            .captures = work.selected,
+            .calls = work.nested.calls.items,
+            .native_modules = parent.native_modules,
+            .shared_functions = parent.shared_functions,
+            .flow = &work.nested.compiled,
+            .split_functions = generated and !frontend.checks_internal_ir,
+        }) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+
+            return work.fail(.{
+                .code = if (err == error.IncompleteFlow or err == error.UnreachableFlow) .return_path else .contract,
+                .span = work.span(),
+                .message = if (err == error.IncompleteFlow) "every Parallel Task path must return its output" else "Parallel Task expressions cannot be linked",
+            });
+        };
+
+        work.program = lowered.program;
+
+        if (lowered.function_suffix.count() != 0) {
+            const tail = try allocator.create(zx.ir.FunctionTable);
+
+            tail.* = lowered.function_suffix;
+            work.suffix = tail;
+        }
+    }
+
+    fn checkProgram(work: *Work) Error!void {
+        if (!try frontend.isParallelSafeWithSuffix(work.parent.allocator, work.program, work.suffix)) return work.rejectEffects();
+    }
+    fn analyzeOwnership(work: *Work) Error!void {
+        const suffix: zx.ir.FunctionTable = if (work.suffix) |tail| tail.* else .{};
+        work.program.output_ownership = frontend.analyzeOwnershipWithSuffix(work.parent.allocator, work.program, suffix, &work.reporter) catch |err| return work.diagnostic(err);
+    }
+    fn validateProgram(work: *Work) Error!void {
+        if (comptime !frontend.checks_internal_ir) return;
+        if (try frontend.validateIrExtending(work.parent.allocator, work.program, work.parent.verified_functions)) |issue| return work.fail(issue);
+    }
+    fn buildArgument(work: *Work) Error!void {
+        const parent = work.parent;
+
+        work.argument = try CaptureSource.argument(parent.metadataAllocator(), parent.owner, parent.types, work.environment_type, work.input_type, work.program.symbols.names, work.layout, work.span());
+
+        if (parent.captures) |outer| outer.observeMapped(work.argument.expressions.references, work.selected.positions);
     }
 };

@@ -36,7 +36,7 @@ export default function (in: Input): Output {
             const name = match {
                 selection != null =>
                     memory.readListText(selection.lists.names, selection.row, index),
-                _ => memory.readTextColumn(source.names, index)
+                _ => (memory.readTextColumn(source.names, index, false) ?? "")
             }
             state.row += 1
 

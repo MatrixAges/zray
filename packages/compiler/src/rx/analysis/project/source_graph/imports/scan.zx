@@ -41,7 +41,8 @@ export default function (in: Input): Output {
                     imports.rows[index].path.start + 1,
                     imports.rows[index].path.end - 1
                 ),
-                native != null => memory.readTextColumn(native.paths, index),
+                native != null =>
+                    (memory.readTextColumn(native.paths, index, false) ?? ""),
                 _ => ""
             }
 

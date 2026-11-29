@@ -1,7 +1,9 @@
 import fs from "std:fs"
 import { Kind } from "std:fs"
 import path from "std:path"
-import paths from "lexical_path"
+
+import resolvePath from "../../../zx/modules/path/resolve"
+import orderedTime from "../../collection/directory/ordered_time"
 
 import type { Observation } from "../../snapshot/records/model"
 
@@ -31,17 +33,18 @@ export default function (in: Input): Output {
             const entry = entries[state.row]
 
             if (entry.kind == Kind.File && entry.name == basename) {
-                const key = paths.resolvePathParts([name])
+                const key = resolvePath({
+                    root: "",
+                    path: name
+                })
 
                 state.found = {
                     path: key,
                     key,
-                    ...entry.pick([
-                        "inode",
-                        "size",
-                        "mtime_ns",
-                        "ctime_ns"
-                    ])
+                    inode: entry.inode,
+                    size: entry.size,
+                    mtime_ns: orderedTime(entry.mtime_ns),
+                    ctime_ns: orderedTime(entry.ctime_ns)
                 }
             }
 

@@ -1,0 +1,107 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import {
+    current_directory,
+    parent_directory,
+    windows_directory_separator as separator
+} from "../const"
+import prefix from "./prefix"
+import parseRoot from "./root"
+import { RootKind } from "./root"
+import append from "./segments"
+
+import type { Input } from "../posix/resolve"
+import type { Segments } from "./segments"
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { root, path } = in
+
+    const base = parseRoot(bytes.fromText(root))
+    const leaf = parseRoot(bytes.fromText(path))
+
+    const base_drive = base.kind == RootKind.DriveAbsolute ||
+        base.kind == RootKind.DriveRelative
+
+    const same_drive = leaf.kind == RootKind.DriveRelative && base_drive &&
+        bytes.startsWithTextIgnoreAsciiCase(
+            bytes.fromText(root),
+            encoding.sliceBytes(path, 0, leaf.end)
+        )
+
+    const keep_base = leaf.kind == RootKind.Relative || same_drive
+    const leaf_rooted = leaf.kind == RootKind.Rooted
+
+    const base_volume = base_drive || base.kind == RootKind.Network ||
+        base.kind == RootKind.Device
+
+    const inherit_root = leaf_rooted && base_volume
+
+    const effective = match {
+        inherit_root && base_drive => {
+            ...base,
+            kind: RootKind.DriveAbsolute
+        },
+        keep_base || inherit_root => base,
+        _ => leaf
+    }
+
+    const root_path = keep_base || inherit_root ? root : path
+
+    const root_prefix = prefix({
+        path: root_path,
+        root: effective
+    })
+
+    const empty: Segments = {
+        names: [],
+        parents: 0,
+        absolute: effective.kind != RootKind.Relative &&
+            effective.kind != RootKind.DriveRelative
+    }
+
+    const base_segments = match {
+        keep_base => append({
+            state: empty,
+            path: root,
+            start: base.end
+        }),
+        _ => empty
+    }
+
+    const segments = append({
+        state: base_segments,
+        path,
+        start: leaf.end
+    })
+
+    if (segments.parents == 0 && segments.names.length == 0) {
+        return match {
+            root_prefix.value == "" => strings.copy(current_directory),
+            _ => root_prefix.value
+        }
+    }
+
+    const parents: string[] = []
+
+    const parts = loop({
+        items: parents,
+        index: 0
+    }, {
+        while: value => value.index < segments.parents,
+        next: value => {
+            value.items = value.items.push(parent_directory)[0]
+            value.index += 1
+        },
+        return: value => value.items
+    })
+
+    return strings.join("", [
+        root_prefix.value,
+        root_prefix.separator_after ? separator : "",
+        strings.join(separator, parts.concat(segments.names)[0])
+    ])
+}

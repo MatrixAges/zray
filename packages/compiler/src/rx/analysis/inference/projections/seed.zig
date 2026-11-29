@@ -1,7 +1,7 @@
 const zx = @import("zx");
 const Graph = @import("../types.zig");
 const Access = @import("../fields/seed.zig");
-const length_name = @import("../fields/host.zig").length_name;
+const length_name = Graph.FieldAccess.length_name;
 
 pub fn replay(graph: *Graph) zx.Error!void {
     const lengths = graph.pending.lengths.slice();

@@ -1,5 +1,6 @@
 import type { OptionalListColumn, ReadColumn, TextColumn } from "memory"
 import type { Inputs, SourcePair } from "../model"
+import type { Input as Capacity } from "./capacity"
 
 export type Digests = {
     earlier: ReadColumn,
@@ -62,4 +63,24 @@ export type Commit = {
 export type Prepared = {
     action: Action,
     edits?: u64[]
+}
+
+export type Fingerprints = {
+    count: u64,
+    rows: ReadColumn,
+    current: u8[]
+}
+
+export type Query = {
+    fingerprints?: Fingerprints,
+    select?: Request,
+    commit?: Commit,
+    capacity?: Capacity
+}
+
+export type Result = {
+    exact?: u64,
+    selection?: Selection,
+    publication?: Prepared,
+    capacity?: u64
 }

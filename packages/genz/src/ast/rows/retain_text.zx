@@ -1,0 +1,20 @@
+import { publishAstRows } from "ast_rows"
+
+import type { AstWriter } from "ast_rows"
+
+export type Input = [AstWriter, u8[]]
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const [writer, text] = in
+
+    return publishAstRows(
+        writer,
+        {
+            fresh_name: {
+                text
+            }
+        }
+    )
+}

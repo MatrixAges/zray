@@ -1,7 +1,8 @@
 import bytes from "std:bytes"
 import probe from "core/bytes/index/slot"
-import lexical from "lexical_path"
 import memory from "memory"
+
+import resolvePath from "../../../path/resolve"
 
 import type { Batch as Input, Rows } from "./model"
 
@@ -43,10 +44,10 @@ export default function (in: Input): Output {
 
             const path = match {
                 root == null => source,
-                _ => lexical.resolvePathParts([
-                    root,
-                    source
-                ])
+                _ => resolvePath({
+                    root: root,
+                    path: source
+                })
             }
 
             const entry = probe({

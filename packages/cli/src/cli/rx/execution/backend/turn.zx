@@ -8,10 +8,13 @@ import type {
     Status
 } from "native_build_host"
 import type { ObservationContext } from "snapshot_host"
+import type { Input as AbiInput, Output as AbiOutput } from "../../../abi/workflow"
 import type { Output as Dependencies } from "../../../backend_dependencies/model"
+import type { Options as CliOptions } from "../../../options"
 import type { Paths as BindingPaths } from "../../../publication/bindings/paths"
 import type { Files as StagedFiles } from "../../../publication/staged/place"
 import type { Input as WorkspaceInput } from "../../../workspace_files/model"
+import type { Source as NodeSources } from "../../../workspace_files/node_resources"
 import type {
     CacheContext,
     CommandSettings,
@@ -49,6 +52,9 @@ export type Invocation = ProcessContext & CacheContext & {
     declaration?: string,
     bindings?: NodeBindings,
     resources?: NodeResources,
+    node_sources?: NodeSources,
+    cli_options: CliOptions,
+    abi_input: AbiInput,
     workspace?: WorkspaceInput,
     observed_result?: ObservedBuild,
     observation?: ObservedResult,
@@ -61,7 +67,7 @@ export type Invocation = ProcessContext & CacheContext & {
     target?: BackendTarget,
     assembly?: string,
     command: CommandSettings,
-    native: NativeWalk,
+    native: NativeWalk.Omit("abi_views"),
     previous_backend: string[],
     observed_paths: string[],
     generated: Generated
@@ -84,6 +90,9 @@ export type Step = {
     status?: Status,
     files?: StagedFiles,
     runner?: RunnerKind,
+    resources?: NodeResources,
+    abi?: AbiOutput,
+    cache_options?: CliOptions,
     response?: ReceivedResponse,
     observed_result?: ObservedBuild,
     observation?: ObservedResult,

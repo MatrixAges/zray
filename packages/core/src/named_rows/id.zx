@@ -1,0 +1,17 @@
+import readU32 from "../column_view/u32"
+
+import type { Selection as Input } from "./model"
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { bytes, count, id_offset, stride } = in.rows
+
+    return readU32({
+        bytes,
+        count,
+        row: in.index,
+        offset: id_offset,
+        stride
+    })
+}

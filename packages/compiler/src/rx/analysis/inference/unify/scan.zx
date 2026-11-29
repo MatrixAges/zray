@@ -1,42 +1,33 @@
-import { Step } from "../unification/application/model"
+import memory from "memory"
+
 import scan from "../unification/application/scan"
 
-import type { Cursor, Scan as Output } from "./model"
-
-export type Input = Cursor
+import type { Cursor as Input, Scan as Output } from "./model"
 
 export default function (in: Input): Output {
-    const stack = in.stack
-    const row = stack.frame
-    const frame = row.snapshot
-    const depth = in.positions.length - 1
+    const { frames, forest } = in
 
-    const pair = scan({
+    const row = frames[frames.length - 1]
+    const frame = row.snapshot
+    const alignment = row.alignment
+
+    const positions: u64[] = match {
+        alignment == null => [],
+        _ => memory.borrowU64Range(alignment.positions, 0, alignment.scanned)
+    }
+
+    return scan({
         pair: {
             action: frame.action,
-            position: in.positions[depth],
+            position: row.position,
             left_operand: frame.left_operand,
             right_operand: frame.right_operand,
             left_members: frame.left_members,
             right_members: frame.right_members,
-            positions: row.positions
+            positions
         },
-        known: stack.known,
-        parents: stack.parents,
-        depth: in.depth + in.count
+        known: forest.known,
+        parents: forest.parents,
+        depth: in.depth + frames.length
     })
-
-    const positions: u64[] = match {
-        pair.step == Step.Publish => in.positions.splice(0, depth, [])[1],
-        pair.step == Step.Merge || pair.step == Step.MergeKnown =>
-            in.positions.splice(depth, 1, [pair.position])[0],
-        _ => in.positions
-    }
-
-    return {
-        step: pair.step,
-        left: pair.left,
-        right: pair.right,
-        positions
-    }
 }

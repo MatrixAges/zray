@@ -1,58 +1,56 @@
 <Module>
     <Type from="model" as="Lineage" />
 
-    <Args in={Lineage.Request} out={Lineage.Selection} />
+    <Args in={Lineage.Query} out={Lineage.Result} />
 
-    <Call fn="../inputs" in={$in.shape} />
+    <If on={$in.fingerprints != null}>
+        <Call
+            fn="exact"
+            in={[
+                {
+                    count: $in.fingerprints.count,
+                    fingerprints: $in.fingerprints.rows
+                },
+                $in.fingerprints.current
+            ]}
+        />
 
-    <If on={!$ctx.inputs}>
         <Return
             value={{
-                parent_count: $in.epochs.count,
-                rx_only: false,
-                same_input: false
+                exact: $ctx.exact
             }}
         />
     </If>
 
-    <Call fn="paths" in={$in.paths} />
+    <If on={$in.select != null}>
+        <Call module="select" in={$in.select} />
 
-    <If on={!$ctx.paths}>
         <Return
             value={{
-                parent_count: $in.epochs.count,
-                rx_only: false,
-                same_input: false
+                selection: $ctx.select
             }}
         />
     </If>
 
-    <Call
-        fn="../source"
-        in={[
-            $in.sources,
-            0
-        ]}
-    />
+    <If on={$in.commit != null}>
+        <Call module="commit" in={$in.commit} />
 
-    <If on={$ctx.source != $in.sources.current_count}>
         <Return
             value={{
-                parent_count: $in.epochs.count,
-                rx_only: false,
-                same_input: false
+                publication: $ctx.commit
             }}
         />
     </If>
 
-    <Call
-        fn="parent"
-        in={$in.pick([
-            "epochs",
-            "digests",
-            "frame"
-        ])}
-    />
+    <If on={$in.capacity != null}>
+        <Call fn="capacity" in={$in.capacity} />
 
-    <Return value={$ctx.parent} />
+        <Return
+            value={{
+                capacity: $ctx.capacity
+            }}
+        />
+    </If>
+
+    <Return value={{}} />
 </Module>

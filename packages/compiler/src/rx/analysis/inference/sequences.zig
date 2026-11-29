@@ -217,7 +217,7 @@ const Input = std.meta.Child(rule.Input);
 const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
 const Effect = std.meta.Child(Store);
 const Execution = @import("../project.zig").execution;
-const Publication = @import("solve/host.zig").Projection;
+const Publication = Projection;
 
 fn register(graph: *Graph, pending: Index) zx.Error!void {
     const view = Target.borrow(std.meta.Child(@FieldType(Input, "graph")), graph);
@@ -256,3 +256,131 @@ fn register(graph: *Graph, pending: Index) zx.Error!void {
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, graph.scratch);
     _ = rule.executeIn(scratch.allocator(), &input, &host) catch |err| return @import("frontend").project.executionError(err);
 }
+
+pub const Projection = struct {
+    const Access = Graph.FieldAccess;
+
+    pub fn commit(graph: *Graph, immediate: ?*const Index, effect: anytype, reply: anytype) zx.Error!void {
+        switch (effect.projection_step) {
+            .AppendIndex => try graph.pending.indexes.append(graph.pending.allocator, immediate.?.*),
+            .ExpectRepeated => try registerSequence(graph, effect.site.?.row, .{ .repeated = @fromBackingInt(effect.repeated.?) }),
+            .ExpectDeclared => try registerSequence(graph, effect.site.?.row, .{ .declared = effect.members.? }),
+            .ExpectInferred => try registerSequence(graph, effect.site.?.row, .{ .inferred = effect.members.? }),
+            .RegisterType => {
+                const id = try graph.known(@fromBackingInt(effect.left.?), span(graph, immediate, effect.site.?));
+
+                reply.id = @backingInt(id);
+            },
+            .Merge => try graph.unify(@fromBackingInt(effect.left.?), @fromBackingInt(effect.right.?), span(graph, immediate, effect.site.?)),
+            .RequireList => {
+                const id = try graph.payload(@fromBackingInt(effect.left.?), .list, span(graph, immediate, effect.site.?));
+
+                reply.id = @backingInt(id);
+            },
+            .ReadLength => {
+                const id = try Access.open(graph, @fromBackingInt(effect.left.?), Access.length_name, span(graph, immediate, effect.site.?));
+
+                reply.id = @backingInt(id);
+            },
+            .Reject => return graph.reporter.fail(
+                if (effect.unsupported.?) .unsupported else .type_mismatch,
+                span(graph, immediate, effect.site.?),
+                effect.message.?,
+            ),
+        }
+    }
+    fn registerSequence(graph: *Graph, row: u64, targets: Graph.AssignmentTargets) zx.Error!void {
+        const sequence = graph.pending.sequences.get(@intCast(row));
+
+        try graph.expectMany(sequence.elements, sequence.spans, targets);
+    }
+    fn span(graph: *const Graph, immediate: ?*const Index, site: anytype) zx.Span {
+        const row: usize = @intCast(site.row);
+
+        return switch (site.spans) {
+            .Node => graph.nodes.items(.span)[row],
+            .Assignment => graph.pending.assignments.items(.span)[row],
+            .Length => graph.pending.lengths.items(.span)[row],
+            .Index => if (immediate) |entry| entry.span else graph.pending.indexes.items(.span)[row],
+            .IndexPosition => if (immediate) |entry| entry.index_span else graph.pending.indexes.items(.index_span)[row],
+            .Sequence => graph.pending.sequences.items(.span)[row],
+            .SequenceElement => graph.pending.sequences.items(.spans)[row][0],
+            .Selection => graph.pending.selections.items(.span)[row],
+        };
+    }
+
+    const Nodes = @import("nodes.zig");
+    const Solve = @import("../project/constraints.zig").Solver.Solve;
+    const Sequences = std.meta.Child(@FieldType(Solve, "sequences"));
+    const Lengths = std.meta.Child(@FieldType(Solve, "lengths"));
+    const IndexInput = std.meta.Child(@FieldType(Solve, "indexes"));
+    const KnownLengths = std.meta.Child(@FieldType(Lengths, "known"));
+
+    pub const ProjectionFrame = struct {
+        sequences: Sequences,
+        lengths: Lengths,
+        indexes: IndexInput,
+        known: KnownLengths,
+        length_types: std.meta.Child(@FieldType(Lengths, "types")),
+        sequence_view: std.meta.Child(@FieldType(IndexInput, "graph")),
+        pub fn bindSequences(self: *ProjectionFrame, graph: *Graph) void {
+            const rows = graph.pending.sequences.slice();
+
+            self.sequence_view = Target.borrow(@TypeOf(self.sequence_view), graph);
+
+            self.sequences = .{
+                .spans = .Sequence,
+                .graph = &self.sequence_view,
+                .parents = graph.parents(),
+                .values = @ptrCast(rows.items(.value)),
+                .elements = @ptrCast(rows.items(.elements)),
+            };
+        }
+        pub fn bindLengths(self: *ProjectionFrame, graph: *Graph) void {
+            const rows = graph.pending.lengths.slice();
+            const nodes = graph.nodes.slice();
+            const types = &graph.types.items;
+            const kinds: []const Nodes.Kind = nodes.items(.kind);
+
+            self.known = graph.pending.known_types.borrow(KnownLengths);
+
+            self.length_types = .{
+                .kinds = types.kinds.items,
+                .first = types.first.items,
+                .second = types.second.items,
+                .field_names = types.field_names.items,
+                .field_types = types.field_types.items,
+            };
+
+            self.lengths = .{
+                .kinds = zx.columns.slice(@FieldType(Lengths, "kinds"), kinds),
+                .arguments = nodes.items(.argument),
+                .allowed = nodes.items(.allowed),
+                .types = &self.length_types,
+                .parents = graph.parents(),
+                .known = &self.known,
+                .targets = @ptrCast(rows.items(.target)),
+                .values = @ptrCast(rows.items(.value)),
+                .spans = .Length,
+            };
+        }
+        pub fn bindIndexes(self: *ProjectionFrame, graph: *Graph) void {
+            const rows = graph.pending.indexes.slice();
+
+            self.known = graph.pending.known_types.borrow(KnownLengths);
+            self.sequence_view = Target.borrow(@TypeOf(self.sequence_view), graph);
+
+            self.indexes = .{
+                .graph = &self.sequence_view,
+                .parents = graph.parents(),
+                .known = &self.known,
+                .targets = @ptrCast(rows.items(.target)),
+                .values = @ptrCast(rows.items(.value)),
+                .spans = .Index,
+                .index_spans = .IndexPosition,
+                .resolved = rows.items(.resolved),
+                .positions = rows.items(.position),
+            };
+        }
+    };
+};

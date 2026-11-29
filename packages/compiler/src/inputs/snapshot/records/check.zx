@@ -1,4 +1,6 @@
-import memory from "memory"
+import bytes from "std:bytes"
+import readU64 from "core/bytes/read_u64"
+import signedOrder from "core/integer/signed_order"
 
 import temporal from "../temporal"
 import {
@@ -17,7 +19,7 @@ import type { Check as Input } from "./model"
 export type Output = bool
 
 export default function (in: Input): Output {
-    const { fields, observed, now } = in
+    const { fields: source, observed, now } = in
     const { inode: found_inode, size: found_size, mtime_ns, ctime_ns } = observed
 
     if (found_inode == null || found_size == null) {
@@ -28,12 +30,32 @@ export default function (in: Input): Output {
         return false
     }
 
-    const inode = memory.readU64Bytes(fields, inode_at, true)
-    const size = memory.readU64Bytes(fields, size_at, true)
-    const modified_low = memory.readU64Bytes(fields, modified_low_at, true)
-    const changed_low = memory.readU64Bytes(fields, changed_low_at, true)
-    const modified_high = memory.readI32Bytes(fields, modified_high_at, true)
-    const changed_high = memory.readI32Bytes(fields, changed_high_at, true)
+    const inode = readU64({
+        source,
+        offset: inode_at,
+        little_endian: true
+    })
+
+    const size = readU64({
+        source,
+        offset: size_at,
+        little_endian: true
+    })
+
+    const modified_low = readU64({
+        source,
+        offset: modified_low_at,
+        little_endian: true
+    })
+
+    const changed_low = readU64({
+        source,
+        offset: changed_low_at,
+        little_endian: true
+    })
+
+    const modified_high = signedOrder(bytes.readU32(source, modified_high_at, true))
+    const changed_high = signedOrder(bytes.readU32(source, changed_high_at, true))
 
     const same_inode = inode == found_inode
     const same_size = size == found_size
@@ -61,8 +83,12 @@ export default function (in: Input): Output {
             low: changed_low
         },
         read: {
-            high: memory.readI32Bytes(fields, read_high_at, true),
-            low: memory.readU64Bytes(fields, read_low_at, true)
+            high: signedOrder(bytes.readU32(source, read_high_at, true)),
+            low: readU64({
+                source,
+                offset: read_low_at,
+                little_endian: true
+            })
         },
         now
     })

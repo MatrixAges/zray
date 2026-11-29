@@ -26,7 +26,7 @@ export type Output = {
 export default function (in: Input): Output {
     const handles = in.bindings.handles
     const paths = in.bindings.paths
-    const handle = memory.readTextColumn(handles, in.index)
+    const handle = (memory.readTextColumn(handles, in.index, false) ?? "")
     const bytes = encoding.encodeUtf8(handle)
 
     if (bytes.length < 2 || bytes[0] != 36) {
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const path = memory.readTextColumn(paths, in.index)
+    const path = (memory.readTextColumn(paths, in.index, false) ?? "")
 
     const duplicate = loop({
         index: 0,
@@ -45,11 +45,12 @@ export default function (in: Input): Output {
     }, {
         while: current => !current.found && current.index < in.index,
         next: current => {
-            const previous = memory.readTextColumn(handles, current.index)
+            const previous =
+                (memory.readTextColumn(handles, current.index, false) ?? "")
 
             current.found =
                 previous == handle ||
-                memory.readTextColumn(paths, current.index) == path
+                (memory.readTextColumn(paths, current.index, false) ?? "") == path
             current.index += 1
         }
     })
@@ -62,7 +63,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const name = memory.readOptionalTextColumn(in.bindings.type_names, in.index)
+    const name = memory.readTextColumn(in.bindings.type_names, in.index, true)
     const supplied = memory.readColumnOptionalU32(in.bindings.type_ids, in.index)
 
     if ((name == null) == (supplied == null)) {

@@ -1,7 +1,6 @@
+import readByte from "core/column_view/byte"
+import readU32 from "core/column_view/u32"
 import memory from "memory"
-
-import readByte from "../../../../core/column_view/byte"
-import readU32 from "../../../../core/column_view/u32"
 
 import type { Output, Signature } from "./model"
 
@@ -37,7 +36,7 @@ export default function (in: Input): Output {
 
     if (kind == signature.deferred) {
         return {
-            deferred: memory.readTextColumn(signature.sources, row),
+            deferred: (memory.readTextColumn(signature.sources, row, false) ?? ""),
             has_store: false,
             invalid: false
         }

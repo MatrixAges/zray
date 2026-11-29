@@ -29,9 +29,20 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < rows.count,
         next: state => {
-            const name = quote(memory.readTextColumn(rows.name, state.row))
+            const name =
+                quote((
+                    memory.readTextColumn(rows.name, state.row, false) ?? ""
+                ))
             const requirement =
-                quote(memory.readTextColumn(rows.requirement, state.row))
+                quote(
+                    (
+                        memory.readTextColumn(
+                            rows.requirement,
+                            state.row,
+                            false
+                        ) ?? ""
+                    )
+                )
 
             state.out =
                 state.out.push(

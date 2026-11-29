@@ -11,15 +11,15 @@ export type Output = bool
 export default function (in: Input): Output {
     const { left, right, row } = in
 
-    const left_namespace = memory.readOptionalTextColumn(left.namespace, row)
-    const right_namespace = memory.readOptionalTextColumn(right.namespace, row)
+    const left_namespace = memory.readTextColumn(left.namespace, row, true)
+    const right_namespace = memory.readTextColumn(right.namespace, row, true)
 
     if (left_namespace != right_namespace) {
         return false
     }
 
-    const left_name = memory.readTextColumn(left.name, row)
-    const right_name = memory.readTextColumn(right.name, row)
+    const left_name = (memory.readTextColumn(left.name, row, false) ?? "")
+    const right_name = (memory.readTextColumn(right.name, row, false) ?? "")
 
     if (left_name != right_name) {
         return false

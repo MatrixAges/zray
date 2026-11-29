@@ -28,7 +28,15 @@ export default function (in: Input): Output {
     }, {
         while: current => current.found == null && current.index < count,
         next: current => {
-            if (memory.readTextColumn(names.rows, current.index) == name) {
+            if (
+                (
+                    memory.readTextColumn(
+                        names.rows,
+                        current.index,
+                        false
+                    ) ?? ""
+                ) == name
+            ) {
                 current.found = first + current.index
             }
 

@@ -1,3 +1,4 @@
+import rowList from "core/column_view/row_list"
 import memory from "memory"
 import columns from "memory/columns"
 
@@ -19,8 +20,8 @@ export default function equal(in: Input): Output {
     const name = layout.node_name
 
     if (
-        columns.readBorrowedRowText(left, name) !=
-            columns.readBorrowedRowText(right, name)
+        (columns.readBorrowedRowText(left, name, false) ?? "") !=
+            (columns.readBorrowedRowText(right, name, false) ?? "")
     ) {
         return false
     }
@@ -37,8 +38,16 @@ export default function equal(in: Input): Output {
     const { node_attributes, attribute_width } = layout
 
     if (!leaves({
-        left: columns.readBorrowedRowList(left, node_attributes, attribute_width),
-        right: columns.readBorrowedRowList(right, node_attributes, attribute_width),
+        left: rowList({
+            row: left,
+            offset: node_attributes,
+            width: attribute_width
+        }),
+        right: rowList({
+            row: right,
+            offset: node_attributes,
+            width: attribute_width
+        }),
         layout,
         leaf: Leaf.Attribute
     })) {
@@ -47,8 +56,17 @@ export default function equal(in: Input): Output {
 
     const { node_children, node_width } = layout
 
-    const left_children = columns.readBorrowedRowList(left, node_children, node_width)
-    const right_children = columns.readBorrowedRowList(right, node_children, node_width)
+    const left_children = rowList({
+        row: left,
+        offset: node_children,
+        width: node_width
+    })
+
+    const right_children = rowList({
+        row: right,
+        offset: node_children,
+        width: node_width
+    })
 
     if (left_children.length != right_children.length) {
         return false
@@ -88,8 +106,16 @@ export default function equal(in: Input): Output {
     const { node_text, text_width } = layout
 
     return leaves({
-        left: columns.readBorrowedRowList(left, node_text, text_width),
-        right: columns.readBorrowedRowList(right, node_text, text_width),
+        left: rowList({
+            row: left,
+            offset: node_text,
+            width: text_width
+        }),
+        right: rowList({
+            row: right,
+            offset: node_text,
+            width: text_width
+        }),
         layout,
         leaf: Leaf.Text
     })

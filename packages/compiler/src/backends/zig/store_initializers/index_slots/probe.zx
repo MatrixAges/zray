@@ -34,7 +34,10 @@ export default function (in: Input): Output {
         next: state => {
             const entry = buckets[state.index]
 
-            if (entry == 0 || memory.readTextColumn(keys, entry - 1) == key) {
+            if (
+                entry == 0 ||
+                    (memory.readTextColumn(keys, entry - 1, false) ?? "") == key
+            ) {
                 state.row = entry == 0 ? null : entry - 1
                 state.found = true
             } else {

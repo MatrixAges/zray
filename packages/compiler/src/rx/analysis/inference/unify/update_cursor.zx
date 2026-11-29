@@ -1,14 +1,20 @@
-import type { Cursor as Output, Diagnostic } from "./model"
+import type { Cursor as Output, Row } from "./model"
 
-export type Input = [Output, u64, u64[], Diagnostic?]
+export type Input = [Output, u64, Row?]
 
 export default function (in: Input): Output {
-    const [cursor, count, positions, diagnostic] = in
+    const [cursor, position, child] = in
+
+    const top = cursor.frames.length - 1
+    const row = cursor.frames[top]
+
+    const advanced = cursor.frames.splice(top, 1, [{
+        ...row,
+        position
+    }])[0]
 
     return {
         ...cursor,
-        count,
-        positions,
-        diagnostic
+        frames: child == null ? advanced : advanced.push(child)[0]
     }
 }

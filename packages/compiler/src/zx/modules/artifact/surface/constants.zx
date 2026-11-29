@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import strings from "std:string"
+import readU32 from "core/column_view/u32"
 import {
     scalar_integer,
     scalar_negative_integer,
@@ -11,7 +12,6 @@ import {
 import memory from "memory"
 import { readBorrowedRowText } from "memory/columns"
 
-import readU32 from "../../../../core/column_view/u32"
 import payloadWord from "../../../../core/constant/payload_word"
 import valueKind from "../../../../core/constant/value_kind"
 import remap from "../remapping/id"
@@ -57,10 +57,19 @@ export default function (in: Input): Output {
                 }),
                 _ => 0
             }
-            const name = memory.readTextColumn(source.names, row)
+            const name = (memory.readTextColumn(source.names, row, false) ?? "")
             const text = match {
                 kind == scalar_string =>
-                    readBorrowedRowText(memory.borrowScalarPayload(values, row), 0),
+                    (
+                        readBorrowedRowText(
+                            memory.borrowScalarPayload(
+                                values,
+                                row
+                            ),
+                            0,
+                            false
+                        ) ?? ""
+                    ),
                 _ => ""
             }
 

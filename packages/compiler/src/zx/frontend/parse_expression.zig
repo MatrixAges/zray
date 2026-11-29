@@ -22,6 +22,26 @@ pub const Result = struct {
     }
 };
 
+pub fn string(allocator: std.mem.Allocator, value: []const u8, file_name: []const u8) std.mem.Allocator.Error!Result {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    errdefer arena.deinit();
+
+    const temporary = arena.allocator();
+    const node = try temporary.create(zx.ast.Expression);
+    node.* = .{ .span = .{ .start = 0, .end = value.len }, .depth = 1, .value = .{ .string = try std.json.Stringify.valueAlloc(temporary, value, .{}) } };
+
+    const owned_source = try temporary.dupe(u8, value);
+    const owned_name = try temporary.dupe(u8, file_name);
+
+    return .{ .arena = arena, .value = .{ .parsed = .{
+        .source = owned_source,
+        .file_name = owned_name,
+        .lexed = .{ .tokens = &.{}, .comments = &.{} },
+        .expression = node,
+    } } };
+}
+
 const NativeResult = Result;
 
 pub const ExpressionInput = struct {

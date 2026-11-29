@@ -21,10 +21,10 @@ export default function (in: Input): Output {
     const { modules, index } = in
 
     return {
-        name: memory.readTextColumn(modules.names, index),
-        includes: memory.readOptionalTextListColumn(modules.includes, index),
-        header: memory.readOptionalTextColumn(modules.headers, index),
-        imports: memory.readTextListColumn(in.imports, index),
-        path: memory.readOptionalTextColumn(modules.paths, index)
+        name: (memory.readTextColumn(modules.names, index, false) ?? ""),
+        includes: memory.readTextListColumn(modules.includes, index, true),
+        header: memory.readTextColumn(modules.headers, index, true),
+        imports: (memory.readTextListColumn(in.imports, index, false) ?? []),
+        path: memory.readTextColumn(modules.paths, index, true)
     }
 }

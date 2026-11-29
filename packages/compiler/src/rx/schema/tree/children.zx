@@ -1,4 +1,4 @@
-import columns from "memory/columns"
+import rowList from "core/column_view/row_list"
 
 import type { Cursor, Visit as Input } from "./model"
 
@@ -11,11 +11,11 @@ export default function (in: Input): Output {
 
     if (layout != null) {
         return {
-            rows: columns.readBorrowedRowList(
-                node.rows,
-                layout.node_children,
-                layout.node_width
-            ),
+            rows: rowList({
+                row: node.rows,
+                offset: layout.node_children,
+                width: layout.node_width
+            }),
             head: 0
         }
     }

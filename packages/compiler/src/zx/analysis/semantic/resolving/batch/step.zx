@@ -1,3 +1,5 @@
+import memory from "memory"
+
 import frame from "../frame"
 import { Operation } from "../model"
 import resolve from "../run"
@@ -40,7 +42,16 @@ export default function (in: Input): Output {
     const context = match {
         grouping != null && owner != in.owner => {
             ...state.context,
-            aliases: grouping.aliases[grouping.owners[row]]
+            aliases: {
+                group: {
+                    names: grouping.names,
+                    ids: grouping.ids,
+                    owner: grouping.owners[row]
+                },
+                row_count: memory.listLength(grouping.names, grouping.owners[row]),
+                names: [],
+                ids: []
+            }
         },
         _ => state.context
     }

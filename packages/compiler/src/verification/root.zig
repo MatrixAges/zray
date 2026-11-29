@@ -2,6 +2,30 @@ const std = @import("std");
 const zx = @import("zx");
 const frontend = @import("frontend");
 
+pub fn hasContracts(program: *const zx.ir.Program) bool {
+    if (comptime !@import("parser_options").generated_parser) {
+        if (program.contracts.count() != 0) return true;
+
+        for (program.functions.contracts) |contracts| {
+            if (contracts.count() != 0) return true;
+        }
+
+        return false;
+    }
+
+    const rule = @import("generated_verification_requirements");
+    const Input = std.meta.Child(rule.Input);
+
+    const input: Input = .{
+        .root_count = program.contracts.count(),
+        .functions = zx.columns.slice(@FieldType(Input, "functions"), program.functions.contracts),
+    };
+
+    var scratch = std.heap.FixedBufferAllocator.init(&.{});
+
+    return zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
+}
+
 pub const Result = struct {
     arena: std.heap.ArenaAllocator,
     value: union(enum) { query: Conditions.Query, diagnostic: zx.Diagnostic },
@@ -44,6 +68,21 @@ pub const Options = struct {
     output: ?[]const u8 = null,
 };
 
+const ProofWriter = struct {
+    const rule = @import("generated_publish_verification_proof");
+    const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
+
+    writer: *std.Io.Writer,
+    store_0: *Store,
+    pub fn commit(self: *ProofWriter, pending: rule.zx_pending) std.Io.Writer.Error!void {
+        const fragment = pending.store_0 orelse return;
+
+        try self.writer.writeAll(fragment.bytes);
+
+        self.store_0.* = fragment;
+    }
+};
+
 pub fn check(io: std.Io, backing_allocator: std.mem.Allocator, program: zx.ir.Program, sources: []const frontend.project.Source, entry: []const u8, options: Options, writer: *std.Io.Writer) !bool {
     var arena = std.heap.ArenaAllocator.init(backing_allocator);
 
@@ -54,7 +93,7 @@ pub fn check(io: std.Io, backing_allocator: std.mem.Allocator, program: zx.ir.Pr
 
     defer generated.deinit();
 
-    const proof = @import("generated_publish_verification_proof");
+    const proof = ProofWriter.rule;
 
     const query = switch (generated.value) {
         .query => |query| query,
@@ -81,9 +120,9 @@ pub fn check(io: std.Io, backing_allocator: std.mem.Allocator, program: zx.ir.Pr
         .evidence = &evidence,
     };
 
-    const report = try proof.executeIn(allocator, &input, io);
-
-    for (report.fragments) |fragment| try writer.writeAll(fragment);
+    var fragment: ProofWriter.Store = &.{ .bytes = &.{} };
+    var effects: ProofWriter = .{ .writer = writer, .store_0 = &fragment };
+    const report = try proof.executeIn(allocator, &input, &effects, io);
 
     return switch (report.failure orelse return report.proved) {
         .Version => error.SolverVersionFailed,

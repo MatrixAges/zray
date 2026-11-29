@@ -3,6 +3,7 @@ import type {
     Input as ConfigurationInput,
     Result as ConfigurationResult
 } from "../../configuration/model"
+import type { Snapshot } from "../../package/workspace/collection/model"
 import type { WorkspaceOutcome } from "../model"
 
 export enum Stage {
@@ -43,4 +44,15 @@ export type Member = {
 export type Members = Member & {
     valid: bool,
     pending?: Step
+}
+
+export type Resolve = {
+    path: string,
+    snapshot: Snapshot,
+    limit: u64
+}
+
+export type Resolution = {
+    plan?: WorkspacePlan,
+    diagnostic?: string
 }

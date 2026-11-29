@@ -15,15 +15,15 @@ export default function (in: Input): Output {
     }
 
     if (
-        columns.readBorrowedRowText(left, name) !=
-            columns.readBorrowedRowText(right, name)
+        (columns.readBorrowedRowText(left, name, false) ?? "") !=
+            (columns.readBorrowedRowText(right, name, false) ?? "")
     ) {
         return false
     }
 
     if (
-        columns.readBorrowedRowText(left, value) !=
-            columns.readBorrowedRowText(right, value)
+        (columns.readBorrowedRowText(left, value, false) ?? "") !=
+            (columns.readBorrowedRowText(right, value, false) ?? "")
     ) {
         return false
     }
@@ -49,8 +49,8 @@ export default function (in: Input): Output {
     }
 
     const offset = layout.attribute_raw_value
-    const raw_left = columns.readBorrowedRowOptionalText(left, offset)
-    const raw_right = columns.readBorrowedRowOptionalText(right, offset)
+    const raw_left = columns.readBorrowedRowText(left, offset, true)
+    const raw_right = columns.readBorrowedRowText(right, offset, true)
 
     if (raw_left == null) {
         return raw_right == null

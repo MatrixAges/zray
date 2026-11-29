@@ -12,9 +12,9 @@ export default function (in: Input): Output {
     const { archives, row } = in
 
     return {
-        name: memory.readTextColumn(archives.names, row),
-        version: memory.readTextColumn(archives.versions, row),
-        archive: memory.readTextColumn(archives.sources, row),
-        sha256: memory.readTextColumn(archives.digests, row)
+        name: (memory.readTextColumn(archives.names, row, false) ?? ""),
+        version: (memory.readTextColumn(archives.versions, row, false) ?? ""),
+        archive: (memory.readTextColumn(archives.sources, row, false) ?? ""),
+        sha256: (memory.readTextColumn(archives.digests, row, false) ?? "")
     }
 }

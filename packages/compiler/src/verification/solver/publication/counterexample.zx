@@ -26,8 +26,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < count,
         next: state => {
-            const symbol = memory.readTextColumn(symbols, state.index)
-            const path = memory.readTextColumn(paths, state.index)
+            const symbol = (memory.readTextColumn(symbols, state.index, false) ?? "")
+            const path = (memory.readTextColumn(paths, state.index, false) ?? "")
 
             state.fragments = state.fragments.push(bytes.fromText(symbol))[0]
             state.fragments = state.fragments.push(separator)[0]

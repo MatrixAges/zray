@@ -1,7 +1,7 @@
 import os from "std:os"
-import lexical from "lexical_path"
 
 import resolvePosix from "./posix/resolve"
+import resolveWindows from "./windows/resolve"
 
 import type { Input as Path } from "./posix/resolve"
 
@@ -11,10 +11,7 @@ export type Output = string
 
 export default function (in: Input): Output {
     return match os.platform() {
-        "win32" => lexical.resolvePathParts([
-            in.root,
-            in.path
-        ]),
+        "win32" => resolveWindows(in),
         _ => resolvePosix(in)
     }
 }

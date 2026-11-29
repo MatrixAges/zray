@@ -1,5 +1,4 @@
 const std = @import("std");
-const file_manifest = @import("file_manifest");
 const Driver = @import("driver.zig");
 const rules = @import("partition_rules");
 
@@ -17,9 +16,9 @@ pub fn main(init: std.process.Init) !void {
     const request = try rules.partition_request_parse.executeValue(allocator, args) orelse return error.MissingArguments;
     const count = try std.fmt.parseInt(u32, request.count, 10);
     const cwd = std.Io.Dir.cwd();
-    const manifest_path = try std.fs.path.join(allocator, &.{ request.generated, file_manifest.name });
+    const manifest_path = try std.fs.path.join(allocator, &.{ request.generated, ".zxc-files" });
     const text = try cwd.readFileAlloc(init.io, manifest_path, allocator, .unlimited);
-    const listed = try file_manifest.list(rules.output_manifest_read, allocator, text);
+    const listed = try rules.output_manifest_read.executeValue(allocator, &.{ .text = text });
 
     const selected = try rules.partition_cache_selection.executeValue(allocator, &.{
         .paths = listed.paths,

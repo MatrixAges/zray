@@ -16,8 +16,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < in.length,
         next: state => {
-            const path = memory.readTextColumn(in.names, state.row)
-            const source = memory.readTextColumn(in.bodies, state.row)
+            const path = (memory.readTextColumn(in.names, state.row, false) ?? "")
+            const source = (memory.readTextColumn(in.bodies, state.row, false) ?? "")
             const file: File = {
                 path,
                 source

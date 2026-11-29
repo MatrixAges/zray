@@ -5,7 +5,7 @@ const Artifact = @import("../../artifact.zig");
 const restore = @import("../restore.zig");
 const Current = restore.Current;
 const Publication = PublicationView;
-const verification = @import("../../artifact/validation/view.zig");
+const validation = @import("../../../ir/validate.zig");
 const generated = @import("generated_semantic_restore");
 const publish_entry = @import("generated_semantic_restore_publish");
 const rollback = @import("generated_semantic_restore_rollback");
@@ -43,7 +43,7 @@ pub const Frame = struct {
         };
 
         const restored = (generated.executeIn(self.workspace, &input) catch |err|
-            return verification.publicationError(err)) orelse return error.InvalidModule;
+            return Artifact.publicationError(err)) orelse return error.InvalidModule;
 
         errdefer {
             self.publication.surface.release(self.payload);
@@ -75,25 +75,21 @@ pub const Frame = struct {
         var host = self.publication.surface.host(self.payload, current.functions, current.allocator);
 
         const published = publish_entry.executeIn(self.payload, &publish_input, &host) catch |err|
-            return verification.publicationError(err);
+            return Artifact.publicationError(err);
 
         const committed = published orelse return error.InvalidModule;
         var types_pending = try self.publication.types.stage(committed.publication);
 
         errdefer types_pending.release();
 
-        self.publication.validation.init(.{
-            .types = &types_pending.types,
-            .functions = current.functions,
-            .native_modules = &current.native_modules,
-            .verified = current.verified.*,
-        }, &self.publication.surface, self.scratch);
-
-        const verified = try self.publication.validation.execute(self.scratch, committed, &self.publication.empty);
+        const result = self.publication.result(current, committed, types_pending.types.view());
+        const checked = try validation.verifyIn(self.scratch, &result.program, current.verified.*, null) orelse return error.InvalidIr;
 
         types_pending.publish();
 
-        return self.publication.finish(current, committed, verified);
+        current.verified.* = checked.verified;
+
+        return result;
     }
 };
 
@@ -120,12 +116,12 @@ pub const PublicationView = struct {
     const ir = zx.ir;
     const Nodes = @import("../../artifact/nodes.zig");
     const remap = @import("../../artifact/nodes/remap.zig");
-    const result = @import("../../link/result/host.zig");
+    const linked = Artifact.LinkedProgram;
     const destination = @import("../../artifact.zig").FunctionPublication.Descriptors;
     const Surface = @import("../../artifact/surface.zig").Publication;
     const Restored = @import("../restore.zig").Restored;
     const TypeTail = @import("../../../analysis/semantic/merging/publication/view.zig");
-    const scalar_rows = @import("../../../analysis/type_table.zig").scalar_rows;
+    const scalar_rows = @import("../../../analysis/semantic/merging/commit.zig").scalar_rows;
     const restore_entry = @import("generated_semantic_restore");
     const RestoreInput = std.meta.Child(restore_entry.Input);
     const PublicationInput = std.meta.Child(@FieldType(PublishInput, "views"));
@@ -149,7 +145,6 @@ pub const PublicationView = struct {
     surface: Surface(std.meta.Child(@FieldType(PublicationInput, "surface"))),
     functions: Destination,
     empty: Empty,
-    validation: verification.View,
     input: PublicationInput,
     pub fn bind(self: *Self, frame: *@import("run.zig").Frame) void {
         const module = frame.module;
@@ -221,17 +216,15 @@ pub const PublicationView = struct {
         }
     }
 
-    pub fn finish(self: *const Self, target: *const Current, plan: anytype, verified: verification.Verified) Restored {
-        target.verified.* = verification.applyPrefix(verified);
-
-        const tables: result.Tables = .{
-            .types = target.types.view(),
+    pub fn result(self: *const Self, target: *const Current, plan: anytype, types: ir.TypeTable) Restored {
+        const tables: linked.Tables = .{
+            .types = types,
             .functions = target.functions.view(),
             .native_modules = target.native_modules,
         };
 
         return .{
-            .program = result.fromPublication(target.path, plan, tables, self.surface.exports(), self.surface.constants()),
+            .program = linked.fromPublication(target.path, plan, tables, self.surface.exports(), self.surface.constants()),
             .recursive = if (plan.recursive) |id| @fromBackingInt(id) else null,
         };
     }
@@ -259,8 +252,8 @@ const PlanningView = struct {
     const Table = std.meta.Child(@FieldType(Merge, "source"));
     const Nominal = std.meta.Child(@FieldType(Merge, "origins"));
     const Constants = std.meta.Child(@FieldType(TypeRequest, "current_constants"));
-    const ConstantRows = @import("../../../analysis/constants/columns.zig").Rows;
-    const scalar_rows = @import("../../../analysis/type_table.zig").scalar_rows;
+    const ConstantRows = @import("../../../analysis/constants/input.zig").Rows;
+    const scalar_rows = @import("../../../analysis/semantic/merging/commit.zig").scalar_rows;
 
     fn execute(frame: *Frame) Artifact.Error!restore.Restored {
         const module = frame.module;

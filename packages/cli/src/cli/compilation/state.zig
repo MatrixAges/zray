@@ -6,7 +6,7 @@ const Disk = @import("../cache.zig");
 const Libraries = @import("../library/inputs.zig");
 const sources = @import("../sources.zig");
 const toolchain = @import("toolchain_cache");
-const library_build = @import("../library/build.zig");
+const Export = @import("../../package/manifest/model.zig").Export;
 const layouts = @import("cli_abi").layouts.@"zig:compilation_host";
 const StageFailure = layouts.StageFailure;
 const Dependencies = layouts.CompilationDependencies;
@@ -63,7 +63,7 @@ pub const State = struct {
     text: ?[]u8 = null,
     bundle: ?compiler.zig.ModuleBundle = null,
     paths: toolchain.Paths = undefined,
-    library_build: ?library_build.Build = null,
+    library_build: ?LibraryBuild = null,
     pub fn options(self: *const State) *const Options {
         return &self.context.options;
     }
@@ -188,12 +188,36 @@ pub fn run(context: Context) !Status {
         .Failed => .failed,
         .BackendFailed => .backend_failed,
         .Retry => .retry,
-        .Linting => @import("../lint.zig").run(state.context),
+        .Linting => runLint(state.context),
         .Configuration => @import("../configuration/root.zig").run(state.context),
         .RunRx => @import("../rx/compile.zig").run(state.context),
         .LibraryProof => runLibraryProof(&state),
         .LibraryBuild => runLibraryBuild(&state, result.library_manifest orelse false),
         else => unreachable,
+    };
+}
+
+fn runLint(context: Context) !Status {
+    const action = try @import("cli_source").lint_command.executeIn(context.allocator, &.{
+        .input_path = context.options.input,
+        .explicit_kind = @import("../configuration/root.zig").toLayout(context.options.config_kind),
+        .workspace = context.options.workspace_lint,
+        .semantic = context.options.semantic_lint,
+    });
+
+    const configuration = @import("../configuration/root.zig");
+    const semantic = @import("../lint/semantic.zig");
+
+    return switch (action) {
+        .Workspace => semantic.runWorkspace(context),
+        .Semantic => semantic.run(context),
+        .Configuration => configuration.run(context),
+        .InvalidInput => invalid: {
+            try context.stderr.writeAll("lint requires ZX, RX, pkg.yaml, pkg.lock.json or an explicit --kind selection\n");
+
+            break :invalid .failed;
+        },
+        .Source => @import("../lint/source.zig").run(context),
     };
 }
 
@@ -265,6 +289,27 @@ fn runLibraryBuild(self: *State, manifest: bool) !Status {
     return result;
 }
 
+const LibraryBuild = struct {
+    configured: Loaded,
+    fallback: [1]Export = undefined,
+    analyzed: ?@import("../library/analyze.zig").Result = null,
+    library: ?compiler.library.Result = null,
+    sources: std.ArrayList(compiler.project.Source) = .empty,
+    bundle: ?compiler.zig.LibraryBundle = null,
+    native: Loaded = undefined,
+    staging: ?[]const u8 = null,
+    managed_paths: []const []const u8 = &.{},
+    pub fn deinit(self: *LibraryBuild, context: *const Context) void {
+        if (self.staging) |path| std.Io.Dir.cwd().deleteTree(context.io, path) catch {};
+        if (self.bundle) |*bundle| bundle.deinit();
+
+        self.sources.deinit(context.allocator);
+
+        if (self.library) |*library| library.deinit();
+        if (self.analyzed) |*result| result.deinit();
+    }
+};
+
 fn executeLibraryBuild(self: *State, manifest: bool) !Status {
     const context = &self.context;
     const rule = rules.library_build;
@@ -282,9 +327,14 @@ fn executeLibraryBuild(self: *State, manifest: bool) !Status {
         .fallback_entry = if (manifest) self.loaded.config.entry else self.loaded.project.entry,
         .watching = context.watch != null,
         .accepted = false,
+        .cwd = self.inputs().?.cwd,
+        .random = null,
+        .windows = @import("builtin").os.tag == .windows,
     };
 
     const emit = @import("emit.zig");
+    var random: [16]u8 = undefined;
+    const build = &self.library_build.?;
 
     while (true) {
         const step = try rule.executeIn(context.allocator, &input);
@@ -293,16 +343,60 @@ fn executeLibraryBuild(self: *State, manifest: bool) !Status {
 
         switch (step.stage) {
             .Start => unreachable,
-            .Analyze => input.accepted = try library_build.analyzeLibraryBuild(self, step.entry),
-            .Link => try library_build.linkLibraryBuild(self),
-            .CollectSources => try library_build.collectBuildSources(self),
+            .Analyze => {
+                if (step.fallback) |fallback| {
+                    build.fallback = .{.{ .path = fallback.path, .source = fallback.source }};
+                    build.configured.config.exports = &build.fallback;
+                }
+
+                build.analyzed = try @import("../library/analyze.zig").run(context.allocator, .{
+                    .io = context.io,
+                    .backing = context.backing,
+                    .loaded = build.configured,
+                    .writer = context.stderr,
+                    .inputs = self.inputs().?,
+                    .parse_cache = if (context.watch) |attempt| attempt.parse_cache else null,
+                    .preserve_zig_entry = true,
+                });
+
+                input.accepted = build.analyzed != null;
+            },
+            .Link => build.library = try build.analyzed.?.link(context.allocator),
+            .CollectSources => build.sources = try build.analyzed.?.collectSources(context.allocator),
             .OpenGeneration => self.generation = try emit.openGeneration(context.io, context.allocator, self.loaded.project.root_dir),
-            .Emit => input.accepted = try library_build.generateLibraryBundle(self),
+            .Emit => input.accepted = try emit.generateLibraryBundle(self),
             .ReportGeneration => try emit.reportGeneration(if (self.generation) |*cache| cache else null, context),
-            .ResolveToolchain => try library_build.resolveLibraryToolchain(self),
-            .ResolveProject => try library_build.resolveLibraryNativeProject(self),
-            .OpenStaging => try library_build.createLibraryStaging(self),
-            .StageFiles => try library_build.stageLibraryBuild(self),
+            .ResolveToolchain => self.paths = try toolchain.resolve(context.io, context.allocator, context.environment),
+            .ResolveProject => {
+                var publication = self.loaded;
+
+                if (build.analyzed.?.legacy_single) publication.config.exports = &.{};
+
+                build.native = try @import("../project.zig").includeStandard(context.allocator, publication, build.bundle.?.native_modules.import_names, self.paths.standard, &.{});
+            },
+            .OpenStaging => {
+                context.io.random(&random);
+
+                input.random = &random;
+            },
+            .StageFiles => {
+                const staging = step.staging.?;
+
+                try std.Io.Dir.cwd().createDirPath(context.io, staging);
+
+                build.staging = staging;
+
+                build.managed_paths = try @import("../library/publish.zig").write(.{
+                    .io = context.io,
+                    .allocator = context.allocator,
+                    .backing = context.backing,
+                    .directory = build.staging.?,
+                    .library = &build.library.?,
+                    .bundle = &build.bundle.?,
+                    .loaded = &build.native,
+                    .inputs = self.inputs().?,
+                });
+            },
             .Publish => input.accepted = try emit.publishLibrary(self),
             .Done => return switch (step.status.?) {
                 .Success => .success,

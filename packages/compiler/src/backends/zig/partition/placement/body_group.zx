@@ -18,7 +18,8 @@ export default function (in: Input): Output {
                 0 => name,
                 _ => `${in.prefix}${name}`
             }
-            const source = memory.readTextColumn(in.files.bodies, callee)
+            const source =
+                (memory.readTextColumn(in.files.bodies, callee, false) ?? "")
 
             state.items = state.items.push({
                 path,

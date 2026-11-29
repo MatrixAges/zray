@@ -7,12 +7,13 @@ import type { Body as Input, View as Output } from "./model"
 
 export default function (in: Input): Output {
     const { expressions, facts, index, input, output } = in
+    const { input_lengths, output_lengths } = in
 
     const function_index = index ?? max_u32
     const row = integers.widen(function_index)
 
     const count = match {
-        row < memory.atomicRowsCount(output) => memory.atomicRowLength(output, row),
+        row < output_lengths.count => memory.readColumnIndex(output_lengths, row),
         _ => 0
     }
 
@@ -39,6 +40,8 @@ export default function (in: Input): Output {
         states: facts.usage.states,
         input,
         output,
+        input_lengths,
+        output_lengths,
         function_index,
         record: in.record
     }

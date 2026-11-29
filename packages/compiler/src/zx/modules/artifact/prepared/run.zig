@@ -23,7 +23,7 @@ functions: std.meta.Child(@FieldType(Source, "functions")),
 entry: std.meta.Child(@FieldType(Source, "entry")),
 source: Source,
 body: std.meta.Child(@FieldType(Input, "body")),
-constants: @import("../../../analysis/constants/columns.zig").Pair(Constants),
+constants: @import("../../../analysis/constants/input.zig").Pair(Constants),
 input: Input,
 
 fn bind(self: *Self, analysis: *const Analysis.Result, record: *const Record) void {

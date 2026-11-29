@@ -1,3 +1,6 @@
+import bytes from "std:bytes"
+import path from "std:path"
+
 import tail from "./tail"
 import walk from "./walk"
 
@@ -13,8 +16,15 @@ export default function (in: Input): Output {
         }
     }
 
+    const owner = in.owner
+
+    const directory = match {
+        owner == null => in.directory,
+        _ => bytes.fromText(path.dirname(owner))
+    }
+
     const counted = walk({
-        directory: in.directory,
+        directory,
         path: in.path,
         suffix: ending.suffix,
         attached: ending.attached,
@@ -29,7 +39,7 @@ export default function (in: Input): Output {
     }
 
     const written = walk({
-        directory: in.directory,
+        directory,
         path: in.path,
         suffix: ending.suffix,
         attached: ending.attached,

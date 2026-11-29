@@ -7,6 +7,7 @@ import { requireAllocation } from "memory"
 
 import effects from "../../../../ast/rows/effects"
 import readAstOrigin from "../../../../ast/rows/origin"
+import retainText from "../../../../ast/rows/retain_text"
 import identifierRows from "../../../aggregate/binding/identifier_rows"
 import reference from "../../../aggregate/binding/reference"
 
@@ -35,7 +36,10 @@ export default function (in: Input): Output {
 
     requireAllocation(bound.valid)
 
-    const name = host.retainLoweringText(lower, bound.name)
+    const name = retainText([
+        writer,
+        bound.name
+    ])
 
     const published = publishAstRows(
         writer,

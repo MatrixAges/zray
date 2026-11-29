@@ -17,7 +17,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < getters.count,
         next: state => {
-            const name = memory.readTextColumn(getters.names, state.row)
+            const name =
+                (memory.readTextColumn(getters.names, state.row, false) ?? "")
             const type_id = memory.readColumnU32(getters.types, state.row)
 
             state.rows = state.rows.push({

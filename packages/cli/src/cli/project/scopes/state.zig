@@ -1,6 +1,5 @@
 const std = @import("std");
 const compiler = @import("compiler");
-const aliases = @import("aliases.zig");
 const Inputs = @import("watch_inputs").Inputs;
 const model = @import("../../../package/manifest/model.zig");
 const zx = @import("zx");
@@ -13,6 +12,14 @@ const Request = std.meta.Child(Entry.Input);
 pub const Publication = std.meta.Child(@FieldType(Entry.zx_pending, "store_1"));
 const Workspace = std.meta.Child(@FieldType(Request, "workspace"));
 const Modules = std.meta.Child(@FieldType(Workspace, "modules"));
+const AliasRows = std.meta.Child(@FieldType(Workspace, "aliases"));
+const Compiled = std.meta.Child(@FieldType(Workspace, "library"));
+const CompiledModules = std.meta.Child(@FieldType(Compiled, "modules"));
+const AliasDeclarations = std.meta.Child(@FieldType(AliasRows, "source"));
+const AliasView = std.meta.Child(@FieldType(AliasDeclarations, "interfaces"));
+const ConfiguredAliases = std.meta.Child(@FieldType(AliasRows, "configured"));
+const declaration_fields = .{ .names = "specifier", .identities = "identity" };
+
 pub const NativeSettings = struct { name: []const u8, root: []const u8, include_paths: []const []const u8 };
 pub const Result = struct { config: model.Manifest, interfaces: []const compiler.project.NativeInterface, settings: []const NativeSettings };
 
@@ -32,12 +39,18 @@ settings: std.ArrayList(NativeSettings) = .empty,
 current: usize = undefined,
 compiled: ?compiler.library.Result = null,
 published_compiled: ?compiler.library.Result = null,
-compiled_modules: aliases.Modules = undefined,
-compiled_view: aliases.Compiled = undefined,
-alias_declarations: aliases.Declarations = undefined,
-alias_native: aliases.Rows = undefined,
-alias_external: aliases.Rows = undefined,
-alias_rows: aliases.RowsView = undefined,
+compiled_modules: CompiledModules = undefined,
+compiled_view: Compiled = undefined,
+
+alias_declarations: AliasDeclarations = undefined,
+alias_native: memory.ReadFields(declaration_fields) = undefined,
+alias_external: memory.ReadFields(declaration_fields) = undefined,
+alias_native_view: AliasView = undefined,
+alias_external_view: AliasView = undefined,
+alias_rows: AliasRows = undefined,
+alias_names: memory.ListColumn = undefined,
+alias_requests: memory.ListColumn = undefined,
+configured_aliases: ConfiguredAliases = undefined,
 native: []compiler.project.NativeInterface = undefined,
 legacy: []compiler.project.External = undefined,
 slots: [name_workspace_slots][]const u8 = undefined,
@@ -180,7 +193,7 @@ fn dupeText(allocator: std.mem.Allocator, value: []const u8) std.mem.Allocator.E
     return if (value.len == 0) "" else allocator.dupe(u8, value);
 }
 
-pub fn openNativeScope(self: *Self, allocator: std.mem.Allocator, index: u64) std.mem.Allocator.Error!*const abi.ScopeWindow {
+pub fn openNativeScope(self: *Self, index: u64) *const abi.ScopeWindow {
     self.current = @intCast(index);
 
     const manifest = self.config();
@@ -201,11 +214,15 @@ pub fn openNativeScope(self: *Self, allocator: std.mem.Allocator, index: u64) st
 
     borrowModules(self, manifest.native_modules, manifest.include_paths);
 
-    self.alias_rows = .{
-        .source = &self.alias_declarations,
-        .configured = try aliases.configured(allocator, manifest.native_modules),
+    self.alias_names = memory.borrowOptionalListColumn("abi_aliases", "name", manifest.native_modules);
+    self.alias_requests = memory.borrowOptionalListColumn("abi_aliases", "specifier", manifest.native_modules);
+
+    self.configured_aliases = .{
+        .names = zx.columns.pointer(@FieldType(ConfiguredAliases, "names"), @as(*const memory.ListColumn, &self.alias_names)),
+        .requests = zx.columns.pointer(@FieldType(ConfiguredAliases, "requests"), @as(*const memory.ListColumn, &self.alias_requests)),
     };
 
+    self.alias_rows = .{ .source = &self.alias_declarations, .configured = &self.configured_aliases };
     self.owner = .{ .owner = root, .entry_root = self.entry_root, .compiled = false };
 
     self.window = .{
@@ -230,7 +247,7 @@ pub fn openNativeScopeArtifact(self: *Self, path: []const u8) !void {
         .inputs = self.inputs,
     });
 
-    self.compiled_modules = zx.columns.columns(aliases.Modules, self.compiled.?.program.native_modules);
+    self.compiled_modules = zx.columns.columns(CompiledModules, self.compiled.?.program.native_modules);
     self.compiled_view = .{ .modules = &self.compiled_modules, .instance = root };
     self.owner.compiled = true;
 }
@@ -311,10 +328,11 @@ pub fn finishNativeScopeDeclarations(self: *Self, declarations: []const *const a
     }
 
     if (self.compiled == null and self.config().native_modules.len != 0) {
-        self.alias_native.init(self.native);
-        self.alias_external.init(self.legacy);
-
-        self.alias_declarations = .{ .interfaces = &self.alias_native.view, .externals = &self.alias_external.view };
+        self.alias_native = memory.borrowReadFields(declaration_fields, self.native);
+        self.alias_external = memory.borrowReadFields(declaration_fields, self.legacy);
+        self.alias_native_view = self.alias_native.bind(AliasView);
+        self.alias_external_view = self.alias_external.bind(AliasView);
+        self.alias_declarations = .{ .interfaces = &self.alias_native_view, .externals = &self.alias_external_view };
     }
 
     active.native_interfaces = self.native;

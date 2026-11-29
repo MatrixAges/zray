@@ -123,7 +123,7 @@ const Builder = @import("../../program.zig").Builder;
 const ir = zx.ir;
 const zx = @import("zx");
 const Binding = @import("frontend").expressions.Binding;
-const CaptureLayout = @import("../../task_captures.zig").Layout;
+const CaptureLayout = @import("../../flow_compile.zig").Captures.Layout;
 const CaptureParameters = @import("../capture/source.zig").Parameters;
 
 pub fn bindCaptures(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, input_type: ir.TypeId, captures: CaptureParameters, span: zx.Span) std.mem.Allocator.Error!void {

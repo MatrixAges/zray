@@ -140,7 +140,7 @@ pub const CallWorkspace = struct {
     natives: ir.NativeModuleStorage,
     checked: bool = false,
     pub fn init(allocator: std.mem.Allocator, context: *const Context) !CallWorkspace {
-        const types = try @import("../analysis/type_table.zig").storage(allocator, context.types);
+        const types = try @import("../analysis/semantic/merging/commit.zig").storage(allocator, context.types);
 
         var origins: Origins = if (comptime generated)
             try Origins.copy(allocator, context.nominal_types)

@@ -1,10 +1,7 @@
 <Module>
     <Type from="model" as="Walk" />
-    <Type from="effect" as="Unification" />
 
-    <Args in={Walk.Prepare} out={void} />
-
-    <Store from="unification" as="unification" />
+    <Args in={Walk.Prepare} out={Walk.Frame} />
 
     <Call fn="plan" in={$in} />
 
@@ -16,12 +13,5 @@
         ]}
     />
 
-    <Call
-        fn="stage"
-        in={{
-            step: Unification.Step.CaptureFrame,
-            frame: $ctx.snapshot
-        }}
-        setter={[$store.unification.effect]}
-    />
+    <Return value={$ctx.snapshot} />
 </Module>

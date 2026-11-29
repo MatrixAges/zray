@@ -11,7 +11,8 @@ import type {
     WorkspaceFiles
 } from "native_build_host"
 import type { ObservationContext } from "snapshot_host"
-import type { NativeModules, Setup, Views } from "../../../command/scope/model"
+import type { RenderedFile } from "../../../abi/workflow"
+import type { NativeModules, Setup } from "../../../command/scope/model"
 
 export type ProcessContext = {
     environment: EnvironmentEntry[],
@@ -47,7 +48,6 @@ export type CommandInvocation = {
     generated: Generated,
     node: bool,
     wasm: bool,
-    abi_count: u64,
     options: CommandOptions
 }
 
@@ -57,7 +57,7 @@ export type NativeWalk = ProcessContext & {
     modules: NativeModules,
     imports: ReadColumn,
     setup: Setup,
-    abi_views: Views
+    abi_views: RenderedFile[]
 }
 
 export type CommandContext = {
@@ -115,7 +115,7 @@ export type PathWalk = {
 export type AbiWalk = Chunks & {
     view_count: u64,
     builtins: SupportModule[],
-    views: Views,
+    views: RenderedFile[],
     directory: string,
     settings: string[]
 }

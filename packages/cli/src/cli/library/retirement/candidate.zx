@@ -1,12 +1,12 @@
 import os from "std:os"
 import strings from "std:string"
-import { resolvePathParts as resolve } from "lexical_path"
 import memory from "memory"
 
 import admit from "../../native_sources/inventory/admit"
 import { backslash, slash } from "../../package/workspace/const"
 import isAbsolute from "../../standard/path/absolute"
 import relativeFrom from "../../standard/path/relative_from"
+import resolve from "../../standard/path/resolve"
 import { Selection } from "./model"
 
 import type { Candidate as Input } from "./model"
@@ -19,7 +19,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { directory, previous, targets, index } = in
 
-    const entry = memory.readTextColumn(previous.paths, index)
+    const entry = (memory.readTextColumn(previous.paths, index, false) ?? "")
 
     const path = resolve([
         directory,

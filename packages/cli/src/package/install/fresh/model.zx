@@ -7,33 +7,20 @@ import type {
     Release
 } from "installation_host"
 import type { ManifestData } from "package_workspace_host"
-import type { Fresh, Status } from "../model"
-
-export type Closure = Fresh & {
-    owner: u64,
-    consumed: u64,
-    count: u64,
-    paths: string[],
-    running: bool,
-    status: Status
-}
+import type { Closure, DependencyState, Status } from "../model"
 
 export type Edges = Closure.Omit("maximum_edges", "consumed", "running", "status") & {
     remaining: u64
 }
 
-export type Dependency = Edges & {
-    cursor: u64,
-    batches: Edge[][],
-    running: bool,
-    status: Status
-}
+export type Dependency = Edges.Omit("progress") & DependencyState
 
 export type EdgeResult = {
     status: Status,
     consumed: u64,
     count: u64,
-    paths: string[]
+    paths: string[],
+    progress?: DependencyState
 }
 
 export type DeclarationInput = {

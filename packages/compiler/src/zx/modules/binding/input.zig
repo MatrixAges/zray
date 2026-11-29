@@ -15,7 +15,7 @@ pub const Storage = struct {
     input: Record,
     names: valueType(Names),
     exports: valueType(Exports),
-    export_rows: []const memory.NamedId,
+    export_rows: memory.NamedRows,
     constants: valueType(Constants),
     members: valueType(Members),
     signatures: valueType(Members),
@@ -32,8 +32,8 @@ pub const Storage = struct {
         self.export_rows = memory.borrowNamedRows("type_id", symbols.exports);
 
         self.exports = record(Exports, .{
-            .rows = @as(field(Exports, "rows"), @ptrCast(&self.export_rows)),
-            .length = @as(u64, self.export_rows.len),
+            .rows = zx.columns.pointer(field(Exports, "rows"), @as(*const memory.NamedRows, &self.export_rows)),
+            .length = self.export_rows.count,
         });
 
         self.constant_names = memory.borrowTextColumn("name", symbols.constants);
@@ -173,7 +173,7 @@ pub const Destinations = struct {
     pub const FunctionList = struct { members: BindingMembers, imports: *std.ArrayList(Binding) };
 
     pub const Publication = struct {
-        alias_source: []const memory.NamedId,
+        alias_source: memory.NamedRows,
         member_ports: Binding.Readable,
         member_source: FunctionSource,
         fallback: Fallback,
@@ -182,7 +182,7 @@ pub const Destinations = struct {
         destinations: DeliveryDestinations,
         pub fn init(self: *Publication, types: TypeLists, functions: ?FunctionList) void {
             self.alias_source = memory.borrowNamedRows("type_id", types.exports);
-            self.aliases_input = .{ .source = @ptrCast(&self.alias_source) };
+            self.aliases_input = .{ .source = zx.columns.pointer(@FieldType(Aliases, "source"), @as(*const memory.NamedRows, &self.alias_source)) };
 
             if (functions) |list| {
                 self.member_ports = Binding.Readable.borrowRows(list.members.named);

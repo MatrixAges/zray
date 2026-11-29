@@ -4,7 +4,8 @@ import { invalid_setter_list, missing_setter } from "./const"
 
 import type { Binding, Expression, Scope } from "./model"
 
-export type Input = Expression & {
+export type Input = {
+    expression?: Expression,
     scope: Scope
 }
 
@@ -15,7 +16,18 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const root = in.tree.nodes[in.root]
+    const expression = in.expression
+
+    if (expression == null) {
+        return {
+            offset: 0,
+            message: invalid_setter_list
+        }
+    }
+
+    const { source, tree } = expression
+
+    const root = tree.nodes[expression.root]
 
     if (root.kind != ExprKind.List || root.count != 1) {
         return {
@@ -24,7 +36,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const path = in.tree.items[root.head - 1].value
+    const path = tree.items[root.head - 1].value
 
     const { names, paths, types } = in.scope
 
@@ -37,8 +49,8 @@ export default function (in: Input): Output {
         while: state => state.position == null && state.index < names.length,
         next: state => {
             if (matches({
-                source: in.source,
-                nodes: in.tree.nodes,
+                source,
+                nodes: tree.nodes,
                 native_names: null,
                 node: path,
                 path: names[state.index],
@@ -54,7 +66,7 @@ export default function (in: Input): Output {
 
     if (selected == null) {
         return {
-            offset: in.tree.nodes[path].span.start,
+            offset: tree.nodes[path].span.start,
             message: missing_setter
         }
     }

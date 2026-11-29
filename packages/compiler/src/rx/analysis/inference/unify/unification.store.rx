@@ -1,20 +1,17 @@
 <Store name="rx_unification" version={1}>
     <Type from="effect" as="Unification" />
-    <Type from="model" as="Walk" />
     <Type from="../unification/fields/publish" as="Fields" />
 
     <Object name="effect">
         <Field
             name="step"
             type={Unification.Step}
-            value={Unification.Step.CaptureFrame}
+            value={Unification.Step.ReadAlignment}
         />
 
-        <Field name="frame" type={Walk.Frame?} value={null} />
         <Field name="existing_names" type={string[]?} value={null} />
         <Field name="existing_values" type={u32[]?} value={null} />
         <Field name="incoming_values" type={u32[]?} value={null} />
-        <Field name="closed" type={bool?} value={null} />
         <Field name="length" type={u64?} value={null} />
         <Field name="capacity" type={u64?} value={null} />
         <Field name="additions" type={Fields.Addition[]?} value={null} />
@@ -29,11 +26,10 @@
         <Field name="type_id" type={u32?} value={null} />
         <Field name="id" type={u32} value={0} />
         <Field name="merged" type={u32[]} value={[]} />
+        <Field name="left_names" type={string[]} value={[]} />
         <Field name="field_names" type={string[]} value={[]} />
         <Field name="field_values" type={u32[]} value={[]} />
-        <Field name="positions" type={u64[]} value={[]} />
         <Field name="prefix" type={u64} value={0} />
-        <Field name="field_length" type={u64} value={0} />
         <Field name="field_capacity" type={u64} value={0} />
         <Field name="published" type={u64} value={0} />
     </Object>

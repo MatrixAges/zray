@@ -24,7 +24,6 @@
     <Call
         fn="../conversion/emit/publish_ast"
         in={{
-            frame: $in.frame,
             writer: $in.writer,
             output: $ctx.build.result
         }}
@@ -32,9 +31,9 @@
 
     <If on={$in.choice.capture}>
         <Call
-            fn="execute_model.retainLoweringText"
+            fn="execute_model.retainText"
             in={[
-                $in.frame,
+                $in.writer,
                 $ctx.build.name
             ]}
         />
@@ -45,7 +44,7 @@
                 $ctx.publish_ast.root,
                 $ctx.publish_ast.binding,
                 $ctx.publish_ast.body,
-                $ctx.retainLoweringText
+                $ctx.retainText
             ]}
         />
 

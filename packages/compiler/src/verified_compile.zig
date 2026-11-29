@@ -1,5 +1,7 @@
 const std = @import("std");
 const compiler = @import("root.zig");
+const genz = @import("genz");
+const zx = @import("zx");
 
 pub const Options = struct {
     io: std.Io,
@@ -37,12 +39,12 @@ pub fn emit(allocator: std.mem.Allocator, options: Options, analyzed: *const com
 fn render(allocator: std.mem.Allocator, options: Options, program: compiler.ir.Program) !compiler.Result {
     if (program.native_modules.count() != 0) {
         const writer = options.type_output orelse return .{ .diagnostic = .{ .code = .module, .span = .{ .start = 0, .end = 0 }, .message = "native modules require shared type output; use --out or build" } };
-        const bundle = if (options.concurrent_analysis) try @import("genz").zx.bundleConcurrent(allocator, program) else try @import("genz").zx.bundle(allocator, program);
+        const bundle = if (options.concurrent_analysis) try genz.zx.bundleConcurrent(allocator, program) else try genz.zx.bundle(allocator, program);
 
         defer allocator.free(bundle.types);
         errdefer allocator.free(bundle.source);
 
-        const aliases = try @import("backends/zig/source_abi.zig").render(allocator, program.native_modules, options.project);
+        const aliases = try renderSourceAliases(allocator, program.native_modules, options.project);
 
         defer allocator.free(aliases);
 
@@ -52,7 +54,56 @@ fn render(allocator: std.mem.Allocator, options: Options, program: compiler.ir.P
         return .{ .source = bundle.source };
     }
 
-    return .{ .source = if (options.concurrent_analysis) try @import("genz").zx.emitConcurrent(allocator, program) else try @import("genz").zx.emit(allocator, program) };
+    return .{ .source = if (options.concurrent_analysis) try genz.zx.emitConcurrent(allocator, program) else try genz.zx.emit(allocator, program) };
+}
+
+fn renderSourceAliases(allocator: std.mem.Allocator, modules: compiler.ir.NativeModuleTable, options: compiler.project.Options) ![]u8 {
+    const rule = @import("generated_source_abi");
+    const Input = std.meta.Child(rule.Input);
+    const Sources = std.meta.Child(@FieldType(Input, "fallback"));
+    const Lists = std.meta.Child(@FieldType(Sources, "interfaces"));
+    const fields = .{ .specifiers = "specifier", .identities = "identity" };
+    const memory = zx.memory;
+    const scopes = options.package_scopes;
+    const roots = memory.borrowTextColumn("root", scopes);
+    const interfaces = memory.borrowListFields(&.{"native_interfaces"}, fields, scopes);
+    const externals = memory.borrowListFields(&.{"externals"}, fields, scopes);
+
+    const defaults: []const compiler.project.PackageScope = &.{.{
+        .root = options.root_dir,
+        .packages = &.{},
+        .native_interfaces = options.native_interfaces,
+        .externals = options.externals,
+    }};
+
+    const default_interfaces = memory.borrowListFields(&.{"native_interfaces"}, fields, defaults);
+    const default_externals = memory.borrowListFields(&.{"externals"}, fields, defaults);
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    var buffer: [std.heap.page_size_min]u8 = undefined;
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+
+    defer arena.deinit();
+
+    const input: Input = .{
+        .modules = &.{ .specifiers = modules.specifiers, .identities = modules.identities },
+        .scopes = &.{
+            .count = scopes.len,
+            .roots = @ptrCast(&roots),
+            .interfaces = &interfaces.bind(Lists),
+            .externals = &externals.bind(Lists),
+        },
+        .fallback = &.{ .interfaces = &default_interfaces.bind(Lists), .externals = &default_externals.bind(Lists) },
+        .root = options.root_dir,
+    };
+
+    const module = (rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        else => unreachable,
+    }) orelse return allocator.dupe(u8, "");
+
+    if (!module.valid) return error.OutOfMemory;
+
+    return compiler.zig.file_ledger.renderModule(allocator, arena.allocator(), std.meta.Child(@TypeOf(module)), module);
 }
 
 pub const ModuleResult = union(enum) {
@@ -126,21 +177,9 @@ fn checkRequirements(allocator: std.mem.Allocator, options: Options, program: co
         for (program.native_modules.import_names) |name| try dependencies.append(allocator, try allocator.dupe(u8, name));
     }
 
-    if (!program.type_only and requiresVerification(program, options.solver)) {
+    if (!program.type_only and (options.solver != null or compiler.verification.hasContracts(&program))) {
         if (!try compiler.verification.check(options.io, options.verification_allocator orelse allocator, program, options.sources, options.project.entry, .{ .solver = options.solver }, options.writer)) return .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = "program verification did not succeed; code was not generated" };
     }
 
     return null;
-}
-
-fn requiresVerification(program: compiler.ir.Program, solver: ?[]const u8) bool {
-    if (program.contracts.count() != 0 or solver != null) return true;
-
-    for (0..program.functions.count()) |function_row| {
-        const function = program.functions.at(function_row);
-
-        if (function.contracts.count() != 0) return true;
-    }
-
-    return false;
 }

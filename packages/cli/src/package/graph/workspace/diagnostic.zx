@@ -37,8 +37,10 @@ export default function (in: Input): Output {
     }
 
     if (package_issue != "") {
-        const owner_path = memory.readTextColumn(in.paths, owner)
-        const owner_name = memory.readTextColumn(in.declarations.names, owner)
+        const owner_path = (memory.readTextColumn(in.paths, owner, false) ?? "")
+
+        const owner_name =
+            (memory.readTextColumn(in.declarations.names, owner, false) ?? "")
 
         return {
             status: Status.InvalidPackageGraph,
@@ -57,7 +59,7 @@ export default function (in: Input): Output {
     }
 
     if (message != "") {
-        const owner_path = memory.readTextColumn(in.paths, owner)
+        const owner_path = (memory.readTextColumn(in.paths, owner, false) ?? "")
         const production = in.declarations.production_names
         const count = memory.listLength(production, owner)
 

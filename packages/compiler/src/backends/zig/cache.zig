@@ -5,13 +5,17 @@ const Route = if (generated_parser) lookup.Output else enum { Held, Stored, Miss
 const writer_rule = if (generated_parser) @import("generated_run_generation_cache_writer") else void;
 const WriterMode = if (generated_parser) @FieldType(std.meta.Child(writer_rule.Input), "mode") else enum { Wait, Synchronous, Background };
 
-const WriterPlan = if (generated_parser) Result(writer_rule) else struct {
-    finish: SeedAction,
-    start: SeedAction,
-    const SeedAction = enum { Idle, Join, Drain, Spawn };
+const WriterAction = if (generated_parser)
+    @FieldType(std.meta.Child(WriterEffects.Store), "action")
+
+else
+    enum { Idle, Join, Drain, Spawn };
+
+const WriterPlan = struct {
+    finish: WriterAction,
+    start: WriterAction,
 };
 
-const WriterAction = @FieldType(WriterPlan, "finish");
 const resident = if (generated_parser) @import("generated_generation_cache_resident") else void;
 
 const Resident = struct {
@@ -201,7 +205,7 @@ fn runWriter(self: *Self, mode: WriterMode) void {
 
     if (!active and (mode == .Wait or !waiting)) return;
 
-    const plan: WriterPlan = if (comptime generated_parser) generated: {
+    if (comptime generated_parser) {
         const input: std.meta.Child(writer_rule.Input) = .{
             .mode = mode,
             .active = active,
@@ -209,14 +213,39 @@ fn runWriter(self: *Self, mode: WriterMode) void {
             .waiting = waiting,
         };
 
-        var fixed = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        var operation: WriterEffects.Store = &.{ .action = .Idle, .finishing = false };
+        var effects: WriterEffects = .{ .cache = self, .store_0 = &operation };
 
-        break :generated zx.columns.invoke(writer_rule.executeValue, fixed.allocator(), &input) catch unreachable;
-    } else seedSchedule(mode, active, self.writer != null, waiting);
+        return writer_rule.executeIn(scratch.allocator(), &input, &effects) catch unreachable;
+    }
+
+    const plan = seedSchedule(mode, active, self.writer != null, waiting);
 
     self.completeWrites(plan.finish);
+    self.startWriter(plan.start);
+}
 
-    switch (plan.start) {
+const WriterEffects = struct {
+    const Store = std.meta.Child(@FieldType(writer_rule.zx_pending, "store_0"));
+    cache: *Self,
+    store_0: *Store,
+    pub fn commit(self: *WriterEffects, pending: writer_rule.zx_pending) error{}!void {
+        const operation = pending.store_0 orelse return;
+
+        if (operation.finishing) {
+            self.cache.completeWrites(operation.action);
+        } else {
+            self.cache.startWriter(operation.action);
+        }
+
+        self.store_0.* = operation;
+    }
+};
+
+fn startWriter(self: *Self, action: WriterAction) void {
+    switch (action) {
         .Idle => {},
         .Drain => self.startWrites(false),
         .Spawn => self.startWrites(true),
@@ -398,6 +427,43 @@ const Record = struct {
     }
 };
 
+const RecordPublication = struct {
+    const rule = @import("generated_store_generation_cache_record");
+    const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
+
+    record: Record,
+    previous: ?*const Entry,
+    queued: Unwritten,
+    store_0: *Store,
+    pub fn commit(self: *RecordPublication, pending: rule.zx_pending) std.mem.Allocator.Error!void {
+        const operation = pending.store_0 orelse return;
+        const cache = self.record.cache;
+
+        switch (operation.step) {
+            .Finish => cache.completeWrites(operation.finish),
+            .Release => {
+                const entry = self.previous.?;
+
+                cache.sourceAllocator(entry.owner).free(entry.source);
+            },
+            .Publish => {
+                const appended: ?usize = if (operation.append) |row| @intCast(row) else null;
+
+                try self.record.write(appended);
+
+                if (operation.retire) |row| {
+                    cache.unwritten.records.items[@intCast(row)].retired = true;
+                    cache.unwritten.has_retired = true;
+                }
+
+                if (appended != null) cache.unwritten.records.appendAssumeCapacity(self.queued);
+            },
+        }
+
+        self.store_0.* = operation;
+    }
+};
+
 fn store(self: *Self, name: []const u8, value: Entry, enqueue: bool) std.mem.Allocator.Error!void {
     const found = self.entries.position(name);
     const previous = if (found.row) |row| &self.entries.values.items[row] else null;
@@ -407,7 +473,7 @@ fn store(self: *Self, name: []const u8, value: Entry, enqueue: bool) std.mem.All
     if (comptime generated_parser) {
         if (self.storage != null and enqueue) try self.unwritten.records.ensureUnusedCapacity(self.allocator, 1);
 
-        const rule = @import("generated_store_generation_cache_record");
+        const rule = RecordPublication.rule;
         const Input = std.meta.Child(rule.Input);
         const Prior = std.meta.Child(@typeInfo(@FieldType(Input, "previous")).optional.child);
         const prior: Prior = if (previous) |entry| .{ .pending = entry.pending, .source = entry.source } else undefined;
@@ -423,31 +489,19 @@ fn store(self: *Self, name: []const u8, value: Entry, enqueue: bool) std.mem.All
             .needs_write = enqueue,
         };
 
-        var buffer: [512]u8 = undefined;
-        var fixed = std.heap.FixedBufferAllocator.init(&buffer);
-        const outcome = rule.executeIn(fixed.allocator(), &input) catch unreachable;
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, self.allocator);
+        var arena = std.heap.ArenaAllocator.init(scratch.allocator());
 
-        self.completeWrites(outcome.finish);
+        defer arena.deinit();
 
-        if (outcome.release) {
-            const entry = previous.?;
+        var operation: RecordPublication.Store = &.{ .step = .Publish, .finish = .Idle, .append = null, .retire = null };
+        var effects: RecordPublication = .{ .record = binding, .previous = previous, .queued = queued, .store_0 = &operation };
 
-            self.sourceAllocator(entry.owner).free(entry.source);
-        }
-
-        const pending: ?usize = if (outcome.append) |row| @intCast(row) else null;
-
-        try binding.write(pending);
-
-        if (outcome.retire) |row| {
-            self.unwritten.records.items[@intCast(row)].retired = true;
-
-            self.unwritten.has_retired = true;
-        }
-
-        if (pending != null) self.unwritten.records.appendAssumeCapacity(queued);
-
-        return;
+        return rule.executeIn(arena.allocator(), &input, &effects) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            else => unreachable,
+        };
     }
 
     const prior: ?Previous = if (previous) |entry| if (entry.pending) |row| .{ .pending = row, .source = entry.source } else null else null;
@@ -596,10 +650,12 @@ const Storage = struct {
     pub fn read(self: Storage, allocator: std.mem.Allocator, key: [32]u8) !?[]u8 {
         const key_hex = std.fmt.bytesToHex(key, .lower);
         var path_buffer: [path_capacity]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&path_buffer, allocator);
-        const path = try self.filePath(scratch.allocator(), &key_hex);
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        var scratch = std.heap.BufferFirstAllocator.init(&path_buffer, arena.allocator());
 
-        defer scratch.allocator().free(path);
+        defer arena.deinit();
+
+        const path = try self.filePath(scratch.allocator(), &key_hex);
 
         const file = std.Io.Dir.cwd().openFile(self.io, path, .{}) catch |err| switch (err) {
             error.FileNotFound => return null,
@@ -659,45 +715,49 @@ const Storage = struct {
         return source;
     }
     pub fn write(self: Storage, allocator: std.mem.Allocator, key: [32]u8, source: []const u8) !bool {
+        const Frame = struct { path: []const u8, header: []const u8 };
         const key_hex = std.fmt.bytesToHex(key, .lower);
-        var buffer: [stack_capacity]u8 = undefined;
-        var frame_buffer: [if (generated_parser) 2048 else 0]u8 = undefined;
+        var seed_buffer: [if (generated_parser) 0 else stack_capacity]u8 = undefined;
+        var frame_buffer: [if (generated_parser) 2048 + path_capacity else path_capacity]u8 = undefined;
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        var scratch = std.heap.BufferFirstAllocator.init(&frame_buffer, arena.allocator());
 
-        const header = if (comptime generated_parser) frame: {
+        defer arena.deinit();
+
+        const frame: Frame = if (comptime generated_parser) generated: {
             const encode = @import("generated_generation_cache_envelope");
-            var frame_memory = std.heap.FixedBufferAllocator.init(&frame_buffer);
 
-            const encoded = (encode.executeIn(frame_memory.allocator(), &.{
+            const encoded = (encode.executeIn(scratch.allocator(), &.{
+                .directory = self.directory,
                 .compiler = &self.compiler_hex,
                 .key = &key_hex,
                 .size = source.len,
-                .reading = false,
-            }) catch |err| {
-                std.debug.panic("generation cache header could not be encoded: {s}", .{@errorName(err)});
+            }) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+                else => unreachable,
             }) orelse return false;
 
-            break :frame encoded.bytes;
-        } else (self.seedHeader(&buffer, &key_hex, source.len, false) orelse return false).bytes;
+            break :generated .{ .path = encoded.path, .header = encoded.header };
+        } else seed: {
+            const header = self.seedHeader(&seed_buffer, &key_hex, source.len, false) orelse return false;
 
-        var path_buffer: [path_capacity]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&path_buffer, allocator);
-        const path = try self.filePath(scratch.allocator(), &key_hex);
-
-        defer scratch.allocator().free(path);
+            break :seed .{ .path = try self.filePath(scratch.allocator(), &key_hex), .header = header.bytes };
+        };
 
         const directory = std.Io.Dir.cwd();
 
-        const file = directory.createFile(self.io, path, .{}) catch |err| switch (err) {
+        const file = directory.createFile(self.io, frame.path, .{}) catch |err| switch (err) {
             error.FileNotFound => created: {
                 try directory.createDirPath(self.io, self.directory);
 
-                break :created try directory.createFile(self.io, path, .{});
+                break :created try directory.createFile(self.io, frame.path, .{});
             },
             else => return err,
         };
 
         defer file.close(self.io);
 
+        const header = frame.header;
         const written = try file.writeStreaming(self.io, header, &.{source}, 1);
 
         if (written < header.len) try file.writeStreamingAll(self.io, header[written..]);
@@ -729,19 +789,12 @@ const Storage = struct {
 
         return .{ .bytes = bytes, .payload_size = @intCast(payload_size) };
     }
-    fn filePath(self: Storage, allocator: std.mem.Allocator, key: []const u8) std.mem.Allocator.Error![]u8 {
+    fn filePath(self: Storage, allocator: std.mem.Allocator, key: []const u8) std.mem.Allocator.Error![]const u8 {
         if (comptime !generated_parser) return std.fmt.allocPrint(allocator, "{s}/{s}.cache", .{ self.directory, key });
 
         const path = @import("generated_generation_cache_path");
-        var buffer: [512]u8 = undefined;
-        var backing = std.heap.BufferFirstAllocator.init(&buffer, allocator);
-        var arena = std.heap.ArenaAllocator.init(backing.allocator());
 
-        defer arena.deinit();
-
-        const encoded = try path.executeIn(arena.allocator(), &.{ .directory = self.directory, .key = key });
-
-        return allocator.dupe(u8, encoded);
+        return path.executeIn(allocator, &.{ .directory = self.directory, .key = key });
     }
 };
 
@@ -1118,7 +1171,7 @@ pub const Fingerprint = struct {
                 .output_type = @backingInt(program.output_type),
             };
 
-            const exported: Exported = .{ .prefix = context.prefix, .rows = @ptrCast(&view), .count = view.len };
+            const exported: Exported = .{ .prefix = context.prefix, .rows = zx.columns.pointer(@FieldType(Exported, "rows"), &view), .count = view.count };
             const Leading = UnitPrefix(Input);
             const encoded = flagBytes(state.entry_flags);
 

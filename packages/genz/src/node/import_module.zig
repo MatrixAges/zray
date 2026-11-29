@@ -98,7 +98,7 @@ pub fn appendColumns(allocator: std.mem.Allocator, target: *Storage, source: any
     };
 
     var scratch_buf: [2048]u8 = undefined;
-    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    var arena = zx.Arena.init(payloads.scratch_backing);
 
     defer arena.deinit();
 

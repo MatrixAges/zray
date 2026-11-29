@@ -1,7 +1,8 @@
 <Module>
     <Type from="model" as="Aliases" />
+    <Type from="genz/abi/model" as="View" />
 
-    <Args in={Aliases.Input} out={Aliases.Output} />
+    <Args in={Aliases.Input} out={View.Output?} />
 
     <Call fn="scoped" in={$in.modules.identities} />
 
@@ -21,16 +22,25 @@
     <Call
         fn="candidates"
         in={{
-            modules: $in.modules,
-            interfaces: $ctx.scope == null ? $in.fallback.interfaces :
-                $in.scopes.interfaces,
-            externals: $ctx.scope == null ? $in.fallback.externals :
-                $in.scopes.externals,
-            scope: $ctx.scope ?? 0
+            ...$in.pick([
+                "modules",
+                "scopes",
+                "fallback"
+            ]),
+            scope: $ctx.scope
         }}
     />
 
     <Call fn="unique" />
 
-    <Return value={$ctx.unique} />
+    <Call
+        module="../../../genz/analysis/abi/view/build"
+        in={{
+            names: [],
+            aliases: $ctx.unique,
+            imported: false
+        }}
+    />
+
+    <Return value={$ctx.build} />
 </Module>

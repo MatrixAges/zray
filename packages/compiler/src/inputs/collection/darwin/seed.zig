@@ -1,5 +1,5 @@
 const std = @import("std");
-const Record = @import("../../collection.zig").darwin_directory.Record;
+const Record = @import("../../generation.zig").SeedCollection.darwin_directory.Record;
 const DecodeError = error{InvalidDirectoryRecord};
 pub const bitmap_count = 5;
 pub const buffer_size = 32 * 1024;

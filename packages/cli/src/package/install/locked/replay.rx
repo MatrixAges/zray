@@ -1,21 +1,14 @@
 <Module>
     <Type from="../model" as="Installation" />
 
-    <Args in={Installation.Replay} out={Installation.ReplayOutcome} />
-
-    <Call fn="begin" in={$in} />
+    <Args in={Installation.ReplayWalk} out={Installation.ReplayWalk} />
 
     <Loop
         on={$in.status == Installation.Status.Installed &&
-            $in.index < $in.locked_workspace.length}
+            $in.index < $in.locked_workspace.length && $in.pending == null}
     >
-        <Call module="paths" />
+        <Call module="paths" in={$in} />
     </Loop>
 
-    <Return
-        value={$ctx.paths.pick([
-            "paths",
-            "status"
-        ])}
-    />
+    <Return value={$ctx.paths} />
 </Module>

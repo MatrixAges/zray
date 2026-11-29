@@ -15,5 +15,13 @@ export type Output = Tag
 export default function (in: Input): Output {
     const [layout, node] = in
 
-    return classify(columns.readBorrowedRowText(node, layout.node_name))
+    return classify(
+        (
+            columns.readBorrowedRowText(
+                node,
+                layout.node_name,
+                false
+            ) ?? ""
+        )
+    )
 }

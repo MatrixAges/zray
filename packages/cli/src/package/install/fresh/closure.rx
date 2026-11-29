@@ -1,8 +1,7 @@
 <Module>
-    <Type from="model" as="Fresh" />
     <Type from="../model" as="Installation" />
 
-    <Args in={Fresh.Closure} out={Fresh.Closure} />
+    <Args in={Installation.Closure} out={Installation.Closure} />
 
     <If on={$in.owner >= $in.count}>
         <Return
@@ -27,15 +26,30 @@
                 "members",
                 "maximum_packages",
                 "owner",
-                "count"
+                "count",
+                "progress"
             ]),
             remaining: $in.maximum_edges - $in.consumed
         }}
     />
 
+    <If on={$ctx.edges.progress != null}>
+        <Return
+            value={{
+                ...$in,
+                running: false,
+                status: $ctx.edges.status,
+                count: $ctx.edges.count,
+                paths: $ctx.edges.paths,
+                progress: $ctx.edges.progress
+            }}
+        />
+    </If>
+
     <Return
         value={{
             ...$in,
+            progress: null,
             owner: $in.owner + 1,
             running: $ctx.edges.status == Installation.Status.Installed,
             status: $ctx.edges.status,

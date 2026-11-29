@@ -36,14 +36,15 @@ export type Observed = {
 
 export type Plan = {
     directory: string,
-    physical_root: string,
+    format_version: u32,
     managed: string[],
     observed: Observed,
     previous: Entries,
     separator: u8
 }
 
-export type Candidate = Plan.Omit("managed") & {
+export type Candidate = Plan.Omit("managed", "format_version") & {
+    physical_root: string,
     targets: string[],
     index: u64
 }

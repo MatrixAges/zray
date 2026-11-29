@@ -22,7 +22,7 @@
         />
     </If>
 
-    <If on={$in.node && $in.resources == null}>
+    <If on={$in.node && $in.node_sources == null}>
         <Return
             value={{
                 phase: Backend.Phase.RenderResources
@@ -52,10 +52,18 @@
             />
         </If>
 
+        <Call module="../../../abi/run" in={$in.abi_input} />
+
+        <Call fn="../../../workspace_files/options" in={$in.cli_options} />
+        <Call fn="../../../workspace_files/node_resources" in={$in.node_sources} />
+
         <Return
             value={{
                 phase: Backend.Phase.RenderWorkspace,
-                runner: $ctx.runner_plan.kind
+                runner: $ctx.runner_plan.kind,
+                abi: $ctx.run,
+                cache_options: $ctx.options,
+                resources: $ctx.node_resources
             }}
         />
     </If>

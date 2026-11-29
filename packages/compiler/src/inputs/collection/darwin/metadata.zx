@@ -1,4 +1,4 @@
-import memory from "memory"
+import readU64 from "core/bytes/read_u64"
 
 import {
     modified_seconds_offset,
@@ -16,29 +16,38 @@ export type Input = Record
 export type Output = DecodedMetadata
 
 export default function (in: Input): Output {
-    const { bytes: record, little_endian } = in
-
-    const inode = memory.readU64Bytes(record, inode_offset, little_endian)
-    const size = memory.readU64Bytes(record, size_offset, little_endian)
-
-    const modified_seconds =
-        memory.readU64Bytes(record, modified_seconds_offset, little_endian)
-
-    const modified_nanos =
-        memory.readU64Bytes(record, modified_nanos_offset, little_endian)
-
-    const changed_seconds =
-        memory.readU64Bytes(record, changed_seconds_offset, little_endian)
-
-    const changed_nanos =
-        memory.readU64Bytes(record, changed_nanos_offset, little_endian)
+    const { bytes: source, little_endian } = in
 
     return {
-        inode,
-        size,
-        modified_seconds,
-        modified_nanos,
-        changed_seconds,
-        changed_nanos
+        inode: readU64({
+            source,
+            offset: inode_offset,
+            little_endian
+        }),
+        size: readU64({
+            source,
+            offset: size_offset,
+            little_endian
+        }),
+        modified_seconds: readU64({
+            source,
+            offset: modified_seconds_offset,
+            little_endian
+        }),
+        modified_nanos: readU64({
+            source,
+            offset: modified_nanos_offset,
+            little_endian
+        }),
+        changed_seconds: readU64({
+            source,
+            offset: changed_seconds_offset,
+            little_endian
+        }),
+        changed_nanos: readU64({
+            source,
+            offset: changed_nanos_offset,
+            little_endian
+        })
     }
 }

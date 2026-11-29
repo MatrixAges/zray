@@ -14,15 +14,14 @@ pub fn build(b: *std.Build) void {
         _ = files.addCopyDirectory(b.path(b.fmt("src/{s}", .{dir})), dir, .{ .include_extensions = &.{ ".zx", ".rx" } });
     }
 
-    for ([_][]const u8{ "const.zx", "ascii/const.zx", "bytes/map/capacity.zx", "bytes/index/const.zx", "bytes/index/borrowed/probe.zx", "bytes/index/borrowed/probe_slice.zx", "bytes/index/borrowed/refresh.zx", "bytes/index/sorted_text.zx" }) |file| {
+    for ([_][]const u8{ "const.zx", "ascii/const.zx", "bytes/borrow_text.zx", "bytes/map/capacity.zx", "bytes/index/const.zx", "bytes/index/borrowed/probe.zx", "bytes/index/borrowed/probe_slice.zx", "bytes/index/borrowed/refresh.zx", "bytes/index/sorted_text.zx" }) |file| {
         _ = files.addCopyFile(core.path(b.fmt("src/{s}", .{file})), b.fmt("core/{s}", .{file}));
     }
 
     _ = files.addCopyDirectory(core.path("src/row_buffer"), "core/row_buffer", .{ .include_extensions = &.{".zx"} });
+    _ = files.addCopyDirectory(compiler.path("src/zx/modules/path"), "compiler_path", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyFile(compiler.namedLazyPath("memory_interface"), "memory/index.d.zx");
     _ = files.addCopyFile(compiler.namedLazyPath("memory_columns_interface"), "memory/columns.d.zx");
-    _ = files.addCopyFile(compiler.path("src/zx/modules/path/lexical.d.zx"), "memory/lexical.d.zx");
-
     const run = std.Build.Step.Run.create(b, "generate package dependency rules");
 
     run.addFileArg2(compiler.namedLazyPath("source_generator"), .{ .make_absolute = true });
@@ -47,7 +46,6 @@ pub fn build(b: *std.Build) void {
             .{ .name = "zxc_standard", .module = standard },
             .{ .name = "zxc_string", .module = compiler.module("generated_string") },
             .{ .name = "memory/columns", .module = core.module("memory") },
-            .{ .name = "lexical_path", .module = standard },
         },
     });
 

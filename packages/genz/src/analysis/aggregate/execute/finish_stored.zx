@@ -3,11 +3,11 @@ import {
     AstPayloadOwnership
 } from "ast_rows"
 import { publishAstRows } from "ast_rows"
-import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import effects from "../../../ast/rows/effects"
 import readAstOrigin from "../../../ast/rows/origin"
+import retainText from "../../../ast/rows/retain_text"
 import unpackSpan from "../../tasks/worker/execute/reference"
 import blockRows from "../binding/block_rows"
 import breakRows from "../binding/break_rows"
@@ -23,7 +23,11 @@ export type Input = [Lowering, AstWriter, u64, u32, Guard?]
 export type Output = u32
 
 export default function (in: Input): Output {
-    const [frame, writer, span, value, guard] = in
+    const frame = in[0]
+    const writer = in[1]
+    const span = in[2]
+    const value = in[3]
+    const guard = in[4]
 
     const unpacked = unpackSpan(span)
     const current = readAstOrigin(writer)
@@ -45,7 +49,10 @@ export default function (in: Input): Output {
 
     requireAllocation(planned.valid)
 
-    const name = host.retainLoweringText(frame, planned.name)
+    const name = retainText([
+        writer,
+        planned.name
+    ])
 
     const break_statements = breakRows({
         name,

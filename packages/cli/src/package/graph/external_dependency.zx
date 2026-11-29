@@ -28,7 +28,8 @@ export default function (in: Input): Output {
     }
 
     return {
-        missing_path: memory.readTextColumn(in.member_paths, found.row),
+        missing_path:
+            (memory.readTextColumn(in.member_paths, found.row, false) ?? ""),
         missing_name: memory.readListText(names, found.row, found.edge)
     }
 }

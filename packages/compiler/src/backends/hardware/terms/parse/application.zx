@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import memory from "memory"
+import borrowText from "core/bytes/borrow_text"
 
 import fromCode from "../../binary/from_code"
 import fromSmt from "../../binary/from_smt"
@@ -31,11 +31,11 @@ export default function (in: Input): Output {
 
     const token = match form {
         Form.Binary => fromSmt(
-            memory.borrowTextRange(
-                expression,
-                operator_start,
-                next - operator_start
-            )
+            borrowText({
+                source: expression,
+                first: operator_start,
+                count: next - operator_start
+            })
         ),
         _ => null
     }
@@ -73,7 +73,11 @@ export default function (in: Input): Output {
         return null
     }
 
-    const key = memory.borrowTextRange(expression, start, end - start)
+    const key = borrowText({
+        source: expression,
+        first: start,
+        count: end - start
+    })
 
     const term = intern({
         ...sort,

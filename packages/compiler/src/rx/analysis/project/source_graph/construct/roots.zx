@@ -71,7 +71,8 @@ export default function (in: Input): Output {
     const with_explicit = loop(explicit, {
         while: state => state.issue == null && state.row < paths.explicit_count,
         next: state => {
-            const path = memory.readTextColumn(paths.explicit, state.row)
+            const path =
+                (memory.readTextColumn(paths.explicit, state.row, false) ?? "")
             const root = locate({
                 ...lookup,
                 path,

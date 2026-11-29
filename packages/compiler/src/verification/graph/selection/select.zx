@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import rowList from "core/column_view/row_list"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 import memory from "memory"
@@ -21,8 +22,8 @@ export default function select(in: Input): Output {
         member: 0
     }
 
-    const yes_text = columns.readBorrowedRowOptionalText(yes, layout.text)
-    const no_text = columns.readBorrowedRowOptionalText(no, layout.text)
+    const yes_text = columns.readBorrowedRowText(yes, layout.text, true)
+    const no_text = columns.readBorrowedRowText(no, layout.text, true)
 
     if (yes_text != null && no_text != null) {
         const text = choose({
@@ -56,8 +57,19 @@ export default function select(in: Input): Output {
     }
 
     const width = layout.width
-    const left = columns.readBorrowedRowList(yes, layout.children, width)
-    const right = columns.readBorrowedRowList(no, layout.children, width)
+
+    const left = rowList({
+        row: yes,
+        offset: layout.children,
+        width
+    })
+
+    const right = rowList({
+        row: no,
+        offset: layout.children,
+        width
+    })
+
     const count = left.length / width
 
     if (left.length != right.length) {

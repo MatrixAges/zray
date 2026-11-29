@@ -8,6 +8,7 @@ const Nodes = @import("../../../artifact/nodes.zig");
 const Registry = @import("../../../compiled/initializer_registry.zig");
 const remap = @import("../../../artifact/nodes/remap.zig");
 const function_rows = @import("../../../artifact.zig").FunctionPublication;
+const native_publication = @import("../../../native.zig").Publication;
 const validation = @import("../../../../ir/validate.zig");
 const generated = @import("generated_source_link_publication");
 const preparation = @import("generated_source_link_preparation");
@@ -15,10 +16,11 @@ const StoreState = std.meta.Child(@FieldType(preparation.zx_pending, "store_0"))
 
 const StoreHost = struct {
     store_0: *StoreState,
-    natives: *@import("../../native/host.zig").View,
+    natives: *ir.NativeModuleStorage,
+    allocator: std.mem.Allocator,
     pub fn commit(self: *StoreHost, pending: anytype) std.mem.Allocator.Error!void {
         if (pending.store_0) |next| self.store_0.* = next;
-        if (pending.store_1) |row| try self.natives.publish(row);
+        if (pending.store_1) |row| try native_publication.publish(self.allocator, self.natives, row);
     }
 };
 
@@ -111,21 +113,14 @@ pub fn merge(comptime form: source.Form, program: *const ir.Program, origins: Or
     if (complete) view.mapping.input.validation = null;
 
     const has_natives = complete and native_count != 0;
-    var native_view: @import("../../native/host.zig").View = undefined;
-    var bindings: Native = undefined;
-
-    if (has_natives) {
-        native_view.init(&destination.allocator, destination.native_modules, program.native_modules, &.{}, true);
-
-        bindings = .{
-            .source = borrow(@FieldType(Native, "source"), &native_view.rows),
-            .base = borrow(@FieldType(Native, "base"), &native_view.base),
-        };
-    }
-
+    const NativeSource = std.meta.Child(@FieldType(Native, "source"));
+    const NativeBase = std.meta.Child(@FieldType(Native, "base"));
+    const native_source: NativeSource = if (has_natives) zx.columns.columns(NativeSource, program.native_modules) else undefined;
+    const native_base: NativeBase = if (has_natives) zx.columns.columns(NativeBase, destination.native_modules.view()) else undefined;
+    const bindings: Native = .{ .source = &native_source, .base = &native_base };
     var state_value: std.meta.Child(StoreState) = .{ .started = false };
     var state_ptr: StoreState = &state_value;
-    var host: StoreHost = .{ .store_0 = &state_ptr, .natives = &native_view };
+    var host: StoreHost = .{ .store_0 = &state_ptr, .natives = destination.native_modules, .allocator = destination.allocator };
     const registration_view = view.bind(Types);
     const range: std.meta.Child(@FieldType(Check, "range")) = .{ .first = first, .count = count, .prefix = base, .types = source_first + source_types.count(), .native_modules = native_count };
 

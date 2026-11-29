@@ -2,21 +2,24 @@ import {
     AstPayloadOwnership
 } from "ast_rows"
 import { publishAstRows } from "ast_rows"
-import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import effects from "../../../../ast/rows/effects"
+import retainText from "../../../../ast/rows/retain_text"
 
 import type { Publication as Input } from "./model"
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { lower, writer, built } = in
+    const { writer, built } = in
 
     requireAllocation(built.valid)
 
-    const label = host.retainLoweringText(lower, built.expressions.block_label[0])
+    const label = retainText([
+        writer,
+        built.expressions.block_label[0]
+    ])
 
     const published_expression = publishAstRows(
         writer,

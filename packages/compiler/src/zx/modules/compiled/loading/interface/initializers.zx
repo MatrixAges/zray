@@ -1,7 +1,7 @@
 import integers from "std:integer"
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
-import readU32 from "../../../../../core/column_view/u32"
 import store from "../../identity/store"
 import { Kind } from "./publication"
 
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         row,
         text: store({
             instance,
-            value: memory.readTextColumn(source.identities, row)
+            value: (memory.readTextColumn(source.identities, row, false) ?? "")
         }),
         version,
         id: function_id

@@ -1,3 +1,4 @@
+import readRowId from "core/named_rows/id"
 import memory from "memory"
 
 import type { Aliases } from "./model"
@@ -11,10 +12,17 @@ export type Output = u32
 
 export default function (in: Input): Output {
     const { aliases, row } = in
-    const { rows, row_count } = aliases
+    const { group, rows, row_count } = aliases
+
+    if (group != null && row < row_count) {
+        return memory.readListU32(group.ids, group.owner, row)
+    }
 
     if (rows != null && row < row_count) {
-        return memory.readRowId(rows, row)
+        return readRowId({
+            rows: rows,
+            index: row
+        })
     }
 
     return aliases.ids[row - row_count]

@@ -1,14 +1,13 @@
 import { publishAstRows } from "ast_rows"
-import host from "lowering_host"
 
 import effects from "../../../../ast/rows/effects"
+import retainText from "../../../../ast/rows/retain_text"
 import label from "../label"
 import { Kind } from "../label"
 
 import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
 
-export type Input = [Lowering, AstWriter, u64]
+export type Input = [AstWriter, u64]
 
 export type Output = {
     type_name: u8[],
@@ -17,28 +16,37 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [frame, writer, serial] = in
+    const [writer, serial] = in
 
     const type_value = label([
         serial,
         Kind.Type
     ])
 
-    const type_name = host.retainLoweringText(frame, type_value.name)
+    const type_name = retainText([
+        writer,
+        type_value.name
+    ])
 
     const input_value = label([
         type_value.serial,
         Kind.Input
     ])
 
-    const input_name = host.retainLoweringText(frame, input_value.name)
+    const input_name = retainText([
+        writer,
+        input_value.name
+    ])
 
     const worker_value = label([
         input_value.serial,
         Kind.Worker
     ])
 
-    const worker_name = host.retainLoweringText(frame, worker_value.name)
+    const worker_name = retainText([
+        writer,
+        worker_value.name
+    ])
 
     const published_effects = publishAstRows(
         writer,

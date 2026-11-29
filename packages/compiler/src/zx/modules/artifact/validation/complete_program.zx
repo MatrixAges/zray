@@ -1,0 +1,31 @@
+import type { BodyColumns } from "../../link/signature/publication/model"
+import type { Body, Complete, Program } from "./body"
+
+export type Input = {
+    program: Program,
+    empty: BodyColumns
+}
+
+export type Output = Complete
+
+export default function (in: Input): Output {
+    const { program, empty } = in
+
+    const missing: Body = {
+        symbols: empty.symbols,
+        expressions: empty.expressions,
+        contracts: empty.contracts
+    }
+
+    const body = program.body ?? missing
+
+    return {
+        ports: program.ports,
+        stores: program.stores,
+        type_only: program.body == null,
+        body: {
+            ...body,
+            control: body.control ?? empty.control
+        }
+    }
+}

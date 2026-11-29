@@ -1,5 +1,5 @@
+import borrowText from "core/bytes/borrow_text"
 import lookup from "core/bytes/map/lookup"
-import memory from "memory"
 
 import { Form } from "../model"
 import intern from "./intern"
@@ -17,7 +17,11 @@ export default function (in: Input): Output {
     const { graph, variables, expression, head } = in
     const { form, start, next } = head
 
-    const key = memory.borrowTextRange(expression, start, next - start)
+    const key = borrowText({
+        source: expression,
+        first: start,
+        count: next - start
+    })
 
     if (form != Form.Constant) {
         const binding = lookup({

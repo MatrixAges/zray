@@ -1,4 +1,5 @@
-import memory from "memory"
+import readRowId from "core/named_rows/id"
+import readRowName from "core/named_rows/name"
 
 import type { Modules } from "core/native_module_table/model"
 import type { Rows } from "../../../../ir/canonical/validation/names/model"
@@ -88,8 +89,14 @@ export default function (in: Input): Output {
         while: current => current.valid && current.index < current.names.length,
         next: current => {
             const row = current.index
-            const id = memory.readRowId(in.exports.rows, row)
-            const name = memory.readRowName(in.exports.rows, row)
+            const id = readRowId({
+                rows: in.exports.rows,
+                index: row
+            })
+            const name = readRowName({
+                rows: in.exports.rows,
+                index: row
+            })
 
             current.valid = current.names[row] == name && current.types[row] == id
             current.index += 1

@@ -1,1 +1,27 @@
-<Module fn="check" />
+<Module>
+    <Type from="model" as="Specifier" />
+
+    <Args in={string} out={Specifier.Classification} />
+
+    <Call fn="check" in={$in} />
+
+    <Call
+        fn="intrinsic"
+        in={$in}
+    />
+
+    <Call
+        fn="../project/target/route"
+        in={{
+            kind: $ctx.check,
+            intrinsic: $ctx.intrinsic
+        }}
+    />
+
+    <Return
+        value={{
+            kind: $ctx.check,
+            route: $ctx.route
+        }}
+    />
+</Module>

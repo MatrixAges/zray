@@ -1,8 +1,8 @@
 import ast from "ast_rows"
 import { AstPayloadOwnership } from "ast_rows"
-import host from "lowering_host"
 
 import effects from "../../../../ast/rows/effects"
+import retainText from "../../../../ast/rows/retain_text"
 import publishSpan from "../../../../ast/statements/publish_span"
 
 import type { PublishAst as Input, Published as Output } from "./execute_model"
@@ -10,20 +10,23 @@ import type { PublishAst as Input, Published as Output } from "./execute_model"
 export type { Published as Output } from "./execute_model"
 
 export default function (in: Input): Output {
-    const { frame, writer, has_body, output } = in
+    const { writer, has_body, output } = in
 
     const function_name: u8[]? = match {
-        output.request => host.retainLoweringText(
-            frame,
+        output.request => retainText([
+            writer,
             output.context.expressions.identifier[0]
-        ),
+        ]),
         _ => null
     }
 
     const has_operand = output.name.length != 0
 
     const operand_name: u8[]? = match {
-        has_operand => host.retainLoweringText(frame, output.name),
+        has_operand => retainText([
+            writer,
+            output.name
+        ]),
         _ => null
     }
 

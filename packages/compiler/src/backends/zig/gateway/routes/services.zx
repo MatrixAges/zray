@@ -24,9 +24,10 @@ export default function (in: Input): Output {
         while: state => state.valid && state.row < in.export_count,
         next: state => {
             const route = integers.widen(in.first_routes[state.row])
-            const name = memory.readTextColumn(in.routes, route)
+            const name = (memory.readTextColumn(in.routes, route, false) ?? "")
 
-            state.valid = name == memory.readTextColumn(in.exports, state.row)
+            state.valid =
+                name == (memory.readTextColumn(in.exports, state.row, false) ?? "")
             state.row += 1
         },
         return: state => state.valid

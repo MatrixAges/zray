@@ -4,8 +4,72 @@ const dsl = @import("dsl");
 const lint = @import("lint");
 const lex = @import("lexer").lex;
 const indexed = @import("parser_options").generated_parser;
+const adapter = @import("xml_adapter");
 pub const Parsed = if (indexed) IndexedSyntax.Result else dsl.XmlResult;
 const Node = if (indexed) IndexedSyntax.Node else lint.rx.NodeView;
+pub const references = adapter.references;
+pub const IndexedXml = struct { xml: dsl.XmlResult, references: ?*const references.Index = null };
+
+pub fn parseXml(allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!dsl.XmlResult {
+    return (try parseDocument(allocator, source, false, false)).xml;
+}
+
+pub fn parseIndexedXml(allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!IndexedXml {
+    return parseDocument(allocator, source, true, false);
+}
+
+/// The caller keeps the immutable source bytes alive for the returned document.
+pub fn parseBorrowedIndexedXml(allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!IndexedXml {
+    return parseDocument(allocator, source, true, true);
+}
+
+fn parseDocument(allocator: std.mem.Allocator, source: []const u8, comptime with_references: bool, comptime borrow_source: bool) std.mem.Allocator.Error!IndexedXml {
+    if (comptime !indexed) return .{ .xml = try dsl.parseXmlWith(allocator, source, boundary) };
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    errdefer arena.deinit();
+
+    var parsed = try IndexedSyntax.parseSyntax(allocator, source);
+
+    defer parsed.deinit();
+
+    if (parsed.value == .diagnostic) {
+        var issue = parsed.value.diagnostic;
+        issue.message = try arena.allocator().dupe(u8, issue.message);
+
+        return .{ .xml = .{ .arena = arena, .source = "", .value = .{ .diagnostic = issue } } };
+    }
+
+    const text = if (borrow_source) source else try arena.allocator().dupe(u8, source);
+
+    const document = try adapter.convert(
+        .{
+            .decode = @import("generated_xml_decode").executeValue,
+            .publish = @import("generated_xml_publish_tree").executeValue,
+            .scan = if (with_references) @import("generated_xml_references").executeValue else null,
+            .references = @import("generated_xml_publish_references").executeValue,
+        },
+        arena.allocator(),
+        parsed.arena.allocator(),
+        text,
+        parsed.value.document,
+    );
+
+    return .{ .xml = .{ .arena = arena, .source = text, .value = .{ .node = document.node } }, .references = document.references };
+}
+
+fn boundary(source: []const u8, start: usize) dsl.ExpressionBoundary {
+    var reporter: zx.Reporter = .{};
+
+    const end = @import("parser.zig").Template.interpolationEnd(source, start, &reporter, 0) catch {
+        const issue = reporter.diagnostic.?;
+
+        return .{ .failure = .{ .offset = issue.span.start, .message = issue.message } };
+    };
+
+    return .{ .end = end };
+}
 
 pub const Result = union(enum) { source: []u8, diagnostic: zx.Diagnostic };
 
@@ -43,7 +107,7 @@ pub fn formatParsed(allocator: std.mem.Allocator, source: []const u8, parsed: *?
 pub fn parse(allocator: std.mem.Allocator, source: []const u8, comptime schema: bool) std.mem.Allocator.Error!Parsed {
     if (comptime indexed) return IndexedSyntax.parse(allocator, source, schema);
 
-    return @import("attribute.zig").parseXml(allocator, source);
+    return dsl.parseXmlWith(allocator, source, boundary);
 }
 
 fn root(parsed: *const Parsed) Node {
@@ -203,7 +267,7 @@ fn call(node: anytype) ?PreviousOutput {
         break;
     }
 
-    if (function != null) name = @import("../modules/module_path.zig").callMember(name) orelse name;
+    if (function != null) name = @import("../modules/project/target/host.zig").Paths.callMember(name) orelse name;
 
     return valid(name, "$ctx.");
 }
@@ -233,7 +297,6 @@ fn removeInput(source: []const u8, attribute: Attribute) lint.spacing.Edit {
 
 pub const IndexedSyntax = struct {
     const ast = dsl.ast;
-    const adapter = @import("xml_adapter");
     const generated = @import("generated_xml");
     const SyntaxDocument = generated.Output;
     const layout = @import("generated_xml_links");

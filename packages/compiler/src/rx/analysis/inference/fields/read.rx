@@ -8,6 +8,24 @@
     <Store from="../object_closure/object" as="object" />
 
     <Call
+        fn="view"
+        in={{
+            kind: $in.site.receiver.kind,
+            type_kind: $in.site.receiver.type_kind,
+            count: 0
+        }}
+    />
+
+    <Call
+        fn="../object_closure/stage"
+        in={{
+            object_step: ObjectEffect.Step.BindFieldMembers,
+            mode: $ctx.view.mode
+        }}
+        setter={[$store.object.effect]}
+    />
+
+    <Call
         fn="plan"
         in={{
             receiver: {
@@ -32,10 +50,18 @@
         <Case value={Fields.Route.AppendMember}>
             <Call module="write" in={$in.omit(["open"])} />
 
+            <Call
+                fn="../object_closure/stage"
+                in={{
+                    object_step: ObjectEffect.Step.TrackFieldRevision
+                }}
+                setter={[$store.object.effect]}
+            />
+
             <Return
                 value={{
                     value: $ctx.write,
-                    revised: true
+                    revised: false
                 }}
             />
         </Case>

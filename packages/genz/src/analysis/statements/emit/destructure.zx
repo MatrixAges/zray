@@ -10,6 +10,7 @@ import { requireAllocation } from "memory"
 import { astExpressionCount, astStatementCount } from "../../../ast/rows/counts"
 import effects from "../../../ast/rows/effects"
 import readAstOrigin from "../../../ast/rows/origin"
+import retainText from "../../../ast/rows/retain_text"
 import lowerCapture from "../../capture/lower"
 import packSpan from "../../node_headers/block/span"
 import discard from "../destructure/discard"
@@ -41,7 +42,10 @@ export default function (in: Input): Output {
         serial: current.serial
     })
 
-    const retained = host.retainLoweringText(frame, generated.name)
+    const retained = retainText([
+        writer,
+        generated.name
+    ])
 
     const published_effects = publishAstRows(
         writer,
@@ -73,7 +77,7 @@ export default function (in: Input): Output {
     }
 
     const state = initialize({
-        frame,
+        writer,
         name: retained,
         value: operand,
         symbols: control.destructure_symbols,

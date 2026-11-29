@@ -8,6 +8,7 @@ import { requireAllocation } from "memory"
 
 import effects from "../../../../ast/rows/effects"
 import readAstOrigin from "../../../../ast/rows/origin"
+import retainText from "../../../../ast/rows/retain_text"
 import switchName from "../../switch/name"
 import switchReference from "../../switch/reference"
 
@@ -35,7 +36,10 @@ export default function (in: Input): Output {
         serial: current.serial
     })
 
-    const name = host.retainLoweringText(frame, generated.name)
+    const name = retainText([
+        writer,
+        generated.name
+    ])
 
     const published_effects = publishAstRows(
         writer,

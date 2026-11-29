@@ -3,16 +3,33 @@
 
     <Args in={Registration.Batch} out={void} />
 
-    <Call
-        fn="batch_cursor"
-        in={[
-            $in,
-            0,
-            $in.position
-        ]}
-    />
+    <If on={$in.values.length == 1 && $in.repeated != null}>
+        <Call
+            module="single"
+            in={{
+                storage: $in.storage,
+                position: $in.position,
+                endpoints: {
+                    parents: $in.storage.parents,
+                    left: $in.values[0],
+                    right: $in.repeated
+                }
+            }}
+        />
 
-    <Loop on={$in.next < $in.request.values.length}>
-        <Call module="advance_batch" />
-    </Loop>
+        <Else>
+            <Call
+                fn="batch_cursor"
+                in={[
+                    $in,
+                    0,
+                    $in.position
+                ]}
+            />
+
+            <Loop on={$in.next < $in.request.values.length}>
+                <Call module="advance_batch" />
+            </Loop>
+        </Else>
+    </If>
 </Module>

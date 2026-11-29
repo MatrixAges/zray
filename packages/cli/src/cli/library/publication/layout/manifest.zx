@@ -22,7 +22,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < exports.count,
         next: state => {
-            const name = memory.readTextColumn(exports.names, state.index)
+            const name =
+                (memory.readTextColumn(exports.names, state.index, false) ?? "")
             const module: string? = name
 
             state.items = state.items.push({

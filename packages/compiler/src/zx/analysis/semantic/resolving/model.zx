@@ -1,5 +1,5 @@
 import type { Table } from "core/type_table/model"
-import type { NamedRows } from "memory"
+import type { ListColumn, NamedRows } from "memory"
 import type { Source, Name, Reference } from "./source/model"
 
 export enum Operation {
@@ -18,7 +18,14 @@ export type Cache = {
     ids: u32[]
 }
 
+export type AliasGroup = {
+    names: ListColumn,
+    ids: ListColumn,
+    owner: u64
+}
+
 export type Aliases = {
+    group?: AliasGroup,
     rows?: NamedRows,
     row_count: u64,
     names: string[],

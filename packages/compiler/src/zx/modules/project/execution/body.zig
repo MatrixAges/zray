@@ -6,7 +6,6 @@ const ModuleRecord = @import("../../module_record.zig");
 const Project = project_api.Project;
 const LoadFrame = project_api.LoadFrame;
 const Unit = project_api.Unit;
-const Inputs = @import("../../module_input.zig");
 const indexed = @import("../../parse_cache.zig").indexed_enabled;
 const publication = @import("../publication/host.zig");
 const function_rows = @import("../../artifact.zig").FunctionPublication;
@@ -109,7 +108,7 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         .entry = std.mem.eql(u8, unit.path, project.options.entry),
         .first_type = project.types.count(),
         .declared = input.header().functionName() != null,
-        .check_ownership = !@TypeOf(input).completes_ownership,
+        .check_ownership = !indexed,
     };
 
     if (comptime generated) {
@@ -272,8 +271,8 @@ fn restoreBody(self: *Body, cached: *const cache_entries.Entry) std.mem.Allocato
 
 fn analyzeParsed(body: *Body) zx.Error!void {
     try switch (body.frame.parsed.result.*) {
-        .native => |result| analyze(body, Inputs.Native{ .value = result.value.parsed }),
-        .indexed => |*result| if (indexed) analyze(body, Inputs.Indexed{ .value = result }) else unreachable,
+        .native => |result| analyze(body, result.value.parsed),
+        .indexed => |*result| if (indexed) analyze(body, result) else unreachable,
     };
 }
 
@@ -301,7 +300,7 @@ fn analyze(body: *Body, input: anytype) zx.Error!void {
         .store_type_count = project.options.context.types.count(),
     };
 
-    body.program = try input.analyze(&analyzer, path);
+    body.program = try @import("../../../analysis/analyze.zig").analyzeBody(input, &analyzer, path);
 }
 
 fn checkOwnership(body: *Body, count: u64, id: ?u32) zx.Error!void {
@@ -423,6 +422,7 @@ pub const Installation = struct {
             .current = list.capacity,
             .used = list.items.len,
             .additional = 1,
+            .limit = std.math.maxInt(usize),
             .base = @max(1, std.atomic.cache_line / @sizeOf(Row)),
         };
     }

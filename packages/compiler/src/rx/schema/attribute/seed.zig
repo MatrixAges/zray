@@ -1,6 +1,6 @@
 const std = @import("std");
 const kinds = @import("../../schema.zig").attribute_roles;
-const paths = @import("../../paths.zig");
+const paths = @import("../../root.zig").Paths;
 const dsl = @import("dsl");
 const checks = @import("../../checks.zig");
 const Policy = checks.Policy;

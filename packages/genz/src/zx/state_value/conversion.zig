@@ -123,7 +123,6 @@ pub const Emission = struct {
         const writer = ast_writer.bind();
 
         const call: Call = .{
-            .frame = @ptrCast(self),
             .writer = @ptrCast(&writer),
             .conversion = &input,
         };
@@ -174,8 +173,12 @@ pub const Emission = struct {
             .views = source.views,
         };
 
+        const ast_writer = AstWriterStorage.init(self);
+        const writer = ast_writer.bind();
+
         const resources: Resources = .{
             .frame = view.frame,
+            .writer = @ptrCast(&writer),
             .types = &tables,
             .table = zx.columns.pointer(@FieldType(Resources, "table"), &types),
             .referenced = self.state_plan.borrowed,

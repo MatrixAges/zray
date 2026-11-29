@@ -1,6 +1,7 @@
 import bytes from "std:bytes"
 import text from "core/ir/fingerprint/text"
-import memory from "memory"
+import readRowId from "core/named_rows/id"
+import readRowName from "core/named_rows/name"
 
 import typeKey from "../types_bundle/type_key"
 
@@ -24,14 +25,17 @@ export default function (in: Input): Output {
             while: state => state.index < count,
             next: state => {
                 state.parts = state.parts
-                    .push(text(memory.readRowName(
+                    .push(text(readRowName({
                         rows,
-                        state.index
-                    )))[0]
+                        index: state.index
+                    })))[0]
                     .push(
                         typeKey({
                             prefix,
-                            id: memory.readRowId(rows, state.index)
+                            id: readRowId({
+                                rows,
+                                index: state.index
+                            })
                         })
                     )[0]
                 state.index += 1

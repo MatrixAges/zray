@@ -28,6 +28,41 @@ pub const Identity = struct {
 
 pub const Envelope = struct { caller: Identity, cwd: []const u8, request: Request };
 
+const Receiver = struct {
+    const rule = @import("generated_resident_receive");
+    const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
+    const Operation = std.meta.Child(Store);
+
+    allocator: std.mem.Allocator,
+    reader: *std.Io.Reader,
+    store_0: *Store,
+    observed: Operation = undefined,
+    fields: [settings.request_text_fields][]const u8 = undefined,
+    count: usize = 0,
+    options: [@sizeOf(u32)]u8 = undefined,
+    pub fn commit(self: *Receiver, pending: rule.zx_pending) !void {
+        const operation = pending.store_0 orelse return;
+        self.observed = operation.*;
+
+        switch (operation.part) {
+            .Text => {
+                const field = try readText(self.allocator, self.reader);
+
+                self.fields[self.count] = field;
+                self.count += 1;
+                self.observed.text = field;
+            },
+            .Options => {
+                try self.reader.readSliceAll(&self.options);
+
+                self.observed.options = &self.options;
+            },
+        }
+
+        self.store_0.* = &self.observed;
+    }
+};
+
 pub fn command(arguments: []const [:0]const u8) Command {
     if (comptime !generated) return seed.command(arguments);
 
@@ -48,37 +83,20 @@ pub fn command(arguments: []const [:0]const u8) Command {
 pub fn receive(allocator: std.mem.Allocator, reader: *std.Io.Reader) !Envelope {
     if (comptime !generated) return seed.receive(allocator, reader);
 
-    const rule = @import("generated_resident_receive");
     var identity: [3 * @sizeOf(u64)]u8 = undefined;
-    var options: [@sizeOf(u32)]u8 = undefined;
 
     try reader.readSliceAll(&identity);
 
-    var fields: [5][]const u8 = undefined;
-    var read: usize = 0;
+    var operation: Receiver.Store = &.{ .part = .Text, .text = "", .options = &.{} };
+    var receiver: Receiver = .{ .allocator = allocator, .reader = reader, .store_0 = &operation };
+    var buffer: [2048]u8 = undefined;
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, allocator);
+    var arena: std.heap.ArenaAllocator = .init(scratch.allocator());
 
-    errdefer for (fields[0..read]) |field| allocator.free(field);
+    defer arena.deinit();
+    errdefer for (receiver.fields[0..receiver.count]) |field| allocator.free(field);
 
-    for (&fields) |*field| {
-        field.* = try readText(allocator, reader);
-        read += 1;
-    }
-
-    try reader.readSliceAll(&options);
-
-    var scratch: std.heap.ArenaAllocator = .init(allocator);
-
-    defer scratch.deinit();
-
-    const message = try rule.executeValue(scratch.allocator(), &.{
-        .identity = &identity,
-        .options = &options,
-        .path = fields[0],
-        .cwd = fields[1],
-        .manifest = fields[2],
-        .output = fields[3],
-        .cache = fields[4],
-    });
+    const message = try Receiver.rule.executeIn(arena.allocator(), &identity, &receiver);
 
     return .{
         .caller = .{ .size = message.size, .mtime_low = message.mtime_low, .mtime_high = message.mtime_high, .path = message.path },

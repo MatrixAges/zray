@@ -1,4 +1,4 @@
-import memory from "memory"
+import borrowText from "core/bytes/borrow_text"
 
 import { block_size, long_name_entry, type_offset } from "../tar/const"
 import readSize from "../tar/read_size"
@@ -57,7 +57,11 @@ export default function (in: Input): Output {
             }
         }
 
-        const name = memory.borrowTextRange(in.names, payload, length - 1)
+        const name = borrowText({
+            source: in.names,
+            first: payload,
+            count: length - 1
+        })
 
         return readEntry([
             next,

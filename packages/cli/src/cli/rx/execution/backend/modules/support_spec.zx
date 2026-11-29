@@ -1,5 +1,3 @@
-import memory from "memory"
-
 import { canonical_dependency } from "../../../../command/const"
 
 import type { Input as Output } from "../../../../command/modules/model"
@@ -10,8 +8,8 @@ export default function (in: Input): Output {
 
     const module: SupportModule = match {
         index < view_count => {
-            name: memory.readTextColumn(views.names, index),
-            file: memory.readTextColumn(views.files, index),
+            name: views[index].name,
+            file: views[index].path,
             dependencies: [canonical_dependency]
         },
         _ => builtins[index - view_count]

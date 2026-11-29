@@ -1,3 +1,4 @@
+import rowList from "core/column_view/row_list"
 import memory from "memory"
 import columns from "memory/columns"
 
@@ -19,13 +20,18 @@ export default function (in: Input): Output {
     const { node, layout, graph_only } = in
 
     const width = layout.attribute_width
-    const attributes = columns.readBorrowedRowList(node, layout.node_attributes, width)
+
+    const attributes = rowList({
+        row: node,
+        offset: layout.node_attributes,
+        width
+    })
 
     if (graph_only && attributes.length == 0) {
         return null
     }
 
-    const name = columns.readBorrowedRowText(node, layout.node_name)
+    const name = (columns.readBorrowedRowText(node, layout.node_name, false) ?? "")
     const tag = classify(name)
 
     const rule = target({
@@ -47,7 +53,10 @@ export default function (in: Input): Output {
         while: state => state.offset < attributes.length && state.primary == null,
         next: state => {
             const row = memory.borrowU8Range(attributes, state.offset, width)
-            const name = columns.readBorrowedRowText(row, layout.attribute_name)
+            const name =
+                (
+                    columns.readBorrowedRowText(row, layout.attribute_name, false) ?? ""
+                )
             const fallback = rule.fallback.length != 0 && state.fallback == null
 
             if (name == rule.primary) {

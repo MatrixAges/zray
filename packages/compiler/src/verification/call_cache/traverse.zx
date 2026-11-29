@@ -1,3 +1,4 @@
+import rowList from "core/column_view/row_list"
 import memory from "memory"
 import columns from "memory/columns"
 
@@ -28,12 +29,16 @@ export default function traverse(in: Input): Output {
         while: state => state.offset < children.length,
         next: state => {
             const value = memory.borrowU8Range(children, state.offset, width)
-            const text = columns.readBorrowedRowOptionalText(value, layout.text)
+            const text = columns.readBorrowedRowText(value, layout.text, true)
 
             if (text == null) {
                 state.terms = traverse({
                     children:
-                        columns.readBorrowedRowList(value, layout.children, width),
+                        rowList({
+                            row: value,
+                            offset: layout.children,
+                            width
+                        }),
                     layout,
                     terms: state.terms
                 })

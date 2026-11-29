@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.count && state.rejected == null,
         next: state => {
-            const name = memory.readOptionalTextColumn(in.calls, state.index)
+            const name = memory.readTextColumn(in.calls, state.index, true)
 
             if (name == null) {
                 state.default_call = true

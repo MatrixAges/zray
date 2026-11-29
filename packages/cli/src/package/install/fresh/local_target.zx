@@ -32,7 +32,7 @@ export default function (in: Input): Output {
 
     const target = query({
         spec: in.spec,
-        owner: memory.readTextColumn(in.members.paths, in.owner)
+        owner: (memory.readTextColumn(in.members.paths, in.owner, false) ?? "")
     })
 
     const selected = select({

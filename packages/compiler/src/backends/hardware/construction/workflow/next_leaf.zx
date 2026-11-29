@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import rowList from "core/column_view/row_list"
 import { scalar_void } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -35,11 +36,11 @@ export default function (in: Input): Output {
                     state.stack = state.stack.pop()[0]
                 } else {
                     const row = children.first + index
-                    const values = columns.readBorrowedRowList(
-                        frame.value,
-                        value_layout.children,
-                        value_layout.width
-                    )
+                    const values = rowList({
+                        row: frame.value,
+                        offset: value_layout.children,
+                        width: value_layout.width
+                    })
                     const name: string? = match children.object {
                         true => types.field_names[row],
                         _ => null
@@ -80,15 +81,16 @@ export default function (in: Input): Output {
                     const count = integers.widen(types.second[row])
 
                     const text =
-                        columns.readBorrowedRowOptionalText(
+                        columns.readBorrowedRowText(
                             frame.value,
-                            value_layout.text
+                            value_layout.text,
+                            true
                         )
-                    const values = columns.readBorrowedRowList(
-                        frame.value,
-                        value_layout.children,
-                        value_layout.width
-                    )
+                    const values = rowList({
+                        row: frame.value,
+                        offset: value_layout.children,
+                        width: value_layout.width
+                    })
 
                     if (
                         text != null || values.length / value_layout.width != count
@@ -112,9 +114,10 @@ export default function (in: Input): Output {
                         shape != Kind.Scalar || types.first[row] != scalar_void
                     ) {
                         const text =
-                            columns.readBorrowedRowOptionalText(
+                            columns.readBorrowedRowText(
                                 frame.value,
-                                value_layout.text
+                                value_layout.text,
+                                true
                             )
 
                         if (text == null) {

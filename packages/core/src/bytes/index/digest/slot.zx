@@ -3,6 +3,8 @@ import integers from "std:integer"
 import { sha256_digest_width } from "core/const"
 import memory from "memory"
 
+import readU64 from "../../read_u64"
+
 import type { ReadTable } from "./model"
 
 export type Input = ReadTable & {
@@ -24,9 +26,13 @@ export default function (in: Input): Output {
     const { keys, key, buckets } = in
 
     const mask = in.capacity - 1
-    const low = integers.widen(bytes.readU32(key, 0, true))
-    const high = integers.widen(bytes.readU32(key, 4, true))
-    const hash = integers.orBits(integers.shiftLeft(high, 32), low)
+
+    const hash = readU64({
+        source: key,
+        offset: 0,
+        little_endian: true
+    })
+
     const missing: u32? = null
 
     return loop({

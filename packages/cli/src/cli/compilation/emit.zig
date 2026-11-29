@@ -222,7 +222,7 @@ pub fn resolveCompilationToolchain(self: *State) !?[]const u8 {
 
 pub fn buildCompilationModules(self: *State) !@import("state.zig").Status {
     const bundle = &self.bundle.?;
-    const project = try @import("../standard.zig").resolve(self.context.allocator, self.loaded, bundle.native_modules.import_names, self.paths.standard, bundle.modules);
+    const project = try @import("../project.zig").includeStandard(self.context.allocator, self.loaded, bundle.native_modules.import_names, self.paths.standard, bundle.modules);
 
     return native.run(&self.context, bundle, &project, self.paths);
 }
@@ -344,8 +344,8 @@ pub fn publishLibrary(self: *State) !bool {
         snapshot.applyUpdates(scan.updates);
     }
 
-    if (result.retire) {
-        const retired = try @import("../library/retirement/storage.zig").retired(io, allocator, backing, destination, build.managed_paths, inputs);
+    if (result.inventory_path) |inventory_path| {
+        const retired = try retirementPaths(io, allocator, inventory_path, destination, build.managed_paths, request.inputs);
         const staged = try std.Io.Dir.cwd().openDir(io, build.staging.?, .{ .iterate = true });
 
         defer staged.close(io);
@@ -369,4 +369,94 @@ pub fn publishLibrary(self: *State) !bool {
         .Published => true,
         .Retirement => unreachable,
     };
+}
+
+const Inventory = struct {
+    format_version: u32,
+    bundled_files: []const File = &.{},
+    managed_files: ?[]const File = null,
+    const File = struct { path: []const u8, sha256: []const u8 };
+};
+
+const PublicationInput = std.meta.Child(rules.library_publish_step.Input);
+const RetirementInputs = @FieldType(PublicationInput, "inputs");
+
+fn retirementPaths(io: std.Io, allocator: std.mem.Allocator, path: []const u8, directory: []const u8, managed: []const []const u8, inputs: RetirementInputs) ![]const []const u8 {
+    const constants = rules.library_publication_constants.@"zx.constants";
+
+    const bytes = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(constants.inventory_limit)) catch |err| switch (err) {
+        error.FileNotFound => return &.{},
+        else => return err,
+    };
+
+    const inventory = try std.json.parseFromSliceLeaky(Inventory, allocator, bytes, .{ .ignore_unknown_fields = true });
+    const files = inventory.managed_files orelse inventory.bundled_files;
+    const columns = zx.memory.borrowReadFields(.{ .paths = "path", .digests = "sha256" }, files);
+    const workflow = rules.library_retirement_plan;
+    const Store = std.meta.Child(@FieldType(workflow.zx_pending, "store_0"));
+
+    const Host = struct {
+        store_0: *Store,
+        pub fn commit(self: *@This(), pending: anytype) error{}!void {
+            if (pending.store_0) |next| self.store_0.* = next;
+        }
+    };
+
+    var kept: Store = &.{ .paths = &.{} };
+    var host: Host = .{ .store_0 = &kept };
+
+    const result = try workflow.executeIn(allocator, &.{
+        .directory = directory,
+        .managed = managed,
+        .format_version = inventory.format_version,
+        .observed = &.{
+            .cwd = inputs.cwd,
+            .logical = inputs.logical_inputs,
+            .physical = inputs.physical_inputs,
+        },
+        .previous = &.{
+            .paths = @ptrCast(columns.column("paths")),
+            .digests = @ptrCast(columns.column("digests")),
+            .count = columns.count,
+            .native_only = inventory.managed_files == null,
+        },
+        .separator = std.fs.path.sep,
+    }, &host, io);
+
+    return switch (result) {
+        .Ready => kept.paths,
+        .InvalidInventory => error.InvalidLibraryInventory,
+        .Modified => error.LibraryResourceModified,
+        .OutsideOutput => error.LibraryResourceOutsideOutput,
+        .Overlap => error.OutputOverlapsInput,
+        .MissingParent => error.FileNotFound,
+    };
+}
+
+pub fn generateLibraryBundle(self: *State) !bool {
+    const context = &self.context;
+    const build = &self.library_build.?;
+
+    const emitted = try compiler.emitLibraryVerified(context.allocator, .{
+        .io = context.io,
+        .sources = build.sources.items,
+        .project = self.loaded.project,
+        .generation_cache = if (context.options.cache) &self.generation.? else null,
+        .solver = context.options.solver,
+        .verification_allocator = std.heap.page_allocator,
+        .writer = context.stderr,
+    }, &build.library.?);
+
+    switch (emitted) {
+        .bundle => |bundle| build.bundle = bundle,
+        .diagnostic => |issue| {
+            defer issue.deinit();
+
+            try context.stderr.print("{s}: {t}: {s}\n", .{ context.options.input, issue.code, issue.message });
+
+            return false;
+        },
+    }
+
+    return true;
 }

@@ -1,14 +1,14 @@
 <Module>
     <Type from="model" as="Envelope" />
 
-    <Args in={Envelope.Frame} out={Envelope.Header?} />
+    <Args in={Envelope.Frame} out={Envelope.Output?} />
 
     <Call
         fn="layout"
-        in={$in.pick([
-            "size",
-            "reading"
-        ])}
+        in={{
+            size: $in.size,
+            reading: false
+        }}
     />
 
     <If on={!$ctx.layout.accepted}>
@@ -29,10 +29,22 @@
         fn="assemble"
         in={{
             prefix: $ctx.prefix,
-            length: $ctx.length,
-            payload_size: $ctx.layout.payload_size
+            length: $ctx.length
         }}
     />
 
-    <Return value={$ctx.assemble} />
+    <Call
+        fn="path"
+        in={$in.pick([
+            "directory",
+            "key"
+        ])}
+    />
+
+    <Return
+        value={{
+            path: $ctx.path,
+            header: $ctx.assemble
+        }}
+    />
 </Module>

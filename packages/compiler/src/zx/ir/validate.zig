@@ -57,13 +57,18 @@ pub const Verification = struct {
 };
 
 pub fn verifyGenerated(allocator: std.mem.Allocator, program: *const ir.Program, verified: Verified, previous: ?*const ir.FunctionTable) std.mem.Allocator.Error!?Verification {
-    const Storage = @import("canonical/validation/input.zig").Storage(
-        std.meta.Child(@typeInfo(@FieldType(Request, "program")).optional.child),
-    );
-
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
+
+    return verifyIn(arena.allocator(), program, verified, previous);
+}
+
+/// Uses the caller's scratch storage for a bounded verification pass.
+pub fn verifyIn(scratch: std.mem.Allocator, program: *const ir.Program, verified: Verified, previous: ?*const ir.FunctionTable) std.mem.Allocator.Error!?Verification {
+    const Storage = @import("canonical/validation/input.zig").Storage(
+        std.meta.Child(@typeInfo(@FieldType(Request, "program")).optional.child),
+    );
 
     var storage: Storage = undefined;
 
@@ -79,7 +84,7 @@ pub fn verifyGenerated(allocator: std.mem.Allocator, program: *const ir.Program,
         .purity = null,
     };
 
-    const output = generated.executeIn(arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+    const output = generated.executeIn(scratch, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => return null,
     };
@@ -152,7 +157,7 @@ pub fn programPureWithSuffix(allocator: std.mem.Allocator, program: ir.Program, 
         .types = null,
     };
 
-    const result = generated.execute(&arena, &input) catch |err| switch (err) {
+    const result = zx.columns.invoke(generated.executeValue, arena.allocator(), &input) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return false,
     };

@@ -1,14 +1,19 @@
+import type { Output as Alignment } from "../unification/fields/model"
 import type { Input as Output } from "../unification/fields/publish"
-import type { Effect as Input } from "./effect"
+import type { Effect } from "./effect"
+
+export type Input = [Effect, Alignment]
 
 export default function (in: Input): Output {
+    const [layout, alignment] = in
+
     return {
-        names: in.field_names,
-        values: in.field_values,
-        positions: in.positions,
-        prefix: in.prefix,
-        length: in.field_length,
-        capacity: in.field_capacity,
-        published: in.published
+        names: layout.field_names,
+        values: layout.field_values,
+        positions: alignment.positions,
+        prefix: layout.prefix,
+        length: alignment.length,
+        capacity: layout.field_capacity,
+        published: layout.published
     }
 }

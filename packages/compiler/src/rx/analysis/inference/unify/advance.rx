@@ -8,35 +8,28 @@
     <Call fn="scan" in={$in} />
 
     <If on={$ctx.scan.step == Application.Step.Publish}>
-        <Call module="publish" in={$in} />
-
         <Call
-            fn="update_cursor"
-            in={[
-                $in,
-                $in.count - 1,
-                $ctx.scan.positions,
-                $in.diagnostic
-            ]}
+            module="publish"
+            in={{
+                row: $in.frames[$in.frames.length - 1],
+                scalar: $in.scalar
+            }}
         />
 
-        <Return value={$ctx.update_cursor} />
+        <Call fn="pop_cursor" in={$in} />
+
+        <Return value={$ctx.pop_cursor} />
     </If>
 
     <Call fn="reject_child" in={$ctx.scan.step} />
 
     <If on={$ctx.reject_child != null}>
-        <Call
-            fn="update_cursor"
-            in={[
-                $in,
-                $in.count,
-                $in.positions,
-                $ctx.reject_child
-            ]}
+        <Return
+            value={{
+                ...$in,
+                diagnostic: $ctx.reject_child
+            }}
         />
-
-        <Return value={$ctx.update_cursor} />
     </If>
 
     <Call
@@ -47,43 +40,37 @@
         ]}
     />
 
-    <If on={$in.candidate.frame.route == Admission.Route.Same}>
+    <If on={$ctx.child.route == Admission.Route.Same}>
         <Call
             fn="update_cursor"
             in={[
                 $in,
-                $in.count,
-                $ctx.scan.positions,
-                $in.diagnostic
+                $ctx.scan.position,
+                null
             ]}
         />
 
         <Return value={$ctx.update_cursor} />
     </If>
 
-    <Call fn="diagnose" in={$in.candidate.frame.route} />
+    <Call fn="diagnose" in={$ctx.child.route} />
 
     <If on={$ctx.diagnose != null}>
-        <Call
-            fn="update_cursor"
-            in={[
-                $in,
-                $in.count,
-                $in.positions,
-                $ctx.diagnose
-            ]}
+        <Return
+            value={{
+                ...$in,
+                diagnostic: $ctx.diagnose
+            }}
         />
-
-        <Return value={$ctx.update_cursor} />
     </If>
 
-    <If on={$in.candidate.frame.action == Application.Action.Adopt}>
+    <If on={$ctx.child.action == Application.Action.Adopt}>
         <Call
             module="commit"
             in={{
-                frame: $in.candidate.frame,
+                frame: $ctx.child,
                 scalar: $in.scalar,
-                members: $in.candidate.frame.members
+                members: $ctx.child.members
             }}
         />
 
@@ -91,29 +78,22 @@
             fn="update_cursor"
             in={[
                 $in,
-                $in.count,
-                $ctx.scan.positions,
-                $in.diagnostic
+                $ctx.scan.position,
+                null
             ]}
         />
 
         <Return value={$ctx.update_cursor} />
     </If>
 
-    <Call
-        module="push"
-        in={$in.candidate.frame}
-    />
-
-    <Call fn="push_position" in={$ctx.scan.positions} />
+    <Call module="push" in={$ctx.child} />
 
     <Call
         fn="update_cursor"
         in={[
             $in,
-            $in.count + 1,
-            $ctx.push_position,
-            $in.diagnostic
+            $ctx.scan.position,
+            $ctx.push
         ]}
     />
 

@@ -25,10 +25,10 @@ export default function (in: Input): Output {
         })
     }
 
-    const requested = memory.readTextColumn(configured.requests, index)
+    const requested = (memory.readTextColumn(configured.requests, index, false) ?? "")
 
     return {
-        name: memory.readTextColumn(configured.names, index),
+        name: (memory.readTextColumn(configured.names, index, false) ?? ""),
         specifier: resolve({
             declarations,
             count: total,

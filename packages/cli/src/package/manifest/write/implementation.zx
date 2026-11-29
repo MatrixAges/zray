@@ -33,11 +33,11 @@ export default function (in: Input): Output {
     const base: string[] = [
         textField({
             key: module_key,
-            value: memory.readTextColumn(rows.module, row)
+            value: (memory.readTextColumn(rows.module, row, false) ?? "")
         }),
         textField({
             key: member_key,
-            value: memory.readTextColumn(rows.member, row)
+            value: (memory.readTextColumn(rows.member, row, false) ?? "")
         }),
         boolField({
             key: allocator_argument_key,
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         })
     ]
 
-    const errors = memory.readOptionalTextListColumn(rows.errors, row)
+    const errors = memory.readTextListColumn(rows.errors, row, true)
 
     const with_errors: string[] = match {
         errors == null => base,

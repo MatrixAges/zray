@@ -22,7 +22,7 @@ export default function (in: Input): Output {
                     key
                 }).row,
                 plan.count == 0 => null,
-                memory.readTextColumn(plan.keys, 0) == key => 0,
+                (memory.readTextColumn(plan.keys, 0, false) ?? "") == key => 0,
                 _ => null
             }
 

@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
-import memory from "memory"
+import readRowId from "core/named_rows/id"
+import readRowName from "core/named_rows/name"
 
 import exports from "../delivery/exports"
 
@@ -34,10 +35,16 @@ export default function (in: Input): Output {
         while: values => values.length < source.length,
         next: values => {
             const row = values.length
-            const id = memory.readRowId(source.rows, row)
+            const id = readRowId({
+                rows: source.rows,
+                index: row
+            })
 
             values = values.push({
-                name: memory.readRowName(source.rows, row),
+                name: readRowName({
+                    rows: source.rows,
+                    index: row
+                }),
                 type_id: types[integers.widen(id)]
             })[0]
         }

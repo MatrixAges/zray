@@ -18,7 +18,7 @@ pub const Entry = struct {
     }
 };
 
-pub const Map = @import("../source_index/growing.zig").Map(*Entry);
+pub const Map = @import("../source_index.zig").Growing(*Entry);
 
 pub fn deinit(allocator: std.mem.Allocator, entries: *Map) void {
     for (entries.keys.items, entries.values.items) |key, entry| {

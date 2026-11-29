@@ -1,0 +1,19 @@
+import type { RequestFrame as Output } from "../model"
+import type { Cursor, Operation } from "./fields"
+
+export type Input = [Cursor, Operation]
+
+export default function (in: Input): Output {
+    const [cursor, operation] = in
+    const { identity, fields } = cursor
+
+    return {
+        identity,
+        options: operation.options,
+        path: fields[0],
+        cwd: fields[1],
+        manifest: fields[2],
+        output: fields[3],
+        cache: fields[4]
+    }
+}

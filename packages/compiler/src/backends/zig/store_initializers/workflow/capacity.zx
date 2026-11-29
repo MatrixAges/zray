@@ -1,4 +1,5 @@
 import capacityFor from "core/bytes/index/fixed_capacity"
+import { max_u64 } from "core/const"
 
 export type Input = u64
 
@@ -8,7 +9,10 @@ import type { Output } from "./model"
 
 export default function (in: Input): Output {
     const capacity = match {
-        in > 1 => capacityFor(in),
+        in > 1 => capacityFor({
+            count: in,
+            limit: max_u64
+        }),
         _ => 0
     }
 

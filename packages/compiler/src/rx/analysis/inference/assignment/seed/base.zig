@@ -118,9 +118,9 @@ fn apply(graph: *Graph, index: usize, child: Graph.Id, depth: u64) zx.Error!void
 pub fn register(graph: *Graph, value: Graph.Id, expected: Graph.Id, span: zx.Span) zx.Error!void {
     const key = [2]Graph.Id{ graph.root(value), graph.root(expected) };
 
-    if (key[0] == key[1] or graph.pending.assignment_keys.index.contains(key)) return;
+    if (key[0] == key[1] or graph.pending.assignment_keys.contains(key)) return;
     try graph.pending.assignments.ensureUnusedCapacity(graph.pending.allocator, 1);
-    try graph.pending.assignment_keys.index.put(graph.pending.allocator, key, {});
+    try graph.pending.assignment_keys.put(graph.pending.allocator, key, {});
 
     graph.pending.assignments.appendAssumeCapacity(.{ .value = key[0], .expected = key[1], .span = span });
 

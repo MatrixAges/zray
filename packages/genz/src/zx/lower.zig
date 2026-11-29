@@ -401,8 +401,127 @@ pub fn cast(self: *Self, type_expr: node.ExpressionId, value: node.ExpressionId)
 pub fn construct(self: *Self, type_id: ir.TypeId, value: node.ExpressionId) Error!node.ExpressionId {
     if (!@import("genz_options").generated_analysis) return @import("construction_seed.zig").construct(self, type_id, value);
 
-    return @import("construction/build.zig").lower(self, type_id, value, null);
+    return constructWithLayout(self, type_id, value, null);
 }
+
+pub fn constructWithLayout(self: *Self, id: ir.TypeId, value: node.ExpressionId, layout: ?node.ExpressionId) Error!node.ExpressionId {
+    const entry = ConstructionSnapshot.entry;
+    const publication = @import("construction/publication.zig");
+    const Input = std.meta.Child(entry.Input);
+    const Preparation = std.meta.Child(@FieldType(Input, "preparation"));
+    const index = @backingInt(id);
+    const selected = self.state_active and self.state_plan.selected[index];
+    const target = if (layout) |item| @backingInt(item) else null;
+    const Borrow = std.meta.Child(@FieldType(Preparation, "borrow"));
+    const Functions = std.meta.Child(@FieldType(Borrow, "functions"));
+    const program: *const ir.Program = &self.program;
+    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Borrow, "types")), program.types);
+    const nodes = self.builder.nodes;
+
+    const functions: Functions = .{
+        .output_types = program.functions.output_types,
+        .native_modules = program.functions.native_modules,
+        .expressions = zx.columns.slice(@FieldType(Functions, "expressions"), program.functions.expressions),
+        .stores = zx.columns.slice(@FieldType(Functions, "stores"), program.functions.stores),
+        .contracts = zx.columns.slice(@FieldType(Functions, "contracts"), program.functions.contracts),
+    };
+
+    const borrow: Borrow = .{
+        .types = &types,
+        .functions = &functions,
+        .expressions = zx.columns.pointer(@FieldType(Borrow, "expressions"), &program.expressions),
+        .stores = zx.columns.pointer(@FieldType(Borrow, "stores"), &program.stores),
+        .contracts = zx.columns.pointer(@FieldType(Borrow, "contracts"), &program.contracts),
+        .output_type = @backingInt(program.output_type),
+        .function_limit = if (self.self_function) |function_id| @backingInt(function_id) else program.functions.count(),
+        .value_kind = zx.columns.view(@FieldType(Borrow, "value_kind"), nodes.expressions.tags.items[@backingInt(value)]),
+        .iteration = self.iteration_value != null or self.loop_fields != null,
+        .referenced = self.state_plan.referenced(id),
+    };
+
+    const ast_writer = publication.Writer.init(self);
+    const writer = ast_writer.bind();
+    const kind = program.typeOf(id);
+
+    const input: Input = .{
+        .writer = @ptrCast(&writer),
+        .preparation = &.{
+            .frame = @ptrCast(self),
+            .id = index,
+            .active = self.state_active,
+            .selected = selected,
+            .borrow = &borrow,
+            .target = target,
+        },
+        .value = @backingInt(value),
+        .is_tuple = kind == .tuple,
+        .arity = if (kind == .tuple) kind.tuple.len else 0,
+    };
+
+    var scratch = std.heap.ArenaAllocator.init(self.workspace);
+    var buffer: [std.heap.page_size_min]u8 = undefined;
+    var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+    defer scratch.deinit();
+
+    var state: ConstructionSnapshot.State = &ConstructionSnapshot.initial;
+
+    var host: ConstructionSnapshot = .{
+        .lowering = self,
+        .store_0 = &state,
+        .before = ConstructionSnapshot.positions(self),
+    };
+
+    const root = entry.executeIn(buffered.allocator(), &input, &host) catch |err| return publication.failure(err);
+
+    return @fromBackingInt(root);
+}
+
+const ConstructionSnapshot = struct {
+    const entry = @import("generated_construction");
+    const State = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
+    const Snapshot = std.meta.Child(State);
+    const Ast = std.meta.Child(@FieldType(Snapshot, "ast"));
+    const Positions = struct { serial: usize, declarations: usize, statements: usize, references: usize };
+
+    const initial: Snapshot = .{
+        .requested = false,
+        .ast = &.{
+            .tags = &.{},
+            .offsets = &.{},
+            .tuple = &.{},
+            .conditional_condition = &.{},
+            .conditional_yes = &.{},
+            .conditional_no = &.{},
+            .conditional_capture = &.{},
+            .conditional_error_capture = &.{},
+        },
+    };
+    lowering: *Self,
+    store_0: *State,
+    before: Positions,
+    ast: Ast = undefined,
+    snapshot: Snapshot = undefined,
+    fn positions(lowering: *const Self) Positions {
+        return .{
+            .serial = lowering.serial,
+            .declarations = lowering.task_declarations.count(),
+            .statements = lowering.builder.nodes.statements.tags.items.len,
+            .references = lowering.referenceBatches(),
+        };
+    }
+    pub fn commit(self: *@This(), pending: anytype) Error!void {
+        const request = pending.store_0 orelse return;
+
+        std.debug.assert(request.requested);
+        std.debug.assert(std.meta.eql(self.before, positions(self.lowering)));
+
+        // Type materialization can grow the expression columns before this snapshot.
+        self.ast = @import("construction/publication.zig").borrowExpressionColumns(Ast, self.lowering);
+        self.snapshot = .{ .ast = &self.ast, .requested = false };
+        self.store_0.* = &self.snapshot;
+    }
+};
 
 pub fn fresh(self: *Self, prefix: []const u8) Error![]const u8 {
     if (!@import("genz_options").generated_analysis) {

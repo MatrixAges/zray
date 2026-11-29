@@ -19,7 +19,11 @@ export default function (in: Input): Output {
     }, {
         while: state => state.node == null && state.next < count,
         next: state => {
-            if (memory.readTextColumn(in.names, state.next) == tag) {
+            if (
+                (
+                    memory.readTextColumn(in.names, state.next, false) ?? ""
+                ) == tag
+            ) {
                 state.node = readNode([
                     tree,
                     state.next

@@ -17,7 +17,7 @@ export default function (in: Input): Output {
             const { index } = current
             const position = positions == null ? index : positions[index]
             const row = in.contiguous ? index : position
-            const source = memory.readOptionalTextColumn(in.items, row)
+            const source = memory.readTextColumn(in.items, row, true)
 
             if (source == null) {
                 current.valid = false

@@ -1,6 +1,7 @@
 const std = @import("std");
 const ir = @import("../ir.zig");
 const Self = @This();
+const column_storage = @import("../columns.zig").storage;
 
 identities: []const ?[]const u8 = &.{},
 import_names: []const []const u8 = &.{},
@@ -45,7 +46,7 @@ pub fn validStructure(self: Self) bool {
 }
 
 pub fn fromValues(allocator: std.mem.Allocator, values: []const ir.NativeModule) std.mem.Allocator.Error!Self {
-    var storage: @import("storage.zig") = .{};
+    var storage: Storage = .{};
 
     errdefer storage.deinit(allocator);
 
@@ -117,5 +118,50 @@ pub const Bindings = struct {
         }
 
         return .{ .names = names, .type_ids = ids };
+    }
+};
+
+pub const Storage = struct {
+    const Table = Self;
+
+    identities: column_storage.List(Table, "identities") = .empty,
+    import_names: column_storage.List(Table, "import_names") = .empty,
+    specifiers: column_storage.List(Table, "specifiers") = .empty,
+    type_ids: column_storage.List(Table, "type_ids") = .empty,
+    type_names: column_storage.List(Table, "type_names") = .empty,
+    type_namespaces: column_storage.List(Table, "type_namespaces") = .empty,
+    pub fn count(self: *const Storage) usize {
+        return self.specifiers.items.len;
+    }
+    pub fn at(self: *const Storage, index: usize) ir.NativeModule {
+        return self.view().at(index);
+    }
+    pub fn append(self: *Storage, allocator: std.mem.Allocator, value: ir.NativeModule) std.mem.Allocator.Error!void {
+        try self.reserve(allocator, 1);
+
+        self.identities.appendAssumeCapacity(value.identity);
+        self.import_names.appendAssumeCapacity(value.import_name);
+        self.specifiers.appendAssumeCapacity(value.specifier);
+        self.type_ids.appendAssumeCapacity(value.types.type_ids);
+        self.type_names.appendAssumeCapacity(value.types.names);
+        self.type_namespaces.appendAssumeCapacity(value.type_namespace);
+    }
+    pub fn reserve(self: *Storage, allocator: std.mem.Allocator, additional: usize) std.mem.Allocator.Error!void {
+        if (additional > std.math.maxInt(u32) - self.count()) return error.OutOfMemory;
+        try column_storage.reserve(self, allocator, additional);
+    }
+
+    pub fn commitTail(self: *Storage, len: usize) void {
+        inline for (@typeInfo(Storage).@"struct".field_names) |name| _ = @field(self, name).addManyAsSliceAssumeCapacity(len);
+    }
+
+    pub fn view(self: *const Storage) Table {
+        return column_storage.items(Table, self);
+    }
+    pub fn finish(self: *Storage, allocator: std.mem.Allocator) std.mem.Allocator.Error!Table {
+        return column_storage.finish(Table, self, allocator);
+    }
+    pub fn deinit(self: *Storage, allocator: std.mem.Allocator) void {
+        column_storage.deinit(self, allocator);
     }
 };

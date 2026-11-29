@@ -4,6 +4,7 @@ import type { Index, Stores } from "../../store/references/model"
 import type { Tree } from "../prepare/flow/tree"
 import type { Input as Lookup } from "../references/lookup/model"
 import type { Input as References } from "../source_graph/references/next"
+import type { Exports, Output as Imports } from "../type_imports/model"
 import type { Kind } from "./model"
 
 export type Signatures = Lookup.Omit("owner")
@@ -23,6 +24,7 @@ export type Run = {
     targets: Targets,
     stores?: Stores,
     signatures?: Signatures,
+    exports?: Exports,
     edge: u64
 }
 
@@ -45,7 +47,8 @@ export type Found = {
 
 export type Entry = Found & {
     index?: u64,
-    scope?: string
+    scope?: string,
+    imports?: Imports
 }
 
 export type Failure = {

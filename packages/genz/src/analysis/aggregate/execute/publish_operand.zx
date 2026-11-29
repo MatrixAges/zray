@@ -2,11 +2,11 @@ import {
     AstPayloadOwnership
 } from "ast_rows"
 import { publishAstRows } from "ast_rows"
-import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import effects from "../../../ast/rows/effects"
 import readAstOrigin from "../../../ast/rows/origin"
+import retainText from "../../../ast/rows/retain_text"
 import publishBinding from "../../../ast/statements/publish_binding"
 import operandRows from "../binding/operand_rows"
 import reference from "../binding/reference"
@@ -27,7 +27,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { frame, writer, value } = in
+    const { writer, value } = in
 
     const current = readAstOrigin(writer)
 
@@ -38,7 +38,10 @@ export default function (in: Input): Output {
 
     requireAllocation(bound.valid)
 
-    const name = host.retainLoweringText(frame, bound.name)
+    const name = retainText([
+        writer,
+        bound.name
+    ])
 
     const rows = operandRows({
         name,

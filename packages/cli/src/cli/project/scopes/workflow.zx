@@ -1,10 +1,9 @@
 import type {
     Compiled,
-    Configured,
     Declarations
 } from "compiler_rules/compiled/identity/aliases/model"
 import type { Rows } from "compiler_rules/project/target/select"
-import type { ReadColumn, TextColumn } from "memory"
+import type { OptionalListColumn, ReadColumn, TextColumn } from "memory"
 import type {
     Admission,
     LoadedInterface,
@@ -108,5 +107,10 @@ export type BindingWalk =
 
 export type AliasRows = {
     source: Declarations,
-    configured: Configured?[]
+    configured: ConfiguredAliases
+}
+
+export type ConfiguredAliases = {
+    names: OptionalListColumn,
+    requests: OptionalListColumn
 }

@@ -1,7 +1,7 @@
 import integers from "std:integer"
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
-import readU32 from "../../core/column_view/u32"
 import {
     input_type_name,
     output_type_name
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
             if (id >= mapping.length) {
                 state.status = Status.InvalidModule
             } else if (executable) {
-                const name = memory.readTextColumn(names, state.row)
+                const name = (memory.readTextColumn(names, state.row, false) ?? "")
                 const mapped = mapping[id]
 
                 if (name == input_type_name) {

@@ -1,5 +1,6 @@
 import capacityFor from "core/bytes/index/fixed_capacity"
 import readKey from "core/bytes/index/segments/key"
+import { max_u64 } from "core/const"
 
 import probe from "./probe"
 
@@ -12,7 +13,11 @@ export default function (in: Input): Output {
 
     const { keys, roots } = in
 
-    const capacity = capacityFor(keys.count)
+    const capacity = capacityFor({
+        count: keys.count,
+        limit: max_u64
+    })
+
     const empty: u64[] = []
 
     const buckets = loop(empty, {

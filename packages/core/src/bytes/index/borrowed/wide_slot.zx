@@ -34,7 +34,7 @@ export default function (in: Input): Output {
                 state.done = true
             } else {
                 const row = entry - 1
-                const candidate = memory.readTextColumn(names, row)
+                const candidate = (memory.readTextColumn(names, row, false) ?? "")
 
                 if (bytes.equals(bytes.fromText(candidate), key)) {
                     state.entry = entry

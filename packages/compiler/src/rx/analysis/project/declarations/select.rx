@@ -70,14 +70,37 @@
             />
         </If>
 
+        <If
+            on={$ctx.select.signature != null &&
+                $in.cursor.exports != null &&
+                $in.hit.second != null}
+        >
+            <Call
+                fn="import_group"
+                in={[
+                    $in.cursor.exports,
+                    $ctx.select.signature,
+                    $in.hit.second,
+                    $in.cursor.tree.layout
+                ]}
+            />
+
+            <Call fn="../type_imports/publish" />
+
+            <Return
+                value={{
+                    namespaces: $in.cursor.namespaces,
+                    entry: {
+                        ...$in.hit,
+                        imports: $ctx.publish
+                    }
+                }}
+            />
+        </If>
+
         <Return
             value={{
-                namespaces: $in.cursor.namespaces,
-                entry: {
-                    ...$in.hit,
-                    index: $ctx.select.signature,
-                    scope: null
-                }
+                namespaces: $in.cursor.namespaces
             }}
         />
     </If>

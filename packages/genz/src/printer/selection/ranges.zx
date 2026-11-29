@@ -1,4 +1,4 @@
-import columns from "memory/columns"
+import readU32 from "core/column_view/u32"
 
 import appendRange from "../chunks"
 
@@ -21,8 +21,14 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < ranges.count,
         next: state => {
-            const first = columns.readColumnU32(ranges.starts, state.index)
-            const count = columns.readColumnU32(ranges.lengths, state.index)
+            const first = readU32({
+                ...ranges.starts,
+                row: state.index
+            })
+            const count = readU32({
+                ...ranges.lengths,
+                row: state.index
+            })
 
             state.chunks = appendRange({
                 ast,

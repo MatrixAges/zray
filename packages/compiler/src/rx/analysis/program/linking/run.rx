@@ -6,21 +6,15 @@
 
     <If on={$in.first != null && $in.payload != null && $in.operands != null}>
         <Call
-            fn="payload_request"
-            in={[
-                $in.payload,
-                $in.operands,
-                $in.first
-            ]}
-        />
-
-        <Call module="payload/step" />
-
-        <Return
-            value={{
-                step: $ctx.step
+            module="drive"
+            in={{
+                columns: $in.payload,
+                operands: $in.operands,
+                first: $in.first
             }}
         />
+
+        <Return value={{}} />
     </If>
 
     <If on={$in.plan != null}>

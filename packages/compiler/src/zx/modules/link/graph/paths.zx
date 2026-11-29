@@ -21,7 +21,16 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < count,
         next: state => {
-            const path = bytes.fromText(memory.readTextColumn(source, state.row))
+            const path =
+                bytes.fromText(
+                    (
+                        memory.readTextColumn(
+                            source,
+                            state.row,
+                            false
+                        ) ?? ""
+                    )
+                )
 
             state.paths = state.paths.push(path)[0]
             state.row += 1

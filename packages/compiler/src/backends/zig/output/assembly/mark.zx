@@ -34,8 +34,9 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < end,
         next: state => {
-            const path = memory.readTextColumn(source.paths, state.row)
-            const body = memory.readTextColumn(source.bodies, state.row)
+            const path = (memory.readTextColumn(source.paths, state.row, false) ?? "")
+            const body =
+                (memory.readTextColumn(source.bodies, state.row, false) ?? "")
 
             state.paths = state.paths.push(path)[0]
             state.hashes =

@@ -31,6 +31,7 @@
 
             <Return
                 value={{
+                    project: false,
                     value: $ctx.read.value
                 }}
             />
@@ -38,6 +39,7 @@
 
         <Return
             value={{
+                project: $ctx.inspect.value == null,
                 value: $ctx.inspect.value
             }}
         />
@@ -59,6 +61,7 @@
     <If on={$ctx.advance.action == Lookup.Action.Ready}>
         <Return
             value={{
+                project: false,
                 value: $ctx.advance.value,
                 diagnostic: null
             }}
@@ -67,6 +70,7 @@
 
     <Return
         value={{
+            project: false,
             value: null,
             diagnostic: $ctx.advance.diagnostic
         }}

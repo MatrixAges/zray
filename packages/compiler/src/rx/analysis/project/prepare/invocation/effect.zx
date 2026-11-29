@@ -2,15 +2,20 @@ import type { Publication } from "../../../call/admission_model"
 import type { Slots } from "../../../call/attributes/scan"
 import type { Rejection } from "../../../call/compiled_issue"
 import type { Issue } from "../../../call/issue"
+import type { Binding, Expression } from "../../../store/access/model"
+import type { Output as SetterResult } from "../../../store/access/setter"
 import type { Header, Payload } from "../flow/payload/shape"
+import type { Counts } from "../flow/raw/model"
 
 export enum Step {
     Begin,
+    ReserveBody,
     RejectFlow,
     ReadCall,
     ReadArgument,
-    ReadGetters,
-    AuthorizeSetter,
+    PublishGetters,
+    ReadSetter,
+    PublishSetter,
     ReadTarget,
     RejectCall,
     ResolveLibrary,
@@ -23,6 +28,12 @@ export enum Step {
     Publish,
     ReadPrevious,
     PublishPrevious
+}
+
+export type Plan = {
+    capacity: Counts,
+    first: u32,
+    count: u32
 }
 
 export type Begin = {
@@ -54,6 +65,7 @@ export type Previous = {
 export type Effect = {
     step: Step,
     begin?: Begin,
+    plan?: Plan,
     issue?: FlowIssue,
     call_issue?: Issue,
     slots?: Slots,
@@ -66,5 +78,8 @@ export type Effect = {
     previous?: Previous,
     previous_type?: u32,
     name?: string,
-    flag?: bool
+    flag?: bool,
+    expression?: Expression,
+    getters?: Binding[],
+    setter?: SetterResult
 }

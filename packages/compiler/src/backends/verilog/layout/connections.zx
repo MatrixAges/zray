@@ -1,8 +1,8 @@
 import integers from "std:integer"
 import strings from "std:string"
+import readU16 from "core/column_view/u16"
 import memory from "memory"
 
-import readU16 from "../../../core/column_view/u16"
 import {
     wire_range,
     core_range,
@@ -33,7 +33,8 @@ export default function (in: Input): Output {
                     ...outputs.widths,
                     row: state.row
                 }))
-            const name = memory.readTextColumn(outputs.names, state.row)
+            const name =
+                (memory.readTextColumn(outputs.names, state.row, false) ?? "")
             const line = `${wire_range}${width - 1}${core_range}${name}${statement_end}`
 
             state.parts = state.parts.push(line)[0]
@@ -51,7 +52,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < inputs.count,
         next: state => {
-            const name = memory.readTextColumn(inputs.names, state.row)
+            const name = (memory.readTextColumn(inputs.names, state.row, false) ?? "")
             const line = `${port_binding}${name}${open_paren}${name}${binding_end}`
 
             state.parts = state.parts.push(line)[0]
@@ -66,7 +67,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < outputs.count,
         next: state => {
-            const name = memory.readTextColumn(outputs.names, state.row)
+            const name =
+                (memory.readTextColumn(outputs.names, state.row, false) ?? "")
             const line = `${port_binding}${name}${core_binding}${name}${binding_end}`
 
             state.parts = state.parts.push(line)[0]

@@ -101,6 +101,7 @@ pub fn run(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_only
             },
             .resources = &.{
                 .frame = @ptrCast(self),
+                .writer = @ptrCast(&writer),
                 .types = &.{
                     .abi_types = @ptrCast(self.abi_types),
                     .abi_layouts = @ptrCast(self.abi_layouts),

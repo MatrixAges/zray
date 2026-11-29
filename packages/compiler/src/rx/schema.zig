@@ -8,6 +8,10 @@ pub const builders = if (@import("rx_options").generated_rules)
 else
     dsl;
 
+pub fn label(comptime name: []const u8, comptime Attributes: type, comptime Children: type) type {
+    return @import("checks.zig").attributeSchema(builders.element(name, Attributes, Children));
+}
+
 const ast = dsl.ast;
 const memory = zx.memory;
 

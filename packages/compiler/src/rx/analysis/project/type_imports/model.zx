@@ -1,12 +1,24 @@
-import type { NamedRows } from "memory"
+import type { ListColumn, NamedRows } from "memory"
 
 export type Row = {
     name: string,
     id: u32
 }
 
+export type Exports = {
+    names: ListColumn,
+    ids: ListColumn,
+    kinds: u8[]
+}
+
+export type Group = {
+    exports: Exports,
+    module: u64
+}
+
 export type Input = {
-    rows: NamedRows,
+    rows?: NamedRows,
+    group?: Group,
     length: u64,
     kinds: u8[],
     alias?: string

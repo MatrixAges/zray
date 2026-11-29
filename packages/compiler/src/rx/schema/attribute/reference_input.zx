@@ -1,0 +1,89 @@
+import {
+    alias_attribute,
+    from_attribute,
+    function_attribute,
+    module_attribute,
+    name_attribute,
+    service_attribute,
+    setter_attribute
+} from "./const"
+import { Policy } from "./model"
+import name from "./rows/name"
+import value from "./rows/value"
+
+import type { Attributes as Input, Reference as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { element, rows, store_field, has_children } = in
+
+    const policy = match element {
+        "Module" => Policy.Module,
+        "Call" => Policy.Call,
+        "Import" => Policy.Import,
+        "Type" => Policy.Type,
+        "Route" => Policy.Route,
+        "Field" => store_field ? Policy.Common : Policy.Field,
+        _ => Policy.Common
+    }
+
+    const reference_key: string? = match policy {
+        Policy.Module => function_attribute,
+        Policy.Call => module_attribute,
+        Policy.Import => from_attribute,
+        Policy.Type => from_attribute,
+        Policy.Route => service_attribute,
+        _ => null
+    }
+
+    const identifier_key: string? = match policy {
+        Policy.Type => alias_attribute,
+        Policy.Field => name_attribute,
+        _ => null
+    }
+
+    const missing: string? = null
+
+    const found = loop({
+        row: 0,
+        reference: missing,
+        identifier: "",
+        has_function: false,
+        has_setter: false
+    }, {
+        while: state => policy != Policy.Common && state.row < rows.count,
+        next: state => {
+            const item = {
+                rows,
+                row: state.row
+            }
+
+            const key = name(item)
+
+            if (reference_key != null && key == reference_key) {
+                state.reference = value(item)
+            }
+
+            if (identifier_key != null && key == identifier_key) {
+                state.identifier = value(item)
+            }
+
+            if (policy == Policy.Call) {
+                state.has_function = state.has_function || key == function_attribute
+                state.has_setter = state.has_setter || key == setter_attribute
+            }
+
+            state.row += 1
+        }
+    })
+
+    return {
+        policy,
+        has_children,
+        ...found.pick([
+            "reference",
+            "identifier",
+            "has_function",
+            "has_setter"
+        ])
+    }
+}

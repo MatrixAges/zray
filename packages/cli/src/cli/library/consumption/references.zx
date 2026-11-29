@@ -17,12 +17,12 @@ export default function (in: Input): Output {
         while: state => state.valid && state.index < in.count,
         next: state => {
             const index = state.index
-            const module = memory.readOptionalTextColumn(in.modules, index)
+            const module = memory.readTextColumn(in.modules, index, true)
 
             if (module == null) {
                 state.valid = false
             } else {
-                const name = memory.readTextColumn(in.names, index)
+                const name = (memory.readTextColumn(in.names, index, false) ?? "")
 
                 state.items = state.items.push({
                     name,

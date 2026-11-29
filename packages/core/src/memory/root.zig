@@ -2,8 +2,6 @@ const std = @import("std");
 pub const ScratchArena = @import("arena.zig");
 pub const ArenaScope = ScratchArena.Scope;
 pub const AtomicRows = @import("atomic_rows.zig");
-pub const atomicRowsCount = AtomicRows.count;
-pub const atomicRowLength = AtomicRows.rowLength;
 pub const loadAtomicCell = AtomicRows.load;
 pub const column_transfer = @import("column_transfer.zig");
 pub const borrowColumnLengths = column_transfer.borrowLengths;
@@ -18,8 +16,8 @@ pub inline fn requireAllocation(success: bool) std.mem.Allocator.Error!void {
 }
 
 const rows = @import("rows.zig");
-pub const NamedId = rows.NamedId;
-pub const borrowNamedRows = rows.borrow;
+pub const NamedRows = rows.NamedRows;
+pub const borrowNamedRows = rows.borrowNames;
 pub const TextColumn = rows.TextColumn;
 const reference_rows = @import("reference_rows.zig");
 pub const borrowReferenceColumn = reference_rows.Column.borrow;
@@ -28,9 +26,7 @@ pub const readReferencedBytes = reference_rows.Column.readBytes;
 pub const ReferenceColumn = reference_rows.Column;
 pub const borrowReferenceRows = reference_rows.borrowRows;
 pub const readBorrowedRowText = reference_rows.borrowedText;
-pub const readBorrowedRowOptionalText = reference_rows.borrowedOptionalText;
 pub const sameBorrowedBytes = reference_rows.sameBorrowedBytes;
-pub const readBorrowedRowList = reference_rows.borrowedList;
 pub const IndirectTextColumn = rows.IndirectTextColumn;
 pub const ReadColumn = rows.ReadColumn;
 pub const ListColumn = rows.ListColumn;
@@ -50,13 +46,11 @@ pub const borrowListColumn = rows.borrowList;
 pub const borrowOptionalListColumn = rows.borrowOptionalList;
 pub const borrowNestedListColumn = rows.borrowNestedList;
 pub const borrowSliceColumn = rows.borrowSliceColumn;
+pub const borrowSliceLengths = rows.borrowSliceLengths;
 pub const requireColumnBounds = rows.requireColumnBounds;
 pub const columnLength = rows.columnLength;
 pub const readTextColumn = rows.readText;
-pub const readOptionalTextColumn = rows.readOptionalText;
 pub const readTextListColumn = rows.readTextList;
-pub const readOptionalTextListColumn = rows.readOptionalTextList;
-pub const readIndirectTextColumn = rows.readIndirectText;
 pub const readColumnU8 = rows.readColumnU8;
 pub const readColumnBool = rows.readColumnBool;
 pub const readColumnU32 = rows.readColumnU32;
@@ -80,47 +74,19 @@ pub const readListU32 = rows.readListU32;
 pub const readListU8 = rows.readListU8;
 pub const readListU64 = rows.readListU64;
 pub const readListOptionalU32 = rows.readListOptionalU32;
-pub const readRowName = rows.readName;
-pub const readRowId = rows.readId;
 const field_columns = @import("field_columns.zig");
 pub const borrowReadFields = field_columns.borrowRead;
 pub const borrowListFields = field_columns.borrowLists;
 pub const ReadFields = field_columns.ReadFields;
 pub const ListFields = field_columns.ListFields;
 pub const RowOutput = field_columns.RowOutput;
-
-pub inline fn rowCapacityLimit() u64 {
-    return std.math.maxInt(usize);
-}
-
 pub const Scalar = rows.Scalar;
 pub const readScalarKind = rows.readScalarKind;
 pub const borrowScalarPayload = rows.borrowScalarPayload;
 pub const readScalarFloat = rows.readScalarFloat;
-pub const borrowTextRange = borrowU8Range;
 
 pub inline fn borrowU8Range(source: []const u8, first: u64, count: u64) error{IndexOutOfBounds}![]const u8 {
     return borrowRange(u8, source, first, count);
-}
-
-pub inline fn readU64Bytes(source: []const u8, offset: u64, little_endian: bool) error{IndexOutOfBounds}!u64 {
-    return readIntBytes(u64, source, offset, little_endian);
-}
-
-pub inline fn readI32Bytes(source: []const u8, offset: u64, little_endian: bool) error{IndexOutOfBounds}!i32 {
-    return readIntBytes(i32, source, offset, little_endian);
-}
-
-pub inline fn i32Bits(value: i32) u32 {
-    return @bitCast(value);
-}
-
-inline fn readIntBytes(comptime T: type, source: []const u8, offset: u64, little_endian: bool) error{IndexOutOfBounds}!T {
-    const width = @sizeOf(T);
-
-    if (offset > source.len or width > source.len - offset) return error.IndexOutOfBounds;
-
-    return std.mem.readInt(T, source[@intCast(offset)..][0..width], if (little_endian) .little else .big);
 }
 
 pub inline fn borrowU32Range(source: []const u32, first: u64, count: u64) error{IndexOutOfBounds}![]const u32 {

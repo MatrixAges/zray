@@ -5,6 +5,7 @@ import { requireAllocation } from "memory"
 import { astExpressionCount } from "../../../ast/rows/counts"
 import effects from "../../../ast/rows/effects"
 import astOrigin from "../../../ast/rows/origin"
+import retainText from "../../../ast/rows/retain_text"
 import { Role } from "../../expressions/fresh_name"
 import reserve from "../../expressions/fresh_name"
 import identifier from "../binding/identifier_rows"
@@ -59,7 +60,10 @@ export default function (in: Input): Output {
 
     requireAllocation(ref.valid)
 
-    const name = host.retainLoweringText(frame, ref.name)
+    const name = retainText([
+        writer,
+        ref.name
+    ])
 
     const published = publishAstRows(
         writer,

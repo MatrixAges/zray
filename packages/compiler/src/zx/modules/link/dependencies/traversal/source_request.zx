@@ -1,6 +1,6 @@
+import readByte from "core/column_view/byte"
 import memory from "memory"
 
-import readByte from "../../../../../core/column_view/byte"
 import selectColumn from "../../../../../core/list_column/select"
 import { Kind } from "../model"
 
@@ -38,8 +38,9 @@ export default function (in: Input): Output {
     return {
         dependency: {
             kind,
-            names: memory.readTextListColumn(imports.names, row),
-            source_names: memory.readTextListColumn(imports.source_names, row),
+            names: (memory.readTextListColumn(imports.names, row, false) ?? []),
+            source_names:
+                (memory.readTextListColumn(imports.source_names, row, false) ?? []),
             wildcard: readByte({
                 column: imports.wildcard,
                 row

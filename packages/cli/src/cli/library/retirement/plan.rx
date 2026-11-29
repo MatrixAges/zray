@@ -5,6 +5,20 @@
 
     <Store from="kept" as="kept" />
 
+    <Call fn="../../native_sources/inventory/version" in={$in.format_version} />
+
+    <If on={!$ctx.version}>
+        <Return value={Retirement.Status.InvalidInventory} />
+    </If>
+
+    <Call
+        fn="../../publication/file_metadata/index.resolvePublicationPath"
+        in={[
+            $in.directory,
+            false
+        ]}
+    />
+
     <Call
         fn="targets"
         in={{
@@ -17,7 +31,11 @@
         <Call
             module="walk"
             in={{
-                ...$in.omit(["managed"]),
+                ...$in.omit([
+                    "managed",
+                    "format_version"
+                ]),
+                physical_root: $ctx.resolvePublicationPath,
                 targets: $ctx.targets,
                 index: 0,
                 status: Retirement.Status.Ready,

@@ -1,1 +1,57 @@
-<Module fn="directory_entry" />
+<Module>
+    <Type from="request" as="Path" />
+
+    <Args in={Path.Input} out={Path.Output} />
+
+    <Switch on={$in.action}>
+        <Case value={Path.Action.Member}>
+            <Call
+                fn="member_start"
+                in={$in.pick([
+                    "path",
+                    "basename"
+                ])}
+            />
+
+            <Return
+                value={{
+                    member: $ctx.member_start,
+                    directory: false
+                }}
+            />
+        </Case>
+
+        <Case value={Path.Action.Directory}>
+            <Call
+                fn="directory"
+                in={$in.pick([
+                    "path",
+                    "basename"
+                ])}
+            />
+
+            <Return
+                value={{
+                    directory: $ctx.directory
+                }}
+            />
+        </Case>
+
+        <Case value={Path.Action.Index}>
+            <Call
+                fn="directory_entry"
+                in={{
+                    directory: $in.path,
+                    rx: $in.rx
+                }}
+            />
+
+            <Return
+                value={{
+                    directory: true,
+                    index: $ctx.directory_entry
+                }}
+            />
+        </Case>
+    </Switch>
+</Module>

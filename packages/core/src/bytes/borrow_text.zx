@@ -1,0 +1,28 @@
+import encoding from "std:encoding"
+import columns from "memory/columns"
+
+import { max_u64 } from "../const"
+
+export type Input = {
+    source: string,
+    first: u64,
+    count: u64
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { source, first, count } = in
+
+    if (count > max_u64 - first) {
+        columns.requireColumnBounds(false)
+    }
+
+    const [failure, text] = try encoding.sliceBytes(source, first, first + count)
+
+    if (failure != null) {
+        columns.requireColumnBounds(false)
+    }
+
+    return text ?? ""
+}

@@ -1,0 +1,38 @@
+<Module>
+    <Type from="../model" as="Installation" />
+
+    <Args in={Installation.FreshResume} out={Installation.Result} />
+
+    <Call fn="pending_archive" in={$in.closure} />
+
+    <If on={$ctx.pending_archive != null}>
+        <Return
+            value={{
+                status: Installation.Status.ArchiveRequired,
+                archive: {
+                    request: $ctx.pending_archive,
+                    fresh: $in
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.closure.status != Installation.Status.Installed}>
+        <Return
+            value={{
+                status: $in.closure.status
+            }}
+        />
+    </If>
+
+    <Call
+        module="../publish/write"
+        in={{
+            configuration: $in.configuration,
+            root: $in.closure.root,
+            paths: $in.closure.paths
+        }}
+    />
+
+    <Return value={$ctx.write} />
+</Module>

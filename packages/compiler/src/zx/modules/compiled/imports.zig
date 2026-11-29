@@ -86,6 +86,7 @@ fn install(allocator: std.mem.Allocator, index: usize, library: *const compiled.
             .current = initializers.capacity,
             .used = used,
             .additional = count,
+            .limit = std.math.maxInt(usize),
             .base = @max(1, std.atomic.cache_line / @sizeOf(compiled.StoreInitializer)),
         },
     });

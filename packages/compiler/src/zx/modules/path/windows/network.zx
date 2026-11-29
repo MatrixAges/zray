@@ -1,0 +1,55 @@
+import isSeparator from "./separator"
+
+export type Input = u8[]
+
+export type Output = {
+    end: u64,
+    server_end: u64,
+    server_separator: bool,
+    share_start: u64,
+    share_end: u64,
+    share_separator: bool
+}
+
+export default function (in: Input): Output {
+    const server_end = loop(2, {
+        while: end => end < in.length && !isSeparator(in[end]),
+        next: end => {
+            end += 1
+        }
+    })
+
+    const server_separator = server_end < in.length
+    const after_server = server_separator ? server_end + 1 : server_end
+
+    const share_start = loop(after_server, {
+        while: end => end < in.length && isSeparator(in[end]),
+        next: end => {
+            end += 1
+        }
+    })
+
+    const share_end = loop(share_start, {
+        while: end => end < in.length && !isSeparator(in[end]),
+        next: end => {
+            end += 1
+        }
+    })
+
+    const share_separator = share_start < share_end && share_end < in.length
+
+    const end = match {
+        share_start == share_end => after_server,
+        share_separator => share_end + 1,
+        _ => share_end
+    }
+
+    return {
+        end,
+        server_end,
+        server_separator,
+        share_start,
+        share_end,
+        share_separator
+    }
+}

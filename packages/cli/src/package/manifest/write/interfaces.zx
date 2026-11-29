@@ -36,19 +36,37 @@ export default function (in: Input): Output {
             const fields: string[] = [
                 textField({
                     key: specifier_key,
-                    value: memory.readTextColumn(in.specifier, state.row)
+                    value:
+                        (
+                            memory.readTextColumn(
+                                in.specifier,
+                                state.row,
+                                false
+                            ) ?? ""
+                        )
                 }),
                 textField({
                     key: path_key,
-                    value: memory.readTextColumn(in.path, state.row)
+                    value: (
+                        memory.readTextColumn(in.path, state.row, false) ?? ""
+                    )
                 }),
                 textField({
                     key: module_key,
-                    value: memory.readTextColumn(in.module, state.row)
+                    value: (
+                        memory.readTextColumn(in.module, state.row, false) ?? ""
+                    )
                 }),
                 stringsField({
                     key: namespace_key,
-                    values: memory.readTextListColumn(in.namespace, state.row)
+                    values:
+                        (
+                            memory.readTextListColumn(
+                                in.namespace,
+                                state.row,
+                                false
+                            ) ?? []
+                        )
                 })
             ]
 

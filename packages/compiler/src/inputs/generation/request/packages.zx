@@ -29,8 +29,9 @@ export default function (in: Input): Output {
         while: state => state.row < fields.count,
         next: state => {
             const row = state.row
-            const specifier = memory.readTextColumn(fields.specifiers, row)
-            const entry = memory.readTextColumn(fields.entries, row)
+            const specifier =
+                (memory.readTextColumn(fields.specifiers, row, false) ?? "")
+            const entry = (memory.readTextColumn(fields.entries, row, false) ?? "")
 
             state.items = state.items.push({
                 specifier,

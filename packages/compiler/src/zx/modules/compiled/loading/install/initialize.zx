@@ -1,4 +1,5 @@
 import capacity from "core/bytes/index/fixed_capacity"
+import { max_u64 } from "core/const"
 
 import type { Input as Plan } from "../../model"
 
@@ -17,5 +18,8 @@ export default function (in: Input): Output {
         return 0
     }
 
-    return capacity(graph.exports.count)
+    return capacity({
+        count: graph.exports.count,
+        limit: max_u64
+    })
 }

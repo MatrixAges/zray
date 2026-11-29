@@ -22,7 +22,7 @@ pub const Destination = struct {
 };
 
 pub fn load(allocator: std.mem.Allocator, options: Options) !model.Loaded {
-    var types = try @import("../../analysis/type_table.zig").storage(allocator, options.types);
+    var types = try @import("../../analysis/semantic/merging/commit.zig").storage(allocator, options.types);
     var origins = Origins{ .allocator = allocator };
 
     try origins.seed(types.view(), options.nominal_types);

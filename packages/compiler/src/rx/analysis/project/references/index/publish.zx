@@ -35,7 +35,13 @@ export default function (in: Input): Output {
 
                     const target = forward({
                         ...forwarding,
-                        path: memory.readTextColumn(modules.paths, row)
+                        path: (
+                            memory.readTextColumn(
+                                modules.paths,
+                                row,
+                                false
+                            ) ?? ""
+                        )
                     })
 
                     state.forwards[row] = target == null ? max_u64 : target + 1

@@ -88,3 +88,43 @@ pub fn view(literal: anytype) ir.ConstantValue {
         else => unreachable,
     };
 }
+
+const fields = .{ .names = "name", .types = "type_id", .values = "value" };
+
+pub const Rows = struct {
+    columns: zx.memory.ReadFields(fields),
+    pub fn borrow(source: []const ir.Constant) Rows {
+        return .{ .columns = zx.memory.borrowReadFields(fields, source) };
+    }
+    pub fn view(self: *const Rows, comptime Target: type) Target {
+        return self.columns.bind(Target);
+    }
+};
+
+pub fn Pair(comptime Input: type) type {
+    const Tables = std.meta.Child(@FieldType(Input, "types"));
+    const View = std.meta.Child(@FieldType(Input, "exports"));
+
+    return struct {
+        const Self = @This();
+
+        base: std.meta.Child(@FieldType(Tables, "base")),
+        delta: std.meta.Child(@FieldType(Tables, "delta")),
+        tables: Tables,
+        export_rows: Rows,
+        import_rows: Rows,
+        exports: View,
+        imports: View,
+        input: Input,
+        pub fn init(self: *Self, types: ir.TypeTable, exports: []const ir.Constant, imports: []const ir.Constant) void {
+            self.base = ir.TypeTable.borrow(@TypeOf(self.base), types);
+            self.delta = ir.TypeTable.borrow(@TypeOf(self.delta), .{});
+            self.tables = .{ .base = &self.base, .delta = &self.delta };
+            self.export_rows = Rows.borrow(exports);
+            self.import_rows = Rows.borrow(imports);
+            self.exports = self.export_rows.view(View);
+            self.imports = self.import_rows.view(View);
+            self.input = .{ .types = &self.tables, .exports = &self.exports, .imports = &self.imports };
+        }
+    };
+}

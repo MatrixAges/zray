@@ -1,17 +1,18 @@
 const std = @import("std");
+const Layouts = @import("../ir.zig").Layouts;
+const column_storage = @import("../columns.zig").storage;
 const Table = @import("root.zig");
 const model = @import("root.zig").Rows;
-const schema = @import("../ir/schema.zig");
 const Self = @This();
 
-kinds: schema.storage(Table, "kinds") = .empty,
-first: schema.storage(Table, "first") = .empty,
-second: schema.storage(Table, "second") = .empty,
-labels: schema.storage(Table, "labels") = .empty,
-children: schema.storage(Table, "children") = .empty,
-field_types: schema.storage(Table, "field_types") = .empty,
-field_names: schema.storage(Table, "field_names") = .empty,
-names: schema.storage(Table, "names") = .empty,
+kinds: column_storage.List(Table, "kinds") = .empty,
+first: column_storage.List(Table, "first") = .empty,
+second: column_storage.List(Table, "second") = .empty,
+labels: column_storage.List(Table, "labels") = .empty,
+children: column_storage.List(Table, "children") = .empty,
+field_types: column_storage.List(Table, "field_types") = .empty,
+field_names: column_storage.List(Table, "field_names") = .empty,
+names: column_storage.List(Table, "names") = .empty,
 pub const Error = std.mem.Allocator.Error;
 
 pub fn count(self: *const Self) usize {
@@ -127,7 +128,7 @@ pub fn appendDelta(self: *Self, allocator: std.mem.Allocator, delta: Table) Erro
     const field_offset: u32 = @intCast(self.field_types.items.len);
     const name_offset: u32 = @intCast(self.names.items.len);
 
-    if (comptime schema.generated) {
+    if (comptime Layouts != void) {
         try Table.writeFirst(allocator, &delta, firsts, child_offset, field_offset, name_offset);
     } else {
         for (delta.kinds, delta.first, firsts) |code, first, *destination| {

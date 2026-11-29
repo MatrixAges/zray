@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
+import readU64 from "core/bytes/read_u64"
 import { sha256_digest_width } from "core/const"
 import memory from "memory"
 
@@ -20,7 +21,13 @@ export default function (in: Input): Output {
     }
 
     const mask = buckets.length - 1
-    const hash = memory.readU64Bytes(key, 0, true)
+
+    const hash = readU64({
+        source: key,
+        offset: 0,
+        little_endian: true
+    })
+
     const missing: u32? = null
 
     return loop({

@@ -45,22 +45,13 @@
         }}
     />
 
-    <If on={$ctx.resolve.status != Installation.Status.Installed}>
-        <Return
-            value={{
-                status: $ctx.resolve.status
-            }}
-        />
-    </If>
-
     <Call
-        module="../publish/write"
+        module="finish"
         in={{
             configuration: $in.options.configuration,
-            root: $in.options.root,
-            paths: $ctx.resolve.paths
+            closure: $ctx.resolve
         }}
     />
 
-    <Return value={$ctx.write} />
+    <Return value={$ctx.finish} />
 </Module>

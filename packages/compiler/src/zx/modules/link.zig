@@ -7,7 +7,7 @@ const Origins = @import("nominal_origins.zig");
 const Types = @import("link/types.zig");
 const Builder = @import("link/build.zig");
 const seed_graph = @import("link/graph/seed.zig");
-const result = @import("link/result/host.zig");
+const result = model.LinkedProgram;
 pub const Error = Types.Error || Builder.Error || seed_graph.Error;
 
 pub const Result = struct {
@@ -275,14 +275,12 @@ fn publish(frame: *Frame) model.Error!ir.Program {
     const builder = &frame.builder;
     _ = frame.workspace.reset(.free_all);
 
-    const native_modules = builder.native_modules.view();
-
-    return @import("link/result/host.zig").Publication.finish(
+    return EntryPublication.finish(
         frame.owned.allocator(),
         frame.temporary.allocator(),
         &frame.modules[frame.plan.entry],
         frame.binding.entry,
-        .{ .types = &frame.types.items, .functions = &builder.functions, .native_modules = &native_modules },
+        .{ .types = frame.types.items.view(), .functions = &builder.functions, .native_modules = builder.native_modules.view() },
         builder.type_mappings[frame.plan.entry],
     );
 }
@@ -330,8 +328,9 @@ fn seed(frame: *Frame) Error!ir.Program {
         .native_modules = builder.native_modules.view(),
     };
 
-    const program = try result.materialize(owned, &frame.modules[frame.plan.entry], body, recursive, tables, builder.type_mappings[frame.plan.entry]);
+    var program = try result.assembleSeed(owned, &frame.modules[frame.plan.entry], body, tables, builder.type_mappings[frame.plan.entry]);
 
+    if (recursive) |id| try @import("function_body.zig").entry(owned, &program, id);
     if (try @import("../ir/validate.zig").validate(frame.temporary.allocator(), program) != null) return error.InvalidIr;
 
     return program;
@@ -349,3 +348,62 @@ fn linkDependencySeed(builder: *Builder, index: usize, scratch: *std.heap.ArenaA
         try builder.functions.append(builder.allocator, body.body);
     }
 }
+
+const EntryPublication = struct {
+    const Surface = @import("artifact/surface.zig").Publication;
+    const validation = @import("../ir/validate.zig");
+    const Retained = @import("link/artifact/binding/host.zig").Retained;
+    const destination = model.FunctionPublication.Descriptors;
+    const rule = @import("generated_artifact_program_publication");
+    const Input = std.meta.Child(rule.Input);
+    const Store = std.meta.Child(@FieldType(Input, "store_source"));
+    const Destination = std.meta.Child(@FieldType(Input, "destination"));
+    const Empty = std.meta.Child(@FieldType(Input, "empty"));
+    const Entry = @typeInfo(@FieldType(Input, "retained")).optional.child;
+    const empty = destination.emptyBody(Empty);
+
+    pub const Target = struct {
+        types: ir.TypeTable,
+        functions: *ir.FunctionStorage,
+        native_modules: ir.NativeModuleTable,
+    };
+    pub fn finish(allocator: std.mem.Allocator, temporary: std.mem.Allocator, module: *const model.Module, function: ?Retained, state: Target, mapping: []const ir.TypeId) model.Error!ir.Program {
+        const source_stores = zx.columns.columns(Store, module.stores);
+        var surface: Surface(std.meta.Child(@FieldType(Input, "surface"))) = undefined;
+
+        surface.init(module.exports, module.constant_exports, .{ .mapped = mapping });
+        errdefer surface.release(allocator);
+
+        const target: Destination = .{ .current = state.functions.count() };
+        var arena = std.heap.ArenaAllocator.init(temporary);
+
+        defer arena.deinit();
+
+        const scratch = arena.allocator();
+
+        const request: Input = .{
+            .store_source = &source_stores,
+            .surface = &surface.input,
+            .path = module.path,
+            .destination = &target,
+            .empty = &empty,
+            .retained = if (function) |value| zx.columns.pointer(Entry, value) else null,
+        };
+
+        var host = surface.host(allocator, state.functions, allocator);
+        const outcome = rule.executeIn(allocator, &request, &host) catch |err| return model.publicationError(err);
+        const published = outcome orelse return error.InvalidModule;
+
+        const tables: result.Tables = .{
+            .types = state.types,
+            .functions = state.functions.view(),
+            .native_modules = state.native_modules,
+        };
+
+        const linked = result.fromPublication(published.path, published, tables, surface.exports(), surface.constants());
+
+        _ = try validation.verifyIn(scratch, &linked, .{}, null) orelse return error.InvalidIr;
+
+        return linked;
+    }
+};

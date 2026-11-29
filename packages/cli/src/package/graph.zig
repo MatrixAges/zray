@@ -1,214 +1,133 @@
 const std = @import("std");
 const Inputs = @import("watch_inputs").Inputs;
-const workspace = @import("workspace.zig");
-const Manifest = @import("manifest/model.zig").Manifest;
 const manifest_input = @import("manifest.zig");
 const pkgs = @import("pkgs");
 const memory = @import("zx").memory;
 const native_graph = @import("cli_abi").layouts.@"zig:package_graph_host";
-pub const Dependency = struct { name: []const u8, target: usize, development: bool };
-pub const DependencyColumns = struct { targets: memory.ListColumn, names: memory.ListColumn };
-pub const Package = struct { path: []const u8, manifest: Manifest, dependencies: []const Dependency = &.{} };
+const Dependency = struct { name: []const u8, target: u64, development: bool };
+const command = @import("cli_source").graph_load;
+const Output = std.meta.Child(command.Output);
+const Members = std.meta.Child(std.meta.Child(@FieldType(Output, "members")));
+const Loaded = std.meta.Child(std.meta.Child(@FieldType(Output, "loaded")));
+const Result = std.meta.Child(@FieldType(Loaded, "result"));
+const WorkspaceEdges = @FieldType(Result, "workspace");
 
-pub const Result = struct {
-    arena: std.heap.ArenaAllocator,
-    root: []const u8 = "",
-    packages: []Package = &.{},
-    locked: ?LockedDependencies = null,
-    diagnostic: ?[]const u8 = null,
-    pub fn write(self: *const Result, output: *std.Io.Writer) std.Io.Writer.Error!void {
-        const options: std.json.Stringify.Options = .{ .whitespace = .indent_2 };
+pub fn display(io: std.Io, allocator: std.mem.Allocator, path: []const u8, graph: bool, output: *std.Io.Writer, diagnostics: *std.Io.Writer) !bool {
+    var arena = std.heap.ArenaAllocator.init(allocator);
 
-        if (self.locked) |*locked| {
-            var writer: std.json.Stringify = .{ .writer = output, .options = options };
+    defer arena.deinit();
 
-            try writer.beginArray();
+    const scratch = arena.allocator();
+    var host = try Inputs.StoreHost(command, @import("project.zig").initialWorkspaceStore).init(scratch, null);
 
-            for (self.packages, 0..) |*package, row| {
-                try writer.write(.{
-                    .path = package.path,
-                    .manifest = package.manifest,
-                    .dependencies = Edges{ .locked = locked, .row = row },
-                });
-            }
+    const result = command.executeIn(scratch, &.{
+        .path = path,
+        .graph = graph,
+        .limit = std.math.maxInt(usize),
+    }, &host, io) catch |err| {
+        if (err == error.OutOfMemory) return err;
 
-            try writer.endArray();
-        } else try std.json.Stringify.value(self.packages, options, output);
+        try diagnostics.print("{s}: {s}\n", .{ path, @errorName(err) });
+
+        return false;
+    };
+
+    if (result.diagnostic) |message| {
+        try diagnostics.print("{s}\n", .{message});
+
+        return false;
     }
 
-    pub fn deinit(self: *Result) void {
-        self.arena.deinit();
+    const members = result.members.?;
+    var writer: std.json.Stringify = .{ .writer = output, .options = .{ .whitespace = .indent_2 } };
 
-        self.* = undefined;
+    try writer.beginArray();
+
+    if (result.loaded) |loaded| {
+        try writeGraph(&writer, scratch, members, loaded.result);
+    } else {
+        for (members.paths, members.manifests) |member_path, row| {
+            const manifest = try manifest_input.materialize(scratch, row, false);
+
+            try writer.write(.{ .path = member_path, .manifest = manifest });
+        }
     }
-};
 
-const LockedDependencies = struct {
-    columns: DependencyColumns,
-    kinds: memory.ListColumn,
-    fn get(self: *const LockedDependencies, owner: usize, index: usize) Dependency {
-        return .{
-            .name = memory.readListText(&self.columns.names, owner, index) catch unreachable,
-            .target = @intCast(memory.readListIndex(&self.columns.targets, owner, index) catch unreachable),
-            .development = memory.readListBool(&self.kinds, owner, index) catch unreachable,
-        };
+    try writer.endArray();
+    try output.writeByte('\n');
+
+    return true;
+}
+
+fn writeGraph(writer: *std.json.Stringify, allocator: std.mem.Allocator, members: *const Members, result: *const Result) !void {
+    if (result.installed) |installed| {
+        const origins = result.origins.?;
+
+        for (installed, 0..) |row, index| {
+            const source = if (row.member) |member| members.manifests[@intCast(member)] else row.manifest.?;
+            const manifest = try manifest_input.materialize(allocator, source, false);
+
+            try writer.write(.{
+                .path = row.path,
+                .manifest = manifest,
+                .dependencies = LockedEdges{ .origins = origins, .row = index },
+            });
+        }
+
+        return;
     }
-};
 
-const Edges = struct {
-    locked: *const LockedDependencies,
+    for (members.paths, members.manifests, 0..) |path, row, index| {
+        const manifest = try manifest_input.materialize(allocator, row, false);
+
+        try writer.write(.{
+            .path = path,
+            .manifest = manifest,
+            .dependencies = OpenEdges{ .graph = result.workspace, .row = index },
+        });
+    }
+}
+
+const OpenEdges = struct {
+    graph: WorkspaceEdges,
     row: usize,
-    pub fn jsonStringify(self: Edges, writer: *std.json.Stringify) std.Io.Writer.Error!void {
+    pub fn jsonStringify(self: OpenEdges, writer: *std.json.Stringify) std.Io.Writer.Error!void {
         try writer.beginArray();
 
-        const count = memory.listLength(&self.locked.columns.targets, self.row) catch unreachable;
+        if (self.graph) |graph| {
+            const start: usize = @intCast(graph.offsets[self.row]);
+            const end: usize = @intCast(graph.offsets[self.row + 1]);
 
-        for (0..@intCast(count)) |index| try writer.write(self.locked.get(self.row, index));
+            for (graph.edges[start..end]) |edge| {
+                try writer.write(Dependency{ .name = edge.name, .target = edge.target, .development = edge.development });
+            }
+        }
+
         try writer.endArray();
     }
 };
 
-pub fn load(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !Result {
-    return loadPrepared(io, allocator, .{ .path = path }, null);
-}
+const LockedEdges = struct {
+    origins: *const native_graph.Origins,
+    row: usize,
+    pub fn jsonStringify(self: LockedEdges, writer: *std.json.Stringify) std.Io.Writer.Error!void {
+        const locked = self.origins.locked;
+        const targets = self.origins.targets;
+        const count = memory.listLength(targets, self.row) catch unreachable;
 
-pub fn loadPrepared(io: std.Io, allocator: std.mem.Allocator, request: workspace.Request, members: ?*const workspace.Result) !Result {
-    var result: Result = .{ .arena = .init(allocator) };
+        try writer.beginArray();
 
-    errdefer result.deinit();
-
-    resolve(io, &result, request, members) catch |err| {
-        if (err == error.OutOfMemory) return err;
-        if (result.diagnostic == null) result.diagnostic = try std.fmt.allocPrint(result.arena.allocator(), "{s}: {s}", .{ request.path, @errorName(err) });
-    };
-
-    return result;
-}
-
-fn resolve(io: std.Io, result: *Result, original: workspace.Request, captured: ?*const workspace.Result) !void {
-    const allocator = result.arena.allocator();
-    const manifests = original.manifests orelse allocator;
-    var fresh: ?workspace.Result = null;
-
-    defer if (fresh) |*snapshot| snapshot.deinit();
-
-    const discovered = captured orelse block: {
-        var request = original;
-        request.manifests = manifests;
-        fresh = try workspace.loadPrepared(io, result.arena.child_allocator, request);
-
-        break :block &fresh.?;
-    };
-
-    if (discovered.diagnostic) |message| {
-        result.diagnostic = try allocator.dupe(u8, message);
-
-        return error.InvalidPackageGraph;
-    }
-
-    result.root = try allocator.dupe(u8, discovered.root);
-
-    const observation = if (original.inputs) |inputs| inputs.context() else undefined;
-    const member_paths = memory.borrowTextColumn("path", discovered.packages);
-    const declarations = pkgs.workspace.manifest.Manifests.borrow(&.{"manifest"}, discovered.packages);
-    const entry = @import("cli_source").graph_load;
-    const execution = Inputs.executionAllocator(original.inputs, allocator);
-    var host = try Inputs.StoreHost(entry, null).init(execution, original.inputs);
-
-    const loaded = try entry.executeIn(execution, &.{
-        .registration = if (original.inputs != null) &observation else null,
-        .member_paths = @ptrCast(&member_paths),
-        .member_count = discovered.packages.len,
-        .root = result.root,
-        .limit = std.math.maxInt(usize),
-        .declarations = &.{
-            .names = @ptrCast(&declarations.names),
-            .versions = @ptrCast(&declarations.versions),
-            .production_names = @ptrCast(&declarations.production_names),
-            .production_requirements = @ptrCast(&declarations.production_requirements),
-            .development_names = @ptrCast(&declarations.development_names),
-            .development_requirements = @ptrCast(&declarations.development_requirements),
-        },
-    }, &host, io);
-
-    const outcome = loaded.result;
-
-    result.diagnostic = outcome.diagnostic;
-
-    if (loaded.workspace_only) {
-        const packages = try allocator.alloc(Package, discovered.packages.len);
-
-        for (discovered.packages, packages) |member, *package| {
-            package.* = .{
-                .path = try allocator.dupe(u8, member.path),
-                .manifest = member.manifest,
-            };
+        for (0..@intCast(count)) |index| {
+            try writer.write(Dependency{
+                .name = memory.readListText(locked.edge_names, self.row, index) catch unreachable,
+                .target = memory.readListIndex(targets, self.row, index) catch unreachable,
+                .development = memory.readListBool(locked.kinds, self.row, index) catch unreachable,
+            });
         }
 
-        if (outcome.workspace) |assembled| {
-            const edges = try allocator.alloc(Dependency, assembled.edges.len);
-
-            for (assembled.edges, edges) |source, *edge| {
-                edge.* = .{
-                    .name = source.name,
-                    .target = @intCast(source.target),
-                    .development = source.development,
-                };
-            }
-
-            for (packages, 0..) |*package, row| {
-                const first: usize = @intCast(assembled.offsets[row]);
-                const last: usize = @intCast(assembled.offsets[row + 1]);
-                package.dependencies = edges[first..last];
-            }
-        }
-
-        result.packages = packages;
+        try writer.endArray();
     }
-
-    if (outcome.receipt) |status| switch (status) {
-        .Missing, .Valid => unreachable,
-        inline else => |reason| return @field(anyerror, @tagName(reason)),
-    };
-
-    if (outcome.installed) |installed| {
-        const packages = try allocator.alloc(Package, installed.len);
-
-        for (installed, packages) |row, *package| {
-            package.* = .{
-                .path = row.path,
-                .manifest = if (row.member) |member|
-                    discovered.packages[@intCast(member)].manifest
-                else
-                    try manifest_input.materialize(manifests, row.manifest.?, original.manifests != null),
-            };
-        }
-
-        const origins = outcome.origins.?;
-        result.packages = packages;
-
-        result.locked = .{
-            .columns = .{
-                .targets = @as(*const memory.ListColumn, @ptrCast(origins.targets)).*,
-                .names = @as(*const memory.ListColumn, @ptrCast(origins.locked.edge_names)).*,
-            },
-            .kinds = @as(*const memory.ListColumn, @ptrCast(origins.locked.kinds)).*,
-        };
-    }
-
-    switch (outcome.status) {
-        .Valid => {},
-        .PackagesNotInstalled => return error.PackagesNotInstalled,
-        .LockFileOutdated => return error.LockFileOutdated,
-        .InvalidPackageInstallation => return error.InvalidPackageInstallation,
-        .InstalledManifestDoesNotMatchLock => return error.InstalledManifestDoesNotMatchLock,
-        .InvalidInstalledManifest => return error.InvalidInstalledManifest,
-        .InstalledManifestMissing => return error.FileNotFound,
-        .InvalidPackageGraph => return error.InvalidPackageGraph,
-        .InvalidVersion => return error.InvalidVersion,
-        .Overflow => return error.Overflow,
-    }
-}
+};
 
 pub fn parseGraphLock(allocator: std.mem.Allocator, source: []const u8, own_text: bool) !*const native_graph.Origins {
     const lock = try std.json.parseFromSliceLeaky(pkgs.Lock, allocator, source, .{

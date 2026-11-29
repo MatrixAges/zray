@@ -42,7 +42,7 @@ pub fn moduleSeed(self: *Self, index: usize, comptime entry: bool) Error!?Nodes.
     if (!constants(value.types, value.constant_exports)) return error.InvalidModule;
     if (!constants(value.types, value.constant_imports)) return error.InvalidModule;
 
-    try native.link(self.temporary, &self.native_modules, value.native_modules, natives, &nodes);
+    try native.linkSeed(&self.native_modules, value.native_modules, natives, &nodes);
     try self.bindSignaturesSeed(index, functions[0..value.functions.count()], &nodes);
 
     for ([_][]const @import("../function_import.zig"){ value.function_imports, value.members }) |bindings| for (bindings) |binding| {
@@ -106,7 +106,7 @@ fn importsSeed(self: *Self, index: usize, nodes: *Nodes) Error!void {
 
     for (value.dependencies) |dependency| {
         if (dependency.target.kind == .intrinsic) {
-            if (!std.mem.eql(u8, dependency.specifier, @import("../intrinsic.zig").specifier) or dependency.kind == .type_only) return error.InvalidModule;
+            if (!std.mem.eql(u8, dependency.specifier, @import("../function_import.zig").Intrinsic.specifier) or dependency.kind == .type_only) return error.InvalidModule;
 
             continue;
         }

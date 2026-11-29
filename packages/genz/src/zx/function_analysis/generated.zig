@@ -67,17 +67,10 @@ pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
         .exported = @ptrCast(exported),
     };
 
-    const Allocators = std.meta.Child(@FieldType(Input, "allocators"));
-
-    const allocators: Allocators = .{
-        .owned = @ptrCast(&allocator),
-    };
-
     const input: Input = .{
         .program = &view,
         .errors = &error_sources,
         .boundaries = &boundaries,
-        .allocators = &allocators,
     };
 
     const output = generated.executeIn(temporary, &input) catch |err| switch (err) {

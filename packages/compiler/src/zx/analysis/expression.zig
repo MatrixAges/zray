@@ -106,7 +106,7 @@ fn analyzeIn(allocator: std.mem.Allocator, parsed: Parsed, options: Options, rep
         .types = .{ .allocator = allocator, .reporter = reporter, .declarations = &.{}, .aliases = aliases },
     };
 
-    try analyzer.types.items.appendDelta(allocator, try @import("type_table.zig").copy(allocator, options.types));
+    try analyzer.types.items.appendDelta(allocator, try @import("semantic/merging/commit.zig").copy(allocator, options.types));
     try analyzer.types.initialize();
     if (!@import("constants/input.zig").nativeValid(analyzer.types.items.view(), options.constants)) return reporter.fail(.contract, parsed.expression.span, "invalid typed constant bindings");
     try checkAliases(aliases, analyzer.types.items.count(), reporter, parsed.expression.span);
@@ -194,7 +194,7 @@ fn buildSeedProgram(allocator: std.mem.Allocator, parsed: anytype, options: Opti
 
     if (options.type_storage) |storage| {
         analyzer.types.items = storage.*;
-    } else try analyzer.types.items.appendDelta(allocator, if (options.borrow_types) options.types else try @import("type_table.zig").copy(allocator, options.types));
+    } else try analyzer.types.items.appendDelta(allocator, if (options.borrow_types) options.types else try @import("semantic/merging/commit.zig").copy(allocator, options.types));
 
     defer if (options.type_storage) |storage| {
         storage.* = analyzer.types.items;
@@ -273,7 +273,7 @@ const Generated = struct {
     const Mode = @FieldType(Input, "mode");
     const Output = std.meta.Child(generated.Output);
     const body_publication = @import("analyzer/host/root.zig").Published;
-    const type_table = @import("type_table.zig");
+    const type_table = @import("semantic/merging/commit.zig");
     const publication = @import("semantic/merging/commit.zig");
 
     pub fn compile(allocator: std.mem.Allocator, parsed: anytype, options: Options, comptime linking: bool) std.mem.Allocator.Error!ProgramResult {
@@ -318,10 +318,10 @@ const Generated = struct {
         const Aliases = std.meta.Child(@FieldType(Input, "aliases"));
 
         const aliases: Aliases = if (options.alias_columns) |columns|
-            .{ .rows = null, .row_count = 0, .names = columns.names, .ids = @ptrCast(columns.types) }
+            .{ .group = null, .rows = null, .row_count = 0, .names = columns.names, .ids = @ptrCast(columns.types) }
 
         else
-            @import("semantic/resolving/batch/host.zig").viewAliasRows(Aliases, &rows);
+            @import("types/resolve.zig").Batch.viewAliasRows(Aliases, &rows);
 
         const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "type_base")), options.types);
 
@@ -331,7 +331,7 @@ const Generated = struct {
             .{ .syntax = borrow.pointer(@FieldType(Input, "syntax"), parsed.output), .native = @as(@FieldType(Input, "native"), null) };
 
         const ConstantTable = std.meta.Child(@FieldType(Input, "constant_rows"));
-        const constant_rows = @import("constants/columns.zig").Rows.borrow(options.constants);
+        const constant_rows = @import("constants/input.zig").Rows.borrow(options.constants);
         const constants = constant_rows.view(ConstantTable);
 
         const input = Input{

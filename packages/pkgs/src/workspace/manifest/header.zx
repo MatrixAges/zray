@@ -11,11 +11,12 @@ export type Output = {
 export default function (in: Input): Output {
     const { manifests, locked, member, package, archive } = in
 
-    const same_name = memory.readTextColumn(manifests.names, member) ==
-        memory.readTextColumn(locked.names, package)
+    const same_name = (memory.readTextColumn(manifests.names, member, false) ?? "") ==
+        (memory.readTextColumn(locked.names, package, false) ?? "")
 
-    const same_version = memory.readTextColumn(manifests.versions, member) ==
-        memory.readTextColumn(locked.versions, package)
+    const same_version =
+        (memory.readTextColumn(manifests.versions, member, false) ?? "") ==
+        (memory.readTextColumn(locked.versions, package, false) ?? "")
 
     const allowed = !archive || !in.has_workspace
     const production = memory.listLength(manifests.production_names, member)

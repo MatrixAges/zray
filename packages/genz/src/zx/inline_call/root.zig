@@ -44,7 +44,6 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
 
     const input: Input = .{
         .program = &view,
-        .scratch = @ptrCast(&temporary),
     };
 
     const planned = generated.executeIn(temporary, &input) catch |err| switch (err) {

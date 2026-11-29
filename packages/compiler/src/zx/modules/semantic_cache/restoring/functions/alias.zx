@@ -1,5 +1,6 @@
 import integers from "std:integer"
-import memory from "memory"
+import readRowId from "core/named_rows/id"
+import readRowName from "core/named_rows/name"
 
 import type { Aliases } from "./model"
 
@@ -21,15 +22,27 @@ export default function (in: Input): Output {
         while: state => state.valid && state.row < previous.length,
         next: state => {
             const row = state.row
-            const id = memory.readRowId(previous.rows, row)
+            const id = readRowId({
+                rows: previous.rows,
+                index: row
+            })
             const index = integers.widen(id)
 
             if (index >= types.length) {
                 state.valid = false
             } else {
-                const left = memory.readRowName(previous.rows, row)
-                const right = memory.readRowName(current.rows, row)
-                const current_id = memory.readRowId(current.rows, row)
+                const left = readRowName({
+                    rows: previous.rows,
+                    index: row
+                })
+                const right = readRowName({
+                    rows: current.rows,
+                    index: row
+                })
+                const current_id = readRowId({
+                    rows: current.rows,
+                    index: row
+                })
 
                 state.valid = left == right && types[index] == current_id
             }

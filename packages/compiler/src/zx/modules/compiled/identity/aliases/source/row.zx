@@ -19,8 +19,8 @@ export default function (in: Input): Output {
     const rows = first ? declarations.interfaces : declarations.externals
     const row = first ? index : index - declarations.interfaces.count
 
-    const name = memory.readTextColumn(rows.names, row)
-    const identity = memory.readOptionalTextColumn(rows.identities, row)
+    const name = (memory.readTextColumn(rows.names, row, false) ?? "")
+    const identity = memory.readTextColumn(rows.identities, row, true)
 
     return {
         name,

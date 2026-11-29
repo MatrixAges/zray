@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         return Visibility.Missing
     }
 
-    const files = memory.readTextListColumn(providers.files, target)
+    const files = (memory.readTextListColumn(providers.files, target, false) ?? [])
 
     const intrinsics = selectColumn({
         source: providers.intrinsics,

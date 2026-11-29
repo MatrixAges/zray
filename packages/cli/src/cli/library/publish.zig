@@ -2,7 +2,7 @@ const std = @import("std");
 const compiler = @import("compiler");
 const rule = @import("cli_source").library_stage_write;
 const constants = @import("cli_source").library_publication_constants.@"zx.constants";
-const bundle_abi = @import("../abi.zig");
+const bundle_abi = @import("../abi/input.zig");
 const project = @import("../project.zig");
 const native_sources = @import("native_resource_host");
 const memory = @import("zx").memory;
@@ -81,12 +81,9 @@ pub fn write(request: Request) ![]const []const u8 {
         .dependencies = try request.allocator.alloc(Dependency, modules.len),
     };
 
-    const columns = @import("../project/native_paths.zig");
-    var paths: columns.Paths = undefined;
-    var native_columns: columns.NativeModules = undefined;
+    var native_input: @import("../project.zig").NativeInput = undefined;
 
-    paths.init(request.loaded, &request.allocator);
-    native_columns.init(request.loaded);
+    native_input.init(request.loaded);
 
     var collected: InventoryState = &.{ .paths = &.{}, .digests = &.{} };
     var inventory_host: InventoryHost = .{ .store_0 = &collected };
@@ -138,8 +135,8 @@ pub fn write(request: Request) ![]const []const u8 {
         },
         .resources = &.{
             .directory = request.directory,
-            .setup = &paths.setup,
-            .modules = &native_columns.view,
+            .setup = &native_input.setup,
+            .modules = &native_input.modules,
             .count = modules.len,
         },
         .rendered = null,

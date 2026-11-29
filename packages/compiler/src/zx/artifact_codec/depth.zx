@@ -1,0 +1,58 @@
+import bytes from "std:bytes"
+import {
+    ascii_backslash,
+    ascii_close_brace,
+    ascii_close_bracket,
+    ascii_double_quote,
+    ascii_open_brace,
+    ascii_open_bracket
+} from "core/ascii/const"
+
+export type Input = {
+    source: string,
+    maximum: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const source = bytes.fromText(in.source)
+
+    const result = loop({
+        index: 0,
+        depth: 0,
+        quoted: false,
+        escaped: false,
+        valid: true
+    }, {
+        while: state => state.index < source.length && state.valid,
+        next: state => {
+            const byte = source[state.index]
+
+            if (state.quoted) {
+                if (state.escaped) {
+                    state.escaped = false
+                } else if (byte == ascii_backslash) {
+                    state.escaped = true
+                } else if (byte == ascii_double_quote) {
+                    state.quoted = false
+                }
+            } else if (byte == ascii_double_quote) {
+                state.quoted = true
+            } else if (byte == ascii_open_brace || byte == ascii_open_bracket) {
+                state.valid = state.depth < in.maximum
+                state.depth += 1
+            } else if (byte == ascii_close_brace || byte == ascii_close_bracket) {
+                if (state.depth == 0) {
+                    state.valid = false
+                } else {
+                    state.depth -= 1
+                }
+            }
+
+            state.index += 1
+        }
+    })
+
+    return result.valid && result.depth == 0 && !result.quoted
+}

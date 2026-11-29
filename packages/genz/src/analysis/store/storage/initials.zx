@@ -24,9 +24,12 @@ export default function (in: Input): Output {
                 }),
                 module_name:
                     bytes.fromText(
-                        memory.readTextColumn(
-                            objects.modules,
-                            current.index
+                        (
+                            memory.readTextColumn(
+                                objects.modules,
+                                current.index,
+                                false
+                            ) ?? ""
                         )
                     )
             })

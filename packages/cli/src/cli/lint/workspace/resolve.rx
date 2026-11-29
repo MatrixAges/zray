@@ -1,0 +1,62 @@
+<Module>
+    <Type from="model" as="Workspace" />
+
+    <Args in={Workspace.Resolve} out={Workspace.Resolution} />
+
+    <Call fn="../../package/project/members" in={$in.snapshot} />
+
+    <Call
+        fn="../../package/project/index.projectMemberColumns"
+        in={[
+            $ctx.members.paths,
+            $ctx.members.manifests
+        ]}
+    />
+
+    <Call
+        module="../../package/graph/load"
+        in={{
+            declarations: $ctx.projectMemberColumns.declarations,
+            member_paths: $ctx.projectMemberColumns.paths,
+            member_count: $ctx.members.paths.length,
+            root: $in.snapshot.root,
+            limit: $in.limit
+        }}
+    />
+
+    <Call
+        fn="../../package/project/graph_diagnostic"
+        in={{
+            path: $in.path,
+            result: $ctx.load.result
+        }}
+    />
+
+    <If on={$ctx.graph_diagnostic != null}>
+        <Return
+            value={{
+                diagnostic: $ctx.graph_diagnostic
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../../package/graph/effects/index.realpath"
+        in={$in.path}
+    />
+
+    <Call
+        fn="plan"
+        in={{
+            ...$ctx.members,
+            root: $in.snapshot.root,
+            root_manifest: $ctx.realpath
+        }}
+    />
+
+    <Return
+        value={{
+            plan: $ctx.plan
+        }}
+    />
+</Module>

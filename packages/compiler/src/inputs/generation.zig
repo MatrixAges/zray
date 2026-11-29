@@ -366,16 +366,16 @@ pub const Snapshot = struct {
     pub const storage_limit: usize = if (source) @import("generated_input_snapshot_constants").@"zx.constants".snapshot_limit else envelope_seed.limit;
     const Hash = std.crypto.hash.Blake3;
     const Tag = [Hash.digest_length * 2]u8;
-    pub const Time = struct { high: i32, low: u64 };
+    pub const Time = struct { high: u32, low: u64 };
     pub const Metadata = struct { inode: std.Io.File.INode, size: u64, mtime: i96, ctime: i96 };
     pub const Observation = struct {
         path: []const u8,
         key: []const u8,
         inode: u64,
         size: u64,
-        mtime_high: i32,
+        mtime_high: u32,
         mtime_low: u64,
-        ctime_high: i32,
+        ctime_high: u32,
         ctime_low: u64,
         pub fn init(path: []const u8, key: []const u8, metadata: Metadata) Observation {
             const modified = timestamp(metadata.mtime);
@@ -422,7 +422,7 @@ pub const Snapshot = struct {
     pub fn timestamp(value: i96) Time {
         const bits: u96 = @bitCast(value);
 
-        return .{ .high = @bitCast(@as(u32, @truncate(bits >> 64))), .low = @truncate(bits) };
+        return .{ .high = @as(u32, @truncate(bits >> 64)) ^ (1 << 31), .low = @truncate(bits) };
     }
 
     pub const Borrow = struct { previous: u64 = 0, current: u64 = 0, borrowable: bool = false };
@@ -463,4 +463,196 @@ pub const Snapshot = struct {
             else => return false,
         };
     }
+};
+
+/// Source collection used by the initial bootstrap, before generation_request can run.
+pub const SeedCollection = struct {
+    pub const Kind = enum { Ignored, ZX, RX, Template };
+    pub const interface_seed = @import("collection/interface_seed.zig");
+
+    pub fn kind(name: []const u8) Kind {
+        if (std.mem.endsWith(u8, name, ".zx")) return .ZX;
+        if (std.mem.endsWith(u8, name, ".rx")) return .RX;
+        if (std.mem.endsWith(u8, name, ".tpl")) return .Template;
+
+        return .Ignored;
+    }
+    pub fn qualify(allocator: std.mem.Allocator, prefix: []const u8, parent: []const u8, name: []const u8) std.mem.Allocator.Error![]const u8 {
+        return std.mem.concat(allocator, u8, &.{ prefix, parent, if (parent.len == 0) "" else "/", name });
+    }
+    pub const catalog = struct {
+        pub const Document = struct { path: []const u8, text: []const u8, kind: u8 };
+
+        pub const Plan = struct {
+            source_rows: []const u64,
+            module_rows: []const u64,
+            template_rows: []const u64,
+            sources: usize,
+            modules: usize,
+        };
+        pub fn publish(files: []const Document, plan: Plan, output: anytype, packages: anytype, attach_templates: bool) !void {
+            const Source = std.meta.Child(@TypeOf(output.sources));
+            const templates: @FieldType(Source, "templates") = if (attach_templates) output.templates else &.{};
+
+            for (plan.source_rows, output.sources) |row, *slot| {
+                const file = files[@intCast(row)];
+
+                slot.* = .{ .path = file.path, .source = file.text, .templates = templates };
+            }
+
+            for (plan.module_rows, output.modules) |row, *slot| {
+                const file = files[@intCast(row)];
+
+                slot.* = .{ .path = file.path, .source = file.text, .packages = packages };
+            }
+
+            for (plan.template_rows, output.templates) |row, *slot| {
+                const file = files[@intCast(row)];
+
+                slot.* = .{ .path = file.path, .source = file.text };
+            }
+        }
+        pub fn prepare(allocator: std.mem.Allocator, files: []const Document) !Plan {
+            const indices = try order.positions(allocator, files.len);
+
+            std.mem.sort(u64, indices, files, struct {
+                fn less(items: []const Document, left: u64, right: u64) bool {
+                    return std.mem.lessThan(u8, items[@intCast(left)].path, items[@intCast(right)].path);
+                }
+            }.less);
+
+            var zxc: usize = 0;
+            var rxc: usize = 0;
+            var txc: usize = 0;
+
+            for (files) |file| {
+                switch (@as(Kind, @fromBackingInt(@intCast(file.kind)))) {
+                    .ZX => zxc += 1,
+                    .RX => rxc += 1,
+                    .Template => txc += 1,
+                    .Ignored => unreachable,
+                }
+            }
+
+            const source_rows = try allocator.alloc(u64, zxc);
+            const module_rows = try allocator.alloc(u64, rxc);
+            const template_rows = try allocator.alloc(u64, txc);
+            var si: usize = 0;
+            var mi: usize = 0;
+            var ti: usize = 0;
+
+            for (indices) |row| {
+                switch (@as(Kind, @fromBackingInt(@intCast(files[@intCast(row)].kind)))) {
+                    .ZX => {
+                        source_rows[si] = row;
+                        si += 1;
+                    },
+                    .RX => {
+                        module_rows[mi] = row;
+                        mi += 1;
+                    },
+                    .Template => {
+                        template_rows[ti] = row;
+                        ti += 1;
+                    },
+                    .Ignored => unreachable,
+                }
+            }
+
+            return .{
+                .source_rows = source_rows,
+                .module_rows = module_rows,
+                .template_rows = template_rows,
+                .sources = zxc,
+                .modules = rxc,
+            };
+        }
+    };
+    pub const order = struct {
+        pub fn positions(allocator: std.mem.Allocator, count: usize) ![]u64 {
+            const rows = try allocator.alloc(u64, count);
+
+            for (rows, 0..) |*row, index| row.* = index;
+
+            return rows;
+        }
+        pub fn sort(comptime Row: type, _: std.mem.Allocator, rows: []Row) !void {
+            if (rows.len < 2) return;
+
+            std.mem.sort(Row, rows, {}, struct {
+                fn less(_: void, left: Row, right: Row) bool {
+                    return std.mem.lessThan(u8, left.path, right.path);
+                }
+            }.less);
+        }
+    };
+    pub const directory = struct {
+        pub const File = struct {
+            kind: Kind,
+            path: []const u8,
+            relative: []const u8,
+            lookup: bool,
+            retain: bool,
+        };
+        pub const Schedule = struct { next: []const []const u8, files: usize };
+
+        pub fn file(allocator: std.mem.Allocator, base: []const u8, name: []const u8, prefix_length: usize, lookup_limit: usize) !?File {
+            const selected = kind(name);
+
+            if (selected == .Ignored) return null;
+
+            const path = try std.mem.concat(allocator, u8, &.{ base, name });
+
+            return .{
+                .kind = selected,
+                .path = path,
+                .relative = path[prefix_length..],
+                .lookup = path.len <= lookup_limit,
+                .retain = selected != .RX,
+            };
+        }
+        pub fn seedSchedule(allocator: std.mem.Allocator, parents: []const []const u8, listings: anytype) !Schedule {
+            var next: std.ArrayList([]const u8) = .empty;
+            var files: usize = 0;
+
+            for (parents, listings) |parent, listing| {
+                files += listing.files.len;
+
+                for (listing.directories) |name| try next.append(allocator, try qualify(allocator, "", parent, name));
+            }
+
+            return .{ .next = next.items, .files = files };
+        }
+        pub fn seedFlatten(allocator: std.mem.Allocator, listings: anytype, output_entries: anytype, prefix_length: usize, copy_paths: bool) !void {
+            var next: usize = 0;
+
+            for (listings) |listing| {
+                const output = output_entries[next..][0..listing.files.len];
+
+                @memcpy(output, listing.files);
+
+                if (copy_paths) for (output) |*item| {
+                    item.path = try allocator.dupe(u8, item.path);
+                    item.relative = item.path[prefix_length..];
+                };
+
+                next += output.len;
+            }
+        }
+    };
+    pub const darwin_directory = struct {
+        pub const settings = @import("collection/darwin/seed.zig");
+        pub const decode = darwin_directory.settings.decode;
+        pub const Record = struct {
+            name: []const u8,
+            kind: u8,
+            has_metadata: bool,
+            inode: u64,
+            size: u64,
+            modified_seconds: u64,
+            modified_nanos: u64,
+            changed_seconds: u64,
+            changed_nanos: u64,
+        };
+    };
 };

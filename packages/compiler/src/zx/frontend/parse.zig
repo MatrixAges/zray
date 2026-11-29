@@ -8,6 +8,9 @@ pub const Parsed = struct {
     file_name: []const u8,
     lexed: zx.syntax.Lexed,
     ast: zx.ast.Program,
+    pub fn header(self: Parsed) zx.syntax.header.Native {
+        return .{ .program = self.ast };
+    }
 };
 
 pub const Result = struct {
@@ -151,30 +154,28 @@ pub const NativeTree = struct {
     pub fn convert(allocator: std.mem.Allocator, source: []const u8, output: anytype) !zx.ast.Program {
         const program = output;
         const context = try convertTables(allocator, source, program);
-        const header = @import("syntax/header.zig").View(@TypeOf(program)){ .source = source, .storage = program };
+        const header = @import("module_result.zig").HeaderView(@TypeOf(program)){ .source = source, .storage = program };
         const imports = try allocator.alloc(zx.ast.Import, program.imports.len);
 
-        for (program.imports, imports) |item, *value| {
-            const names = try allocator.alloc(zx.ast.Name, @intCast(item.count));
+        for (imports, 0..) |*value, index| {
+            const item = header.importAt(index);
+            const count = header.importNameCount(index);
+            const names = try allocator.alloc(zx.ast.Name, count);
+            const sources = try allocator.alloc(zx.ast.Name, count);
 
-            for (names, program.import_names[@intCast(item.first)..][0..names.len]) |*name, position| name.* = context.name(position);
-
-            const sources = try allocator.alloc(zx.ast.Name, names.len);
-
-            for (sources, program.import_sources[@intCast(item.first)..][0..sources.len]) |*name, position| name.* = context.name(position);
+            for (names, sources, 0..) |*name, *original, row| {
+                name.* = header.importNameAt(index, row);
+                original.* = header.importSourceAt(index, row);
+            }
 
             value.* = .{
                 .exported = item.exported,
                 .wildcard = item.wildcard,
                 .source_names = sources,
-                .kind = switch (item.kind) {
-                    .Function => .function,
-                    .Enumeration => .enumeration,
-                    .TypeOnly => .type_only,
-                },
+                .kind = item.kind,
                 .names = names,
-                .path = source[@intCast(item.path.start + 1)..@intCast(item.path.end - 1)],
-                .span = Context.span(item.span),
+                .path = item.path,
+                .span = item.span,
             };
         }
 

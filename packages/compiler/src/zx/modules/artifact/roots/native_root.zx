@@ -1,6 +1,6 @@
+import readByte from "core/column_view/byte"
 import memory from "memory"
 
-import readByte from "../../../../core/column_view/byte"
 import mark from "./mark"
 
 import type { Request } from "./model"
@@ -35,7 +35,10 @@ export default function (in: Input): Output {
             })
 
             if (kind == edges.native_kind) {
-                const specifier = memory.readTextColumn(edges.specifier, state.index)
+                const specifier =
+                    (
+                        memory.readTextColumn(edges.specifier, state.index, false) ?? ""
+                    )
 
                 const matched = loop({
                     index: 0,

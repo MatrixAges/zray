@@ -22,9 +22,9 @@ export default function (in: Input): Output {
         while: state => state.index < in.count,
         next: state => {
             const index = state.index
-            const source = memory.readTextColumn(in.bodies, index)
-            const stem = memory.readTextColumn(in.paths, index)
-            const name = memory.readTextColumn(in.names, index)
+            const source = (memory.readTextColumn(in.bodies, index, false) ?? "")
+            const stem = (memory.readTextColumn(in.paths, index, false) ?? "")
+            const name = (memory.readTextColumn(in.names, index, false) ?? "")
             const path = `${stem}${zig_suffix}`
             const adapter = `${name}${zig_suffix}`
 

@@ -24,8 +24,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.count,
         next: state => {
-            const path = memory.readTextColumn(in.paths, state.index)
-            const name = memory.readTextColumn(in.names, state.index)
+            const path = (memory.readTextColumn(in.paths, state.index, false) ?? "")
+            const name = (memory.readTextColumn(in.names, state.index, false) ?? "")
 
             state.rows = state.rows.push({
                 path,

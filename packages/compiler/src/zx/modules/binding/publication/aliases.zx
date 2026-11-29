@@ -1,4 +1,4 @@
-import memory from "memory"
+import readRowId from "core/named_rows/id"
 
 import type { NamedRows } from "memory"
 import type { AliasRow as Row } from "./model"
@@ -25,7 +25,10 @@ export default function (in: Input): Output {
         while: state => state.row < names.length,
         next: state => {
             const row = state.row
-            const id = memory.readRowId(source, indices[row])
+            const id = readRowId({
+                rows: source,
+                index: indices[row]
+            })
 
             state.rows = state.rows.push({
                 name: names[row],

@@ -40,8 +40,8 @@ export default function (in: Input): Output {
     const intrinsic = memory.readColumnOptionalU8(source.intrinsic, row)
 
     const value = remap({
-        name: memory.readTextColumn(source.name, row),
-        namespace: memory.readOptionalTextColumn(source.namespace, row),
+        name: (memory.readTextColumn(source.name, row, false) ?? ""),
+        namespace: memory.readTextColumn(source.namespace, row, true),
         id: memory.readColumnOptionalU32(source.id, row),
         input_type: memory.readColumnOptionalU32(source.input_type, row),
         output_type: memory.readColumnOptionalU32(source.output_type, row),

@@ -17,8 +17,10 @@ export default function (in: Input): Output {
     }, {
         while: state => state.same && state.row < count,
         next: state => {
-            const earlier = memory.readTextColumn(in.earlier, state.row)
-            const current = memory.readTextColumn(in.current, state.row)
+            const earlier =
+                (memory.readTextColumn(in.earlier, state.row, false) ?? "")
+            const current =
+                (memory.readTextColumn(in.current, state.row, false) ?? "")
 
             state.same = earlier == current
             state.row += 1

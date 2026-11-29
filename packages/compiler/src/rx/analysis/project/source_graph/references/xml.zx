@@ -39,7 +39,11 @@ export default function (in: Input): Output {
 
     const reference: string? = match {
         attribute == null => null,
-        _ => columns.readBorrowedRowText(attribute, layout.attribute_value)
+        _ =>
+            (
+                columns.readBorrowedRowText(attribute, layout.attribute_value, false) ??
+                    ""
+            )
     }
 
     return deliver({

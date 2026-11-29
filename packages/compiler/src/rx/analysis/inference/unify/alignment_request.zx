@@ -1,0 +1,22 @@
+import { Action } from "../unification/application/model"
+import { Step } from "./effect"
+
+import type { Command as Output } from "./effect"
+import type { Frame as Input } from "./model"
+
+export default function (in: Input): Output {
+    if (in.action == Action.KnownObject) {
+        return {
+            step: Step.ReadAlignment,
+            existing_names: in.declared,
+            existing_values: in.right_members,
+            incoming_values: in.left_members
+        }
+    }
+
+    return {
+        step: Step.ReadAlignment,
+        existing_values: in.left_members,
+        incoming_values: in.right_members
+    }
+}

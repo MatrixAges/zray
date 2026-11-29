@@ -7,7 +7,6 @@ import {
     ascii_null,
     ascii_tab
 } from "core/ascii/const"
-import lexical from "lexical_path"
 import memory from "memory"
 
 import {
@@ -16,6 +15,8 @@ import {
     relative_prefix,
     root_prefix
 } from "../../modules/path/const"
+import pathParent from "../../modules/path/parent"
+import resolvePath from "../../modules/path/resolve"
 import packageOwner from "../../modules/project/target/scope/owner"
 import { template_extension } from "./const"
 
@@ -76,8 +77,9 @@ export default function (in: Input): Output {
     }
 
     const base = match {
-        !rooted => lexical.pathParent(owner) ?? current_directory,
-        selected != null => memory.readTextColumn(roots.items, selected),
+        !rooted => pathParent(owner) ?? current_directory,
+        selected != null =>
+            (memory.readTextColumn(roots.items, selected, false) ?? ""),
         _ => root
     }
 
@@ -86,10 +88,10 @@ export default function (in: Input): Output {
         _ => reference
     }
 
-    const resolved = lexical.resolvePathParts([
-        base,
-        name
-    ])
+    const resolved = resolvePath({
+        root: base,
+        path: name
+    })
 
     const crossed = selected != null && packageOwner({
         roots,

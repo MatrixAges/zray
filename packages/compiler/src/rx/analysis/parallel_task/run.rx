@@ -7,6 +7,32 @@
     <Store from="compilation" as="task" />
 
     <Call
+        fn="admission"
+        in={$in.pick([
+            "tables",
+            "children"
+        ])}
+    />
+
+    <If on={!$ctx.admission}>
+        <Call
+            fn="stage"
+            in={{
+                step: Effect.Step.RejectCapture
+            }}
+            setter={[$store.task.effect]}
+        />
+    </If>
+
+    <Call
+        fn="stage"
+        in={{
+            step: Effect.Step.Bind
+        }}
+        setter={[$store.task.effect]}
+    />
+
+    <Call
         fn="stage"
         in={{
             step: Effect.Step.CompileBody
@@ -25,10 +51,38 @@
     <Call
         fn="stage"
         in={{
-            step: Effect.Step.Capture
+            step: Effect.Step.ReadCaptures
         }}
         setter={[$store.task.effect]}
     />
+
+    <Call fn="read_capture" in={$store.task.effect} />
+
+    <If on={$ctx.read_capture != null}>
+        <Call
+            module="../task_captures/layout/plan"
+            in={$ctx.read_capture}
+        />
+
+        <Call
+            fn="stage"
+            in={{
+                step: Effect.Step.Capture,
+                layout: $ctx.plan
+            }}
+            setter={[$store.task.effect]}
+        />
+
+        <Else>
+            <Call
+                fn="stage"
+                in={{
+                    step: Effect.Step.Capture
+                }}
+                setter={[$store.task.effect]}
+            />
+        </Else>
+    </If>
 
     <Call
         fn="stage"

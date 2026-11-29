@@ -51,7 +51,7 @@ pub const import_view = struct {
 };
 
 pub const source_index = @import("source_index.zig");
-pub const module_path = @import("module_path.zig");
+pub const module_path = Target.Paths;
 pub const Resource = struct { path: []const u8, source: []const u8 };
 pub const Source = struct { path: []const u8, source: []const u8, templates: []const Resource = &.{}, original: ?[]const u8 = null, template_origins: []const @import("../frontend/resources/root.zig").Origin = &.{} };
 pub const resources = @import("../frontend/resources/root.zig");
@@ -63,7 +63,7 @@ pub const NativeInterface = @import("interface.zig").Native;
 pub const package_scope = @import("package_scope.zig");
 pub const Package = package_scope.Package;
 pub const PackageScope = package_scope.Scope;
-pub const specifier = @import("specifier.zig");
+pub const specifier = @import("project/target/host.zig").Specifier;
 
 pub const Options = struct {
     source_index: ?*const source_index.Map = null,
@@ -255,7 +255,7 @@ pub const Project = struct {
 
         self.types = .{};
         defer self.types = types.items;
-        unit.signature = try input.signature(&types, frame.constant_imports.items);
+        unit.signature = try Signature.resolveParsed(&types, input, frame.constant_imports.items);
         const publication = @import("project/execution/signatures/module.zig");
 
         if (comptime generated_parser) return publication.run(self, frame, unit);
@@ -273,7 +273,7 @@ pub const Project = struct {
             .target = .native,
             .types = self.types.view(),
             .exports = &.{},
-            .members = &@import("intrinsic.zig").exports,
+            .members = &@import("function_import.zig").Intrinsic.exports,
         }, self.reporter, aliases, imports, constants);
     }
 
@@ -458,7 +458,7 @@ pub const Project = struct {
             const native_index = @backingInt(module_id);
 
             const members = seed: {
-                const namespace = try @import("native/members.zig").copyStrings(self.allocator, entry.namespace);
+                const namespace = try @import("native.zig").Publication.copyStrings(self.allocator, entry.namespace);
                 const bindings = try ir.NativeBindings.fromValues(self.allocator, loaded.exports);
 
                 self.invalidateNativeSeed();
@@ -593,7 +593,7 @@ fn openShared(allocator: std.mem.Allocator, context: *const Analysis.Context) st
     if (!@import("native.zig").Context.valid(context.types, context.native_modules)) return sharedFailure("invalid shared native module table");
     if (!try NominalOrigins.valid(context.types, context.nominal_types)) return sharedFailure("invalid shared nominal type table");
 
-    const types = try @import("../analysis/type_table.zig").storage(allocator, context.types);
+    const types = try @import("../analysis/semantic/merging/commit.zig").storage(allocator, context.types);
     const native_modules = try @import("native.zig").Context.storage(allocator, context.native_modules);
     var origins: NominalOrigins = .{ .allocator = allocator };
 
@@ -847,7 +847,7 @@ pub fn resolveModuleTarget(allocator: std.mem.Allocator, from: []const u8, path:
 
 pub const ImportScope = Target.Scope;
 pub const ImportRoute = Target.Route;
-pub const intrinsic_import = @import("intrinsic.zig").specifier;
+pub const intrinsic_import = @import("function_import.zig").Intrinsic.specifier;
 pub const importRoute = Target.classify;
 pub const resolveScopedTarget = Target.resolveScoped;
 pub const resolveIndexedTarget = Target.resolveIndexed;

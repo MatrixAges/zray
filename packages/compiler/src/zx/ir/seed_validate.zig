@@ -266,7 +266,7 @@ const SeedNativeType = struct {
     }
 };
 
-const SeedScopes = struct {
+pub const SeedScopes = struct {
     const Types = @import("../analysis/types.zig");
     const Analyzer = @import("../analysis/analyzer.zig");
     const Self = @This();

@@ -3,20 +3,45 @@
 
     <Args in={Linkage.Input} out={Linkage.Plan} />
 
-    <Call fn="select" in={$in.omit(["generated"])} />
+    <Call
+        fn="select"
+        in={$in.omit([
+            "generated",
+            "standard_root"
+        ])}
+    />
 
-    <If on={$ctx.select.status != Linkage.Status.Selected || $in.generated.count == 0}>
+    <If on={$ctx.select.status != Linkage.Status.Selected}>
         <Return value={$ctx.select} />
     </If>
 
+    <If on={$in.generated.count != 0}>
+        <Call
+            fn="conflict"
+            in={{
+                configured: $in.configured,
+                generated: $in.generated,
+                plan: $ctx.select
+            }}
+        />
+
+        <If on={$ctx.conflict.status != Linkage.Status.Selected}>
+            <Return value={$ctx.conflict} />
+        </If>
+    </If>
+
     <Call
-        fn="conflict"
+        fn="paths"
         in={{
-            configured: $in.configured,
-            generated: $in.generated,
-            plan: $ctx.select
+            standard_root: $in.standard_root,
+            additions: $ctx.select.additions
         }}
     />
 
-    <Return value={$ctx.conflict} />
+    <Return
+        value={{
+            status: Linkage.Status.Selected,
+            additions: $ctx.paths
+        }}
+    />
 </Module>

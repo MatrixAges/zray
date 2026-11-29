@@ -1,0 +1,18 @@
+<Module>
+    <Type from="prepare_library" as="Initializers" />
+
+    <Args in={Initializers.Input} out={Initializers.Input} />
+
+    <Store from="library_publication" as="library" />
+
+    <Call fn="prepare_library" in={$in} />
+
+    <Call fn="publish_initializer" setter={[$store.library.initializer]} />
+
+    <Return
+        value={{
+            ...$in,
+            row: $in.row + 1
+        }}
+    />
+</Module>

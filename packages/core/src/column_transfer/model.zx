@@ -1,4 +1,4 @@
-import type { Allocator, ColumnTransfers, TransferColumn } from "memory"
+import type { ColumnTransfers, TransferColumn } from "memory"
 
 export { TransferLayout as ColumnLayout } from "memory"
 
@@ -13,13 +13,8 @@ export type Extent = {
     count: u64
 }
 
-export type Reservation = Extent & {
-    allocator: Allocator
-}
-
-export type Copy = Reservation & Span
+export type Copy = Extent & Span
 
 export type Retain = Span & {
-    allocator: Allocator,
     column: TransferColumn
 }

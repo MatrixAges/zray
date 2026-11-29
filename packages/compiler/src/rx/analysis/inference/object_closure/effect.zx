@@ -1,3 +1,4 @@
+import type { Mode } from "../fields/view"
 import type { Cache } from "./cache"
 
 export enum Step {
@@ -22,7 +23,9 @@ export enum Step {
     RegisterType,
     AppendLength,
     RequireList,
-    RejectAccess
+    RejectAccess,
+    BindFieldMembers,
+    TrackFieldRevision
 }
 
 export type Command = {
@@ -45,7 +48,8 @@ export type Command = {
     aliases?: bool,
     type_id?: u32,
     name?: string,
-    capacity?: u64
+    capacity?: u64,
+    mode?: Mode
 }
 
 export type Effect = Command & {

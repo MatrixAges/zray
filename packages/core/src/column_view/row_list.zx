@@ -1,0 +1,22 @@
+import memory from "memory"
+
+export type Input = {
+    row: u8[],
+    offset: u64,
+    width: u64
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const { row: bytes, offset: list_offset, width: stride } = in
+
+    return memory.borrowListBytes({
+        bytes,
+        count: 1,
+        list_offset,
+        list_stride: 0,
+        offset: 0,
+        stride
+    }, 0)
+}

@@ -2,6 +2,7 @@ import type { State as KnownTypes } from "core/integer/map/model"
 import type { Graph as ScalarGraph } from "../scalar/restriction"
 import type { Rooted } from "../unification/admission/model"
 import type { Action, Operands, Step } from "../unification/application/model"
+import type { Output as Alignment } from "../unification/fields/model"
 import type { Route } from "../unification/model"
 
 export type View = Rooted.Omit("left", "right") & {
@@ -33,15 +34,11 @@ export type Publication = {
 
 export type Row = {
     snapshot: Frame,
-    positions: u64[]
-}
-
-export type Candidate = {
-    frame: Frame
+    alignment?: Alignment,
+    position: u64
 }
 
 export type Merge = {
-    candidate: Candidate,
     depth: u64,
     scalar: ScalarGraph,
     view: View
@@ -55,14 +52,17 @@ export type Prepare = {
     rooted: bool
 }
 
-export type Stack = {
-    frame: Row,
+export type Forest = {
     parents: u32[],
     known: KnownTypes
 }
 
 export type Request = Merge & {
-    stack: Stack
+    forest: Forest
+}
+
+export type Start = Request & {
+    initial: Frame
 }
 
 export type MergeInput = Request & {
@@ -71,8 +71,7 @@ export type MergeInput = Request & {
 }
 
 export type Cursor = Request & {
-    count: u64,
-    positions: u64[],
+    frames: Row[],
     diagnostic?: Diagnostic
 }
 
@@ -80,10 +79,15 @@ export type Scan = {
     step: Step,
     left: u32,
     right: u32,
-    positions: u64[]
+    position: u64
 }
 
 export type Child = [Cursor, Scan]
+
+export type Publish = {
+    row: Row,
+    scalar: ScalarGraph
+}
 
 export type Diagnostic = {
     message: string,

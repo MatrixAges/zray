@@ -1,7 +1,7 @@
 const std = @import("std");
 const dsl = @import("dsl");
 const checks = @import("../../../checks.zig");
-const Groups = @import("../labels/Store.zig").Groups;
+const Groups = @import("../../../root.zig").store.Groups;
 
 pub fn check(children: anytype, node: anytype, reporter: *dsl.Reporter) dsl.Error!void {
     try checks.uniqueChildren(node, "Type", "as", reporter);

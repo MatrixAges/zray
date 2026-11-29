@@ -3,7 +3,6 @@ const Inputs = @import("watch_inputs").Inputs;
 const compiler = @import("compiler");
 const source = @import("manifest.zig");
 const Manifest = @import("manifest/model.zig").Manifest;
-const workspace = @import("workspace.zig");
 const ManifestDependency = @import("manifest/model.zig").Dependency;
 const pkgs = @import("pkgs");
 const memory = @import("zx").memory;
@@ -37,7 +36,7 @@ fn initial(comptime Pointer: type) std.meta.Child(Pointer) {
     if (comptime @hasField(T, "workspace_path")) return .{ .nearest = null, .workspace_path = null };
     if (comptime @hasField(T, "items")) return .{ .items = &.{}, .roots = &.{} };
 
-    return workspace.initialStore(Pointer);
+    return initialWorkspaceStore(Pointer);
 }
 
 pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, scratch: std.mem.Allocator, entry: []const u8, config_path: ?[]const u8, inputs: ?*Inputs) !Result {
@@ -188,4 +187,18 @@ pub fn validateWithInputs(io: std.Io, allocator: std.mem.Allocator, path: []cons
         .Alias => return error.PackageSourceMustUsePhysicalPath,
         .Undeclared => return error.SourceBelongsToUndeclaredPackage,
     }
+}
+
+pub fn initialWorkspaceStore(comptime Pointer: type) std.meta.Child(Pointer) {
+    const T = std.meta.Child(Pointer);
+
+    if (comptime @hasField(T, "manifests")) {
+        return .{ .paths = &.{}, .manifests = &.{} };
+    }
+
+    if (comptime @hasField(T, "paths")) {
+        return .{ .paths = &.{} };
+    }
+
+    return .{ .names = &.{}, .locations = &.{} };
 }

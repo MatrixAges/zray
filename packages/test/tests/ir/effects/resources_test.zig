@@ -3,11 +3,11 @@ const allocation_testing = @import("allocation_testing");
 const f = @import("fixture.zig");
 
 fn emptySummary(allocator: std.mem.Allocator, program: f.ir.Program) !void {
-    var result = try f.checks.parallel.functions(allocator, program);
+    const result = try f.checks.functions(allocator, program);
 
-    defer result.deinit();
+    defer allocator.free(result);
 
-    try std.testing.expectEqual(@as(usize, 0), result.values.len);
+    try std.testing.expectEqual(@as(usize, 0), result.len);
 }
 
 fn missingTask(allocator: std.mem.Allocator, program: f.ir.Program) !void {
@@ -37,19 +37,19 @@ test "generated missing task targets clean up every allocation failure" {
 }
 
 test "generated effects retain owned summaries after all input columns are released" {
-    var result = block: {
+    const result = block: {
         var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
 
         defer arena.deinit();
 
         const program = try f.program(arena.allocator(), &.{ .{}, .{ .native = true, .concurrent = true }, .{} }, .none);
 
-        break :block try f.checks.parallel.functions(std.testing.allocator, program);
+        break :block try f.checks.functions(std.testing.allocator, program);
     };
 
-    defer result.deinit();
+    defer std.testing.allocator.free(result);
 
-    try std.testing.expectEqualSlices(bool, &.{ true, false, true }, result.values);
+    try std.testing.expectEqualSlices(bool, &.{ true, false, true }, result);
 }
 
 test "generated effect summaries stay independent across repeated calls" {
@@ -59,28 +59,28 @@ test "generated effect summaries stay independent across repeated calls" {
 
     const pure_program = try f.program(arena.allocator(), &.{.{}}, .none);
     const impure_program = try f.program(arena.allocator(), &.{.{ .native = true }}, .none);
-    var first = try f.checks.parallel.functions(std.testing.allocator, pure_program);
+    const first = try f.checks.functions(std.testing.allocator, pure_program);
 
-    defer first.deinit();
+    defer std.testing.allocator.free(first);
 
-    var second = try f.checks.parallel.functions(std.testing.allocator, impure_program);
+    const second = try f.checks.functions(std.testing.allocator, impure_program);
 
-    defer second.deinit();
+    defer std.testing.allocator.free(second);
 
-    try std.testing.expectEqualSlices(bool, &.{true}, first.values);
-    try std.testing.expectEqualSlices(bool, &.{false}, second.values);
+    try std.testing.expectEqualSlices(bool, &.{true}, first);
+    try std.testing.expectEqualSlices(bool, &.{false}, second);
 }
 
 fn summarize(allocator: std.mem.Allocator, program: f.ir.Program) !void {
-    var result = try f.checks.parallel.functions(allocator, program);
+    const result = try f.checks.functions(allocator, program);
 
-    defer result.deinit();
+    defer allocator.free(result);
 
-    try std.testing.expectEqualSlices(bool, &.{ true, true, true }, result.values);
+    try std.testing.expectEqualSlices(bool, &.{ true, true, true }, result);
 }
 
 fn pure(allocator: std.mem.Allocator, program: f.ir.Program) !void {
-    try std.testing.expect(try f.checks.parallel.programPure(allocator, program));
+    try std.testing.expect(try f.checks.validate.programPure(allocator, program));
 }
 
 fn task(allocator: std.mem.Allocator, program: f.ir.Program) !void {
@@ -120,5 +120,5 @@ test "generated program purity rejects Store capabilities before allocating summ
     var storage: [0]u8 = undefined;
     var fixed = std.heap.FixedBufferAllocator.init(&storage);
 
-    try std.testing.expect(!try f.checks.parallel.programPure(fixed.allocator(), program));
+    try std.testing.expect(!try f.checks.validate.programPure(fixed.allocator(), program));
 }

@@ -50,6 +50,13 @@ const zx = @import("zx");
 const ir = zx.ir;
 pub const Error = std.mem.Allocator.Error || error{ InvalidAnalysis, InvalidModule, InvalidIr, MissingNominalOrigin };
 
+pub fn publicationError(err: anyerror) Error {
+    return switch (err) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+        else => error.InvalidModule,
+    };
+}
+
 pub const Module = struct {
     path: []const u8,
     source_digest: [32]u8,
@@ -215,4 +222,131 @@ pub const FunctionPublication = struct {
             };
         }
     };
+};
+
+pub const Json = struct {
+    const generated = @import("parser_options").generated_parser;
+    const Parser = std.json.Scanner;
+    pub const DepthError = error{JsonDepthExceeded};
+
+    pub fn parse(comptime T: type, allocator: std.mem.Allocator, bytes: []const u8, maximum_depth: usize, options: std.json.ParseOptions) (std.json.ParseError(Parser) || DepthError)!T {
+        if (comptime generated) {
+            const depth = @import("generated_artifact_json_depth");
+            const input: std.meta.Child(depth.Input) = .{ .source = bytes, .maximum = maximum_depth };
+            var scratch = std.heap.FixedBufferAllocator.init(&.{});
+
+            if (!(zx.columns.invoke(depth.executeValue, scratch.allocator(), &input) catch unreachable)) return error.JsonDepthExceeded;
+        } else {
+            try checkSeedDepth(allocator, bytes, maximum_depth);
+        }
+
+        var resolved = options;
+        resolved.max_value_len = bytes.len;
+
+        return std.json.parseFromSliceLeaky(T, allocator, bytes, resolved);
+    }
+    pub fn checkSeedDepth(allocator: std.mem.Allocator, bytes: []const u8, maximum_depth: usize) (Parser.NextError || DepthError)!void {
+        var scanner = Parser.initCompleteInput(allocator, bytes);
+
+        defer scanner.deinit();
+
+        while (true) {
+            const token = try scanner.next();
+
+            if (scanner.stackHeight() > maximum_depth) return error.JsonDepthExceeded;
+            if (token == .end_of_document) return;
+        }
+    }
+    pub fn write(allocator: std.mem.Allocator, payload: anytype, header_size: usize) std.mem.Allocator.Error!std.Io.Writer.Allocating {
+        var out: std.Io.Writer.Allocating = .init(allocator);
+
+        errdefer out.deinit();
+
+        try writeInto(&out, payload, header_size);
+
+        return out;
+    }
+    pub fn writeInto(out: *std.Io.Writer.Allocating, payload: anytype, header_size: usize) std.mem.Allocator.Error!void {
+        out.clearRetainingCapacity();
+
+        const header = out.writer.writableSlice(header_size) catch return error.OutOfMemory;
+
+        @memset(header, 0);
+        std.json.Stringify.value(payload, .{}, &out.writer) catch return error.OutOfMemory;
+    }
+};
+
+pub const LinkedProgram = struct {
+    pub const Tables = struct {
+        types: ir.TypeTable,
+        functions: ir.FunctionTable,
+        native_modules: ir.NativeModuleTable,
+    };
+    pub fn fromPublication(path: []const u8, published: anytype, tables: Tables, exports: []const ir.Export, constants: []const ir.Constant) ir.Program {
+        const body = published.body;
+
+        const function: ir.Function = .{
+            .file_name = path,
+            .input_type = @fromBackingInt(published.ports.input_type),
+            .output_type = @fromBackingInt(published.ports.output_type),
+            .output_ownership = @fromBackingInt(@intCast(@backingInt(published.ports.ownership))),
+            .store_mode = @fromBackingInt(@intCast(@backingInt(published.ports.store_mode))),
+            .symbols = zx.columns.view(ir.SymbolTable, body.symbols),
+            .expressions = zx.columns.view(ir.ExpressionTable, body.expressions),
+            .body = .{
+                .control = zx.columns.pointer(*const ir.ControlTable, body.control),
+                .root = if (body.root) |id| @fromBackingInt(id) else null,
+            },
+            .contracts = zx.columns.view(ir.ContractTable, body.contracts),
+        };
+
+        return assemble(path, tables, exports, constants, zx.columns.view(ir.StoreTable, published.stores), function, published.type_only);
+    }
+    pub fn assembleSeed(allocator: std.mem.Allocator, module: *const Module, body: ?*const ir.Function, tables: Tables, mapping: []const ir.TypeId) Error!ir.Program {
+        const Nodes = @import("artifact/nodes.zig");
+        var nodes: Nodes = .{ .allocator = allocator, .types = .{ .mapped = mapping }, .functions = .{ .indexed = &.{} }, .native_modules = .{ .indexed = &.{} } };
+        const stores = try nodes.stores(module.stores);
+        const exports = try allocator.alloc(ir.Export, module.exports.len);
+
+        for (exports, module.exports) |*item, source| {
+            item.* = .{ .name = try allocator.dupe(u8, source.name), .type_id = try nodes.types.include(source.type_id) };
+        }
+
+        const constants = try nodes.constants(module.constant_exports);
+        const path = try allocator.dupe(u8, module.path);
+        const unit: ir.TypeId = @fromBackingInt(@as(u32, @backingInt(ir.Scalar.void)));
+
+        const function = if (body) |value| value.* else ir.Function{
+            .file_name = path,
+            .input_type = unit,
+            .output_type = unit,
+            .output_ownership = .borrowed,
+            .store_mode = .transaction,
+            .symbols = .{},
+            .expressions = .{},
+            .body = .{},
+        };
+
+        return assemble(path, tables, exports, constants, stores, function, body == null);
+    }
+    fn assemble(path: []const u8, tables: Tables, exports: []const ir.Export, constants: []const ir.Constant, stores: ir.StoreTable, function: ir.Function, type_only: bool) ir.Program {
+        return .{
+            .file_name = path,
+            .types = tables.types,
+            .input_type = function.input_type,
+            .output_type = function.output_type,
+            .output_ownership = function.output_ownership,
+            .symbols = function.symbols,
+            .expressions = function.expressions,
+            .body = function.body,
+            .contracts = function.contracts,
+            .exports = exports,
+            .constant_exports = constants,
+            .functions = tables.functions,
+            .native_modules = tables.native_modules,
+            .stores = stores,
+            .store_mode = function.store_mode,
+            .type_only = type_only,
+        };
+    }
 };

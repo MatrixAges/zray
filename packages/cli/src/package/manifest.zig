@@ -226,7 +226,7 @@ fn adapt(comptime Target: type, allocator: std.mem.Allocator, value: anytype, co
 const Manifest = model.Manifest;
 const abi = @import("cli_abi").layouts.@"zig:package_workspace_host";
 
-pub fn parsePackageManifest(allocator: std.mem.Allocator, bytes: []const u8) !*const abi.ParsedManifest {
+pub fn parsePackageManifest(allocator: std.mem.Allocator, bytes: []const u8, with_layout: bool) !*const abi.ParsedManifest {
     const value = try parseIntoAs(abi.ManifestData, allocator, bytes);
     const result = try allocator.create(abi.ParsedManifest);
 
@@ -235,9 +235,15 @@ pub fn parsePackageManifest(allocator: std.mem.Allocator, bytes: []const u8) !*c
             const owned = try allocator.create(abi.ManifestData);
             owned.* = data;
 
-            break :decoded .{ .data = owned, .diagnostic = null };
+            const layout = if (with_layout and std.unicode.utf8ValidateSlice(bytes)) try scanManifestLayout(allocator, bytes) else null;
+
+            break :decoded .{ .data = owned, .diagnostic = null, .layout = layout };
         },
-        .diagnostic => |issue| .{ .data = null, .diagnostic = try adapt(*const abi.ManifestIssue, allocator, issue, false) },
+        .diagnostic => |issue| .{
+            .data = null,
+            .diagnostic = try adapt(*const abi.ManifestIssue, allocator, issue, false),
+            .layout = null,
+        },
     };
 
     return result;
@@ -260,7 +266,7 @@ const LayoutToken = struct {
     style: i32,
 };
 
-pub fn scanManifestLayout(allocator: std.mem.Allocator, source: []const u8) !*const abi.LayoutColumns {
+fn scanManifestLayout(allocator: std.mem.Allocator, source: []const u8) !*const abi.LayoutColumns {
     var parser: c.yaml_parser_t = undefined;
 
     if (c.yaml_parser_initialize(&parser) == 0) return error.OutOfMemory;

@@ -19,7 +19,7 @@ export default function (in: Input): Output {
 
     const production = memory.listLength(production_names, row)
     const length = production + memory.listLength(development_names, row)
-    const owner = memory.readTextColumn(in.paths, row)
+    const owner = (memory.readTextColumn(in.paths, row, false) ?? "")
     const empty_buckets: u64[] = []
     const empty_edges: Edge[] = []
 

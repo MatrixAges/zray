@@ -1,12 +1,14 @@
+import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { Input as Projection } from "../model"
 import type { Input as Plan } from "../plan/model"
 
 export {
     StoredType,
-    materializeType,
-    retainLoweringText
+    materializeType
 } from "lowering_host"
+
+export { default as retainText } from "../../../../../ast/rows/retain_text"
 
 export type Position = {
     serial: u64
@@ -14,6 +16,7 @@ export type Position = {
 
 export type Input = {
     frame: Lowering,
+    writer: AstWriter,
     plan: Plan.Omit("serial"),
     layouts: u32[]
 }

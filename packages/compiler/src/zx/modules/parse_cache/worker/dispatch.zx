@@ -23,8 +23,10 @@ export default function (in: Input): Output {
                 const work: Work = {
                     row,
                     miss: {
-                        source: memory.readTextColumn(sources.texts, row),
-                        path: memory.readTextColumn(sources.paths, row),
+                        source:
+                            (memory.readTextColumn(sources.texts, row, false) ?? ""),
+                        path:
+                            (memory.readTextColumn(sources.paths, row, false) ?? ""),
                         digest: digests[offset]
                     }
                 }

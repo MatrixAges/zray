@@ -86,7 +86,8 @@ pub fn publishAstRows(writer: *const Ast.AstWriter, publication: *const Ast.AstP
 
     if (publication.fresh_name) |fresh| {
         name = try self.allocator.dupe(u8, fresh.text);
-        self.serial = @intCast(fresh.serial);
+
+        if (fresh.serial) |serial| self.serial = @intCast(serial);
     }
 
     if (publication.effects) |effects| applyEffects(self, effects.serial, effects.allocation != null);

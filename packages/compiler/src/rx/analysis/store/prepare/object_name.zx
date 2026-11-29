@@ -1,0 +1,35 @@
+import integers from "std:integer"
+import memory from "memory"
+import columns from "memory/columns"
+
+import { name_attribute } from "../../../schema/attribute/const"
+import attribute from "../../../schema/tree/attribute_row"
+
+import type { Objects as Input } from "./model"
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { table, row } = in
+
+    const width = table.layout.node_width
+    const start = integers.widen(table.starts[row]) * width
+
+    const name = attribute({
+        layout: table.layout,
+        node: memory.borrowU8Range(table.fragments, start, width),
+        key: name_attribute
+    })
+
+    if (name == null) {
+        return ""
+    }
+
+    return (
+        columns.readBorrowedRowText(
+            name,
+            table.layout.attribute_value,
+            false
+        ) ?? ""
+    )
+}

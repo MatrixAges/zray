@@ -29,8 +29,8 @@ export default function (in: Input): Output {
 
             if (kind == ExpressionKind.Call && exchange != null) {
                 const function_index = expressions.call_functions[payload]
-                const count = memory.atomicRowLength(
-                    exchange.inputs,
+                const count = memory.readColumnIndex(
+                    exchange.input_lengths,
                     integers.widen(function_index)
                 )
 

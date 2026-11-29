@@ -87,7 +87,7 @@ pub fn load(io: std.Io, allocator: std.mem.Allocator, scopes: []compiler.project
         input.waiting = false;
 
         switch (input.phase) {
-            .Open => input.window = try state.openNativeScope(active.allocator(), input.row),
+            .Open => input.window = state.openNativeScope(input.row),
             .Artifact => try state.openNativeScopeArtifact(input.path.?),
             .Read => input.source = try state.readNativeScopeInterface(active.allocator(), input.interface_row, input.path.?),
             .FinishDeclarations => {

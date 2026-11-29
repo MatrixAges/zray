@@ -6,7 +6,7 @@ import type { Preparation as Input } from "./model"
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    const { allocator, groups, counts } = in
+    const { groups, counts } = in
 
     const empty: u32[] = []
     const zero: u32 = 0
@@ -21,7 +21,6 @@ export default function (in: Input): Output {
 
             const base = match {
                 count != 0 => integers.narrow(reserve({
-                    allocator,
                     groups,
                     index: state.index,
                     count

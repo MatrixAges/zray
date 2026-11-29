@@ -25,7 +25,10 @@ export default function (in: Input): Output {
         while: state => state.keys.length < count && state.issue == null,
         next: state => {
             const row = state.keys.length
-            const path = bytes.fromText(memory.readTextColumn(source, row))
+            const path =
+                bytes.fromText((
+                    memory.readTextColumn(source, row, false) ?? ""
+                ))
             const key = normalize(path)
 
             if (key == null) {

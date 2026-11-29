@@ -1,0 +1,15 @@
+import integers from "std:integer"
+
+import type { Cursor } from "./model"
+
+export type Input = [Cursor, u64]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [cursor, position] = in
+
+    const first = cursor.end - integers.widen(cursor.target_count)
+
+    return integers.widen(cursor.target_first) + (position - first)
+}

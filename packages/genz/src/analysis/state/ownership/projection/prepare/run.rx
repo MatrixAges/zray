@@ -17,9 +17,9 @@
 
     <If on={$ctx.build != null}>
         <Call
-            fn="model.retainLoweringText"
+            fn="model.retainText"
             in={[
-                $in.frame,
+                $in.writer,
                 $ctx.build.qualified.name
             ]}
         />
@@ -27,7 +27,7 @@
         <Call
             fn="retain_helper"
             in={{
-                frame: $in.frame,
+                writer: $in.writer,
                 helper: $ctx.build.helper
             }}
         />
@@ -64,7 +64,7 @@
         <Call
             fn="prepared"
             in={[
-                $ctx.retainLoweringText,
+                $ctx.retainText,
                 $ctx.retain_helper,
                 $ctx.build.clear_plan,
                 $ctx.materializeType

@@ -78,15 +78,15 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
     _ = files.addCopyDirectory(core.path("src/store_table"), "core/store_table", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyDirectory(compiler.path("src/rx/analysis/store/selection"), "compiler_rules/store_selection", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyDirectory(compiler.path("src/zx/modules/compiled/identity/aliases"), "compiler_rules/compiled/identity/aliases", .{ .include_extensions = &.{ ".rx", ".zx" } });
+    _ = files.addCopyDirectory(compiler.path("src/zx/modules/path"), "compiler_path", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyFile(compiler.namedLazyPath("memory_interface"), "memory/index.d.zx");
     _ = files.addCopyFile(compiler.namedLazyPath("memory_columns_interface"), "memory/columns.d.zx");
-    _ = files.addCopyFile(compiler.path("src/zx/modules/path/lexical.d.zx"), "memory/lexical.d.zx");
 
     for ([_][]const u8{ "graph", "install/archive", "metadata", "registry", "version", "workspace" }) |directory| {
         _ = files.addCopyDirectory(pkgs.path(b.fmt("src/{s}", .{directory})), b.fmt("package_rules/{s}", .{directory}), .{ .include_extensions = &.{ ".rx", ".zx" } });
     }
 
-    for ([_][]const u8{ "const.zx", "ascii/const.zx", "bytes/map/capacity.zx" }) |file| {
+    for ([_][]const u8{ "const.zx", "ascii/const.zx", "bytes/borrow_text.zx", "bytes/map/capacity.zx", "column_view/u32.zx" }) |file| {
         _ = files.addCopyFile(core.path(b.fmt("src/{s}", .{file})), b.fmt("core/{s}", .{file}));
     }
 
@@ -102,8 +102,11 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
         "path/directory.zx",
         "path/directory_entry.zx",
         "path/trim_directory.zx",
+        "project/target/model.zx",
         "project/target/select.zx",
+        "project/target/scope/check.zx",
         "project/target/scope/contains.zx",
+        "project/target/scope/owner.zx",
         "specifier/check.zx",
         "specifier/model.zx",
     }) |file| {
@@ -145,7 +148,6 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
             .{ .name = "zxc_string", .module = compiler.module("generated_string") },
             .{ .name = "memory", .module = core.module("memory") },
             .{ .name = "memory/columns", .module = core.module("memory") },
-            .{ .name = "lexical_path", .module = shared_standard },
         },
     });
 }
@@ -163,12 +165,8 @@ pub fn store(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.buil
         },
     });
 
-    for ([_][]const u8{
-        "package_cache_host",
-        "package_extract_host",
-        "package_receipt_host",
-        "package_download_host",
-    }) |name| cli_source.addImport(name, module);
+    cli_source.addImport("package_extract_host", module);
+    cli_source.addImport("package_receipt_host", module);
 
     return module;
 }
@@ -192,7 +190,7 @@ pub fn observations(b: *std.Build, compiler: *std.Build.Dependency, core: *std.B
 }
 
 pub fn backend(b: *std.Build, core: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, cli_source: *std.Build.Module) *std.Build.Module {
-    const protocol = b.addModule("backend_protocol", .{
+    return b.addModule("backend_protocol", .{
         .root_source_file = b.path("src/cli/backend/protocol.zig"),
         .target = target,
         .optimize = optimize,
@@ -201,10 +199,6 @@ pub fn backend(b: *std.Build, core: *std.Build.Module, target: std.Build.Resolve
             .{ .name = "zx", .module = core },
         },
     });
-
-    cli_source.addImport("backend_process", protocol);
-
-    return protocol;
 }
 
 fn generate(b: *std.Build, compiler: *std.Build.Dependency, files: *std.Build.Step.WriteFile, manifest: []const u8, output: []const u8) std.Build.LazyPath {

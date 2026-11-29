@@ -24,11 +24,11 @@ export default function (in: Input): Output {
     const { keys, versions, flags, row, capacity, offset, compound } = in
 
     const kind = flags[row]
-    const key = memory.readTextColumn(keys, row)
+    const key = (memory.readTextColumn(keys, row, false) ?? "")
     const hash = bytes.hash(bytes.fromText(key))
 
     const version = match {
-        compound => memory.readTextColumn(versions, row),
+        compound => (memory.readTextColumn(versions, row, false) ?? ""),
         _ => ""
     }
 
@@ -57,10 +57,17 @@ export default function (in: Input): Output {
             } else {
                 const previous = integers.widen(entry) - 1
                 if (flags[previous] == kind) {
-                    if (memory.readTextColumn(keys, previous) == key) {
+                    if (
+                        (
+                            memory.readTextColumn(keys, previous, false) ?? ""
+                        ) == key
+                    ) {
                         s.done =
                             !compound ||
-                            memory.readTextColumn(versions, previous) == version
+                            (
+                                memory.readTextColumn(versions, previous, false) ??
+                                    ""
+                            ) == version
                     }
                 }
 

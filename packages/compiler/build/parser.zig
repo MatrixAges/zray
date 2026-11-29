@@ -1,7 +1,6 @@
 const std = @import("std");
 const entries = @import("entries.zig");
 const memory_columns = "memory/columns";
-const lexical_path = "lexical_path";
 const lowering_declarations = "analysis/expressions/evaluate/";
 
 pub const Sources = struct { standard_abi: std.Build.LazyPath, main: std.Build.LazyPath, collections: std.Build.LazyPath, growth: std.Build.LazyPath, execution: std.Build.LazyPath, host: std.Build.LazyPath };
@@ -41,7 +40,7 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
     const ast_rows = ast_directory.add("rows.d.zx", internal.join(b, genz_dependency.builder, "src/ast/rows", &.{ "expressions.d.zx", "statements.d.zx", "declarations.d.zx", "operands.d.zx", "value_expressions.d.zx", "write.d.zx", "write_values.d.zx" }));
     const ast_prefix = b.fmt("{s}/ast/rows/", .{directories[3]});
     const execution_interfaces_dir = b.addWriteFiles();
-    const lowering = execution_interfaces_dir.add("lowering.d.zx", internal.join(b, genz_dependency.builder, "src/" ++ lowering_declarations, &.{ "frames.d.zx", "native.d.zx", "read.d.zx", "scope.d.zx", "aggregate.d.zx", "match.d.zx", "call.d.zx", "consumer.d.zx", "iteration.d.zx", "transform.d.zx", "optimization.d.zx", "function.d.zx", "module.d.zx", "resources.d.zx", "collections.d.zx", "publication.d.zx" }));
+    const lowering = execution_interfaces_dir.add("lowering.d.zx", internal.join(b, genz_dependency.builder, "src/" ++ lowering_declarations, &.{ "frames.d.zx", "native.d.zx", "read.d.zx", "scope.d.zx", "aggregate.d.zx", "match.d.zx", "call.d.zx", "consumer.d.zx", "iteration.d.zx", "transform.d.zx", "optimization.d.zx", "function.d.zx", "module.d.zx", "resources.d.zx", "collections.d.zx" }));
     const lowering_prefix = b.fmt("{s}/{s}", .{ directories[3], lowering_declarations });
     const project_directory = "zx/modules/project/execution";
     const project_prefix = b.fmt("{s}/{s}/", .{ directories[0], project_directory });
@@ -82,15 +81,9 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
         .resolve_members = true,
     };
 
-    const lexical_interface: manifest.Interface = .{
-        .path = b.fmt("{s}/zx/modules/path/lexical.d.zx", .{directories[0]}),
-        .module = lexical_path,
-    };
-
-    const main_interfaces = interfaces ++ [_]manifest.Interface{ lexical_interface, hardware_graph_interface };
+    const main_interfaces = interfaces ++ [_]manifest.Interface{ hardware_graph_interface };
 
     const execution_interfaces = interfaces ++ [_]manifest.Interface{
-        lexical_interface,
         .{ .path = b.fmt("{s}lowering.d.zx", .{lowering_prefix}), .module = "lowering_host", .resolve_members = true },
         .{ .path = b.fmt("{s}host.d.zx", .{project_prefix}), .module = "project_host", .resolve_members = true },
         .{ .path = b.fmt("{s}/backends/zig/output_host.d.zx", .{directories[0]}), .module = "output_host", .resolve_members = true },
@@ -149,10 +142,6 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
         run.addFileInput(declarations.index);
         run.addFileInput(declarations.columns);
         run.addFileInput(ast_rows);
-
-        if (set == .main) {
-            run.addFileInput(roots[0].path(b, "zx/modules/path/lexical.d.zx"));
-        }
 
         switch (set) {
             .collections => {
@@ -363,7 +352,6 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
             .{ .name = "zxc_string", .module = string },
             .{ .name = "memory", .module = memory },
             .{ .name = memory_columns, .module = memory },
-            .{ .name = lexical_path, .module = standard },
         },
     });
 
@@ -387,7 +375,6 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
             .{ .name = "zxc_string", .module = string },
             .{ .name = "memory", .module = memory },
             .{ .name = memory_columns, .module = memory },
-            .{ .name = lexical_path, .module = standard },
             .{ .name = "zxc_bridge", .module = bridge },
             .{ .name = "zxc_signatures", .module = signatures },
         };
@@ -406,7 +393,6 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
                 .{ .name = "zxc_string", .module = string },
                 .{ .name = "memory", .module = memory },
                 .{ .name = memory_columns, .module = memory },
-                .{ .name = lexical_path, .module = standard },
             },
         }));
 
@@ -457,7 +443,6 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
             .{ .name = "zxc_string", .module = string },
             .{ .name = "memory", .module = memory },
             .{ .name = memory_columns, .module = memory },
-            .{ .name = lexical_path, .module = standard },
         },
     });
 
@@ -512,11 +497,6 @@ fn cachedObjects(b: *std.Build, optimize: std.builtin.OptimizeMode, source: Sour
         .optimize = .small,
         .imports = &.{
             .{ .name = "partition_rules", .module = rules },
-            .{ .name = "file_manifest", .module = b.createModule(.{
-                .root_source_file = b.path("src/backends/zig/output/manifest.zig"),
-                .target = b.graph.host,
-                .optimize = .small,
-            }) },
         },
     });
 
@@ -553,7 +533,7 @@ fn cachedObjects(b: *std.Build, optimize: std.builtin.OptimizeMode, source: Sour
     run.addArgs(&.{ level, "--dep", "zxc_abi", "-Mzxc_signatures=%generated%/signatures.zig", level });
     run.addPrefixedFileArg("-Mzxc_bridge=", b.path("build/partition/bridge.zig"));
     run.addArgs(stripped);
-    run.addArgs(&.{ level, "--dep", "zxc_abi", "--dep", "zxc_standard", "--dep", "zxc_string", "--dep", "memory", "--dep", memory_columns ++ "=memory", "--dep", lexical_path ++ "=zxc_standard", "--dep", "zxc_bridge", "--dep", "zxc_signatures", "-Mzxc_functions=%generated%/part_%index%/functions.zig" });
+    run.addArgs(&.{ level, "--dep", "zxc_abi", "--dep", "zxc_standard", "--dep", "zxc_string", "--dep", "memory", "--dep", memory_columns ++ "=memory", "--dep", "zxc_bridge", "--dep", "zxc_signatures", "-Mzxc_functions=%generated%/part_%index%/functions.zig" });
     run.addArgs(&.{ "--name", if (llvm) "zxc_partition_%index%" else "zxc_partition_%index%_self_hosted", "-femit-bin=%objects%/zxc_partition_%index%.o" });
 
     // The object directory persists across runs, so unchanged partitions keep their objects.

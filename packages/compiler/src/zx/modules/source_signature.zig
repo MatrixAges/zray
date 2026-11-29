@@ -64,6 +64,19 @@ pub fn exports(types: *Types, view: anytype) zx.Error![]const ir.Export {
     return result;
 }
 
+pub fn resolveParsed(types: *Types, input: anytype, constants: []const ir.Constant) zx.Error!Result {
+    const Parsed = @import("../frontend/parse.zig").Parsed;
+
+    if (comptime @TypeOf(input) != Parsed) return Generated.analyze(types, input.source, input.output, constants);
+    if (comptime @import("parser_options").generated_parser) return Generated.analyzeNative(types, input.source, input.ast, constants);
+
+    types.declarations = input.ast.declarations;
+
+    try types.initialize();
+
+    return resolve(types, input.ast, @import("type_views").Native{ .items = input.ast.declarations }, constants);
+}
+
 pub fn resolve(types: *Types, program: anytype, view: anytype, constants: []const ir.Constant) zx.Error!Result {
     const signature = try ports(types, program);
 
@@ -261,7 +274,7 @@ pub const Generated = struct {
         };
 
         const aliases = zx.ir.Export.borrowNames(types.aliases);
-        const alias_view = @import("../analysis/semantic/resolving/batch/host.zig").viewAliasRows(std.meta.Child(@FieldType(Declarations, "aliases")), &aliases);
+        const alias_view = @import("../analysis/types/resolve.zig").Batch.viewAliasRows(std.meta.Child(@FieldType(Declarations, "aliases")), &aliases);
 
         const declarations = Declarations{
             .bytes = source,

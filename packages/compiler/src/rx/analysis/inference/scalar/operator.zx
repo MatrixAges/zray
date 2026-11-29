@@ -1,36 +1,78 @@
 import { BinaryOperator } from "core/expression_table/kinds"
 
-import classify from "../../../../zx/analysis/analyzer/expressions/operators/classify"
-import { Form } from "../operators/model"
-import domain from "./domain"
-import { Domain } from "./model"
+import classify from "./classify"
+import chooseDefault from "./default"
+import domainMask from "./domain"
+import literalType from "./literal"
 
-export type Input = BinaryOperator
+import type { Form } from "../operators/model"
+import type { Input as Fallback } from "./default"
+import type { Input as Literal } from "./literal"
+import type { Domain } from "./model"
+
+export type Input = {
+    domain?: Domain,
+    literal?: Literal,
+    operator?: string,
+    fallback?: Fallback
+}
 
 export type Output = {
-    form: Form,
     allowed?: u64,
-    use_hint: bool
+    fallback?: u32,
+    form?: Form,
+    use_hint?: bool
 }
 
 export default function (in: Input): Output {
-    const facts = classify(in)
+    const { domain, literal, operator, fallback } = in
 
-    const form = match {
-        in == BinaryOperator.Coalesce => Form.Coalesce,
-        in == BinaryOperator.LogicalAnd => Form.And,
-        facts.logical => Form.Or,
-        facts.comparison => Form.Compare,
-        _ => Form.Arithmetic
+    if (domain != null) {
+        return {
+            allowed: domainMask(domain)
+        }
     }
 
-    const numeric = form == Form.Arithmetic || form == Form.Compare
-    const allowed: u64? = numeric && !facts.equality ? domain(Domain.Numeric) : null
-    const use_hint = form == Form.Arithmetic || form == Form.Coalesce
+    if (literal != null) {
+        const { allowed, fallback } = literalType(literal)
+
+        return {
+            allowed,
+            fallback
+        }
+    }
+
+    if (operator != null) {
+        const binary: BinaryOperator? = match operator {
+            "coalesce" => BinaryOperator.Coalesce,
+            "add" => BinaryOperator.Add,
+            "subtract" => BinaryOperator.Subtract,
+            "multiply" => BinaryOperator.Multiply,
+            "divide" => BinaryOperator.Divide,
+            "remainder" => BinaryOperator.Remainder,
+            "equal" => BinaryOperator.Equal,
+            "not_equal" => BinaryOperator.NotEqual,
+            "less" => BinaryOperator.Less,
+            "less_equal" => BinaryOperator.LessEqual,
+            "greater" => BinaryOperator.Greater,
+            "greater_equal" => BinaryOperator.GreaterEqual,
+            "logical_and" => BinaryOperator.LogicalAnd,
+            "logical_or" => BinaryOperator.LogicalOr,
+            _ => null
+        }
+
+        if (binary != null) {
+            const { form, allowed, use_hint } = classify(binary)
+
+            return {
+                form,
+                allowed,
+                use_hint
+            }
+        }
+    }
 
     return {
-        form,
-        allowed,
-        use_hint
+        fallback: fallback == null ? null : chooseDefault(fallback)
     }
 }

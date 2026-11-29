@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
 import { ascii_null } from "core/ascii/const"
+import borrowText from "core/bytes/borrow_text"
 import memory from "memory"
 
 export type Input = [string, u8[], u64, u64]
@@ -12,5 +13,9 @@ export default function (in: Input): Output {
     const field = memory.borrowU8Range(source, start, width)
     const end = bytes.indexOfScalar(field, 0, ascii_null) ?? width
 
-    return memory.borrowTextRange(names, start, end)
+    return borrowText({
+        source: names,
+        first: start,
+        count: end
+    })
 }

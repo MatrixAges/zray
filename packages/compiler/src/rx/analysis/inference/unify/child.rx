@@ -3,7 +3,7 @@
     <Type from="../unification/application/model" as="Application" />
     <Type from="effect" as="Unification" />
 
-    <Args in={Walk.Child} out={void} />
+    <Args in={Walk.Child} out={Walk.Frame} />
 
     <Store from="unification" as="unification" />
 
@@ -28,17 +28,19 @@
         />
 
         <Call module="prepare" />
+
+        <Return value={$ctx.prepare} />
     </If>
 
-    <If on={$in[1].step == Application.Step.Merge}>
-        <Call
-            fn="child_request"
-            in={[
-                $in,
-                $in[1].right
-            ]}
-        />
+    <Call
+        fn="child_request"
+        in={[
+            $in,
+            $in[1].right
+        ]}
+    />
 
-        <Call module="prepare" />
-    </If>
+    <Call module="prepare" />
+
+    <Return value={$ctx.prepare} />
 </Module>

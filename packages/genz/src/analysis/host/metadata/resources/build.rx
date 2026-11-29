@@ -1,8 +1,7 @@
 <Module>
     <Type from="model" as="Resources" />
-    <Type from="../model" as="Ast" />
 
-    <Args in={Resources.Input} out={Ast.Output} />
+    <Args in={Resources.Input} out={u8[][]?} />
 
     <Call fn="initialize" in={$in} />
 
@@ -11,5 +10,7 @@
     <Call fn="format" />
     <Call fn="../publish" />
 
-    <Return value={$ctx.publish} />
+    <Call module="../render" />
+
+    <Return value={$ctx.render} />
 </Module>

@@ -1,11 +1,7 @@
-import memory from "memory"
-
-import locate from "./locate"
-
-import type { Views } from "./model"
+import type { RenderedFile } from "../../abi/workflow"
 
 export type Input = {
-    views: Views,
+    views: RenderedFile[],
     name: string
 }
 
@@ -14,16 +10,12 @@ export type Output = string?
 export default function (in: Input): Output {
     const { views, name } = in
 
-    const found = locate({
-        count: views.count,
-        names: views.targets,
-        name,
-        last: false
+    const index = loop(0, {
+        while: row => row < views.length && views[row].module != name,
+        next: row => {
+            row += 1
+        }
     })
 
-    if (found == null) {
-        return null
-    }
-
-    return memory.readTextColumn(views.names, found)
+    return index == views.length ? null : views[index].name
 }

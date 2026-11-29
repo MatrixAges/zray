@@ -4,6 +4,14 @@ import tag from "./tag"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
+    if (in.scope == Scope.Gateway) {
+        return match in.name {
+            "Route" => Tag.Route,
+            "Group" => Tag.Group,
+            _ => Tag.Unknown
+        }
+    }
+
     const selected = tag(in.name)
 
     if (in.scope == Scope.Any) {
@@ -20,13 +28,14 @@ export default function (in: Input): Output {
 
     return match selected {
         Tag.Call => Tag.Call,
-        Tag.Task => in.scope == Scope.Body ? Tag.Task : Tag.Unknown,
+        Tag.Task => in.scope == Scope.Task ? Tag.Unknown : Tag.Task,
         Tag.Parallel => Tag.Parallel,
         Tag.Switch => Tag.Switch,
         Tag.If => Tag.If,
         Tag.Loop => Tag.Loop,
         Tag.Emit => Tag.Emit,
         Tag.Return => Tag.Return,
+        Tag.Else => in.scope == Scope.If ? Tag.Else : Tag.Unknown,
         _ => Tag.Unknown
     }
 }

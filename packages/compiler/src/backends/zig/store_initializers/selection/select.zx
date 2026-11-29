@@ -1,6 +1,6 @@
 import integers from "std:integer"
+import readU32 from "core/column_view/u32"
 import memory from "memory"
-import columns from "memory/columns"
 
 import { Mode } from "./model"
 import needed from "./needed"
@@ -35,9 +35,14 @@ export default function (in: Input): Output {
 
             if (needed({
                 ...search,
-                identity: memory.readTextColumn(candidates.keys, row)
+                identity: (
+                    memory.readTextColumn(candidates.keys, row, false) ?? ""
+                )
             })) {
-                const function_id = columns.readColumnU32(candidates.functions, row)
+                const function_id = readU32({
+                    ...candidates.functions,
+                    row
+                })
                 const index = integers.widen(function_id)
                 const modules = candidates.native_modules
 

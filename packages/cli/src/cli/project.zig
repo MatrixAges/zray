@@ -40,3 +40,89 @@ pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, entry: []const u
         .native_settings = resolved.settings,
     };
 }
+
+pub fn includeStandard(allocator: std.mem.Allocator, loaded: Loaded, required: []const []const u8, standard_root: []const u8, generated: []const compiler.zig.ModuleFile) !Loaded {
+    const linkage = @import("cli_source").standard_linkage;
+    const standard = compiler.project.standard;
+    const configured = loaded.config.native_modules;
+    const catalog_names = memory.borrowTextColumn("module", standard);
+    const catalog_paths = memory.borrowTextColumn("implementation_path", standard);
+    const configured_names = memory.borrowTextColumn("name", configured);
+    const generated_names = memory.borrowTextColumn("name", generated);
+
+    const input: std.meta.Child(linkage.Input) = .{
+        .catalog = &.{
+            .names = @ptrCast(&catalog_names),
+            .paths = @ptrCast(&catalog_paths),
+            .count = standard.len,
+        },
+        .configured = &.{ .names = @ptrCast(&configured_names), .count = configured.len },
+        .generated = &.{ .names = @ptrCast(&generated_names), .count = generated.len },
+        .required = required,
+        .standard_root = standard_root,
+    };
+
+    const plan = try linkage.executeIn(allocator, &input);
+
+    switch (plan.status) {
+        .Selected => {},
+        .ReservedNativeModule => return error.ReservedNativeModule,
+        .ConflictingModuleName => return error.ConflictingModuleName,
+    }
+
+    if (plan.additions.len == 0) return loaded;
+
+    const modules = try allocator.alloc(NativeModule, configured.len + plan.additions.len);
+
+    @memcpy(modules[0..configured.len], configured);
+
+    for (modules[configured.len..], plan.additions) |*module, addition| {
+        module.* = .{
+            .name = addition.name,
+            .path = addition.path,
+            .dependencies = addition.dependencies,
+        };
+    }
+
+    var result = loaded;
+
+    result.config.native_modules = modules;
+
+    return result;
+}
+
+const memory = @import("zx").memory;
+const Backend = std.meta.Child(@import("cli_source").build_native_application.Input);
+const Native = std.meta.Child(@FieldType(Backend, "native"));
+const Setup = std.meta.Child(@FieldType(Native, "setup"));
+const Modules = std.meta.Child(@FieldType(Native, "modules"));
+const settings_fields = .{ .names = "name", .roots = "root", .includes = "include_paths" };
+
+const module_fields = .{
+    .names = "name",
+    .includes = "include_paths",
+    .paths = "path",
+    .headers = "header",
+    .bundles = "bundle_files",
+};
+
+pub const NativeInput = struct {
+    settings_columns: memory.ReadFields(settings_fields),
+    module_columns: memory.ReadFields(module_fields),
+    settings: std.meta.Child(@FieldType(Setup, "settings")),
+    setup: Setup,
+    modules: Modules,
+    pub fn init(self: *NativeInput, loaded: *const Loaded) void {
+        self.settings_columns = memory.borrowReadFields(settings_fields, loaded.native_settings);
+        self.module_columns = memory.borrowReadFields(module_fields, loaded.config.native_modules);
+        self.settings = self.settings_columns.bind(@TypeOf(self.settings));
+        self.modules = self.module_columns.bind(Modules);
+
+        self.setup = .{
+            .root = loaded.project.root_dir,
+            .includes = loaded.config.include_paths,
+            .libraries = loaded.config.library_paths,
+            .settings = &self.settings,
+        };
+    }
+};

@@ -1,24 +1,19 @@
 <Module>
     <Type from="model" as="Walk" />
-    <Type from="effect" as="Unification" />
 
-    <Args in={Walk.Request} out={Walk.Diagnostic?} />
+    <Args in={Walk.Start} out={Walk.Diagnostic?} />
 
-    <Store from="unification" as="unification" />
+    <Call module="push" in={$in.initial} />
 
     <Call
-        fn="stage"
-        in={{
-            step: Unification.Step.BeginWalk
-        }}
-        setter={[$store.unification.effect]}
+        fn="open_cursor"
+        in={[
+            $in.omit(["initial"]),
+            $ctx.push
+        ]}
     />
 
-    <Call module="push" in={$in.candidate.frame} />
-
-    <Call fn="open_cursor" in={$in} />
-
-    <Loop on={$in.count != 0 && $in.diagnostic == null}>
+    <Loop on={$in.frames.length != 0 && $in.diagnostic == null}>
         <Call module="advance" />
     </Loop>
 

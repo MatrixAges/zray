@@ -1,6 +1,6 @@
 const zx = @import("zx");
 const Graph = @import("../types.zig");
-const Scalar = @import("../scalar.zig");
+const Scalar = @import("../types.zig").Scalar;
 const Types = @import("frontend").types;
 
 pub fn resolve(self: *Graph, value: Graph.Id, depth: usize) zx.Error!zx.ir.TypeId {

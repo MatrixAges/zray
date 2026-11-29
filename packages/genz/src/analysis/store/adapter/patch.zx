@@ -12,7 +12,7 @@ import { changes_name } from "./const"
 import type { Readable as Input, Patched as Output } from "./model"
 
 export default function (in: Input): Output {
-    const frame = in.state.source.frame
+    const writer = in.state.source.writer
 
     const pending = identifier({
         state: in.state.context,
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
             current.fields = append({
                 table: current.fields,
                 name: retainSlotName([
-                    frame,
+                    writer,
                     current.index
                 ]),
                 value: value.id,
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
                 state: current.context,
                 target: pending.id,
                 name: retainSlotName([
-                    frame,
+                    writer,
                     current.index
                 ])
             })

@@ -2,11 +2,10 @@ import memory from "memory"
 
 import contains from "./contains"
 
-import type { Bindings, Sources, Candidates } from "./model"
+import type { Candidates, Input as Request } from "./model"
 
-export type Input = Sources & {
-    modules: Bindings,
-    scope: u64
+export type Input = Request.Pick("modules", "scopes", "fallback") & {
+    scope?: u64
 }
 
 export type Output = Candidates
@@ -14,6 +13,9 @@ export type Output = Candidates
 export default function (in: Input): Output {
     const names: string[] = []
     const identities: string[] = []
+    const interfaces = in.scope == null ? in.fallback.interfaces : in.scopes.interfaces
+    const externals = in.scope == null ? in.fallback.externals : in.scopes.externals
+    const scope = in.scope ?? 0
 
     const defaults = loop({
         modules: in.modules,
@@ -34,14 +36,14 @@ export default function (in: Input): Output {
         }
     })
 
-    const first = memory.listLength(in.interfaces.specifiers, in.scope)
-    const last = memory.listLength(in.externals.specifiers, in.scope)
+    const first = memory.listLength(interfaces.specifiers, scope)
+    const last = memory.listLength(externals.specifiers, scope)
 
     const result = loop({
         modules: in.modules,
-        interfaces: in.interfaces,
-        externals: in.externals,
-        scope: in.scope,
+        interfaces,
+        externals,
+        scope,
         names: defaults.names,
         identities: defaults.identities,
         index: 0,

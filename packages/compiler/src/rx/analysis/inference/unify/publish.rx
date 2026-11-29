@@ -3,20 +3,31 @@
     <Type from="../unification/application/model" as="Application" />
     <Type from="effect" as="Unification" />
 
-    <Args in={Walk.Cursor} out={void} />
+    <Args in={Walk.Publish} out={void} />
 
     <Store from="unification" as="unification" />
 
-    <If on={$in.stack.frame.snapshot.action == Application.Action.Object}>
+    <If
+        on={$in.row.snapshot.action == Application.Action.Object &&
+            $in.row.alignment != null}
+    >
         <Call
             fn="stage"
             in={{
-                step: Unification.Step.DescribeFields
+                step: Unification.Step.DescribeFields,
+                existing_values: $in.row.snapshot.left_members,
+                incoming_values: $in.row.snapshot.right_members
             }}
             setter={[$store.unification.effect]}
         />
 
-        <Call fn="read_fields" in={$store.unification.effect} />
+        <Call
+            fn="read_fields"
+            in={[
+                $store.unification.effect,
+                $in.row.alignment
+            ]}
+        />
 
         <Call fn="../unification/fields/publish" />
 
@@ -26,7 +37,8 @@
                 step: Unification.Step.PublishFields,
                 length: $ctx.read_fields.length,
                 capacity: $ctx.publish.capacity,
-                additions: $ctx.publish.additions
+                additions: $ctx.publish.additions,
+                existing_values: $in.row.snapshot.left_members
             }}
             setter={[$store.unification.effect]}
         />
@@ -36,29 +48,21 @@
         <Call
             module="commit"
             in={{
-                frame: $in.stack.frame.snapshot,
+                frame: $in.row.snapshot,
                 scalar: $in.scalar,
                 members: $ctx.read_members
             }}
         />
     </If>
 
-    <If on={$in.stack.frame.snapshot.action != Application.Action.Object}>
+    <If on={$in.row.snapshot.action != Application.Action.Object}>
         <Call
             module="commit"
             in={{
-                frame: $in.stack.frame.snapshot,
+                frame: $in.row.snapshot,
                 scalar: $in.scalar,
-                members: $in.stack.frame.snapshot.members
+                members: $in.row.snapshot.members
             }}
         />
     </If>
-
-    <Call
-        fn="stage"
-        in={{
-            step: Unification.Step.Pop
-        }}
-        setter={[$store.unification.effect]}
-    />
 </Module>

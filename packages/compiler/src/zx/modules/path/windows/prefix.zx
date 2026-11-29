@@ -1,0 +1,91 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+import { ascii_case_delta } from "core/ascii/const"
+import { ascii_lower_first, ascii_lower_last } from "core/const"
+
+import {
+    windows_directory_separator as separator,
+    windows_network_prefix
+} from "../const"
+import network from "./network"
+import { RootKind } from "./root"
+
+import type { Root } from "./root"
+
+export type Input = {
+    path: string,
+    root: Root
+}
+
+export type Output = {
+    value: string,
+    separator_after: bool
+}
+
+export default function (in: Input): Output {
+    const { path, root } = in
+
+    if (root.kind == RootKind.Relative) {
+        return {
+            value: "",
+            separator_after: false
+        }
+    }
+
+    if (root.kind == RootKind.Rooted) {
+        return {
+            value: separator,
+            separator_after: false
+        }
+    }
+
+    if (root.kind == RootKind.Device) {
+        return {
+            value: strings.join("", [
+                windows_network_prefix,
+                encoding.sliceBytes(path, 2, 3)
+            ]),
+            separator_after: true
+        }
+    }
+
+    const source = bytes.fromText(path)
+
+    if (root.kind == RootKind.Network) {
+        const parts = network(source)
+
+        const value = strings.join("", [
+            windows_network_prefix,
+            encoding.sliceBytes(path, 2, parts.server_end),
+            parts.server_separator ? separator : "",
+            encoding.sliceBytes(path, parts.share_start, parts.share_end),
+            parts.share_separator ? separator : ""
+        ])
+
+        const server_leaf = !parts.server_separator && parts.server_end > 2
+        const share_leaf = !parts.share_separator && parts.share_end > parts.share_start
+
+        return {
+            value,
+            separator_after: server_leaf || share_leaf
+        }
+    }
+
+    const letter = source[0]
+    const lower_ascii = letter >= ascii_lower_first && letter <= ascii_lower_last
+
+    const drive = match {
+        lower_ascii => encoding.decodeUtf8([letter - ascii_case_delta]),
+        _ => encoding.sliceBytes(path, 0, 1)
+    }
+
+    return {
+        value: strings.join("", [
+            drive,
+            ":",
+            root.kind == RootKind.DriveAbsolute ? separator : ""
+        ]),
+        separator_after: false
+    }
+}

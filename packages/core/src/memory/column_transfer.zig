@@ -2,6 +2,11 @@ const std = @import("std");
 const Bytes = []const u8;
 const Kind = enum { value, strided, repeated, text, optional_text, words, texts, optional_texts, text_views, optional_text_views };
 
+const Destination = struct {
+    column: *const Column,
+    allocator: *const std.mem.Allocator,
+};
+
 pub const Column = struct {
     source: [*]const u8,
     source_count: usize,
@@ -10,9 +15,9 @@ pub const Column = struct {
     stride: u32 = 0,
     kind: Kind,
     grow: *const fn (*anyopaque, std.mem.Allocator, usize) bool,
-    pub fn describe(self: *const Column, comptime View: type) View {
+    fn describe(self: *const Column, comptime View: type, destination: *const Destination) View {
         return .{
-            .target = std.mem.asBytes(self),
+            .target = std.mem.asBytes(destination),
             .layout = switch (self.kind) {
                 .value => .Contiguous,
                 .strided, .repeated => .Projected,
@@ -130,16 +135,18 @@ pub fn Description(comptime GroupsView: type, comptime group_count: usize, compt
         const Self = @This();
 
         groups: [group_count]Group = undefined,
+        destinations: [column_count]Destination = undefined,
         columns: [column_count]ColumnView = undefined,
         column_views: [column_count]*const ColumnView = undefined,
-        pub fn bind(self: *Self, groups: Groups) GroupsView {
+        pub fn bind(self: *Self, allocator: *const std.mem.Allocator, groups: Groups) GroupsView {
             var first: usize = 0;
 
             for (groups, &self.groups) |group, *view| {
                 const end = first + group.len;
 
-                for (group, self.columns[first..end], self.column_views[first..end]) |*column, *value, *pointer| {
-                    value.* = column.describe(ColumnView);
+                for (group, self.destinations[first..end], self.columns[first..end], self.column_views[first..end]) |*column, *destination, *value, *pointer| {
+                    destination.* = .{ .column = column, .allocator = allocator };
+                    value.* = column.describe(ColumnView, destination);
                     pointer.* = value;
                 }
 
@@ -174,14 +181,15 @@ pub fn publish(columns: []const Column, count: usize) void {
     for (columns) |column| column.storage.items.len += count;
 }
 
-pub fn reserveOne(resource: *const anyopaque, target: Bytes, count: u64) std.mem.Allocator.Error!u64 {
+pub fn reserveOne(target: Bytes, count: u64) std.mem.Allocator.Error!u64 {
     const length = std.math.cast(usize, count) orelse return error.OutOfMemory;
+    const destination = destinationFrom(target);
 
-    return columnFrom(target).reserve(borrowAllocator(resource), length);
+    return destination.column.reserve(destination.allocator.*, length);
 }
 
 pub inline fn copyRange(target: Bytes, offset: u64, row: u64, count: u64) void {
-    const column = columnFrom(target);
+    const column = destinationFrom(target).column;
     const first: usize = @intCast(offset);
     const start: usize = @intCast(row);
     const length: usize = @intCast(count);
@@ -189,10 +197,11 @@ pub inline fn copyRange(target: Bytes, offset: u64, row: u64, count: u64) void {
     column.copyAt(first, start, length);
 }
 
-pub fn retainItem(resource: *const anyopaque, target: Bytes, from: u64, to: u64, texts: ?[]const Bytes) bool {
-    const column = columnFrom(target);
+pub fn retainItem(target: Bytes, from: u64, to: u64, texts: ?[]const Bytes) bool {
+    const bound = destinationFrom(target);
+    const column = bound.column;
     const row = column.storage.items.len + @as(usize, @intCast(to));
-    const allocator = borrowAllocator(resource);
+    const allocator = bound.allocator.*;
 
     switch (column.kind) {
         .value, .strided, .repeated => unreachable,
@@ -215,8 +224,9 @@ pub fn retainItem(resource: *const anyopaque, target: Bytes, from: u64, to: u64,
     return true;
 }
 
-pub fn releaseItem(resource: *const anyopaque, target: Bytes, row: u64) void {
-    const column = columnFrom(target);
+pub fn releaseItem(target: Bytes, row: u64) void {
+    const bound = destinationFrom(target);
+    const column = bound.column;
 
     switch (column.kind) {
         .value, .strided, .repeated => unreachable,
@@ -224,12 +234,12 @@ pub fn releaseItem(resource: *const anyopaque, target: Bytes, row: u64) void {
             const payload = Payload(format);
             const destination: [*]const payload.Value = @ptrCast(@alignCast(column.storage.items.ptr));
 
-            release(borrowAllocator(resource), destination[column.storage.items.len + @as(usize, @intCast(row))], payload.borrow_text);
+            release(bound.allocator.*, destination[column.storage.items.len + @as(usize, @intCast(row))], payload.borrow_text);
         },
     }
 }
 
-fn columnFrom(target: Bytes) *const Column {
+fn destinationFrom(target: Bytes) *const Destination {
     return @ptrCast(@alignCast(target.ptr));
 }
 
@@ -359,12 +369,6 @@ inline fn erase(target: anytype) *std.ArrayList(u8) {
     return @ptrCast(target);
 }
 
-pub fn borrowAllocator(resource: *const anyopaque) std.mem.Allocator {
-    const allocator: *const std.mem.Allocator = @ptrCast(@alignCast(resource));
-
-    return allocator.*;
-}
-
 pub fn borrowLengths(storage: anytype) [@typeInfo(std.meta.Child(@TypeOf(storage))).@"struct".field_names.len]*usize {
     const fields = @typeInfo(std.meta.Child(@TypeOf(storage))).@"struct".field_names;
     var lengths: [fields.len]*usize = undefined;
@@ -377,5 +381,5 @@ pub fn borrowLengths(storage: anytype) [@typeInfo(std.meta.Child(@TypeOf(storage
 }
 
 pub inline fn advanceLength(target: Bytes, added: u64) void {
-    columnFrom(target).storage.items.len += @intCast(added);
+    destinationFrom(target).column.storage.items.len += @intCast(added);
 }

@@ -19,9 +19,13 @@ export default function (in: Input): Output {
             const { row } = state
 
             state.files = state.files.push({
-                name: memory.readTextColumn(source.names, row),
-                source: memory.readTextColumn(source.sources, row),
-                imports: memory.readTextListColumn(source.imports, row)
+                name: (memory.readTextColumn(source.names, row, false) ?? ""),
+                source: (memory.readTextColumn(source.sources, row, false) ?? ""),
+                imports:
+                    (
+                        memory.readTextListColumn(source.imports, row, false) ??
+                            []
+                    )
             })[0]
             state.row += 1
         },

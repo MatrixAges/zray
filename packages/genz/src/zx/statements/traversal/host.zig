@@ -28,6 +28,7 @@ const effects_slot = storeSlot("uses_context");
 const selection_slot = storeSlot("reference");
 const continuation_slot = storeSlot("attempt");
 const launch_slot = storeSlot("task");
+const requests_slot = storeSlot("regular");
 const Operand = @import("../../invocation/execute.zig").BorrowedArgument.Receipt(execute);
 const Launch = @import("../../tasks/worker.zig").Launch(Store(launch_slot));
 const Continuation = @import("../../iteration_consumer.zig").Continuation(Store(continuation_slot));
@@ -49,6 +50,7 @@ const StoreHost = struct {
     store_3: *Store("store_3") = undefined,
     store_4: *Store("store_4") = undefined,
     store_5: *Store("store_5") = undefined,
+    store_6: *Store("store_6") = undefined,
     pub fn commit(self: *StoreHost, pending: anytype) Lower.Error!void {
         if (@field(pending, locals_slot)) |next| {
             if (next.open) {
@@ -95,6 +97,10 @@ const StoreHost = struct {
 
         if (@field(pending, Operand.slot)) |next| {
             @field(self, Operand.slot).* = try self.operand.publish(self.allocator, self.lowering, next);
+        }
+
+        if (@field(pending, requests_slot)) |next| {
+            try self.lowering.function_requests.add(self.lowering.allocator, @fromBackingInt(next.id), if (next.regular) .regular else .value);
         }
     }
     fn openScope(self: *StoreHost, next: Store(locals_slot)) Lower.Error!void {
@@ -154,6 +160,7 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
     var locals: Store(locals_slot) = &.{ .open = false, .first = 0, .count = 0, .keys = &.{}, .buckets = &.{} };
     var effects: Store(effects_slot) = &.{ .uses_context = false, .uses_parallel = false };
     var selection: Store(selection_slot) = &.{ .subject = 0, .reference = null };
+    var request_state: Store(requests_slot) = &.{ .id = 0, .regular = false };
 
     var host: StoreHost = .{
         .lowering = self,
@@ -167,6 +174,7 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
     @field(host, locals_slot) = &locals;
     @field(host, effects_slot) = &effects;
     @field(host, selection_slot) = &selection;
+    @field(host, requests_slot) = &request_state;
 
     var launch: Store(launch_slot) = &host.launch.state;
 
@@ -206,6 +214,11 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
         .call_arguments = self.program.expressions.call_arguments,
         .function_inputs = self.program.functions.input_types,
         .function_outputs = self.program.functions.output_types,
+        .references = &.{
+            .modules = self.function_modules,
+            .self_function = if (self.self_function) |function| @backingInt(function) else null,
+            .local_regular = self.local_regular_function,
+        },
         .output_type = @backingInt(self.program.output_type),
         .store_mode = @fromBackingInt(@backingInt(self.program.store_mode)),
         .store_count = self.program.stores.count(),

@@ -73,7 +73,17 @@
     <Call
         fn="stage"
         in={{
-            step: Effect.Step.SolveFlow
+            step: Effect.Step.OpenConstraints
+        }}
+        setter={[$store.derivation.effect]}
+    />
+
+    <Call module="../solve/constraints" in={$in.constraints} />
+
+    <Call
+        fn="stage"
+        in={{
+            step: Effect.Step.CloseConstraints
         }}
         setter={[$store.derivation.effect]}
     />

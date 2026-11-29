@@ -17,7 +17,10 @@ export type Output = u64?
 export default function (in: Input): Output {
     const { paths, count, ordinal, path } = in
 
-    if (ordinal < count && memory.readTextColumn(paths, ordinal) == path) {
+    if (
+        ordinal < count &&
+            (memory.readTextColumn(paths, ordinal, false) ?? "") == path
+    ) {
         return ordinal
     }
 

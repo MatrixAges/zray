@@ -1,7 +1,7 @@
 import integers from "std:integer"
+import readRowId from "core/named_rows/id"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
-import memory from "memory"
 
 import { ImportKind } from "../../frontend/parser/imports/model"
 import {
@@ -105,7 +105,10 @@ export default function (in: Input): Output {
                     current.constant_indices =
                         current.constant_indices.push(constant)[0]
                 } else if (alias_index != null) {
-                    const type_id = memory.readRowId(request.exports.rows, alias_index)
+                    const type_id = readRowId({
+                        rows: request.exports.rows,
+                        index: alias_index
+                    })
                     const allowed =
                         request.reexport || request.kind == ImportKind.TypeOnly ||
                         kind(request.type_kinds[integers.widen(

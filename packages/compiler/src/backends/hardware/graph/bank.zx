@@ -1,7 +1,8 @@
 import integers from "std:integer"
+import readU16 from "core/column_view/u16"
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
-import readU16 from "../../../core/column_view/u16"
 import matches from "../../../verification/ports/matches"
 import sameSort from "./same_sort"
 
@@ -21,7 +22,7 @@ export default function (in: Input): Output {
             const index = state.index
             const boolean = memory.readColumnBool(ports.booleans, index)
             const signed = memory.readColumnBool(ports.signed, index)
-            const name = memory.readTextColumn(ports.names, index)
+            const name = (memory.readTextColumn(ports.names, index, false) ?? "")
 
             state.valid = !(signed && boolean) && matches({
                 text: name,
@@ -30,7 +31,10 @@ export default function (in: Input): Output {
             })
 
             if (state.valid && output) {
-                const id = integers.widen(memory.readColumnU32(ports.nodes, index))
+                const id = integers.widen(readU32({
+                    ...ports.nodes,
+                    row: index
+                }))
                 state.valid = id < graph.count && sameSort({
                     sorts: graph.sorts,
                     index: id,

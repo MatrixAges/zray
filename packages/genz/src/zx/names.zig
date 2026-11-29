@@ -33,7 +33,6 @@ pub fn createWith(allocator: std.mem.Allocator, workspace: std.mem.Allocator, pr
         .known = known != null,
         .io = if (known) |facts| facts.io else &.{},
         .process = if (known) |facts| facts.process else &.{},
-        .allocator = @ptrCast(&temporary),
     };
 
     const output = generated.executeIn(temporary, &input) catch |err| switch (err) {

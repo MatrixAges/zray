@@ -3,13 +3,18 @@ const std = @import("std");
 /// The directory holding the raw digest and its assembly representation (see `cache_identity/digest.zig`).
 pub const Identity = struct {
     directory: std.Build.LazyPath,
-    /// A module declaring `digest`, for units that embed the identity.
-    pub fn module(self: Identity, b: *std.Build) *std.Build.Module {
-        const embedded = b.createModule(.{ .root_source_file = b.path("src/host/identity_data.zig") });
+    pub fn module(self: Identity, b: *std.Build, embed: bool) *std.Build.Module {
+        const identity = b.createModule(.{ .root_source_file = b.path("src/host/identity.zig") });
+        const options = b.addOptions();
 
-        embedded.addAnonymousImport("cache_identity_bytes", .{ .root_source_file = self.directory.path(b, "digest.bin") });
+        options.addOption(bool, "embed", embed);
+        identity.addOptions("cache_identity_options", options);
 
-        return embedded;
+        if (embed) identity.addAnonymousImport("cache_identity_bytes", .{
+            .root_source_file = self.directory.path(b, "digest.bin"),
+        });
+
+        return identity;
     }
     /// An assembly source defining the `zxc_cache_identity` symbol, for a platform link.
     pub fn assembly(self: Identity, b: *std.Build) std.Build.LazyPath {

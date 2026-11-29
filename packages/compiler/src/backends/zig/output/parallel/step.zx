@@ -79,8 +79,8 @@ export default function (in: Input): Output {
     const in_head = selected < head.count
     const source = in_head ? head : functions
     const index = in_head ? selected : selected - head.count
-    const path = memory.readTextColumn(source.paths, index)
-    const body = memory.readTextColumn(source.bodies, index)
+    const path = (memory.readTextColumn(source.paths, index, false) ?? "")
+    const body = (memory.readTextColumn(source.bodies, index, false) ?? "")
 
     return {
         file: {

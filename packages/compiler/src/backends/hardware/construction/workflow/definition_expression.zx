@@ -9,7 +9,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const file = memory.readTextColumn(in.rows.files, in.row)
+    const file = (memory.readTextColumn(in.rows.files, in.row, false) ?? "")
     const previous = in.origin_file ?? file
     const retained = previous == file ? previous : file
 

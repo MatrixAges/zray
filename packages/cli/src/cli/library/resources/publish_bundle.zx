@@ -34,7 +34,15 @@ export default function (in: Input): Output {
         while: state => state.index < response.count,
         next: state => {
             state.files =
-                state.files.push(readTextColumn(response.paths, state.index))[0]
+                state.files.push(
+                    (
+                        readTextColumn(
+                            response.paths,
+                            state.index,
+                            false
+                        ) ?? ""
+                    )
+                )[0]
             state.index += 1
         },
         return: state => state.files

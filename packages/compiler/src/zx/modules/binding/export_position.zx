@@ -1,4 +1,4 @@
-import memory from "memory"
+import readRowName from "core/named_rows/name"
 
 import type { Exports } from "./model"
 
@@ -18,7 +18,10 @@ export default function (in: Input): Output {
     }, {
         while: state => state.found == null && state.row < in.exports.length,
         next: state => {
-            if (memory.readRowName(in.exports.rows, state.row) == in.name) {
+            if (readRowName({
+                rows: in.exports.rows,
+                index: state.row
+            }) == in.name) {
                 state.found = state.row
             }
 

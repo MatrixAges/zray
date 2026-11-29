@@ -1,4 +1,4 @@
-import lexical from "lexical_path"
+import resolvePath from "../../../modules/path/resolve"
 
 import type { Input, State } from "./model"
 
@@ -7,10 +7,10 @@ export type Output = State
 export default function (in: Input): Output {
     return {
         input: in,
-        owner: lexical.resolvePathParts([
-            in.root,
-            in.path
-        ]),
+        owner: resolvePath({
+            root: in.root,
+            path: in.path
+        }),
         index: 0,
         original_end: 0,
         expanded_end: 0,

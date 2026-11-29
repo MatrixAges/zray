@@ -7,6 +7,7 @@ const generated = @import("genz_options").generated_analysis;
 const seed = @import("import_payloads/seed.zig");
 const payloads = @This();
 pub const Error = std.mem.Allocator.Error || error{InvalidAst};
+pub const scratch_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 const Layout = enum { dense, selected };
 const payload_entry = @import("generated_node_payload_import");
 const PayloadInput = @typeInfo(@TypeOf(payload_entry.executeValue)).@"fn".param_types[1].?;
@@ -47,7 +48,7 @@ pub const Plain = struct {
         self.columns = columns;
         self.initial = existing;
 
-        return plainInput(Input, self.description.bind(&.{columns}), allocator, columns, lengths, count, existing, borrowed);
+        return plainInput(Input, self.description.bind(allocator, &.{columns}), columns, lengths, count, existing, borrowed);
     }
 
     pub fn rollback(self: *const Plain, allocator: *const std.mem.Allocator) void {
@@ -58,7 +59,7 @@ pub const Plain = struct {
         const Input = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
         var lengths: [columns.len]?u64 = undefined;
         var description: transfer.Description(GroupsView, 1, columns.len) = .{};
-        const input = plainInput(Input, description.bind(&.{columns}), &allocator, columns, &lengths, count, existing, borrowed);
+        const input = plainInput(Input, description.bind(&allocator, &.{columns}), columns, &lengths, count, existing, borrowed);
 
         return invoke(entry.executeValue, input);
     }
@@ -159,11 +160,10 @@ pub const Plain = struct {
     }
 };
 
-fn plainInput(comptime Input: type, groups: GroupsView, allocator: *const std.mem.Allocator, columns: []const transfer.Column, lengths: []?u64, count: usize, existing: usize, borrowed: bool) Input {
+fn plainInput(comptime Input: type, groups: GroupsView, columns: []const transfer.Column, lengths: []?u64, count: usize, existing: usize, borrowed: bool) Input {
     for (columns, lengths) |column, *length| length.* = column.sourceLength();
 
     return .{
-        .allocator = @ptrCast(allocator),
         .groups = groups,
         .lengths = lengths,
         .count = count,
@@ -232,9 +232,8 @@ pub fn Binding(comptime Target: type, comptime View: type, comptime layout: Layo
 
             var input: Input = undefined;
 
-            if (@hasField(Input, "allocator")) {
-                input.allocator = @ptrCast(allocator);
-                input.groups = self.description.bind(&self.slices);
+            if (@hasField(Input, "groups")) {
+                input.groups = self.description.bind(allocator, &self.slices);
                 input.layout = if (layout == .selected) .Selected else .Dense;
 
                 input.reserved = target.tags.items.len <= std.math.maxInt(u32) and
@@ -308,8 +307,7 @@ pub fn append(allocator: std.mem.Allocator, target: anytype, source: anytype, co
     var binding: Binding(@TypeOf(target), std.meta.Child(@TypeOf(source)), layout) = .{};
     const input = binding.bind(PayloadInput, &allocator, target, source, copy_payloads, borrow_text);
     var scratch_buf: [2048]u8 = undefined;
-    const backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
-    var arena = zx.Arena.init(backing);
+    var arena = zx.Arena.init(scratch_backing);
 
     defer arena.deinit();
 
@@ -389,7 +387,7 @@ fn appendSeed(allocator: std.mem.Allocator, target: anytype, source: anytype, co
 
 fn invoke(comptime execute: anytype, input: anytype) Error!void {
     var scratch_buf: [2048]u8 = undefined;
-    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    var arena = zx.Arena.init(scratch_backing);
 
     defer arena.deinit();
 

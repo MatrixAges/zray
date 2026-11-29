@@ -11,11 +11,19 @@
 
     <If on={$ctx.prepare_module != null}>
         <Call
+            fn="configured_aliases"
+            in={{
+                aliases: $in.aliases.configured,
+                row: $in.row
+            }}
+        />
+
+        <Call
             module="../compiler_rules/compiled/identity/aliases/build"
             in={{
                 compiled: $in.binding.window.scope.compiled ? $in.binding.library : null,
                 source: $in.binding.window.scope.compiled ? null : $in.aliases.source,
-                configured: $in.aliases.configured[$in.row]
+                configured: $ctx.configured_aliases
             }}
         />
 

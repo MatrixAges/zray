@@ -1,4 +1,5 @@
 const std = @import("std");
+const Modules = @This();
 const Analysis = @import("frontend").AnalysisResult;
 const generating = @import("genz").zx.modules;
 const names = @import("genz").zx.names;
@@ -1224,4 +1225,304 @@ pub const Sources = struct {
             };
         }
     };
+};
+
+pub const state = struct {
+    const frontend = @import("frontend");
+    const zx = @import("zx");
+    const state_codegen = @import("genz").zx.state;
+    pub const Options = struct { analysis: *const frontend.AnalysisResult, cache: ?*Cache = null };
+    pub const Error = names.Error || error{ InvalidAnalysis, MissingInitializer, InvalidInitializer, DuplicateState };
+
+    pub fn append(bundle: *Modules.Bundle, options: Options) state.Error!void {
+        if (comptime !@import("parser_options").generated_parser) return @import("state_seed.zig").append(bundle, .{ .analysis = options.analysis, .cache = options.cache });
+
+        var scratch = std.heap.ArenaAllocator.init(bundle.arena.child_allocator);
+
+        defer scratch.deinit();
+
+        const temporary = scratch.allocator();
+
+        if (!try available(temporary, bundle, options.analysis)) return;
+
+        const program = options.analysis.value.ir;
+        const allocator = bundle.arena.allocator();
+        const shared = try names.create(allocator, bundle.arena.child_allocator, program, options.analysis.nominal_types);
+        const independent = try frontend.storesOwnValues(bundle.arena.child_allocator, program);
+        const entry = @import("generated_state_bindings");
+        const Input = std.meta.Child(entry.Input);
+        const Stores = std.meta.Child(@FieldType(Input, "stores"));
+        const Initializers = std.meta.Child(@FieldType(Input, "initializers"));
+        const stores = zx.columns.borrow(Stores, &program.stores);
+        const initializers = InitializerView.init(bundle.store_initializers);
+
+        const input: Input = .{
+            .stores = &stores,
+            .type_names = shared.types,
+            .initializers = &initializers.input(Initializers),
+            .has_requirements = bundle.requirements != null,
+        };
+
+        const plan = entry.executeIn(allocator, &input) catch |err| return failure(err);
+
+        switch (plan.status) {
+            .Ready => {},
+            .MissingInitializer => return error.MissingInitializer,
+            .InvalidInitializer => return error.InvalidInitializer,
+            .InvalidAnalysis => return error.InvalidAnalysis,
+            else => unreachable,
+        }
+
+        var publication = Publication{
+            .bundle = bundle,
+            .temporary = temporary,
+            .imports = plan.imports,
+            .writable = program.stores.writable,
+            .independent = independent,
+            .requirements = bundle.requirements.?,
+            .cache = options.cache,
+        };
+
+        try publication.run();
+    }
+    fn available(allocator: std.mem.Allocator, bundle: *const Modules.Bundle, analysis: *const frontend.AnalysisResult) state.Error!bool {
+        const entry = @import("generated_state_available");
+        const valid_ir = analysis.value == .ir;
+        const count = if (valid_ir) analysis.value.ir.stores.count() else 0;
+        const Parameter = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
+        const Input = if (@typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
+
+        const input: Input = .{
+            .valid_ir = valid_ir,
+            .store_count = count,
+            .modules = zx.columns.slice(@FieldType(Input, "modules"), bundle.modules),
+        };
+
+        const status = entry.executeValue(allocator, if (comptime @typeInfo(Parameter) == .pointer) &input else input) catch |err| return failure(err);
+
+        return switch (status) {
+            .Ready => true,
+            .NoChange => false,
+            .InvalidAnalysis => error.InvalidAnalysis,
+            .DuplicateState => error.DuplicateState,
+            else => unreachable,
+        };
+    }
+
+    fn failure(err: anyerror) std.mem.Allocator.Error {
+        return switch (err) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+            else => unreachable,
+        };
+    }
+    const Publication = struct {
+        const Self = @This();
+        bundle: *Modules.Bundle,
+        temporary: std.mem.Allocator,
+        imports: []const []const u8,
+        writable: []const bool,
+        independent: bool,
+        requirements: state_codegen.Requirements,
+        cache: ?*Cache,
+        pub fn run(self: *Self) std.mem.Allocator.Error!void {
+            const input: std.meta.Child(entry.Input) = .{
+                .name = @import("generated_state_constants").@"zx.constants".state_name,
+                .key = &.{
+                    .imports = self.imports,
+                    .writable = self.writable,
+                    .independent = self.independent,
+                    .io = self.requirements.io,
+                    .process = self.requirements.process,
+                },
+                .cached = self.cache != null,
+            };
+
+            var lookup: Store = &.{ .name = "", .key = &.{}, .source = null };
+            var lookup_host: Host = .{ .cache = self.cache, .store_0 = &lookup };
+            const publication = entry.executeIn(self.temporary, &input, &lookup_host) catch |err| return failure(err);
+            const allocator = self.bundle.arena.allocator();
+
+            const source = switch (publication.action) {
+                .Reuse => try allocator.dupe(u8, publication.source.?),
+                .Render => try self.render(allocator, publication.render_imports.?),
+            };
+
+            if (publication.cache_key) |key| {
+                const cache = self.cache.?;
+                cache.generated += 1;
+
+                try cache.put(publication.name, key[0..32].*, source);
+            }
+
+            try self.appendFile(.{ .name = publication.name, .source = source, .imports = publication.imports });
+        }
+
+        const entry = @import("generated_publish_state");
+        const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
+        const Lookup = std.meta.Child(Store);
+
+        const Host = struct {
+            cache: ?*Cache,
+            store_0: *Store,
+            reply: Lookup = undefined,
+            pub fn commit(self: *Host, pending: entry.zx_pending) std.mem.Allocator.Error!void {
+                const request = pending.store_0 orelse return;
+                self.reply = request.*;
+                self.reply.source = try self.cache.?.get(request.name, request.key[0..32].*);
+                self.store_0.* = &self.reply;
+            }
+        };
+        fn render(self: *const Self, allocator: std.mem.Allocator, render_names: []const []const u8) std.mem.Allocator.Error![]const u8 {
+            if (comptime state_codegen.generated) {
+                const columns = state_codegen.ObjectColumns.fromBindings(render_names, self.writable, self.independent);
+
+                return state_codegen.renderColumns(allocator, columns, self.requirements, true);
+            }
+
+            const objects = try createObjects(self.temporary, render_names, self.writable, self.independent);
+
+            return state_codegen.renderWithCapabilities(allocator, objects, self.requirements);
+        }
+        fn appendFile(self: *Self, file: Modules.File) std.mem.Allocator.Error!void {
+            const bundle = self.bundle;
+            const old = bundle.modules;
+            const files = try bundle.arena.allocator().alloc(Modules.File, old.len + 1);
+
+            @memcpy(files[0..old.len], old);
+
+            files[old.len] = file;
+            bundle.modules = files;
+            bundle.state_module = file.name;
+        }
+    };
+    pub fn createObjects(allocator: std.mem.Allocator, module_names: []const []const u8, writable: []const bool, independent: bool) std.mem.Allocator.Error![]const state_codegen.Object {
+        const rule = @import("generated_state_objects");
+        var buffer: [1024]u8 align(@alignOf(u64)) = undefined;
+        var backing = std.heap.BufferFirstAllocator.init(&buffer, allocator);
+        var scratch = std.heap.ArenaAllocator.init(backing.allocator());
+
+        defer scratch.deinit();
+
+        const input: std.meta.Child(rule.Input) = .{
+            .modules = module_names,
+            .writable = writable,
+            .independent = independent,
+        };
+
+        const result = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        const objects = try allocator.alloc(state_codegen.Object, result.len);
+
+        for (result, objects) |item, *slot| {
+            slot.* = .{
+                .module_name = item.module_name,
+                .writable = item.writable,
+                .independent = item.independent,
+            };
+        }
+
+        return objects;
+    }
+};
+
+pub const Backend = struct {
+    pub const file_ledger = @import("output.zig");
+    const zx = @import("zx");
+    const modules = Modules;
+    const library = @import("library.zig");
+    pub const LibraryBundle = library.Bundle;
+    pub const LibraryOptions = library.Options;
+    pub const ModuleBundle = modules.Bundle;
+    pub const ModuleFile = modules.File;
+    pub const GenerationCache = Cache;
+    pub const host = @import("genz").host;
+    pub const constant_namespace = @import("genz").zx.constant_namespace;
+    pub const abi_view = @import("genz").zx.modules.abi_view;
+    pub const gateway = library.Gateway;
+    pub const partition = file_ledger.Partition;
+    pub const store_initializers = library.store_initializers;
+    pub const state = Modules.state;
+    /// The vectorized substring search generated-code scans share.
+    pub const search = struct {
+        pub fn find(haystack: []const u8, start: usize, needle: []const u8) ?usize {
+            return std.mem.indexOfPos(u8, haystack, start, needle);
+        }
+    };
+
+    pub fn emitLibrary(allocator: std.mem.Allocator, result: *const @import("../../library/root.zig").Result) (library.Error || error{ InvalidIr, UnverifiedContracts })!LibraryBundle {
+        return emitLibraryCached(allocator, result, null);
+    }
+
+    pub fn emitLibraryCached(allocator: std.mem.Allocator, result: *const @import("../../library/root.zig").Result, cache: ?*GenerationCache) (library.Error || error{ InvalidIr, UnverifiedContracts })!LibraryBundle {
+        try trusted(allocator, result.program);
+
+        return library.createCached(allocator, result, cache);
+    }
+
+    pub fn emitLibraryFilesCached(allocator: std.mem.Allocator, output: std.mem.Allocator, result: *const @import("../../library/root.zig").Result, cache: ?*GenerationCache) (library.Error || error{ InvalidIr, UnverifiedContracts })!LibraryBundle {
+        try trusted(allocator, result.program);
+
+        return library.createFilesCached(allocator, output, result, cache);
+    }
+    /// Analysis and memo allocators must be threadsafe, and no other call may use the memo until this returns.
+    pub fn emitLibraryFilesCachedConcurrent(allocator: std.mem.Allocator, output: std.mem.Allocator, result: *const @import("../../library/root.zig").Result, cache: ?*GenerationCache) (library.Error || error{ InvalidIr, UnverifiedContracts })!LibraryBundle {
+        return emitLibraryFilesCachedConcurrentWith(allocator, output, result, cache, .{});
+    }
+
+    pub fn emitLibraryFilesCachedConcurrentWith(allocator: std.mem.Allocator, output: std.mem.Allocator, result: *const @import("../../library/root.zig").Result, cache: ?*GenerationCache, options: LibraryOptions) (library.Error || error{ InvalidIr, UnverifiedContracts })!LibraryBundle {
+        try trusted(allocator, result.program);
+
+        return library.createFilesCachedConcurrentWith(allocator, output, result, cache, options);
+    }
+
+    pub fn emitModules(allocator: std.mem.Allocator, analysis: *const @import("frontend").AnalysisResult) (modules.Error || error{ InvalidIr, UnverifiedContracts })!ModuleBundle {
+        return emitModulesCached(allocator, analysis, null);
+    }
+
+    pub fn emitModulesCached(allocator: std.mem.Allocator, analysis: *const @import("frontend").AnalysisResult, cache: ?*GenerationCache) (modules.Error || error{ InvalidIr, UnverifiedContracts })!ModuleBundle {
+        if (analysis.value != .ir) return error.InvalidAnalysis;
+        try trusted(allocator, analysis.value.ir);
+
+        return modules.createCached(allocator, analysis, cache);
+    }
+    pub fn emit(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, NativeRequiresBundle })![]u8 {
+        return emitWithConcurrency(allocator, program, false);
+    }
+    /// `allocator` and its parents must be threadsafe.
+    pub fn emitConcurrent(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, NativeRequiresBundle })![]u8 {
+        return emitWithConcurrency(allocator, program, true);
+    }
+    fn emitWithConcurrency(allocator: std.mem.Allocator, program: zx.ir.Program, comptime concurrent: bool) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, NativeRequiresBundle })![]u8 {
+        try validate(allocator, program);
+        if (program.native_modules.count() != 0) return error.NativeRequiresBundle;
+
+        return if (concurrent) @import("genz").zx.emitConcurrent(allocator, program) else @import("genz").zx.emit(allocator, program);
+    }
+
+    pub const Bundle = @import("genz").zx.Bundle;
+
+    pub fn emitBundle(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts })!Backend.Bundle {
+        try validate(allocator, program);
+
+        return @import("genz").zx.bundle(allocator, program);
+    }
+    fn validate(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts })!void {
+        if (try @import("frontend").validateIr(allocator, program) != null) return error.InvalidIr;
+
+        return verified(program);
+    }
+
+    /// Libraries and analysis results were validated where they entered the process, so only debug builds fully re-check their IR.
+    fn trusted(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts })!void {
+        if (program.version != zx.ir_version) return error.InvalidIr;
+        if (@import("frontend").checks_internal_ir) return validate(allocator, program);
+
+        return verified(program);
+    }
+    fn verified(program: zx.ir.Program) error{UnverifiedContracts}!void {
+        if (@import("../../verification/root.zig").hasContracts(&program)) return error.UnverifiedContracts;
+    }
 };

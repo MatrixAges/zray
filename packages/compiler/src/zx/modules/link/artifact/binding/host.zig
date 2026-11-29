@@ -2,9 +2,8 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const Builder = @import("../../build.zig");
-const Edges = dependencies.Edges;
-const dependencies = @import("../../dependencies/host.zig");
-const native = @import("../../native/host.zig");
+const memory = zx.memory;
+const native = @import("../../../native.zig").Publication;
 const function_destination = @import("../../../artifact.zig").FunctionPublication.Descriptors;
 const function_rows = @import("../../../artifact.zig").FunctionPublication;
 const Body = std.meta.Child(@FieldType(Binding, "body"));
@@ -25,11 +24,15 @@ pub const PublishInput = std.meta.Child(publication_entry.Input);
 pub const PublishOutput = std.meta.Child(@typeInfo(publication_entry.Output).optional.child);
 pub const Retained = @typeInfo(@FieldType(PublishOutput, "entry")).optional.child;
 const NativeBinding = std.meta.Child(@typeInfo(@FieldType(Binding, "native")).optional.child);
+const NativePlan = std.meta.Child(@FieldType(NativeBinding, "plan"));
+const NativePublication = std.meta.Child(@FieldType(NativeBinding, "publication"));
+const NativeSource = std.meta.Child(@FieldType(NativePlan, "source"));
+const NativeBase = std.meta.Child(@FieldType(NativePlan, "base"));
 const Empty = std.meta.Child(@FieldType(PublishInput, "empty"));
 const empty = function_destination.emptyBody(Empty);
 
 pub const Window = struct {
-    providers: dependencies.Providers,
+    providers: DependencyTables,
     target: Destination,
     scratch: *std.heap.ArenaAllocator,
     owned: *std.heap.ArenaAllocator,
@@ -106,7 +109,7 @@ const Admission = struct {
     import_rows: Names,
     exports: TypeRows,
     imports: TypeRows,
-    constants: @import("../../../../analysis/constants/columns.zig").Pair(Constants),
+    constants: @import("../../../../analysis/constants/input.zig").Pair(Constants),
     pub fn init(self: *Admission, module: *const Module, type_count: usize) void {
         self.natives = zx.columns.columns(Natives, module.native_modules);
         self.signatures = zx.columns.columns(Signatures, module.functions);
@@ -130,9 +133,12 @@ const Admission = struct {
 const View = struct {
     input: Binding,
     admission_view: Admission,
-    native_view: native.View,
+    native_source: NativeSource,
+    native_base: NativeBase,
+    native_plan: NativePlan,
+    native_publication: NativePublication,
     native_binding: NativeBinding,
-    dependency_view: dependencies.View,
+    dependency_view: DependencyView,
     signatures: SignatureView,
     header: Header,
     control: Control,
@@ -140,7 +146,7 @@ const View = struct {
     request: Request,
     source: Source,
     attributes: Attributes,
-    fn borrow(self: *View, builder: *Builder, index: usize, providers: *const dependencies.Providers, target: *const Destination) void {
+    fn borrow(self: *View, builder: *Builder, index: usize, providers: *const DependencyTables, target: *const Destination) void {
         const module = &builder.modules[index];
         const types: []const u32 = @ptrCast(builder.type_mappings[index]);
         const entry = index == builder.plan.entry;
@@ -150,12 +156,17 @@ const View = struct {
         const has_natives = module.native_modules.count() != 0;
 
         if (has_natives) {
-            self.native_view.init(&builder.allocator, &builder.native_modules, module.native_modules, types, true);
+            self.native_source = zx.columns.columns(NativeSource, module.native_modules);
+            self.native_base = zx.columns.columns(NativeBase, builder.native_modules.view());
+            self.native_plan = .{ .source = &self.native_source, .base = &self.native_base, .types = types };
 
-            self.native_binding = .{
-                .plan = zx.columns.pointer(@FieldType(NativeBinding, "plan"), self.native_view.input.plan.?),
-                .publication = zx.columns.pointer(@FieldType(NativeBinding, "publication"), self.native_view.input.publication),
+            self.native_publication = .{
+                .source = zx.columns.pointer(@FieldType(NativePublication, "source"), &self.native_source),
+                .mapping = types,
+                .rows = null,
             };
+
+            self.native_binding = .{ .plan = &self.native_plan, .publication = &self.native_publication };
         }
 
         const linked = module.function != null or module.functions.count() != 0;
@@ -230,12 +241,12 @@ const SignatureView = struct {
     modules: Modules,
     linked: Linked,
     registry: std.meta.Child(@FieldType(Input, "registry")),
-    fn init(self: *SignatureView, builder: *Builder, index: usize, view: *View, providers: *const dependencies.Providers) void {
+    fn init(self: *SignatureView, builder: *Builder, index: usize, view: *View, providers: *const DependencyTables) void {
         const module = &builder.modules[index];
 
         self.edge_columns = Edges.borrow(module.dependencies, builder.plan.sources(index));
         self.edges = self.edge_columns.view(@FieldType(SignatureView, "edges"));
-        self.providers = providers.signature(Providers, builder.plan.paths);
+        self.providers = providers.signature(builder.plan.paths);
 
         self.refreshModules(&builder.native_modules);
         self.refreshLinked(&builder.functions);
@@ -275,7 +286,7 @@ const Host = struct {
                     self.view.signatures.refreshLinked(&self.builder.functions);
                     self.view.dependency_view.refreshLinked(&self.builder.functions);
                 } else {
-                    try self.view.native_view.publish(publication);
+                    try native.publish(self.builder.allocator, &self.builder.native_modules, publication);
 
                     self.view.signatures.refreshModules(&self.builder.native_modules);
                 }
@@ -321,3 +332,189 @@ fn publishSignature(builder: *Builder, row: anytype) Builder.Error!void {
         .external = owned,
     });
 }
+
+const ConstantRows = @import("../../../../analysis/constants/input.zig").Rows;
+const member_fields = @import("../../../function_import.zig").member_fields;
+const BindingColumns = memory.ReadFields(member_fields);
+const DependencyInput = std.meta.Child(@FieldType(Binding, "dependencies"));
+const Walk = std.meta.Child(@FieldType(DependencyInput, "walk"));
+const Checks = std.meta.Child(@FieldType(Walk, "checks"));
+const Imports = std.meta.Child(@FieldType(Walk, "imports"));
+const Tables = std.meta.Child(@FieldType(Walk, "providers"));
+const Bindings = std.meta.Child(@FieldType(Checks, "imports"));
+const Aliases = std.meta.Child(@FieldType(Walk, "aliases"));
+const ConstantView = std.meta.Child(@FieldType(Walk, "constants"));
+const DependencySignatures = std.meta.Child(@FieldType(Checks, "linked"));
+const Ownership = ir.SymbolTable.Ownership;
+const alias_fields = .{ .names = "name", .ids = "type_id" };
+const import_fields = .{ .specifiers = "specifier", .names = "names", .source_names = "source_names", .exported = "exported", .wildcard = "wildcard" };
+const constant_fields = .{ .names = "name", .types = "type_id", .values = "value" };
+
+const DependencyView = struct {
+    input: DependencyInput,
+    checks: Checks,
+    walk: Walk,
+    imports: Imports,
+    import_columns: BindingColumns,
+    member_columns: BindingColumns,
+    imported: Bindings,
+    members: Bindings,
+    constant_columns: ConstantRows,
+    constants: ConstantView,
+    alias_columns: memory.ReadFields(alias_fields),
+    aliases: Aliases,
+    linked: DependencySignatures,
+    edge_columns: Edges,
+    edges: std.meta.Child(@FieldType(Imports, "edges")),
+    dependency_columns: memory.ReadFields(import_fields),
+    pub fn init(self: *DependencyView, builder: *Builder, index: usize, sources: *const DependencyTables) void {
+        comptime std.debug.assert(@sizeOf(Ownership) == @sizeOf(u8));
+
+        const module = &builder.modules[index];
+        const targets = builder.plan.sources(index);
+        const dependencies = module.dependencies;
+
+        self.import_columns = memory.borrowReadFields(member_fields, module.function_imports);
+        self.member_columns = memory.borrowReadFields(member_fields, module.members);
+        self.imported = self.import_columns.bind(Bindings);
+        self.members = self.member_columns.bind(Bindings);
+        self.constant_columns = ConstantRows.borrow(module.constant_imports);
+        self.constants = self.constant_columns.view(ConstantView);
+        self.alias_columns = memory.borrowReadFields(alias_fields, module.type_imports);
+        self.aliases = self.alias_columns.bind(Aliases);
+
+        self.refreshLinked(&builder.functions);
+
+        self.edge_columns = Edges.borrow(dependencies, targets);
+        self.edges = self.edge_columns.view(@FieldType(DependencyView, "edges"));
+        self.dependency_columns = memory.borrowReadFields(import_fields, dependencies);
+
+        self.dependency_columns.fill(&self.imports);
+
+        self.imports.edges = &self.edges;
+
+        self.checks = .{
+            .count = module.functions.count(),
+            .imports = &self.imported,
+            .members = &self.members,
+            .types = @ptrCast(builder.type_mappings[index]),
+            .linked = &self.linked,
+            .functions = &.{},
+        };
+
+        self.walk = .{
+            .checks = &self.checks,
+            .aliases = &self.aliases,
+            .constants = &self.constants,
+            .imports = &self.imports,
+            .providers = &sources.tables,
+            .native_specifiers = module.native_modules.specifiers,
+        };
+
+        self.input = .{ .walk = &self.walk };
+    }
+    pub fn refreshLinked(self: *DependencyView, functions: *const ir.FunctionStorage) void {
+        const source = functions.view();
+
+        self.linked = .{
+            .files = source.files,
+            .input_types = source.input_types,
+            .output_types = source.output_types,
+            .ownership = std.mem.sliceAsBytes(source.ownership),
+        };
+    }
+};
+
+const DependencyTables = struct {
+    member_columns: memory.ListFields(member_fields),
+    alias_columns: memory.ListFields(alias_fields),
+    constant_columns: memory.ListFields(constant_fields),
+    signature_files: memory.ReadColumn,
+    files: memory.ListColumn,
+    inputs: memory.ListColumn,
+    outputs: memory.ListColumn,
+    ownership: memory.ListColumn,
+    kinds: memory.ListColumn,
+    tables: Tables,
+    members: std.meta.Child(@FieldType(Tables, "members")),
+    signatures: std.meta.Child(@FieldType(Tables, "signatures")),
+    aliases: std.meta.Child(@FieldType(Tables, "aliases")),
+    constants: std.meta.Child(@FieldType(Tables, "constants")),
+    fn signature(self: *const DependencyTables, paths: []const []const u8) Providers {
+        return .{
+            .paths = paths,
+            .files = @ptrCast(&self.signature_files),
+            .ids = @ptrCast(self.member_columns.column("ids")),
+            .inputs = @ptrCast(self.member_columns.column("inputs")),
+            .outputs = @ptrCast(self.member_columns.column("outputs")),
+            .intrinsics = @ptrCast(self.member_columns.column("intrinsics")),
+        };
+    }
+
+    fn init(self: *DependencyTables, builder: *const Builder) void {
+        const modules = builder.modules;
+
+        self.signature_files = memory.borrowNestedColumn([]const []const u8, &.{ "functions", "files" }, modules);
+        self.member_columns = memory.borrowListFields(&.{"members"}, member_fields, modules);
+        self.alias_columns = memory.borrowListFields(&.{"exports"}, alias_fields, modules);
+        self.constant_columns = memory.borrowListFields(&.{"constant_exports"}, constant_fields, modules);
+        self.files = memory.borrowSliceColumn(&.{ "functions", "files" }, modules);
+        self.inputs = memory.borrowSliceColumn(&.{ "functions", "input_types" }, modules);
+        self.outputs = memory.borrowSliceColumn(&.{ "functions", "output_types" }, modules);
+        self.ownership = memory.borrowSliceColumn(&.{ "functions", "ownership" }, modules);
+        self.kinds = memory.borrowSliceColumn(&.{ "types", "kinds" }, modules);
+
+        self.signatures = .{
+            .files = @ptrCast(&self.files),
+            .input_types = @ptrCast(&self.inputs),
+            .output_types = @ptrCast(&self.outputs),
+            .ownership = @ptrCast(&self.ownership),
+        };
+
+        self.members = self.member_columns.bind(@TypeOf(self.members));
+        self.aliases = self.alias_columns.bind(@TypeOf(self.aliases));
+        self.constants = self.constant_columns.bind(@TypeOf(self.constants));
+
+        self.tables = .{
+            .members = &self.members,
+            .signatures = &self.signatures,
+            .aliases = &self.aliases,
+            .constants = &self.constants,
+            .kinds = @ptrCast(&self.kinds),
+            .types = @ptrCast(builder.type_mappings),
+            .functions = @ptrCast(builder.module_functions),
+        };
+    }
+};
+
+const Record = @import("../../../module_record.zig");
+const Target = Record.Target.Kind;
+const Import = @FieldType(Record.Import, "kind");
+
+const Edges = struct {
+    targets: []const u64,
+    target_kinds: memory.ReadColumn,
+    kinds: memory.ReadColumn,
+    fn borrow(source: []const Record.Import, targets: []const u64) Edges {
+        return .{
+            .targets = targets,
+            .target_kinds = memory.borrowNestedColumn(Target, &.{ "target", "kind" }, source),
+            .kinds = memory.borrowReadColumn(Import, "kind", source),
+        };
+    }
+    fn view(self: *const Edges, comptime Shape: type) Shape {
+        return .{
+            .targets = self.targets,
+            .target_kinds = @ptrCast(&self.target_kinds),
+            .kinds = @ptrCast(&self.kinds),
+            .count = self.kinds.count,
+            .codes = &.{
+                .source = @backingInt(Target.source),
+                .intrinsic = @backingInt(Target.intrinsic),
+                .type_only = @backingInt(Import.type_only),
+                .function = @backingInt(Import.function),
+                .enumeration = @backingInt(Import.enumeration),
+            },
+        };
+    }
+};

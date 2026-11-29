@@ -1,3 +1,4 @@
+import readReferencedBytes from "core/column_view/referenced_bytes"
 import memory from "memory/columns"
 
 import borrow from "./borrow"
@@ -12,8 +13,15 @@ export type Output = bool
 export default function (in: Input): Output {
     const { left, right, layout, left_row, right_row } = in
 
-    const a = memory.readReferencedBytes(left, left_row)
-    const b = memory.readReferencedBytes(right, right_row)
+    const a = readReferencedBytes({
+        column: left,
+        index: left_row
+    })
+
+    const b = readReferencedBytes({
+        column: right,
+        index: right_row
+    })
 
     if (memory.sameBorrowedBytes(a, b)) {
         return true

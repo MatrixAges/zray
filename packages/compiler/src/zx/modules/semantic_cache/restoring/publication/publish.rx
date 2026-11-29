@@ -67,10 +67,22 @@
         />
     </If>
 
+    <Call
+        fn="../../../artifact/validation/complete_program"
+        in={{
+            program: {
+                ports: $ctx.entry.ports,
+                body: $ctx.entry.body,
+                stores: $ctx.stores
+            },
+            empty: $in.views.empty
+        }}
+    />
+
     <Return
         value={{
-            ...$ctx.entry,
-            stores: $ctx.stores,
+            ...$ctx.complete_program,
+            recursive: $ctx.entry.recursive,
             publication: $ctx.types
         }}
     />

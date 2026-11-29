@@ -229,7 +229,6 @@ pub const Represent = struct {
         const writer = ast_writer.bind();
 
         const call: EmitCall = .{
-            .frame = @ptrCast(self),
             .writer = @ptrCast(&writer),
             .entry = &input,
         };

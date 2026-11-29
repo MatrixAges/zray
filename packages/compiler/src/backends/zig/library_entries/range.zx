@@ -1,0 +1,28 @@
+export type Input = {
+    ends: u64[],
+    index: u64
+}
+
+export type Output = {
+    first: u64,
+    end: u64
+}
+
+export enum Step {
+    Analyze,
+    Publish
+}
+
+export type Operation = Output & {
+    step: Step,
+    index: u64
+}
+
+export default function (in: Input): Output {
+    const { ends, index } = in
+
+    return {
+        first: index == 0 ? 0 : ends[index - 1],
+        end: ends[index]
+    }
+}

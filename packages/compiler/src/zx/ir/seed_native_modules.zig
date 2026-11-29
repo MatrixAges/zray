@@ -1,6 +1,6 @@
 const std = @import("std");
 const ir = @import("zx").ir;
-const specifier = @import("../modules/specifier.zig");
+const specifier = @import("../modules/project/target/host.zig").Specifier;
 
 pub fn validateContext(types: ir.TypeTable, modules: ir.NativeModuleTable) bool {
     return validate(.{

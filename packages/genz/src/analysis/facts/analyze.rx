@@ -2,12 +2,11 @@
     <Type from="../model" as="Model" />
     <Type from="../types/layout" as="Layout" />
     <Type from="../state/queries/build" as="StateQueries" />
-    <Type from="allocators" as="Allocators" />
     <Type from="core/error_effects/functions/model" as="Effects" />
 
     <Args
         in={{
-            allocators: Allocators.Buffers,
+
             boundaries: Model.Boundaries,
             errors: Effects.Sources,
             program: Model.Program
@@ -38,8 +37,7 @@
     <Call
         fn="../value/local"
         in={{
-            program: $in.program,
-            allocator: $in.allocators.owned
+            program: $in.program
         }}
     />
 
@@ -48,8 +46,7 @@
         in={{
             program: $in.program,
             boundaries: $in.boundaries,
-            local: $ctx.local,
-            allocator: $in.allocators.owned
+            local: $ctx.local
         }}
     />
 
@@ -68,56 +65,49 @@
         in={{
             program: $in.program,
             queries: $ctx.build,
-            local: $ctx.local,
-            allocator: $in.allocators.owned
+            local: $ctx.local
         }}
     />
 
     <Call
         fn="../capability/io"
         in={{
-            functions: $in.program.functions,
-            allocator: $in.allocators.owned
+            functions: $in.program.functions
         }}
     />
 
     <Call
         fn="../capability/process"
         in={{
-            functions: $in.program.functions,
-            allocator: $in.allocators.owned
+            functions: $in.program.functions
         }}
     />
 
     <Call
         fn="../capability/tasks"
         in={{
-            functions: $in.program.functions,
-            allocator: $in.allocators.owned
+            functions: $in.program.functions
         }}
     />
 
     <Call
         fn="../capability/growth/evaluate"
         in={{
-            functions: $in.program.functions,
-            allocator: $in.allocators.owned
+            functions: $in.program.functions
         }}
     />
 
     <Call
         fn="../types/fresh_outputs"
         in={{
-            program: $in.program,
-            allocator: $in.allocators.owned
+            program: $in.program
         }}
     />
 
     <Call
         fn="../value/constructed_outputs"
         in={{
-            functions: $in.program.functions,
-            allocator: $in.allocators.owned
+            functions: $in.program.functions
         }}
     />
 
@@ -126,8 +116,7 @@
         in={{
             types: $in.program.types,
             functions: $in.program.functions,
-            pure: $ctx.summary.pure,
-            allocator: $in.allocators.owned
+            pure: $ctx.summary.pure
         }}
     />
 

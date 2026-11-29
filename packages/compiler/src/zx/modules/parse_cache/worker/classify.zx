@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
 import slot from "core/bytes/index/slot"
+import readReferencedBytes from "core/column_view/referenced_bytes"
 import memory from "memory"
 import columns from "memory/columns"
 
@@ -25,7 +26,13 @@ export default function (in: Input): Output {
         next: state => {
             const index = range.first + state.row
             const source = bytes.fromText(
-                memory.readTextColumn(sources.texts, index)
+                (
+                    memory.readTextColumn(
+                        sources.texts,
+                        index,
+                        false
+                    ) ?? ""
+                )
             )
 
             const entry = match {
@@ -37,9 +44,12 @@ export default function (in: Input): Output {
                         "capacity"
                     ]),
                     key: bytes.fromText(
-                        memory.readTextColumn(
-                            sources.paths,
-                            index
+                        (
+                            memory.readTextColumn(
+                                sources.paths,
+                                index,
+                                false
+                            ) ?? ""
                         )
                     )
                 }).entry
@@ -47,12 +57,13 @@ export default function (in: Input): Output {
 
             const text = match entry {
                 0 => null,
-                _ => columns.readBorrowedRowOptionalText(
-                    columns.readReferencedBytes(
-                        cache.texts,
-                        entry - 1
-                    ),
-                    0
+                _ => columns.readBorrowedRowText(
+                    readReferencedBytes({
+                        column: cache.texts,
+                        index: entry - 1
+                    }),
+                    0,
+                    true
                 )
             }
 
@@ -73,10 +84,10 @@ export default function (in: Input): Output {
                     0 => false,
                     _ => matches({
                         bytes: digest,
-                        cached: columns.readReferencedBytes(
-                            cache.digests,
-                            entry - 1
-                        )
+                        cached: readReferencedBytes({
+                            column: cache.digests,
+                            index: entry - 1
+                        })
                     })
                 }
 

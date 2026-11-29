@@ -298,7 +298,7 @@ fn versionFromFields(value: *const layouts.FileVersion) VerifiedFile {
 pub fn timestamp(value: i96) layouts.Timestamp {
     const time = versions.timestamp(value);
 
-    return .{ .high = time.high, .low = time.low };
+    return .{ .high = @bitCast(time.high ^ (1 << 31)), .low = time.low };
 }
 
 fn nanos(value: *const layouts.Timestamp) i96 {

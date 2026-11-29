@@ -1,7 +1,7 @@
 import integers from "std:integer"
-import { retainLoweringText } from "lowering_host"
 
 import expression from "../../../ast/expressions/header"
+import retainText from "../../../ast/rows/retain_text"
 import statement from "../../../ast/statements/header"
 import { ExpressionsKind } from "../../../printer/model/expressions"
 import { StatementsKind } from "../../../printer/model/statements"
@@ -40,7 +40,10 @@ export default function (in: Input): Output {
         value: in.index
     })
 
-    const held = retainLoweringText(state.source.frame, name)
+    const held = retainText([
+        state.source.writer,
+        name
+    ])
 
     return {
         ...state,

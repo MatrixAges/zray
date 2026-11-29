@@ -2,11 +2,11 @@
     <Type from="../model" as="Model" />
     <Type from="effect" as="Inference" />
 
-    <Args in={Model.History} out={void} />
+    <Args in={Model.Request} out={void} />
 
     <Store from="inference" as="inference" />
 
-    <Call fn="../history" in={$in} />
+    <Call fn="../history" in={$in.history} />
 
     <Call
         fn="stage"
@@ -27,12 +27,13 @@
 
         <Else>
             <Call
-                fn="stage"
+                module="../derive/run"
                 in={{
-                    step: Inference.Step.Derive,
-                    signatures: $ctx.history == Model.Reuse.Signatures
+                    retained: $ctx.history == Model.Reuse.Signatures,
+                    entry: $in.entry,
+                    shortcuts: $in.shortcuts,
+                    constraints: $in.constraints
                 }}
-                setter={[$store.inference.effect]}
             />
         </Else>
     </If>

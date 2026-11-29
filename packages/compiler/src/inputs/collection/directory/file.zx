@@ -1,5 +1,5 @@
 import bytes from "std:bytes"
-import memory from "memory"
+import borrowText from "core/bytes/borrow_text"
 
 import kind from "../kind"
 import { Kind } from "../kind"
@@ -39,7 +39,11 @@ export default function (in: Input): Output {
     const length = bytes.fromText(path).length
 
     const relative =
-        memory.borrowTextRange(path, in.prefix_length, length - in.prefix_length)
+        borrowText({
+            source: path,
+            first: in.prefix_length,
+            count: length - in.prefix_length
+        })
 
     return {
         kind: selected,

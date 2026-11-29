@@ -1,0 +1,18 @@
+<Module>
+    <Type from="model" as="Publication" />
+
+    <Args in={Publication.Cursor} out={Publication.Cursor} />
+
+    <Store from="writer" as="writer" />
+
+    <Call fn="fragment" in={$in} />
+
+    <Call fn="write_fragment" setter={[$store.writer.fragment]} />
+
+    <Return
+        value={{
+            ...$in,
+            row: $in.row + 1
+        }}
+    />
+</Module>

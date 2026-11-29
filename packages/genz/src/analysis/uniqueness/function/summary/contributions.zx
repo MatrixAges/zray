@@ -36,8 +36,8 @@ export default function (in: Input): Output {
             const payload = integers.widen(expressions.payloads[node])
             const callee = expressions.call_functions[payload]
             const count =
-                memory.atomicRowLength(
-                    readonly_source.inputs,
+                memory.readColumnIndex(
+                    readonly_source.input_lengths,
                     integers.widen(callee)
                 )
             const levels: u8[] = []

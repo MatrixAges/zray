@@ -52,6 +52,11 @@ pub fn generatedChunks(allocator: std.mem.Allocator, comptime entry: type, input
     };
 
     const chunks = result orelse return error.OutOfMemory;
+
+    return chunkBytes(allocator, chunks);
+}
+
+pub fn chunkBytes(allocator: std.mem.Allocator, chunks: []const []const u8) std.mem.Allocator.Error![]u8 {
     var output: zx.memory.ByteWriter = .{ .allocator = allocator };
 
     defer output.deinit();

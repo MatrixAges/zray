@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         while: state => state.valid && state.row < constants.count,
         next: state => {
             const { row } = state
-            const name = memory.readTextColumn(constants.names, row)
+            const name = (memory.readTextColumn(constants.names, row, false) ?? "")
             const type_id = memory.readColumnU32(constants.types, row)
 
             if (name == "" || integers.widen(type_id) >= count) {
@@ -33,9 +33,12 @@ export default function (in: Input): Output {
                 }, {
                     while: previous => previous.valid && previous.row < row,
                     next: previous => {
-                        previous.valid = memory.readTextColumn(
-                            constants.names,
-                            previous.row
+                        previous.valid = (
+                            memory.readTextColumn(
+                                constants.names,
+                                previous.row,
+                                false
+                            ) ?? ""
                         ) != name
                         previous.row += 1
                     },

@@ -125,8 +125,7 @@ fn resolve(self: *Self, request: Request) Lower.Error!u32 {
 
     const construct = request.construct orelse unreachable;
 
-    return @backingInt(try @import("../construction/build.zig").lower(
-        lowering,
+    return @backingInt(try lowering.constructWithLayout(
         @fromBackingInt(construct.type_id),
         @fromBackingInt(construct.value),
         if (construct.layout) |layout| @fromBackingInt(layout) else null,
@@ -201,7 +200,6 @@ const Pop = struct {
         const writer = ast_writer.bind();
 
         const call: Call = .{
-            .frame = @ptrCast(self),
             .writer = @ptrCast(&writer),
             .pop = &input,
         };

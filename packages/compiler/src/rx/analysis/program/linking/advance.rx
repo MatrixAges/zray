@@ -1,0 +1,33 @@
+<Module>
+    <Type from="workflow" as="Linking" />
+
+    <Args in={Linking.Cursor} out={Linking.Cursor} />
+
+    <Store from="publication" as="publication" />
+
+    <If on={$in.first == null}>
+        <Return value={$in} />
+    </If>
+
+    <Call
+        fn="payload_request"
+        in={[
+            $in.columns,
+            $in.operands,
+            $in.first ?? 0
+        ]}
+    />
+
+    <Call module="payload/step" />
+
+    <Call
+        fn="publish_step"
+        in={[
+            $in,
+            $ctx.step
+        ]}
+        setter={[$store.publication.effect]}
+    />
+
+    <Return value={$ctx.publish_step} />
+</Module>

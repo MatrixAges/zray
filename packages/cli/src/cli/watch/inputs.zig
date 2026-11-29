@@ -131,7 +131,7 @@ pub fn StoreHost(comptime Entry: type, comptime initial: anytype) type {
                 @field(host, name) = state orelse local: {
                     const slot = try allocator.create(State);
 
-                    slot.* = if (comptime State == Registry) &empty_registry else &initial(State);
+                    slot.* = if (comptime State == Registry) &empty_registry else &(comptime initial(State));
 
                     break :local slot;
                 };

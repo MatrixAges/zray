@@ -1,6 +1,6 @@
-import { resolvePathParts as resolve } from "lexical_path"
 import memory from "memory"
 
+import resolve from "../standard/path/resolve"
 import paths from "./paths"
 import resolveDependencies from "./rules/dependency"
 
@@ -14,8 +14,8 @@ export default function (in: Input): Output {
 
     const root = binding.window.scope.owner
 
-    const original = memory.readOptionalTextColumn(sources.paths, row)
-    const explicit = memory.readOptionalTextListColumn(sources.includes, row)
+    const original = memory.readTextColumn(sources.paths, row, true)
+    const explicit = memory.readTextListColumn(sources.includes, row, true)
 
     const path: string? = match {
         original != null => resolve([
@@ -27,7 +27,8 @@ export default function (in: Input): Output {
 
     const dependencies = resolveDependencies({
         registry: binding.registry,
-        dependencies: memory.readTextListColumn(sources.dependencies, row)
+        dependencies:
+            (memory.readTextListColumn(sources.dependencies, row, false) ?? [])
     })
 
     if (dependencies == null) {

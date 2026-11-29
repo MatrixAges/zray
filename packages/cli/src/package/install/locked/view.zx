@@ -18,9 +18,12 @@ export default function (in: Input): Output {
             } else {
                 state.paths =
                     state.paths.push(
-                        memory.readTextColumn(
-                            origins.workspace_paths,
-                            state.index
+                        (
+                            memory.readTextColumn(
+                                origins.workspace_paths,
+                                state.index,
+                                false
+                            ) ?? ""
                         )
                     )[0]
             }

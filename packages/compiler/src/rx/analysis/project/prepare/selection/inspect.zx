@@ -1,4 +1,4 @@
-import columns from "memory/columns"
+import rowList from "core/column_view/row_list"
 
 import find from "../../../../schema/tree/attribute_row"
 import node from "../flow/tree"
@@ -27,7 +27,11 @@ export default function (in: Input): Output {
         key: subject_attribute
     })
 
-    const children = columns.readBorrowedRowList(source, layout.node_children, width)
+    const children = rowList({
+        row: source,
+        offset: layout.node_children,
+        width
+    })
 
     const child_count = children.length / width
 

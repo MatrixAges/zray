@@ -35,18 +35,18 @@ export default function (in: Input): Output {
         while: state => state.row < in.count,
         next: state => {
             const row = state.row
-            const cached = memory.readOptionalTextColumn(in.texts, row)
+            const cached = memory.readTextColumn(in.texts, row, true)
 
             const read: Read? = match {
                 cached == null => {
-                    relative: memory.readTextColumn(in.relatives, row),
+                    relative: (memory.readTextColumn(in.relatives, row, false) ?? ""),
                     retain: memory.readColumnBool(in.retained, row)
                 },
                 _ => null
             }
 
             state.documents = state.documents.push({
-                path: memory.readTextColumn(in.paths, row),
+                path: (memory.readTextColumn(in.paths, row, false) ?? ""),
                 text: cached ?? "",
                 read,
                 kind: memory.readColumnU8(in.kinds, row)

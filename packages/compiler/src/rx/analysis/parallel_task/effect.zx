@@ -1,5 +1,13 @@
+import type {
+    Input as CaptureInput,
+    Output as Layout
+} from "../task_captures/layout/model"
+
 export enum Step {
     CompileBody,
+    Bind,
+    RejectCapture,
+    ReadCaptures,
     CheckCalls,
     Capture,
     Lower,
@@ -13,10 +21,12 @@ export enum Step {
 export type Command = {
     step: Step,
     row?: u64,
-    visible?: bool
+    visible?: bool,
+    layout?: Layout
 }
 
 export type Effect = Command & {
     result_row: u64,
-    id: u32
+    id: u32,
+    capture?: CaptureInput
 }

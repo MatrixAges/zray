@@ -103,15 +103,15 @@ export default function (in: Input): Output {
             }
 
         case ExpressionKind.Call:
-            if (memory.atomicRowsCount(metadata.output) == 0) {
+            if (metadata.output_lengths.count == 0) {
                 return current
             }
 
             const callee = expressions.call_functions[payload]
 
             return match {
-                integers.widen(request.slot) >= memory.atomicRowLength(
-                    metadata.output,
+                integers.widen(request.slot) >= memory.readColumnIndex(
+                    metadata.output_lengths,
                     integers.widen(callee)
                 ) => current,
                 _ => {

@@ -11,9 +11,15 @@ export type Change = {
     retire?: u64
 }
 
-export type Outcome = Change & {
-    finish: Action,
-    release: bool
+export enum Step {
+    Finish,
+    Release,
+    Publish
+}
+
+export type Operation = Change & {
+    step: Step,
+    finish: Action
 }
 
 export type Input = WriteSchedule.Pick("active", "threaded") & {

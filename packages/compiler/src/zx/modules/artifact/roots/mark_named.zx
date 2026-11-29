@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import memory from "memory"
+import readRowId from "core/named_rows/id"
 
 import type { Rows } from "../../../ir/canonical/validation/names/model"
 
@@ -20,7 +20,10 @@ export default function (in: Input): Output {
     }, {
         while: state => state.valid && state.row < in.declarations.length,
         next: state => {
-            const id = memory.readRowId(in.declarations.rows, state.row)
+            const id = readRowId({
+                rows: in.declarations.rows,
+                index: state.row
+            })
             const index = integers.widen(id)
 
             state.valid = index < count

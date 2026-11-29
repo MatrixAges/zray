@@ -1,0 +1,51 @@
+import readU32 from "core/column_view/u32"
+import memory from "memory"
+
+import digest from "../../../../zx/artifact_codec/digest"
+import { store_prefix } from "../../publication/const"
+
+import type { ReadColumn, TextColumn } from "memory"
+
+export type Table = {
+    identities: TextColumn,
+    functions: ReadColumn,
+    versions: ReadColumn,
+    count: u64
+}
+
+export type Input = Table & {
+    row: u64
+}
+
+export type Output = {
+    row: u64,
+    function: u32,
+    identity: string,
+    schema_version: u32,
+    prefix: string,
+    digest: string
+}
+
+export default function (in: Input): Output {
+    const { identities, functions, versions, row } = in
+
+    const identity = (memory.readTextColumn(identities, row, false) ?? "")
+
+    return {
+        row,
+        identity,
+        function: readU32({
+            ...functions,
+            row
+        }),
+        schema_version: readU32({
+            ...versions,
+            row
+        }),
+        prefix: store_prefix,
+        digest: digest({
+            source: identity,
+            start: 0
+        })
+    }
+}

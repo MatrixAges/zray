@@ -7,6 +7,7 @@ const generated_publish = @import("generated_compiled_library_publish");
 const Input = @import("input.zig");
 const zx = @import("zx");
 const FunctionStorage = zx.ir.FunctionStorage;
+const native = @import("../../native.zig").Publication;
 const function_rows = @import("../../artifact.zig").FunctionPublication;
 const StoreState = std.meta.Child(@FieldType(generated.zx_pending, "store_0"));
 
@@ -22,7 +23,7 @@ const StoreHost = struct {
                 } else if (comptime @hasField(std.meta.Child(@TypeOf(row)), "preparing")) {
                     self.store_0.* = row;
                 } else {
-                    try self.installation.natives.publish(row);
+                    try native.publish(self.installation.native_allocator, self.installation.natives, row);
                 }
             }
         }
@@ -54,7 +55,7 @@ const Options = struct {
 };
 
 pub fn loadOptions(allocator: std.mem.Allocator, options: load_model.Options) !model.Loaded {
-    var types = try @import("../../../analysis/type_table.zig").storage(allocator, options.types);
+    var types = try @import("../../../analysis/semantic/merging/commit.zig").storage(allocator, options.types);
     var origins = try @import("../../nominal_origins.zig").copy(allocator, options.nominal_types);
 
     return load(allocator, options.library, .{
@@ -151,13 +152,13 @@ pub const Layout = std.meta.Child(@FieldType(std.meta.Child(generated.Input), "i
 
 const Installation = struct {
     const function = FunctionInput;
-    const native = @import("../../link/native/host.zig");
     const TypeView = @import("../../../analysis/semantic/merging/publication/view.zig");
 
     functions: function.View,
     offsets: TypeView.Offsets,
     types: TypeView,
-    natives: native.View,
+    natives: *zx.ir.NativeModuleStorage,
+    native_allocator: std.mem.Allocator,
     public: InterfacePublication,
     owner: std.mem.Allocator,
     first: usize,
@@ -183,7 +184,8 @@ const Installation = struct {
             .offsets = &self.offsets,
         });
 
-        self.natives.init(allocator, destination.native_modules, .{}, &.{}, false);
+        self.natives = destination.native_modules;
+        self.native_allocator = allocator.*;
 
         if (self.needs_interface) self.public.init(input, library.instance, self.first, initializer_tail);
 
@@ -355,7 +357,6 @@ fn releaseExport(allocator: std.mem.Allocator, row: model.Export, types: usize, 
 
 pub const FunctionInput = struct {
     const ir = zx.ir;
-    const strings = @import("../../native/members.zig").copyStrings;
     const Request = std.meta.Child(@FieldType(@import("root.zig").Layout, "functions"));
     const Source = std.meta.Child(@FieldType(Request, "source"));
 
@@ -372,18 +373,4 @@ pub const FunctionInput = struct {
             };
         }
     };
-    pub fn copyExternalDetails(allocator: std.mem.Allocator, source: ir.External) std.mem.Allocator.Error!ir.External {
-        var result = source;
-        result.errors = if (source.errors) |errors| try strings(allocator, errors) else null;
-
-        if (source.input) |input| {
-            const names = try allocator.alloc(?[]const u8, input.names.len);
-
-            for (input.names, names) |name, *owned| owned.* = if (name) |text| try allocator.dupe(u8, text) else null;
-
-            result.input = .{ .names = names };
-        }
-
-        return result;
-    }
 };

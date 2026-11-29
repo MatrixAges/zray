@@ -43,10 +43,12 @@ export default function (in: Input): Output {
         next: state => {
             const base: string[] = [textField({
                 key: name_key,
-                value: memory.readTextColumn(rows.name, state.row)
+                value: (
+                    memory.readTextColumn(rows.name, state.row, false) ?? ""
+                )
             })]
 
-            const path = memory.readOptionalTextColumn(rows.path, state.row)
+            const path = memory.readTextColumn(rows.path, state.row, true)
 
             const with_path: string[] = match {
                 path == null => base,
@@ -56,7 +58,7 @@ export default function (in: Input): Output {
                 }))[0]
             }
 
-            const header = memory.readOptionalTextColumn(rows.header, state.row)
+            const header = memory.readTextColumn(rows.header, state.row, true)
 
             const with_header: string[] = match {
                 header == null => with_path,
@@ -68,21 +70,28 @@ export default function (in: Input): Output {
 
             const with_deps = with_header.push(stringsField({
                 key: dependencies_key,
-                values: memory.readTextListColumn(
-                    rows.dependencies,
-                    state.row
+                values: (
+                    memory.readTextListColumn(
+                        rows.dependencies,
+                        state.row,
+                        false
+                    ) ?? []
                 )
             }))[0].push(stringsField({
                 key: bundle_files_key,
-                values: memory.readTextListColumn(
-                    rows.bundle_files,
-                    state.row
+                values: (
+                    memory.readTextListColumn(
+                        rows.bundle_files,
+                        state.row,
+                        false
+                    ) ?? []
                 )
             }))[0]
 
-            const include_paths = memory.readOptionalTextListColumn(
+            const include_paths = memory.readTextListColumn(
                 rows.include_paths,
-                state.row
+                state.row,
+                true
             )
 
             const with_include: string[] = match {

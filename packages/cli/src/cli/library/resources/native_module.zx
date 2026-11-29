@@ -17,13 +17,13 @@ export type Output = {
 export default function (in: Input): Output {
     const { modules, index } = in
 
-    const path = memory.readOptionalTextColumn(modules.paths, index)
-    const header = memory.readOptionalTextColumn(modules.headers, index)
-    const bundle = memory.readTextListColumn(modules.bundles, index)
+    const path = memory.readTextColumn(modules.paths, index, true)
+    const header = memory.readTextColumn(modules.headers, index, true)
+    const bundle = (memory.readTextListColumn(modules.bundles, index, false) ?? [])
 
     return {
-        name: memory.readTextColumn(modules.names, index),
-        includes: memory.readOptionalTextListColumn(modules.includes, index),
+        name: (memory.readTextColumn(modules.names, index, false) ?? ""),
+        includes: memory.readTextListColumn(modules.includes, index, true),
         has_bundle: path != null || bundle.length != 0,
         header
     }

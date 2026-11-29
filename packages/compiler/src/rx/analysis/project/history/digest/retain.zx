@@ -28,8 +28,10 @@ export default function (in: Input): Output {
         while: state => !state.changed && state.row < end,
         next: state => {
             const row = state.row
-            const previous = memory.readTextColumn(retained.earlier, row)
-            const incoming = memory.readTextColumn(retained.current, row)
+            const previous =
+                (memory.readTextColumn(retained.earlier, row, false) ?? "")
+            const incoming =
+                (memory.readTextColumn(retained.current, row, false) ?? "")
 
             if (previous == incoming) {
                 const present = retained.present[row] != 0

@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     }
 
     if (count == 1) {
-        const candidate = memory.readTextColumn(names, 0)
+        const candidate = (memory.readTextColumn(names, 0, false) ?? "")
         const equal = bytes.equals(bytes.fromText(candidate), bytes.fromText(name))
 
         return equal ? 0 : null

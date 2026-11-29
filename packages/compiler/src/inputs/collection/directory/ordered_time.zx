@@ -1,0 +1,42 @@
+import { i32_sign_bit } from "core/integer/const"
+
+import type { TimestampNs } from "std:fs"
+import type { Timestamp } from "./model"
+
+export type Input = TimestampNs?
+
+export type Output = Timestamp?
+
+export default function (in: Input): Output {
+    if (in == null) {
+        return null
+    }
+
+    const negative = in.high < 0
+    const magnitude = negative ? -(in.high + 1) : in.high
+
+    const zero: u32 = 0
+    const one: u32 = 1
+
+    const word = loop({
+        remaining: magnitude,
+        bit: one,
+        value: zero
+    }, {
+        while: state => state.remaining != 0,
+        next: state => {
+            if (state.remaining % 2 != 0) {
+                state.value += state.bit
+            }
+
+            state.remaining /= 2
+            state.bit *= 2
+        },
+        return: state => state.value
+    })
+
+    return {
+        high: negative ? i32_sign_bit - 1 - word : i32_sign_bit + word,
+        low: in.low
+    }
+}

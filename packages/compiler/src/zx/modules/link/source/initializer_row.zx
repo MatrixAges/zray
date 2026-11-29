@@ -42,8 +42,12 @@ export default function (in: Input): Output {
     }
 
     const identity_offset = start + pair.identity_offset
-    const left = memory.readBorrowedRowText(pair.left.data, identity_offset)
-    const right = memory.readBorrowedRowText(pair.right.data, identity_offset)
+
+    const left =
+        (memory.readBorrowedRowText(pair.left.data, identity_offset, false) ?? "")
+
+    const right =
+        (memory.readBorrowedRowText(pair.right.data, identity_offset, false) ?? "")
 
     return pair.identity ? strings.sameStorage(left, right) : left == right
 }

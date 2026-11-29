@@ -2,26 +2,12 @@ const std = @import("std");
 pub const native_lookup = @import("zx").native_lookup;
 
 pub const resolveNative = native_lookup.Resolver(&.{
-    @This(),
     @import("package/graph.zig"),
-    @import("package/install.zig"),
-    @import("cli/library/publish.zig"),
-    @import("package/workspace.zig"),
+    @import("package/manifest.zig"),
     @import("package/project.zig"),
-    @import("cli/rx/preparation/project.zig"),
-    @import("cli/rx/type_sources.zig"),
-    @import("cli/rx/load.zig"),
-    @import("cli/rx/store_types.zig"),
-    @import("cli/lint/semantic.zig"),
     @import("cli/configuration/root.zig"),
     @import("cli/sources.zig"),
-    @import("cli/rx/compile.zig"),
-    @import("cli/rx/gateway/analyze.zig"),
     @import("cli/build/native.zig"),
-    @import("cli/compilation/state.zig"),
-    @import("cli/compilation/emit.zig"),
-    @import("cli/cache.zig"),
-    watch.driver,
 }).resolve;
 
 pub const watch = @import("cli/watch.zig");

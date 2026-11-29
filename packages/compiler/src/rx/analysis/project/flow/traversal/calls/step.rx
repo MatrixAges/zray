@@ -115,11 +115,20 @@
 
             <Else>
                 <Call
+                    fn="../lowered_row"
+                    in={[
+                        $in.cursor,
+                        $in.row
+                    ]}
+                />
+
+                <Call
                     module="../write_step"
                     in={[
-                        $in.cursor.target_first + ($in.row - $in.cursor.target_start),
+                        $ctx.lowered_row,
                         Operation.FlowKind.Call,
                         $ctx.task.register_flow_call,
+                        null,
                         null,
                         null
                     ]}

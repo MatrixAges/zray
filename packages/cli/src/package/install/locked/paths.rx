@@ -25,6 +25,72 @@
         <Return value={$ctx.append} />
     </If>
 
+    <If on={$in.fetched != null}>
+        <Call fn="../effects.realpath" in={$in.fetched} />
+
+        <Call fn="../../workspace/paths/manifest" />
+
+        <Call
+            fn="../../manifest/input/read_request"
+            in={{
+                path: $ctx.manifest
+            }}
+        />
+
+        <Call fn="../../manifest/input/index.readPackageFile" />
+
+        <If on={$ctx.readPackageFile.content == null}>
+            <Return
+                value={{
+                    ...$in,
+                    status: Model.Status.InstalledManifestMissing
+                }}
+            />
+        </If>
+
+        <Call
+            fn="../../manifest/input/index.parsePackageManifest"
+            in={$ctx.readPackageFile.content ?? ""}
+        />
+
+        <If on={$ctx.parsePackageManifest.data == null}>
+            <Return
+                value={{
+                    ...$in,
+                    status: Model.Status.InvalidInstalledManifest
+                }}
+            />
+        </If>
+
+        <Call
+            fn="../../graph/installed/matches_archive"
+            in={{
+                manifest: $ctx.parsePackageManifest.data,
+                locked: $in.locked_declarations,
+                row: $in.index
+            }}
+        />
+
+        <If on={!$ctx.matches_archive}>
+            <Return
+                value={{
+                    ...$in,
+                    status: Model.Status.InstalledManifestDoesNotMatchLock
+                }}
+            />
+        </If>
+
+        <Call
+            fn="append"
+            in={{
+                walk: $in,
+                path: $ctx.realpath
+            }}
+        />
+
+        <Return value={$ctx.append} />
+    </If>
+
     <Call
         fn="release"
         in={{
@@ -33,77 +99,15 @@
         }}
     />
 
-    <Call
-        fn="../effects.fetchArchive"
-        in={[
-            $in.root,
-            $in.fetch.cache,
-            $in.fetch.offline,
-            $ctx.release.archive,
-            $ctx.release
-        ]}
-    />
-
-    <Call fn="../effects.realpath" />
-    <Call fn="../../workspace/paths/manifest" />
-
-    <Call
-        fn="../../manifest/input/read_request"
-        in={{
-            path: $ctx.manifest
+    <Return
+        value={{
+            ...$in,
+            pending: {
+                root: $in.root,
+                fetch: $in.fetch,
+                source: $ctx.release.archive,
+                release: $ctx.release
+            }
         }}
     />
-
-    <Call fn="../../manifest/input/index.readPackageFile" />
-
-    <If on={$ctx.readPackageFile.content == null}>
-        <Return
-            value={{
-                ...$in,
-                status: Model.Status.InstalledManifestMissing
-            }}
-        />
-    </If>
-
-    <Call
-        fn="../../manifest/input/index.parsePackageManifest"
-        in={$ctx.readPackageFile.content ?? ""}
-    />
-
-    <If on={$ctx.parsePackageManifest.data == null}>
-        <Return
-            value={{
-                ...$in,
-                status: Model.Status.InvalidInstalledManifest
-            }}
-        />
-    </If>
-
-    <Call
-        fn="../../graph/installed/matches_archive"
-        in={{
-            manifest: $ctx.parsePackageManifest.data,
-            locked: $in.locked_declarations,
-            row: $in.index
-        }}
-    />
-
-    <If on={!$ctx.matches_archive}>
-        <Return
-            value={{
-                ...$in,
-                status: Model.Status.InstalledManifestDoesNotMatchLock
-            }}
-        />
-    </If>
-
-    <Call
-        fn="append"
-        in={{
-            walk: $in,
-            path: $ctx.realpath
-        }}
-    />
-
-    <Return value={$ctx.append} />
 </Module>

@@ -1,7 +1,8 @@
 import bytes from "std:bytes"
 import crypto from "std:crypto"
 import integers from "std:integer"
-import memory from "memory"
+import readRowId from "core/named_rows/id"
+import readRowName from "core/named_rows/name"
 
 import length from "./member_length"
 
@@ -24,8 +25,14 @@ export default function (in: Input): Output {
         {
             while: state => state.index < in.count,
             next: state => {
-                const name = memory.readRowName(in.members, state.index)
-                const id = memory.readRowId(in.members, state.index)
+                const name = readRowName({
+                    rows: in.members,
+                    index: state.index
+                })
+                const id = readRowId({
+                    rows: in.members,
+                    index: state.index
+                })
                 const target = in.names[integers.widen(id)]
 
                 state.parts = state.parts.push(

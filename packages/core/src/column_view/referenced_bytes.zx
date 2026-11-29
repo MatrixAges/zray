@@ -1,0 +1,20 @@
+import columns from "memory/columns"
+
+import type { ReferenceColumn } from "memory/columns"
+
+export type Input = {
+    column: ReferenceColumn,
+    index: u64
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const [failure, bytes] = try columns.readReferencedBytes(in.column, in.index)
+
+    if (failure != null) {
+        columns.requireColumnBounds(false)
+    }
+
+    return bytes ?? []
+}

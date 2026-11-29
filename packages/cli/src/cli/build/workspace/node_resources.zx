@@ -7,7 +7,7 @@ import {
 
 import type { NodeResources } from "native_build_host"
 
-export type Input = {
+export type Source = {
     context: string,
     task: string,
     enqueue: string,
@@ -16,9 +16,15 @@ export type Input = {
     api_source: string
 }
 
-export type Output = NodeResources
+export type Input = Source?
+
+export type Output = NodeResources?
 
 export default function (in: Input): Output {
+    if (in == null) {
+        return null
+    }
+
     return {
         node: [
             {

@@ -1,18 +1,6 @@
 //! Borrows a `[][]u8` descriptor. The host keeps its shape and writable cells
 //! alive and stable for every operation; cells are accessed atomically.
 
-pub fn count(in: *const anyopaque) u64 {
-    return rows(in).len;
-}
-
-pub fn rowLength(in: *const anyopaque, row: u64) error{IndexOutOfBounds}!u64 {
-    const values = rows(in);
-
-    if (row >= values.len) return error.IndexOutOfBounds;
-
-    return values[@intCast(row)].len;
-}
-
 pub fn load(in: *const anyopaque, row: u64, index: u64) error{IndexOutOfBounds}!u8 {
     const target = try cell(in, row, index);
 

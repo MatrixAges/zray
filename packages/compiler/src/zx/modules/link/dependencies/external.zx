@@ -1,8 +1,9 @@
+import { intrinsic_specifier } from "../../intrinsic/const"
+
 export type Input = {
     intrinsic: bool,
     type_only: bool,
     specifier: string,
-    intrinsic_name: string,
     native_specifiers: string[]
 }
 
@@ -12,7 +13,7 @@ export default function (in: Input): Output {
     const specifier = in.specifier
 
     return match {
-        in.intrinsic => !in.type_only && specifier == in.intrinsic_name,
+        in.intrinsic => !in.type_only && specifier == intrinsic_specifier,
         _ => in.native_specifiers.some(name => name == specifier)
     }
 }

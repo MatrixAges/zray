@@ -6,10 +6,22 @@
 
     <Call module="../../../publication/library/publish" in={$in} />
 
+    <If on={$ctx.publish.status == Publication.StatusCode.Retirement}>
+        <Call fn="../../../library/retirement/inventory_source" in={$in.destination} />
+
+        <Return
+            value={{
+                status: $ctx.publish.status,
+                inventory_path: $ctx.inventory_source,
+                retain: false,
+                scan: $ctx.publish.scan
+            }}
+        />
+    </If>
+
     <Return
         value={{
             status: $ctx.publish.status,
-            retire: $ctx.publish.status == Publication.StatusCode.Retirement,
             retain:
                 $ctx.publish.status == Publication.StatusCode.Published && $in.versioned,
             scan: $ctx.publish.scan

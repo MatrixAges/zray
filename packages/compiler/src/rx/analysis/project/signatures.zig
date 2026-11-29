@@ -81,7 +81,7 @@ pub fn resolveSeed(graph: *Graph, ports: Ports, requests: Requests) zx.Error!Tab
 }
 
 const Kind = @import("../inference/nodes.zig").Kind;
-const Input = @import("workflow/solve/host.zig").SignaturesInput;
+const Input = @import("constraints.zig").Solver.SignaturesInput;
 const Columns = std.meta.Child(@FieldType(Input, "columns"));
 const Nodes = std.meta.Child(@FieldType(Columns, "nodes"));
 

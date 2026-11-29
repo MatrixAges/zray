@@ -23,8 +23,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < in.length,
         next: state => {
-            const file = memory.readTextColumn(in.names, state.row)
-            const source = memory.readTextColumn(in.bodies, state.row)
+            const file = (memory.readTextColumn(in.names, state.row, false) ?? "")
+            const source = (memory.readTextColumn(in.bodies, state.row, false) ?? "")
             const base = path.basename(file)
             const size = base.length - path.extname(file).length
             const name = encoding.sliceBytes(base, 0, size)

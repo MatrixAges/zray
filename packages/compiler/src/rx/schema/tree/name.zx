@@ -9,7 +9,13 @@ export default function (in: Input): Output {
     const layout = in.tree.layout
 
     if (layout != null) {
-        return columns.readBorrowedRowText(in.node.rows, layout.node_name)
+        return (
+            columns.readBorrowedRowText(
+                in.node.rows,
+                layout.node_name,
+                false
+            ) ?? ""
+        )
     }
 
     const span = in.tree.nodes[in.node.head - 1].name

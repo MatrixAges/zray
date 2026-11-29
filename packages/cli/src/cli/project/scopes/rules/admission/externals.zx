@@ -17,7 +17,8 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < in.length && current.status == Status.Valid,
         next: current => {
-            const specifier = memory.readTextColumn(in.items, current.index)
+            const specifier =
+                (memory.readTextColumn(in.items, current.index, false) ?? "")
 
             current.status = match classify(specifier) {
                 Kind.Zig => Status.Valid,

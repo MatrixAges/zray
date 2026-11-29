@@ -14,8 +14,8 @@ export default function (in: Input): Output {
         return false
     }
 
-    const before = memory.readTextColumn(sources.earlier.texts, row)
-    const after = memory.readTextColumn(sources.current.texts, row)
+    const before = (memory.readTextColumn(sources.earlier.texts, row, false) ?? "")
+    const after = (memory.readTextColumn(sources.current.texts, row, false) ?? "")
     const earlier = bytes.fromText(before)
     const current = bytes.fromText(after)
 

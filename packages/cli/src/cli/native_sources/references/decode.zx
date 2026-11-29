@@ -1,9 +1,13 @@
-import { borrowTextRange } from "memory"
+import borrowText from "core/bytes/borrow_text"
 
 import type { Literal as Input } from "native_resource_host"
 
 export type Output = string
 
 export default function (in: Input): Output {
-    return in.decoded ?? borrowTextRange(in.raw, 1, in.raw.length - 2)
+    return in.decoded ?? borrowText({
+        source: in.raw,
+        first: 1,
+        count: in.raw.length - 2
+    })
 }

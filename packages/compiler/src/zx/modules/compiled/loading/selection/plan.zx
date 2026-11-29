@@ -38,7 +38,10 @@ export default function (in: Input): Output {
         while: current =>
             current.found && current.index < selection.count,
         next: current => {
-            const module = memory.readTextColumn(selection.modules, current.index)
+            const module =
+                (
+                    memory.readTextColumn(selection.modules, current.index, false) ?? ""
+                )
             const row = lookup({
                 source,
                 index: in.export_index,

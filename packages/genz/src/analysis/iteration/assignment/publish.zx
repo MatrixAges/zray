@@ -1,11 +1,11 @@
 import integers from "std:integer"
 import ast from "ast_rows"
 import { AstPayloadOwnership } from "ast_rows"
-import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import emptyExpressions from "../../../ast/expressions/empty"
 import effects from "../../../ast/rows/effects"
+import retainText from "../../../ast/rows/retain_text"
 import emptyStatements from "../../../ast/statements/empty"
 import { StatementsKind } from "../../../printer/model/statements"
 
@@ -14,7 +14,7 @@ import type { Assignments, Publication as Input } from "./model"
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { frame, writer, state, mark } = in
+    const { writer, state, mark } = in
 
     requireAllocation(state.valid)
 
@@ -52,10 +52,10 @@ export default function (in: Input): Output {
     }, {
         while: current => current.row < state.expressions.identifier.length,
         next: current => {
-            const retained = host.retainLoweringText(
-                frame,
+            const retained = retainText([
+                writer,
                 state.expressions.identifier[current.row]
-            )
+            ])
 
             current.items = current.items.push(retained)[0]
             current.row += 1
@@ -73,7 +73,10 @@ export default function (in: Input): Output {
             const raw = state.expressions.field_name[current.row]
             const retained: u8[] = match {
                 origin == null => raw,
-                origin == current.row => host.retainLoweringText(frame, raw),
+                origin == current.row => retainText([
+                    writer,
+                    raw
+                ]),
                 _ => current.items[origin ?? current.row]
             }
 

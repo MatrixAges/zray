@@ -28,7 +28,7 @@ export default function (in: Input): Output {
             key: path
         }).row,
         initializers.count == 0 => null,
-        memory.readTextColumn(initializers.keys, 0) == path => 0,
+        (memory.readTextColumn(initializers.keys, 0, false) ?? "") == path => 0,
         _ => null
     }
 
@@ -40,7 +40,9 @@ export default function (in: Input): Output {
 
     const requested = in.type_names[integers.widen(in.type_id)]
 
-    if (memory.readTextColumn(initializers.types, row) != requested) {
+    if (
+        (memory.readTextColumn(initializers.types, row, false) ?? "") != requested
+    ) {
         return {
             status: Status.InvalidType
         }
@@ -48,6 +50,8 @@ export default function (in: Input): Output {
 
     return {
         status: Status.Found,
-        module_name: memory.readTextColumn(initializers.modules, row)
+        module_name: (
+            memory.readTextColumn(initializers.modules, row, false) ?? ""
+        )
     }
 }

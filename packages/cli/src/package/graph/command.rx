@@ -1,0 +1,65 @@
+<Module>
+    <Type from="command_model" as="Command" />
+
+    <Args in={Command.Input} out={Command.Output} />
+
+    <Call
+        module="../workspace/collection/run"
+        in={{
+            path: $in.path
+        }}
+    />
+
+    <If on={$ctx.run.snapshot != null}>
+        <Call fn="../project/members" in={$ctx.run.snapshot} />
+
+        <If on={$in.graph}>
+            <Call
+                fn="../project/index.projectMemberColumns"
+                in={[
+                    $ctx.members.paths,
+                    $ctx.members.manifests
+                ]}
+            />
+
+            <Call
+                module="load"
+                in={{
+                    declarations: $ctx.projectMemberColumns.declarations,
+                    member_paths: $ctx.projectMemberColumns.paths,
+                    member_count: $ctx.members.paths.length,
+                    root: $ctx.run.snapshot.root,
+                    limit: $in.limit
+                }}
+            />
+
+            <Call
+                fn="../project/graph_diagnostic"
+                in={{
+                    path: $in.path,
+                    result: $ctx.load.result
+                }}
+            />
+
+            <Return
+                value={{
+                    members: $ctx.members,
+                    loaded: $ctx.load,
+                    diagnostic: $ctx.graph_diagnostic
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                members: $ctx.members
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            diagnostic: $ctx.run.diagnostic
+        }}
+    />
+</Module>

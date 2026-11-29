@@ -37,7 +37,14 @@ export default function (in: Input): Output {
 
             const matches = match entry {
                 0 => true,
-                _ => memory.readTextColumn(keys, integers.widen(entry) - 1) == name
+                _ =>
+                    (
+                        memory.readTextColumn(
+                            keys,
+                            integers.widen(entry) - 1,
+                            false
+                        ) ?? ""
+                    ) == name
             }
 
             if (matches) {

@@ -1,7 +1,10 @@
 <Module>
     <Type from="store_model" as="Store" />
+    <Type from="../writes/model" as="Schedule" />
 
-    <Args in={Store.Input} out={Store.Outcome} />
+    <Args in={Store.Input} out={void} />
+
+    <Store from="record" as="record" />
 
     <Call fn="replace" in={$in} />
 
@@ -13,11 +16,35 @@
         ]}
     />
 
-    <Return
-        value={{
+    <If on={$ctx.complete != Schedule.Action.Idle}>
+        <Call
+            fn="submit"
+            in={{
+                step: Store.Step.Finish,
+                finish: $ctx.complete
+            }}
+            setter={[$store.record.operation]}
+        />
+    </If>
+
+    <If on={$in.previous != null && $ctx.replace.retire == null}>
+        <Call
+            fn="submit"
+            in={{
+                step: Store.Step.Release,
+                finish: Schedule.Action.Idle
+            }}
+            setter={[$store.record.operation]}
+        />
+    </If>
+
+    <Call
+        fn="submit"
+        in={{
             ...$ctx.replace,
-            finish: $ctx.complete,
-            release: $in.previous != null && $ctx.replace.retire == null
+            step: Store.Step.Publish,
+            finish: Schedule.Action.Idle
         }}
+        setter={[$store.record.operation]}
     />
 </Module>

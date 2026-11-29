@@ -7,11 +7,10 @@ import { ExpressionsKind } from "../../../printer/model/expressions"
 import { pending_name } from "../../store/const"
 import retainSlotName from "../../store/retain_slot_name"
 
-import type { ExpressionRows } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { AstWriter, ExpressionRows } from "ast_rows"
 
 export type Input = {
-    frame: Lowering,
+    writer: AstWriter,
     slot: u32,
     base: u32
 }
@@ -32,7 +31,7 @@ export default function (in: Input): Output {
     }
 
     const name = retainSlotName([
-        in.frame,
+        in.writer,
         integers.widen(in.slot)
     ])
 

@@ -113,7 +113,7 @@ fn seedSelect(graph: *const Graph, candidates: []const Graph.Id) Selection {
 
 const std = @import("std");
 const Kind = @import("nodes.zig").Kind;
-const Solve = @import("../project/workflow/solve/host.zig").Solve;
+const Solve = @import("../project/constraints.zig").Solver.Solve;
 const Replay = std.meta.Child(@FieldType(Solve, "bindings"));
 const Topology = std.meta.Child(@FieldType(Replay, "topology"));
 const View = std.meta.Child(@FieldType(Topology, "graph"));

@@ -63,7 +63,7 @@ pub fn route(allocator: std.mem.Allocator, claims: *Claims, internal: []const in
     const input: Input = .{
         .target = &.{
             .path = item.path,
-            .intrinsic = @import("../../intrinsic.zig").specifier,
+            .intrinsic = @import("../../function_import.zig").Intrinsic.specifier,
             .internal = &.{ .items = @ptrCast(&names), .length = names.count },
             .interfaces = &.{
                 .native = &.{
@@ -124,7 +124,6 @@ pub fn route(allocator: std.mem.Allocator, claims: *Claims, internal: []const in
 pub const Walk = struct {
     const owner = @import("../../project.zig");
     const Project = owner.Project;
-    const Inputs = @import("../../module_input.zig");
     const entry = @import("generated_project_execute_load");
     const StateView = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
     const Effect = std.meta.Child(StateView);
@@ -132,7 +131,7 @@ pub const Walk = struct {
 
     const Header = union(enum) {
         native: zx.syntax.header.Native,
-        indexed: if (owner.ParseCache.indexed_enabled) @TypeOf(@as(Inputs.Indexed, undefined).header()) else void,
+        indexed: if (owner.ParseCache.indexed_enabled) @TypeOf(@as(*const @import("../../../frontend/module_result.zig").Indexed, undefined).header()) else void,
     };
     project: *Project,
     phase: Phase,
@@ -222,16 +221,14 @@ pub const Walk = struct {
 
         const count: u64 = switch (frame.parsed.result.*) {
             .native => |result| count: {
-                const input: Inputs.Native = .{ .value = result.value.parsed };
-                const header = input.header();
+                const header = result.value.parsed.header();
 
                 self.header = .{ .native = header };
 
                 break :count header.importCount();
             },
             .indexed => |*result| if (owner.ParseCache.indexed_enabled) count: {
-                const input: Inputs.Indexed = .{ .value = result };
-                const header = input.header();
+                const header = result.header();
 
                 self.header = .{ .indexed = header };
 
@@ -260,8 +257,8 @@ pub const Walk = struct {
         _ = self.paths.reset(.free_all);
 
         switch (frame.parsed.result.*) {
-            .native => |result| try self.finishInput(frame, Inputs.Native{ .value = result.value.parsed }),
-            .indexed => |*result| if (owner.ParseCache.indexed_enabled) try self.finishInput(frame, Inputs.Indexed{ .value = result }) else unreachable,
+            .native => |result| try self.finishInput(frame, result.value.parsed),
+            .indexed => |*result| if (owner.ParseCache.indexed_enabled) try self.finishInput(frame, result) else unreachable,
         }
 
         project.load_states[frame.index] = .Done;

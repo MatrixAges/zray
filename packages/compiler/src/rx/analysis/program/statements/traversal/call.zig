@@ -421,7 +421,7 @@ pub const Link = struct {
         builder.bindings.items.len = active.len;
         defer builder.bindings = previous;
 
-        return @import("../../linking/host.zig").inlineValue(builder, predicate.*, false);
+        return @import("../../../program.zig").inlineValue(builder, predicate.*, false);
     }
     fn parameter(builder: *Builder, name: []const u8, state_type: ir.TypeId, span: zx.Span) Builder.Error!struct { symbol: ir.SymbolId, reference: ir.ExprId } {
         const symbol = try builder.symbol(name, state_type, span);

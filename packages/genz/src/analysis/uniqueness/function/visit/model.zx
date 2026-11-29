@@ -1,6 +1,6 @@
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
-import type { AtomicRows } from "memory"
+import type { AtomicRows, ReadColumn } from "memory"
 import type { Store as MemoTarget } from "../../memo/table/model"
 import type { Layout } from "../../slots/model"
 import type { Exchange } from "../demand/model"
@@ -21,13 +21,16 @@ export type Body = FactsContext.Pick("normalized", "renewed") & {
     index?: u32,
     input: AtomicRows,
     output: AtomicRows,
+    input_lengths: ReadColumn,
+    output_lengths: ReadColumn,
     held: bool[][],
     written: bool[][],
     record: bool
 }
 
 export type Settlement = {
-    input: AtomicRows
+    input: AtomicRows,
+    input_lengths: ReadColumn
 }
 
 export type Demand = {

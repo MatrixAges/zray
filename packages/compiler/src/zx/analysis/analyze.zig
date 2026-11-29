@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const Parsed = @import("../frontend/parse.zig").Parsed;
 const HostContext = @import("analyzer/host/root.zig").Context;
-const Input = @import("../modules/module_input.zig");
 const ModuleResult = @import("../frontend/module_result.zig");
 const Origins = @import("../modules/nominal_origins.zig");
 const function_body = @import("../modules/function_body.zig");
@@ -39,18 +38,53 @@ pub const ResolvedResult = struct {
 pub const StoreBinding = struct { handle: []const u8, path: []const u8, type_name: ?[]const u8 = null, type_id: ?zx.ir.TypeId = null, readable: bool = true, writable: bool = true };
 pub const Context = struct { types: zx.ir.TypeTable = .{}, nominal_types: Origins.Table = .{}, native_modules: zx.ir.NativeModuleTable = .{}, stores: []const StoreBinding = &.{} };
 
+pub fn analyzeBody(input: anytype, context: *HostContext, file_name: []const u8) zx.Error!zx.ir.Program {
+    const host = @import("analyzer/host/root.zig");
+
+    if (comptime ModuleResult.indexed_enabled) {
+        if (comptime @TypeOf(input) == Parsed) return host.analyzeNative(context, input.source, input.ast, file_name);
+
+        return host.analyze(context, input.source, input.output, file_name);
+    }
+
+    const parsed: Parsed = input;
+
+    var analyzer = @import("analyzer.zig"){
+        .allocator = context.allocator,
+        .reporter = context.reporter,
+        .types = .{
+            .allocator = context.allocator,
+            .reporter = context.reporter,
+            .declarations = parsed.ast.declarations,
+            .items = context.types.*,
+            .native_modules = context.native_modules,
+            .aliases = context.aliases,
+            .shared = .{ .origins = context.origins, .origin = context.origin },
+        },
+        .functions = context.functions,
+        .constants = context.constant_imports,
+        .function_imports = context.function_imports,
+        .store_bindings = context.store_bindings,
+        .store_type_count = context.store_type_count,
+    };
+
+    defer context.types.* = analyzer.types.items;
+
+    return analyzer.run(parsed.ast, file_name);
+}
+
 pub fn analyze(allocator: std.mem.Allocator, parsed: Parsed) std.mem.Allocator.Error!Result {
     return analyzeWithContext(allocator, parsed, .{});
 }
 
 pub fn analyzeWithContext(allocator: std.mem.Allocator, parsed: Parsed, context: Context) std.mem.Allocator.Error!Result {
-    return analyzeInput(allocator, Input.Native{ .value = parsed }, parsed.file_name, context);
+    return analyzeInput(allocator, parsed, parsed.file_name, context);
 }
 
 pub fn analyzeModule(allocator: std.mem.Allocator, parsed: *const ModuleResult.Result, context: Context) std.mem.Allocator.Error!Result {
     return switch (parsed.*) {
         .native => |result| analyzeWithContext(allocator, result.value.parsed, context),
-        .indexed => |*result| if (ModuleResult.indexed_enabled) analyzeInput(allocator, Input.Indexed{ .value = result }, result.file_name, context) else unreachable,
+        .indexed => |*result| if (ModuleResult.indexed_enabled) analyzeInput(allocator, result, result.file_name, context) else unreachable,
     };
 }
 
@@ -65,8 +99,8 @@ pub fn analyzeSharedBody(allocator: std.mem.Allocator, parsed: *const ModuleResu
 
 fn analyzeResolved(allocator: std.mem.Allocator, parsed: *const ModuleResult.Result, context: Context, resolved: Resolved.Input, scratch: ?*zx.Arena) std.mem.Allocator.Error!ResolvedResult {
     return switch (parsed.*) {
-        .native => |result| analyzeInputIn(allocator, Input.Native{ .value = result.value.parsed }, result.value.parsed.file_name, context, resolved, null),
-        .indexed => |*result| if (ModuleResult.indexed_enabled) analyzeInputIn(allocator, Input.Indexed{ .value = result }, result.file_name, context, resolved, scratch) else unreachable,
+        .native => |result| analyzeInputIn(allocator, result.value.parsed, result.value.parsed.file_name, context, resolved, null),
+        .indexed => |*result| if (ModuleResult.indexed_enabled) analyzeInputIn(allocator, result, result.file_name, context, resolved, scratch) else unreachable,
     };
 }
 
@@ -89,7 +123,7 @@ fn analyzeInputIn(allocator: std.mem.Allocator, input: anytype, file_name: []con
     // and kept alive past this analysis; internal builds still re-check them.
     const trusted = resolved != null and !@import("../ir/validate.zig").internal;
 
-    if (!@TypeOf(input).completes_ownership) {
+    if (!ModuleResult.indexed_enabled) {
         const header = input.header();
 
         if (resolved == null and header.importCount() > 0) return .{ .value = .{ .diagnostic = .{ .code = .module, .span = header.importAt(0).span, .message = "modules with imports require the project analysis entry point" } } };
@@ -110,7 +144,7 @@ fn analyzeInputIn(allocator: std.mem.Allocator, input: anytype, file_name: []con
             if (!Resolved.valid(header, bindings, context.types)) return .{ .value = .{ .diagnostic = .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = "resolved imports do not match the source declarations and function signatures" } } };
         }
 
-        copied_types = if (resolved != null) try @import("type_table.zig").columns(allocator, context.types) else try @import("type_table.zig").storage(allocator, context.types);
+        copied_types = if (resolved != null) try @import("semantic/merging/commit.zig").columns(allocator, context.types) else try @import("semantic/merging/commit.zig").storage(allocator, context.types);
 
         if (trusted) try origins.borrow(copied_types.view(), context.nominal_types) else origins.seed(copied_types.view(), context.nominal_types) catch |err| {
             if (err == error.OutOfMemory) return error.OutOfMemory;
@@ -138,7 +172,7 @@ fn analyzeInputIn(allocator: std.mem.Allocator, input: anytype, file_name: []con
         .origin = .{ .source = file_name },
     };
 
-    var program = input.analyze(&analyzer, file_name) catch |err| {
+    var program = analyzeBody(input, &analyzer, file_name) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
 
         return .{ .value = .{ .diagnostic = reporter.diagnostic.? } };
@@ -146,7 +180,7 @@ fn analyzeInputIn(allocator: std.mem.Allocator, input: anytype, file_name: []con
 
     const declared = input.header().functionName() != null;
 
-    if (comptime @TypeOf(input).completes_ownership) {
+    if (comptime ModuleResult.indexed_enabled) {
         program.functions = functions;
         program.native_modules = context.native_modules;
 

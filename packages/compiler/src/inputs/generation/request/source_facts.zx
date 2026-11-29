@@ -1,4 +1,4 @@
-import paths from "lexical_path"
+import resolvePath from "../../../zx/modules/path/resolve"
 
 import type { Observation } from "../../snapshot/records/model"
 import type { ObservedRoot, GenerationRoot } from "./paths"
@@ -29,10 +29,10 @@ export default function (in: Input): Output {
                 while: cursor => cursor.row < files.length,
                 next: cursor => {
                     const file = files[cursor.row]
-                    const resolved = paths.resolvePathParts([
-                        path,
-                        file.relative
-                    ])
+                    const resolved = resolvePath({
+                        root: path,
+                        path: file.relative
+                    })
 
                     cursor.facts = cursor.facts.push({
                         path: resolved,

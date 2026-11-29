@@ -38,7 +38,13 @@ export default function (in: Input): Output {
             const row = state.row
             const text = match {
                 row < registry.count =>
-                    memory.readTextColumn(registry.published.identity, row),
+                    (
+                        memory.readTextColumn(
+                            registry.published.identity,
+                            row,
+                            false
+                        ) ?? ""
+                    ),
                 _ => pending.rows[row - registry.count].identity
             }
 

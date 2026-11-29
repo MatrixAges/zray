@@ -35,10 +35,20 @@ export default function (in: Input): Output {
         next: s => {
             const row = s.row
 
-            if (!validName(memory.readTextColumn(names, row))) {
+            if (
+                !validName(
+                    (
+                        memory.readTextColumn(
+                            names,
+                            row,
+                            false
+                        ) ?? ""
+                    )
+                )
+            ) {
                 s.status = Status.InvalidPackageName
             } else {
-                const text = memory.readTextColumn(versions, row)
+                const text = (memory.readTextColumn(versions, row, false) ?? "")
                 const parsed = parse({
                     text,
                     start: 0,

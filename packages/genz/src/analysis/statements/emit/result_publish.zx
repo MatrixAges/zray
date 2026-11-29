@@ -37,12 +37,15 @@ export default function (in: Input): Output {
             transaction,
             bases
         }),
-        _ => finish(commit(save(initialize({
-            frame,
-            value,
-            transaction,
-            bases
-        }))))
+        _ => finish(commit(save([
+            initialize({
+                frame,
+                value,
+                transaction,
+                bases
+            }),
+            writer
+        ])))
     }
 
     requireAllocation(built.valid)

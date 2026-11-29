@@ -9,9 +9,10 @@ export default function (in: Input): Output {
     return {
         spec: {
             settings: in.settings,
-            name: memory.readTextColumn(generated.names, index),
+            name: (memory.readTextColumn(generated.names, index, false) ?? ""),
             path: in.options.module_paths[index],
-            imports: memory.readTextListColumn(generated.imports, index),
+            imports:
+                (memory.readTextListColumn(generated.imports, index, false) ?? []),
             includes: [],
             canonical: true,
             abi: null,

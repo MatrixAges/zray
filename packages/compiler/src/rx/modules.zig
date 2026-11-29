@@ -2,7 +2,7 @@ const std = @import("std");
 const dsl = @import("dsl");
 const flow = @import("steps.zig").flow;
 const ModuleSyntax = @This();
-const paths = @import("paths.zig");
+const paths = @import("root.zig").Paths;
 const ModuleSet = @This();
 const references = @import("frontend").xml_references;
 const generated_graph = @import("rx_options").generated_graph;
@@ -325,7 +325,7 @@ const DependencyGraph = struct {
     const PreparedGraph = struct {
         const graph_rule = @import("generated_graph");
         const publish = @import("generated_graph_edges");
-        const Tree = @import("dependency_graph/reference.zig").Tree;
+        const Tree = References.Tree;
         const memory = @import("zx").memory;
         const GraphParameter = @typeInfo(@TypeOf(graph_rule.executeValue)).@"fn".param_types[1].?;
         pub const Input = if (@typeInfo(GraphParameter) == .pointer) std.meta.Child(GraphParameter) else GraphParameter;
@@ -544,4 +544,192 @@ pub const Text = struct {
             .diagnostic => |issue| .{ .diagnostic = issue },
         } };
     }
+};
+
+pub const References = struct {
+    const ast = dsl.ast;
+    const generated = @import("rx_options").generated_graph;
+    const model = @import("frontend").xml_references;
+    pub const Entry = model.Entry;
+    const Seed = @import("dependency_graph/seed.zig").References;
+    pub const Cursor = Seed.Cursor;
+    pub const Iterator = struct {
+        indexed: ?[]const Entry = null,
+        fallback: if (generated) Tree.Cursor else Seed.Cursor = .{},
+        pub fn reset(self: *Iterator, node: *const ast.Node, indexed: ?*const model.Index) void {
+            self.indexed = if (indexed) |index| model.forNode(index, node) else null;
+
+            if (self.indexed == null) self.fallback.reset(node);
+        }
+
+        pub fn deinit(self: *Iterator, allocator: std.mem.Allocator) void {
+            self.fallback.deinit(allocator);
+        }
+        pub fn next(self: *Iterator, allocator: std.mem.Allocator, comptime graph_only: bool) std.mem.Allocator.Error!?Entry {
+            if (self.indexed) |entries| {
+                const selected = if (comptime generated)
+                    try Tree.indexed(allocator, entries, graph_only)
+                else
+                    Seed.indexed(entries, graph_only);
+
+                if (selected) |row| {
+                    self.indexed = entries[0..row];
+
+                    return entries[row];
+                }
+
+                self.indexed = &.{};
+
+                return null;
+            }
+
+            if (comptime generated) return self.fallback.seek(allocator, graph_only, 0);
+
+            while (try self.fallback.next(allocator)) |node| {
+                switch (Seed.findSeed(node, graph_only)) {
+                    .skip => continue,
+                    .missing => return .{ .node = node },
+                    .selected => |selection| return .{
+                        .node = node,
+                        .attribute = selection.attribute,
+                        .target = selection.target,
+                        .role = selection.role,
+                        .package_allowed = selection.package_allowed,
+                        .graph = selection.graph,
+                    },
+                }
+            }
+
+            return null;
+        }
+    };
+    pub const Tree = struct {
+        const zx = @import("zx");
+        const layout = @import("root.zig").astLayout;
+        const rule = @import("generated_rx_ast_reference_next");
+        const SeekInput = std.meta.Child(rule.Input);
+
+        pub const Cursor = struct {
+            root: ?[1][]const u8 = null,
+            pending: std.ArrayList([]const u8) = .empty,
+            pub fn reset(self: *@This(), root: *const ast.Node) void {
+                std.debug.assert(self.pending.items.len == 0);
+
+                self.root = .{std.mem.asBytes(root)};
+            }
+
+            pub fn deinit(self: *@This(), allocator: std.mem.Allocator) void {
+                self.pending.deinit(allocator);
+            }
+            pub fn borrow(self: *const @This(), comptime Wire: type, _: *const std.mem.Allocator) Wire {
+                const geometry = comptime layout(std.meta.Child(@FieldType(Wire, "layout")));
+
+                return .{
+                    .pending = if (self.root) |*root| root else self.pending.items,
+                    .layout = &geometry,
+                };
+            }
+            fn retainPending(self: *@This(), allocator: std.mem.Allocator, pending: []const []const u8) std.mem.Allocator.Error!void {
+                if (pending.ptr == self.pending.items.ptr) {
+                    self.pending.shrinkRetainingCapacity(pending.len);
+                } else {
+                    try self.pending.ensureTotalCapacity(allocator, pending.len);
+
+                    self.pending.clearRetainingCapacity();
+                    self.pending.appendSliceAssumeCapacity(pending);
+                }
+
+                self.root = null;
+            }
+            pub fn seek(self: *@This(), allocator: std.mem.Allocator, graph_only: bool, skip: u64) std.mem.Allocator.Error!?Entry {
+                var buffer: [1024]u8 = undefined;
+                var first = std.heap.BufferFirstAllocator.init(&buffer, allocator);
+                var arena = std.heap.ArenaAllocator.init(first.allocator());
+
+                defer arena.deinit();
+
+                const request: SeekInput = .{
+                    .cursor = &self.borrow(std.meta.Child(std.meta.Child(@FieldType(SeekInput, "cursor"))), &allocator),
+                    .indexed = null,
+                    .graph_only = graph_only,
+                    .skip = skip,
+                };
+
+                const step = zx.columns.invoke(rule.executeValue, arena.allocator(), &request) catch |err| switch (@as(anyerror, err)) {
+                    error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+                    else => unreachable,
+                };
+
+                try self.retainPending(allocator, step.pending);
+
+                return if (step.reference) |item| fromWire(item) else null;
+            }
+            pub fn batch(self: *@This(), allocator: std.mem.Allocator, references_arg: [][]const u8, packages_arg: []u8) std.mem.Allocator.Error!?usize {
+                var buffer: [4096]u8 = undefined;
+                var first = std.heap.BufferFirstAllocator.init(&buffer, allocator);
+                var arena = std.heap.ArenaAllocator.init(first.allocator());
+
+                defer arena.deinit();
+
+                const entry = @import("generated_rx_ast_reference_batch");
+                const Request = std.meta.Child(entry.Input);
+
+                const result = entry.executeValue(arena.allocator(), &.{
+                    .cursor = &self.borrow(std.meta.Child(@FieldType(Request, "cursor")), &allocator),
+                    .capacity = references_arg.len,
+                }) catch |err| switch (@as(anyerror, err)) {
+                    error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+                    else => unreachable,
+                };
+
+                try self.retainPending(allocator, result.pending);
+                if (result.references.len == 0) return null;
+
+                @memcpy(references_arg[0..result.references.len], result.references);
+                @memcpy(packages_arg[0..result.packages.len], result.packages);
+
+                return result.references.len;
+            }
+        };
+        fn indexed(allocator: std.mem.Allocator, entries: []const Entry, graph_only: bool) std.mem.Allocator.Error!?usize {
+            if (entries.len == 0) return null;
+
+            if (!graph_only) {
+                // The graph flag is irrelevant in the complete indexed sequence.
+                return entries.len - 1;
+            }
+
+            const graph = zx.memory.borrowReadColumn(bool, "graph", entries);
+            var bytes: [512]u8 = undefined;
+            var local = std.heap.BufferFirstAllocator.init(&bytes, allocator);
+            var arena = std.heap.ArenaAllocator.init(local.allocator());
+
+            defer arena.deinit();
+
+            const result = zx.columns.invoke(rule.executeValue, arena.allocator(), &SeekInput{
+                .cursor = null,
+                .indexed = &.{ .graph = @ptrCast(&graph), .count = entries.len },
+                .graph_only = graph_only,
+                .skip = 0,
+            }) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+                else => unreachable,
+            };
+
+            return if (result.index) |row| @intCast(row) else null;
+        }
+        pub fn fromWire(item: anytype) Entry {
+            const node: *const ast.Node = @ptrCast(@alignCast(item.node.ptr));
+            const raw = item.attribute orelse return .{ .node = node };
+
+            return .{
+                .node = node,
+                .attribute = @ptrCast(@alignCast(raw.ptr)),
+                .target = @fromBackingInt(@intCast(@backingInt(item.target))),
+                .role = @fromBackingInt(@intCast(@backingInt(item.role))),
+                .package_allowed = item.package_allowed,
+                .graph = item.graph,
+            };
+        }
+    };
 };

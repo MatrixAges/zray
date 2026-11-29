@@ -119,7 +119,7 @@ fn rebind(module: *const model.Module, current: *const Current, temporary: std.m
     };
 }
 
-const Tables = @import("../link/result/host.zig").Tables;
+const Tables = model.LinkedProgram.Tables;
 
 fn materialize(module: *const model.Module, current: *const Current, binding: Bound, tables: Tables) Error!Restored {
     var nodes = Nodes{
@@ -131,7 +131,7 @@ fn materialize(module: *const model.Module, current: *const Current, binding: Bo
 
     const function = if (module.function) |value| try nodes.functionEntry(value, binding.entry, .unchecked) else null;
     const body = if (function) |*value| &value.body else null;
-    const program = try @import("../link/result/host.zig").assemble(current.allocator, module, body, tables, binding.mapping);
+    const program = try model.LinkedProgram.assembleSeed(current.allocator, module, body, tables, binding.mapping);
 
     return .{
         .program = program,

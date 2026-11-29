@@ -1,5 +1,5 @@
+import rowList from "core/column_view/row_list"
 import memory from "memory"
-import columns from "memory/columns"
 
 import type { Input, Rows as Output } from "./model"
 
@@ -23,11 +23,11 @@ export default function (in: Input): Output {
         next: state => {
             if (state.pending.length == 0) {
                 const row = state.row
-                const children = columns.readBorrowedRowList(
-                    state.nodes[row],
-                    in.layout.node_children,
+                const children = rowList({
+                    row: state.nodes[row],
+                    offset: in.layout.node_children,
                     width
-                )
+                })
 
                 const count = children.length / width
 

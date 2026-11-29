@@ -45,11 +45,21 @@
             }}
         />
 
+        <Call
+            fn="../../../artifact/validation/complete_program"
+            in={{
+                program: {
+                    ...$ctx.entry,
+                    stores: $ctx.remap
+                },
+                empty: $in.empty
+            }}
+        />
+
         <Return
             value={{
-                ...$ctx.entry,
-                path: $ctx.surface.path,
-                stores: $ctx.remap
+                ...$ctx.complete_program,
+                path: $ctx.surface.path
             }}
         />
     </If>

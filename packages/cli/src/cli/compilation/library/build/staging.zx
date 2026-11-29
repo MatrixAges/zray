@@ -1,0 +1,26 @@
+import encoding from "std:encoding"
+
+import resolve from "../../../standard/path/resolve_platform"
+
+export type Input = {
+    cwd: string,
+    random: u8[],
+    windows: bool
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const paths = [
+        in.cwd,
+        ".zxc",
+        "build",
+        "library",
+        encoding.encodeHex(in.random)
+    ]
+
+    return resolve([
+        paths,
+        in.windows
+    ])
+}

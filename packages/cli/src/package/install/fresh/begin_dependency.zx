@@ -1,0 +1,32 @@
+import { Status } from "../model"
+
+import type { Dependency as Output, Edges as Input } from "./model"
+
+export default function (in: Input): Output {
+    const progress = in.progress ?? {
+        cursor: 0,
+        batches: [],
+        running: true,
+        status: Status.Installed
+    }
+
+    return {
+        catalog: in.catalog,
+        limit: in.limit,
+        member_views: in.member_views,
+        workspace_declarations: in.workspace_declarations,
+        fetch: in.fetch,
+        members: in.members,
+        maximum_packages: in.maximum_packages,
+        root: in.root,
+        owner: in.owner,
+        count: in.count,
+        paths: in.paths,
+        remaining: in.remaining,
+        cursor: progress.cursor,
+        batches: progress.batches,
+        fetched: progress.fetched,
+        running: true,
+        status: Status.Installed
+    }
+}

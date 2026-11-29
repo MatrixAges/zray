@@ -16,7 +16,8 @@ export default function (in: Input): Output {
         while: state => state.row < pending.count,
         next: state => {
             if (memory.readColumnBool(marks, state.row)) {
-                const text = memory.readTextColumn(pending.texts, state.row)
+                const text =
+                    (memory.readTextColumn(pending.texts, state.row, false) ?? "")
 
                 state.rows = state.rows.push(state.row)[0]
                 state.bytes += text.length

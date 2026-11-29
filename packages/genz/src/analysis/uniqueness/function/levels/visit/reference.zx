@@ -69,9 +69,9 @@ export default function (in: Input): Output {
             const row = integers.widen(metadata.function_index)
 
             if (
-                row >= memory.atomicRowsCount(metadata.input) ||
+                row >= metadata.input_lengths.count ||
                     integers.widen(request.slot) >=
-                    memory.atomicRowLength(metadata.input, row)
+                    memory.readColumnIndex(metadata.input_lengths, row)
             ) {
                 return reference
             }

@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Library" />
 
-    <Args in={Library.Input} out={Library.Output} />
+    <Args in={Library.Input} out={Library.Rendered} />
 
     <Call fn="initialize" in={$in} />
 
@@ -13,7 +13,12 @@
     <If on={$ctx.generated_dependencies.status != Library.Status.Ready}>
         <Call fn="publish" in={$ctx.generated_dependencies} />
 
-        <Return value={$ctx.publish} />
+        <Return
+            value={{
+                status: $ctx.publish.status,
+                chunks: null
+            }}
+        />
     </If>
 
     <Call fn="native_dependencies" in={$ctx.generated_dependencies} />
@@ -21,7 +26,12 @@
     <If on={$ctx.native_dependencies.status != Library.Status.Ready}>
         <Call fn="publish" in={$ctx.native_dependencies} />
 
-        <Return value={$ctx.publish} />
+        <Return
+            value={{
+                status: $ctx.publish.status,
+                chunks: null
+            }}
+        />
     </If>
 
     <Call fn="public" in={$ctx.native_dependencies} />
@@ -29,5 +39,40 @@
     <Call fn="finish" />
     <Call fn="publish" />
 
-    <Return value={$ctx.publish} />
+    <If on={!$ctx.publish.valid}>
+        <Return
+            value={{
+                status: $ctx.publish.status,
+                chunks: null
+            }}
+        />
+    </If>
+
+    <Call
+        module="../../../printer/range/render"
+        in={{
+            ast: [{
+                ...$ctx.publish.pick([
+                    "expressions",
+                    "statements",
+                    "fields",
+                    "declarations"
+                ]),
+                arms: {
+                    value: [],
+                    capture: [],
+                    result: []
+                }
+            }],
+            first: 0,
+            count: null
+        }}
+    />
+
+    <Return
+        value={{
+            status: $ctx.publish.status,
+            chunks: $ctx.render
+        }}
+    />
 </Module>

@@ -4,9 +4,12 @@
     <Type from="../../../call/compiled_issue" as="LibraryIssue" />
     <Type from="../../../call/issue" as="CallIssue" />
     <Type from="../../../call/attributes/scan" as="Attributes" />
+    <Type from="../../../store/access/model" as="StoreAccess" />
+    <Type from="../../../store/access/setter" as="Setter" />
 
     <Object name="effect">
         <Field name="step" type={Invocation.Step} value={Invocation.Step.ReadCall} />
+        <Field name="plan" type={Invocation.Plan?} value={null} />
         <Field name="begin" type={Invocation.Begin?} value={null} />
         <Field name="issue" type={Invocation.FlowIssue?} value={null} />
         <Field name="call_issue" type={CallIssue.Issue?} value={null} />
@@ -21,5 +24,8 @@
         <Field name="previous_type" type={u32?} value={null} />
         <Field name="name" type={string?} value={null} />
         <Field name="flag" type={bool?} value={null} />
+        <Field name="expression" type={StoreAccess.Expression?} value={null} />
+        <Field name="getters" type={StoreAccess.Binding[]?} value={null} />
+        <Field name="setter" type={Setter.Output?} value={null} />
     </Object>
 </Store>

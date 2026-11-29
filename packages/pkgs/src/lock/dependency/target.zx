@@ -33,12 +33,12 @@ export default function (in: Input): Output {
     const local = flags[target] == workspace_root
 
     if (spec.kind == Kind.External) {
-        if (local || name != memory.readTextColumn(names, target)) {
+        if (local || name != (memory.readTextColumn(names, target, false) ?? "")) {
             return Status.InvalidLockArchiveTarget
         }
 
         return checkVersion({
-            version: memory.readTextColumn(versions, target),
+            version: (memory.readTextColumn(versions, target, false) ?? ""),
             range: requirement,
             limit
         })
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
     const { path, range } = spec
 
     if (path != null) {
-        const owner = memory.readTextColumn(paths, row)
+        const owner = (memory.readTextColumn(paths, row, false) ?? "")
 
         const valid = validPath({
             owner,
@@ -70,19 +70,19 @@ export default function (in: Input): Output {
         const same = equalPath({
             owner,
             path,
-            target: memory.readTextColumn(paths, target)
+            target: (memory.readTextColumn(paths, target, false) ?? "")
         })
 
         return same ? Status.Valid : Status.InvalidLockWorkspaceTarget
     }
 
-    if (spec.name != memory.readTextColumn(names, target)) {
+    if (spec.name != (memory.readTextColumn(names, target, false) ?? "")) {
         return Status.InvalidLockWorkspaceTarget
     }
 
     if (range != null) {
         return checkVersion({
-            version: memory.readTextColumn(versions, target),
+            version: (memory.readTextColumn(versions, target, false) ?? ""),
             range,
             limit
         })

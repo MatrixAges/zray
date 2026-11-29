@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         while: s => s.row < count && !s.found,
         next: s => {
             if (local.length == 0 || local[s.row] != 0) {
-                const key = memory.readTextColumn(keys, s.row)
+                const key = (memory.readTextColumn(keys, s.row, false) ?? "")
                 s.found = match kind {
                     Key.RelativePath => samePath({
                         owner,

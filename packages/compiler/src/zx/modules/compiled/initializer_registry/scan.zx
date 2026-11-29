@@ -1,8 +1,8 @@
 import integers from "std:integer"
+import readU32 from "core/column_view/u32"
 import empty from "core/integer/wide_index/empty"
 import memory from "memory"
 
-import readU32 from "../../../../core/column_view/u32"
 import compare from "../../../ir/compare/linked/compare"
 import append from "./append"
 import { Action, Status } from "./model"
@@ -26,7 +26,8 @@ export default function (in: Input): Output {
         while: state => state.status == Status.Done && state.next < in.end,
         next: state => {
             const row = state.next
-            const identity = memory.readTextColumn(source.identity, row)
+            const identity =
+                (memory.readTextColumn(source.identity, row, false) ?? "")
             const version = readU32({
                 ...source.schema_version,
                 row

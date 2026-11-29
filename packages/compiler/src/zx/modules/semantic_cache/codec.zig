@@ -28,7 +28,7 @@ pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, conte
         const shape = layout.executeValue(empty.allocator(), compiler_digest.len) catch unreachable;
         const payload_start: usize = @intCast(shape.payload_start);
 
-        try @import("../../artifact_codec/json.zig").writeInto(out, value, payload_start);
+        try Artifact.Json.writeInto(out, value, payload_start);
 
         const encoded = out.writer.buffered();
 
@@ -50,7 +50,7 @@ pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, conte
         const compiler_hex = std.fmt.bytesToHex(compiler_digest, .lower);
         const header_size = marker.len + compiler_hex.len + 1 + compiler_hex.len + 1;
 
-        try @import("../../artifact_codec/json.zig").writeInto(out, value, header_size);
+        try Artifact.Json.writeInto(out, value, header_size);
 
         const encoded = out.writer.buffered();
         var digest: [32]u8 = undefined;
@@ -97,7 +97,7 @@ pub fn decodeForPath(allocator: std.mem.Allocator, bytes: []const u8, compiler_d
     errdefer arena.deinit();
 
     const memory = arena.allocator();
-    const scanner = @import("../../artifact_codec/json.zig");
+    const scanner = Artifact.Json;
 
     if (!payload.current_ir) {
         const version = scanner.parse(struct { ir_version: u32 }, memory, payload.bytes, maximum_depth, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
@@ -127,7 +127,10 @@ fn decodeSeed(allocator: std.mem.Allocator, bytes: []const u8, compiler_digest: 
 
     errdefer arena.deinit();
 
-    try checkSeedDepth(arena.allocator(), payload);
+    Artifact.Json.checkSeedDepth(arena.allocator(), payload, 2048) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return error.InvalidCache,
+    };
 
     const Envelope = struct { ir_version: u32 };
 
@@ -201,23 +204,6 @@ fn openSeed(bytes: []const u8, compiler_digest: [32]u8) ?[]const u8 {
     return payload;
 }
 
-fn checkSeedDepth(allocator: std.mem.Allocator, bytes: []const u8) Error!void {
-    var scanner = std.json.Scanner.initCompleteInput(allocator, bytes);
-
-    defer scanner.deinit();
-
-    while (true) {
-        const token = scanner.next() catch |err| {
-            if (err == error.OutOfMemory) return error.OutOfMemory;
-
-            return error.InvalidCache;
-        };
-
-        if (scanner.stackHeight() > 2048) return error.InvalidCache;
-        if (token == .end_of_document) return;
-    }
-}
-
 const Admission = struct {
     const ir = zx.ir;
     const columns = zx.columns;
@@ -245,7 +231,7 @@ const Admission = struct {
         const Type = std.meta.Child(@FieldType(Header, "types"));
         const types = ir.TypeTable.borrow(Type, module.types);
         const Constants = std.meta.Child(@typeInfo(@FieldType(Header, "constants")).optional.child);
-        var constants: @import("../../analysis/constants/columns.zig").Pair(Constants) = undefined;
+        var constants: @import("../../analysis/constants/input.zig").Pair(Constants) = undefined;
         const has_constants = module.constant_exports.len != 0 or module.constant_imports.len != 0;
 
         if (has_constants) constants.init(module.types, module.constant_exports, module.constant_imports);

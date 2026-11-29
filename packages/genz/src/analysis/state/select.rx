@@ -2,14 +2,12 @@
     <Type from="built" as="Built" />
     <Type from="keys" as="Keys" />
     <Type from="../model" as="Model" />
-    <Type from="../facts/allocators" as="Allocators" />
 
     <Args
         in={{
             program: Built.Input,
             boundaries: Model.Boundaries,
-            local: bool[],
-            allocator: Allocators.Resource
+            local: bool[]
         }}
         out={Keys.Output}
     />
@@ -77,16 +75,14 @@
         module="borrowing/plan"
         in={{
             program: $in.program,
-            boxed: $ctx.frozen,
-            allocator: $in.allocator
+            boxed: $ctx.frozen
         }}
     />
 
     <Call
         fn="element_storage"
         in={{
-            program: $in.program,
-            allocator: $in.allocator
+            program: $in.program
         }}
     />
 
@@ -96,8 +92,7 @@
             types: $in.program.types,
             boxed: $ctx.frozen,
             element_storage: $ctx.element_storage,
-            borrowed: $ctx.plan,
-            allocator: $in.allocator
+            borrowed: $ctx.plan
         }}
     />
 

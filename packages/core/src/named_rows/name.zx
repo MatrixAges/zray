@@ -1,0 +1,16 @@
+import memory from "memory"
+
+import type { Selection as Input } from "./model"
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { bytes, count, name_offset, stride } = in.rows
+
+    return memory.readTextColumn({
+        bytes,
+        count,
+        offset: name_offset,
+        stride
+    }, in.index, false) ?? ""
+}

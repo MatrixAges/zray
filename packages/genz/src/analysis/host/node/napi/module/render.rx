@@ -1,9 +1,21 @@
 <Module>
     <Type from="model" as="Binding" />
 
-    <Args in={Binding.Input} out={Binding.Rendered} />
+    <Args in={Binding.RenderInput} out={Binding.Rendered} />
 
-    <Call module="build" in={$in} />
+    <Call
+        module="build"
+        in={{
+            ...$in,
+            bases: {
+                capture: null,
+                expression_base: 0,
+                statement_base: 0,
+                field_base: 0,
+                serial: 0
+            }
+        }}
+    />
 
     <If on={!$ctx.build.supported}>
         <Return

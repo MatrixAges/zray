@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         while: state => state.row < current.count,
         next: state => {
             const row = state.row
-            const path = memory.readTextColumn(current.paths, row)
+            const path = (memory.readTextColumn(current.paths, row, false) ?? "")
 
             state.first = start({
                 prior,

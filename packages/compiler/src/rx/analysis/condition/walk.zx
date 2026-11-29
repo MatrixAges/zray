@@ -10,6 +10,30 @@ export default function (in: Input): Output {
     const empty_rendered: Render[] = []
     const empty_pending: u64[] = []
 
+    const first = in.nodes[in.condition]
+
+    if (first.kind == ExprKind.Boolean) {
+        return {
+            boolean: first.flag,
+            borrowed: empty_borrowed,
+            rendered: empty_rendered
+        }
+    }
+
+    if (in.names.length == 0 && !in.implicit_input) {
+        return {
+            borrowed: empty_borrowed,
+            rendered: empty_rendered
+        }
+    }
+
+    if (first.kind != ExprKind.Binary && first.kind != ExprKind.Unary) {
+        return {
+            borrowed: empty_borrowed,
+            rendered: empty_rendered
+        }
+    }
+
     return loop({
         condition: in.condition,
         truth: in.truth,

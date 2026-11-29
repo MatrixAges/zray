@@ -3,8 +3,8 @@ const zx = @import("zx");
 const model = Abi;
 const ir = zx.ir;
 const NominalOrigins = @import("../../../modules/nominal_origins.zig");
-const type_batch = @import("../../semantic/resolving/batch/host.zig");
-const ConstantRows = @import("../../constants/columns.zig").Rows;
+const type_batch = @import("../../types/resolve.zig").Batch;
+const ConstantRows = @import("../../constants/input.zig").Rows;
 const FunctionImport = @import("../../../modules/function_import.zig");
 
 pub const Context = struct {
@@ -193,7 +193,7 @@ const Publication = struct {
     fn initializeTypes(self: *Publication, borrowed: bool) std.mem.Allocator.Error!void {
         const analyzer = self.analyzer;
         const allocator = analyzer.allocator;
-        const table = @import("../../type_table.zig");
+        const table = @import("../../semantic/merging/commit.zig");
 
         // The resolved project's type names outlive this program.
         analyzer.types.* = try if (borrowed) table.columns(allocator, analyzer.base_types) else table.storage(allocator, analyzer.base_types);

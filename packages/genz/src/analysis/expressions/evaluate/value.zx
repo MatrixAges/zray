@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
 import { LowerTerm } from "lowering_host"
 import host from "lowering_host"
 
@@ -13,25 +14,50 @@ import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
 import type { CaptureExpressions } from "../../capture/lower"
+import type { Query } from "../../state/queries/model"
 import type { Dispatch } from "../../value/call/model"
 import type { SequenceColumns } from "../aggregate/execute/sequence_source"
 import type { ConditionalExpressions } from "./model"
 
 export type Input = {
-    dispatch: Dispatch,
+    dispatch: Dispatch.Omit("kind", "type_kind", "query", "value_function"),
     frame: Lowering,
     writer: AstWriter,
-    expressions: ConditionalExpressions & CaptureExpressions & SequenceColumns,
+    expressions: ConditionalExpressions & CaptureExpressions & SequenceColumns & {
+        call_functions: u32[]
+    },
     types: Table,
     id: u32,
-    selected: bool[]
+    selected: bool[],
+    queries: Query[],
+    value_functions: bool[]
 }
 
 export type Output = u32
 
 export default function (in: Input): Output {
     const { frame, writer, expressions, id } = in
-    const { route, probe } = dispatch(in.dispatch)
+
+    const row = integers.widen(id)
+    const kind = expressions.kinds[row]
+    const type_id = integers.widen(expressions.types[row])
+    const payload = integers.widen(expressions.payloads[row])
+
+    const value_function = match kind {
+        ExpressionKind.Call =>
+            in.value_functions[integers.widen(
+                expressions.call_functions[payload]
+            )],
+        _ => false
+    }
+
+    const { route, probe } = dispatch({
+        ...in.dispatch,
+        kind,
+        type_kind: in.types.kinds[type_id],
+        query: in.queries[type_id],
+        value_function
+    })
 
     switch (route) {
         case Expression.Value: return host.lowerExpression(

@@ -293,7 +293,7 @@ fn resolveRxToolchain(self: *State) !bool {
 fn resolveRxNativeProject(self: *State) !void {
     const bundle = &self.bundle.?;
 
-    self.native_project = try @import("../standard.zig").resolve(self.context.allocator, self.loaded, bundle.native_modules.import_names, self.paths.standard, bundle.modules);
+    self.native_project = try @import("../project.zig").includeStandard(self.context.allocator, self.loaded, bundle.native_modules.import_names, self.paths.standard, bundle.modules);
 }
 
 fn runRxBackend(self: *State) !native.RxStatus {

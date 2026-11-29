@@ -1,7 +1,7 @@
 const std = @import("std");
 const node = @import("../node.zig");
 const Builder = @import("../builder.zig");
-pub const Module = @import("catalog.zig").Module;
+pub const Module = @import("root.zig").catalog.Module;
 
 pub fn render(allocator: std.mem.Allocator, modules: []const Module) std.mem.Allocator.Error![]u8 {
     var arena = std.heap.ArenaAllocator.init(allocator);

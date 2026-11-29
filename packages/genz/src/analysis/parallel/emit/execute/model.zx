@@ -1,16 +1,19 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
+import type {
+    Environment as References
+} from "../../../functions/requests/reference/model"
 import type { Kind } from "../label"
 import type { Record } from "../model"
 
-export { LowerTerm, lowerTerm, lowerExpression } from "lowering_host"
+export { lowerExpression } from "lowering_host"
 
 export type Writer = {
     frame: Lowering,
     writer: AstWriter,
 }
 
-export type Label = Writer & {
+export type Label = Writer.Pick("writer") & {
     kind: Kind
 }
 
@@ -20,6 +23,7 @@ export type Invocations = Writer & {
     function_inputs: u32[],
     function_outputs: u32[],
     symbols: u32?[]
+    references: References
 }
 
 export type Input = Invocations & {

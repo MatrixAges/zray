@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
 import locate from "core/bytes/index/slot"
-import columns from "memory/columns"
+import readReferencedBytes from "core/column_view/referenced_bytes"
 
 import type { Cache, DigestRow } from "./model"
 
@@ -35,6 +35,9 @@ export default function (in: Input): Output {
 
     return {
         present: true,
-        bytes: columns.readReferencedBytes(cache.digests, entry - 1)
+        bytes: readReferencedBytes({
+            column: cache.digests,
+            index: entry - 1
+        })
     }
 }

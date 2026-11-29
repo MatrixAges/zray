@@ -6,7 +6,7 @@ const frontend = @import("frontend");
 const paths = frontend.binding_path;
 const Graph = @import("types.zig");
 const Scope = @import("scope.zig");
-const condition = @import("../condition.zig");
+const condition = @import("../expression.zig").Condition;
 const Self = @This();
 const path_buffer_size = 128;
 
@@ -90,7 +90,7 @@ fn inferNode(self: *Self, node: anytype, expression: anytype, span: zx.Span, exp
 }
 
 pub fn payload(self: *Self, expected: ?Graph.Id) zx.Error!?Graph.Id {
-    return @import("non_null.zig").hint(self.graph, expected orelse return null);
+    return self.graph.hintOptional(expected orelse return null);
 }
 
 pub fn sourceSpan(self: *const Self, value: zx.Span) zx.Span {
@@ -101,7 +101,7 @@ pub fn sourceSpan(self: *const Self, value: zx.Span) zx.Span {
     return .{ .start = self.span_offset + start, .end = self.span_offset + end };
 }
 
-pub fn conditionScope(self: *Self) condition.Scope {
+pub fn conditionScope(self: *Self) condition.Facts {
     return .{
         .allocator = self.scope,
         .bindings = self.bindings.items(.name),
@@ -111,7 +111,7 @@ pub fn conditionScope(self: *Self) condition.Scope {
 }
 
 fn refined(self: *Self, nonnull: bool, value: Graph.Id, span: zx.Span) zx.Error!Graph.Id {
-    if (nonnull) return @import("non_null.zig").read(self.graph, value, span);
+    if (nonnull) return self.graph.readNonNull(value, span);
 
     return value;
 }
@@ -248,18 +248,16 @@ fn visit(comptime kind: Composition, self: *Self, items: anytype, hints: if (kin
     }
 }
 
-const Scalar = @import("scalar.zig");
+const Scalar = Graph.Scalar;
 const Form = Scalar.Form;
 
 fn inferBinary(self: *Self, binary: anytype, expected: ?Graph.Id, span: zx.Span) zx.Error!Graph.Id {
     const operands = .{ binary.left, binary.right };
+    const operator = Scalar.operator(binary.operator);
 
-    return switch (binary.operator) {
-        inline else => |tag| block: {
-            const operator = comptime Scalar.operator(tag);
-
-            break :block applyOperator(operator.form, self, operands, span, if (operator.use_hint) expected else null, operator.allowed);
-        },
+    return switch (operator.form) {
+        inline .And, .Or, .Coalesce, .Compare, .Arithmetic => |form| applyOperator(form, self, operands, span, if (operator.use_hint) expected else null, operator.allowed),
+        else => unreachable,
     };
 }
 
@@ -276,7 +274,7 @@ fn inferConditional(self: *Self, branch: anytype, expected: ?Graph.Id, span: zx.
     return applyOperator(.Conditional, self, .{ branch.condition, branch.yes, branch.no }, span, expected, null);
 }
 
-fn applyOperator(comptime form: Form, self: *Self, operands: anytype, span: zx.Span, expected: ?Graph.Id, allowed: ?Scalar.Mask) zx.Error!Graph.Id {
+fn applyOperator(comptime form: Form, self: *Self, operands: anytype, span: zx.Span, expected: ?Graph.Id, allowed: ?Graph.Mask) zx.Error!Graph.Id {
     const graph = self.graph;
 
     return switch (form) {

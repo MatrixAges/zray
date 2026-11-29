@@ -20,7 +20,15 @@ export default function (in: Input): Output {
         while: state => state.row < in.count,
         next: state => {
             state.items =
-                state.items.push(memory.readTextColumn(in.modules, state.row))[0]
+                state.items.push(
+                    (
+                        memory.readTextColumn(
+                            in.modules,
+                            state.row,
+                            false
+                        ) ?? ""
+                    )
+                )[0]
             state.row += 1
         },
         return: state => state.items

@@ -1,5 +1,5 @@
 import bytes from "std:bytes"
-import memory from "memory"
+import borrowText from "core/bytes/borrow_text"
 
 import opening from "./bounds/opening"
 import tagEnd from "./bounds/tag_end"
@@ -31,7 +31,11 @@ export default function (in: Input): Output {
         next: state => {
             const attr = in.input.attributes[node.attr_start + state.index]
             const end = attr.value_offset + attr.raw_len + 1
-            const text = memory.borrowTextRange(in.input.source_text, attr.offset, end - attr.offset)
+            const text = borrowText({
+                source: in.input.source_text,
+                first: attr.offset,
+                count: end - attr.offset
+            })
             const nl_attr = bytes.indexOfScalar(in.input.source, attr.offset, 10)
             const has_nl_attr = nl_attr != null && nl_attr < end
             const nl_gap = bytes.indexOfScalar(in.input.source, state.previous_end, 10)
@@ -70,7 +74,11 @@ export default function (in: Input): Output {
         end: open_tag_end
     })
 
-    const head_text = memory.borrowTextRange(in.input.source_text, start, head_end - start)
+    const head_text = borrowText({
+        source: in.input.source_text,
+        first: start,
+        count: head_end - start
+    })
 
     const initial: Token[] = [
         {
@@ -102,11 +110,11 @@ export default function (in: Input): Output {
         return: state => state.tokens
     })
 
-    const close_text = memory.borrowTextRange(
-        in.input.source_text,
-        open.start,
-        open.end - open.start
-    )
+    const close_text = borrowText({
+        source: in.input.source_text,
+        first: open.start,
+        count: open.end - open.start
+    })
 
     const tokens = with_attrs.push({
         text: close_text,

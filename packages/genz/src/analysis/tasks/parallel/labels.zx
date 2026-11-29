@@ -1,14 +1,13 @@
-import host from "lowering_host"
-
+import retainText from "../../../ast/rows/retain_text"
 import label from "../future/label"
 import { Kind } from "../future/label"
 
 import type { AstOrigin } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { AstWriter } from "ast_rows"
 
 export type Input = {
     bases: AstOrigin,
-    frame: Lowering,
+    writer: AstWriter,
     fields: u32?[]
 }
 
@@ -35,7 +34,10 @@ export default function (in: Input): Output {
                 kind: Kind.Result
             })
 
-            const retained = host.retainLoweringText(in.frame, generated.name)
+            const retained = retainText([
+                in.writer,
+                generated.name
+            ])
 
             current.items = current.items.push(retained)[0]
             current.serial = generated.serial
@@ -57,7 +59,10 @@ export default function (in: Input): Output {
                     kind: Kind.Value
                 })
 
-                const retained = host.retainLoweringText(in.frame, generated.name)
+                const retained = retainText([
+                    in.writer,
+                    generated.name
+                ])
 
                 current.items = current.items.push(retained)[0]
                 current.serial = generated.serial

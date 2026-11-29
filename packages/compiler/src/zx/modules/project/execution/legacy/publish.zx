@@ -44,8 +44,12 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.index
 
-            if (memory.readTextColumn(specifiers.items, row) == specifier) {
-                const export_name = memory.readOptionalTextColumn(exports, row)
+            if (
+                (
+                    memory.readTextColumn(specifiers.items, row, false) ?? ""
+                ) == specifier
+            ) {
+                const export_name = memory.readTextColumn(exports, row, true)
                 const claimed = claim({
                     index: state.keys,
                     key: bytes.fromText(export_name ?? ""),

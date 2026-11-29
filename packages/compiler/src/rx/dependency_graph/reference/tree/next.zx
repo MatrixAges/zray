@@ -1,21 +1,53 @@
+import memory from "memory"
+
 import nextNode from "./node"
 import select from "./select"
 
+import type { ReadColumn } from "memory"
 import type { Cursor, Reference } from "./model"
 
+export type Indexed = {
+    graph: ReadColumn,
+    count: u64
+}
+
 export type Input = {
-    cursor: Cursor,
+    cursor?: Cursor,
+    indexed?: Indexed,
     graph_only: bool,
     skip: u64
 }
 
 export type Output = {
     pending: u8[][],
-    reference?: Reference
+    reference?: Reference,
+    index?: u64
 }
 
 export default function (in: Input): Output {
-    const { cursor, graph_only } = in
+    const { indexed, cursor, graph_only } = in
+
+    if (indexed != null) {
+        const end = loop(indexed.count, {
+            while: end => graph_only && end != 0 &&
+                !memory.readColumnBool(indexed.graph, end - 1),
+            next: end => {
+                end -= 1
+            }
+        })
+
+        return {
+            pending: [],
+            index: end == 0 ? null : end - 1
+        }
+    }
+
+    if (cursor == null) {
+        return {
+            pending: []
+        }
+    }
+
     const { layout } = cursor
 
     const absent: Reference? = null
@@ -54,9 +86,10 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => state.pick([
-            "pending",
-            "reference"
-        ])
+        return: state => ({
+            pending: state.pending,
+            reference: state.reference,
+            index: null
+        })
     })
 }

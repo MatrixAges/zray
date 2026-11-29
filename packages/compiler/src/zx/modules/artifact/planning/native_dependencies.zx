@@ -1,7 +1,7 @@
+import readByte from "core/column_view/byte"
 import key from "core/native_module_table/key"
 import memory from "memory"
 
-import readByte from "../../../../core/column_view/byte"
 import { Status } from "../../../analysis/semantic/extracting/planning/model"
 import includeNative from "./native_include"
 
@@ -45,9 +45,10 @@ export default function (in: Input): Output {
 
             if (target == dependencies.native_kind) {
                 const identity =
-                    memory.readOptionalTextColumn(dependencies.identity, row)
+                    memory.readTextColumn(dependencies.identity, row, true)
                 const name =
-                    identity ?? memory.readTextColumn(dependencies.specifier, row)
+                    identity ??
+                    (memory.readTextColumn(dependencies.specifier, row, false) ?? "")
 
                 const matched = loop({
                     plan: current.plan,

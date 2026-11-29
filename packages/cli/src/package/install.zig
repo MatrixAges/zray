@@ -49,7 +49,7 @@ fn emptyStore(comptime State: type) std.meta.Child(State) {
     if (comptime @hasField(T, "workspace_operation")) return .{ .workspace_operation = .Idle };
     if (comptime @hasField(T, "packages")) return .{ .packages = &.{}, .dependencies = &.{} };
 
-    return @import("workspace.zig").initialStore(State);
+    return @import("project.zig").initialWorkspaceStore(State);
 }
 
 pub fn run(io: std.Io, allocator: std.mem.Allocator, args: []const []const u8, environment: *const std.process.Environ.Map, output: *std.Io.Writer, errors: *std.Io.Writer) !bool {
@@ -83,6 +83,7 @@ fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
 
     var request: std.meta.Child(rule.Input) = .{
         .decoded = null,
+        .resumed = null,
         .start = &.{
             .configuration = options.path,
             .index = options.index,
@@ -103,7 +104,7 @@ fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
 
     const initial = try execute(&store, io, allocator, &request);
 
-    const result = if (initial.registry) |registry| loaded: {
+    var result = if (initial.registry) |registry| loaded: {
         const index = try std.json.parseFromSliceLeaky(pkgs.Index, allocator, registry.source, .{});
         const rows = try registryColumns(allocator, index, registry.options.limit);
 
@@ -116,6 +117,19 @@ fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
         break :loaded try execute(&store, io, allocator, &request);
     } else initial;
 
+    while (result.archive) |turn| {
+        const next = turn.request;
+
+        const directory = try @import("package_store").prepare(io, allocator, .{
+            .version = next.release.version,
+            .archive = next.source,
+            .sha256 = next.release.sha256,
+        }, next.root, next.fetch.cache, next.fetch.offline);
+
+        request.resumed = &.{ .next = turn, .directory = directory };
+        result = try execute(&store, io, allocator, &request);
+    }
+
     return switch (result.status) {
         .Installed => @intCast(result.count.?),
         .CacheUnavailable => switch (result.cache_error.?) {
@@ -126,18 +140,10 @@ fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
             .Valid => unreachable,
             inline else => |failure| @field(anyerror, @tagName(failure)),
         },
-        .RegistryRequired => unreachable,
+        .RegistryRequired, .ArchiveRequired => unreachable,
         .InstalledManifestMissing => error.FileNotFound,
         inline else => |failure| @field(anyerror, @tagName(failure)),
     };
-}
-
-pub fn fetchArchive(allocator: std.mem.Allocator, io: std.Io, base: []const u8, cache: []const u8, offline: bool, source: []const u8, release: *const native_install.Release) ![]const u8 {
-    return @import("package_store").prepare(io, allocator, .{
-        .version = release.version,
-        .archive = source,
-        .sha256 = release.sha256,
-    }, base, cache, offline);
 }
 
 pub fn registryColumns(allocator: std.mem.Allocator, index: pkgs.Index, limit: u64) !*const native_install.Registry {

@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
+import rowList from "core/column_view/row_list"
 import { borrowU8Range } from "memory"
-import memory from "memory/columns"
 
 import { Storage } from "./referenced/model"
 import tags from "./tags"
@@ -22,16 +22,16 @@ export default function (in: Input): Output {
         next: state => {
             const index = state.index
             const width = headers.widths[index]
-            const left = memory.readBorrowedRowList(
-                earlier,
-                headers.offsets[index],
+            const left = rowList({
+                row: earlier,
+                offset: headers.offsets[index],
                 width
-            )
-            const right = memory.readBorrowedRowList(
-                current,
-                headers.current_offsets[index],
+            })
+            const right = rowList({
+                row: current,
+                offset: headers.current_offsets[index],
                 width
-            )
+            })
 
             const start = first * width
             const count = (end - first) * width

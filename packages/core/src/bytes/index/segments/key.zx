@@ -13,12 +13,18 @@ export default function (in: Input): Output {
     const { keys, row } = in
 
     if (row < keys.second_start) {
-        return memory.readTextColumn(keys.first, row)
+        return (memory.readTextColumn(keys.first, row, false) ?? "")
     }
 
     if (row < keys.third_start) {
-        return memory.readTextColumn(keys.second, row - keys.second_start)
+        return (
+            memory.readTextColumn(
+                keys.second,
+                row - keys.second_start,
+                false
+            ) ?? ""
+        )
     }
 
-    return memory.readTextColumn(keys.third, row - keys.third_start)
+    return (memory.readTextColumn(keys.third, row - keys.third_start, false) ?? "")
 }

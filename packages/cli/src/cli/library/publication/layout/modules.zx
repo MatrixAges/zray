@@ -34,7 +34,8 @@ export default function (in: Input): Output {
         while: state => state.valid && state.index < modules.count,
         next: state => {
             const index = state.index
-            const exported = memory.readTextColumn(modules.names, index)
+            const exported =
+                (memory.readTextColumn(modules.names, index, false) ?? "")
             const name = legacy ? legacy_module : exported
 
             const repeated = match kind {
@@ -51,13 +52,20 @@ export default function (in: Input): Output {
             if (repeated) {
                 state.valid = false
             } else {
-                const basename = memory.readTextColumn(modules.basenames, index)
+                const basename =
+                    (memory.readTextColumn(modules.basenames, index, false) ?? "")
                 const path = match {
                     legacy => root_file,
                     _ => `${prefix}${basename}${zig_extension}`
                 }
                 const dependencies =
-                    memory.readTextListColumn(modules.dependencies, index)
+                    (
+                        memory.readTextListColumn(
+                            modules.dependencies,
+                            index,
+                            false
+                        ) ?? []
+                    )
 
                 state.items = state.items.push({
                     name,

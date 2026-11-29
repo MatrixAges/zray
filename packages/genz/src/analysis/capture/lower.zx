@@ -12,12 +12,12 @@ import { requireAllocation } from "memory"
 import emptyExpressions from "../../ast/expressions/empty"
 import emptyForms from "../../ast/expressions/forms/empty"
 import { astExpressionCount, astStatementCount } from "../../ast/rows/counts"
-import effects from "../../ast/rows/effects"
 import readAstOrigin from "../../ast/rows/origin"
 import emptyStatements from "../../ast/statements/empty"
 import emitCast from "../collections/workflow/emit_cast"
 import finish from "./finish"
 import prepare from "./prepare"
+import publishFailure from "./publish_failure"
 import result from "./result"
 
 import type { AstWriter } from "ast_rows"
@@ -58,41 +58,10 @@ export default function (in: Input): Output {
         expression_base: origin.expression_base
     })
 
-    requireAllocation(prepared.valid)
-
-    const name = host.retainLoweringText(frame, prepared.name)
-    const label = host.retainLoweringText(frame, prepared.label)
-
-    const published_effects = publishAstRows(
+    const { name, label } = publishFailure([
         writer,
-        {
-            effects: effects([
-                prepared.serial,
-                false
-            ])
-        }
-    )
-
-    const published_expression = publishAstRows(
-        writer,
-        {
-            expression: {
-                source: {
-                    ...emptyExpressions({}),
-                    ...prepared.nodes.omit([
-                        "tuple",
-                        "identifier"
-                    ]),
-                    identifier: [name]
-                },
-                forms: {
-                    ...emptyForms({}),
-                    tuple: prepared.nodes.tuple
-                },
-                ownership: AstPayloadOwnership.BorrowingText
-            }
-        }
-    )
+        prepared
+    ])
 
     const failed =
         convertStateValue(

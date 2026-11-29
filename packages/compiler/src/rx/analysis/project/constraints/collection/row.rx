@@ -15,14 +15,20 @@
         setter={[$store.collection.effect]}
     />
 
-    <Call fn="read_opened" in={$store.collection.effect} />
+    <Call
+        fn="../../workflow/derive/columns.readColumnBool"
+        in={[
+            $in.request.shortcuts,
+            $in.row
+        ]}
+    />
 
-    <Call module="infer" in={$ctx.read_opened.shortcut} />
+    <Call module="infer" />
 
     <Call
         fn="publish"
         in={{
-            already_fixed: $ctx.read_opened.fixed,
+            already_fixed: $in.request.fixed[$in.row],
             used: $ctx.infer.used
         }}
     />

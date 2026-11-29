@@ -1,5 +1,5 @@
 import bytes from "std:bytes"
-import memory from "memory"
+import borrowText from "core/bytes/borrow_text"
 
 import { line_feed, open_object } from "../const"
 
@@ -47,11 +47,11 @@ export default function (in: Input): Output {
             }
 
             if (span.start != span.end && span.start >= state.previous) {
-                const text = memory.borrowTextRange(
-                    in.source_text,
-                    span.start,
-                    span.end - span.start
-                )
+                const text = borrowText({
+                    source: in.source_text,
+                    first: span.start,
+                    count: span.end - span.start
+                })
 
                 const nl = bytes.indexOfScalar(in.source, state.previous, line_feed)
                 const gap: u64 = span.start > state.previous ? 1 : 0

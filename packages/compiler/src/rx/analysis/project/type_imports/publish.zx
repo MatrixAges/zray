@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import readRowId from "core/named_rows/id"
+import readRowName from "core/named_rows/name"
 import memory from "memory"
 
 import qualify from "../references/qualify"
@@ -7,7 +9,13 @@ import valueKind from "../references/value_kind"
 import type { Input, Output, Row } from "./model"
 
 export default function (in: Input): Output {
-    const alias = in.alias
+    const { alias, group, rows } = in
+
+    const length = match {
+        group != null => memory.listLength(group.exports.names, group.module),
+        _ => in.length
+    }
+
     const qualified: Row[] = []
     const visible: Row[] = []
 
@@ -16,15 +24,31 @@ export default function (in: Input): Output {
         qualified,
         visible
     }, {
-        while: state => state.next < in.length,
+        while: state => state.next < length,
         next: state => {
             const row = state.next
-            const id = memory.readRowId(in.rows, row)
+            const id = match {
+                group != null =>
+                    memory.readListU32(group.exports.ids, group.module, row),
+                rows != null => readRowId({
+                    rows,
+                    index: row
+                }),
+                _ => 0
+            }
             const index = integers.widen(id)
             const visible = index < in.kinds.length && valueKind(in.kinds[index])
 
             if (alias != null || visible) {
-                const original = memory.readRowName(in.rows, row)
+                const original = match {
+                    group != null =>
+                        memory.readListText(group.exports.names, group.module, row),
+                    rows != null => readRowName({
+                        rows,
+                        index: row
+                    }),
+                    _ => ""
+                }
                 const name = match {
                     alias != null => qualify({
                         alias,

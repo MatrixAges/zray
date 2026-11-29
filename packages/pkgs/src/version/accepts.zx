@@ -1,4 +1,4 @@
-import memory from "memory"
+import borrowText from "core/bytes/borrow_text"
 
 import matches from "./matches"
 import { ParseStatus } from "./model"
@@ -38,11 +38,11 @@ export default function (in: Input): Output {
         }
     }
 
-    const pre = memory.borrowTextRange(
-        version,
-        parsed.pre_start,
-        parsed.pre_end - parsed.pre_start
-    )
+    const pre = borrowText({
+        source: version,
+        first: parsed.pre_start,
+        count: parsed.pre_end - parsed.pre_start
+    })
 
     const accepted = matches({
         ...parsed.pick([

@@ -1,7 +1,6 @@
 import strings from "std:string"
+import readByte from "core/column_view/byte"
 import memory from "memory"
-
-import readByte from "../../../../core/column_view/byte"
 
 import type { ReadColumn, TextColumn } from "memory"
 import type { Header } from "../../module_record/model"
@@ -38,19 +37,41 @@ export default function (in: Input): Output {
 
     const path: string? = match {
         kind == header.source_kind =>
-            strings.copy(memory.readTextColumn(source.path, row)),
+            strings.copy((memory.readTextColumn(source.path, row, false) ?? "")),
         _ => null
     }
 
-    const identity = memory.readOptionalTextColumn(header.identity, row)
+    const identity = memory.readTextColumn(header.identity, row, true)
 
     return {
         row,
-        specifier: strings.copy(memory.readTextColumn(header.specifier, row)),
+        specifier:
+            strings.copy(
+                (
+                    memory.readTextColumn(header.specifier, row, false) ?? ""
+                )
+            ),
         identity: identity == null ? null : strings.copy(identity),
-        names: strings.copyList(memory.readTextListColumn(source.names, row)),
+        names:
+            strings.copyList(
+                (
+                    memory.readTextListColumn(
+                        source.names,
+                        row,
+                        false
+                    ) ?? []
+                )
+            ),
         source_names:
-            strings.copyList(memory.readTextListColumn(source.source_names, row)),
+            strings.copyList(
+                (
+                    memory.readTextListColumn(
+                        source.source_names,
+                        row,
+                        false
+                    ) ?? []
+                )
+            ),
         path
     }
 }

@@ -1,6 +1,8 @@
 const std = @import("std");
 const dsl = @import("dsl");
 const schema = @import("schema.zig").builders;
+const checks = @import("checks.zig");
+const label = @import("schema.zig").label;
 pub const ast = dsl.ast;
 pub const parseXml = @import("frontend").parseExpressionXml;
 pub const document = @import("frontend").xml_document;
@@ -17,19 +19,18 @@ pub const TextSource = @import("modules.zig").Text.TextSource;
 pub const TextResult = @import("modules.zig").Text.TextResult;
 pub const parseModules = @import("modules.zig").Text.parseModules;
 pub const parseReachableModules = @import("modules.zig").Text.parseReachableModules;
-pub const module_reference = @import("paths.zig").module_reference;
-pub const dependency_reference = @import("dependency_graph/reference.zig");
-pub const resolveModulePath = @import("paths.zig").resolve;
-pub const validateSourcePath = @import("paths.zig").validateSource;
-pub const normalizeModulePath = @import("paths.zig").normalize;
-pub const normalizeGatewayPath = @import("paths.zig").normalizeGateway;
-pub const normalizeStorePath = @import("paths.zig").normalizeStore;
-pub const resolveStorePath = @import("paths.zig").resolveStore;
-pub const resolveFunctionPath = @import("paths.zig").resolveFunction;
+pub const dependency_reference = @import("modules.zig").References;
+pub const resolveModulePath = Paths.resolve;
+pub const validateSourcePath = Paths.validateSource;
+pub const normalizeModulePath = Paths.normalize;
+pub const normalizeGatewayPath = Paths.normalizeGateway;
+pub const normalizeStorePath = Paths.normalizeStore;
+pub const resolveStorePath = Paths.resolveStore;
+pub const resolveFunctionPath = Paths.resolveFunction;
 pub const Diagnostic = dsl.Diagnostic;
 pub const flow = execution.flow;
 pub const gateway = GatewaySchema;
-pub const store = @import("features/store/root.zig");
+pub const store = StoreSchema;
 pub const execution = @import("steps.zig");
 pub const Step = @import("steps.zig").Step;
 pub const Module = flow.Module;
@@ -232,10 +233,263 @@ const AttributePosition = struct {
 };
 
 pub const GatewaySchema = struct {
-    pub const Gateway = @import("features/gateway/labels/Gateway.zig").Gateway;
-    pub const Group = @import("features/gateway/labels/Group.zig").Group;
-    pub const Route = @import("features/gateway/labels/Route.zig").Route;
-    pub const Protocol = @import("features/gateway/labels/Gateway.zig").Protocol;
-    pub const Method = @import("features/gateway/labels/Route.zig").Method;
-    pub const Entry = @import("features/gateway/entries.zig").Entry;
+    pub const Protocol = enum { http, grpc, websocket, tcp, mqtt };
+    pub const Method = enum(u8) { GET, HEAD, POST, PUT, DELETE, CONNECT, OPTIONS, TRACE, PATCH };
+
+    pub const Route = label("Route", struct {
+        path: []const u8,
+        service: []const u8,
+        method: ?Method = null,
+    }, schema.empty);
+
+    pub const Group = label("Group", struct { prefix: []const u8 }, schema.list(Entry, .{ .min = 1 }));
+
+    pub const Gateway = label("Gateway", struct {
+        name: []const u8,
+        protocol: ?Protocol = null,
+        listen: ?[]const u8 = null,
+        max_header_bytes: u32 = 8192,
+        max_body_bytes: u32 = 1024 * 1024,
+    }, schema.list(Entry, .{}));
+    pub const Entry = struct {
+        pub const Data = union(enum) { route: Route.Data, group: Group.Data };
+
+        pub fn decode(allocator: std.mem.Allocator, input: anytype, reporter: *dsl.Reporter, context: anytype) dsl.Error!Data {
+            const node = dsl.ast.view(input);
+
+            return switch (execution.admitGateway(node.name())) {
+                .Route => .{ .route = try Route.decode(allocator, input, reporter, context) },
+                .Group => .{ .group = try Group.decode(allocator, input, reporter, context) },
+                .Unknown => reporter.fail(.{
+                    .code = .unexpected_element,
+                    .location = node.location(),
+                    .element = node.name(),
+                    .message = "Gateway and Group only allow Route or Group",
+                }),
+            };
+        }
+    };
+};
+
+pub const StoreSchema = struct {
+    const tree = @import("schema.zig").Tree;
+    const Type = flow.Type;
+    pub const groupSeed = @import("features/store/schema/seed.zig").group;
+
+    pub const StoreReference = label("Store", struct {
+        from: []const u8,
+        as: ?[]const u8 = null,
+    }, schema.empty);
+
+    pub const Field = label("Field", struct {
+        name: []const u8,
+        type: []const u8,
+        value: []const u8,
+    }, schema.empty);
+
+    pub const Groups = struct {
+        first: usize,
+        starts: []const u32,
+        next: []const ?u32,
+        offsets: ?[]const u64 = null,
+        pub fn singleton(first: usize) Groups {
+            return .{ .first = first, .starts = &.{0}, .next = &.{null} };
+        }
+    };
+
+    const StoreBase = schema.element("Store", struct {
+        name: []const u8,
+        version: u32,
+    }, schema.list(schema.choice(.{ .type = Type, .object = Object }), .{ .min = 1 }));
+
+    pub const Store = dsl.refineAlloc(StoreBase, checkStore);
+
+    fn checkStore(allocator: std.mem.Allocator, data: StoreBase.Data, input: anytype, context: anytype, reporter: *dsl.Reporter) dsl.Error!void {
+        const node = dsl.ast.view(input);
+        const generated = @import("rx_options").generated_rules;
+
+        try checks.validate("Store", data.attributes, node, reporter);
+
+        if (comptime generated and tree.supports(@TypeOf(node))) {
+            const groups = try validateGroups(allocator, data.children, node, reporter);
+
+            if (comptime @TypeOf(context) == *?Groups) context.* = groups;
+
+            return;
+        }
+
+        const seed = @import("features/store/schema/seed.zig");
+
+        try seed.check(data.children, node, reporter);
+
+        if (comptime generated and @TypeOf(context) == *?Groups) context.* = try seed.group(allocator, node);
+    }
+    fn validateGroups(allocator: std.mem.Allocator, children: anytype, node: anytype, reporter: *dsl.Reporter) dsl.Error!Groups {
+        if (children.len == 1 and children[0] == .object) return .singleton(0);
+        if (children.len > std.math.maxInt(u32)) return error.OutOfMemory;
+
+        var buffer: [1024]u8 align(@alignOf(u64)) = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, allocator);
+        var arena = std.heap.ArenaAllocator.init(scratch.allocator());
+
+        defer arena.deinit();
+
+        const temporary = arena.allocator();
+        const rule = @import("generated_rx_store_schema");
+        var input: std.meta.Child(rule.Input) = undefined;
+        const result = try tree.invoke(rule, temporary, node, &input);
+
+        if (result.diagnostic) |issue| {
+            if (issue.where) |cursor| return checks.fail(tree.at(node, cursor), issue.attribute, issue.message, reporter);
+
+            return checks.fail(node, issue.attribute, issue.message, reporter);
+        }
+
+        const first: usize = @intCast(result.first);
+
+        if (result.singleton) return .singleton(first);
+
+        return .{
+            .first = first,
+            .starts = try allocator.dupe(u32, result.starts),
+            .next = try allocator.dupe(?u32, result.next),
+            .offsets = try allocator.dupe(u64, result.offsets),
+        };
+    }
+
+    const ObjectBase = schema.element("Object", struct { name: []const u8 }, schema.list(Field, .{ .min = 1 }));
+    pub const Object = dsl.refineAlloc(ObjectBase, checkObject);
+
+    fn checkObject(allocator: std.mem.Allocator, data: ObjectBase.Data, node: anytype, _: anytype, reporter: *dsl.Reporter) dsl.Error!void {
+        const view = dsl.ast.view(node);
+
+        try checks.validate("Object", data.attributes, view, reporter);
+        if (comptime @import("rx_options").generated_rules and tree.supports(@TypeOf(view))) return uniqueFields(allocator, view, reporter);
+        try checks.uniqueChildren(node, "Field", "name", reporter);
+    }
+    fn uniqueFields(allocator: std.mem.Allocator, node: anytype, reporter: *dsl.Reporter) dsl.Error!void {
+        const count = node.childCount();
+
+        if (count < 2) return;
+        if (count > std.math.maxInt(u32)) return error.OutOfMemory;
+
+        const found = try tree.run(@import("generated_rx_store_unique"), allocator, node) orelse return;
+
+        return checks.fail(tree.at(node, found), "name", "Duplicate RX declaration", reporter);
+    }
+};
+
+pub const Paths = struct {
+    const generated = @import("rx_options").generated_paths;
+    const Native = @import("dependency_graph/seed.zig").Paths;
+    pub const Error = error{ InvalidPath, OutOfMemory };
+    pub const SourceKind = enum { module, store };
+
+    pub fn validateSource(allocator: std.mem.Allocator, path: []const u8, kind: SourceKind) Error!void {
+        if (comptime !generated) return Native.validateSource(allocator, path, kind);
+
+        return switch (kind) {
+            .module => validateKind(path, .ModuleFile, ""),
+            .store => validateKind(path, .SpecialFile, ".store.rx"),
+        };
+    }
+
+    pub fn isModuleFile(path: []const u8) bool {
+        if (comptime !generated) return Native.isModuleFile(path);
+
+        return check(path, "", .ModuleFile);
+    }
+
+    pub fn isModuleReference(path: []const u8) bool {
+        if (comptime !generated) return Native.isModuleReference(path);
+
+        return check(path, "", .ModuleReference);
+    }
+
+    pub fn isFunctionReference(path: []const u8) bool {
+        if (comptime !generated) return Native.isFunctionReference(path);
+
+        return check(path, "", .FunctionReference);
+    }
+    pub fn normalize(allocator: std.mem.Allocator, path: []const u8) Error![]const u8 {
+        if (comptime !generated) return Native.normalize(allocator, path);
+
+        return resolvePath(allocator, null, path, .ModuleFile, "");
+    }
+    pub fn normalizeGateway(allocator: std.mem.Allocator, path: []const u8) Error![]const u8 {
+        if (comptime !generated) return Native.normalizeGateway(allocator, path);
+
+        return resolvePath(allocator, null, path, .SpecialFile, ".gateway.rx");
+    }
+    pub fn normalizeStore(allocator: std.mem.Allocator, path: []const u8) Error![]const u8 {
+        if (comptime !generated) return Native.normalizeStore(allocator, path);
+
+        return resolvePath(allocator, null, path, .SpecialFile, ".store.rx");
+    }
+    pub fn resolve(allocator: std.mem.Allocator, owner: []const u8, reference: []const u8) Error![]const u8 {
+        if (comptime !generated) return Native.resolve(allocator, owner, reference);
+
+        return resolvePath(allocator, owner, reference, .ModuleReference, "");
+    }
+    pub fn resolveStore(allocator: std.mem.Allocator, owner: []const u8, reference: []const u8) Error![]const u8 {
+        if (comptime !generated) return Native.resolveStore(allocator, owner, reference);
+
+        return resolvePath(allocator, owner, reference, .StoreReference, "");
+    }
+    pub fn resolveFunction(allocator: std.mem.Allocator, owner: []const u8, reference: []const u8) Error![]const u8 {
+        if (comptime !generated) return Native.resolveFunction(allocator, owner, reference);
+
+        return resolvePath(allocator, owner, reference, .FunctionReference, "");
+    }
+
+    const check_rule = @import("generated_path_kind");
+    const path_rule = @import("generated_paths");
+    const PathParameter = @typeInfo(@TypeOf(path_rule.executeValue)).@"fn".param_types[1].?;
+    const PathRequest = if (@typeInfo(PathParameter) == .pointer) std.meta.Child(PathParameter) else PathParameter;
+    const Kind = @FieldType(PathRequest, "kind");
+    const CheckKind = @FieldType(std.meta.Child(check_rule.Input), "kind");
+    const PathResult = @typeInfo(@TypeOf(path_rule.executeValue(undefined, undefined))).error_union.payload;
+
+    fn check(path: []const u8, suffix: []const u8, kind: CheckKind) bool {
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+        return check_rule.executeValue(empty.allocator(), &.{ .path = path, .suffix = suffix, .kind = kind }) catch unreachable;
+    }
+    fn validateKind(path: []const u8, kind: Kind, suffix: []const u8) Error!void {
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+
+        _ = try run(empty.allocator(), &.{ .directory = &.{}, .owner = null, .path = path, .kind = kind, .suffix = suffix, .collect = false });
+    }
+    fn resolvePath(allocator: std.mem.Allocator, owner: ?[]const u8, path: []const u8, kind: Kind, suffix: []const u8) Error![]const u8 {
+        var arena = std.heap.ArenaAllocator.init(allocator);
+
+        defer arena.deinit();
+
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+        const result = try run(scratch.allocator(), &.{ .directory = &.{}, .owner = owner, .path = path, .kind = kind, .suffix = suffix, .collect = true });
+
+        return allocator.dupe(u8, result.text);
+    }
+    fn run(allocator: std.mem.Allocator, input: *const PathRequest) Error!PathResult {
+        const result = path_rule.executeValue(allocator, if (@typeInfo(PathParameter) == .pointer) input else input.*) catch |err| switch (@as(anyerror, err)) {
+            error.Overflow, error.OutOfMemory => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        if (!result.valid) return error.InvalidPath;
+
+        return result;
+    }
+};
+
+pub const module_reference = struct {
+    const project = @import("frontend").project;
+
+    pub fn dependencies(options: project.Options, owner: []const u8) []const project.Package {
+        return project.ImportScope.init(options.package_scopes, owner).dependencies(options.packages);
+    }
+    pub fn isPackage(reference: []const u8, packages: []const project.Package) bool {
+        return project.matchPackage(packages, reference, false).first != null;
+    }
 };

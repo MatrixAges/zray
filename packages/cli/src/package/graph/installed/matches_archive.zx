@@ -18,8 +18,8 @@ export default function (in: Input): Output {
         return false
     }
 
-    const name = memory.readTextColumn(locked.names, row)
-    const version = memory.readTextColumn(locked.versions, row)
+    const name = (memory.readTextColumn(locked.names, row, false) ?? "")
+    const version = (memory.readTextColumn(locked.versions, row, false) ?? "")
     const count = memory.listLength(locked.edge_names, row)
 
     const allowed = manifest.workspace == null

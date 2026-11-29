@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import memory from "memory"
+import readRowId from "core/named_rows/id"
 
 import type { NamedRows } from "memory"
 
@@ -18,7 +18,10 @@ export default function (in: Input): Output {
     }, {
         while: state => state.valid && state.row < in.length,
         next: state => {
-            const id = memory.readRowId(in.aliases, state.row)
+            const id = readRowId({
+                rows: in.aliases,
+                index: state.row
+            })
 
             state.valid = integers.widen(id) < in.type_count
             state.row += 1

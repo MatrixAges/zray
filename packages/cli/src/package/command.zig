@@ -14,8 +14,7 @@ pub fn run(init: std.process.Init, request: anytype, args: []const []const u8, o
         .PackageInit => initialize(io, allocator, args, output, errors),
         .PackageIndex, .PackageResolve => registry(io, allocator, request, output, errors),
         .PackageInspect => inspect(io, allocator, path, output, errors),
-        .PackageGraph => display(@import("graph.zig"), io, allocator, path, output, errors),
-        .PackageWorkspace => display(@import("workspace.zig"), io, allocator, path, output, errors),
+        .PackageGraph, .PackageWorkspace => @import("graph.zig").display(io, allocator, path, request.action == .PackageGraph, output, errors),
         .PackageUsage, .PackageIndexUsage => usage(request.action, errors),
         else => unreachable,
     };
@@ -35,26 +34,6 @@ fn usage(action: anytype, writer: *std.Io.Writer) std.Io.Writer.Error!bool {
     }
 
     return false;
-}
-
-fn display(comptime Loader: type, io: std.Io, allocator: std.mem.Allocator, path: []const u8, output: *std.Io.Writer, errors: *std.Io.Writer) !bool {
-    var result = try Loader.load(io, allocator, path);
-
-    defer result.deinit();
-
-    if (result.diagnostic) |message| {
-        try errors.print("{s}\n", .{message});
-
-        return false;
-    }
-
-    if (Loader == @import("graph.zig")) {
-        try result.write(output);
-    } else try std.json.Stringify.value(result.packages, .{ .whitespace = .indent_2 }, output);
-
-    try output.writeByte('\n');
-
-    return true;
 }
 
 fn inspect(io: std.Io, allocator: std.mem.Allocator, path: []const u8, output: *std.Io.Writer, errors: *std.Io.Writer) !bool {

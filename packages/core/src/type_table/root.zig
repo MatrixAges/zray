@@ -1,19 +1,18 @@
 const std = @import("std");
+const Layouts = @import("../ir.zig").Layouts;
 const model = @import("root.zig").Rows;
-const schema = @import("../ir/schema.zig");
-const Layout = schema.Types;
 const Self = @This();
 
-kinds: schema.column(Layout, "kinds", []const u8) = &.{},
-first: schema.column(Layout, "first", []const u32) = &.{},
-second: schema.column(Layout, "second", []const u32) = &.{},
-labels: schema.column(Layout, "labels", []const []const u8) = &.{},
-children: schema.column(Layout, "children", []const u32) = &.{},
-field_types: schema.column(Layout, "field_types", []const u32) = &.{},
-field_names: schema.column(Layout, "field_names", []const []const u8) = &.{},
-names: schema.column(Layout, "names", []const []const u8) = &.{},
+kinds: []const u8 = &.{},
+first: []const u32 = &.{},
+second: []const u32 = &.{},
+labels: []const []const u8 = &.{},
+children: []const u32 = &.{},
+field_types: []const u32 = &.{},
+field_names: []const []const u8 = &.{},
+names: []const []const u8 = &.{},
 comptime {
-    schema.checkFields(Layout, Self);
+    if (Layouts != void) @import("../columns.zig").checkLayout(Layouts.TypeColumns, Self, false);
 }
 
 pub fn count(self: Self) usize {
@@ -35,7 +34,7 @@ pub fn prefix(self: Self, len: usize) Self {
     result.second = self.second[0..len];
     result.labels = self.labels[0..len];
 
-    const ends = if (comptime schema.generated) retainedEnds(&result, len) else result.seedEnds();
+    const ends = if (comptime Layouts != void) retainedEnds(&result, len) else result.seedEnds();
     result.children = self.children[0..ends.children];
     result.field_types = self.field_types[0..ends.fields];
     result.field_names = self.field_names[0..ends.fields];

@@ -40,8 +40,9 @@ export default function (in: Input): Output {
                 const dev = edge >= production.count
                 const entries = dev ? development : production
                 const row = dev ? edge - production.count : edge
-                const name = memory.readTextColumn(entries.names, row)
-                const range = memory.readTextColumn(entries.requirements, row)
+                const name = (memory.readTextColumn(entries.names, row, false) ?? "")
+                const range =
+                    (memory.readTextColumn(entries.requirements, row, false) ?? "")
                 const spec = parse({
                     name,
                     requirement: range

@@ -436,11 +436,16 @@ pub const codec = struct {
     const generated = @import("parser_options").generated_parser;
     const marker = "zxc.library.v2\n";
     const legacy_marker = "zxc.library.v1\n";
-    const layout = @import("generated_library_envelope_layout");
+    const seed_header_width = marker.len + 65;
+    const constants = if (generated) @import("generated_library_envelope_constants").@"zx.constants" else void;
     const opening = @import("generated_library_envelope_open");
     const sealing = @import("generated_library_envelope_seal");
     const header = @import("generated_library_envelope_header");
     const versions_rule = @import("generated_library_envelope_versions");
+
+    comptime {
+        if (generated) std.debug.assert(constants.header_width == seed_header_width);
+    }
 
     const Frame = struct {
         bytes: []const u8,
@@ -468,7 +473,7 @@ pub const codec = struct {
         const value = payloadOf(library);
 
         if (comptime generated) {
-            const width = headerSize();
+            const width = constants.header_width;
             var out = try frontend.artifact_json.write(allocator, value, width);
 
             errdefer out.deinit();
@@ -508,7 +513,7 @@ pub const codec = struct {
 
         try compiled.validate(allocator, library.graph());
 
-        const width = headerSize();
+        const width = constants.header_width;
         var writer = file.writer(io, &.{});
 
         try writer.seekToUnbuffered(width);
@@ -528,12 +533,6 @@ pub const codec = struct {
 
         try file.writePositionalAll(io, text, 0);
     }
-    fn headerSize() usize {
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
-
-        return @intCast(layout.executeValue(empty.allocator(), {}) catch unreachable);
-    }
-
     fn payloadOf(library: *const Result) Payload {
         return .{
             .ir_version = zx.ir_version,
@@ -631,7 +630,7 @@ pub const codec = struct {
         return versions_rule.executeValue(empty.allocator(), &input) catch unreachable;
     }
     fn openSeed(bytes: []const u8) ?Frame {
-        const header_len = marker.len + 65;
+        const header_len = seed_header_width;
         const legacy = std.mem.startsWith(u8, bytes, legacy_marker);
 
         if (bytes.len < header_len or (!legacy and !std.mem.startsWith(u8, bytes, marker)) or bytes[header_len - 1] != '\n') return null;

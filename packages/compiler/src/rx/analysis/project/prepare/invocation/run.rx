@@ -27,14 +27,27 @@
             setter={[$store.invocation.effect]}
         />
 
-        <If on={$in.has_store_reads}>
-            <Call
-                fn="stage"
-                in={{
-                    step: Effect.Step.ReadGetters
-                }}
-                setter={[$store.invocation.effect]}
-            />
+        <If on={$in.store_scope.names.length != 0}>
+            <Call fn="read_expression" in={$store.invocation.effect} />
+
+            <If on={$ctx.read_expression != null}>
+                <Call
+                    module="../../../store/access/bind"
+                    in={{
+                        ...$ctx.read_expression,
+                        scope: $in.store_scope
+                    }}
+                />
+
+                <Call
+                    fn="stage"
+                    in={{
+                        step: Effect.Step.PublishGetters,
+                        getters: $ctx.bind
+                    }}
+                    setter={[$store.invocation.effect]}
+                />
+            </If>
         </If>
     </If>
 
@@ -42,7 +55,26 @@
         <Call
             fn="stage"
             in={{
-                step: Effect.Step.AuthorizeSetter
+                step: Effect.Step.ReadSetter
+            }}
+            setter={[$store.invocation.effect]}
+        />
+
+        <Call fn="read_expression" in={$store.invocation.effect} />
+
+        <Call
+            fn="../../../store/access/setter"
+            in={{
+                expression: $ctx.read_expression,
+                scope: $in.store_scope
+            }}
+        />
+
+        <Call
+            fn="stage"
+            in={{
+                step: Effect.Step.PublishSetter,
+                setter: $ctx.setter
             }}
             setter={[$store.invocation.effect]}
         />

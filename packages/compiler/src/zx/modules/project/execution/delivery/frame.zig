@@ -1,7 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const owner = @import("../../../project.zig");
-const input = @import("../../../module_input.zig");
 const indexed = @import("../../../parse_cache.zig").indexed_enabled;
 const Loading = @import("../../load/host.zig");
 const Target = @import("../../target/host.zig");
@@ -14,7 +13,7 @@ const Self = @This();
 
 const Item = union(enum) {
     native: @TypeOf(owner.import_view.get(@as(zx.syntax.header.Native, undefined), 0)),
-    indexed: if (indexed) @TypeOf(owner.import_view.get(@as(input.Indexed, undefined).header(), 0)) else void,
+    indexed: if (indexed) @TypeOf(owner.import_view.get(@as(*const @import("../../../../frontend/module_result.zig").Indexed, undefined).header(), 0)) else void,
 };
 
 walk: *Loading.Walk,
@@ -404,7 +403,7 @@ pub const Delivery = struct {
                 break :result .{ .exports = &.{}, .signatures = &deferred };
             },
             .Compiled, .Native => frame.imported,
-            .Intrinsic => .{ .exports = &.{}, .members = &@import("../../../intrinsic.zig").exports },
+            .Intrinsic => .{ .exports = &.{}, .members = &@import("../../../function_import.zig").Intrinsic.exports },
             .External => unreachable,
         };
 

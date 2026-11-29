@@ -7,7 +7,7 @@ export default function (in: Input): Output {
     const { interfaces, row } = in
 
     return {
-        specifier: memory.readTextColumn(interfaces.specifiers, row),
-        path: memory.readTextColumn(interfaces.paths, row)
+        specifier: (memory.readTextColumn(interfaces.specifiers, row, false) ?? ""),
+        path: (memory.readTextColumn(interfaces.paths, row, false) ?? "")
     }
 }

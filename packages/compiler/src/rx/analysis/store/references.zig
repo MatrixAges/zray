@@ -5,7 +5,7 @@ const rx = @import("rx");
 const Store = @import("../store.zig");
 const target = @import("../call/target.zig");
 const Graph = @import("../project/source_graph/model.zig");
-const Declarations = @import("../project/declarations.zig");
+const Declarations = @import("../project/prepare.zig").Declarations;
 const generated = @import("rx_options").generated_graph;
 
 const Row = struct {

@@ -39,11 +39,17 @@ export default function (in: Input): Output {
         next: state => {
             const base: string[] = [textField({
                 key: specifier_key,
-                value: memory.readTextColumn(rows.specifier, state.row)
+                value: (
+                    memory.readTextColumn(
+                        rows.specifier,
+                        state.row,
+                        false
+                    ) ?? ""
+                )
             })]
 
             const export_name =
-                memory.readOptionalTextColumn(rows.export_name, state.row)
+                memory.readTextColumn(rows.export_name, state.row, true)
 
             const with_export: string[] = match {
                 export_name == null => base,
@@ -55,7 +61,13 @@ export default function (in: Input): Output {
 
             const fields = with_export.push(textField({
                 key: signature_key,
-                value: memory.readTextColumn(rows.signature, state.row)
+                value: (
+                    memory.readTextColumn(
+                        rows.signature,
+                        state.row,
+                        false
+                    ) ?? ""
+                )
             }))[0].push(implementation({
                 rows: implementations,
                 row: state.row

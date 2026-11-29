@@ -1,4 +1,5 @@
 import type { BuildStatus } from "compilation_host"
+import type { StageExport } from "library_stage_host"
 
 export enum Stage {
     Start,
@@ -21,11 +22,15 @@ export type Input = {
     has_exports: bool,
     fallback_entry?: string,
     watching: bool,
-    accepted: bool
+    accepted: bool,
+    cwd: string,
+    random?: u8[],
+    windows: bool
 }
 
 export type Step = {
     stage: Stage,
-    entry?: string,
+    fallback?: StageExport,
+    staging?: string,
     status?: BuildStatus
 }

@@ -34,7 +34,7 @@ export default function (in: Input): Output {
 
     const namespace: string? = match {
         !callable || !native || invalid => null,
-        names != null => memory.readTextColumn(names.locals, 0),
+        names != null => (memory.readTextColumn(names.locals, 0, false) ?? ""),
         _ => encoding.sliceBytes(
             in.names.source,
             in.names.locals[0].start,

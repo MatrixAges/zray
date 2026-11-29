@@ -1,33 +1,29 @@
-import memory from "memory"
-
 import type { WorkspaceMember, WorkspacePlan } from "lint_workflow_host"
-import type { ListColumn, ReadColumn, TextColumn } from "memory"
+import type { Output as Members } from "../../package/project/members"
 
-export type Input = {
+export type Input = Members & {
     root: string,
-    root_manifest: string,
-    members: u64,
-    paths: TextColumn,
-    entries: ReadColumn,
-    exports: ListColumn
+    root_manifest: string
 }
 
 export type Output = WorkspacePlan
 
 export default function (in: Input): Output {
+    const { root, root_manifest } = in
+
     const empty: WorkspaceMember[] = []
 
     const members = loop({
         index: 0,
         items: empty
     }, {
-        while: state => state.index < in.members,
+        while: state => state.index < in.paths.length,
         next: state => {
-            const index = state.index
+            const manifest = in.manifests[state.index]
             const row = {
-                path: memory.readTextColumn(in.paths, index),
-                entry: memory.readOptionalTextColumn(in.entries, index) != null,
-                has_exports: memory.listLength(in.exports, index) != 0
+                path: in.paths[state.index],
+                entry: manifest.entry != null,
+                has_exports: manifest.exports.length != 0
             }
 
             state.items = state.items.push(row)[0]
@@ -37,8 +33,8 @@ export default function (in: Input): Output {
     })
 
     return {
-        root: in.root,
-        root_manifest: in.root_manifest,
+        root,
+        root_manifest,
         members
     }
 }

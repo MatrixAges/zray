@@ -1,6 +1,7 @@
 import type { Run as Invocation } from "../invocation/model"
 import type { Labels } from "../selection/model"
 import type { Header } from "./payload/shape"
+import type { Counts, Input as RawTree } from "./raw/model"
 import type { Tree } from "./tree"
 
 export type Index = {
@@ -76,9 +77,17 @@ export type Body = {
 
 export type Next = [Body, u64]
 
+export type Assembly = {
+    rows: Rows,
+    labels: Labels
+}
+
 export type Run = {
     invocation: Invocation,
     body?: Body,
+    capacity?: Counts,
+    raw?: RawTree,
+    assembly?: Assembly,
     remaining: u64
 }
 

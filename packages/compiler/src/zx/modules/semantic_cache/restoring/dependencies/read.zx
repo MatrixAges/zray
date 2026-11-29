@@ -1,6 +1,5 @@
+import readByte from "core/column_view/byte"
 import memory from "memory"
-
-import readByte from "../../../../../core/column_view/byte"
 
 import type { Columns, Dependency as Output } from "./model"
 
@@ -13,10 +12,12 @@ export default function (in: Input): Output {
     const { columns, row } = in
 
     const header = columns.header
-    const specifier = memory.readTextColumn(header.specifier, row)
-    const identity = memory.readOptionalTextColumn(header.identity, row)
-    const names = memory.readTextListColumn(columns.names, row)
-    const source_names = memory.readTextListColumn(columns.source_names, row)
+    const specifier = (memory.readTextColumn(header.specifier, row, false) ?? "")
+    const identity = memory.readTextColumn(header.identity, row, true)
+    const names = (memory.readTextListColumn(columns.names, row, false) ?? [])
+
+    const source_names =
+        (memory.readTextListColumn(columns.source_names, row, false) ?? [])
 
     const target = readByte({
         column: header.target_kind,
@@ -45,15 +46,15 @@ export default function (in: Input): Output {
         target,
         path: match {
             compiled || target == header.source_kind =>
-                memory.readTextColumn(columns.path, row),
+                (memory.readTextColumn(columns.path, row, false) ?? ""),
             _ => ""
         },
         instance: match {
-            compiled => memory.readTextColumn(columns.instance, row),
+            compiled => (memory.readTextColumn(columns.instance, row, false) ?? ""),
             _ => ""
         },
         member: match {
-            compiled => memory.readTextColumn(columns.member, row),
+            compiled => (memory.readTextColumn(columns.member, row, false) ?? ""),
             _ => ""
         }
     }

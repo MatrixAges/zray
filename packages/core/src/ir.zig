@@ -14,13 +14,13 @@ pub const StatementRow = @import("control_table/model.zig").Rows.Statement;
 pub const FunctionId = enum(u32) { _ };
 pub const Signature = @import("signature_table/root.zig").Signature;
 pub const SignatureTable = @import("signature_table/root.zig");
-pub const SignatureStorage = @import("signature_table/storage.zig");
+pub const SignatureStorage = @import("signature_table/root.zig").Storage;
 pub const FunctionTable = @import("function_table/root.zig");
 pub const FunctionView = @import("function_table/root.zig").View;
 pub const FunctionStorage = @import("function_table/storage.zig");
 pub const NativeModuleId = enum(u32) { _ };
 pub const NativeModuleTable = @import("native_module_table/root.zig");
-pub const NativeModuleStorage = @import("native_module_table/storage.zig");
+pub const NativeModuleStorage = @import("native_module_table/root.zig").Storage;
 pub const NativeBindings = @import("native_module_table/root.zig").Bindings;
 pub const Ownership = enum { copy, borrowed, owned };
 pub const Scalar = @import("type_table/root.zig").Rows.Scalar;
@@ -37,7 +37,7 @@ pub const ExpressionRow = @import("expression_table/row.zig").Expression;
 pub const ScopeRow = @FieldType(@FieldType(ExpressionRow, "value"), "scope");
 pub const MatchRow = @FieldType(@FieldType(ExpressionRow, "value"), "match_expr");
 pub const SymbolTable = @import("symbol_table/root.zig");
-pub const SymbolStorage = @import("symbol_table/storage.zig");
+pub const SymbolStorage = @import("symbol_table/root.zig").Storage;
 pub const Symbol = struct { name: []const u8, type_id: TypeId, span: Span, ownership: Ownership = .copy };
 
 pub const Export = struct {
@@ -45,14 +45,14 @@ pub const Export = struct {
     type_id: TypeId,
     const memory = @import("memory");
 
-    pub const NameRows = []const memory.NamedId;
+    pub const NameRows = memory.NamedRows;
 
     pub fn borrowNames(exports: []const Export) NameRows {
         return memory.borrowNamedRows("type_id", exports);
     }
 
     pub fn viewNames(comptime View: type, rows: *const NameRows) View {
-        return .{ .rows = @ptrCast(rows), .length = rows.len };
+        return .{ .rows = @import("columns.zig").pointer(@FieldType(View, "rows"), rows), .length = rows.count };
     }
 };
 
@@ -164,9 +164,11 @@ pub const Statement = union(enum) {
 
 pub const ParallelCall = struct { symbol: ?SymbolId, value: ExprId };
 pub const SwitchCase = struct { value: ?ExprId, body: BlockId };
-pub const StoreMode = @import("ir/schema.zig").StoreMode;
+const abi = @import("ir_abi");
+pub const Layouts = if (@hasDecl(abi, "layouts")) abi.layouts.@"zig:memory/columns" else void;
+pub const StoreMode = if (Layouts != void) Layouts.StoreMode else enum { transaction, orchestration };
 pub const StoreTable = @import("store_table/root.zig");
-pub const StoreStorage = @import("store_table/storage.zig");
+pub const StoreStorage = @import("store_table/root.zig").Storage;
 pub const StoreSlot = struct { path: []const u8, type_id: TypeId, handle: []const u8 = "", readable: bool = true, writable: bool = true };
 
 pub const NativeModule = struct {
@@ -200,7 +202,7 @@ pub const External = struct {
 };
 
 pub const ContractTable = @import("contract_table/root.zig");
-pub const ContractStorage = @import("contract_table/storage.zig");
+pub const ContractStorage = @import("contract_table/root.zig").Storage;
 
 pub const Contract = struct {
     kind: @import("syntax.zig").ContractKind,

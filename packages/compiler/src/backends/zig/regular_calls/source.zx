@@ -18,7 +18,13 @@ export default function (in: Input): Output {
     }
 
     if (position < ranges.initializers) {
-        return memory.readTextColumn(sources.initializers, position - ranges.roots)
+        return (
+            memory.readTextColumn(
+                sources.initializers,
+                position - ranges.roots,
+                false
+            ) ?? ""
+        )
     }
 
     return sources.functions[position - ranges.initializers]

@@ -162,7 +162,7 @@ pub fn lowerReference(self: *Lower, id: ir.FunctionId, variant: Variant) Lower.E
     const target = referenceSource(self, id, variant);
     const ast_writer = AstWriterStorage.init(self);
     const writer = ast_writer.bind();
-    const input: ReferenceInput = .{ .frame = @ptrCast(self), .writer = @ptrCast(&writer), .target = &target };
+    const input: ReferenceInput = .{ .writer = @ptrCast(&writer), .target = &target };
     var scratch = std.heap.ArenaAllocator.init(self.workspace);
     var buffer: [std.heap.page_size_min]u8 = undefined;
     var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());

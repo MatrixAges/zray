@@ -8,7 +8,7 @@ fn beforeTask(allocator: std.mem.Allocator, program: f.ir.Program) !void {
     try std.testing.expect(frontend.validateTypes(program.types));
 
     for (0..program.expressions.count()) |index| {
-        try std.testing.expect(checks.expressions.validate(program, index));
+        try std.testing.expect(checks.expressions.validate(program, program.expressions.at(index), index));
     }
 
     try std.testing.expect(try checks.scopes.validate(allocator, program));

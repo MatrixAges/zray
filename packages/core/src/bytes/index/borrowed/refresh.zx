@@ -59,7 +59,7 @@ export default function (in: Input): Output {
             const location = probeSlice({
                 keys,
                 buckets: s.items,
-                text: memory.readTextColumn(keys, s.index)
+                text: (memory.readTextColumn(keys, s.index, false) ?? "")
             })
             s.items = s.items.with(location.slot, integers.narrow(s.index + 1))
             s.index += 1

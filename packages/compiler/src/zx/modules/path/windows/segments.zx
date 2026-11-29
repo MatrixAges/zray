@@ -1,0 +1,57 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import { current_directory, parent_directory } from "../const"
+import isSeparator from "./separator"
+
+export type Segments = {
+    names: string[],
+    parents: u64,
+    absolute: bool
+}
+
+export type Input = {
+    state: Segments,
+    path: string,
+    start: u64
+}
+
+export type Output = Segments
+
+export default function (in: Input): Output {
+    const { state, path, start } = in
+
+    const source = bytes.fromText(path)
+
+    return loop({
+        ...state,
+        cursor: start
+    }, {
+        while: value => value.cursor < source.length,
+        next: value => {
+            const first = value.cursor
+
+            const end = loop(first, {
+                while: index => index < source.length && !isSeparator(source[index]),
+                next: index => {
+                    index += 1
+                }
+            })
+
+            const name = encoding.sliceBytes(path, first, end)
+
+            if (name == parent_directory) {
+                if (value.names.length != 0) {
+                    value.names = value.names.pop()[0]
+                } else if (!value.absolute) {
+                    value.parents += 1
+                }
+            } else if (name != "" && name != current_directory) {
+                value.names = value.names.push(name)[0]
+            }
+
+            value.cursor = end < source.length ? end + 1 : end
+        },
+        return: value => value.omit(["cursor"])
+    })
+}

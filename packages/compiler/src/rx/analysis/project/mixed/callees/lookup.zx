@@ -1,4 +1,4 @@
-import columns from "memory/columns"
+import readIndirectText from "core/column_view/indirect_text"
 
 import member from "../../../call/named/member"
 import resultName from "../../../result_name/select"
@@ -38,7 +38,10 @@ export default function (in: Input): Output {
             }
         }
 
-        const reference = columns.readIndirectTextColumn(in.calls.references, position)
+        const reference = readIndirectText({
+            column: in.calls.references,
+            index: position
+        })
 
         const name = resultName({
             reference,

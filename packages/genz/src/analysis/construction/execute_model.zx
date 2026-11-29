@@ -1,15 +1,21 @@
 import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
-import type { Output, Request } from "./model"
+import type { Ast, Output } from "./model"
+import type { Input as Preparation } from "./prepare/model"
 
 export type Execute = {
-    frame: Lowering,
     writer: AstWriter,
-    request: Request
+    preparation: Preparation,
+    value: u32,
+    is_tuple: bool,
+    arity: u64
 }
 
 export type PublishAst = {
-    frame: Lowering,
     writer: AstWriter,
     output: Output
+}
+
+export type Snapshot = {
+    requested: bool,
+    ast: Ast
 }

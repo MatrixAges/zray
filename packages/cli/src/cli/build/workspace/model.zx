@@ -1,5 +1,6 @@
 import type { TextColumn } from "memory"
 import type { NodeResources } from "native_build_host"
+import type { RenderedFile } from "../abi/workflow"
 
 export type Identity = {
     entry: string,
@@ -32,7 +33,7 @@ export type HostResourceWrite = HostResources & {
 export type Input = {
     separator: string,
     identity: Identity,
-    views: Files,
+    views: RenderedFile[],
     modules: Files
 }
 
@@ -54,7 +55,7 @@ export type ByteArtifact = {
 export type Paths = Workspace.Pick("directory", "separator")
 
 export type ViewGroup = Workspace & {
-    files: Files
+    files: RenderedFile[]
 }
 
 export type ViewWrite = ViewGroup & {

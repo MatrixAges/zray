@@ -1,5 +1,4 @@
 import integers from "std:integer"
-import { retainLoweringText } from "lowering_host"
 
 import binding from "../../../ast/context/binding"
 import block from "../../../ast/context/block"
@@ -7,20 +6,24 @@ import identifier from "../../../ast/context/identifier"
 import object from "../../../ast/context/object"
 import appendValues from "../../../ast/fields/append_values"
 import fresh from "../../../ast/fresh"
+import retainText from "../../../ast/rows/retain_text"
 import { context_prefix, block_prefix } from "./const"
 import container from "./container"
 
 import type { Readable as Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const frame = in.state.source.frame
+    const writer = in.state.source.writer
 
     const name = fresh({
         serial: in.state.context.serial,
         prefix: context_prefix
     })
 
-    const context_name = retainLoweringText(frame, name.name)
+    const context_name = retainText([
+        writer,
+        name.name
+    ])
 
     const type_node = identifier({
         state: in.state.context,
@@ -50,7 +53,10 @@ export default function (in: Input): Output {
         prefix: block_prefix
     })
 
-    const block_name = retainLoweringText(frame, label.name)
+    const block_name = retainText([
+        writer,
+        label.name
+    ])
 
     const fields_first = integers.narrow(
         integers.widen(in.state.source.bases.field_base) + values.name.length

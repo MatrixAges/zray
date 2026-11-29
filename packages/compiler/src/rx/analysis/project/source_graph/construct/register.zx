@@ -29,9 +29,24 @@ export default function (in: Input): Output {
             const row = index.keys.length
             const is_store = row >= ranges.rx_end
             const path = match {
-                row < ranges.zx_count => memory.readTextColumn(paths.zx, row),
-                is_store => memory.readTextColumn(paths.stores, row - ranges.rx_end),
-                _ => memory.readTextColumn(paths.rx, row - ranges.zx_count)
+                row < ranges.zx_count =>
+                    (memory.readTextColumn(paths.zx, row, false) ?? ""),
+                is_store =>
+                    (
+                        memory.readTextColumn(
+                            paths.stores,
+                            row - ranges.rx_end,
+                            false
+                        ) ?? ""
+                    ),
+                _ =>
+                    (
+                        memory.readTextColumn(
+                            paths.rx,
+                            row - ranges.zx_count,
+                            false
+                        ) ?? ""
+                    )
             }
 
             if (row >= ranges.zx_count) {

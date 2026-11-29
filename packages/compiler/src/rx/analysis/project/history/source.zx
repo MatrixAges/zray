@@ -25,18 +25,50 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.row
             const before_path =
-                bytes.fromText(memory.readTextColumn(earlier.paths, row))
+                bytes.fromText(
+                    (
+                        memory.readTextColumn(
+                            earlier.paths,
+                            row,
+                            false
+                        ) ?? ""
+                    )
+                )
             const after_path =
-                bytes.fromText(memory.readTextColumn(current.paths, row))
+                bytes.fromText(
+                    (
+                        memory.readTextColumn(
+                            current.paths,
+                            row,
+                            false
+                        ) ?? ""
+                    )
+                )
 
             if (!bytes.equals(before_path, after_path)) {
                 state.same_path = false
                 state.same_text = false
             } else {
                 const before =
-                    bytes.fromText(memory.readTextColumn(earlier.texts, row))
+                    bytes.fromText(
+                        (
+                            memory.readTextColumn(
+                                earlier.texts,
+                                row,
+                                false
+                            ) ?? ""
+                        )
+                    )
                 const after =
-                    bytes.fromText(memory.readTextColumn(current.texts, row))
+                    bytes.fromText(
+                        (
+                            memory.readTextColumn(
+                                current.texts,
+                                row,
+                                false
+                            ) ?? ""
+                        )
+                    )
 
                 if (bytes.equals(before, after)) {
                     state.row += 1

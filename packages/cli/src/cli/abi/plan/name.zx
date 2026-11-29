@@ -26,9 +26,12 @@ export default function (in: Input): Output {
             current.conflict =
                 bytes.equals(
                     bytes.fromText(
-                        memory.readTextColumn(
-                            current.source.names,
-                            current.index
+                        (
+                            memory.readTextColumn(
+                                current.source.names,
+                                current.index,
+                                false
+                            ) ?? ""
                         )
                     ),
                     current.name
@@ -48,10 +51,15 @@ export default function (in: Input): Output {
         while: current => !current.conflict && current.index < current.count,
         next: current => {
             const candidate =
-                bytes.fromText(memory.readTextColumn(
-                    current.source,
-                    current.index
-                ))
+                bytes.fromText(
+                    (
+                        memory.readTextColumn(
+                            current.source,
+                            current.index,
+                            false
+                        ) ?? ""
+                    )
+                )
 
             current.conflict = bytes.equals(candidate, current.name) ||
                 bytes.equals(candidate, current.module)

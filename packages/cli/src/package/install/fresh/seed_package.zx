@@ -1,5 +1,6 @@
-import { resolvePathParts } from "lexical_path"
 import memory from "memory"
+
+import resolvePathParts from "../../../standard/path/resolve"
 
 import type { Members } from "installation_host"
 import type { Build, Package } from "./lock"
@@ -18,11 +19,11 @@ export default function (in: Input, {
 }): Output {
     const { build, members, row } = in
 
-    const workspace = memory.readTextColumn(members.paths, row)
+    const workspace = (memory.readTextColumn(members.paths, row, false) ?? "")
 
     const entry: Package = {
-        name: memory.readTextColumn(members.names, row),
-        version: memory.readTextColumn(members.versions, row),
+        name: (memory.readTextColumn(members.names, row, false) ?? ""),
+        version: (memory.readTextColumn(members.versions, row, false) ?? ""),
         location: workspace
     }
 

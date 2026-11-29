@@ -1,4 +1,4 @@
-import memory from "memory"
+import readU64 from "core/bytes/read_u64"
 
 import type { Identity as Output, RequestFrame } from "../model"
 
@@ -8,9 +8,21 @@ export default function (in: Input): Output {
     const { identity, path } = in
 
     return {
-        size: memory.readU64Bytes(identity, 0, true),
-        mtime_low: memory.readU64Bytes(identity, 8, true),
-        mtime_high: memory.readU64Bytes(identity, 16, true),
+        size: readU64({
+            source: identity,
+            offset: 0,
+            little_endian: true
+        }),
+        mtime_low: readU64({
+            source: identity,
+            offset: 8,
+            little_endian: true
+        }),
+        mtime_high: readU64({
+            source: identity,
+            offset: 16,
+            little_endian: true
+        }),
         path
     }
 }

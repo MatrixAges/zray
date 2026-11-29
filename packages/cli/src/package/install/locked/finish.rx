@@ -1,0 +1,37 @@
+<Module>
+    <Type from="../model" as="Installation" />
+
+    <Args in={Installation.LockedResume} out={Installation.Result} />
+
+    <If on={$in.replay.pending != null}>
+        <Return
+            value={{
+                status: Installation.Status.ArchiveRequired,
+                archive: {
+                    request: $in.replay.pending,
+                    locked: $in
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.replay.status != Installation.Status.Installed}>
+        <Return
+            value={{
+                status: $in.replay.status
+            }}
+        />
+    </If>
+
+    <Call
+        module="../publish/write"
+        in={{
+            configuration: $in.configuration,
+            previous: $in.previous,
+            root: $in.replay.root,
+            paths: $in.replay.paths
+        }}
+    />
+
+    <Return value={$ctx.write} />
+</Module>

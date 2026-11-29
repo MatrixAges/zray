@@ -12,7 +12,7 @@ import { parent_name } from "./const"
 import type { State as Input, Readable as Output } from "./model"
 
 export default function (in: Input): Output {
-    const frame = in.source.frame
+    const writer = in.source.writer
 
     const context = identifier({
         state: in.context,
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                     state: current.state.context,
                     target: context.id,
                     name: retainSlotName([
-                        frame,
+                        writer,
                         integers.widen(in.source.mapping[index])
                     ])
                 })
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
                 }
 
                 const name = retainSlotName([
-                    frame,
+                    writer,
                     index
                 ])
 

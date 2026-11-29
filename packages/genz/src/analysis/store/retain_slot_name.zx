@@ -1,13 +1,15 @@
-import { retainLoweringText } from "lowering_host"
-
+import retainText from "../../ast/rows/retain_text"
 import slotName from "./slot_name"
 
-import type { Lowering } from "lowering_host"
+import type { AstWriter } from "ast_rows"
 
-export type Input = [Lowering, u64]
+export type Input = [AstWriter, u64]
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    return retainLoweringText(in[0], slotName(in[1]))
+    return retainText([
+        in[0],
+        slotName(in[1])
+    ])
 }

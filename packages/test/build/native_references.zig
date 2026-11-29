@@ -18,7 +18,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     const validation = b.step("test-native-references-ir", "Validate native reference IR ownership and accessor boundaries");
     const frontend = compiler.module("frontend");
     const files = b.addWriteFiles();
-    const checks_root = files.add("root.zig", "pub const expressions = @import(\"zx/ir/expression_rules.zig\");\npub const scopes = @import(\"zx/ir/scopes.zig\");\npub const tasks = @import(\"zx/ir/tasks.zig\");\n");
+    const checks_root = files.add("root.zig", "pub const expressions = @import(\"zx/ir/seed_expression_rules.zig\");\npub const scopes = @import(\"zx/ir/seed_validate.zig\").SeedScopes;\npub const tasks = @import(\"zx/ir/seed_tasks.zig\");\n");
     _ = files.addCopyDirectory(compiler.path("src/zx"), "zx", .{});
 
     const checks = b.createModule(.{ .root_source_file = checks_root, .target = target, .optimize = optimize });
@@ -31,6 +31,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             .root_source_file = b.path(b.fmt("tests/native/references/ir/{s}_test.zig", .{name})),
             .target = target,
             .optimize = optimize,
+            .strip = if (optimize == .safe) true else null,
             .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
         }) });
 

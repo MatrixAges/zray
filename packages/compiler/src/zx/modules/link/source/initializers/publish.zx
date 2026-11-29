@@ -1,6 +1,6 @@
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
-import readU32 from "../../../../../core/column_view/u32"
 import remap from "../../../artifact/remapping/id"
 
 import type { Initializer as Output } from "../../../compiled/model"
@@ -10,7 +10,7 @@ export default function (in: Input): Output {
     const { source, row, functions } = in
 
     return {
-        identity: memory.readTextColumn(source.identity, row),
+        identity: (memory.readTextColumn(source.identity, row, false) ?? ""),
         schema_version: readU32({
             ...source.schema_version,
             row

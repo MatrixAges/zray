@@ -1,6 +1,5 @@
-import host from "lowering_host"
-
 import append from "../../../../ast/fields/append"
+import retainText from "../../../../ast/rows/retain_text"
 import describe from "../../../construction/origin/describe"
 import field from "./field"
 
@@ -13,7 +12,10 @@ export default function (in: Input): Output {
     })
 
     const origin_name = match {
-        name.owned => host.retainLoweringText(in.source.frame, name.name),
+        name.owned => retainText([
+            in.source.writer,
+            name.name
+        ]),
         _ => name.name
     }
 

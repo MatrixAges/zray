@@ -1,9 +1,9 @@
 const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../types.zig");
-const Fields = @import("../fields/host.zig");
-const RowMemory = @import("../solve/host.zig").ScopedBuffer(std.heap.page_size_min);
-const Solve = @import("../../project/workflow/solve/host.zig").Solve;
+const Fields = Graph.FieldAccess;
+const RowMemory = Graph.ScopedBuffer(std.heap.page_size_min);
+const Solve = @import("../../project/constraints.zig").Solver.Solve;
 const Self = @This();
 pub const View = std.meta.Child(@FieldType(Solve, "objects"));
 pub const ConstructionRow = std.meta.Child(@FieldType(View, "construction"));
@@ -122,7 +122,7 @@ fn openSelection(frame: *Self, row: u64, root: u32) void {
 }
 
 pub const Construction = struct {
-    const FieldView = @import("../fields/host.zig").View;
+    const FieldView = Graph.FieldAccess.View;
     const Object = @import("../objects.zig").Object;
     const Replay = Self;
     const Input = Replay.ConstructionRow;

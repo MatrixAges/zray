@@ -15,7 +15,7 @@ export default function (in: Input): Output {
 
     if (
         ordinal < member_count &&
-            memory.readTextColumn(member_paths, ordinal) == relative
+            (memory.readTextColumn(member_paths, ordinal, false) ?? "") == relative
     ) {
         return ordinal
     }
@@ -29,7 +29,8 @@ export default function (in: Input): Output {
         while: state => state.first < state.end,
         next: state => {
             const center = state.first + (state.end - state.first) / 2
-            const candidate = memory.readTextColumn(member_paths, center)
+            const candidate =
+                (memory.readTextColumn(member_paths, center, false) ?? "")
 
             if (bytes.lessThan(bytes.fromText(candidate), target)) {
                 state.first = center + 1
@@ -41,7 +42,9 @@ export default function (in: Input): Output {
     })
 
     if (position < member_count) {
-        if (memory.readTextColumn(member_paths, position) == relative) {
+        if (
+            (memory.readTextColumn(member_paths, position, false) ?? "") == relative
+        ) {
             return position
         }
     }
@@ -52,7 +55,8 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.found && state.row < member_count,
         next: state => {
-            state.found = memory.readTextColumn(member_paths, state.row) == relative
+            state.found =
+                (memory.readTextColumn(member_paths, state.row, false) ?? "") == relative
 
             if (!state.found) {
                 state.row += 1

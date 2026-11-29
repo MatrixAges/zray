@@ -3,7 +3,7 @@ const zx = @import("zx");
 const ir = zx.ir;
 const borrow = zx.columns;
 const Verified = @import("../../validate.zig").Verified;
-const Rows = @import("../../../analysis/constants/columns.zig").Rows;
+const Rows = @import("../../../analysis/constants/input.zig").Rows;
 const names = ir.Export;
 
 pub fn Storage(comptime Input: type) type {

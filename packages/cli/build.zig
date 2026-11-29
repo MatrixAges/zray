@@ -74,21 +74,11 @@ pub fn build(b: *std.Build) void {
     native_resources.addImport("native_resource_abi", host.import_table.get("cli_source").?.import_table.get("zxc_abi").?);
 
     for ([_][]const u8{
-        "installation_host",
         "package_graph_host",
-        "watch_host",
-        "library_stage_host",
-        "library_workflow_host",
         "package_workspace_host",
-        "native_scope_host",
-        "rx_collection_host",
-        "rx_preparation_host",
-        "rx_checking_host",
         "lint_workflow_host",
         "source_loader_host",
-        "rx_execution_host",
         "native_build_host",
-        "compilation_host",
     }) |name| cli_source.addImport(name, host);
 
     host.addImport("cli_abi", cli_source.import_table.get("zxc_abi").?);
@@ -98,12 +88,8 @@ pub fn build(b: *std.Build) void {
     if (b.option(bool, "strip", "Omit debug information from hand-written zxc code as well (generated modules already omit it); faster and lighter to compile, without source locations in stack traces")) |strip| host.strip = strip;
 
     const cache_identity = @import("build/cache_identity.zig").create(b, target, optimize, compiler, pkgs);
-    const identity = b.createModule(.{ .root_source_file = b.path("src/host/identity.zig"), .target = target, .optimize = optimize });
 
-    // The identity changes with every compiler source; with a separate host object only the entry unit embeds it.
-    if (partitions == 0) identity.addImport("cache_identity_embedded", cache_identity.module(b)) else identity.addOptions("cache_identity_embedded", b.addOptions());
-
-    host.addImport("cache_identity", identity);
+    host.addImport("cache_identity", cache_identity.module(b, partitions == 0));
 
     const pkgs_index = pkgs.namedLazyPath("index");
     const bundle = @import("build/toolchain.zig").create(b, target, pkgs_index, b.dependency("zxc_std", .{}).builder.root.join(b.allocator, "src") catch @panic("OOM"), compiler.namedLazyPath("host_metadata_tool"));

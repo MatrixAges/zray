@@ -442,3 +442,140 @@ pub const DigestPublication = struct {
         writeRows(target, rows);
     }
 };
+
+pub const Resident = struct {
+    const memory = zx.memory;
+    const Source = frontend.project.Source;
+    const Error = std.mem.Allocator.Error;
+    const rule = @import("generated_rx_history_parent");
+    const Input = std.meta.Child(rule.Input);
+    pub const Selection = struct { parent_count: usize = 0, rx_only: bool = false, same_input: bool = false };
+
+    pub const Publication = struct {
+        restore: bool,
+        parent_count: usize,
+        release_history: bool,
+        slots: usize,
+        edits: ?[]const u64,
+    };
+    /// Returns the latest prefix with this fingerprint.
+    pub fn exact(epochs: anytype, fingerprint: *const [32]u8) usize {
+        if (comptime !generated) return @import("history/resident/seed.zig").exact(epochs, fingerprint);
+
+        const rows = memory.borrowReadColumn([32]u8, "fingerprint", epochs);
+        var bytes: [512]u8 = undefined;
+        var empty = std.heap.FixedBufferAllocator.init(&bytes);
+
+        const result = rule.executeIn(empty.allocator(), &.{
+            .fingerprints = &.{ .count = epochs.len, .rows = @ptrCast(&rows), .current = fingerprint },
+            .select = null,
+            .commit = null,
+            .capacity = null,
+        }) catch unreachable;
+
+        return @intCast(result.exact.?);
+    }
+    pub fn select(epochs: anytype, frame: *const [32]u8, shape: *const [32]u8, digests: []const Digest, sources: []const Source) Selection {
+        if (epochs.len == 0) return .{};
+        if (comptime !generated) return @import("history/resident/seed.zig").select(Selection, epochs, frame, shape, digests, sources);
+
+        const Request = std.meta.Child(std.meta.Child(@FieldType(Input, "select")));
+        const Pair = std.meta.Child(@FieldType(Request, "sources"));
+        const View = std.meta.Child(@FieldType(Pair, "earlier"));
+        const latest = &epochs[epochs.len - 1];
+        const earlier = latest.snapshot.sources;
+        const before = columns.SourceColumns.init(earlier);
+        const after = columns.SourceColumns.init(sources);
+        const old_rx_paths = memory.borrowTextColumn("path", latest.rx_digests);
+        const new_rx_paths = memory.borrowTextColumn("path", digests);
+        const earlier_digests = memory.borrowReadColumn(@FieldType(Digest, "digest"), "digest", latest.rx_digests);
+        const current_digests = memory.borrowReadColumn(@FieldType(Digest, "digest"), "digest", digests);
+        const frames = memory.borrowNestedColumn([32]u8, &.{ "snapshot", "frame" }, epochs);
+        const edits = memory.borrowOptionalListColumn("edited_rx", null, epochs);
+
+        const input: Request = .{
+            .shape = &.{ .earlier = &latest.snapshot.shape, .current = shape, .earlier_count = earlier.len, .current_count = sources.len },
+            .paths = &.{ .earlier = @ptrCast(&old_rx_paths), .current = @ptrCast(&new_rx_paths), .earlier_count = latest.rx_digests.len, .current_count = digests.len },
+            .sources = &.{
+                .earlier = &before.view(View),
+                .current = &after.view(View),
+                .earlier_count = before.count,
+                .current_count = after.count,
+            },
+            .epochs = &.{ .frames = @ptrCast(&frames), .edits = @ptrCast(&edits), .count = epochs.len },
+            .digests = &.{ .earlier = @ptrCast(&earlier_digests), .current = @ptrCast(&current_digests), .width = @sizeOf(@FieldType(Digest, "digest")) },
+            .frame = frame,
+        };
+
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+
+        const result = rule.executeIn(scratch.allocator(), &.{
+            .select = &input,
+            .fingerprints = null,
+            .commit = null,
+            .capacity = null,
+        }) catch unreachable;
+
+        const found = result.selection.?;
+
+        return .{ .parent_count = @intCast(found.parent_count), .rx_only = found.rx_only, .same_input = found.same_input };
+    }
+    pub fn publication(allocator: std.mem.Allocator, selected: Selection, borrowed: bool, previous: []const Digest, current: []const Digest) Error!Publication {
+        if (comptime !generated) {
+            const parents = if (selected.same_input or borrowed) selected.parent_count else 0;
+            const capture = !selected.same_input and borrowed and selected.rx_only;
+
+            return .{
+                .restore = selected.same_input,
+                .parent_count = parents,
+                .release_history = !selected.same_input and !borrowed,
+                .slots = parents + @as(usize, @intFromBool(!selected.same_input)),
+                .edits = if (capture) try @import("history/resident/seed.zig").changes(allocator, previous, current) else null,
+            };
+        }
+
+        const earlier = memory.borrowReadColumn(@FieldType(Digest, "digest"), "digest", previous);
+        const after = memory.borrowReadColumn(@FieldType(Digest, "digest"), "digest", current);
+
+        const request: std.meta.Child(std.meta.Child(@FieldType(Input, "commit"))) = .{
+            .selection = &.{ .parent_count = selected.parent_count, .rx_only = selected.rx_only, .same_input = selected.same_input, .borrows_previous = borrowed },
+            .digests = &.{ .earlier = @ptrCast(&earlier), .current = @ptrCast(&after), .width = @sizeOf(@FieldType(Digest, "digest")) },
+        };
+
+        const result = rule.executeIn(allocator, &.{
+            .commit = &request,
+            .select = null,
+            .fingerprints = null,
+            .capacity = null,
+        }) catch |err| return switch (@as(anyerror, err)) {
+            error.OutOfMemory => error.OutOfMemory,
+            else => unreachable,
+        };
+
+        const plan = result.publication.?;
+
+        return .{
+            .restore = plan.action.restore,
+            .parent_count = @intCast(plan.action.parent_count),
+            .release_history = plan.action.release_history,
+            .slots = @intCast(plan.action.slots),
+            .edits = plan.edits,
+        };
+    }
+    pub fn capacity(parent: u64, analysis: usize, inputs: usize) u64 {
+        if (comptime !generated) return parent + analysis + inputs;
+
+        var scratch: [512]u8 = undefined;
+        var local = std.heap.FixedBufferAllocator.init(&scratch);
+
+        const result = rule.executeIn(local.allocator(), &.{
+            .capacity = &.{ .parent = parent, .analysis = analysis, .inputs = inputs },
+            .select = null,
+            .fingerprints = null,
+            .commit = null,
+        }) catch unreachable;
+
+        return result.capacity.?;
+    }
+};

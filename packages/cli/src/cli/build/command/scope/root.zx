@@ -10,7 +10,8 @@ export default function (in: Input): Output {
     const { setup, index } = in
 
     return match {
-        index != null => memory.readTextColumn(setup.settings.roots, index),
+        index != null =>
+            (memory.readTextColumn(setup.settings.roots, index, false) ?? ""),
         _ => setup.root
     }
 }

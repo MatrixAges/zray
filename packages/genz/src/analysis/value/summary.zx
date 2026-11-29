@@ -6,7 +6,6 @@ import { Property } from "../state/queries/model"
 import query from "../state/queries/read"
 import purity from "./pure"
 
-import type { Allocator } from "memory"
 import type { Program, Values } from "../model"
 import type { Query } from "../state/queries/model"
 
@@ -14,7 +13,6 @@ export type Input = {
     program: Program,
     queries: Query[],
     local: bool[],
-    allocator: Allocator
 }
 
 export type Output = Values
@@ -66,8 +64,7 @@ export default function (in: Input): Output {
 
     return {
         pure: purity({
-            program: in.program,
-            allocator: in.allocator
+            program: in.program
         }),
         local: in.local,
         values

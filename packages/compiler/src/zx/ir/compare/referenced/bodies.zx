@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
+import rowList from "core/column_view/row_list"
 import { borrowU8Range } from "memory"
-import { readBorrowedRowList } from "memory/columns"
 
 import borrow from "./borrow"
 import contracts from "./contracts"
@@ -30,9 +30,17 @@ export default function (in: Input): Output {
         next: state => {
             const index = state.index
             const left =
-                readBorrowedRowList(earlier, earlier_offsets[index], pointer_size)
+                rowList({
+                    row: earlier,
+                    offset: earlier_offsets[index],
+                    width: pointer_size
+                })
             const right =
-                readBorrowedRowList(current, current_offsets[index], pointer_size)
+                rowList({
+                    row: current,
+                    offset: current_offsets[index],
+                    width: pointer_size
+                })
             const lhs = borrowU8Range(left, start, count)
             const rhs = borrowU8Range(right, start, count)
 

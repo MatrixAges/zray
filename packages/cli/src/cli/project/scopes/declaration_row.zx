@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     const modules = external ? in.external_modules : in.interfaces.modules
 
     return {
-        specifier: memory.readTextColumn(specifiers, row),
-        module: memory.readTextColumn(modules, row)
+        specifier: (memory.readTextColumn(specifiers, row, false) ?? ""),
+        module: (memory.readTextColumn(modules, row, false) ?? "")
     }
 }

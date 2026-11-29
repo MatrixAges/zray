@@ -42,11 +42,9 @@
             <Call
                 fn="../projections/stage"
                 in={{
-                    projection_step: ProjectionEffect.Step.ExpectSequence,
+                    projection_step: ProjectionEffect.Step.ExpectRepeated,
                     site: $ctx.site,
-                    members: $ctx.replay.targets,
-                    repeated: $ctx.list,
-                    declared: false
+                    repeated: $ctx.list
                 }}
                 setter={[$store.projection.effect]}
             />
@@ -61,14 +59,14 @@
                 ]}
             />
 
+            <Call fn="tuple_registration" in={$ctx.replay.plan.declared} />
+
             <Call
                 fn="../projections/stage"
                 in={{
-                    projection_step: ProjectionEffect.Step.ExpectSequence,
+                    projection_step: $ctx.tuple_registration,
                     site: $ctx.site,
-                    members: $ctx.replay.targets,
-                    repeated: null,
-                    declared: $ctx.replay.plan.declared
+                    members: $ctx.replay.targets
                 }}
                 setter={[$store.projection.effect]}
             />

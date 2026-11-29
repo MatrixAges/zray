@@ -72,7 +72,7 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
 
     // The platform link defines the identity in an object of its own, so the entry unit stays cached across edits.
     if (!combined) {
-        if (platform) start.addOptions("cache_identity", b.addOptions()) else start.addImport("cache_identity", inputs.cache_identity.module(b));
+        if (platform) start.addOptions("cache_identity", b.addOptions()) else start.addImport("cache_identity", inputs.cache_identity.module(b, true));
     }
 
     const entry = if (combined) host else b.addLibrary(.{ .name = "zxc_start", .linkage = .static, .root_module = start });

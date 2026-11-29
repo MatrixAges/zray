@@ -27,7 +27,7 @@ export default function (in: Input): Output {
             const found = probe({
                 keys,
                 buckets: state.buckets,
-                text: memory.readTextColumn(keys, state.row)
+                text: (memory.readTextColumn(keys, state.row, false) ?? "")
             })
 
             state.buckets = state.buckets.with(

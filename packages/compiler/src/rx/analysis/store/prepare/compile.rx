@@ -5,7 +5,26 @@
 
     <Store from="definition" as="definition" />
 
-    <Call fn="compile_object" in={$in} setter={[$store.definition.effect]} />
+    <Call fn="object_name" in={$in} />
+
+    <Call
+        fn="../slot_name"
+        in={{
+            scope: $in.owner,
+            object: $ctx.object_name,
+            identity: true
+        }}
+    />
+
+    <Call
+        fn="compile_object"
+        in={[
+            $in,
+            $ctx.object_name,
+            $ctx.slot_name
+        ]}
+        setter={[$store.definition.effect]}
+    />
 
     <Return value={$ctx.compile_object} />
 </Module>

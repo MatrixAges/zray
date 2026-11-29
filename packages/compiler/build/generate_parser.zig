@@ -440,7 +440,7 @@ fn listedMetadata(value: anytype) ?Files.Metadata {
 }
 
 fn nanoseconds(time: anytype) i96 {
-    return (@as(i96, time.high) << 64) | time.low;
+    return (@as(i96, @as(i32, @bitCast(time.high ^ (1 << 31)))) << 64) | time.low;
 }
 
 fn observedVersion(version: Files.Version, output: anytype) *const std.meta.Child(@TypeOf(output)) {

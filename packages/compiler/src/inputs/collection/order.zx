@@ -26,8 +26,8 @@ export default function (in: Input): Output {
 
     return rows.sort(
         (left, right) => {
-            const first = memory.readTextColumn(paths, left)
-            const second = memory.readTextColumn(paths, right)
+            const first = (memory.readTextColumn(paths, left, false) ?? "")
+            const second = (memory.readTextColumn(paths, right, false) ?? "")
 
             return match {
                 first == second => match {

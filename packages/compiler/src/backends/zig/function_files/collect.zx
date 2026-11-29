@@ -1,12 +1,17 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
 import capacityFor from "core/bytes/index/fixed_capacity"
-import memory from "memory"
+import readU32 from "core/column_view/u32"
+import { max_u64 } from "core/const"
 
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const capacity = capacityFor(in.sources.length)
+    const capacity = capacityFor({
+        count: in.sources.length,
+        limit: max_u64
+    })
+
     const empty_buckets: u64[] = []
 
     const buckets = loop(empty_buckets, {
@@ -28,7 +33,10 @@ export default function (in: Input): Output {
         while: current => current.valid && current.index < in.sources.length,
         next: current => {
             const { index } = current
-            const id = integers.widen(memory.readColumnU32(in.ids, index))
+            const id = integers.widen(readU32({
+                ...in.ids,
+                row: index
+            }))
             const key = bytes.fromText(in.keys[id])
             const found = loop({
                 slot: integers.andBits(bytes.hash(key), mask),
@@ -44,10 +52,10 @@ export default function (in: Input): Output {
                     } else {
                         const existing =
                             integers.widen(
-                                memory.readColumnU32(
-                                    in.ids,
-                                    entry - 1
-                                )
+                                readU32({
+                                    ...in.ids,
+                                    row: entry - 1
+                                })
                             )
 
                         if (

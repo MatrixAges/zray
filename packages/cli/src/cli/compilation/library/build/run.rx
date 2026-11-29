@@ -15,10 +15,21 @@
                 />
             </If>
 
+            <If on={!$in.has_exports && $in.fallback_entry != null}>
+                <Return
+                    value={{
+                        stage: Library.Stage.Analyze,
+                        fallback: {
+                            path: ".",
+                            source: $in.fallback_entry
+                        }
+                    }}
+                />
+            </If>
+
             <Return
                 value={{
-                    stage: Library.Stage.Analyze,
-                    entry: $in.has_exports ? null : $in.fallback_entry
+                    stage: Library.Stage.Analyze
                 }}
             />
         </Case>
@@ -92,11 +103,23 @@
         </Case>
 
         <Case value={Library.Stage.OpenStaging}>
-            <Return
-                value={{
-                    stage: Library.Stage.StageFiles
-                }}
-            />
+            <If on={$in.random != null}>
+                <Call
+                    fn="staging"
+                    in={{
+                        cwd: $in.cwd,
+                        random: $in.random,
+                        windows: $in.windows
+                    }}
+                />
+
+                <Return
+                    value={{
+                        stage: Library.Stage.StageFiles,
+                        staging: $ctx.staging
+                    }}
+                />
+            </If>
         </Case>
 
         <Case value={Library.Stage.StageFiles}>

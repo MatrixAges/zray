@@ -28,3 +28,10 @@ export type Unit = {
 export type Program = Unit & {
     stores: Stores
 }
+
+export type Complete = Program.Omit("body") & {
+    body: Body.Omit("control") & {
+        control: Control
+    },
+    type_only: bool
+}

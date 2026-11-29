@@ -1,0 +1,84 @@
+import { ascii_colon, ascii_dot, ascii_question } from "core/ascii/const"
+
+import network from "./network"
+import isSeparator from "./separator"
+
+export enum RootKind {
+    Relative,
+    Rooted,
+    DriveRelative,
+    DriveAbsolute,
+    Network,
+    Device
+}
+
+export type Root = {
+    kind: RootKind,
+    end: u64
+}
+
+export type Input = u8[]
+
+export type Output = Root
+
+export default function (in: Input): Output {
+    if (in.length == 0) {
+        return {
+            kind: RootKind.Relative,
+            end: 0
+        }
+    }
+
+    const first = in[0]
+
+    if (isSeparator(first)) {
+        if (in.length < 2 || !isSeparator(in[1])) {
+            return {
+                kind: RootKind.Rooted,
+                end: 1
+            }
+        }
+
+        const device =
+            in.length > 2 && (in[2] == ascii_dot || in[2] == ascii_question)
+
+        const device_root = device && (in.length == 3 || isSeparator(in[3]))
+
+        if (device_root) {
+            return {
+                kind: RootKind.Device,
+                end: in.length == 3 ? 3 : 4
+            }
+        }
+
+        return {
+            kind: RootKind.Network,
+            end: network(in).end
+        }
+    }
+
+    // A drive designator occupies one WTF-16 code unit.
+    const width = match {
+        first < 128 => 1,
+        first >= 192 && first < 224 => 2,
+        first >= 224 && first < 240 => 3,
+        _ => 0
+    }
+
+    const relative = width == 0 || width >= in.length || in[width] != ascii_colon
+
+    if (relative) {
+        return {
+            kind: RootKind.Relative,
+            end: 0
+        }
+    }
+
+    const end = width + 1
+    const rooted = end < in.length && isSeparator(in[end])
+
+    return {
+        kind: rooted ? RootKind.DriveAbsolute : RootKind.DriveRelative,
+        end: rooted ? end + 1 : end
+    }
+}

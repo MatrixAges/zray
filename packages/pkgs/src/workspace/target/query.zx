@@ -1,6 +1,6 @@
 import os from "std:os"
 import strings from "std:string"
-import lexical from "lexical_path"
+import resolve from "compiler_path/resolve"
 
 import { Key } from "./model"
 
@@ -32,11 +32,15 @@ export default function (in: Input): Output {
 
         const base = root ?? ""
 
-        const resolved = lexical.resolvePathParts([
-            base,
-            owner,
+        const from = resolve({
+            root: base,
+            path: owner
+        })
+
+        const resolved = resolve({
+            root: from,
             path
-        ])
+        })
 
         const portable = match os.platform() {
             "win32" => strings.replaceAll(resolved, "\\", "/"),

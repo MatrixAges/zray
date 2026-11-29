@@ -6,7 +6,7 @@ const identity = @import("cache_identity");
 
 comptime {
     // A platform link defines the identity in an object of its own instead.
-    if (@hasDecl(identity, "digest")) @export(&identity.digest, .{ .name = "zxc_cache_identity" });
+    if (@hasDecl(identity, "bytes")) @export(&identity.bytes, .{ .name = "zxc_cache_identity" });
 }
 
 pub fn main(minimal: std.process.Init.Minimal) u8 {

@@ -2120,7 +2120,7 @@ const Tasks = struct {
 const Utilities = struct {
     const Analyzer = Self;
     const Builder = CollectionBuilder;
-    pub const Operation = @import("../modules/intrinsic.zig").Operation;
+    pub const Operation = @import("../modules/function_import.zig").Intrinsic.Operation;
 
     pub fn arity(operation: Operation) usize {
         return switch (operation) {

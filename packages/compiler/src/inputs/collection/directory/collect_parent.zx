@@ -2,6 +2,7 @@ import { Kind as EntryKind } from "std:fs"
 
 import qualify from "../qualify"
 import file from "./file"
+import orderedTime from "./ordered_time"
 
 import type { DirectoryEntry } from "std:fs"
 import type { File } from "./model"
@@ -13,10 +14,7 @@ export type Input = {
 }
 
 // Object spread supplies null for the change time in the previous standard ABI.
-export type Entry = File.Pick("inode", "size", "mtime_ns", "ctime_ns") & {
-    name: string,
-    kind: EntryKind
-}
+export type Entry = DirectoryEntry
 
 export type Output = Level
 
@@ -62,8 +60,8 @@ export default function (in: Input): Output {
                         relative: route.relative,
                         inode: complete.inode,
                         size: complete.size,
-                        mtime_ns: complete.mtime_ns,
-                        ctime_ns: complete.ctime_ns,
+                        mtime_ns: orderedTime(complete.mtime_ns),
+                        ctime_ns: orderedTime(complete.ctime_ns),
                         retain: route.retain
                     })[0]
                 }

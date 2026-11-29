@@ -11,7 +11,7 @@ pub fn reuse(allocator: std.mem.Allocator, payload: []const u8, context: []const
         .context = context,
         .current = &observed,
         .previous = &previous,
-        .now_high = now.high,
+        .now_high = signedHigh(now.high),
         .now_low = now.low,
         .stored_checksum = "",
         .actual_checksum = "",
@@ -51,16 +51,16 @@ fn columns(allocator: std.mem.Allocator, facts: []const Fact, files: ?*const Fil
         paths[index] = selected.path;
         inodes[index] = selected.inode;
         sizes[index] = selected.size;
-        mtime_high[index] = selected.mtime_high;
+        mtime_high[index] = signedHigh(selected.mtime_high);
         mtime_low[index] = selected.mtime_low;
-        ctime_high[index] = selected.ctime_high;
+        ctime_high[index] = signedHigh(selected.ctime_high);
         ctime_low[index] = selected.ctime_low;
 
         if (version) |value| {
             const parts = source.timestamp(value.read);
 
             read_low[index] = parts.low;
-            read_high[index] = parts.high;
+            read_high[index] = signedHigh(parts.high);
         }
     }
 
@@ -75,4 +75,8 @@ fn columns(allocator: std.mem.Allocator, facts: []const Fact, files: ?*const Fil
         .read_high = read_high,
         .read_low = read_low,
     };
+}
+
+fn signedHigh(value: u32) i32 {
+    return @bitCast(value ^ (1 << 31));
 }

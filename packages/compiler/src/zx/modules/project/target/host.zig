@@ -1,10 +1,9 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const zx = @import("zx");
-const paths = @import("../../module_path.zig");
+const paths = Paths;
 const scopes = @import("../../package_scope.zig");
-const specifier = @import("../../specifier.zig");
-const intrinsic = @import("../../intrinsic.zig").specifier;
+const intrinsic = @import("../../function_import.zig").Intrinsic.specifier;
 const source_index = @import("../../source_index.zig");
 const compiled = @import("../../compiled.zig");
 const registry = @import("registry.zig");
@@ -12,7 +11,7 @@ const enabled = @import("parser_options").generated_parser;
 pub const Target = union(enum) { source: []const u8, compiled: compiled.Target };
 pub const Resolved = struct { target: Target, source_row: ?usize = null };
 pub const SourceSelection = struct { path: []const u8, row: ?usize = null };
-pub const Route = if (enabled) Output(@import("generated_project_import_route")) else enum { File, Package, Intrinsic, Interface, Invalid };
+pub const Route = if (enabled) @FieldType(Specifier.Classification, "route") else enum { File, Package, Intrinsic, Interface, Invalid };
 pub const Scope = @import("../../package_scope.zig").ImportScope;
 
 pub const Memory = struct {
@@ -32,20 +31,10 @@ const SeedFilePlan = struct {
 const ResolvedFile = struct { path: []const u8, fallback: bool };
 const SeedShape = enum { Source, Compiled, InvalidSource, InvalidCompiled, Duplicate };
 
-fn Output(comptime module: type) type {
-    return @typeInfo(@TypeOf(module.executeValue(undefined, undefined))).error_union.payload;
-}
-
 pub fn classify(path: []const u8) Route {
-    if (comptime enabled) {
-        const generated = @import("generated_project_import_route");
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
-        const input: std.meta.Child(generated.Input) = .{ .path = path, .intrinsic = intrinsic };
+    if (comptime enabled) return Specifier.lookup(path).route;
 
-        return zx.columns.invoke(generated.executeValue, empty.allocator(), &input) catch unreachable;
-    }
-
-    return switch (specifier.classify(path) catch return .Invalid) {
+    return switch (Specifier.classify(path) catch return .Invalid) {
         .file => .File,
         .package => .Package,
         else => if (std.mem.eql(u8, path, intrinsic)) .Intrinsic else .Interface,
@@ -352,3 +341,221 @@ pub fn selectIndexed(allocator: std.mem.Allocator, candidate: []const u8, index:
 pub fn checkFile(from: []const u8, target: []const u8, packages: []const scopes.Scope, reporter: *zx.Reporter, span: zx.Span) zx.Error!void {
     return Scope.init(packages, from).checkFile(target, reporter, span);
 }
+
+pub const Specifier = struct {
+    const rule = @import("generated_specifier");
+    const Result = @typeInfo(@TypeOf(rule.executeValue(undefined, undefined))).error_union.payload;
+    const Classification = if (@typeInfo(Result) == .pointer) std.meta.Child(Result) else Result;
+    pub const Kind = enum { file, package, zig, c, standard, legacy_library };
+
+    fn lookup(path: []const u8) Classification {
+        var buffer: [256]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const output = rule.executeValue(scratch.allocator(), path) catch unreachable;
+
+        return if (@typeInfo(@TypeOf(output)) == .pointer) output.* else output;
+    }
+    pub fn classify(specifier: []const u8) error{InvalidSpecifier}!Kind {
+        if (comptime enabled) {
+            return switch (lookup(specifier).kind) {
+                .File => .file,
+                .Package => .package,
+                .Zig => .zig,
+                .C => .c,
+                .Standard => .standard,
+                .LegacyLibrary => .legacy_library,
+                .Invalid => error.InvalidSpecifier,
+            };
+        }
+
+        if (specifier.len == 0 or std.mem.indexOfAny(u8, specifier, "\\\x00\r\n\t ") != null) return error.InvalidSpecifier;
+
+        if (std.mem.indexOfScalar(u8, specifier, ':')) |separator| {
+            if (separator + 1 == specifier.len or std.mem.indexOfScalar(u8, specifier[separator + 1 ..], ':') != null) return error.InvalidSpecifier;
+
+            const prefix = specifier[0..separator];
+
+            if (std.mem.eql(u8, prefix, "zig")) return .zig;
+            if (std.mem.eql(u8, prefix, "c")) return .c;
+            if (std.mem.eql(u8, prefix, "std")) return .standard;
+            if (std.mem.eql(u8, prefix, "lib")) return .legacy_library;
+
+            return error.InvalidSpecifier;
+        }
+
+        if (std.mem.eql(u8, specifier, ".") or std.mem.eql(u8, specifier, "..")) return .file;
+        if (std.mem.startsWith(u8, specifier, "./") or std.mem.startsWith(u8, specifier, "../") or std.mem.startsWith(u8, specifier, "@/")) return .file;
+        if (specifier[0] == '/' or specifier[specifier.len - 1] == '/') return error.InvalidSpecifier;
+
+        var segments = std.mem.splitScalar(u8, specifier, '/');
+
+        while (segments.next()) |segment| {
+            if (segment.len == 0 or std.mem.eql(u8, segment, ".") or std.mem.eql(u8, segment, "..")) return error.InvalidSpecifier;
+        }
+
+        return .package;
+    }
+};
+
+pub const Paths = struct {
+    const path_rule = @import("generated_module_path");
+    const Input = std.meta.Child(path_rule.Input);
+    const Execution = @TypeOf(path_rule.executeValue(undefined, undefined));
+    const Result = @typeInfo(Execution).error_union.payload;
+    const Output = if (@typeInfo(Result) == .pointer) std.meta.Child(Result) else Result;
+
+    fn inspect(allocator: std.mem.Allocator, input: Input) @typeInfo(Execution).error_union.error_set!Output {
+        const result = try zx.columns.invoke(path_rule.executeValue, allocator, &input);
+
+        return if (@typeInfo(Result) == .pointer) result.* else result;
+    }
+    fn metadata(action: @FieldType(Input, "action"), path: []const u8, basename: []const u8) Output {
+        var buffer: [256]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+
+        return inspect(scratch.allocator(), .{ .action = action, .path = path, .basename = basename, .rx = false }) catch unreachable;
+    }
+    pub fn index(allocator: std.mem.Allocator, candidate: []const u8) std.mem.Allocator.Error![]const u8 {
+        std.debug.assert(std.mem.endsWith(u8, candidate, ".zx"));
+
+        return indexFor(allocator, candidate[0 .. candidate.len - ".zx".len], false);
+    }
+    pub fn select(allocator: std.mem.Allocator, candidate: []const u8, known: anytype) ![]const u8 {
+        if (try known.has(candidate)) return candidate;
+        if (!std.mem.endsWith(u8, candidate, ".zx")) return candidate;
+
+        const fallback = try index(allocator, candidate);
+
+        errdefer allocator.free(fallback);
+
+        if (try known.has(fallback)) return fallback;
+
+        allocator.free(fallback);
+
+        return candidate;
+    }
+    pub fn callMember(reference: []const u8) ?[]const u8 {
+        const name = std.fs.path.basename(reference);
+
+        if (comptime enabled) {
+            const action = metadata(.Member, reference, name);
+
+            return if (action.member) |offset| name[@intCast(offset)..] else null;
+        }
+
+        if (std.mem.endsWith(u8, reference, "/")) return null;
+
+        const dot = std.mem.lastIndexOfScalar(u8, name, '.') orelse return null;
+
+        if (dot == 0 or dot + 1 == name.len) return null;
+        if (std.mem.eql(u8, name[0..dot], ".") or std.mem.eql(u8, name[0..dot], "..")) return null;
+
+        for ([_][]const u8{ ".zx", ".rx", ".zig" }) |suffix| {
+            if (std.mem.eql(u8, name[dot..], suffix)) return null;
+        }
+
+        return name[dot + 1 ..];
+    }
+
+    pub const CallSource = struct { path: []const u8, named: bool };
+
+    /// The candidate is the normalized file path for the complete dotted spelling.
+    pub fn selectQualified(allocator: std.mem.Allocator, candidate: []const u8, member: []const u8, known: anytype) !CallSource {
+        if (comptime enabled and @TypeOf(known) == source_index.Known) {
+            const selected = try Paths.selectIndexed(allocator, candidate, known.paths, member.len);
+
+            if (known.matched_row) |row| row.* = selected.row;
+
+            return .{ .path = selected.path, .named = selected.named };
+        }
+
+        if (try known.has(candidate)) return .{ .path = candidate, .named = false };
+
+        const indexed = try index(allocator, candidate);
+
+        {
+            errdefer allocator.free(indexed);
+
+            if (try known.has(indexed)) return .{ .path = indexed, .named = false };
+        }
+
+        allocator.free(indexed);
+
+        const end = candidate.len - ".zx".len - member.len - 1;
+        const owner = try std.mem.concat(allocator, u8, &.{ candidate[0..end], ".zx" });
+
+        errdefer allocator.free(owner);
+
+        const path = try Paths.select(allocator, owner, known);
+
+        if (path.ptr != owner.ptr) allocator.free(owner);
+
+        return .{ .path = path, .named = true };
+    }
+    pub fn directoryReference(path: []const u8) bool {
+        const name = std.fs.path.basename(path);
+
+        if (comptime enabled) return metadata(.Directory, path, name).directory;
+
+        return std.mem.endsWith(u8, path, "/") or std.mem.eql(u8, name, ".") or std.mem.eql(u8, name, "..");
+    }
+    pub fn directory(allocator: std.mem.Allocator, path: []const u8) std.mem.Allocator.Error![]const u8 {
+        return directoryFor(allocator, path, false);
+    }
+    pub fn directoryFor(allocator: std.mem.Allocator, path: []const u8, rx: bool) std.mem.Allocator.Error![]const u8 {
+        return indexFor(allocator, std.mem.trimEnd(u8, path, "/"), rx);
+    }
+    fn indexFor(allocator: std.mem.Allocator, path: []const u8, rx: bool) std.mem.Allocator.Error![]const u8 {
+        if (comptime enabled) {
+            const result = inspect(allocator, .{ .action = .Index, .path = path, .basename = "", .rx = rx }) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
+                else => unreachable,
+            };
+
+            return result.index.?;
+        }
+
+        return std.fs.path.join(allocator, &.{ path, if (rx) "index.rx" else "index.zx" });
+    }
+    pub const Selection = struct { path: []const u8, row: ?usize = null, named: bool = false };
+
+    pub fn selectIndexed(allocator: std.mem.Allocator, candidate: []const u8, sources: *const source_index.Map, member_width: ?usize) std.mem.Allocator.Error!Selection {
+        // A qualified lookup can allocate both a directory fallback and a member owner.
+        var scratch = std.heap.ArenaAllocator.init(allocator);
+
+        defer scratch.deinit();
+
+        const rule = @import("generated_project_source_selection");
+        const workspace = if (member_width != null) scratch.allocator() else allocator;
+
+        const input: std.meta.Child(rule.Input) = .{
+            .path = candidate,
+            .member_width = member_width,
+            .index = &.{
+                .keys = sources.keys,
+                .buckets = @ptrCast(&sources.buckets),
+                .capacity = sources.buckets.len,
+            },
+        };
+
+        const result = rule.executeIn(workspace, &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        if (member_width == null) {
+            if (result.discarded) |discarded| allocator.free(discarded);
+        }
+
+        const path = if (result.owned) |owned|
+            if (member_width != null) try allocator.dupe(u8, owned) else owned
+        else
+            candidate;
+
+        return .{
+            .path = path,
+            .row = if (result.row) |row| @intCast(row) else null,
+            .named = result.named,
+        };
+    }
+};

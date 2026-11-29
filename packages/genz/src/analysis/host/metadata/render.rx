@@ -1,0 +1,22 @@
+<Module>
+    <Type from="model" as="Metadata" />
+
+    <Args in={Metadata.Output} out={u8[][]?} />
+
+    <If on={!$in.valid}>
+        <Return value={null} />
+    </If>
+
+    <Call fn="snapshot" in={$in} />
+
+    <Call
+        module="../../../printer/range/render"
+        in={{
+            ast: [$ctx.snapshot],
+            first: 0,
+            count: null
+        }}
+    />
+
+    <Return value={$ctx.render} />
+</Module>

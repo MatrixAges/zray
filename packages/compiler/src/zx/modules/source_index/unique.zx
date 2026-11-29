@@ -39,7 +39,10 @@ export default function (in: Input): Output {
         while: state => !state.duplicate && state.keys.length < count,
         next: state => {
             const row = state.keys.length
-            const key = bytes.fromText(memory.readTextColumn(source, row))
+            const key =
+                bytes.fromText((
+                    memory.readTextColumn(source, row, false) ?? ""
+                ))
             const slot = probe({
                 keys: state.keys,
                 buckets: state.buckets,

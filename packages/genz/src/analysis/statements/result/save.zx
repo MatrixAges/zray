@@ -1,29 +1,36 @@
-import { retainLoweringText } from "lowering_host"
-
 import identifier from "../../../ast/context/identifier"
 import fresh from "../../../ast/fresh"
+import retainText from "../../../ast/rows/retain_text"
 import binding from "../../../ast/statements/binding"
 import { output_prefix } from "./const"
 
-import type { State as Input, State as Output } from "./model"
+import type { AstWriter } from "ast_rows"
+import type { State as Output } from "./model"
+
+export type Input = [Output, AstWriter]
 
 export default function (in: Input): Output {
-    const value = in.value
+    const [state, writer] = in
+
+    const value = state.value
 
     if (value == null) {
-        return in
+        return state
     }
 
     const fresh_name = fresh({
-        serial: in.context.serial,
+        serial: state.context.serial,
         prefix: output_prefix
     })
 
-    const name = retainLoweringText(in.frame, fresh_name.name)
+    const name = retainText([
+        writer,
+        fresh_name.name
+    ])
 
     const reference = identifier({
         state: {
-            ...in.context,
+            ...state.context,
             serial: fresh_name.serial
         },
         name
@@ -37,7 +44,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        frame: in.frame,
+        frame: state.frame,
         context: {
             ...reference.state,
             statements: saved.table,

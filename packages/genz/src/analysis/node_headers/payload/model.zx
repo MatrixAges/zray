@@ -1,4 +1,4 @@
-import type { Allocator, ColumnTransfers } from "memory"
+import type { ColumnTransfers } from "memory"
 import type { Check, CheckResult, Headers } from "../model"
 
 export enum Layout {
@@ -11,9 +11,7 @@ export type Columns = {
     counts: u32[]
 }
 
-export type Preparation = Columns & {
-    allocator: Allocator
-}
+export type Preparation = Columns
 
 export type Input = Headers & Preparation & {
     layout: Layout
@@ -36,7 +34,6 @@ export type Validation = Headers & SourceShape & {
 export type ValidationResult = CheckResult
 
 export type Bound = Headers & SourceShape & {
-    allocator: Allocator,
     reserved: bool,
     groups: ColumnTransfers,
     existing: u64,

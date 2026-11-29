@@ -1,3 +1,4 @@
+import readRowName from "core/named_rows/name"
 import memory from "memory"
 
 import type { Aliases } from "./model"
@@ -11,10 +12,17 @@ export type Output = string
 
 export default function (in: Input): Output {
     const { aliases, row } = in
-    const { rows, row_count } = aliases
+    const { group, rows, row_count } = aliases
+
+    if (group != null && row < row_count) {
+        return memory.readListText(group.names, group.owner, row)
+    }
 
     if (rows != null && row < row_count) {
-        return memory.readRowName(rows, row)
+        return readRowName({
+            rows: rows,
+            index: row
+        })
     }
 
     return aliases.names[row - row_count]

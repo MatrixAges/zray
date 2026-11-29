@@ -9,28 +9,31 @@
 
     <Call module="prepare" in={$ctx.merge_request.prepare} />
 
-    <Call fn="diagnose" in={$in.candidate.frame.route} />
+    <Call fn="diagnose" in={$ctx.prepare.route} />
 
     <If on={$ctx.diagnose != null}>
         <Return value={$ctx.diagnose} />
     </If>
 
-    <If on={$in.candidate.frame.route != Admission.Route.Same}>
-        <If on={$in.candidate.frame.action == Application.Action.Adopt}>
+    <If on={$ctx.prepare.route != Admission.Route.Same}>
+        <If on={$ctx.prepare.action == Application.Action.Adopt}>
             <Call
                 module="commit"
                 in={{
-                    frame: $in.candidate.frame,
+                    frame: $ctx.prepare,
                     scalar: $in.scalar,
-                    members: $in.candidate.frame.members
+                    members: $ctx.prepare.members
                 }}
             />
         </If>
 
-        <If on={$in.candidate.frame.action != Application.Action.Adopt}>
+        <If on={$ctx.prepare.action != Application.Action.Adopt}>
             <Call
                 module="run"
-                in={$ctx.merge_request.walk}
+                in={{
+                    ...$ctx.merge_request.walk,
+                    initial: $ctx.prepare
+                }}
             />
 
             <Return value={$ctx.run} />

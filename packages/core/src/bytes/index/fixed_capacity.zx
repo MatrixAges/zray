@@ -1,20 +1,24 @@
 import memory from "memory"
-import columns from "memory/columns"
 
-export type Input = u64
+export type Input = {
+    count: u64,
+    limit: u64
+}
 
 export type Output = u64
 
 export default function (in: Input): Output {
-    if (in == 0) {
+    const { count, limit } = in
+
+    if (count == 0) {
         return 0
     }
 
-    const half = columns.rowCapacityLimit() / 2
+    const half = limit / 2
 
-    memory.requireAllocation(in <= half)
+    memory.requireAllocation(count <= half)
 
-    const desired = in * 2
+    const desired = count * 2
 
     return loop(1, {
         while: capacity => capacity < desired,

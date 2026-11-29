@@ -21,11 +21,19 @@
 
             <If on={$in.returns == null}>
                 <Call
+                    fn="lowered_row"
+                    in={[
+                        $in.cursor,
+                        $in.position
+                    ]}
+                />
+
+                <Call
                     module="write_step"
                     in={[
-                        $in.cursor.target_first +
-                            ($in.position - $in.cursor.target_start),
+                        $ctx.lowered_row,
                         Operation.FlowKind.Return,
+                        null,
                         null,
                         null,
                         null
@@ -126,9 +134,10 @@
                     in={[
                         $in.cursor.destination,
                         Operation.FlowKind.Parallel,
+                        $in.cursor.target_first,
                         null,
                         null,
-                        null
+                        $in.cursor.target_count
                     ]}
                 />
             </If>
@@ -143,9 +152,10 @@
                     in={[
                         $in.cursor.destination,
                         Operation.FlowKind.Selection,
-                        null,
+                        $in.cursor.target_first,
                         $ctx.check_selection,
-                        null
+                        null,
+                        $in.cursor.target_count
                     ]}
                 />
             </If>

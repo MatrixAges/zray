@@ -3,18 +3,8 @@ const ir = @import("zx").ir;
 const Nodes = @import("../artifact/nodes.zig");
 const Error = @import("../artifact.zig").Error || error{ConflictingInterface};
 
-pub fn link(temporary: std.mem.Allocator, modules: *ir.NativeModuleStorage, source: ir.NativeModuleTable, mapping: []?ir.NativeModuleId, nodes: *Nodes) Error!void {
-    if (source.count() == 0) return;
-
-    const allocator = nodes.allocator;
-
-    if (comptime !@import("parser_options").generated_parser) {
-        for (mapping, 0..) |*id, row| id.* = try appendSeed(allocator, modules, source.at(row), nodes);
-
-        return;
-    }
-
-    return @import("native/host.zig").link(temporary, allocator, modules, source, mapping, @ptrCast(nodes.types.mapped));
+pub fn linkSeed(modules: *ir.NativeModuleStorage, source: ir.NativeModuleTable, mapping: []?ir.NativeModuleId, nodes: *Nodes) Error!void {
+    for (mapping, 0..) |*id, row| id.* = try appendSeed(nodes.allocator, modules, source.at(row), nodes);
 }
 
 pub fn appendSeed(allocator: std.mem.Allocator, modules: *ir.NativeModuleStorage, value: ir.NativeModule, nodes: *Nodes) Error!ir.NativeModuleId {

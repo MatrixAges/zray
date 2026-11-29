@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     return write([
         signature.omit(["kind"]),
         signature.kind,
-        memory.readTextColumn(bindings.names, index),
+        (memory.readTextColumn(bindings.names, index, false) ?? ""),
         start + index,
         false
     ])

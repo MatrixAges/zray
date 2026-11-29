@@ -25,7 +25,8 @@ export default function (in: Input): Output {
             const row = state.row
 
             if (
-                memory.readTextColumn(records.paths, row) == records.entry_path
+                (memory.readTextColumn(records.paths, row, false) ?? "") ==
+                    records.entry_path
             ) {
                 const result = publish({
                     ...public_members,

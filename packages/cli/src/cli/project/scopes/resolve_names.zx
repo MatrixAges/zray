@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < local.length,
         next: state => {
-            const value = memory.readTextColumn(local.items, state.row)
+            const value = (memory.readTextColumn(local.items, state.row, false) ?? "")
             const name = backend({
                 scope: in.window.scope,
                 value

@@ -15,8 +15,8 @@ export default function (in: Input): Output {
         next: state => {
             const { offset } = state
 
-            state.equal = readBorrowedRowText(left, offset) ==
-                readBorrowedRowText(right, offset)
+            state.equal = (readBorrowedRowText(left, offset, false) ?? "") ==
+                (readBorrowedRowText(right, offset, false) ?? "")
             state.offset += width
         },
         return: state => state.equal

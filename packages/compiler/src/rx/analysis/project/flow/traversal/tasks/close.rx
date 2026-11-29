@@ -37,7 +37,13 @@
                 />
             </If>
 
-            <Task name="finish_lowered_flow_task" out={$ctx.read_truth}>
+            <Task
+                name="finish_lowered_flow_task"
+                out={{
+                    visible: $ctx.read_truth,
+                    body: $ctx.read_id
+                }}
+            >
                 <Call
                     fn="../stage"
                     in={{
@@ -48,18 +54,20 @@
                 />
 
                 <Call fn="../read_truth" in={$store.operations.effect} />
+                <Call fn="../read_id" in={$store.operations.effect} />
             </Task>
 
-            <Call fn="publish" />
+            <Call fn="publish" in={$ctx.task.finish_lowered_flow_task.visible} />
 
             <Call
                 module="../write_step"
                 in={[
                     $in[0].cursor.destination,
                     Operation.FlowKind.Task,
+                    $ctx.task.finish_lowered_flow_task.body,
                     null,
-                    null,
-                    $ctx.publish
+                    $ctx.publish,
+                    null
                 ]}
             />
         </Else>

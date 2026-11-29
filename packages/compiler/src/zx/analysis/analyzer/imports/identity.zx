@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const row = in.index - locals.length
 
     return {
-        namespace: memory.readOptionalTextColumn(columns.namespace, row),
-        name: memory.readTextColumn(columns.name, row)
+        namespace: memory.readTextColumn(columns.namespace, row, true),
+        name: (memory.readTextColumn(columns.name, row, false) ?? "")
     }
 }

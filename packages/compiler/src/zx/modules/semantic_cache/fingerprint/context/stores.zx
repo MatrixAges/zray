@@ -1,7 +1,7 @@
 import bytes from "std:bytes"
+import readByte from "core/column_view/byte"
 import memory from "memory"
 
-import readByte from "../../../../../core/column_view/byte"
 import encodeStore from "./store"
 
 import type { StoreRows } from "./model"
@@ -22,9 +22,9 @@ export default function (in: Input): Output {
             const row = state.row
 
             const encoded = encodeStore({
-                handle: memory.readTextColumn(in.handle, row),
-                path: memory.readTextColumn(in.path, row),
-                type_name: memory.readOptionalTextColumn(in.type_name, row),
+                handle: (memory.readTextColumn(in.handle, row, false) ?? ""),
+                path: (memory.readTextColumn(in.path, row, false) ?? ""),
+                type_name: memory.readTextColumn(in.type_name, row, true),
                 type_id: memory.readColumnOptionalU32(in.type_id, row),
                 readable: readByte({
                     column: in.readable,

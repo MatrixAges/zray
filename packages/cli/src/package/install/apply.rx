@@ -15,7 +15,7 @@
 
     <If on={$ctx.read.reuse != null}>
         <Call
-            module="locked/replay"
+            fn="locked/begin"
             in={{
                 fetch: $in.fetch,
                 root: $in.root,
@@ -25,27 +25,18 @@
             }}
         />
 
-        <If on={$ctx.replay.status != Installation.Status.Installed}>
-            <Return
-                value={{
-                    status: $ctx.replay.status
-                }}
-            />
-        </If>
+        <Call module="locked/replay" />
 
         <Call
-            module="publish/write"
+            module="locked/finish"
             in={{
-                ...$in.pick([
-                    "configuration",
-                    "root"
-                ]),
+                configuration: $in.configuration,
                 previous: $ctx.read.reuse.previous,
-                paths: $ctx.replay.paths
+                replay: $ctx.replay
             }}
         />
 
-        <Return value={$ctx.write} />
+        <Return value={$ctx.finish} />
     </If>
 
     <If on={$in.frozen}>

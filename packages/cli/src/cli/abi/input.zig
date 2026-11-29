@@ -2,12 +2,13 @@ const compiler = @import("compiler");
 const memory = @import("zx").memory;
 const std = @import("std");
 const Request = std.meta.Child(@import("cli_source").render_bundle_abi.Input);
-pub const Input = std.meta.Child(@FieldType(Request, "plan"));
-const Bindings = std.meta.Child(@FieldType(Input, "modules"));
-const Scopes = std.meta.Child(@FieldType(Input, "scopes"));
-const Natives = std.meta.Child(@FieldType(Input, "natives"));
+pub const Input = Request;
+const Plan = std.meta.Child(@FieldType(Request, "plan"));
+const Bindings = std.meta.Child(@FieldType(Plan, "modules"));
+const Scopes = std.meta.Child(@FieldType(Plan, "scopes"));
+const Natives = std.meta.Child(@FieldType(Plan, "natives"));
 const Loaded = @import("../project.zig").Loaded;
-const Settings = std.meta.Child(@FieldType(Input, "settings"));
+const Settings = std.meta.Child(@FieldType(Plan, "settings"));
 const BindingLists = std.meta.Child(@FieldType(Scopes, "interfaces"));
 const fields = .{ .specifiers = "specifier", .identities = "identity" };
 
@@ -27,7 +28,7 @@ pub const Borrowed = struct {
     native_names: memory.TextColumn,
     alias_names: memory.ListColumn,
     alias_identities: memory.ListColumn,
-    pub fn init(self: *Borrowed, modules: compiler.ir.NativeModuleTable, files: []const compiler.zig.ModuleFile, loaded: *const Loaded) Input {
+    pub fn init(self: *Borrowed, modules: compiler.ir.NativeModuleTable, files: []const compiler.zig.ModuleFile, loaded: *const Loaded) Plan {
         const scopes = loaded.project.package_scopes;
         self.modules = .{ .specifiers = modules.specifiers, .identities = modules.identities };
         self.scope_roots = memory.borrowTextColumn("root", scopes);
@@ -57,3 +58,11 @@ pub const Borrowed = struct {
         return .{ .modules = &self.modules, .root = loaded.project.root_dir, .scopes = &self.scopes, .natives = &self.natives, .settings = &self.settings, .file_count = self.files.count, .files = @ptrCast(&self.files) };
     }
 };
+
+pub fn requireValid(status: anytype) error{ ConflictingNativeAbiAlias, NativeModuleNameConflict }!void {
+    switch (status) {
+        .Valid => {},
+        .ConflictingAlias => return error.ConflictingNativeAbiAlias,
+        .NameConflict => return error.NativeModuleNameConflict,
+    }
+}

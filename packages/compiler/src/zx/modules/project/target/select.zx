@@ -35,7 +35,15 @@ export default function (in: Input): Output {
             return !state.duplicate && rows_left && search
         },
         next: state => {
-            if (memory.readTextColumn(specifiers.items, state.row) == name) {
+            if (
+                (
+                    memory.readTextColumn(
+                        specifiers.items,
+                        state.row,
+                        false
+                    ) ?? ""
+                ) == name
+            ) {
                 if (state.first == null) {
                     state.first = state.row
                 } else {

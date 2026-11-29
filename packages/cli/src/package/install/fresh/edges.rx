@@ -6,18 +6,29 @@
 
     <Store from="lock" as="lock" />
 
+    <Call fn="begin_dependency" in={$in} />
+
     <Loop on={$in.running}>
-        <Call
-            module="dependency"
-            in={{
-                ...$in,
-                cursor: 0,
-                batches: [],
-                running: true,
-                status: Installation.Status.Installed
+        <Call module="dependency" />
+    </Loop>
+
+    <If on={$ctx.dependency.pending != null}>
+        <Return
+            value={{
+                status: Installation.Status.ArchiveRequired,
+                consumed: 0,
+                count: $ctx.dependency.count,
+                paths: $ctx.dependency.paths,
+                progress: {
+                    cursor: $ctx.dependency.cursor,
+                    batches: $ctx.dependency.batches,
+                    status: $ctx.dependency.status,
+                    running: $ctx.dependency.running,
+                    pending: $ctx.dependency.pending
+                }
             }}
         />
-    </Loop>
+    </If>
 
     <If on={$ctx.dependency.status != Installation.Status.Installed}>
         <Return

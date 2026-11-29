@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
-const rules = @import("../scalar.zig");
-const Mask = rules.Mask;
+const rules = Graph.Scalar;
+const Mask = Graph.Mask;
 
 pub fn domain(kind: rules.Domain) Mask {
     return switch (kind) {
@@ -66,7 +66,7 @@ pub fn default(allowed: ?Mask, fallback: zx.ir.Scalar) ?zx.ir.Scalar {
 const Graph = @import("../types.zig");
 const Nodes = @import("../nodes.zig");
 
-pub fn restrictGraph(graph: *Graph, id: Graph.Id, allowed: rules.Mask, span: zx.Span) zx.Error!void {
+pub fn restrictGraph(graph: *Graph, id: Graph.Id, allowed: Graph.Mask, span: zx.Span) zx.Error!void {
     const index = @backingInt(graph.root(id));
     const current = graph.shapeAt(index);
     const rows = graph.nodes.slice();

@@ -1,7 +1,7 @@
 import bytes from "std:bytes"
-import lexical from "lexical_path"
 import memory from "memory"
 
+import resolvePath from "../../modules/path/resolve"
 import { duplicate_template, missing_template } from "./const"
 
 import type { Template, TemplateRows } from "./model"
@@ -26,10 +26,17 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < templates.count && !state.duplicate,
         next: state => {
-            const path = lexical.resolvePathParts([
-                root,
-                memory.readTextColumn(templates.paths, state.index)
-            ])
+            const path = resolvePath({
+                root: root,
+                path:
+                    (
+                        memory.readTextColumn(
+                            templates.paths,
+                            state.index,
+                            false
+                        ) ?? ""
+                    )
+            })
 
             if (path == target) {
                 if (state.match_index == null) {
@@ -59,9 +66,12 @@ export default function (in: Input): Output {
     return {
         located: false,
         content: bytes.fromText(
-            memory.readTextColumn(
-                templates.contents,
-                selected.match_index
+            (
+                memory.readTextColumn(
+                    templates.contents,
+                    selected.match_index,
+                    false
+                ) ?? ""
             )
         )
     }

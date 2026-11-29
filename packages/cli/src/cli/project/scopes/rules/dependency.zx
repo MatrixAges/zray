@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
 import { ascii_equals } from "core/ascii/const"
-import memory from "memory"
+import borrowText from "core/bytes/borrow_text"
 
 import registered from "./naming/registered"
 
@@ -34,7 +34,11 @@ export default function (in: Input): Output {
                 bytes.indexOfScalar(bytes.fromText(value), 0, ascii_equals)
             const first: u64 = separator == null ? 0 : separator + 1
             const size = value.length
-            const target = memory.borrowTextRange(value, first, size - first)
+            const target = borrowText({
+                source: value,
+                first,
+                count: size - first
+            })
             const resolved = registered({
                 registry,
                 value: target
@@ -43,7 +47,11 @@ export default function (in: Input): Output {
             if (resolved == null) {
                 current.valid = false
             } else {
-                const alias = memory.borrowTextRange(value, 0, separator ?? size)
+                const alias = borrowText({
+                    source: value,
+                    first: 0,
+                    count: separator ?? size
+                })
 
                 current.items =
                     current.items.push(`${alias}=${registry.names[resolved]}`)[0]

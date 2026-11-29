@@ -8,7 +8,7 @@ name: []const u8,
 id: ?ir.FunctionId = null,
 input_type: ?ir.TypeId = null,
 output_type: ?ir.TypeId = null,
-intrinsic: ?@import("intrinsic.zig").Operation = null,
+intrinsic: ?Intrinsic.Operation = null,
 pub fn valid(self: @This()) bool {
     if (self.intrinsic != null) return self.id == null and self.input_type == null and self.output_type == null;
 
@@ -41,7 +41,7 @@ pub fn takePublished(allocator: std.mem.Allocator, rows: anytype) std.mem.Alloca
             .id = publishedId(ir.FunctionId, row.id),
             .input_type = publishedId(ir.TypeId, row.input_type),
             .output_type = publishedId(ir.TypeId, row.output_type),
-            .intrinsic = if (@hasField(Row, "intrinsic")) publishedId(@import("intrinsic.zig").Operation, row.intrinsic) else null,
+            .intrinsic = if (@hasField(Row, "intrinsic")) publishedId(Intrinsic.Operation, row.intrinsic) else null,
         };
     }
 
@@ -110,4 +110,37 @@ pub const member_fields = .{
     .inputs = "input_type",
     .outputs = "output_type",
     .intrinsics = "intrinsic",
+};
+
+pub const Intrinsic = struct {
+    pub const specifier = "std:utils";
+
+    pub const Operation = enum(u8) {
+        pick,
+        omit,
+        identity,
+        isNil,
+        isNotNil,
+        head,
+        last,
+        take,
+        takeRight,
+        drop,
+        dropRight,
+        sum,
+        min,
+        max,
+        clamp,
+        inRange,
+    };
+
+    pub const exports: [std.enums.values(Operation).len]Self = blk: {
+        var result: [std.enums.values(Operation).len]Self = undefined;
+
+        for (std.enums.values(Operation), 0..) |field, index| {
+            result[index] = .{ .name = @tagName(field), .intrinsic = field };
+        }
+
+        break :blk result;
+    };
 };

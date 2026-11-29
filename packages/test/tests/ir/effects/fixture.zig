@@ -80,10 +80,10 @@ pub fn summary(specifications: []const Function, expected: []const bool, task_ex
     defer arena.deinit();
 
     const value = try program(arena.allocator(), specifications, .none);
-    var result = try checks.parallel.functions(std.testing.allocator, value);
+    const result = try checks.functions(std.testing.allocator, value);
 
-    defer result.deinit();
+    defer std.testing.allocator.free(result);
 
-    try std.testing.expectEqualSlices(bool, expected, result.values);
+    try std.testing.expectEqualSlices(bool, expected, result);
     for (task_expected, 0..) |allowed, index| try std.testing.expectEqual(allowed, try checks.tasks.callSafe(std.testing.allocator, value.functions, @fromBackingInt(@intCast(index))));
 }

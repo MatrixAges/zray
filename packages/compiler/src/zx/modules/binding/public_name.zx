@@ -13,12 +13,12 @@ export default function (in: Input): Output {
     const { names, index } = in
 
     if (names.default_name == null) {
-        return memory.readTextColumn(names.rows, index)
+        return (memory.readTextColumn(names.rows, index, false) ?? "")
     }
 
     if (index == 0) {
         return names.default_name
     }
 
-    return memory.readTextColumn(names.rows, index - 1)
+    return (memory.readTextColumn(names.rows, index - 1, false) ?? "")
 }

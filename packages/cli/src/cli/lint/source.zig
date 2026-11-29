@@ -136,3 +136,18 @@ pub fn formatSource(allocator: std.mem.Allocator, source: []const u8, path: []co
         .source => |formatted| return .{ .source = formatted, .issue = null },
     }
 }
+
+pub fn run(context: Compile.Context) !Compile.Status {
+    const path = context.options.input;
+
+    const source = std.Io.Dir.cwd().readFileAlloc(context.io, path, context.allocator, .limited(16 * 1024 * 1024)) catch |err| {
+        if (err == error.OutOfMemory or err == error.Canceled) return err;
+        try context.stderr.print("{s}: {s}\n", .{ path, @errorName(err) });
+
+        return .failed;
+    };
+
+    defer context.allocator.free(source);
+
+    return check(context, source);
+}

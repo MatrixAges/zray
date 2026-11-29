@@ -1,11 +1,12 @@
 import integers from "std:integer"
-import { retainLoweringText } from "lowering_host"
 
+import retainText from "../../../ast/rows/retain_text"
 import describeOrigin from "../../construction/origin/describe"
 import resolve from "./cache"
 import select from "./conversion"
 import { Resource } from "./model"
 
+import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
 import type { Plan } from "../conversion/model"
@@ -13,6 +14,7 @@ import type { Types } from "./cache"
 
 export type Input = {
     frame: Lowering,
+    writer: AstWriter,
     plan: Plan,
     types: Types,
     table: Table,
@@ -27,7 +29,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { frame, plan, types, table, referenced } = in
+    const { frame, writer, plan, types, table, referenced } = in
 
     const layouts: u32[] = []
     const targets: u32[] = []
@@ -87,7 +89,10 @@ export default function (in: Input): Output {
                 })
 
                 const name = match {
-                    origin.owned => retainLoweringText(frame, origin.name),
+                    origin.owned => retainText([
+                        writer,
+                        origin.name
+                    ]),
                     _ => origin.name
                 }
 

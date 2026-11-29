@@ -3,7 +3,7 @@ const zx = @import("zx");
 const ir = zx.ir;
 const Origins = @import("../nominal_origins.zig");
 const Module = @import("../artifact.zig").Module;
-const table = @import("../../analysis/type_table.zig");
+const table = @import("../../analysis/semantic/merging/commit.zig");
 const Self = @This();
 pub const Error = std.mem.Allocator.Error || error{ InvalidModule, MissingNominalOrigin, ConflictingNominalType };
 

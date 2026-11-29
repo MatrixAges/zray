@@ -29,7 +29,10 @@ export default function (in: Input): Output {
         next: state => {
             const entry = buckets[state.slot]
 
-            if (entry == 0 || memory.readTextColumn(names, entry - 1) == name) {
+            if (
+                entry == 0 ||
+                    (memory.readTextColumn(names, entry - 1, false) ?? "") == name
+            ) {
                 state.entry = entry
                 state.done = true
             } else {

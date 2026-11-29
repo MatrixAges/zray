@@ -73,58 +73,46 @@ fn find(input: anytype, name: []const u8) ?dsl.ast.Attribute {
     return null;
 }
 
-pub fn validate(comptime policy: Policy, attributes: anytype, input: anytype, reporter: *dsl.Reporter) dsl.Error!void {
+pub fn validate(comptime name: []const u8, attributes: anytype, input: anytype, reporter: *dsl.Reporter) dsl.Error!void {
     const node = dsl.ast.view(input);
-    const count = node.attributeCount();
+    const policy = comptime seedPolicy(name, @TypeOf(attributes));
 
-    if (count == 0 and (policy == .Common or policy == .Module)) return;
-    if (comptime generated and rows.supports(@TypeOf(node))) return source(policy, attributes, node, reporter);
+    if (node.attributeCount() == 0 and (policy == .Common or policy == .Module)) return;
+
+    if (comptime generated and rows.supports(@TypeOf(node))) {
+        return source(node, policy == .StoreField, reporter);
+    }
 
     return @import("schema/attribute/seed.zig").validate(policy, attributes, node, reporter);
 }
 
-pub fn attributeSchema(comptime Schema: type, comptime policy: Policy) type {
+fn seedPolicy(comptime name: []const u8, comptime Attributes: type) Policy {
+    if (std.mem.eql(u8, name, "Field") and @hasField(Attributes, "value")) return .StoreField;
+
+    return std.meta.stringToEnum(Policy, name) orelse .Common;
+}
+
+pub fn attributeSchema(comptime Schema: type) type {
     return dsl.refine(Schema, struct {
         fn check(data: Schema.Data, node: anytype, _: anytype, reporter: *dsl.Reporter) dsl.Error!void {
-            try validate(policy, data.attributes, node, reporter);
+            try validate(Schema.names[0], data.attributes, node, reporter);
         }
     }.check);
 }
 
-fn source(comptime policy: Policy, attributes: anytype, node: anytype, reporter: *dsl.Reporter) dsl.Error!void {
+fn source(node: anytype, store_field: bool, reporter: *dsl.Reporter) dsl.Error!void {
     const Input = std.meta.Child(rule.Input);
-    const Reference = std.meta.Child(@FieldType(Input, "reference"));
-    const Attributes = std.meta.Child(@FieldType(Input, "attributes"));
-    const Borrowed = std.meta.Child(@FieldType(Attributes, "rows"));
+    const Borrowed = std.meta.Child(@FieldType(Input, "rows"));
     const borrowed = rows.bind(node);
     const view = borrowed.wire(Borrowed, node);
     var bytes: [512]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&bytes);
 
     const result = (rule.executeIn(scratch.allocator(), &.{
-        .attributes = &.{
-            .element = node.name(),
-            .rows = &view,
-            .store_field = policy == .StoreField,
-        },
-        .reference = &.{
-            .policy = if (policy == .StoreField) .Common else @field(@FieldType(Reference, "policy"), @tagName(policy)),
-            .reference = switch (policy) {
-                .Module => attributes.@"fn",
-                .Call => attributes.module,
-                .Import, .Type => attributes.from,
-                .Route => attributes.service,
-                else => null,
-            },
-            .identifier = switch (policy) {
-                .Type => attributes.as,
-                .Field => attributes.name,
-                else => "",
-            },
-            .has_children = policy == .Module and node.childCount() != 0,
-            .has_function = policy == .Call and attributes.@"fn" != null,
-            .has_setter = policy == .Call and attributes.setter != null,
-        },
+        .element = node.name(),
+        .rows = &view,
+        .store_field = store_field,
+        .has_children = node.childCount() != 0,
     }) catch unreachable) orelse return;
 
     if (result.index) |index| {

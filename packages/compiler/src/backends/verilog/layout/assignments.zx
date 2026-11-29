@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import strings from "std:string"
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import {
@@ -26,9 +27,13 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < outputs.count,
         next: state => {
-            const name = memory.readTextColumn(outputs.names, state.row)
+            const name =
+                (memory.readTextColumn(outputs.names, state.row, false) ?? "")
             const node =
-                integers.widen(memory.readColumnU32(outputs.nodes, state.row))
+                integers.widen(readU32({
+                    ...outputs.nodes,
+                    row: state.row
+                }))
             const line = `${assign_start}${name}${node_assignment}${node}${statement_end}`
 
             state.parts = state.parts.push(line)[0]

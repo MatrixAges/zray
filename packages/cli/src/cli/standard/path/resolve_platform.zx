@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
 import strings from "std:string"
-import { resolvePathParts as windowsPath } from "lexical_path"
+import windowsPath from "compiler_path/windows/resolve"
 
 import append from "./append"
 import driveWidth from "./drive_width"
@@ -27,7 +27,20 @@ export default function (in: Input): Output {
         })
 
         if (examined < paths.length) {
-            return windowsPath(paths)
+            return loop({
+                index: 0,
+                root: ""
+            }, {
+                while: state => state.index < paths.length,
+                next: state => {
+                    state.root = windowsPath({
+                        root: state.root,
+                        path: paths[state.index]
+                    })
+                    state.index += 1
+                },
+                return: state => state.root
+            })
         }
     }
 

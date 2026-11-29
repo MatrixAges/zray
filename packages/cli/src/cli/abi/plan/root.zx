@@ -19,9 +19,12 @@ export default function (in: Input): Output {
             if (
                 bytes.equals(
                     bytes.fromText(
-                        memory.readTextColumn(
-                            current.settings.names,
-                            current.index
+                        (
+                            memory.readTextColumn(
+                                current.settings.names,
+                                current.index,
+                                false
+                            ) ?? ""
                         )
                     ),
                     current.name
@@ -29,9 +32,12 @@ export default function (in: Input): Output {
             ) {
                 current.selected = bytes.equals(
                     bytes.fromText(
-                        memory.readTextColumn(
-                            current.settings.roots,
-                            current.index
+                        (
+                            memory.readTextColumn(
+                                current.settings.roots,
+                                current.index,
+                                false
+                            ) ?? ""
                         )
                     ),
                     current.root

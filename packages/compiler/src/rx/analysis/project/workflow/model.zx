@@ -1,3 +1,6 @@
+import type { ReadColumn } from "memory"
+import type { Request as Constraints } from "./solve/model"
+
 export enum Reuse {
     Fresh,
     Signatures,
@@ -8,4 +11,11 @@ export type History = {
     previous: bool,
     bodies_only: bool,
     stores: u64
+}
+
+export type Request = {
+    history: History,
+    entry: string,
+    shortcuts: ReadColumn,
+    constraints: Constraints
 }

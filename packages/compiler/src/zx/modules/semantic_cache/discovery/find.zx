@@ -34,7 +34,8 @@ export default function (in: Input): Output {
         return null
     }
 
-    const identity = memory.readOptionalTextColumn(registry.identities, selected)
+    const identity = memory.readTextColumn(registry.identities, selected, true)
 
-    return identity ?? memory.readTextColumn(registry.specifiers, selected)
+    return identity ??
+        (memory.readTextColumn(registry.specifiers, selected, false) ?? "")
 }

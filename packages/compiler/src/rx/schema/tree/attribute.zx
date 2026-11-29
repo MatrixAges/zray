@@ -32,7 +32,11 @@ export default function (in: Input): Output {
         }
 
         return {
-            value: columns.readBorrowedRowText(row, layout.attribute_value),
+            value:
+                (
+                    columns.readBorrowedRowText(row, layout.attribute_value, false) ??
+                        ""
+                ),
             expression: row[layout.attribute_kind] != 0
         }
     }

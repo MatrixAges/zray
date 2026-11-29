@@ -18,7 +18,8 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.found && state.row < constants.count,
         next: state => {
-            state.found = memory.readTextColumn(constants.names, state.row) == name
+            state.found =
+                (memory.readTextColumn(constants.names, state.row, false) ?? "") == name
 
             if (!state.found) {
                 state.row += 1

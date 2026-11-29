@@ -1,0 +1,19 @@
+import type { Step } from "./payload/workflow"
+import type { Cursor as Output } from "./workflow"
+
+export type Input = [Output, Step?]
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const [cursor, step] = in
+
+    $store.publication.effect = {
+        step
+    }
+
+    return {
+        ...cursor,
+        first: step == null ? null : step.next
+    }
+}

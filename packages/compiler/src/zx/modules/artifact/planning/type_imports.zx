@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import memory from "memory"
+import readRowId from "core/named_rows/id"
 
 import { Status } from "../../../analysis/semantic/extracting/planning/model"
 import visit from "../../../analysis/semantic/extracting/planning/visit"
@@ -27,7 +27,10 @@ export default function (in: Input): Output {
         while: current =>
             current.plan.status == Status.Ready && current.index < in.aliases.length,
         next: current => {
-            const id = memory.readRowId(in.aliases.rows, current.index)
+            const id = readRowId({
+                rows: in.aliases.rows,
+                index: current.index
+            })
 
             current.plan = visit({
                 request: current.request,

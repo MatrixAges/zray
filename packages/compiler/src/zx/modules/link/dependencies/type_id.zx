@@ -1,6 +1,5 @@
+import readU32 from "core/column_view/u32"
 import memory from "memory"
-
-import readU32 from "../../../../core/column_view/u32"
 
 import type { Aliases } from "./model"
 
@@ -24,7 +23,15 @@ export default function (in: Input): Output {
         next: state => {
             state.end -= 1
 
-            if (memory.readTextColumn(aliases.names, state.end) == name) {
+            if (
+                (
+                    memory.readTextColumn(
+                        aliases.names,
+                        state.end,
+                        false
+                    ) ?? ""
+                ) == name
+            ) {
                 state.id = readU32({
                     ...aliases.ids,
                     row: state.end

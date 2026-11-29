@@ -1,5 +1,5 @@
 import bytes from "std:bytes"
-import columns from "memory/columns"
+import readIndirectText from "core/column_view/indirect_text"
 
 import type { Cursor as Input } from "./model"
 
@@ -14,7 +14,10 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.done && state.first < in.prior.count,
         next: state => {
-            const name = columns.readIndirectTextColumn(in.prior.paths, state.first)
+            const name = readIndirectText({
+                column: in.prior.paths,
+                index: state.first
+            })
 
             if (bytes.lessThan(bytes.fromText(name), path)) {
                 state.first += 1

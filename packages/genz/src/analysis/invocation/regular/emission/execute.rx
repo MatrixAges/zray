@@ -8,10 +8,7 @@
 
     <Call
         module="build"
-        in={$in.omit([
-            "frame",
-            "writer"
-        ])}
+        in={$in.omit(["writer"])}
     />
 
     <Call fn="execute_model.requireAllocation" in={$ctx.build.valid} />
@@ -30,10 +27,7 @@
     <Call
         fn="publish"
         in={{
-            ...$in.pick([
-                "frame",
-                "writer"
-            ]),
+            writer: $in.writer,
             output: $ctx.build
         }}
     />

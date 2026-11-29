@@ -25,7 +25,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < generated.count && state.status == Status.Selected,
         next: state => {
-            const name = memory.readTextColumn(generated.names, state.index)
+            const name =
+                (memory.readTextColumn(generated.names, state.index, false) ?? "")
 
             if (existing({
                 configured,

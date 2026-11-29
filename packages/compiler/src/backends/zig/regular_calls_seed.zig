@@ -5,7 +5,7 @@ const std = @import("std");
 const generating = @import("genz").zx.modules;
 const Batch = @import("modules.zig").Batch;
 const function_sources = @import("modules.zig").Sources;
-const search = @import("../zig.zig").search;
+const search = @import("modules.zig").Backend.search;
 const needle = "\")).call(";
 
 /// Gives `call` to every value function in `units` that `roots` or the files reach through it, regenerating those

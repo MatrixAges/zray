@@ -1,6 +1,50 @@
 const std = @import("std");
 
 pub const storage = struct {
+    pub fn List(comptime Table: type, comptime name: []const u8) type {
+        return std.ArrayList(std.meta.Elem(@FieldType(Table, name)));
+    }
+    pub fn reserve(source: anytype, allocator: std.mem.Allocator, additional: usize) std.mem.Allocator.Error!void {
+        inline for (@typeInfo(@TypeOf(source.*)).@"struct".field_names) |name| {
+            try @field(source, name).ensureUnusedCapacity(allocator, additional);
+        }
+    }
+
+    pub fn items(comptime Table: type, source: anytype) Table {
+        var result: Table = .{};
+
+        inline for (@typeInfo(@TypeOf(source.*)).@"struct".field_names) |name| {
+            @field(result, name) = @field(source, name).items;
+        }
+
+        return result;
+    }
+    // The columns own their backing slices. Their elements keep the caller's ownership.
+    pub fn finish(comptime Table: type, source: anytype, allocator: std.mem.Allocator) std.mem.Allocator.Error!Table {
+        var result: Table = .{};
+
+        errdefer {
+            inline for (@typeInfo(Table).@"struct".field_names) |name| {
+                allocator.free(@field(result, name));
+            }
+
+            deinit(source, allocator);
+        }
+
+        inline for (@typeInfo(@TypeOf(source.*)).@"struct".field_names) |name| {
+            @field(result, name) = try @field(source, name).toOwnedSlice(allocator);
+        }
+
+        return result;
+    }
+    pub fn deinit(source: anytype, allocator: std.mem.Allocator) void {
+        inline for (@typeInfo(@TypeOf(source.*)).@"struct".field_names) |name| {
+            @field(source, name).deinit(allocator);
+        }
+
+        source.* = .{};
+    }
+
     /// Borrows raw storage without copying. Consumers mask unused bits of narrow packed fields.
     pub fn view(comptime Target: type, source: anytype) Target {
         @setEvalBranchQuota(100_000);
@@ -91,6 +135,27 @@ pub const storage = struct {
         return result;
     }
 };
+
+pub fn checkLayout(comptime Layout: type, comptime Table: type, comptime ordered: bool) void {
+    @setEvalBranchQuota(10_000);
+
+    const expected = @typeInfo(Layout).@"struct".field_names;
+    const actual = @typeInfo(Table).@"struct".field_names;
+
+    if (expected.len != actual.len) @compileError("IR column count does not match the Source layout");
+    if (ordered and !std.meta.eql(expected, actual)) @compileError("IR column order does not match the Source layout");
+
+    inline for (actual) |name| {
+        if (!@hasField(Layout, name)) @compileError("IR column is absent from the Source layout: " ++ name);
+
+        // Descriptor columns retain pointers to the native table types.
+        const Native = @FieldType(Table, name);
+        const Element = @typeInfo(std.meta.Elem(Native));
+
+        if (Element == .pointer and Element.pointer.size == .one) continue;
+        if (@FieldType(Layout, name) != Native) @compileError("Incompatible IR column representation: " ++ name);
+    }
+}
 
 pub fn appendRows(target: anytype, allocator: std.mem.Allocator, source: @TypeOf(target.slice()), start: usize) std.mem.Allocator.Error!void {
     const count = source.len - start;

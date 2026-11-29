@@ -3,6 +3,12 @@
 
     <Args in={Installation.Request} out={Installation.Result} />
 
+    <If on={$in.resumed != null}>
+        <Call module="resume" in={$in.resumed} />
+
+        <Return value={$ctx.resume} />
+    </If>
+
     <If on={$in.decoded != null}>
         <Call module="fresh/install" in={$in.decoded} />
 

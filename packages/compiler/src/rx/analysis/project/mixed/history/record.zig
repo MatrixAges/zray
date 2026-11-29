@@ -280,7 +280,7 @@ fn LinkColumns(comptime Link: type) type {
         members: Members,
         constants: Constants,
         const Side = struct {
-            exports: []const memory.NamedId,
+            exports: memory.NamedRows,
             member_rows: frontend.project.FunctionImport.Columns,
             constant_rows: frontend.ConstantRows,
             port: std.meta.Child(@FieldType(Ports, "left")),
@@ -319,8 +319,8 @@ fn LinkColumns(comptime Link: type) type {
             self.exports = .{
                 .left = @ptrCast(&self.left.exports),
                 .right = @ptrCast(&self.right.exports),
-                .left_count = self.left.exports.len,
-                .right_count = self.right.exports.len,
+                .left_count = self.left.exports.count,
+                .right_count = self.right.exports.count,
                 .shared = left.exports.ptr == right.exports.ptr,
             };
 

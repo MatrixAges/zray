@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
-import memory from "memory"
+import signedOrder from "core/integer/signed_order"
 
 import type { Write as Input } from "./write_shape"
 
@@ -31,13 +31,13 @@ export default function (in: Input): Output {
                 bytes.encodeU64Le(version.mtime_low),
                 bytes.encodeU64Le(version.ctime_low),
                 bytes.encodeU64Le(version.read_low),
-                bytes.encodeU32Le(memory.i32Bits(
+                bytes.encodeU32Le(signedOrder(
                     version.mtime_high
                 )),
-                bytes.encodeU32Le(memory.i32Bits(
+                bytes.encodeU32Le(signedOrder(
                     version.ctime_high
                 )),
-                bytes.encodeU32Le(memory.i32Bits(version.read_high)),
+                bytes.encodeU32Le(signedOrder(version.read_high)),
                 bytes.encodeU32Le(integers.narrow(path.length)),
                 bytes.fromText(path)
             ])

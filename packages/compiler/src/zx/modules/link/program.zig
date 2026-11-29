@@ -62,7 +62,8 @@ fn merge(comptime form: Form, program: *const ir.Program, origins: Origins.Table
         .native_modules = if (complete) .{ .indexed = natives } else .{ .range = .{ .first = 0, .count = range.native_modules } },
     };
 
-    if (complete) try native.link(temporary, destination.native_modules, program.native_modules, natives, &nodes);
+    if (complete) try native.linkSeed(destination.native_modules, program.native_modules, natives, &nodes);
+
     try nodes.appendFunctions(destination.functions, if (complete) program.functions else extension.tail.*, temporary);
 
     return nodes;

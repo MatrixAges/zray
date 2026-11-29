@@ -1,4 +1,5 @@
 import type { Shared } from "../../../../zx/modules/project/state/model"
+import type { Layout } from "../../../syntax/tree/layout"
 import type { Input as AliasCheck } from "../type/aliases"
 
 export type Input = {
@@ -6,7 +7,20 @@ export type Input = {
     aliases: AliasCheck
 }
 
+export type Table = {
+    fragments: u8[],
+    starts: u32[],
+    layout: Layout
+}
+
+export type Request = Input & {
+    table: Table,
+    owner: string
+}
+
 export type Objects = {
+    table: Table,
+    owner: string,
     count: u64,
     row: u64
 }

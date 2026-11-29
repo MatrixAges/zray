@@ -51,7 +51,13 @@ export default function (in: Input): Output {
             const matches = match {
                 entry == 0 => true,
                 entry <= registry.count =>
-                    memory.readTextColumn(registry.published.identity, entry - 1) == text,
+                    (
+                        memory.readTextColumn(
+                            registry.published.identity,
+                            entry - 1,
+                            false
+                        ) ?? ""
+                    ) == text,
                 _ => pending.rows[entry - registry.count - 1].identity == text
             }
 

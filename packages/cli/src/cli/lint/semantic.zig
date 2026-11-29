@@ -285,3 +285,129 @@ fn analyzeGateway(resources: *Resources, context: Compile.Context, path: []const
 
     return .{ .valid = true, .services = services };
 }
+
+pub fn runWorkspace(context: Compile.Context) !Compile.Status {
+    return executeWorkspace(context) catch |err| {
+        if (err == error.OutOfMemory or err == error.Canceled) return err;
+        try context.stderr.print("{s}: workspace lint: {s}\n", .{ context.options.input, @errorName(err) });
+
+        return .failed;
+    };
+}
+
+fn executeWorkspace(context: Compile.Context) !Compile.Status {
+    var arena = std.heap.ArenaAllocator.init(context.allocator);
+
+    defer arena.deinit();
+
+    const allocator = arena.allocator();
+    const rules = @import("cli_source");
+    const Inputs = @import("watch_inputs").Inputs;
+    const collect = rules.workspace_collect;
+    const resolve = rules.lint_workspace_plan;
+    const initial = @import("../../package/project.zig").initialWorkspaceStore;
+    const Snapshot = @FieldType(std.meta.Child(resolve.Input), "snapshot");
+    var snapshot: ?Snapshot = null;
+
+    var input: std.meta.Child(rules.lint_workspace.Input) = .{
+        .stage = .Start,
+        .configuration = &.{
+            .path = context.options.input,
+            .input_path = context.options.input,
+            .explicit_kind = configuration.toLayout(context.options.config_kind),
+            .linting = context.options.linting,
+            .check = context.options.check,
+            .write = context.options.write,
+        },
+        .plan = null,
+        .diagnostic = null,
+        .index = 0,
+        .valid = true,
+        .member_valid = null,
+    };
+
+    while (true) {
+        const step = try rules.lint_workspace.executeIn(allocator, &input, context.io);
+
+        input.stage = step.stage;
+
+        switch (step.stage) {
+            .Start => unreachable,
+            .Discover => {
+                var host = try Inputs.StoreHost(collect, initial).init(allocator, null);
+
+                const result = collect.executeIn(allocator, &.{
+                    .path = context.options.input,
+                    .registration = null,
+                    .member = null,
+                    .root = null,
+                }, &host, context.io) catch |err| {
+                    if (err == error.OutOfMemory) return err;
+
+                    input.diagnostic = try workspaceDiagnostic(allocator, context.options.input, err);
+
+                    continue;
+                };
+
+                input.diagnostic = result.diagnostic;
+                snapshot = result.snapshot;
+            },
+            .Resolve => {
+                var host = try Inputs.StoreHost(resolve, null).init(allocator, null);
+
+                const result = resolve.executeIn(allocator, &.{
+                    .path = context.options.input,
+                    .snapshot = snapshot.?,
+                    .limit = std.math.maxInt(usize),
+                }, &host, context.io) catch |err| {
+                    if (err == error.OutOfMemory) return err;
+
+                    input.diagnostic = try workspaceDiagnostic(allocator, context.options.input, err);
+
+                    continue;
+                };
+
+                input.plan = result.plan;
+                input.diagnostic = result.diagnostic;
+            },
+            .CheckMember, .ReportMember => {
+                var member = context;
+
+                member.options.input = step.path.?;
+
+                const status = if (step.configuration) |result| try reportWorkspaceMember(member, result) else status: {
+                    member.options.project = input.plan.?.root_manifest;
+                    member.options.workspace_lint = false;
+                    member.options.semantic_lint = true;
+
+                    break :status try run(member);
+                };
+
+                input.index = step.index.?;
+                input.valid = step.valid.?;
+                input.member_valid = status == .success;
+            },
+            .Done => {
+                if (step.diagnostic) |message| try context.stderr.print("{s}\n", .{message});
+
+                return switch (step.status.?) {
+                    .Valid => .success,
+                    .Invalid => .failed,
+                    .ManifestRequired => error.WorkspaceManifestRequired,
+                };
+            },
+        }
+    }
+}
+
+fn reportWorkspaceMember(context: Compile.Context, result: anytype) !Compile.Status {
+    return configuration.report(context, result) catch |err| {
+        try context.stderr.print("{s}: configuration: {s}\n", .{ context.options.input, @errorName(err) });
+
+        return .failed;
+    };
+}
+
+fn workspaceDiagnostic(allocator: std.mem.Allocator, path: []const u8, err: anyerror) ![]const u8 {
+    return std.fmt.allocPrint(allocator, "{s}: {s}", .{ path, @errorName(err) });
+}

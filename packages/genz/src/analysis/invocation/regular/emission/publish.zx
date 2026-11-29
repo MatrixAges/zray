@@ -1,24 +1,24 @@
 import ast from "ast_rows"
 import { AstPayloadOwnership } from "ast_rows"
-import host from "lowering_host"
 
 import emptyExpressions from "../../../../ast/expressions/empty"
 import emptyForms from "../../../../ast/expressions/forms/empty"
+import retainText from "../../../../ast/rows/retain_text"
 
 import type { Publish as Input } from "./execute_model"
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { frame, writer, output } = in
+    const { writer, output } = in
 
     const count = output.nodes.identifier.length
 
     const function_name: u8[]? = match {
-        output.request => host.retainLoweringText(
-            frame,
+        output.request => retainText([
+            writer,
             output.nodes.identifier[count - 1]
-        ),
+        ]),
         _ => null
     }
 

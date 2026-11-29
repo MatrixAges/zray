@@ -1,10 +1,8 @@
 <Module>
     <Type from="collect" as="Collect" />
-    <Type from="../../facts/allocators" as="Allocators" />
 
     <Args
         in={Collect.Input & {
-            allocator: Allocators.Resource
         }}
         out={bool[]}
     />
@@ -34,8 +32,7 @@
             types: $in.program.types,
             boxed: $in.boxed,
             counts: $ctx.collect.counts,
-            escaped: $ctx.closure,
-            allocator: $in.allocator
+            escaped: $ctx.closure
         }}
     />
 

@@ -15,8 +15,8 @@ export default function (in: Input): Output {
     const { names, versions, row } = in
 
     return verify({
-        name: memory.readTextColumn(names, row),
-        version: memory.readTextColumn(versions, row),
+        name: (memory.readTextColumn(names, row, false) ?? ""),
+        version: (memory.readTextColumn(versions, row, false) ?? ""),
         expected_name: in.name,
         expected_version: in.version,
         has_workspace: false

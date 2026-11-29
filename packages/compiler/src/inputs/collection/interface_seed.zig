@@ -1,5 +1,5 @@
 const std = @import("std");
-const inputs = @import("../collection.zig");
+const inputs = @import("../generation.zig").SeedCollection;
 
 pub fn find(comptime field: []const u8, path: []const u8, candidates: anytype) ?usize {
     if (comptime std.mem.eql(u8, field, "key")) {

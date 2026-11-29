@@ -18,7 +18,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.status == Status.Ready && state.row < members.count,
         next: state => {
-            const name = memory.readTextColumn(members.names, state.row)
+            const name =
+                (memory.readTextColumn(members.names, state.row, false) ?? "")
 
             if (name.length != 0) {
                 state.status = member({

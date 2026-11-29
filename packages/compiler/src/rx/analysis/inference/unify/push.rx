@@ -3,45 +3,44 @@
     <Type from="../unification/application/model" as="Application" />
     <Type from="effect" as="Unification" />
 
-    <Args in={Walk.Frame} out={void} />
+    <Args in={Walk.Frame} out={Walk.Row} />
 
     <Store from="unification" as="unification" />
 
-    <Call
-        fn="stage"
-        in={{
-            step: Unification.Step.Push
+    <If
+        on={$in.action == Application.Action.Object ||
+            $in.action == Application.Action.KnownObject}
+    >
+        <Call fn="alignment_request" in={$in} />
+
+        <Call
+            fn="stage"
+            setter={[$store.unification.effect]}
+        />
+
+        <Call fn="alignment_names" in={$store.unification.effect} />
+
+        <Call
+            module="../unification/fields/prepare"
+            in={{
+                ...$ctx.alignment_names,
+                closed: $in.action == Application.Action.KnownObject
+            }}
+        />
+
+        <Return
+            value={{
+                snapshot: $in,
+                alignment: $ctx.prepare,
+                position: 0
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            snapshot: $in,
+            position: 0
         }}
-        setter={[$store.unification.effect]}
     />
-
-    <Switch on={$in.action}>
-        <Case value={Application.Action.Object}>
-            <Call
-                fn="stage"
-                in={{
-                    step: Unification.Step.Align,
-                    existing_names: null,
-                    existing_values: $in.left_members,
-                    incoming_values: $in.right_members,
-                    closed: false
-                }}
-                setter={[$store.unification.effect]}
-            />
-        </Case>
-
-        <Case value={Application.Action.KnownObject}>
-            <Call
-                fn="stage"
-                in={{
-                    step: Unification.Step.Align,
-                    existing_names: $in.declared,
-                    existing_values: $in.right_members,
-                    incoming_values: $in.left_members,
-                    closed: true
-                }}
-                setter={[$store.unification.effect]}
-            />
-        </Case>
-    </Switch>
 </Module>

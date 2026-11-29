@@ -1,4 +1,4 @@
-import memory from "memory"
+import readRowName from "core/named_rows/name"
 
 import type { Fields } from "./model"
 
@@ -13,7 +13,10 @@ export default function (in: Input): Output {
     const { borrowed, columns } = in.fields
 
     return match {
-        borrowed != null => memory.readRowName(borrowed.rows, in.row),
+        borrowed != null => readRowName({
+            rows: borrowed.rows,
+            index: in.row
+        }),
         columns != null => columns.names[in.row],
         _ => ""
     }

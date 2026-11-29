@@ -2,6 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const lint = @import("lint");
 const frontend = @import("frontend");
+const verified = @import("verified_compile.zig");
 pub const ir = zx.ir;
 pub const bytes = zx.bytes;
 pub const native_lookup = zx.native_lookup;
@@ -17,7 +18,8 @@ pub const input_snapshot = input_generation.Snapshot;
 pub const input_fingerprint = input_generation.Fingerprint;
 pub const input_generation = @import("inputs/generation.zig");
 pub const file_versions = input_generation.FileVersions;
-pub const source_inputs = @import("inputs/collection.zig");
+/// Source collection for the initial bootstrap tool.
+pub const source_inputs = input_generation.SeedCollection;
 pub const SourceIndex = frontend.SourceIndex;
 pub const cache_retention = frontend.cache_retention;
 pub const resident_modules = input_generation.ModuleVersions;
@@ -33,7 +35,7 @@ pub const Context = frontend.Context;
 pub const analyzeWithContext = frontend.analyzeWithContext;
 pub const AnalysisResult = frontend.AnalysisResult;
 pub const library = @import("library/root.zig");
-pub const zig = @import("backends/zig.zig");
+pub const zig = @import("backends/zig/modules.zig").Backend;
 pub const Diagnostic = zx.Diagnostic;
 pub const formatRx = frontend.formatXml;
 pub const validateIr = frontend.validateIr;
@@ -69,12 +71,12 @@ pub const verilog = struct {
     }
 };
 
-pub const compileProjectVerified = @import("verified_compile.zig").compile;
-pub const emitProgramVerified = @import("verified_compile.zig").emit;
-pub const emitLibraryVerified = @import("verified_compile.zig").emitLibrary;
-pub const emitModulesVerified = @import("verified_compile.zig").emitModules;
-pub const compileProjectModulesVerified = @import("verified_compile.zig").compileModules;
-pub const CompileOptions = @import("verified_compile.zig").Options;
+pub const compileProjectVerified = verified.compile;
+pub const emitProgramVerified = verified.emit;
+pub const emitLibraryVerified = verified.emitLibrary;
+pub const emitModulesVerified = verified.emitModules;
+pub const compileProjectModulesVerified = verified.compileModules;
+pub const CompileOptions = verified.Options;
 
 pub const Result = union(enum) {
     source: []u8,

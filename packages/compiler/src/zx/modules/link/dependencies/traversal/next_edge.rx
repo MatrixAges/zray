@@ -7,7 +7,7 @@
     <Call fn="edge" in={$in} />
 
     <If on={$ctx.edge.target == $in.walk.imports.edges.codes.source}>
-        <If on={$in.walk.providers != null}>
+        <If on={$in.source < $in.walk.imports.edges.targets.length}>
             <Call
                 fn="source_request"
                 in={{
@@ -52,7 +52,8 @@
         fn="columns.readTextColumn"
         in={[
             $in.walk.imports.specifiers,
-            $in.row
+            $in.row,
+            false
         ]}
     />
 
@@ -61,8 +62,7 @@
         in={{
             intrinsic: $ctx.edge.target == $in.walk.imports.edges.codes.intrinsic,
             type_only: $ctx.edge.kind == $in.walk.imports.edges.codes.type_only,
-            specifier: $ctx.readTextColumn,
-            intrinsic_name: $in.walk.intrinsic_name,
+            specifier: $ctx.readTextColumn ?? "",
             native_specifiers: $in.walk.native_specifiers
         }}
     />

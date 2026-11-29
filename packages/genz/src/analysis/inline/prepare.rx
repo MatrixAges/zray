@@ -1,12 +1,10 @@
 <Module>
     <Type from="../model" as="Model" />
-    <Type from="../facts/allocators" as="Allocators" />
     <Type from="apply" as="Apply" />
 
     <Args
         in={{
-            program: Model.Program,
-            scratch: Allocators.Resource
+            program: Model.Program
         }}
         out={Apply.Output}
     />
@@ -14,8 +12,7 @@
     <Call
         fn="../value/pure"
         in={{
-            program: $in.program,
-            allocator: $in.scratch
+            program: $in.program
         }}
     />
 

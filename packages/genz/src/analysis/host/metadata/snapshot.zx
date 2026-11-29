@@ -1,0 +1,23 @@
+import expressions from "../../../ast/snapshot/expressions"
+
+import type { Ast as Output } from "../../../printer/model"
+import type { Output as Input } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        expressions: {
+            ...expressions(in.context),
+            ...in.expression_forms
+        },
+        ...in.pick([
+            "statements",
+            "declarations",
+            "fields"
+        ]),
+        arms: {
+            value: [],
+            capture: [],
+            result: []
+        }
+    }
+}

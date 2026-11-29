@@ -1,27 +1,12 @@
 export declare function readReferencedBytes(
     source: ReferenceColumn,
     index: u64
-): u8[] throws { IndexOutOfBounds }
-
-export declare function readIndirectTextColumn(
-    source: IndirectTextColumn,
-    index: u64
-): string throws { IndexOutOfBounds, MissingField }
+): u8[] throws { IndexOutOfBounds, MissingField }
 
 export declare function readBorrowedRowText(
     row: u8[],
-    offset: u64
-): string throws { IndexOutOfBounds }
-
-export declare function readBorrowedRowOptionalText(
-    row: u8[],
-    offset: u64
+    offset: u64,
+    nullable: bool
 ): string? throws { IndexOutOfBounds }
 
 export declare function sameBorrowedBytes(left: u8[], right: u8[]): bool
-
-export declare function readBorrowedRowList(
-    row: u8[],
-    offset: u64,
-    width: u64
-): u8[] throws { IndexOutOfBounds }

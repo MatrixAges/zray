@@ -89,7 +89,9 @@ pub const Projection = struct {
         };
 
         const layouts: []const u32 = @ptrCast(self.state_layouts);
-        const request: Request = .{ .frame = @ptrCast(self), .plan = &plan_input, .layouts = layouts };
+        const ast_writer = AstWriterStorage.init(self);
+        const writer = ast_writer.bind();
+        const request: Request = .{ .frame = @ptrCast(self), .writer = @ptrCast(&writer), .plan = &plan_input, .layouts = layouts };
         var scratch = std.heap.ArenaAllocator.init(self.workspace);
         var buffer: [std.heap.page_size_min]u8 = undefined;
         var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
@@ -121,9 +123,6 @@ pub const Projection = struct {
             .declaration_base = @intCast(self.task_declarations.count()),
             .serial = self.serial,
         };
-
-        const ast_writer = AstWriterStorage.init(self);
-        const writer = ast_writer.bind();
 
         const call: CallRequest = .{
             .frame = @ptrCast(self),

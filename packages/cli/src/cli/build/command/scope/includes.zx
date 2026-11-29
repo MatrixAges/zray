@@ -14,7 +14,10 @@ export default function (in: Input): Output {
     const { setup, index, explicit, root } = in
 
     const source = explicit ?? match {
-        index != null => memory.readTextListColumn(setup.settings.includes, index),
+        index != null =>
+            (
+                memory.readTextListColumn(setup.settings.includes, index, false) ?? []
+            ),
         _ => setup.includes
     }
 

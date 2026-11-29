@@ -520,6 +520,8 @@ pub const Analysis = struct {
         renewed.init(growth.renewed);
 
         const index = if (frame.body.function) |function| @as(?u32, @intCast(function)) else null;
+        const input_lengths = zx.memory.borrowSliceLengths(metadata.input);
+        const output_lengths = zx.memory.borrowSliceLengths(metadata.output);
 
         const body: Body = .{
             .facts = zx.columns.pointer(@FieldType(Body, "facts"), facts),
@@ -530,6 +532,8 @@ pub const Analysis = struct {
             .index = index,
             .input = @ptrCast(&metadata.input),
             .output = @ptrCast(&metadata.output),
+            .input_lengths = zx.columns.pointer(@FieldType(Body, "input_lengths"), &input_lengths),
+            .output_lengths = zx.columns.pointer(@FieldType(Body, "output_lengths"), &output_lengths),
             .held = metadata.held,
             .written = metadata.written,
             .record = deferred,
@@ -550,6 +554,12 @@ pub const Analysis = struct {
 
         host.init(if (inline_memo) stored.table.initial_used else 0, 0, false);
 
+        const demand_input_lengths = zx.memory.borrowSliceLengths(metadata.inputs);
+        const demand_output_lengths = zx.memory.borrowSliceLengths(metadata.outputs);
+        const Settlement = rows.Target(Input, "settlement");
+        const Demand = rows.Target(Input, "demand");
+        const Exchange = std.meta.Child(@FieldType(Demand, "exchange"));
+
         const input: Input = .{
             .view = zx.columns.pointer(@FieldType(Input, "view"), view),
             .facts = zx.columns.pointer(@FieldType(Input, "facts"), facts),
@@ -560,12 +570,15 @@ pub const Analysis = struct {
             .memo = if (inline_memo) &stored.target else null,
             .settlement = if (kind == .settled) &.{
                 .input = @ptrCast(&metadata.input),
+                .input_lengths = zx.columns.pointer(@FieldType(Settlement, "input_lengths"), &input_lengths),
             } else null,
             .demand = if (kind == .demanded) &.{
                 .exchange = &.{
                     .return_allocations = metadata.return_allocations,
                     .inputs = @ptrCast(&metadata.inputs),
                     .outputs = @ptrCast(&metadata.outputs),
+                    .input_lengths = zx.columns.pointer(@FieldType(Exchange, "input_lengths"), &demand_input_lengths),
+                    .output_lengths = zx.columns.pointer(@FieldType(Exchange, "output_lengths"), &demand_output_lengths),
                     .deferred = deferred,
                 },
                 .restored_growth = frame.restored_growth,

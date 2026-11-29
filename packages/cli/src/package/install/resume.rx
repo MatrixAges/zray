@@ -1,0 +1,45 @@
+<Module>
+    <Type from="model" as="Installation" />
+
+    <Args in={Installation.FetchResume} out={Installation.Result} />
+
+    <If on={$in.next.fresh != null}>
+        <Call
+            module="fresh/resume"
+            in={[
+                $in.next.fresh,
+                $in.directory
+            ]}
+        />
+
+        <Return value={$ctx.resume} />
+    </If>
+
+    <If on={$in.next.locked != null}>
+        <Call
+            module="locked/replay"
+            in={{
+                ...$in.next.locked.replay,
+                pending: null,
+                fetched: $in.directory
+            }}
+        />
+
+        <Call
+            module="locked/finish"
+            in={{
+                configuration: $in.next.locked.configuration,
+                previous: $in.next.locked.previous,
+                replay: $ctx.replay
+            }}
+        />
+
+        <Return value={$ctx.finish} />
+    </If>
+
+    <Return
+        value={{
+            status: Installation.Status.InvalidWorkspace
+        }}
+    />
+</Module>

@@ -11,8 +11,8 @@ export default function (in: Input): Output {
     const { columns, row } = in
 
     return {
-        namespace: memory.readOptionalTextColumn(columns.namespace, row),
-        name: memory.readTextColumn(columns.name, row),
+        namespace: memory.readTextColumn(columns.namespace, row, true),
+        name: (memory.readTextColumn(columns.name, row, false) ?? ""),
         id: memory.readColumnOptionalU32(columns.id, row),
         input_type: memory.readColumnOptionalU32(columns.input_type, row),
         output_type: memory.readColumnOptionalU32(columns.output_type, row),

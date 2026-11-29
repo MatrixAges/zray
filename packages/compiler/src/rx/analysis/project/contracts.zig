@@ -208,7 +208,7 @@ pub fn validateIndexed(text: []const u8, output: anytype, expected: []const []co
 
 const PortSource = struct {
     const rx = @import("rx");
-    const Declarations = @import("declarations.zig");
+    const Declarations = @import("prepare.zig").Declarations;
     const enabled = @import("rx_options").generated_graph;
     const Self = @This();
     const Entry = struct { module: u64, location: @FieldType(rx.ast.Node, "location"), attribute: *const rx.ast.Attribute, expression: []const u8 };

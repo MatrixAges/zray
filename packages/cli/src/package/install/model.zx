@@ -1,5 +1,6 @@
 import type {
     Catalog,
+    Edge,
     LockedDeclarations,
     Members,
     MemberDeclarations,
@@ -20,6 +21,7 @@ export enum Status {
     InvalidWorkspace,
     CacheUnavailable,
     RegistryRequired,
+    ArchiveRequired,
     InvalidRegistry,
     LockFileMissing,
     LockFileOutdated,
@@ -83,7 +85,8 @@ export type Prepared = Input.Omit("cache_environment", "offline") & {
 
 export type Request = {
     start: Input,
-    decoded?: RegistryResume
+    decoded?: RegistryResume,
+    resumed?: FetchResume
 }
 
 export type RegistryRequest = {
@@ -109,6 +112,25 @@ export type Fresh = {
     root: string
 }
 
+export type Closure = Fresh & {
+    owner: u64,
+    consumed: u64,
+    count: u64,
+    paths: string[],
+    running: bool,
+    status: Status,
+    progress?: DependencyState
+}
+
+export type DependencyState = {
+    cursor: u64,
+    batches: Edge[][],
+    running: bool,
+    status: Status,
+    pending?: ArchiveSource,
+    fetched?: string
+}
+
 export type Archive = {
     fetch: Fetch,
     catalog: Catalog,
@@ -116,7 +138,8 @@ export type Archive = {
     count: u64,
     maximum_packages: u64,
     root: string,
-    release: Release
+    release: Release,
+    fetched?: string
 }
 
 export type ArchiveSource = {
@@ -129,12 +152,8 @@ export type ArchiveSource = {
 export type ArchiveOutcome = {
     status: Status,
     target?: u64,
-    path?: string
-}
-
-export type FreshOutcome = {
-    status: Status,
-    paths: string[]
+    path?: string,
+    pending?: ArchiveSource
 }
 
 export type Replay = {
@@ -157,7 +176,8 @@ export type Result = {
     count?: u64,
     cache_error?: CacheStatus,
     registry?: RegistryRequest,
-    registry_error?: RegistryStatus
+    registry_error?: RegistryStatus,
+    archive?: FetchTurn
 }
 
 export type MemberWalk = {
@@ -168,11 +188,32 @@ export type MemberWalk = {
     index: u64
 }
 
-export type ReplayOutcome = {
+export type ReplayWalk = Replay & {
     paths: string[],
-    status: Status
+    status: Status,
+    index: u64,
+    pending?: ArchiveSource,
+    fetched?: string
 }
 
-export type ReplayWalk = Replay & ReplayOutcome & {
-    index: u64
+export type FreshResume = {
+    configuration: string,
+    closure: Closure
+}
+
+export type LockedResume = {
+    configuration: string,
+    previous: Previous,
+    replay: ReplayWalk
+}
+
+export type FetchTurn = {
+    request: ArchiveSource,
+    fresh?: FreshResume,
+    locked?: LockedResume
+}
+
+export type FetchResume = {
+    next: FetchTurn,
+    directory: string
 }

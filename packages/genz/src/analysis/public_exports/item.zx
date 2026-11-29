@@ -38,7 +38,16 @@ export default function (in: Input): Output {
 
     const declarations = constant({
         state: in.state.declarations,
-        name: bytes.fromText(memory.readTextColumn(source.names, in.index)),
+        name:
+            bytes.fromText(
+                (
+                    memory.readTextColumn(
+                        source.names,
+                        in.index,
+                        false
+                    ) ?? ""
+                )
+            ),
         value: value.id,
         type_expr: null,
         exported: true

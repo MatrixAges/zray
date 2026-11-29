@@ -1,0 +1,24 @@
+import columns from "memory/columns"
+
+import type { Layout } from "../../../syntax/tree/layout"
+import type { Exports, Input as Output } from "../type_imports/model"
+
+export type Input = [Exports, u64, u8[], Layout]
+
+export default function (in: Input): Output {
+    const [exports, module, attribute, layout] = in
+
+    return {
+        group: {
+            exports,
+            module
+        },
+        length: 0,
+        kinds: exports.kinds,
+        alias:
+            (
+                columns.readBorrowedRowText(attribute, layout.attribute_value, false) ??
+                    ""
+            )
+    }
+}

@@ -2,9 +2,9 @@ import bytes from "std:bytes"
 import { max_u32 } from "core/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
-import { retainLoweringText } from "lowering_host"
 
 import emptyExpressions from "../../ast/expressions/empty"
+import retainText from "../../ast/rows/retain_text"
 import {
     ExpressionsKind,
     ExpressionsBinaryOperator
@@ -18,12 +18,12 @@ import policy from "../store/transaction/policy"
 import { Result } from "./model"
 
 import type { ExpressionRows } from "ast_rows"
+import type { AstWriter } from "ast_rows"
 import type { StoreMode } from "core/function_table/complete"
-import type { Lowering } from "lowering_host"
 import type { Query } from "../state/queries/model"
 
 export type Input = {
-    frame: Lowering,
+    writer: AstWriter,
     slot: u64,
     type_kind: u8,
     query: Query,
@@ -69,7 +69,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const name = retainLoweringText(in.frame, slotName(in.slot))
+    const name = retainText([
+        in.writer,
+        slotName(in.slot)
+    ])
 
     const nodes: ExpressionRows = {
         ...emptyExpressions({}),

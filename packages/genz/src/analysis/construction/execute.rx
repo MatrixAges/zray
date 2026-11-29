@@ -3,15 +3,44 @@
 
     <Args in={Construction.Execute} out={u32} />
 
-    <Call module="build" in={$in.request} />
+    <Store from="snapshot" as="snapshot" />
+
+    <Call module="prepare/run" in={$in.preparation} />
+
+    <Call
+        fn="request_snapshot"
+        in={$store.snapshot.source}
+        setter={[$store.snapshot.source]}
+    />
+
+    <Call fn="read_snapshot" in={$store.snapshot.source} />
+    <Call fn="../../ast/rows/origin" in={$in.writer} />
+
+    <Call
+        module="build"
+        in={{
+            construction: {
+                ...$ctx.run,
+                ...$ctx.origin.pick([
+                    "capture",
+                    "expression_base",
+                    "statement_base",
+                    "serial"
+                ]),
+                ast: $ctx.read_snapshot,
+                value: $in.value,
+                is_tuple: $in.is_tuple,
+                arity: $in.arity
+            },
+            target: $in.preparation.target,
+            origin: $in.preparation.selected
+        }}
+    />
 
     <Call
         fn="publish_ast"
         in={{
-            ...$in.pick([
-                "frame",
-                "writer"
-            ]),
+            writer: $in.writer,
             output: $ctx.build
         }}
     />

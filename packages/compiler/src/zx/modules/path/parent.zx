@@ -3,7 +3,7 @@ import encoding from "std:encoding"
 import os from "std:os"
 import { ascii_backslash, ascii_slash } from "core/ascii/const"
 
-import windowsRootEnd from "./windows/root_end"
+import windowsRoot from "./windows/root"
 
 export type Input = string
 
@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     const rooted = source.length != 0 && source[0] == ascii_slash
 
     const root = match {
-        windows => windowsRootEnd(source),
+        windows => windowsRoot(source).end,
         rooted => 1,
         _ => 0
     }
