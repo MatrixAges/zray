@@ -1,34 +1,11 @@
 <Module>
     <Type from="model" as="Resources" />
 
-    <Args in={Resources.Preparation} out={Resources.Output} />
+    <Args in={Resources.Step} out={Resources.Cursor} />
 
-    <Call
-        fn="../../command/scope/paths"
-        in={{
-            root: $in.setup.root,
-            paths: $in.setup.libraries
-        }}
-    />
-
-    <Loop on={$in.running}>
-        <Call
-            module="modules"
-            in={{
-                ...$in,
-                external_includes: [],
-                unbundled: [],
-                index: 0,
-                running: $in.count != 0
-            }}
-        />
+    <Loop on={$in.cursor.pending == null && $in.cursor.index < $in.count}>
+        <Call module="modules" in={$in} />
     </Loop>
 
-    <Return
-        value={{
-            library_paths: $ctx.paths,
-            external_includes: $ctx.modules.external_includes,
-            unbundled: $ctx.modules.unbundled
-        }}
-    />
+    <Return value={$ctx.modules.cursor} />
 </Module>

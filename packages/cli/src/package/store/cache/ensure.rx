@@ -31,12 +31,17 @@
         in={{
             ...$in.pick([
                 "offline",
+                "reader",
                 "source",
                 "base"
             ]),
             path: $ctx.blob_path
         }}
     />
+
+    <If on={$ctx.acquire.download_failure != null}>
+        <Return value={$ctx.acquire.download_failure} />
+    </If>
 
     <If on={$ctx.acquire.too_large}>
         <Return value={Cache.Status.PackageArchiveTooLarge} />

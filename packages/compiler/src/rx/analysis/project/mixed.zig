@@ -2,6 +2,7 @@ const std = @import("std");
 const frontend = @import("frontend");
 const rx = @import("rx");
 const Module = @import("../module.zig");
+const Metadata = @import("../module_compile.zig").Metadata;
 const Frame = @import("history.zig").Frame;
 const State = @import("mixed/state.zig");
 const Inputs = @import("prepare.zig").CallInputs;
@@ -64,7 +65,7 @@ const Transaction = struct {
     arguments: *const Inputs,
     reuse: Reuse,
     ahead: Ahead = .{},
-    entry: ?*@import("mixed/metadata.zig") = null,
+    entry: ?*Metadata = null,
     output: *Module.Contract,
     fn execute(self: *Transaction) Error!void {
         if (comptime generated) {
@@ -102,11 +103,13 @@ const Transaction = struct {
                 .function = null,
                 .entry = null,
                 .message = null,
+                .shared = null,
                 .entry_present = false,
                 .entry_function = null,
                 .entry_natives = &.{},
                 .entry_rx = false,
                 .entry_members = false,
+                .observed_functions = null,
             };
 
             var store: Store = &snapshot;
@@ -115,6 +118,7 @@ const Transaction = struct {
                 transaction: *Transaction,
                 snapshot: *std.meta.Child(Store),
                 store_0: *Store,
+                observation_functions: @import("zx").memory.ListColumn = undefined,
                 pub fn commit(host: *@This(), pending: anytype) Error!void {
                     const effect = pending.store_0 orelse return;
                     const current = host.transaction;
@@ -159,7 +163,18 @@ const Transaction = struct {
 
                             try state.openEntry(current.output).installFunction(@fromBackingInt(effect.function.?), @intCast(effect.visible.?), entry_id);
                         },
-                        .Observations => try current.publishObservations(),
+                        .ReadObservations => {
+                            host.snapshot.observed_functions = null;
+                            host.snapshot.count = 0;
+
+                            if (current.entry) |observed| {
+                                host.observation_functions = Metadata.functionRows(observed.calls);
+                                host.snapshot.observed_functions = @ptrCast(&host.observation_functions);
+                                host.snapshot.count = observed.calls.len;
+                            }
+                        },
+                        .RestoreObservations => try current.restoreObservations(@intCast(effect.first.?), @intCast(effect.end.?), effect.shared),
+                        .Observations => current.publishObservations(),
                         .Exports => try current.publishExports(),
                         .Retain => current.reuse.finish(state, current.selected, current.sources),
                     }
@@ -213,11 +228,15 @@ const Transaction = struct {
         }
 
         try state.openEntry(self.output).installSeed(self.exports.len != 0);
-        try self.publishObservations();
+        if (self.entry) |observed| try self.restoreObservations(0, observed.calls.len, null);
+
+        self.publishObservations();
+
         try self.publishExports();
 
         self.reuse.finish(state, self.selected, self.sources);
     }
+
     fn prefetch(self: *Transaction, window: Ahead.Window) std.mem.Allocator.Error!usize {
         const consumed = try self.ahead.analyze(self.state, self.cache, self.sources, self.derived.*, &self.reuse, window, self.arguments);
 
@@ -225,10 +244,35 @@ const Transaction = struct {
 
         return consumed;
     }
-    fn publishObservations(self: *Transaction) std.mem.Allocator.Error!void {
+    fn restoreObservations(self: *Transaction, first: usize, end: usize, shared: ?bool) std.mem.Allocator.Error!void {
+        const observed = self.entry.?;
+        const state = self.state;
+        const functions = state.functions.view().prefix(observed.functions);
+        const natives = state.native_modules.view().prefix(observed.natives);
+        const initializers = state.initializers.items[0..observed.initializers];
+
+        for (observed.calls[first..end]) |*call| {
+            if (shared orelse (call.callee.functions.count() == 0)) {
+                call.callee.functions = if (call.callee_suffix) |tail|
+                    try frontend.project.artifact.function_table.join(state.allocator, functions, tail.*)
+
+                else
+                    functions;
+
+                call.callee_suffix = null;
+            }
+
+            call.callee.native_modules = natives;
+            call.argument.native_modules = natives;
+
+            if (call.function_id != null) call.store_initializers = initializers;
+        }
+    }
+
+    fn publishObservations(self: *Transaction) void {
         const observed = self.entry orelse return;
 
-        try observed.publish(self.state);
+        if (observed.result) |*result| result.native_modules = self.state.native_modules.view().prefix(observed.natives);
 
         self.output.calls = observed.calls;
         self.output.result = observed.result;

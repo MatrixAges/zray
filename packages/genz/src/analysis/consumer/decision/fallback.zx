@@ -2,14 +2,17 @@ import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import type { Source } from "./model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
 
-export type Input = Source.Pick("types", "table", "result")
+export type Input = [Table, Expressions, u64]
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const type_id = integers.widen(in.table.types[in.result])
+    const [types, table, result] = in
 
-    return kind(in.types.kinds[type_id]) == Kind.List
+    const type_id = integers.widen(table.types[result])
+
+    return kind(types.kinds[type_id]) == Kind.List
 }

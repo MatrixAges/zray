@@ -1,12 +1,14 @@
-import type { Edges, Publication } from "./model"
+import type { Edges } from "./model"
 
-export type Input = Publication
+export type Input = [u64[], u64[], u64, u64, u64]
 
 export type Output = Edges
 
 export default function (in: Input): Output {
+    const [starts, ends, owner, edge_start, edge_end] = in
+
     return {
-        starts: in.starts.splice(in.owner, 1, [in.edge_start])[0],
-        ends: in.ends.splice(in.owner, 1, [in.edge_end])[0]
+        starts: starts.splice(owner, 1, [edge_start])[0],
+        ends: ends.splice(owner, 1, [edge_end])[0]
     }
 }

@@ -1,0 +1,15 @@
+import type { Source } from "./operands/workflow"
+import type { Columns } from "./payload/model"
+import type { Cursor as Output } from "./payload/workflow"
+
+export type Input = [Columns, Source, u64]
+
+export default function (in: Input): Output {
+    const [columns, operands, first] = in
+
+    return {
+        columns,
+        operands,
+        first
+    }
+}

@@ -8,13 +8,7 @@
 
     <Call module="../ahead/recycle" in={$in.prior} />
 
-    <Call
-        fn="start"
-        in={$in.pick([
-            "selection",
-            "minimum"
-        ])}
-    />
+    <Call fn="start" in={$in} />
 
     <If on={$ctx.start != null}>
         <Call
@@ -30,11 +24,11 @@
 
         <Call
             module="collect"
-            in={{
-                selection: $in.selection,
-                initial: $ctx.start,
-                limit: $ctx.read_count >= $in.minimum ? $ctx.read_count : $in.minimum
-            }}
+            in={[
+                $in,
+                $ctx.start,
+                $ctx.read_count
+            ]}
         />
 
         <Call

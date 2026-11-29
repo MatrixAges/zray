@@ -330,8 +330,8 @@ pub const Projection = struct {
         return struct {
             left_rows: [1]*const ir.ContractTable,
             right_rows: [1]*const ir.ContractTable,
-            left: memory.ReferenceRows,
-            right: memory.ReferenceRows,
+            left: memory.ReferenceColumn,
+            right: memory.ReferenceColumn,
             input: Contracts,
             pub fn init(self: *@This(), left: *const ir.ContractTable, right: *const ir.ContractTable) void {
                 self.left_rows = .{left};
@@ -343,7 +343,7 @@ pub const Projection = struct {
         };
     }
 
-    fn contractView(comptime Contracts: type, left: *const memory.ReferenceRows, right: *const memory.ReferenceRows) Contracts {
+    fn contractView(comptime Contracts: type, left: *const memory.ReferenceColumn, right: *const memory.ReferenceColumn) Contracts {
         const ContractLayout = std.meta.Child(@FieldType(Contracts, "layout"));
 
         return .{ .left = @ptrCast(left), .right = @ptrCast(right), .layout = contractLayout(ContractLayout) };

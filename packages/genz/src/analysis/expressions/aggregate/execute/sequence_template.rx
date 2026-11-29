@@ -3,28 +3,25 @@
 
     <Args in={Template.Input} out={u32} />
 
-    <Call fn="../../../../ast/rows/origin" in={$in.writer} />
+    <Call fn="../../../../ast/rows/origin" in={$in[0].writer} />
 
     <Call
-        module="../../../templates/build"
-        in={{
-            ...$in.omit([
-                "frame",
-                "writer"
-            ]),
-            ...$ctx.origin
-        }}
+        fn="sequence_template_input"
+        in={[
+            $in,
+            $ctx.origin
+        ]}
     />
+
+    <Call module="../../../templates/build" />
 
     <Call
         fn="publish_sequence_template"
-        in={{
-            ...$in.pick([
-                "frame",
-                "writer"
-            ]),
-            output: $ctx.build
-        }}
+        in={[
+            $in[0].frame,
+            $in[0].writer,
+            $ctx.build
+        ]}
     />
 
     <Return value={$ctx.publish_sequence_template} />

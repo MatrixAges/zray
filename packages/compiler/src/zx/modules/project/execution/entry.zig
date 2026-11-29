@@ -4,7 +4,7 @@ const Project = @import("../../project.zig").Project;
 const Analysis = @import("../../../analysis/analyze.zig");
 const Validate = @import("../../../ir/validate.zig");
 const publication = @import("../publication/host.zig");
-const cache_publication = @import("../../semantic_cache/publication.zig");
+const cache_publication = @import("../../semantic_cache.zig").Publication;
 const generated = @import("parser_options").generated_parser;
 const cache_entries = @import("../../semantic_cache/entries.zig");
 const Artifact = @import("../../artifact.zig");
@@ -68,7 +68,7 @@ pub fn run(project: *Project, root: usize) std.mem.Allocator.Error!Analysis.Resu
             store_0: *StoreState,
             pub fn commit(self: *@This(), pending: anytype) std.mem.Allocator.Error!void {
                 if (pending.store_0) |next| {
-                    try @import("../../entry_body/host.zig").publish(self.allocator, &self.result.value.ir, next);
+                    try @import("../../function_body.zig").publishEntry(self.allocator, &self.result.value.ir, next);
 
                     self.store_0.* = next;
 

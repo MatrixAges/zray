@@ -1,0 +1,35 @@
+import field from "../expression/field"
+import { Step } from "./effect/model"
+
+import type { Output as Input } from "./destructure"
+import type { Effect } from "./effect/model"
+
+export type Output = {
+    cursor: Input,
+    binding?: Effect
+}
+
+export default function (in: Input): Output {
+    const symbol = in.symbols[in.first + in.field]
+
+    const binding: Effect? = match {
+        symbol == null => null,
+        _ => {
+            step: Step.Bind,
+            row: symbol,
+            value: field([
+                in.value,
+                in.layout,
+                in.field
+            ])
+        }
+    }
+
+    return {
+        cursor: {
+            ...in,
+            field: in.field + 1
+        },
+        binding
+    }
+}

@@ -15,7 +15,7 @@ pub const Target = struct {
 };
 
 const Inputs = struct {
-    modules: []const @import("rx").ModuleSource,
+    modules: PartitionedModules,
     sources: []const compiler.project.Source,
     interfaces: []const compiler.project.NativeInterface,
     internal_modules: []const compiler.project.NativeInterface,
@@ -35,12 +35,36 @@ const Counts = struct {
     bodies_only: bool,
 };
 
-const PartitionedModules = struct {
-    modules: []const @import("rx").ModuleSource,
-    stores: []const @import("rx").ModuleSource,
+const ModuleSource = @import("rx").ModuleSource;
+
+pub const PartitionedModules = struct {
+    modules: []const ModuleSource,
+    stores: []const ModuleSource,
+    pub fn publish(allocator: std.mem.Allocator, all: []const ModuleSource, store_rows: []const u64) !PartitionedModules {
+        if (store_rows.len == 0) return .{ .modules = all, .stores = &.{} };
+        if (store_rows.len == all.len) return .{ .modules = &.{}, .stores = all };
+
+        const rows = try allocator.alloc(ModuleSource, all.len);
+        const modules = rows[0 .. all.len - store_rows.len];
+        const stores = rows[modules.len..];
+        var first: usize = 0;
+
+        for (store_rows, stores, 0..) |index, *store, seen| {
+            const row: usize = @intCast(index);
+
+            @memcpy(modules[first - seen .. row - seen], all[first..row]);
+
+            store.* = all[row];
+            first = row + 1;
+        }
+
+        @memcpy(modules[first - stores.len ..], all[first..]);
+
+        return .{ .modules = modules, .stores = stores };
+    }
 };
 
-fn partitionModules(allocator: std.mem.Allocator, all: []const @import("rx").ModuleSource) !PartitionedModules {
+pub fn partitionSeed(allocator: std.mem.Allocator, all: []const ModuleSource) !PartitionedModules {
     var store_count: usize = 0;
 
     for (all) |item| {
@@ -49,8 +73,8 @@ fn partitionModules(allocator: std.mem.Allocator, all: []const @import("rx").Mod
 
     if (store_count == 0) return .{ .modules = all, .stores = &.{} };
 
-    const regular = try allocator.alloc(@import("rx").ModuleSource, all.len - store_count);
-    const stores = try allocator.alloc(@import("rx").ModuleSource, store_count);
+    const regular = try allocator.alloc(ModuleSource, all.len - store_count);
+    const stores = try allocator.alloc(ModuleSource, store_count);
     var regular_index: usize = 0;
     var store_index: usize = 0;
 
@@ -86,13 +110,39 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
     };
 
     const parse_cache = &resident.parse_cache;
-    const partitioned = try partitionModules(owned, inputs.modules);
+    const partitioned = inputs.modules;
     const history = resident.startAnalysis(inputs.frame, inputs.shape, inputs.rx_digests, inputs.sources);
 
     // When only function bodies changed, the earlier analysis already found the reachable modules.
     history.bodies_only = try history.bodiesOnly(inputs.sources, parse_cache);
 
-    const selected = if (history.bodies_only) history.previous.?.modules else try @import("source_inputs.zig").reachable(owned, resident.gpa, partitioned.modules, partitioned.stores, inputs.sources, roots, project, parse_cache);
+    const selected = if (history.bodies_only) history.previous.?.modules else modules: {
+        var reachable: []const ModuleSource = undefined;
+
+        var graph = try analysis.project.source_graph.build(resident.gpa, .{
+            .entry = roots[0],
+            .additional_roots = roots[1..],
+            .modules = partitioned.modules,
+            .stores = partitioned.stores,
+            .sources = inputs.sources,
+            .project = project,
+            .parse_cache = parse_cache,
+            .selection = .{ .allocator = owned, .output = &reachable },
+        });
+
+        defer graph.deinit();
+
+        if (graph.value == .diagnostic) {
+            const issue = graph.value.diagnostic;
+
+            std.debug.print("{s}:{d}:{d}: {s}: {s}\n", .{ issue.path, issue.location.line, issue.location.column, issue.code, issue.message });
+
+            return error.InvalidSourceGraph;
+        }
+
+        break :modules reachable;
+    };
+
     // Retired analysis epochs can release their pages without keeping large blocks in malloc.
     const analysis_allocator = if (resident.request != null) std.heap.page_allocator else resident.gpa;
 

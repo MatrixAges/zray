@@ -1,8 +1,9 @@
 <Module>
     <Type from="model" as="Special" />
     <Type from="../model" as="Lint" />
+    <Type from="../semantic/model" as="Semantic" />
 
-    <Args in={Special.Input} out={Lint.SemanticPass} />
+    <Args in={Special.Input} out={Semantic.Step} />
 
     <Call
         module="../reachable/check"
@@ -17,6 +18,7 @@
     <If on={$ctx.check != null}>
         <Return
             value={{
+                stage: Semantic.Stage.Done,
                 outcome: Lint.SemanticOutcome.Invalid,
                 failure: $ctx.check
             }}
@@ -32,109 +34,20 @@
             ]}
         />
 
-        <Call
-            fn="../index.collectLintStore"
-            in={[
-                $in.check,
-                $in.root,
-                $in.path,
-                $ctx.relative_from
-            ]}
-        />
-
-        <If on={!$ctx.collectLintStore}>
-            <Return
-                value={{
-                    outcome: Lint.SemanticOutcome.Invalid
-                }}
-            />
-        </If>
-
-        <Call
-            fn="../index.collectLintStoreTypes"
-            in={[
-                $in.check,
-                $in.path
-            ]}
-        />
-
-        <If on={!$ctx.collectLintStoreTypes}>
-            <Return
-                value={{
-                    outcome: Lint.SemanticOutcome.Invalid
-                }}
-            />
-        </If>
-
-        <Call
-            fn="../index.checkLintStoreTypes"
-            in={[
-                $in.check,
-                $in.path
-            ]}
-        />
-
-        <If on={$ctx.checkLintStoreTypes}>
-            <Return
-                value={{
-                    outcome: Lint.SemanticOutcome.Valid
-                }}
-            />
-        </If>
-
         <Return
             value={{
-                outcome: Lint.SemanticOutcome.Invalid
+                stage: Semantic.Stage.CollectStore,
+                root: $in.root,
+                path: $in.path,
+                entry: $ctx.relative_from
             }}
         />
     </If>
-
-    <Call
-        fn="../index.analyzeLintGateway"
-        in={[
-            $in.check,
-            $in.path
-        ]}
-    />
-
-    <If on={!$ctx.analyzeLintGateway.valid}>
-        <Return
-            value={{
-                outcome: Lint.SemanticOutcome.Invalid
-            }}
-        />
-    </If>
-
-    <If on={$ctx.analyzeLintGateway.services != null}>
-        <Call
-            module="../reachable/run"
-            in={{
-                items: $ctx.analyzeLintGateway.services,
-                maximum_lines: $in.maximum_lines
-            }}
-        />
-
-        <If on={$ctx.run != null}>
-            <Return
-                value={{
-                    outcome: Lint.SemanticOutcome.Invalid,
-                    failure: $ctx.run
-                }}
-            />
-        </If>
-    </If>
-
-    <Call
-        fn="../index.linkSemanticLibrary"
-        in={[
-            $in.check,
-            true
-        ]}
-    />
 
     <Return
         value={{
-            outcome: Lint.SemanticOutcome.Valid
+            stage: Semantic.Stage.AnalyzeGateway,
+            path: $in.path
         }}
     />
 </Module>

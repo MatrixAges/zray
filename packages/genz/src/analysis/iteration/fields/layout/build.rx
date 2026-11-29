@@ -8,15 +8,11 @@
 
     <Call
         fn="initialize"
-        in={{
-            ...$in,
-            ...$ctx.resolve,
-            ...$ctx.origin.pick([
-                "expression_base",
-                "field_base",
-                "serial"
-            ])
-        }}
+        in={[
+            $in,
+            $ctx.resolve,
+            $ctx.origin
+        ]}
     />
 
     <Call fn="fields" />
@@ -25,13 +21,10 @@
 
     <Call
         fn="publish"
-        in={{
-            ...$in.pick([
-                "frame",
-                "writer"
-            ]),
-            built: $ctx.finish
-        }}
+        in={[
+            $in,
+            $ctx.finish
+        ]}
     />
 
     <Return value={$ctx.publish} />

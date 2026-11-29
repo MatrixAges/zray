@@ -281,7 +281,7 @@ fn analyze(body: *Body, input: anytype) zx.Error!void {
     const project = body.project;
     const frame = body.frame;
     const path = body.unit.path;
-    const context = @import("../../../analysis/analyzer/host/context.zig");
+    const context = @import("../../../analysis/analyzer/host/root.zig").Context;
 
     var analyzer: context = .{
         .allocator = project.allocator,

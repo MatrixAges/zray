@@ -1,0 +1,26 @@
+import bind from "../../aggregate/execute/publish_operand"
+
+import type { Input as Update } from "./update_model"
+
+export type Input = Update.Pick("frame", "writer", "selected") & {
+    value: u32
+}
+
+export type Output = {
+    root: u32,
+    span: u64
+}
+
+export default function (in: Input): Output {
+    if (in.selected) {
+        return {
+            root: in.value,
+            span: 0
+        }
+    }
+
+    return bind(in.omit(["selected"])).pick([
+        "root",
+        "span"
+    ])
+}

@@ -6,13 +6,15 @@
 
     <If on={$in.first != null && $in.payload != null && $in.operands != null}>
         <Call
-            module="payload/step"
-            in={{
-                columns: $in.payload,
-                operands: $in.operands,
-                first: $in.first
-            }}
+            fn="payload_request"
+            in={[
+                $in.payload,
+                $in.operands,
+                $in.first
+            ]}
         />
+
+        <Call module="payload/step" />
 
         <Return
             value={{
@@ -34,48 +36,32 @@
 
         <Call module="plan" in={$in.plan} />
 
-        <If on={$ctx.plan.returned != null}>
-            <Call fn="headers" in={$ctx.plan.rows} />
+        <Call fn="initial_result" />
 
-            <Return
-                value={{
-                    initial: {
-                        returned: $ctx.plan.returned,
-                        first: $ctx.plan.rows.length > 0 ? 0 : null,
-                        ranges: $ctx.headers,
-                        count: $ctx.plan.count,
-                        rows: $ctx.plan.rows,
-                        bindings: $ctx.plan.bindings
-                    }
-                }}
-            />
-        </If>
-
-        <Return
-            value={{
-                initial: null
-            }}
-        />
+        <Return value={$ctx.initial_result} />
     </If>
 
     <If on={$in.symbols != null}>
         <Call module="symbols/publish" in={$in.symbols} />
 
-        <Return
-            value={{
-                publication: {
-                    symbols: $ctx.publish,
-                    literals: $in.literals
-                }
-            }}
+        <Call
+            fn="publication"
+            in={[
+                $ctx.publish,
+                $in.literals
+            ]}
         />
+
+        <Return value={$ctx.publication} />
     </If>
 
-    <Return
-        value={{
-            publication: {
-                literals: $in.literals
-            }
-        }}
+    <Call
+        fn="publication"
+        in={[
+            null,
+            $in.literals
+        ]}
     />
+
+    <Return value={$ctx.publication} />
 </Module>

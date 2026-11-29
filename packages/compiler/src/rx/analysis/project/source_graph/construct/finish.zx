@@ -1,0 +1,40 @@
+import selectModules from "./select_modules"
+
+import type { Output as Schedule } from "../model"
+import type { Dependencies, Input as Request, Output, Setup } from "./model"
+
+export type Input = [Request, Setup, Schedule, Dependencies]
+
+export default function (in: Input): Output {
+    const [request, setup, schedule, dependencies] = in
+    const { cycle } = schedule
+
+    if (cycle != null) {
+        return {
+            cycle: {
+                owner: cycle.owner,
+                edge: cycle.edge - dependencies.starts[cycle.owner]
+            }
+        }
+    }
+
+    const selected = selectModules({
+        selection: request.selection,
+        ranges: request.ranges,
+        order: schedule.order
+    })
+
+    return {
+        graph: {
+            entry: setup.roots[0],
+            roots: setup.roots,
+            additional: setup.additional,
+            order: schedule.order,
+            count: schedule.count,
+            batch_ends: schedule.batch_ends,
+            retain_parses: request.retain_parses,
+            dependencies: request.retain_dependencies ? dependencies : null,
+            selected
+        }
+    }
+}

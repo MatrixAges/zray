@@ -5,24 +5,18 @@
     <Args in={Execution.Step} out={Execution.StepResult} />
 
     <Call fn="../../../../ast/rows/count/arms" in={$in.context.writer} />
-
-    <Call
-        fn="selection_finish"
-        in={{
-            step: $in,
-            arm_base: $ctx.arms
-        }}
-    />
-
     <Call fn="../../../../ast/rows/uncaptured_origin" in={$in.context.writer} />
 
     <Call
-        module="../../switch/build"
-        in={{
-            ...$ctx.selection_finish,
-            bases: $ctx.uncaptured_origin
-        }}
+        fn="selection_finish"
+        in={[
+            $in,
+            $ctx.arms,
+            $ctx.uncaptured_origin
+        ]}
     />
+
+    <Call module="../../switch/build" />
 
     <Call fn="../../rows.requireAllocation" in={$ctx.build.valid} />
 
@@ -80,20 +74,13 @@
     />
 
     <Call
-        fn="../../../node_headers/block/span"
-        in={{
-            start: $ctx.astStatementCount,
-            count: $ctx.build.statements.tags.length
-        }}
-    />
-
-    <Call
         fn="selection_publish"
-        in={{
-            step: $in,
-            outer: $ctx.span,
-            tail: $ctx.build.tail
-        }}
+        in={[
+            $in,
+            $ctx.astStatementCount,
+            $ctx.build.statements.tags.length,
+            $ctx.build.tail
+        ]}
     />
 
     <Return value={$ctx.selection_publish} />

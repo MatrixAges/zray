@@ -1,21 +1,26 @@
-import type { Record } from "../model"
+import type { Output as LeadNames } from "./lead_names"
 import type { Branch } from "./model"
 
-export type Input = {
-    cursor: Branch,
-    record: Record
-}
+export type Input = [Branch, u32, u32, LeadNames, u8[]]
 
 export type Output = Branch
 
 export default function (in: Input): Output {
-    const { cursor } = in
+    const [cursor, argument, worker_type, names, thread_name] = in
 
     const index = cursor.index + 1
 
+    const records = cursor.records.push({
+        ...names,
+        argument,
+        worker_type,
+        thread_name,
+        symbol: cursor.source.symbols[cursor.index]
+    })[0]
+
     return {
         ...cursor,
-        records: cursor.records.push(in.record)[0],
+        records,
         index,
         running: index < cursor.source.arguments.length
     }

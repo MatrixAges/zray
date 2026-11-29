@@ -7,11 +7,9 @@ import {
     destructure_operation,
     evaluate_operation,
     operation_mask,
-    return_operation,
     write_operation
 } from "../block/const"
 import destructure from "./destructure"
-import result from "./result"
 import storeWrite from "./store_write"
 
 import type { Body, Input } from "./model"
@@ -69,10 +67,6 @@ export default function (in: Input): Output {
             }),
             consumed_previous: false
         }
-    }
-
-    if (operation == integers.widenByte(return_operation)) {
-        return result(in)
     }
 
     return null

@@ -1,0 +1,23 @@
+<Module>
+    <Type from="model" as="Driver" />
+
+    <Args in={Driver.Exchange} out={Driver.Exchange} />
+
+    <Store from="state" as="watch_state" />
+
+    <Call
+        fn="compile_request"
+        in={{
+            cache: $in.settings.cache,
+            snapshots: $store.watch_state.snapshots
+        }}
+    />
+
+    <Return
+        value={{
+            ...$in,
+            phase: Driver.Phase.Diagnostic,
+            request: $ctx.compile_request
+        }}
+    />
+</Module>

@@ -1,6 +1,6 @@
 import { root_path } from "../const"
 
-import type { SeedSeenInput as Input } from "./model"
+export type Input = string
 
 export type Output = void
 
@@ -8,7 +8,7 @@ export default function (in: Input, {
     $store
 }): Output {
     $store.state.seen = {
-        names: in.seen.names.push(in.root_name)[0],
-        locations: in.seen.locations.push(root_path)[0]
+        names: [in],
+        locations: [root_path]
     }
 }

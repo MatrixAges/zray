@@ -1,3 +1,5 @@
+import type { AstWriter } from "ast_rows"
+import type { Table } from "core/type_table/model"
 import type { LoopConsumer, Lowering } from "lowering_host"
 import type { Output as Plan } from "../model"
 
@@ -5,8 +7,7 @@ export {
     lowerExpression,
     lowerExpression as lowerValueExpression,
     ExpressionAccess,
-    projectIterationResult,
-    transferIterationResult
+    projectIterationResult
 } from "lowering_host"
 
 export type Projection = {
@@ -16,11 +17,12 @@ export type Projection = {
 }
 
 export type Input = Projection & {
+    writer: AstWriter,
+    types: Table,
+    expression_types: u32[],
     plan: Plan,
     buffered: bool
 }
-
-export type Reads = Input.Pick("plan")
 
 export type ReadCursor = Projection & {
     buffered: bool,
@@ -30,6 +32,9 @@ export type ReadCursor = Projection & {
 }
 
 export type TransferCursor = Projection & {
+    writer: AstWriter,
+    types: Table,
+    expression_types: u32[],
     plan: Plan,
     slots: u32[],
     row: u64,

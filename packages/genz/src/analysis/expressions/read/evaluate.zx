@@ -2,6 +2,7 @@ import integers from "std:integer"
 import host from "lowering_host"
 
 import lowerType from "../../types/type_expression"
+import requireRow from "../require_row"
 import emitOptional from "./emit_optional"
 import list from "./list"
 import member from "./member"
@@ -42,7 +43,7 @@ export default function (in: Input): Output {
                     type_id,
                     true
                 ]),
-                _ => in.result_type ?? host.invalidLowering()
+                _ => requireRow(in.result_type)
             }
 
             const operand = expressions.some[payload]
@@ -136,6 +137,6 @@ export default function (in: Input): Output {
                 operand,
                 detail: null
             })
-        case ReadAction.Empty: return host.invalidLowering()
+        case ReadAction.Empty: return requireRow(null)
     }
 }

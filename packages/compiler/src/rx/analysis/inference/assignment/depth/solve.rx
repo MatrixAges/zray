@@ -5,62 +5,37 @@
 
     <Call
         fn="normalize"
-        in={{
-            assignments: $in.assignments,
-            parents: $in.parents
-        }}
+        in={$in.pick([
+            "assignments",
+            "parents"
+        ])}
     />
 
     <Call
         fn="edges"
-        in={{
-            graph: $in.graph,
-            parents: $in.parents
-        }}
+        in={$in.pick([
+            "graph",
+            "parents"
+        ])}
     />
-
-    <If on={$ctx.normalize.left.length == 0 && $ctx.edges.left.length == 0}>
-        <Call fn="lower" in={$in.graph} />
-
-        <Return
-            value={{
-                issue: OptionalDepth.Issue.None,
-                position: 0,
-                node: null,
-                depths: $ctx.lower
-            }}
-        />
-    </If>
 
     <Call
         fn="settle"
-        in={{
-            graph: $in.graph,
-            assignments: $ctx.normalize,
-            optionals: $ctx.edges
-        }}
+        in={[
+            $in.graph,
+            $ctx.normalize,
+            $ctx.edges
+        ]}
     />
 
-    <If
-        on={$ctx.settle.issue == OptionalDepth.Issue.Bounds ||
-            $ctx.settle.issue == OptionalDepth.Issue.OptionalToRequired}
-    >
-        <If on={$ctx.settle.position >= $ctx.normalize.left.length}>
-            <Return
-                value={{
-                    ...$ctx.settle,
-                    node:
-                        $ctx.edges
-                        .right[$ctx.settle.position - $ctx.normalize.left.length]
-                }}
-            />
-        </If>
-    </If>
-
-    <Return
-        value={{
-            ...$ctx.settle,
-            node: null
-        }}
+    <Call
+        fn="diagnostic_node"
+        in={[
+            $ctx.settle,
+            $ctx.edges.right,
+            $ctx.normalize.left.length
+        ]}
     />
+
+    <Return value={$ctx.diagnostic_node} />
 </Module>

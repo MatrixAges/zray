@@ -58,6 +58,18 @@ pub fn value(comptime T: type, literal: ir.ConstantValue) T {
     };
 }
 
+pub fn copy(allocator: std.mem.Allocator, source: ir.Constant) std.mem.Allocator.Error!ir.Constant {
+    var result = source;
+
+    result.name = try allocator.dupe(u8, source.name);
+
+    errdefer allocator.free(result.name);
+
+    if (source.value == .string) result.value.string = try allocator.dupe(u8, source.value.string);
+
+    return result;
+}
+
 pub fn own(allocator: std.mem.Allocator, literal: anytype) std.mem.Allocator.Error!ir.ConstantValue {
     var result = view(literal);
 

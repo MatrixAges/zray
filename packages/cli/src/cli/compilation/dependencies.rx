@@ -1,0 +1,46 @@
+<Module>
+    <Type from="index" as="IO" />
+    <Type from="model" as="Compile" />
+
+    <Args in={Compile.Request} out={Compile.Outcome} />
+
+    <If on={$in.dependencies != null}>
+        <If on={$in.dependencies.failure != null}>
+            <Call fn="source_failure" in={$in.dependencies.failure} />
+
+            <Return
+                value={{
+                    status: IO.Status.Failed,
+                    diagnostic: $ctx.source_failure
+                }}
+            />
+        </If>
+
+        <If on={$in.dependencies.has_rx}>
+            <Return
+                value={{
+                    status: IO.Status.RunRx
+                }}
+            />
+        </If>
+
+        <If on={$in.settings.cache && !$in.dependencies.has_compiled_libraries}>
+            <Return
+                value={{
+                    status: IO.Status.LoadCache,
+                    source_count: $in.dependencies.source_count
+                }}
+            />
+        </If>
+
+        <Call module="cache/load" in={$in} />
+
+        <Return value={$ctx.load} />
+    </If>
+
+    <Return
+        value={{
+            status: IO.Status.Failed
+        }}
+    />
+</Module>

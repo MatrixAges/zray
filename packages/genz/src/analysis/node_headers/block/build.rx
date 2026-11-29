@@ -3,6 +3,26 @@
 
     <Args in={Block.Input} out={Block.Output} />
 
+    <If on={$in.append_count != null}>
+        <Call
+            fn="publish"
+            in={$in.omit([
+                "end",
+                "at_tail",
+                "append_count"
+            ])}
+        />
+
+        <Return
+            value={{
+                start: $in.end,
+                count: $in.append_count,
+                append: true,
+                ...$ctx.publish
+            }}
+        />
+    </If>
+
     <Call
         fn="layout"
         in={$in.pick([
@@ -20,7 +40,8 @@
             fn="publish"
             in={$in.omit([
                 "end",
-                "at_tail"
+                "at_tail",
+                "append_count"
             ])}
         />
 

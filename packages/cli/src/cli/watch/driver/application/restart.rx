@@ -1,27 +1,98 @@
 <Module>
     <Type from="../model" as="Driver" />
 
-    <Args in={Driver.Watch} out={string?} />
+    <Args in={Driver.Exchange} out={Driver.Exchange} />
 
-    <Call fn="../index.prepareApplication" in={$in} />
+    <If on={$in.response.message != null}>
+        <Call
+            fn="../notice"
+            in={{
+                kind: Driver.Notice.ApplicationStart,
+                detail: $in.response.message
+            }}
+        />
 
-    <If on={$ctx.prepareApplication != null}>
-        <Return value={$ctx.prepareApplication} />
+        <Return
+            value={{
+                ...$in,
+                phase: Driver.Phase.ApplicationNotice,
+                request: {
+                    operation: Driver.Operation.Write,
+                    message: $ctx.notice
+                }
+            }}
+        />
     </If>
 
-    <Call
-        fn="../index.stopApplication"
-        in={[
-            $in,
-            false
-        ]}
+    <Switch on={$in.phase}>
+        <Case value={Driver.Phase.RestartFlush}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Driver.Phase.PlanApplication,
+                    request: {
+                        operation: Driver.Operation.Nonce
+                    }
+                }}
+            />
+        </Case>
+
+        <Case value={Driver.Phase.PlanApplication}>
+            <If on={$in.response.nonce != null}>
+                <Call
+                    fn="launch"
+                    in={{
+                        basename: $in.settings.output_basename,
+                        directory: $in.settings.output_directory,
+                        windows: $in.settings.windows,
+                        nonce: $in.response.nonce,
+                        tail: $in.settings.run_args
+                    }}
+                />
+
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Driver.Phase.PrepareApplication,
+                        request: {
+                            operation: Driver.Operation.PrepareApplication,
+                            launch_path: $ctx.launch.path,
+                            argv: $ctx.launch.argv
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Driver.Phase.PrepareApplication}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Driver.Phase.StopApplication,
+                    request: {
+                        operation: Driver.Operation.StopApplication
+                    }
+                }}
+            />
+        </Case>
+
+        <Case value={Driver.Phase.StopApplication}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Driver.Phase.StartApplication,
+                    request: {
+                        operation: Driver.Operation.StartApplication
+                    }
+                }}
+            />
+        </Case>
+    </Switch>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Driver.Phase.Flush
+        }}
     />
-
-    <If on={$ctx.stopApplication != null}>
-        <Return value={$ctx.stopApplication} />
-    </If>
-
-    <Call fn="../index.startApplication" in={$in} />
-
-    <Return value={$ctx.startApplication} />
 </Module>

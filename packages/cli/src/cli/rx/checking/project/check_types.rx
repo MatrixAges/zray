@@ -1,67 +1,32 @@
 <Module>
-    <Type from="model" as="Project" />
-    <Type from="../function/model" as="Function" />
+    <Type from="model" as="Check" />
 
-    <Args in={Project.Graph} out={Function.Result} />
+    <Args in={Check.Exchange} out={Check.Step} />
 
-    <Call module="graph" in={$in} />
-
-    <If on={!$ctx.graph.valid}>
-        <Return
-            value={{
-                valid: false
-            }}
-        />
-    </If>
-
-    <Call fn="../index.checkStoreTypes" in={$in.check} />
-
-    <If on={!$ctx.checkStoreTypes}>
-        <Return
-            value={{
-                valid: false
-            }}
-        />
-    </If>
-
-    <Loop on={$in.running}>
+    <Loop on={$in.advance && $in.index < $in.buckets.length}>
         <Call
             module="function_row"
             in={{
-                check: $in.check,
-                roots: $in.roots,
-                buckets: $ctx.graph.buckets,
-                index: 0,
-                valid: true,
-                running: $ctx.graph.buckets.length != 0
+                index: $in.index,
+                buckets: $in.buckets,
+                advance: $in.phase == Check.Phase.NextFunction
             }}
         />
     </Loop>
 
-    <If on={!$ctx.function_row.valid}>
+    <If on={$ctx.function_row.index < $in.buckets.length}>
         <Return
             value={{
-                valid: false,
-                diagnostic: $ctx.function_row.diagnostic
+                phase: Check.Phase.PrepareFunction,
+                index: $ctx.function_row.index,
+                selected: $in.buckets[$ctx.function_row.index].calls
             }}
         />
     </If>
-
-    <Call fn="../index.checkCompiledModules" in={$in.check} />
-
-    <If on={!$ctx.checkCompiledModules}>
-        <Return
-            value={{
-                valid: false
-            }}
-        />
-    </If>
-
-    <Call fn="../index.checkModulePaths" in={$in.check} />
 
     <Return
         value={{
-            valid: $ctx.checkModulePaths
+            phase: Check.Phase.Compiled
         }}
     />
 </Module>

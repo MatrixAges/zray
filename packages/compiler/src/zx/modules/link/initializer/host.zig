@@ -4,7 +4,7 @@ const ir = zx.ir;
 const Types = @import("../types.zig");
 const Origins = @import("../../nominal_origins.zig");
 const Registry = @import("../../compiled/initializer_registry.zig");
-const Initializer = @import("../../source_store_initializer.zig");
+const Initializer = @import("../../project.zig").SourceStoreInitializer;
 const Nodes = @import("../../artifact/nodes.zig");
 const publication = @import("../source/workflow/host.zig");
 const comparison = @import("../../../ir/compare/initializer.zig");
@@ -120,7 +120,7 @@ fn prepare(types: *Types, temporary: std.mem.Allocator, functions: usize, regist
     const program = initial.program;
     var validation: Validation = undefined;
 
-    validation.init(temporary, program, .{});
+    validation.init(program, .{});
 
     const request: merge.Request = .{
         .allocator = types.allocator,

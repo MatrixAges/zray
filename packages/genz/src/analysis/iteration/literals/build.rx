@@ -1,79 +1,61 @@
 <Module>
-    <Type from="publication" as="Publication" />
+    <Type from="evaluate_model" as="Literal" />
 
-    <Args in={Publication.Input} out={u32} />
+    <Args in={Literal.Input} out={u32} />
 
-    <Call
-        module="emit"
-        in={$in.omit([
-            "frame",
-            "writer"
-        ])}
-    />
-
-    <Call fn="publication.requireAllocation" in={$ctx.emit.valid} />
+    <Store from="../../aggregate/operands/observation" as="observation" />
 
     <Call
-        fn="block_input"
+        module="../../aggregate/operands/evaluate"
         in={{
-            bases: $in.bases,
-            literal: $ctx.emit
+            ...$in.pick([
+                "frame",
+                "writer",
+                "operands"
+            ]),
+            buffered: true,
+            observe: $in.mode == Literal.Mode.Object
         }}
     />
 
-    <Call fn="../../aggregate/binding/plan" />
-
-    <Call fn="publication.requireAllocation" in={$ctx.plan.valid} />
-
     <Call
-        fn="publication.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
-                expression: {
-                    source: $ctx.emit.expressions,
-                    forms: $ctx.emit.forms,
-                    ownership: Publication.AstPayloadOwnership.BorrowingText
-                }
-            }
-        ]}
+        fn="../../expressions/aggregate/execute/iteration"
+        in={$in.pick([
+            "frame",
+            "fields"
+        ])}
     />
 
     <Call
-        fn="publication.appendAstFields"
-        in={[
-            $in.writer,
-            {
-                field: {
-                    source: $ctx.emit.fields,
-                    borrow_text: true
-                }
-            }
-        ]}
+        fn="layout"
+        in={$in.pick([
+            "frame",
+            "layout",
+            "type_id"
+        ])}
+    />
+
+    <Call fn="../../../ast/rows/origin" in={$in.writer} />
+
+    <Call
+        fn="../../aggregate/operands/record"
+        in={null}
+        setter={[$store.observation.cache]}
     />
 
     <Call
-        fn="../../aggregate/binding/rows.retainLoweringText"
+        fn="publication_input"
         in={[
-            $in.frame,
-            $ctx.plan.name
+            $in,
+            $ctx.evaluate,
+            $ctx.layout,
+            $ctx.iteration,
+            $ctx.origin,
+            $store.observation.cache
         ]}
     />
 
-    <Call
-        fn="publish_request"
-        in={[
-            $in.pick([
-                "frame",
-                "writer"
-            ]),
-            $ctx.plan,
-            $ctx.emit,
-            $ctx.retainLoweringText
-        ]}
-    />
+    <Call module="publish_literal" />
 
-    <Call module="../../aggregate/binding/publish" />
-
-    <Return value={$ctx.publish} />
+    <Return value={$ctx.publish_literal} />
 </Module>

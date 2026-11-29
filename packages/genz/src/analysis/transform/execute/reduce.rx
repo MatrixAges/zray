@@ -146,30 +146,21 @@
     <Call fn="index.readAstOrigin" in={$in.ast.writer} />
 
     <Call
-        module="../reduce/build"
-        in={{
-            ...$in.pick([
-                "layout",
-                "accumulator"
-            ]),
-            ...$ctx.readAstOrigin.pick([
-                "expression_base",
-                "statement_base"
-            ]),
-            ...$ctx.split_reduce_spans.omit([
-                "before",
-                "after"
-            ]),
-            source: $in.source.root,
-            initial: $ctx.convertInitial.root,
-            callback: $ctx.convertCallback.root,
-            capture: $ctx.captureElement.name,
-            label: $ctx.block_name,
-            entered_start: $ctx.enteredRange.start,
-            entered_count: $ctx.enteredRange.count,
-            outer_count: $ctx.outerRange.count
-        }}
+        fn="reduce_input"
+        in={[
+            $in,
+            $ctx.readAstOrigin,
+            $ctx.split_reduce_spans,
+            $ctx.convertInitial.root,
+            $ctx.convertCallback.root,
+            $ctx.captureElement.name,
+            $ctx.block_name,
+            $ctx.enteredRange,
+            $ctx.outerRange
+        ]}
     />
+
+    <Call module="../reduce/build" />
 
     <Call
         fn="reduce_publication"

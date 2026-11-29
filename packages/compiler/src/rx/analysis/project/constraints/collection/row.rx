@@ -39,11 +39,13 @@
         setter={[$store.collection.effect]}
     />
 
-    <Return
-        value={{
-            request: $in.request,
-            row: $in.row + 1,
-            unused: $in.unused + $ctx.publish.unused
-        }}
+    <Call
+        fn="advance"
+        in={[
+            $in,
+            $ctx.publish.unused
+        ]}
     />
+
+    <Return value={$ctx.advance} />
 </Module>

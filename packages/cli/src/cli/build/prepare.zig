@@ -3,7 +3,6 @@ const compiler = @import("compiler");
 const source = @import("cli_source");
 const zx = @import("zx");
 const State = @import("../build.zig").State;
-const artifacts = @import("../artifacts.zig");
 const node_resources = @import("../node/resources.zig");
 const Error = @import("../sources/effects.zig").Error;
 const WorkspaceFiles = @import("cli_abi").layouts.@"zig:native_build_host".WorkspaceFiles;
@@ -78,16 +77,68 @@ pub fn generateWasmRunner(handle: *const anyopaque) Error!void {
 
 pub fn writeBackendWorkspace(allocator: std.mem.Allocator, handle: *const anyopaque) (Error || std.mem.Allocator.Error)!*const WorkspaceFiles {
     const self = State.get(handle);
-    const context = self.context;
 
     defer self.releaseRunner();
 
-    self.workspace = artifacts.prepare(context.io, context.allocator, self.bundle, self.runner, self.configuration, self.abi, context.options.result == .json) catch |err| return self.failure.save(err);
+    self.workspace = writeWorkspace(self) catch |err| return self.failure.save(err);
 
     const view = try allocator.create(WorkspaceFiles);
     view.* = .{ .directory = self.workspace.directory, .module_paths = self.workspace.module_paths };
 
     return view;
+}
+
+fn writeWorkspace(self: *State) !WorkspaceFiles {
+    const context = self.context;
+    const allocator = context.allocator;
+    const bundle = self.bundle;
+    const abi = self.abi;
+    const result = try compiler.zig.host.result(allocator, context.options.result == .json);
+
+    defer allocator.free(result);
+
+    const choice = try source.workspace_runner_source.executeValue(allocator, &.{
+        .override = self.runner,
+        .bundled = bundle.runner,
+        .has_signature = bundle.signature != null,
+    });
+
+    const runner = switch (choice.runner) {
+        .Supplied => choice.source.?,
+        .Generate => generated: {
+            const signature = bundle.signature.?;
+
+            break :generated try compiler.zig.host.cli(allocator, bundle.state_module != null, .{ .types = signature.types, .id = signature.output });
+        },
+        .MissingSignature => return error.MissingApplicationSignature,
+    };
+
+    defer if (choice.runner == .Generate) allocator.free(runner);
+
+    const graph = try std.json.Stringify.valueAlloc(allocator, .{ .entry = bundle.entry.imports, .modules = bundle.modules, .abi_views = abi.views, .state_module = bundle.state_module }, .{});
+
+    defer allocator.free(graph);
+
+    const view_paths = zx.memory.borrowTextColumn("path", abi.views);
+    const view_sources = zx.memory.borrowTextColumn("source", abi.views);
+    const names = zx.memory.borrowTextColumn("name", bundle.modules);
+    const sources = zx.memory.borrowTextColumn("source", bundle.modules);
+
+    const prepared = try source.workspace_build.executeIn(allocator, &.{
+        .separator = &.{std.fs.path.sep},
+        .identity = &.{
+            .entry = bundle.entry.source,
+            .abi = abi.source,
+            .runner = runner,
+            .result = result,
+            .configuration = self.configuration,
+            .graph = graph,
+        },
+        .views = &.{ .count = abi.views.len, .paths = @ptrCast(&view_paths), .sources = @ptrCast(&view_sources) },
+        .modules = &.{ .count = bundle.modules.len, .paths = @ptrCast(&names), .sources = @ptrCast(&sources) },
+    }, context.io);
+
+    return .{ .directory = prepared.directory, .module_paths = prepared.module_paths };
 }
 
 pub fn retainNodeResources(handle: *const anyopaque, target: NodeTarget) Error!?[]const u8 {

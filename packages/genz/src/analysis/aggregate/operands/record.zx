@@ -1,0 +1,18 @@
+import type { Observation } from "./event"
+
+export type Input = Observation?
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.observation.cache = {
+        operand: in,
+        prior: 0,
+        count: 0,
+        keys: [],
+        buckets: [],
+        reads: []
+    }
+}

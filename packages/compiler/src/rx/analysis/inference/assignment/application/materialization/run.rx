@@ -6,14 +6,10 @@
 
     <Store from="../../../solve/replay" as="replay" />
 
+    <Call fn="open_cursor" in={$in} />
+
     <Loop on={$in.next < $in.request.views.depths.length}>
-        <Call
-            module="advance"
-            in={{
-                request: $in,
-                next: 0
-            }}
-        />
+        <Call module="advance" />
     </Loop>
 
     <Call

@@ -1,6 +1,6 @@
 const std = @import("std");
 const Ownership = @import("../../root.zig");
-const Growth = @import("../../growth.zig");
+const Growth = @import("../../row_output.zig").Growth;
 const Trace = @import("../../trace.zig");
 const Memo = Ownership.Memo;
 const Bodies = @import("../../program/bodies.zig");

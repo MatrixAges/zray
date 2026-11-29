@@ -1,42 +1,31 @@
 import integers from "std:integer"
-import {
-    collectAstSpans,
-    convertStateValue,
-    prepareObjectFields,
-    StateValueMode
-} from "ast_rows"
+import { convertStateValue, StateValueMode } from "ast_rows"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 import { requireAllocation } from "memory"
 
+import collectAstSpans from "../../../../ast/rows/collect_spans"
 import finishStored from "../../../aggregate/execute/finish_stored"
 import objectLiteral from "../../../aggregate/execute/object_literal"
 import publishRetired from "../../../aggregate/execute/publish_retired"
 import retireOperands from "../../../aggregate/execute/retire_operands"
 import layoutPlan from "../../../aggregate/layout/plan"
+import requireRow from "../../require_row"
 import lowerFields from "./object/fields"
-import lowerOperands from "./object/operands"
 
-import type { StatementSpan } from "ast_rows"
+import type { StateConversion, StatementSpan } from "ast_rows"
 import type { Output as Fields } from "./object/fields"
-import type { Input as ObjectInput } from "./object/model"
+import type { Input as ObjectInput, Observed } from "./object/model"
 
-export type Input = ObjectInput
+export type Input = ObjectInput & {
+    observed: Observed,
+    updated?: StateConversion
+}
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { frame, writer } = in
-
-    const observed = lowerOperands(
-        in.pick([
-            "frame",
-            "writer",
-            "evaluation"
-        ])
-    )
-
-    const updated = prepareObjectFields(writer, in.id)
+    const { frame, writer, observed, updated } = in
 
     const layout = layoutPlan({
         expression: integers.widen(in.id),
@@ -88,7 +77,7 @@ export default function (in: Input): Output {
         _ => objectLiteral({
             writer,
             type_expr: match {
-                layout.project => in.projection_layout ?? host.invalidLowering(),
+                layout.project => requireRow(in.projection_layout),
                 _ => host.materializeType(frame, in.type_id, StoredType.Layout)
             },
             names: in.field_names,
@@ -117,7 +106,15 @@ export default function (in: Input): Output {
         _ => first.concat(fields.spans)[0]
     }
 
-    const span = collectAstSpans(writer, [], [], parts, retired_span, true, false)
+    const span = collectAstSpans([
+        writer,
+        [],
+        [],
+        parts,
+        retired_span,
+        true,
+        false
+    ])
 
     return finishStored([
         frame,

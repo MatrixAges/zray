@@ -1,105 +1,79 @@
 <Module>
-    <Type from="model" as="Workspace" />
+    <Type from="configured_model" as="Workspace" />
 
     <Args in={Workspace.Input} out={Workspace.Output} />
 
-    <Store from="state" as="state" />
-
-    <If on={$in.patterns.length > 0}>
-        <Call fn="../glob/invalid" in={$in.patterns} />
-
-        <If on={$ctx.invalid != null}>
-            <Call
-                fn="invalid_pattern"
-                in={{
-                    path: $in.path,
-                    pattern: $in.patterns[$ctx.invalid]
-                }}
-            />
-
-            <Return
-                value={{
-                    paths: [],
-                    manifests: [],
-                    diagnostic: $ctx.invalid_pattern
-                }}
-            />
-        </If>
-
+    <If on={$in.registration != null}>
         <Call
-            fn="seed_seen"
+            module="../../../observation/add"
             in={{
-                seen: $store.state.seen,
-                root_name: $in.root_name
-            }}
-            setter={[$store.state.seen]}
-        />
-
-        <Call
-            module="directories"
-            in={{
-                ...$in.pick([
-                    "root",
-                    "registration"
-                ]),
-                path: ""
-            }}
-        />
-
-        <Call
-            fn="queue"
-            in={{
-                stack: [],
-                children: $ctx.directories
-            }}
-        />
-
-        <Loop on={$in.pending.length != 0}>
-            <Call
-                module="walk"
-                in={{
-                    ...$in.pick([
-                        "root",
-                        "registration",
-                        "patterns"
-                    ]),
-                    pending: $ctx.queue
-                }}
-            />
-        </Loop>
-
-        <Call fn="sort_paths" in={$store.state.discovered} />
-
-        <Loop on={$in.running}>
-            <Call
-                module="members"
-                in={{
-                    ...$in.pick([
-                        "root",
-                        "registration",
-                        "known"
-                    ]),
-                    paths: $ctx.sort_paths,
-                    index: 0,
-                    running: $ctx.sort_paths.length != 0
-                }}
-            />
-        </Loop>
-
-        <Call fn="result" in={$store.state.accepted} />
-
-        <Return
-            value={{
-                ...$ctx.result,
-                diagnostic: $ctx.members.diagnostic
+                registration: $in.registration,
+                path: $in.path,
+                directory_entries: false,
+                backend_input: false
             }}
         />
     </If>
 
+    <Call fn="listed_root" in={$in.path} />
+
+    <Call fn="../discover/index.realpath" />
+
+    <Call
+        module="root_manifest"
+        in={{
+            path: $in.path,
+            registration: $in.registration,
+            root: $ctx.realpath,
+            known: $in.root
+        }}
+    />
+
+    <If on={$ctx.root_manifest.diagnostic != null}>
+        <Return
+            value={{
+                diagnostic: $ctx.root_manifest.diagnostic
+            }}
+        />
+    </If>
+
+    <If on={$ctx.root_manifest.data != null}>
+        <Call
+            module="collect"
+            in={{
+                path: $in.path,
+                root: $ctx.realpath,
+                registration: $in.registration,
+                known: $in.member,
+                patterns: $ctx.root_manifest.data.manifest.workspace ?? [],
+                root_name: $ctx.root_manifest.data.manifest.name
+            }}
+        />
+
+        <If on={$ctx.collect.diagnostic != null}>
+            <Return
+                value={{
+                    diagnostic: $ctx.collect.diagnostic
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                snapshot: {
+                    root: $ctx.realpath,
+                    known: $ctx.root_manifest.data,
+                    members: $ctx.collect
+                }
+            }}
+        />
+    </If>
+
+    <Call fn="missing_manifest" in={$in.path} />
+
     <Return
         value={{
-            paths: [],
-            manifests: []
+            diagnostic: $ctx.missing_manifest
         }}
     />
 </Module>

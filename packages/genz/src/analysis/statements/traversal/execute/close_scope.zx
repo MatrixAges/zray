@@ -1,6 +1,6 @@
 import integers from "std:integer"
-import { collectAstSpans } from "ast_rows"
 
+import collectAstSpans from "../../../../ast/rows/collect_spans"
 import packSpan from "../../../node_headers/block/span"
 
 import type { AstWriter } from "ast_rows"
@@ -45,10 +45,10 @@ export default function (in: Input): Output {
             const write = writes[state.index]
             const previous = write.previous
 
-            const span = packSpan({
-                start: write.start,
-                count: integers.widen(write.count)
-            })
+            const span = packSpan([
+                write.start,
+                integers.widen(write.count)
+            ])
 
             state.parts = state.parts.with(write.row, span)
 
@@ -61,5 +61,13 @@ export default function (in: Input): Output {
         return: state => state
     })
 
-    return collectAstSpans(writer, [], [], rows.parts, 0, false, false)
+    return collectAstSpans([
+        writer,
+        [],
+        [],
+        rows.parts,
+        0,
+        false,
+        false
+    ])
 }

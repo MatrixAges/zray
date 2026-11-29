@@ -3,6 +3,8 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Values } from "core/constant/model"
 
+export type Input = [Values?, u64]
+
 export type Row = {
     name: string,
     type_id: u32,
@@ -15,18 +17,13 @@ export type Row = {
     enumeration: u32
 }
 
-export type Input = {
-    constant_scope?: Values,
-    constant_first: u64
-}
-
 export type Output = {
     valid: bool,
     rows: Row[]
 }
 
 export default function (in: Input): Output {
-    const { constant_scope: scope, constant_first: first } = in
+    const [scope, first] = in
 
     const empty: Row[] = []
 

@@ -1,0 +1,18 @@
+import { Operation, SnapshotSlot } from "./model"
+
+import type { PreviousInput as Input, Request as Output } from "./model"
+
+export default function (in: Input): Output {
+    const previous: SnapshotSlot? = match {
+        !in.cache => null,
+        in.snapshots.has_success => SnapshotSlot.Success,
+        in.snapshots.has_failure => SnapshotSlot.Failure,
+        _ => null
+    }
+
+    return {
+        operation: Operation.Compile,
+        previous,
+        backend_paths: in.snapshots.backend_paths
+    }
+}

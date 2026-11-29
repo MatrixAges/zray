@@ -18,21 +18,21 @@
     />
 
     <Call
-        module="publish"
-        in={{
-            ...$in.pick([
+        fn="publish_request"
+        in={[
+            $in.pick([
                 "frame",
-                "writer",
-                "guard"
+                "writer"
             ]),
-            plan: {
-                ...$ctx.plan,
-                name: $ctx.retainLoweringText
-            },
-            body: null,
-            uses_allocator: false
-        }}
+            $ctx.plan,
+            $ctx.retainLoweringText,
+            null,
+            $in.guard,
+            false
+        ]}
     />
+
+    <Call module="publish" />
 
     <Return value={$ctx.publish} />
 </Module>

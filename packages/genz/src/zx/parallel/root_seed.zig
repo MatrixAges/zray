@@ -2,7 +2,7 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const standardField = @import("../intrinsics.zig").standardField;
+const standardField = @import("../intrinsics/seed.zig").standardField;
 
 pub fn lower(self: *Lower, invocations: @FieldType(ir.StatementRow, "parallel")) Lower.Error![]const node.Statement {
     self.uses_parallel = true;

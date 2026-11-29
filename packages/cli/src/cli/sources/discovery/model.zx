@@ -1,22 +1,38 @@
-import type {
-    Discovery,
-    HeaderImport,
-    KnownSources,
-    ResolvedImport
-} from "source_loader_host"
+import type { HeaderImport, KnownSources, ResolvedImport } from "source_loader_host"
+
+export enum Phase {
+    Start,
+    RegisterRoot,
+    WalkSource,
+    PrepareSource,
+    OpenHeader,
+    AdvanceImport,
+    ResolveImport,
+    AdmitCompiled,
+    SelectFile,
+    ReadText,
+    Done
+}
+
+export type Exchange = {
+    phase: Phase,
+    waiting: bool,
+    root: string,
+    root_path: string,
+    known?: KnownSources,
+    row: u64,
+    index: u64,
+    owner: string,
+    imports: HeaderImport[],
+    resolved?: ResolvedImport,
+    path?: string,
+    bytes?: u8[],
+    valid: bool
+}
 
 export type SeenState = {
     paths: string[],
     has_rx: bool
-}
-
-export type RootInput = {
-    discovery: Discovery,
-    known?: KnownSources,
-    root: string,
-    path: string,
-    source: u8[],
-    recorded: bool
 }
 
 export type HasSeenInput = {
@@ -27,46 +43,4 @@ export type HasSeenInput = {
 export type RecordSeenInput = {
     state: SeenState,
     path: string
-}
-
-export type ImportText = {
-    discovery: Discovery,
-    known?: KnownSources,
-    path: string
-}
-
-export type Range = {
-    discovery: Discovery,
-    known?: KnownSources,
-    root: string,
-    first: u64
-}
-
-export type SourceRow = {
-    discovery: Discovery,
-    known?: KnownSources,
-    root: string,
-    row: u64
-}
-
-export type Header = {
-    discovery: Discovery,
-    known?: KnownSources,
-    owner: string,
-    imports: HeaderImport[],
-    index: u64,
-    running: bool
-}
-
-export type Walk = Range.Omit("first") & {
-    index: u64,
-    running: bool
-}
-
-export type SourceImport = {
-    discovery: Discovery,
-    known?: KnownSources,
-    owner: string,
-    reference: HeaderImport,
-    resolved: ResolvedImport
 }

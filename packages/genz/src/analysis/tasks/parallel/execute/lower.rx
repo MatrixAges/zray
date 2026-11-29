@@ -5,7 +5,7 @@
     <Args in={Parallel.Input} out={Parallel.Output} />
 
     <Call
-        fn="branches"
+        module="branches"
         in={$in.pick([
             "frame",
             "writer",
@@ -100,19 +100,19 @@
     />
 
     <Call
-        fn="body"
-        in={{
-            start: $ctx.readAstOrigin.statement_base,
-            count: $ctx.build.statements.tags.length
-        }}
+        fn="../../../node_headers/block/span"
+        in={[
+            $ctx.readAstOrigin.statement_base,
+            $ctx.build.statements.tags.length
+        ]}
     />
 
     <Call
         fn="../../../node_headers/block/sequence/record"
-        in={{
-            sequence: $ctx.branches.sequence,
-            span: $ctx.body
-        }}
+        in={[
+            $ctx.branches.sequence,
+            $ctx.span
+        ]}
     />
 
     <Call

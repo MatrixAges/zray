@@ -1,0 +1,16 @@
+import type { Input, WriteWalk as Output } from "./model"
+
+export default function (in: Input): Output {
+    const previous = in.write
+
+    const index = match {
+        previous != null && previous.is_native => previous.index,
+        _ => 0
+    }
+
+    return {
+        is_native: true,
+        dirty: in.native_dirty,
+        index
+    }
+}

@@ -16,10 +16,11 @@
         <If on={$ctx.uses != null}>
             <Call
                 fn="diagnostic"
-                in={{
-                    source: Effect.DiagnosticSource.Use,
-                    row: $ctx.uses
-                }}
+                in={[
+                    Effect.DiagnosticSource.Use,
+                    $ctx.uses,
+                    null
+                ]}
             />
 
             <Return value={$ctx.diagnostic} />

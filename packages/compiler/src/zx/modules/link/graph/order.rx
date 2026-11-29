@@ -47,11 +47,11 @@
 
     <Call
         fn="edges"
-        in={{
-            index: $ctx.registry.index,
-            dependencies: $in.dependencies,
-            root: $ctx.locate ?? 0
-        }}
+        in={[
+            $ctx.registry.index,
+            $in.dependencies,
+            $ctx.locate
+        ]}
     />
 
     <Call fn="../../../../rx/dependency_graph/walk" />
@@ -59,36 +59,31 @@
 
     <If on={$ctx.status == LinkGraph.Status.Ready}>
         <Call
-            fn="phases"
-            in={{
-                order: $ctx.walk.order,
-                count: $ctx.walk.count
-            }}
+            fn="complete"
+            in={[
+                $ctx.status,
+                $ctx.paths,
+                $ctx.registry.index,
+                $ctx.edges,
+                $ctx.locate,
+                $ctx.walk
+            ]}
         />
 
-        <Return
-            value={{
-                ...$ctx.phases,
-                status: $ctx.status,
-                entry: $ctx.locate,
-                paths: $ctx.paths,
-                buckets: $ctx.registry.index.buckets,
-                offsets: $ctx.edges.offsets,
-                targets: $ctx.edges.targets
-            }}
-        />
+        <Return value={$ctx.complete} />
     </If>
 
-    <Return
-        value={{
-            status: $ctx.status,
-            registration: [],
-            entry: null,
-            dependencies: [],
-            paths: $ctx.paths,
-            buckets: $ctx.registry.index.buckets,
-            offsets: $ctx.edges.offsets,
-            targets: $ctx.edges.targets
-        }}
+    <Call
+        fn="complete"
+        in={[
+            $ctx.status,
+            $ctx.paths,
+            $ctx.registry.index,
+            $ctx.edges,
+            null,
+            null
+        ]}
     />
+
+    <Return value={$ctx.complete} />
 </Module>

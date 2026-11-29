@@ -17,7 +17,7 @@ pub fn lower(self: *Lower, storage: *std.ArrayList(node.Statement), body: *std.A
             const converted = try lower(self, storage, &present, child, payload);
 
             return self.cast(try @import("../types.zig").get(self, self.abi_types, id), try self.builder.expression(.{ .conditional = .{
-                .condition = try @import("../intrinsics.zig").binary(self, .not_equal, value, try self.builder.expression(.null_value)),
+                .condition = try @import("../intrinsics/seed.zig").binary(self, .not_equal, value, try self.builder.expression(.null_value)),
                 .yes = try @import("../aggregate.zig").finish(self, &present, converted),
                 .no = try self.builder.expression(.null_value),
             } }));

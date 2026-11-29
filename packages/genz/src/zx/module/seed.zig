@@ -24,3 +24,21 @@ pub fn contracts(self: *Lower, output: *std.ArrayList(node.Declaration)) Lower.E
         if (!exported) try output.append(self.allocator, .{ .constant = .{ .name = name, .value = try self.typeExpr(type_id), .exported = true } });
     }
 }
+
+pub fn emitDeclarations(frame: *@import("execution/frame.zig"), type_only: bool, local: bool) Lower.Error!void {
+    const emission = @import("execution/emission.zig");
+
+    try emission.emitModuleStandard(frame);
+    if (local) try emission.emitModuleImports(frame);
+    try emission.emitModuleTypes(frame);
+    try emission.emitModuleExports(frame);
+    try emission.emitModuleConstants(frame);
+    if (type_only) return;
+    try emission.emitModuleShape(frame);
+    try emission.emitModuleAliases(frame);
+    try emission.emitModuleStore(frame);
+    try emission.emitModuleEntry(frame);
+    try emission.emitModuleValueEntry(frame);
+    if (local) try @import("execution/requests.zig").drainSeed(frame);
+    try emission.suffixSeed(frame);
+}

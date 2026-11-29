@@ -1,62 +1,70 @@
 <Module>
     <Type from="model" as="Analysis" />
 
-    <Args in={Analysis.Input} out={Analysis.Result} />
+    <Args in={Analysis.Input} out={Analysis.Step} />
 
-    <If on={$in.export_count == 0}>
+    <If on={$in.phase == Analysis.Phase.Start}>
+        <If on={$in.export_count == 0}>
+            <Return
+                value={{
+                    phase: Analysis.Phase.Done,
+                    result: {
+                        outcome: Analysis.Outcome.MissingExports
+                    }
+                }}
+            />
+        </If>
+
+        <If on={$in.compiled != null}>
+            <Call module="../consumption/manifest" in={$in.compiled} />
+
+            <Return
+                value={{
+                    phase: Analysis.Phase.Compiled,
+                    compiled: $ctx.manifest
+                }}
+            />
+        </If>
+
         <Return
             value={{
-                outcome: Analysis.Outcome.MissingExports
+                phase: Analysis.Phase.Begin
             }}
         />
     </If>
 
-    <If on={$in.compiled != null}>
-        <Call module="../consumption/manifest" in={$in.compiled} />
-
-        <Call
-            fn="index.loadCompiledLibrary"
-            in={[
-                $in.analysis,
-                $ctx.manifest
-            ]}
-        />
-
+    <If on={$in.phase == Analysis.Phase.Discover}>
         <Return
             value={{
-                outcome: Analysis.Outcome.Ready
+                phase: $in.has_rx ? Analysis.Phase.InferRx : Analysis.Phase.InferZx
             }}
         />
     </If>
 
-    <Call fn="index.beginLibraryAnalysis" in={$in.analysis} />
+    <If on={$in.phase != Analysis.Phase.Compiled}>
+        <Loop on={$in.request == null && $in.index < $in.count}>
+            <Call
+                module="entries"
+                in={{
+                    exports: $in.exports,
+                    count: $in.export_count,
+                    index: $in.index,
+                    inference: $in.inference
+                }}
+            />
+        </Loop>
 
-    <Loop on={$in.running}>
-        <Call
-            module="entries"
-            in={{
-                analysis: $in.analysis,
-                exports: $in.exports,
-                count: $in.export_count,
-                index: 0,
-                valid: true,
-                running: true
-            }}
-        />
-    </Loop>
-
-    <If on={$ctx.entries.valid}>
-        <Return
-            value={{
-                outcome: Analysis.Outcome.Ready
-            }}
-        />
+        <If on={$ctx.entries.request != null}>
+            <Return value={$ctx.entries.request} />
+        </If>
     </If>
 
     <Return
         value={{
-            outcome: Analysis.Outcome.Invalid,
-            issue: $ctx.entries.issue
+            phase: Analysis.Phase.Done,
+            result: {
+                outcome: Analysis.Outcome.Ready
+            }
         }}
     />
 </Module>

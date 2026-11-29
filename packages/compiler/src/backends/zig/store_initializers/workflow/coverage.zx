@@ -3,12 +3,12 @@ import memory from "memory"
 import probe from "../index_slots/probe"
 import { Status } from "./model"
 
-import type { Coverage as Input, Status as Output } from "./model"
+import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
     const { plan, paths, types, values, buckets } = in
 
-    return loop({
+    const status = loop({
         row: 0,
         status: Status.Ready
     }, {
@@ -36,4 +36,9 @@ export default function (in: Input): Output {
         },
         return: state => state.status
     })
+
+    return {
+        status,
+        capacity: 0
+    }
 }

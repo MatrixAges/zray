@@ -1,20 +1,24 @@
 <Module>
-    <Type from="../model" as="Model" />
+    <Type from="../workflow" as="Preparation" />
 
-    <Args in={Model.SourcePathWalk} out={Model.SourcePathWalk} />
+    <Args in={Preparation.Input} out={Preparation.Input} />
 
-    <Call
-        fn="../index.validatePreparedPath"
-        in={[
-            $in.preparation,
-            $in.paths[$in.index]
-        ]}
-    />
+    <If on={$in.discovered != null && $in.checked < $in.discovered.paths.length}>
+        <Return
+            value={{
+                ...$in,
+                phase: Preparation.Phase.ValidateDiscovered,
+                waiting: true,
+                path: $in.discovered.paths[$in.checked],
+                checked: $in.checked + 1
+            }}
+        />
+    </If>
 
     <Return
         value={{
             ...$in,
-            index: $in.index + 1
+            phase: Preparation.Phase.Roots
         }}
     />
 </Module>

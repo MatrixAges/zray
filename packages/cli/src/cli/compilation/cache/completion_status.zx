@@ -1,0 +1,13 @@
+import { Status } from "compilation_host"
+
+import type { Settings as Input } from "../model"
+
+export type Output = Status
+
+export default function (in: Input): Output {
+    return match {
+        in.verifying || in.fpga => Status.Success,
+        in.native => Status.GenerationReport,
+        _ => Status.PublishText
+    }
+}

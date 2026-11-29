@@ -25,26 +25,19 @@
     <Call fn="receipt_path" />
 
     <Call
-        fn="index.unpack"
+        fn="index.unpackReceipt"
         in={[
             $ctx.open_stage,
-            $in.bytes
+            $in.bytes,
+            $in.hex
         ]}
-    />
-
-    <Call
-        fn="render_receipt"
-        in={{
-            digest: $in.hex,
-            files: $ctx.unpack
-        }}
     />
 
     <Call
         module="../../workspace_files/write_bytes"
         in={{
             path: $ctx.receipt_path,
-            data: $ctx.render_receipt
+            data: $ctx.unpackReceipt
         }}
     />
 

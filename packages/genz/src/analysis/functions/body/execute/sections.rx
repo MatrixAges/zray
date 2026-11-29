@@ -30,28 +30,16 @@
     />
 
     <If on={$in.store_count != 0}>
+        <Call fn="transaction_sections" in={$in} />
+
         <Call
             module="../../../store/transaction/initialize"
-            in={{
-                ...$in.transaction.omit(["block"]),
-                writer: $in.writer,
-                store_count: $in.store_count
-            }}
+            in={$ctx.transaction_sections.initialize}
         />
 
         <Call
             module="../../../store/transaction/fallthrough"
-            in={{
-                transaction: {
-                    mode: $in.transaction.mode,
-                    store_count: $in.store_count
-                },
-                body: $in.transaction.pick([
-                    "control",
-                    "block"
-                ]),
-                writer: $in.writer
-            }}
+            in={$ctx.transaction_sections.fallthrough}
         />
 
         <Call

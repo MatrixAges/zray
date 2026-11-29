@@ -1,4 +1,7 @@
 const std = @import("std");
+const Ahead = @import("ahead.zig");
+const Pool = @import("pool.zig");
+const Error = std.mem.Allocator.Error;
 const ir = @import("zx").ir;
 const Function = @import("function.zig");
 const Identity = @import("identity.zig");
@@ -27,6 +30,70 @@ pub const Calls = struct {
 pub const TopologyPlan = struct {
     callers: []const []const u64,
     known: []const bool,
+};
+
+pub const Context = struct {
+    allocator: std.mem.Allocator,
+    workspace: std.mem.Allocator,
+    temporary: std.mem.Allocator,
+    slots: Slots,
+    summaries: *Summaries,
+    bodies: *Bodies,
+    calls: Calls,
+    exported: []const ir.FunctionId,
+    memo: *Memo,
+    replay: *Trace.Replay,
+    concurrent: bool,
+    round_memory: ?std.heap.ArenaAllocator = null,
+    pool: ?Pool = null,
+    rounds: ?Rounds = null,
+    const Rounds = struct {
+        work: Work,
+        reverse: TopologyPlan,
+        ahead: Ahead,
+    };
+    pub fn roundMemory(self: *Context) std.mem.Allocator {
+        if (self.round_memory == null) self.round_memory = .init(self.workspace);
+
+        return self.round_memory.?.allocator();
+    }
+
+    pub fn prepareWorkers(self: *Context) Error!Ahead {
+        const memory = self.roundMemory();
+
+        self.pool = try Pool.init(memory, self.concurrent);
+
+        return Ahead.init(memory, &self.pool.?, self.slots, self.summaries, self.bodies, self.calls.recursive);
+    }
+    pub fn openSeed(self: *Context) Error!void {
+        const ahead = try self.prepareWorkers();
+        const reverse = try @import("topology/seed.zig").build(self.roundMemory(), self.calls.callees, self.exported);
+        const work = try Work.init(self.workspace, self.calls.active.len);
+
+        self.rounds = .{
+            .work = work,
+            .reverse = reverse,
+            .ahead = ahead,
+        };
+    }
+
+    pub fn release(self: *Context) void {
+        if (self.rounds) |*rounds| rounds.work.deinit();
+        if (self.pool) |*pool| pool.deinit();
+        if (self.round_memory) |*memory| memory.deinit();
+
+        self.rounds = null;
+        self.pool = null;
+        self.round_memory = null;
+    }
+
+    pub fn commit(self: *Context) Error!void {
+        const trace = try self.replay.finish();
+
+        if (self.memo.trace) |*previous| previous.deinit();
+
+        self.memo.trace = trace;
+    }
 };
 
 /// `exported` functions are also called from outside the program, so nothing is known about their input. A persistent
@@ -59,7 +126,7 @@ fn analyzeWithConcurrency(allocator: std.mem.Allocator, workspace: std.mem.Alloc
     var summaries: Summaries = undefined;
     var bodies: Bodies = undefined;
 
-    var state: @import("program/host.zig").Context = .{
+    var state: Context = .{
         .allocator = allocator,
         .workspace = workspace,
         .temporary = temporary,

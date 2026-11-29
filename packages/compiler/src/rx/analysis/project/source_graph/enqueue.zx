@@ -1,17 +1,17 @@
-import type { Frontier, Queue } from "./frontier/model"
+import type { Frontier } from "./frontier/model"
 
-export type Input = Queue
+export type Input = [bool[], u64[], u64, u64[], u64]
 
 export type Output = Frontier
 
 export default function (in: Input): Output {
-    const { targets } = in
+    const [seen, queue, end, targets, first] = in
 
     return loop({
-        seen: in.seen,
-        queue: in.queue,
-        cursor: in.first,
-        end: in.end
+        seen,
+        queue,
+        cursor: first,
+        end
     }, {
         while: state => state.cursor < targets.length,
         next: state => {

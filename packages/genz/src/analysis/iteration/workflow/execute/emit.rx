@@ -150,28 +150,21 @@
     />
 
     <Call
-        module="finish"
-        in={{
-            ...$in.pick([
-                "frame",
-                "writer",
-                "consumer",
-                "discard",
-                "type_id",
-                "guard_info",
-                "initial_plan",
-                "projected",
-                "initial_value",
-                "update"
+        fn="finish_input"
+        in={[
+            $in,
+            $ctx.recover,
+            $store.loop_state.state.pick([
+                "changed_name",
+                "seed"
             ]),
-            state: $ctx.recover,
-            changed_name: $store.loop_state.state.changed_name,
-            seed: $store.loop_state.state.seed,
-            renewal_span: $in.projected ? $ctx.growth : 0,
-            declaration_span: $ctx.collectAstSpans,
-            frame_span: $ctx.build
-        }}
+            $ctx.growth,
+            $ctx.collectAstSpans,
+            $ctx.build
+        ]}
     />
+
+    <Call module="finish" />
 
     <Return value={$ctx.finish} />
 </Module>

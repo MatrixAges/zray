@@ -1,8 +1,6 @@
-import { Origin } from "./model"
+import { Origin, Status } from "./model"
 
-import type { Input as Workflow, Request as Output } from "./model"
-
-export type Input = Workflow.Pick("plan", "row")
+import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
     const { plan, row } = in
@@ -14,11 +12,15 @@ export default function (in: Input): Output {
     }
 
     return {
-        origin,
-        index: match origin {
-            Origin.Owned => row,
-            Origin.Borrowed => row - plan.owned,
-            _ => plan.linked[row - plan.source_end]
+        status: Status.Ready,
+        capacity: 0,
+        request: {
+            origin,
+            index: match origin {
+                Origin.Owned => row,
+                Origin.Borrowed => row - plan.owned,
+                _ => plan.linked[row - plan.source_end]
+            }
         }
     }
 }

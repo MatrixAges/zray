@@ -1,0 +1,51 @@
+<Module>
+    <Type from="model" as="Driver" />
+
+    <Args in={Driver.Exchange} out={Driver.Exchange} />
+
+    <If on={$in.poll != null && $in.response.scan != null}>
+        <Call
+            fn="next_poll"
+            in={{
+                poll: $in.poll,
+                result: $in.response.scan
+            }}
+        />
+
+        <If
+            on={$ctx.next_poll.scan_error != $in.poll.scan_error &&
+                $ctx.next_poll.scan_error != null}
+        >
+            <Call
+                fn="notice"
+                in={{
+                    kind: Driver.Notice.ScanError,
+                    detail: $ctx.next_poll.scan_error
+                }}
+            />
+
+            <Return
+                value={{
+                    ...$in,
+                    phase: Driver.Phase.PollNotice,
+                    poll: $ctx.next_poll,
+                    request: {
+                        operation: Driver.Operation.Write,
+                        message: $ctx.notice,
+                        flush: true
+                    }
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                ...$in,
+                phase: Driver.Phase.PollNext,
+                poll: $ctx.next_poll
+            }}
+        />
+    </If>
+
+    <Return value={$in} />
+</Module>

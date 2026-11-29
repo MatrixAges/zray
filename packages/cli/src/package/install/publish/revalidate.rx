@@ -1,0 +1,50 @@
+<Module>
+    <Type from="revalidate_model" as="Lock" />
+
+    <Args in={[string, Lock.Previous]} out={string?} />
+
+    <Store from="review" as="review" />
+
+    <Call fn="checking" in={true} setter={[$store.review.phase]} />
+
+    <Call
+        module="../../workspace/collection/run"
+        in={{
+            path: $in[0]
+        }}
+    />
+
+    <Call fn="checking" in={false} setter={[$store.review.phase]} />
+
+    <If on={$ctx.run.snapshot != null}>
+        <Call fn="../../project/members" in={$ctx.run.snapshot} />
+
+        <Call
+            fn="../../project/index.projectMemberColumns"
+            in={[
+                $ctx.members.paths,
+                $ctx.members.manifests
+            ]}
+        />
+
+        <Call
+            fn="../../graph/effects/index.compare"
+            in={{
+                manifests: $ctx.projectMemberColumns.declarations,
+                locked: $in[1].declarations,
+                paths: $ctx.projectMemberColumns.paths,
+                count: $ctx.members.paths.length,
+                ordinal: 0,
+                local: $in[1].local,
+                length: $in[1].local.length,
+                locked_paths: $in[1].paths
+            }}
+        />
+
+        <If on={$ctx.compare == $ctx.members.paths.length}>
+            <Return value={$in[1].source} />
+        </If>
+    </If>
+
+    <Return value={null} />
+</Module>

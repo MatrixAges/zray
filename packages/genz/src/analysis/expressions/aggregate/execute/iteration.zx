@@ -1,93 +1,20 @@
-import {
-    AstPayloadOwnership
-} from "ast_rows"
-import { publishAstRows } from "ast_rows"
-import host from "lowering_host"
-import { requireAllocation } from "memory"
+import { lowerExpression } from "lowering_host"
 
-import readAstOrigin from "../../../../ast/rows/origin"
-import identifierRows from "../../../aggregate/binding/identifier_rows"
-import reference from "../../../aggregate/binding/reference"
-
-import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
-import type { Bindings } from "../../../iteration/literals/model"
 
 export type Input = {
     frame: Lowering,
-    writer: AstWriter,
-    operands: u32[],
-    fields?: u32[],
-    observe: bool
+    fields?: u32[]
 }
 
-export type Output = {
-    bindings: Bindings,
-    field_values: u32[],
-    prior: u64[]
-}
+export type Output = u32[]
 
 export default function (in: Input): Output {
-    const { frame, writer, operands, fields, observe } = in
+    const { frame, fields } = in
 
-    const empty_names: u8[][] = []
     const empty_u32: u32[] = []
-    const empty_u64: u64[] = []
 
-    const bound = loop({
-        index: 0,
-        names: empty_names,
-        values: empty_u32,
-        references: empty_u32,
-        prior: empty_u64
-    }, {
-        while: state => state.index < operands.length,
-        next: state => {
-            const index = state.index
-            const item = operands[index]
-            const value = host.lowerExpression(frame, item, false, null, null, null)
-            const current = readAstOrigin(writer)
-
-            const ref = reference({
-                expression_base: current.expression_base,
-                serial: current.serial
-            })
-
-            requireAllocation(ref.valid)
-
-            const name = host.retainLoweringText(frame, ref.name)
-
-            const published = publishAstRows(
-                writer,
-                {
-                    expression: {
-                        source: identifierRows(name),
-                        ownership: AstPayloadOwnership.Borrowed
-                    }
-                }
-            )
-            host.finishGeneratedAst(frame, ref.serial, false)
-
-            if (observe) {
-                const count = host.observeOperand(frame, item, ref.root, true)
-
-                state.prior = state.prior.push(count)[0]
-            }
-
-            state.names = state.names.push(name)[0]
-            state.values = state.values.push(value)[0]
-            state.references = state.references.push(ref.root)[0]
-            state.index += 1
-        },
-        return: state => ({
-            names: state.names,
-            values: state.values,
-            references: state.references,
-            prior: state.prior
-        })
-    })
-
-    const field_values = match {
+    return match {
         fields == null => empty_u32,
         _ => loop({
             index: 0,
@@ -96,7 +23,7 @@ export default function (in: Input): Output {
             while: state => state.index < fields.length,
             next: state => {
                 const value =
-                    host.lowerExpression(
+                    lowerExpression(
                         frame,
                         fields[state.index],
                         false,
@@ -110,11 +37,5 @@ export default function (in: Input): Output {
             },
             return: state => state.values
         })
-    }
-
-    return {
-        bindings: bound.omit(["prior"]),
-        field_values,
-        prior: bound.prior
     }
 }

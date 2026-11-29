@@ -1,0 +1,48 @@
+import { Route } from "../flow/model"
+import cases from "./cases"
+import conditional from "./conditional"
+import inspect from "./inspect"
+
+import type { Apply as Input } from "../flow/model"
+import type { Payload as Output } from "../flow/payload/shape"
+
+export default function (in: Input): Output {
+    const { tree, labels, index, event } = in
+    const { slot, item: row, else_branch: has_else } = event
+    const { facts } = index
+
+    const units = index.pick([
+        "unit_firsts",
+        "unit_counts"
+    ])
+
+    const branches = inspect({
+        tree,
+        slot
+    })
+
+    const rows = match {
+        event.route == Route.If => conditional({
+            units,
+            labels,
+            slot,
+            has_else,
+            branches
+        }),
+        _ => cases({
+            tree,
+            units,
+            labels,
+            facts,
+            branches
+        })
+    }
+
+    return {
+        selection: {
+            row,
+            subject: branches.subject,
+            cases: rows
+        }
+    }
+}

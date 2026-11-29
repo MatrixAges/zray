@@ -12,8 +12,8 @@ export type Output = bool
 export default function (in: Input): Output {
     const { left, right, layout, left_row, right_row } = in
 
-    const a = memory.selectReferenceRow(left, left_row)
-    const b = memory.selectReferenceRow(right, right_row)
+    const a = memory.readReferencedBytes(left, left_row)
+    const b = memory.readReferencedBytes(right, right_row)
 
     if (memory.sameBorrowedBytes(a, b)) {
         return true
@@ -51,10 +51,10 @@ export default function (in: Input): Output {
         columns: layout.expression_columns
     }
 
-    const count = symbols.left.count
-    const same_symbols = count == symbols.right.count
-    const same_expressions = count == expressions.left.count
-    const complete = count == expressions.right.count
+    const size = symbols.left.items.length
+    const same_symbols = size == symbols.right.items.length
+    const same_expressions = size == expressions.left.items.length
+    const complete = size == expressions.right.items.length
 
     const different_counts = (
         - !same_symbols
@@ -65,6 +65,8 @@ export default function (in: Input): Output {
     if (different_counts) {
         return false
     }
+
+    const count = size / layout.pointer_size
 
     return loop({
         row: 0,

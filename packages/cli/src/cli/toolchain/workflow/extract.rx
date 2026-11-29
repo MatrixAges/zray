@@ -1,97 +1,101 @@
 <Module>
     <Type from="model" as="Toolchain" />
 
-    <Args in={Toolchain.CacheInput} out={Toolchain.Status} />
+    <Args in={Toolchain.Locked} out={Toolchain.Locked} />
 
-    <Store from="staging" as="staging" />
-
-    <Call
-        fn="record_staging"
-        in={{
-            path: $in.paths.staging
-        }}
-        setter={[$store.staging.lease]}
-    />
-
-    <Call fn="index.clearStaging" in={$in.paths.staging} />
-
-    <Call
-        fn="index.mkdir"
-        in={{
-            path: $in.paths.staging,
-            recursive: true
-        }}
-    />
-
-    <If on={$in.override == null}>
+    <If on={$in.phase == Toolchain.CachePhase.ClearStaging}>
         <Call
-            module="zig_archive"
-            in={$in.pick([
-                "paths",
-                "zig_digest",
-                "zip",
-                "zig_archive",
-                "zig_archive_base",
-                "zig_archive_path"
-            ])}
+            fn="index.mkdir"
+            in={{
+                path: $in.cache.paths.staging,
+                recursive: true
+            }}
         />
 
-        <If on={$ctx.zig_archive != Toolchain.Status.Ready}>
-            <Return value={$ctx.zig_archive} />
-        </If>
+        <If on={$in.cache.override == null}>
+            <Call
+                module="zig_archive"
+                in={$in.cache.pick([
+                    "paths",
+                    "zig_digest",
+                    "zip",
+                    "zig_archive",
+                    "zig_archive_base",
+                    "zig_archive_path"
+                ])}
+            />
 
+            <If on={$ctx.zig_archive.request != null}>
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Toolchain.CachePhase.ZigArchive,
+                        archive: $ctx.zig_archive.request
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    ...$in,
+                    phase: Toolchain.CachePhase.Done,
+                    status: $ctx.zig_archive.status
+                }}
+            />
+        </If>
+    </If>
+
+    <If on={$in.phase == Toolchain.CachePhase.ZigArchive}>
         <Call
             fn="index.rename"
             in={{
-                from: $in.paths.zig_source,
-                to: $in.paths.zig_destination
+                from: $in.cache.paths.zig_source,
+                to: $in.cache.paths.zig_destination
             }}
         />
     </If>
 
-    <Call module="standard" in={$in} />
+    <If on={$in.phase == Toolchain.CachePhase.StandardArchive}>
+        <Call
+            module="../../workspace_files/write_artifact"
+            in={{
+                path: $in.cache.paths.marker,
+                source: $in.cache.expected_marker
+            }}
+        />
 
-    <If on={$ctx.standard != Toolchain.Status.Ready}>
-        <Return value={$ctx.standard} />
+        <Return
+            value={{
+                ...$in,
+                phase: Toolchain.CachePhase.OpenStaging,
+                archive: null
+            }}
+        />
     </If>
 
-    <Call
-        module="../../workspace_files/write_artifact"
-        in={{
-            path: $in.paths.marker,
-            source: $in.expected_marker
-        }}
-    />
+    <If on={$in.phase == Toolchain.CachePhase.OpenStaging}>
+        <Call module="install" in={$in} />
 
-    <Call fn="index.openStaging" in={$in.paths.staging} />
-
-    <If on={!$ctx.openStaging}>
-        <Return value={Toolchain.Status.IncompleteToolchainCache} />
+        <Return value={$ctx.install} />
     </If>
 
-    <Call
-        fn="ready"
-        in={{
-            ...$in.pick([
-                "expected_marker",
-                "override",
-                "windows"
-            ]),
-            directory: $in.paths.staging
-        }}
-    />
+    <Call module="standard" in={$in.cache} />
 
-    <If on={$ctx.ready != Toolchain.Status.Ready}>
-        <Return value={$ctx.ready} />
+    <If on={$ctx.standard.request != null}>
+        <Return
+            value={{
+                ...$in,
+                phase: Toolchain.CachePhase.StandardArchive,
+                archive: $ctx.standard.request
+            }}
+        />
     </If>
 
-    <Call
-        fn="index.rename"
-        in={{
-            from: $in.paths.staging,
-            to: $in.paths.root
+    <Return
+        value={{
+            ...$in,
+            phase: Toolchain.CachePhase.Done,
+            status: $ctx.standard.status
         }}
     />
-
-    <Return value={Toolchain.Status.Ready} />
 </Module>

@@ -6,13 +6,12 @@ pub const ParseCache = @import("parse_cache.zig");
 pub const SemanticCache = @import("semantic_cache.zig");
 pub const artifact = @import("artifact.zig");
 pub const FunctionImport = @import("function_import.zig");
-pub const SourceStoreInitializer = @import("source_store_initializer.zig");
 const Signature = @import("source_signature.zig");
 pub const public_exports = @import("public_exports.zig");
 const Analysis = @import("../analysis/analyze.zig");
 const NominalOrigins = @import("nominal_origins.zig");
 const ModuleRecord = @import("module_record.zig");
-const CachePublication = @import("semantic_cache/publication.zig");
+const CachePublication = SemanticCache.Publication;
 const Loading = @import("project/load/host.zig");
 const NativeExecution = @import("project/execution/native.zig");
 const generated_parser = @import("parser_options").generated_parser;
@@ -59,7 +58,7 @@ pub const module_path = @import("module_path.zig");
 pub const Resource = struct { path: []const u8, source: []const u8 };
 pub const Source = struct { path: []const u8, source: []const u8, templates: []const Resource = &.{}, original: ?[]const u8 = null, template_origins: []const @import("../frontend/resources/root.zig").Origin = &.{} };
 pub const resources = @import("../frontend/resources/root.zig");
-pub const prepareSources = @import("../frontend/resources/prepare.zig").sources;
+pub const prepareSources = resources.prepareSources;
 pub const compiled = @import("compiled.zig");
 pub const External = @import("interface.zig").External;
 pub const standard = @import("standard_interfaces").modules;
@@ -99,6 +98,21 @@ pub const Options = struct {
         }
 
         try writer.endObject();
+    }
+};
+
+pub const SourceStoreInitializer = struct {
+    identity: []const u8,
+    schema_version: u32,
+    program: ir.Program,
+    /// The source definition owns the program for the duration of linking or emission.
+    pub const Borrowed = struct {
+        identity: []const u8,
+        schema_version: u32,
+        program: *const ir.Program,
+    };
+    pub fn borrow(self: *const SourceStoreInitializer) Borrowed {
+        return .{ .identity = self.identity, .schema_version = self.schema_version, .program = &self.program };
     }
 };
 
@@ -159,7 +173,7 @@ pub const Project = struct {
     restored_payloads: ?*zx.Arena = null,
     load_frames: std.ArrayList(LoadFrame) = .empty,
     entry_program: ?ir.Program = null,
-    cache_context: CachePublication.Context = .{},
+    cache_context: CachePublication.Digests = .{},
     cache_records: std.ArrayList(usize) = .empty,
     cache_root: ?usize = null,
     units: []Unit,

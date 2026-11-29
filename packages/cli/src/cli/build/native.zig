@@ -2,6 +2,7 @@ const std = @import("std");
 const backend = @import("backend_protocol");
 const compiler = @import("compiler");
 const builtin = @import("builtin");
+const source = @import("cli_source");
 const Compile = @import("../compilation/state.zig");
 const Loaded = @import("../project.zig").Loaded;
 const Paths = @import("toolchain_cache").Paths;
@@ -15,8 +16,8 @@ const NodeBindings = layouts.NodeBindings;
 const CommandDestination = layouts.CommandDestination;
 const ObservedResult = layouts.ObservedResult;
 const BackendCache = layouts.BackendCache;
+const NativeTranslation = layouts.NativeTranslation;
 pub const preparation = @import("prepare.zig");
-pub const modules = @import("modules.zig");
 pub const Status = @import("cli_abi").native.@"zig:native_build_host".Status;
 pub const CompilationStatus = @import("cli_abi").native.@"zig:compilation_host".Status;
 pub const RxStatus = @import("cli_abi").native.@"zig:rx_execution_host".Status;
@@ -199,10 +200,64 @@ pub fn createBuildBindings(allocator: std.mem.Allocator, handle: *const anyopaqu
     return bindings;
 }
 
+pub const Staged = struct {
+    directory: []const u8,
+    binary: []const u8,
+    assembly: ?[]const u8,
+    pub fn init(io: std.Io, allocator: std.mem.Allocator, options: @import("../options.zig").Options) !Staged {
+        var random: [16]u8 = undefined;
+
+        std.Io.random(io, &random);
+
+        const files = (try source.open_staged_output.executeIn(allocator, &.{
+            .binary = options.output.?,
+            .assembly = options.assembly,
+            .separator = &.{std.fs.path.sep},
+            .random = &random,
+        }, io)) orelse return error.ConflictingOutputPaths;
+
+        return .{ .directory = files.directory, .binary = files.binary, .assembly = files.assembly };
+    }
+    pub fn deinit(self: Staged, io: std.Io) void {
+        std.Io.Dir.cwd().deleteTree(io, self.directory) catch {};
+    }
+    pub fn publish(self: Staged, io: std.Io, allocator: std.mem.Allocator, options: @import("../options.zig").Options) !void {
+        const host = @import("publication_host");
+        var failure: host.Failure = .{};
+
+        var directory: host.directory = .{
+            .io = io,
+            .allocator = allocator,
+            .failure = &failure,
+            .source = std.fs.path.dirname(self.binary).?,
+        };
+
+        defer directory.deinit();
+
+        var arena = std.heap.ArenaAllocator.init(allocator);
+
+        defer arena.deinit();
+
+        const cursor = &directory;
+        const binary_target = options.output.?;
+
+        const published = source.publish_staged.executeIn(arena.allocator(), &.{
+            .binary_source = self.binary,
+            .binary_target = binary_target,
+            .assembly_source = self.assembly,
+            .assembly_target = options.assembly,
+            .directory = @ptrCast(&cursor),
+        }, io) catch |err| return failure.unwrap(err);
+
+        if (!published) return error.UnsupportedBuildArtifact;
+    }
+};
+
 pub fn openStagedOutput(allocator: std.mem.Allocator, handle: *const anyopaque) (Error || std.mem.Allocator.Error)!*const CommandDestination {
     const self = State.get(handle);
     const context = self.context;
-    const staged = @import("staged.zig").init(context.io, context.allocator, context.options) catch |err| return self.failure.save(err);
+    const staged = Staged.init(context.io, context.allocator, context.options) catch |err| return self.failure.save(err);
+
     self.staged = staged;
 
     const files = try allocator.create(CommandDestination);
@@ -310,4 +365,59 @@ pub fn publishObservedNativeBuild(handle: *const anyopaque, bindings: ?*const No
     const context = self.context;
 
     return self.observed.?.publish(context.io, context.allocator, context.watch.?.inputs, context.options, bindings) catch |err| self.failure.save(err);
+}
+
+pub fn spawnNativeTranslation(
+    allocator: std.mem.Allocator,
+    handle: *const anyopaque,
+    arguments: []const []const u8,
+    observed: bool,
+) (Error || std.mem.Allocator.Error)!?*const NativeTranslation {
+    const self = State.get(handle);
+    const translation = &self.translation.?;
+    var result = backend.process.run(self.context.io, translation.arena.child_allocator, arguments, &self.environment.?, .translation) catch |err| return self.failure.save(err);
+    var transferred = false;
+
+    defer if (!transferred) result.deinit();
+
+    if (!result.succeeded) {
+        translation.pending = result;
+        transferred = true;
+
+        return null;
+    }
+
+    const digest = try allocator.dupe(u8, &result.digest.?);
+
+    if (observed) {
+        try translation.responses.append(translation.arena.allocator(), result);
+
+        transferred = true;
+    }
+
+    const generated = try allocator.create(NativeTranslation);
+
+    generated.* = .{ .digest = digest, .adapter = try compiler.zig.host.cAdapter(allocator) };
+
+    return generated;
+}
+
+pub fn preloadBackendPath(handle: *const anyopaque, path: []const u8) Error!void {
+    const self = State.get(handle);
+    const registration = @import("watch_inputs").observation.registration;
+
+    registration.preload(self.context.watch.?.inputs, self.context.io, path) catch |err| return self.failure.save(err);
+}
+
+pub fn expireBackendPath(handle: *const anyopaque, path: []const u8) void {
+    const entries = &State.get(handle).context.watch.?.inputs.entries;
+    const entry = entries.getPtr(path) orelse return;
+
+    if (entry.backend_preloaded) _ = entries.remove(path);
+}
+
+pub fn publishBackendPaths(handle: *const anyopaque) void {
+    const self = State.get(handle);
+
+    self.context.watch.?.backend_paths = self.observed.?.input_paths;
 }

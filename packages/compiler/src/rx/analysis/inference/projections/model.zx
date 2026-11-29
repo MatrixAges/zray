@@ -1,7 +1,17 @@
-import type { Input as Scan } from "./length"
+import type { State as Known } from "core/integer/map/model"
+import type { Kind as NodeKind } from "../unification/model"
+import type { Types } from "./candidate"
 import type { SpanSource } from "./site"
 
-export type Replay = Scan.Omit("start") & {
+export type Replay = {
+    kinds: NodeKind[],
+    arguments: u32[],
+    types: Types,
+    allowed: u16?[],
+    parents: u32[],
+    known: Known,
+    targets: u32[],
+    values: u32[],
     spans: SpanSource
 }
 

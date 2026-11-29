@@ -3,16 +3,7 @@ import { Kind } from "core/type_table/model"
 import { Route } from "./model"
 
 import type { Candidate } from "../../../../zx/analysis/semantic/types/model"
-import type { Route as Construction } from "./model"
-
-export type Input = {
-    route: Construction,
-    child: u32,
-    names: string[],
-    values: u32[],
-    used: u64,
-    count: u64
-}
+import type { Request as Input } from "./model"
 
 export type Output = Candidate
 
@@ -40,12 +31,12 @@ export default function (in: Input): Output {
 
     return {
         kind,
-        first: in.child,
+        first: in.completed ?? 0,
         second: 0,
         label: "",
         children: kind == Kind.Tuple ? members : empty,
         fields: {
-            names: in.names,
+            names: in.resolver.payload.names,
             types: kind == Kind.Object ? members : empty
         },
         names: []

@@ -8,7 +8,6 @@ pub const native_lookup = zx.native_lookup;
 
 pub const resolveNative = native_lookup.Resolver(&.{
     @This(),
-    @import("verification/execution/block.zig"),
     verification.ContractExecution,
     @import("verification/execution/expression.zig"),
 }).resolve;

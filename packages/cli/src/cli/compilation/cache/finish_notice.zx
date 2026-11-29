@@ -1,0 +1,21 @@
+import { disabled } from "./const"
+import ioNotice from "./io_notice"
+
+import type { Request as Input } from "../model"
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    if (!in.settings.cache) {
+        return in.settings.cache_stats ? disabled : null
+    }
+
+    if (in.cache_error == null) {
+        return null
+    }
+
+    return ioNotice({
+        reading: false,
+        error_name: in.cache_error
+    })
+}

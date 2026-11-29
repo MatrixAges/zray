@@ -1,43 +1,57 @@
 import pickPorts from "../../contracts/ports"
+import inferred from "./inferred"
 import origin from "./origin"
 
-import type { Range, State } from "./model"
+import type { Output as Selected } from "../../contracts/ports"
+import type { Batch, Cursor as Input, DeclaredPort } from "./model"
 
-export type Input = State
-
-export type Output = Range
+export type Output = {
+    batch: Batch,
+    cursor: Input
+}
 
 export default function (in: Input): Output {
-    const { owners, types, modules } = in.request
-    const { start } = in
+    const { request, start, row } = in
+    const { owners, types, modules, origins } = request
 
-    if (start == owners.length) {
-        return {
-            inferred_until: modules,
-            declared: null,
-            next_module: modules,
-            next: start
-        }
+    const selected: Selected? = match {
+        start == owners.length => null,
+        _ => pickPorts({
+            owners,
+            types,
+            start
+        })
     }
 
-    const selected = pickPorts({
-        owners,
-        types,
-        start
-    })
+    const end = selected == null ? modules : selected.owner
 
-    return {
-        inferred_until: selected.owner,
-        declared: {
+    const declared: DeclaredPort? = match {
+        selected == null => null,
+        _ => {
             row: selected.owner,
             offset: origin({
-                origins: in.request.origins,
+                origins,
                 row: selected.owner
             }),
             input: selected.input,
             output: selected.output
+        }
+    }
+
+    return {
+        batch: {
+            first: row,
+            offsets: inferred({
+                origins,
+                first: row,
+                end
+            }),
+            declared
         },
-        next_module: selected.owner + 1,
-        next: selected.next
+        cursor: {
+            request,
+            row: selected == null ? modules : selected.owner + 1,
+            start: selected == null ? start : selected.next
+        }
     }
 }

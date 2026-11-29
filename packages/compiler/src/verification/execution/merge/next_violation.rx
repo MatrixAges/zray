@@ -19,11 +19,14 @@
         }}
     />
 
-    <Return
-        value={{
-            ...$in,
-            row: $in.row + 1,
-            safe: $ctx.operate
-        }}
+    <Call
+        fn="safety"
+        in={[
+            $in.violations,
+            $in.row + 1,
+            $ctx.operate
+        ]}
     />
+
+    <Return value={$ctx.safety} />
 </Module>

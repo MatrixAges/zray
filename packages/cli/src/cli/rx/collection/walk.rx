@@ -1,8 +1,8 @@
 <Module>
-    <Type from="model" as="State" />
+    <Type from="workflow" as="Collection" />
     <Type from="index" as="IO" />
 
-    <Args in={State.Walk} out={State.Walk} />
+    <Args in={Collection.Input} out={Collection.Input} />
 
     <Store from="records" as="records" />
     <Store from="work" as="work" />
@@ -17,70 +17,46 @@
 
     <If on={$ctx.pending_path != null}>
         <Call
-            fn="index.selectCollectionPath"
+            fn="index.resolvePathParts"
             in={[
-                $in.collection,
-                $in.index,
+                $in.root,
                 $in.index == 0 ? $in.entry : $ctx.pending_path
             ]}
         />
 
-        <Call fn="kind" in={$ctx.selectCollectionPath.relative} />
-
-        <Call
-            module="visit"
-            in={{
-                collection: $in.collection,
-                absolute: $ctx.selectCollectionPath.absolute,
-                relative: $ctx.selectCollectionPath.relative,
-                kind: $ctx.kind,
-                row: $in.index,
-                root: $in.root,
-                retained: $ctx.kind == IO.Kind.Module || $ctx.kind == IO.Kind.Zx,
-                first: $in.index == 0
-            }}
-        />
-
-        <If on={$ctx.visit.readiness == State.Readiness.Ready}>
-            <Call
-                fn="record"
-                in={{
-                    records: $store.records.selected,
-                    kind: $ctx.kind,
-                    index: $in.index
-                }}
-                setter={[$store.records.selected]}
-            />
-        </If>
-
-        <If on={$ctx.visit.problem != null}>
-            <Return
-                value={{
-                    ...$in,
-                    valid: false,
-                    running: false,
-                    issue: {
-                        path: $ctx.selectCollectionPath.relative,
-                        message: $ctx.visit.problem
-                    }
-                }}
-            />
-        </If>
+        <Call fn="kind" />
 
         <Return
             value={{
                 ...$in,
-                index: $in.index + 1,
-                valid: $ctx.visit.readiness != State.Readiness.Invalid,
-                running: $ctx.visit.readiness != State.Readiness.Invalid
+                phase: Collection.Phase.ChoosePath,
+                waiting: true,
+                candidate: $ctx.resolvePathParts,
+                select_zx: $ctx.kind == IO.Kind.Zx,
+                selected: null,
+                kind: null,
+                physical: null,
+                file: null,
+                document: null,
+                references: null,
+                routes: null
             }}
         />
     </If>
 
+    <Call
+        fn="selected_records"
+        in={{
+            valid: true,
+            records: $store.records.selected
+        }}
+    />
+
     <Return
         value={{
             ...$in,
-            running: false
+            phase: Collection.Phase.Done,
+            records: $ctx.selected_records
         }}
     />
 </Module>

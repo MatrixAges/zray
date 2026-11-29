@@ -117,16 +117,16 @@ pub const SelectionPlan = struct {
     const zx = @import("zx");
     const layout = File;
     const consumers = @import("iteration_consumer.zig");
-    const initial = @import("iteration/initial.zig");
     const failure = @import("construction/publication.zig").failure;
     const generated = @import("genz_options").generated_analysis;
-    const Mode = @import("iteration/result.zig").Mode;
+    const Mode = @import("iteration.zig").Mode;
+    pub const Initial = if (generated) std.meta.Child(@FieldType(std.meta.Child(@import("generated_lower_loop").Input), "initial_plan")) else @import("iteration/initial_seed.zig").Plan;
     pub const Representation = enum { plain, stack, state, deep, buffered, dereference, reject };
 
     pub const Selection = if (generated) struct {
         representation: Representation,
         forwarded: ?ir.ExprId,
-        plan: initial.Plan,
+        plan: Initial,
     } else struct {
         representation: Representation,
         forwarded: ?ir.ExprId = null,
@@ -218,7 +218,7 @@ pub const SelectionPlan = struct {
                 else => unreachable,
             },
             .forwarded = if (decision.forwarded) |origin| @fromBackingInt(origin) else null,
-            .plan = zx.columns.view(initial.Plan, decision),
+            .plan = zx.columns.view(Initial, decision),
         };
     }
 };

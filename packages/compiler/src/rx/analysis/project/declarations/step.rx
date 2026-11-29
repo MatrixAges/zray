@@ -3,79 +3,27 @@
 
     <Args in={Declaration.Visit} out={Declaration.Visit} />
 
-    <Call
-        fn="find"
-        in={$in.pick([
-            "names",
-            "tree",
-            "next",
-            "count",
-            "kind",
-            "tag"
-        ])}
-    />
+    <Call fn="find" in={$in} />
 
     <If on={$ctx.find.declaration != null}>
         <Call
-            fn="edges"
-            in={{
-                reference: $in.references,
-                first: $in.edge
-            }}
+            fn="selection_input"
+            in={[
+                $in,
+                $ctx.find.declaration
+            ]}
         />
 
-        <Call
-            module="select"
-            in={{
-                cursor: $in,
-                hit: $ctx.find.declaration,
-                edge: $ctx.edges
-            }}
-        />
-
-        <If on={$ctx.select.failure != null}>
-            <Call
-                fn="advance"
-                in={{
-                    cursor: $in,
-                    next: $in.next,
-                    failure: $ctx.select.failure
-                }}
-            />
-
-            <Return value={$ctx.advance} />
-        </If>
-
-        <If on={$ctx.select.entry != null}>
-            <Call
-                fn="record"
-                in={{
-                    plan: $in.plan,
-                    entry: $ctx.select.entry
-                }}
-            />
-
-            <Call
-                fn="advance"
-                in={{
-                    cursor: $in,
-                    plan: $ctx.record,
-                    namespaces: $ctx.select.namespaces,
-                    next: $ctx.find.next,
-                    edge: $ctx.edges
-                }}
-            />
-
-            <Return value={$ctx.advance} />
-        </If>
+        <Call module="select" />
 
         <Call
             fn="advance"
-            in={{
-                cursor: $in,
-                next: $ctx.find.next,
-                edge: $ctx.edges
-            }}
+            in={[
+                $in,
+                $ctx.find.next,
+                $ctx.selection_input.edge,
+                $ctx.select
+            ]}
         />
 
         <Return value={$ctx.advance} />
@@ -83,10 +31,12 @@
 
     <Call
         fn="advance"
-        in={{
-            cursor: $in,
-            next: $ctx.find.next
-        }}
+        in={[
+            $in,
+            $ctx.find.next,
+            null,
+            null
+        ]}
     />
 
     <Return value={$ctx.advance} />

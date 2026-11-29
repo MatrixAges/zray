@@ -1,0 +1,114 @@
+<Module>
+    <Type from="scan" as="Scan" />
+
+    <Args in={Scan.Input} out={Scan.Input} />
+
+    <Store from="types/seen" as="seen" />
+
+    <Switch on={$in.phase}>
+        <Case value={Scan.Phase.Start}>
+            <If on={$in.types}>
+                <Call
+                    fn="types/seed_seen"
+                    in={{
+                        paths: $in.initial_paths
+                    }}
+                    setter={[$store.seen.visited]}
+                />
+            </If>
+
+            <Return
+                value={{
+                    ...$in,
+                    phase: Scan.Phase.NextModule
+                }}
+            />
+        </Case>
+
+        <Case value={Scan.Phase.NextModule}>
+            <If on={$in.module < $in.module_count}>
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Scan.Phase.ReadModule,
+                        waiting: true
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    ...$in,
+                    phase: Scan.Phase.Done,
+                    valid: true
+                }}
+            />
+        </Case>
+
+        <Case value={Scan.Phase.ReadModule}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Scan.Phase.NextReference,
+                    index: 0
+                }}
+            />
+        </Case>
+
+        <Case value={Scan.Phase.NextReference}>
+            <Loop on={$in.phase == Scan.Phase.NextReference}>
+                <Call module="next_reference" in={$in} />
+            </Loop>
+
+            <Return value={$ctx.next_reference} />
+        </Case>
+
+        <Case value={Scan.Phase.Resolve}>
+            <Call module="resolved" in={$in} />
+
+            <Return value={$ctx.resolved} />
+        </Case>
+
+        <Case value={Scan.Phase.ValidatePath}>
+            <Call module="types/read" in={$in} />
+
+            <Return value={$ctx.read} />
+        </Case>
+
+        <Case value={Scan.Phase.ReadSource}>
+            <If on={$in.valid}>
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Scan.Phase.NextReference
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    ...$in,
+                    phase: Scan.Phase.Done,
+                    valid: false
+                }}
+            />
+        </Case>
+
+        <Case value={Scan.Phase.AdmitLibrary}>
+            <If on={$in.valid}>
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Scan.Phase.NextReference
+                    }}
+                />
+            </If>
+
+            <Call fn="reference_issue" in={$in} />
+
+            <Return value={$ctx.reference_issue} />
+        </Case>
+    </Switch>
+
+    <Return value={$in} />
+</Module>

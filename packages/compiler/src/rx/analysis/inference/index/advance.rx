@@ -7,25 +7,11 @@
 
     <Store from="../solve/replay" as="replay" />
 
-    <Call
-        fn="replay"
-        in={{
-            ...$in.request.omit([
-                "spans",
-                "index_spans"
-            ]),
-            start: $in.row
-        }}
-    />
+    <Call fn="replay" in={$in} />
 
     <Switch on={$ctx.replay.action}>
         <Case value={Model.Action.Done}>
-            <Return
-                value={{
-                    ...$in,
-                    row: $in.request.targets.length
-                }}
-            />
+            <Return value={$ctx.replay.cursor} />
         </Case>
 
         <Case value={Model.Action.Resolved}>
@@ -82,10 +68,5 @@
         </Case>
     </Switch>
 
-    <Return
-        value={{
-            ...$in,
-            row: $ctx.replay.row + 1
-        }}
-    />
+    <Return value={$ctx.replay.cursor} />
 </Module>

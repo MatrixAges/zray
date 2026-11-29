@@ -3,7 +3,7 @@ const zx = @import("zx");
 const ir = zx.ir;
 const Module = @import("../../../artifact.zig").Module;
 const Error = @import("../../../artifact.zig").Error;
-const names = @import("../../../../ir/canonical/validation/names/view.zig");
+const names = ir.Export;
 const Binding = @import("../binding/host.zig").Binding;
 const Input = std.meta.Child(@FieldType(Binding, "admission"));
 const Layout = std.meta.Child(@FieldType(Input, "layout"));
@@ -30,7 +30,7 @@ pub fn reserve(allocator: std.mem.Allocator, module: *const Module) Error!Mappin
 const Natives = std.meta.Child(@FieldType(Layout, "native_modules"));
 const Signatures = std.meta.Child(@FieldType(Layout, "signatures"));
 const Rows = std.meta.Child(@FieldType(Surface, "exports"));
-const Names = @TypeOf(names.borrow(@as([]const ir.Export, &.{})));
+const Names = @TypeOf(names.borrowNames(@as([]const ir.Export, &.{})));
 
 pub const View = struct {
     input: Input,
@@ -47,10 +47,10 @@ pub const View = struct {
         self.natives = zx.columns.columns(Natives, module.native_modules);
         self.signatures = zx.columns.columns(Signatures, module.functions);
         self.layout = .{ .native_modules = &self.natives, .signatures = &self.signatures };
-        self.export_rows = names.borrow(module.exports);
-        self.import_rows = names.borrow(module.type_imports);
-        self.exports = names.view(Rows, &self.export_rows);
-        self.imports = names.view(Rows, &self.import_rows);
+        self.export_rows = names.borrowNames(module.exports);
+        self.import_rows = names.borrowNames(module.type_imports);
+        self.exports = names.viewNames(Rows, &self.export_rows);
+        self.imports = names.viewNames(Rows, &self.import_rows);
         self.surface = .{ .exports = &self.exports, .imports = &self.imports, .type_count = type_count };
 
         const has_constants = module.constant_exports.len != 0 or module.constant_imports.len != 0;

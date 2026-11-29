@@ -1,0 +1,26 @@
+import type { Cursor, Operand } from "./evaluation"
+import type { Cache } from "./event"
+
+export type Input = [Cursor, Operand, Cache]
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const [cursor, operand, observation] = in
+    const { bindings } = cursor
+
+    return {
+        ...cursor,
+        bindings: {
+            names: bindings.names.push(operand.name)[0],
+            values: bindings.values.push(operand.value)[0],
+            references: bindings.references.push(operand.reference)[0]
+        },
+        prior: match {
+            cursor.observe => cursor.prior.push(observation.prior)[0],
+            _ => cursor.prior
+        },
+        row: cursor.row + 1,
+        running: cursor.row + 1 < cursor.operands.length
+    }
+}

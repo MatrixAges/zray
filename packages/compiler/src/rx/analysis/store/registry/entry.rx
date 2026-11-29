@@ -5,28 +5,8 @@
 
     <Store from="loading" as="loading" />
 
-    <Call
-        fn="stage_load"
-        in={{
-            step: Registry.LoadStep.BindAliases,
-            row: $in.row
-        }}
-        setter={[$store.loading.effect]}
-    />
+    <Call fn="bind_aliases" in={$in.row} setter={[$store.loading.effect]} />
+    <Call fn="stage_load" in={$in} setter={[$store.loading.effect]} />
 
-    <Call
-        fn="stage_load"
-        in={{
-            step: Registry.LoadStep.Compile,
-            row: $in.row
-        }}
-        setter={[$store.loading.effect]}
-    />
-
-    <Return
-        value={{
-            ...$in,
-            row: $in.row + 1
-        }}
-    />
+    <Return value={$ctx.stage_load} />
 </Module>

@@ -1,0 +1,58 @@
+import integers from "std:integer"
+import { publishAstRows } from "ast_rows"
+
+import { word_radix } from "../../analysis/node_headers/block/const"
+import layout from "../../analysis/node_headers/block/layout"
+import { astDeclarationCount, astStatementCount } from "./counts"
+
+import type { AstWriter } from "ast_rows"
+import type { LayoutRequest } from "../../analysis/node_headers/block/model"
+
+export type Input = [AstWriter, u32[], u32[], u64[], u64, bool, bool]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [writer, starts, counts, parts, last, at_tail, declarations] = in
+
+    const request: LayoutRequest = match {
+        declarations => {
+            starts,
+            counts,
+            parts: [],
+            last: 0,
+            end: integers.widen(astDeclarationCount(writer)),
+            at_tail: false
+        },
+        _ => {
+            starts,
+            counts,
+            parts,
+            last,
+            end: integers.widen(astStatementCount(writer)),
+            at_tail
+        }
+    }
+
+    const block = layout(request)
+
+    if (block.append) {
+        const published = publishAstRows(
+            writer,
+            {
+                span: {
+                    ...request.pick([
+                        "starts",
+                        "counts",
+                        "parts",
+                        "last"
+                    ]),
+                    count: block.count,
+                    declarations
+                }
+            }
+        )
+    }
+
+    return block.start * word_radix + block.count
+}

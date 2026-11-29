@@ -89,21 +89,20 @@
     <Call fn="index.readAstOrigin" in={$in.ast.writer} />
 
     <Call
-        module="../../predicates/build"
-        in={{
-            ...$ctx.readAstOrigin.pick([
-                "expression_base",
-                "statement_base"
-            ]),
-            kind: $in.kind,
-            source: $ctx.bind_source.root,
-            callback: $ctx.lowerExpression,
-            label: $ctx.block_name,
-            capture: $ctx.captureElement.name,
-            outer_count: $ctx.outerRange.count,
-            element_count: $ctx.elementRange.count
-        }}
+        fn="predicate_input"
+        in={[
+            $ctx.readAstOrigin,
+            $in.kind,
+            $ctx.bind_source.root,
+            $ctx.lowerExpression,
+            $ctx.block_name,
+            $ctx.captureElement.name,
+            $ctx.outerRange.count,
+            $ctx.elementRange.count
+        ]}
     />
+
+    <Call module="../../predicates/build" />
 
     <Call
         fn="predicate_publication"

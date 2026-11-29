@@ -6,8 +6,6 @@ const Loaded = @import("../project.zig").Loaded;
 const Export = @import("../../package/manifest/model.zig").Export;
 const analysis = @import("analyze.zig");
 const installation = @import("toolchain_cache");
-const Error = @import("../sources/effects.zig").Error;
-const rule = @import("cli_source").library_build;
 
 pub const Build = struct {
     configured: Loaded,
@@ -19,7 +17,7 @@ pub const Build = struct {
     native: Loaded = undefined,
     staging: ?[]const u8 = null,
     managed_paths: []const []const u8 = &.{},
-    fn deinit(self: *Build, context: *const Compile.Context) void {
+    pub fn deinit(self: *Build, context: *const Compile.Context) void {
         if (self.staging) |path| std.Io.Dir.cwd().deleteTree(context.io, path) catch {};
         if (self.bundle) |*bundle| bundle.deinit();
 
@@ -30,37 +28,7 @@ pub const Build = struct {
     }
 };
 
-pub fn run(state: *Compilation) !Compile.Status {
-    const context = &state.context;
-    const reference = state;
-    const manifest = std.mem.eql(u8, std.fs.path.basename(context.options.input), "pkg.yaml");
-
-    state.library_build = .{ .configured = state.loaded };
-
-    defer {
-        state.library_build.?.deinit(context);
-
-        state.library_build = null;
-    }
-
-    const status = rule.executeIn(context.allocator, &.{
-        .compilation = @ptrCast(&reference),
-        .has_exports = state.loaded.config.exports.len != 0,
-        .fallback_entry = if (manifest) state.loaded.config.entry else state.loaded.project.entry,
-        .watching = context.watch != null,
-    }) catch |err| return state.failure.unwrap(err);
-
-    return switch (status) {
-        .Success => .success,
-        .Failed => .failed,
-        .Retry => .retry,
-        .Changed => error.LibraryInputsChanged,
-        .MissingEntry => error.MissingLibraryEntry,
-    };
-}
-
-pub fn analyzeLibraryBuild(handle: *const anyopaque, entry: ?[]const u8) Error!bool {
-    const self = Compilation.get(handle);
+pub fn analyzeLibraryBuild(self: *Compilation, entry: ?[]const u8) !bool {
     const context = &self.context;
     const build = &self.library_build.?;
     const parses = if (context.watch) |attempt| attempt.parse_cache else null;
@@ -70,7 +38,7 @@ pub fn analyzeLibraryBuild(handle: *const anyopaque, entry: ?[]const u8) Error!b
         build.configured.config.exports = &build.fallback;
     }
 
-    build.analyzed = analysis.run(context.allocator, .{
+    build.analyzed = try analysis.run(context.allocator, .{
         .io = context.io,
         .backing = context.backing,
         .loaded = build.configured,
@@ -78,45 +46,43 @@ pub fn analyzeLibraryBuild(handle: *const anyopaque, entry: ?[]const u8) Error!b
         .inputs = self.inputs().?,
         .parse_cache = parses,
         .preserve_zig_entry = true,
-    }) catch |err| return self.failure.save(err);
+    });
 
     return build.analyzed != null;
 }
 
-pub fn linkLibraryBuild(handle: *const anyopaque) Error!void {
-    const self = Compilation.get(handle);
+pub fn linkLibraryBuild(self: *Compilation) !void {
     const build = &self.library_build.?;
 
-    build.library = build.analyzed.?.link(self.context.allocator) catch |err| return self.failure.save(err);
+    build.library = try build.analyzed.?.link(self.context.allocator);
 }
 
-pub fn collectBuildSources(handle: *const anyopaque) Error!void {
-    const self = Compilation.get(handle);
+pub fn collectBuildSources(self: *Compilation) !void {
     const build = &self.library_build.?;
 
-    build.sources = build.analyzed.?.collectSources(self.context.allocator) catch |err| return self.failure.save(err);
+    build.sources = try build.analyzed.?.collectSources(self.context.allocator);
 }
 
-pub fn generateLibraryBundle(handle: *const anyopaque) Error!bool {
-    const self = Compilation.get(handle);
+pub fn generateLibraryBundle(self: *Compilation) !bool {
     const context = &self.context;
     const build = &self.library_build.?;
 
-    const emitted = compiler.emitLibraryVerified(context.allocator, .{
+    const emitted = try compiler.emitLibraryVerified(context.allocator, .{
         .io = context.io,
         .sources = build.sources.items,
         .project = self.loaded.project,
         .generation_cache = if (context.options.cache) &self.generation.? else null,
         .solver = context.options.solver,
-        .verification_allocator = @import("../verify.zig").workspace_allocator,
+        .verification_allocator = std.heap.page_allocator,
         .writer = context.stderr,
-    }, &build.library.?) catch |err| return self.failure.save(err);
+    }, &build.library.?);
 
     switch (emitted) {
         .bundle => |bundle| build.bundle = bundle,
         .diagnostic => |issue| {
             defer issue.deinit();
-            context.stderr.print("{s}: {t}: {s}\n", .{ context.options.input, issue.code, issue.message }) catch |err| return self.failure.save(err);
+
+            try context.stderr.print("{s}: {t}: {s}\n", .{ context.options.input, issue.code, issue.message });
 
             return false;
         },
@@ -125,25 +91,22 @@ pub fn generateLibraryBundle(handle: *const anyopaque) Error!bool {
     return true;
 }
 
-pub fn resolveLibraryToolchain(handle: *const anyopaque) Error!void {
-    const self = Compilation.get(handle);
+pub fn resolveLibraryToolchain(self: *Compilation) !void {
     const context = &self.context;
 
-    self.paths = installation.resolve(context.io, context.allocator, context.environment) catch |err| return self.failure.save(err);
+    self.paths = try installation.resolve(context.io, context.allocator, context.environment);
 }
 
-pub fn resolveLibraryNativeProject(handle: *const anyopaque) Error!void {
-    const self = Compilation.get(handle);
+pub fn resolveLibraryNativeProject(self: *Compilation) !void {
     const build = &self.library_build.?;
     var publication = self.loaded;
 
     if (build.analyzed.?.legacy_single) publication.config.exports = &.{};
 
-    build.native = @import("../standard.zig").resolve(self.context.allocator, publication, build.bundle.?.native_modules.import_names, self.paths.standard, &.{}) catch |err| return self.failure.save(err);
+    build.native = try @import("../standard.zig").resolve(self.context.allocator, publication, build.bundle.?.native_modules.import_names, self.paths.standard, &.{});
 }
 
-pub fn createLibraryStaging(handle: *const anyopaque) Error!void {
-    const self = Compilation.get(handle);
+pub fn createLibraryStaging(self: *Compilation) !void {
     const context = &self.context;
 
     var random: [16]u8 = undefined;
@@ -151,19 +114,18 @@ pub fn createLibraryStaging(handle: *const anyopaque) Error!void {
     std.Io.random(context.io, &random);
 
     const name = std.fmt.bytesToHex(random, .lower);
-    const path = std.fs.path.resolve(context.allocator, &.{ self.inputs().?.cwd, ".zxc", "build", "library", &name }) catch |err| return self.failure.save(err);
+    const path = try std.fs.path.resolve(context.allocator, &.{ self.inputs().?.cwd, ".zxc", "build", "library", &name });
 
-    std.Io.Dir.cwd().createDirPath(context.io, path) catch |err| return self.failure.save(err);
+    try std.Io.Dir.cwd().createDirPath(context.io, path);
 
     self.library_build.?.staging = path;
 }
 
-pub fn stageLibraryBuild(handle: *const anyopaque) Error!void {
-    const self = Compilation.get(handle);
+pub fn stageLibraryBuild(self: *Compilation) !void {
     const context = &self.context;
     const build = &self.library_build.?;
 
-    build.managed_paths = @import("publish.zig").write(.{
+    build.managed_paths = try @import("publish.zig").write(.{
         .io = context.io,
         .allocator = context.allocator,
         .backing = context.backing,
@@ -172,13 +134,5 @@ pub fn stageLibraryBuild(handle: *const anyopaque) Error!void {
         .bundle = &build.bundle.?,
         .loaded = &build.native,
         .inputs = self.inputs().?,
-    }) catch |err| return self.failure.save(err);
-}
-
-pub fn publishLibraryBuild(handle: *const anyopaque) Error!bool {
-    const self = Compilation.get(handle);
-    const context = &self.context;
-    const build = &self.library_build.?;
-
-    return @import("../watch/library.zig").publish(context.io, context.backing, build.staging.?, context.options.output.?, build.managed_paths, self.inputs().?) catch |err| return self.failure.save(err);
+    });
 }

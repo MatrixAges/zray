@@ -363,7 +363,7 @@ pub const Conditions = struct {
                         conditions.violations = prepared.violations;
                         self.prefix = conditions.graph.?.definitions.len;
                     },
-                    .RunBody => self.continuation = try @import("execution/block.zig").execute(conditions, conditions.program.body.block(), self.precondition),
+                    .RunBody => self.continuation = try ContractExecution.executeBody(conditions, conditions.program.body.block(), self.precondition),
                     .CheckUnit => {
                         const checked = try ContractExecution.apply(conditions, .Returned, &.{
                             .path = self.continuation,
@@ -410,10 +410,214 @@ pub const Conditions = struct {
 
 pub const ContractExecution = struct {
     const terms = @import("execution/expression.zig");
-    const block = @import("execution/block.zig");
     pub const Path = struct { path: []const u8, violations: []const []const u8 };
-    pub const apply = block.applyContracts;
+    const walk = @import("generated_walk_symbolic_block");
+    const BlockRequest = std.meta.Child(walk.Input);
+    const BlockInput = std.meta.Child(@typeInfo(@FieldType(BlockRequest, "block")).optional.child);
+    const Clauses = std.meta.Child(@typeInfo(@FieldType(BlockRequest, "contracts")).optional.child);
+    const Scope = std.meta.Child(@FieldType(BlockInput, "scope"));
+    const BlockStore = std.meta.Child(@FieldType(walk.zx_pending, "store_0"));
+    const Exchange = std.meta.Child(BlockStore);
+    const Reply = std.meta.Child(@FieldType(Exchange, "result"));
 
+    const Bindings = struct {
+        slots: []terms.Binding,
+        values: []std.meta.Child(terms.BoundValue),
+        fn bind(self: Bindings, symbol: u32, value: terms.Value) void {
+            const descriptor = &self.values[symbol];
+
+            descriptor.* = (terms.Evaluation{ .value = value }).descriptor(@TypeOf(descriptor.*));
+            self.slots[symbol] = descriptor;
+        }
+    };
+    const Frame = struct {
+        scope: *const Scope,
+        evaluator: terms.Evaluator,
+        bindings: Bindings,
+    };
+    const BlockHost = struct {
+        conditions: *Conditions,
+        frame: ?*Frame,
+        temporary: std.mem.Allocator,
+        store_0: *BlockStore,
+        pub fn commit(host: *BlockHost, pending: walk.zx_pending) zx.Error!void {
+            const operation = pending.store_0 orelse return;
+            const request = operation.request.?;
+            const conditions = host.conditions;
+            const allocator = host.temporary;
+
+            switch (request.step) {
+                .Bind => {
+                    host.frame.?.bindings.bind(request.row.?, terms.Evaluation.fromView(request.value.?).value);
+
+                    return;
+                },
+                .Return => {
+                    const value = terms.Evaluation.fromView(request.value.?).value;
+
+                    try conditions.returns.append(conditions.allocator, .{ .path = request.path.?.path, .value = value });
+
+                    return;
+                },
+                else => {},
+            }
+
+            const exchange = try allocator.create(Exchange);
+            const reply = try allocator.create(Reply);
+
+            reply.* = operation.result.*;
+
+            switch (request.step) {
+                .Evaluate => {
+                    const evaluator = &host.frame.?.evaluator;
+
+                    evaluator.environment = zx.columns.slice(terms.Environment, operation.bindings);
+
+                    const value = try evaluator.evaluate(@fromBackingInt(request.row.?));
+
+                    reply.value = try value.view(@TypeOf(reply.value), allocator);
+                },
+                .Clause => {
+                    const clause = conditions.program.contracts.at(request.row.?);
+                    const output = if (request.value) |value| terms.Evaluation.fromView(value).value else null;
+                    const evaluated = try conditions.evaluateContract(clause, output);
+                    reply.safe = evaluated.safe;
+                    reply.term = evaluated.value.scalar.?;
+                },
+                .Boolean => reply.term = try conditions.boolean(request.term.?),
+                .Child => {
+                    const frame = host.frame.?;
+                    const path = request.path.?;
+
+                    const continued = try within(conditions, frame.scope, frame.bindings, request.first.?, request.count.?, &.{
+                        .path = path.path,
+                        .violations = path.violations,
+                    });
+
+                    const published = try allocator.create(std.meta.Child(@TypeOf(reply.path)));
+
+                    published.* = .{ .path = continued.path, .violations = continued.violations };
+                    reply.path = published;
+                },
+                .Bind, .Return => unreachable,
+            }
+
+            exchange.* = .{ .bindings = operation.bindings, .request = null, .result = reply };
+            host.store_0.* = exchange;
+        }
+    };
+    fn executeBody(conditions: *Conditions, statements: zx.ir.Block, path: []const u8) zx.Error![]const u8 {
+        if (statements.len == 0) return path;
+
+        const table: *const zx.ir.ControlTable = statements.control;
+        const control = zx.columns.borrow(std.meta.Child(@FieldType(Scope, "control")), table);
+        const layout = terms.Value.layout(std.meta.Child(@FieldType(Scope, "layout")));
+
+        const scope: Scope = .{
+            .control = &control,
+            .contract_kinds = zx.columns.slice(@FieldType(Scope, "contract_kinds"), conditions.program.contracts.kinds),
+            .layout = &layout,
+            .expression_payloads = conditions.program.expressions.payloads,
+            .call_arguments = conditions.program.expressions.call_arguments,
+        };
+
+        const checkpoint = conditions.scratch.checkpoint();
+
+        defer conditions.scratch.rewindRetainingCapacity(checkpoint);
+
+        const allocator = conditions.scratch.allocator();
+        const count = conditions.program.symbols.count();
+
+        const bindings: Bindings = .{
+            .slots = try allocator.alloc(terms.Binding, count),
+            .values = try allocator.alloc(std.meta.Child(terms.BoundValue), count),
+        };
+
+        @memset(bindings.slots, null);
+        bindings.bind(0, conditions.input);
+
+        const outcome = try within(conditions, &scope, bindings, statements.first, statements.len, &.{
+            .path = path,
+            .violations = conditions.violations,
+        });
+
+        conditions.violations = outcome.violations;
+
+        return outcome.path;
+    }
+    fn within(conditions: *Conditions, scope: *const Scope, bindings: Bindings, first: usize, count: usize, path: *const Path) zx.Error!Path {
+        const checkpoint = conditions.scratch.checkpoint();
+
+        defer conditions.scratch.rewindRetainingCapacity(checkpoint);
+
+        var frame: Frame = .{
+            .scope = scope,
+            .bindings = bindings,
+            .evaluator = .{
+                .allocator = conditions.allocator,
+                .scratch = conditions.scratch,
+                .program = conditions.program,
+                .environment = &.{},
+                .graph = conditions.graph.?,
+                .reporter = conditions.reporter,
+                .call_depth = conditions.call_depth,
+            },
+        };
+
+        const request: BlockRequest = .{ .block = &.{
+            .scope = scope,
+            .path = path.path,
+            .violations = path.violations,
+            .first = first,
+            .count = count,
+        }, .contracts = null };
+
+        if (try runBlock(conditions, &frame, request, path)) |continuation| return continuation;
+
+        return conditions.reporter.fail(.unsupported, .{ .start = 0, .end = 0 }, "verification does not yet model this statement");
+    }
+
+    pub fn apply(conditions: *Conditions, mode: @FieldType(Clauses, "mode"), path: *const Path, value: ?terms.Value) zx.Error!Path {
+        const kinds = conditions.program.contracts.kinds;
+
+        if (kinds.len == 0) return path.*;
+
+        const Output = std.meta.Child(@typeInfo(@FieldType(Clauses, "output")).optional.child);
+        const output = if (value) |symbolic| (terms.Evaluation{ .value = symbolic }).descriptor(Output) else undefined;
+
+        return (try runBlock(conditions, null, .{ .block = null, .contracts = &.{
+            .output = if (value != null) &output else null,
+            .kinds = zx.columns.slice(@FieldType(Clauses, "kinds"), kinds),
+            .path = path.path,
+            .violations = path.violations,
+            .mode = mode,
+        } }, path)).?;
+    }
+    fn runBlock(conditions: *Conditions, frame: ?*Frame, input: BlockRequest, path: *const Path) zx.Error!?Path {
+        var effects = zx.Arena.initSmall(conditions.scratch.child);
+        var buffer: [2048]u8 = undefined;
+        var temporary = std.heap.BufferFirstAllocator.init(&buffer, effects.allocator());
+
+        defer effects.deinit();
+
+        const bindings: terms.Environment = if (frame) |scope| scope.bindings.slots else &.{};
+
+        var store: BlockStore = &.{
+            .bindings = zx.columns.slice(@FieldType(Exchange, "bindings"), bindings),
+            .request = null,
+            .result = &.{
+                .value = &.{ .text = null, .fields = &.{}, .safe = "true" },
+                .path = &.{ .path = path.path, .violations = path.violations },
+                .term = "",
+                .safe = "true",
+            },
+        };
+
+        var host: BlockHost = .{ .conditions = conditions, .frame = frame, .temporary = temporary.allocator(), .store_0 = &store };
+        const continuation = walk.executeIn(conditions.allocator, &input, &host) catch |err| return failure(err);
+
+        return if (continuation) |next| .{ .path = next.path, .violations = next.violations } else null;
+    }
     pub fn failure(err: anyerror) zx.Error {
         return switch (err) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,

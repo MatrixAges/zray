@@ -3,29 +3,18 @@
 
     <Args in={Result.Execution} out={Result.Published} />
 
+    <Call fn="open_preparation" in={$in} />
+
     <Loop on={$in.running}>
-        <Call
-            module="prepare_member"
-            in={{
-                writer: $in.writer,
-                capture: $in.source.bases.capture,
-                preparation: $in.preparation,
-                members: [],
-                row: 0,
-                running: $in.preparation.count != 0
-            }}
-        />
+        <Call module="prepare_member" />
     </Loop>
 
     <Call
         fn="refresh_bases"
-        in={{
-            writer: $in.writer,
-            source: {
-                ...$in.source,
-                members: $ctx.prepare_member.members
-            }
-        }}
+        in={[
+            $in,
+            $ctx.prepare_member
+        ]}
     />
 
     <Call module="build" />

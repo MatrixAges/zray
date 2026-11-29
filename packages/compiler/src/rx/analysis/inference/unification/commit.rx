@@ -13,30 +13,33 @@
 
     <If on={$ctx.publish_prefix.allowed != null}>
         <Call
-            module="../scalar/apply"
-            in={{
-                target: {
-                    graph: $in.graph,
-                    node: $in.parent
-                },
-                requested: $ctx.publish_prefix.allowed ?? 0
-            }}
+            fn="commit/restrict_input"
+            in={[
+                $in,
+                $ctx.publish_prefix.allowed
+            ]}
         />
 
-        <Return
-            value={{
-                fallback: $ctx.publish_prefix.fallback,
-                allowed: $ctx.apply.allowed,
-                message: $ctx.apply.message
-            }}
+        <Call module="../scalar/apply" />
+
+        <Call
+            fn="commit/result"
+            in={[
+                $ctx.publish_prefix.fallback,
+                $ctx.apply
+            ]}
         />
+
+        <Return value={$ctx.result} />
     </If>
 
-    <Return
-        value={{
-            fallback: $ctx.publish_prefix.fallback,
-            allowed: null,
-            message: null
-        }}
+    <Call
+        fn="commit/result"
+        in={[
+            $ctx.publish_prefix.fallback,
+            null
+        ]}
     />
+
+    <Return value={$ctx.result} />
 </Module>

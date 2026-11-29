@@ -1,31 +1,65 @@
-import type { CheckRows, ProjectCheck, SelectedCall } from "rx_checking_host"
+import type {
+    CheckRows,
+    ModuleCalls,
+    SelectedCall,
+    SignatureCheck
+} from "rx_checking_host"
+import type { Result } from "../function/model"
 
-export type Graph = CheckRows & {
-    check: ProjectCheck
+export enum Phase {
+    Start,
+    Load,
+    Documents,
+    Types,
+    Graph,
+    CallRow,
+    Store,
+    PrepareFunction,
+    FunctionProject,
+    FunctionSources,
+    FunctionSignatures,
+    FunctionAnalyze,
+    NextFunction,
+    Compiled,
+    Paths,
+    Done
+}
+
+export type Exchange = {
+    phase: Phase,
+    check?: CheckRows,
+    buckets: CallBucket[],
+    index: u64,
+    calls?: ModuleCalls,
+    valid: bool,
+    path?: string,
+    root?: string,
+    has_rx?: bool,
+    signatures?: SignatureCheck
+}
+
+export type Step = {
+    phase: Phase,
+    index?: u64,
+    buckets?: CallBucket[],
+    entry?: string,
+    selected?: SelectedCall[],
+    result?: Result
 }
 
 export type CallBucket = {
     calls: SelectedCall[]
 }
 
-export type CallIndex = {
-    valid: bool,
-    buckets: CallBucket[]
-}
-
 export type ModuleStep = {
-    check: ProjectCheck,
-    roots: string[],
-    index: u64,
-    buckets: CallBucket[]
-}
-
-export type FunctionWalk = {
-    check: ProjectCheck,
     roots: string[],
     index: u64,
     buckets: CallBucket[],
-    valid: bool,
-    diagnostic?: string,
-    running: bool
+    calls?: ModuleCalls
+}
+
+export type FunctionWalk = {
+    index: u64,
+    buckets: CallBucket[],
+    advance: bool
 }

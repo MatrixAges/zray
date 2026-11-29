@@ -1,68 +1,42 @@
 <Module>
     <Type from="model" as="Dispatch" />
-    <Type from="../../body/model" as="Body" />
 
     <Args in={Dispatch.Input} out={Dispatch.Output} />
 
     <Call
         fn="scan"
-        in={$in.pick([
-            "rows",
-            "first",
-            "end",
-            "keep_skipped"
-        ])}
+        in={$in}
     />
 
     <If on={$ctx.scan.position == $in.end}>
-        <Return
-            value={{
-                prepared_next: $in.prepared_cursor
-            }}
+        <Call
+            fn="selected"
+            in={[
+                $in,
+                $ctx.scan,
+                null
+            ]}
         />
+
+        <Return value={$ctx.selected} />
     </If>
 
     <Call
         module="../../body/admit"
-        in={$ctx.scan.pick([
-            "source",
-            "signature"
-        ])}
+        in={[
+            $ctx.scan.source,
+            $ctx.scan.signature
+        ]}
     />
 
-    <If on={$ctx.admit == Body.Action.AnalyzeZX || $ctx.admit == Body.Action.LowerRX}>
-        <Call
-            fn="../claim"
-            in={{
-                positions: $in.prepared_positions,
-                cursor: $in.prepared_cursor,
-                position: $ctx.scan.position
-            }}
-        />
-
-        <Return
-            value={{
-                prepared_next: $ctx.claim.cursor,
-                selection: {
-                    position: $ctx.scan.position,
-                    following: $ctx.scan.position + 1,
-                    index: $ctx.scan.index,
-                    action: $ctx.admit,
-                    prepared_row: $ctx.claim.row
-                }
-            }}
-        />
-    </If>
-
-    <Return
-        value={{
-            prepared_next: $in.prepared_cursor,
-            selection: {
-                position: $ctx.scan.position,
-                following: $ctx.scan.position + 1,
-                index: $ctx.scan.index,
-                action: $ctx.admit
-            }
-        }}
+    <Call
+        fn="selected"
+        in={[
+            $in,
+            $ctx.scan,
+            $ctx.admit
+        ]}
     />
+
+    <Return value={$ctx.selected} />
 </Module>

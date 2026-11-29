@@ -1,5 +1,5 @@
 const std = @import("std");
-const Scanner = @import("scanning.zig");
+const Scanner = @import("../partition.zig").Scanning;
 const References = Scanner.References;
 const parallel = @import("../output/parallel.zig");
 const File = @import("../partition.zig").File;

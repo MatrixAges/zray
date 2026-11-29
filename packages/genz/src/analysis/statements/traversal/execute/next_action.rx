@@ -44,21 +44,9 @@
         <Return value={$ctx.advance} />
     </If>
 
-    <Call
-        module="step"
-        in={{
-            ...$in.pick([
-                "context",
-                "state",
-                "child"
-            ]),
-            action: $in.plan.actions[$in.index],
-            first: $in.plan.offsets[$in.index],
-            count: $in.plan.counts[$in.index],
-            scope: $in.plan.scopes[$in.index],
-            placement: $in.plan.placements[$in.index]
-        }}
-    />
+    <Call fn="action_input" in={$in} />
+
+    <Call module="step" />
 
     <If on={$in.plan.actions[$in.index] == Schedule.Action.Close}>
         <Call fn="set_scope" in={null} setter={[$store.traversal.locals]} />

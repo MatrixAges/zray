@@ -1,0 +1,20 @@
+import type { Attempt } from "./attempt"
+
+export type Input = Attempt?
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.continuation.step = {
+        attempt: in,
+        root: null,
+        transaction: false,
+        capture: false,
+        count: 0,
+        metadata: [],
+        keys: [],
+        values: []
+    }
+}

@@ -78,7 +78,7 @@ pub fn convert(self: *Lower, body: *std.ArrayList(node.Statement), list: ir.Type
     const absent = if (input) try lists.borrowed(self, list, empty) else empty;
 
     return self.builder.expression(.{ .conditional = .{
-        .condition = try @import("../intrinsics.zig").binary(self, .equal, try self.field(source, "len"), try self.builder.integer(0)),
+        .condition = try @import("../intrinsics/seed.zig").binary(self, .equal, try self.field(source, "len"), try self.builder.integer(0)),
         .yes = absent,
         .no = try aggregate.finish(self, &filled, complete),
     } });

@@ -5,14 +5,16 @@
 
     <Store from="operation" as="tree" />
 
+    <Call
+        fn="adapter_cursor"
+        in={[
+            0,
+            $in.public_count
+        ]}
+    />
+
     <Loop on={$in.row < $in.count}>
-        <Call
-            module="adapter"
-            in={{
-                row: 0,
-                count: $in.public_count
-            }}
-        />
+        <Call module="adapter" />
     </Loop>
 
     <If on={$in.partitioned}>

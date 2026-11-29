@@ -9,17 +9,23 @@
 
     <Call
         fn="commit_export"
-        in={{
-            ...$ctx.exports,
-            constants: null
-        }}
+        in={[
+            $ctx.exports.name,
+            $ctx.exports.id,
+            $ctx.exports.row,
+            $ctx.exports.imported,
+            null
+        ]}
         setter={[$store.rows.pending]}
     />
 
-    <Return
-        value={{
-            ...$in,
-            row: $ctx.commit_export
-        }}
+    <Call
+        fn="advance_export"
+        in={[
+            $in.omit(["row"]),
+            $ctx.commit_export
+        ]}
     />
+
+    <Return value={$ctx.advance_export} />
 </Module>

@@ -52,7 +52,7 @@ pub fn path(self: *Lower, id: ir.ExprId) Lower.Error!?node.ExpressionId {
             const raw_parent = try path(self, selected.target);
             const parent = raw_parent orelse if (plan.managed_parent) try @import("../../state_value/list.zig").expression(self, selected.target) else return null;
 
-            break :index try @import("../../intrinsics.zig").index(self, parent, try self.expr(selected.index));
+            break :index try @import("../../intrinsics/seed.zig").index(self, parent, try self.expr(selected.index));
         },
     };
 }
@@ -102,12 +102,12 @@ pub fn index(self: *Lower, id: ir.TypeId, target: ir.ExprId, key: ir.ExprId, ite
     if (iteration) {
         const items = try self.field(try self.expr(target), "items");
 
-        return @import("../../intrinsics.zig").index(self, items, try self.expr(key));
+        return @import("../../intrinsics/seed.zig").index(self, items, try self.expr(key));
     }
 
     const source_path = try nested(self, target);
     const source = source_path orelse try list.expression(self, target);
-    const indexed = try @import("../../intrinsics.zig").index(self, source, try self.expr(key));
+    const indexed = try @import("../../intrinsics/seed.zig").index(self, source, try self.expr(key));
 
     return finish(self, id, typeOf(self, target), indexed, result(self, id, typeOf(self, target), source_path != null, false));
 }

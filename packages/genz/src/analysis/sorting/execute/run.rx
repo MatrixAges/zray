@@ -10,10 +10,10 @@
 
     <Call
         module="reserve_slot"
-        in={{
-            writer: $in.writer,
-            slot: $ctx.auxiliaryDeclarationCount
-        }}
+        in={[
+            $in.writer,
+            $ctx.auxiliaryDeclarationCount
+        ]}
     />
 
     <Call
@@ -47,16 +47,17 @@
     />
 
     <Call
-        module="publish_slot"
-        in={{
-            writer: $in.writer,
-            slot: $ctx.auxiliaryDeclarationCount,
-            name: $ctx.reserve_slot,
-            comparator: $ctx.read_comparator.declaration,
-            ordering: $ctx.publish.ordering,
-            sort: $ctx.publish.sort
-        }}
+        fn="declaration_input"
+        in={[
+            $in.writer,
+            $ctx.auxiliaryDeclarationCount,
+            $ctx.reserve_slot,
+            $ctx.read_comparator.declaration,
+            $ctx.publish
+        ]}
     />
+
+    <Call module="publish_slot" />
 
     <Call
         fn="../../functions/publish_effects"

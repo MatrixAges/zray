@@ -4,10 +4,14 @@ import { load_denominator, load_numerator } from "core/integer/map/const"
 import claim from "./claim"
 import { Action } from "./model"
 
-import type { Input, Output } from "./model"
+import type { Output } from "./model"
+import type { Cursor as Input } from "./workflow"
 
 export default function (in: Input): Output {
-    const capacity = in.table.metadata.length
+    const { table } = in.request.view
+    const { members, types } = in.request
+
+    const capacity = table.metadata.length
     const limit = capacity * load_numerator / load_denominator
     const zero: u32 = 0
     const empty_tag: u8 = 0
@@ -25,18 +29,18 @@ export default function (in: Input): Output {
         tag: empty_tag,
         action: Action.Scan
     }, {
-        while: state => state.action == Action.Scan && state.next < in.members.length,
+        while: state => state.action == Action.Scan && state.next < members.length,
         next: state => {
             const index = integers.widen(state.type_id)
 
-            if (index >= in.types.kinds.length) {
+            if (index >= types.kinds.length) {
                 state.action = Action.Invalid
             } else {
                 const entry = claim({
-                    table: in.table,
+                    table,
                     end: state.end,
                     type_id: state.type_id,
-                    grow_index: in.table.count == limit
+                    grow_index: table.count == limit
                 })
 
                 state.action = entry.action
@@ -51,8 +55,8 @@ export default function (in: Input): Output {
                 if (entry.action == Action.Scan) {
                     state.next += 1
 
-                    if (state.next < in.members.length) {
-                        state.type_id = in.members[state.next]
+                    if (state.next < members.length) {
+                        state.type_id = members[state.next]
                     }
                 }
             }

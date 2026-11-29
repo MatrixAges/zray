@@ -30,15 +30,16 @@
 
         <Call fn="paths" in={$ctx.loadReceipt.receipt.entries} />
 
-        <If on={$ctx.paths != Receipt.Status.Valid}>
-            <Return value={$ctx.paths} />
+        <If on={$ctx.paths.status != Receipt.Status.Valid}>
+            <Return value={$ctx.paths.status} />
         </If>
 
         <Call
             module="scan"
             in={{
                 root: $in.root,
-                entries: $ctx.loadReceipt.receipt.entries
+                entries: $ctx.loadReceipt.receipt.entries,
+                paths: $ctx.paths.index
             }}
         />
 

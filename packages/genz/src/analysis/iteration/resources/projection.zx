@@ -9,12 +9,13 @@ import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { Plan } from "../projection/model"
 
-export type Input = {
+export type Resources = {
     frame: Lowering,
     writer: AstWriter,
-    history_count: u64,
-    plan: Plan
+    history_count: u64
 }
+
+export type Input = [Resources, Plan]
 
 export type Output = {
     prepared: u32[],
@@ -23,6 +24,9 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const [resources, plan] = in
+    const { frame, writer, history_count } = resources
+
     const empty_u32: u32[] = []
     const empty_u64: u64[] = []
 
@@ -32,9 +36,8 @@ export default function (in: Input): Output {
         serials: empty_u64,
         history_count: empty_u64
     }, {
-        while: state => state.row < in.plan.operations.length,
+        while: state => state.row < plan.operations.length,
         next: state => {
-            const { frame, writer, plan } = in
             const id = plan.values[state.row]
             const value = match plan.requirements[state.row] {
                 Requirement.None => 0,
@@ -61,7 +64,7 @@ export default function (in: Input): Output {
 
             state.prepared = state.prepared.push(value)[0]
             state.serials = state.serials.push(origin.serial)[0]
-            state.history_count = state.history_count.push(in.history_count)[0]
+            state.history_count = state.history_count.push(history_count)[0]
             state.row += 1
         },
         return: state => ({

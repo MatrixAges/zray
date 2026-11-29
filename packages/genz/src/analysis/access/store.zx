@@ -41,10 +41,10 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const transaction = policy({
-        mode: in.store_mode,
-        store_count: in.store_count
-    })
+    const transaction = policy([
+        in.store_mode,
+        in.store_count
+    ])
 
     const count: u32 = transaction ? 6 : 3
     const base = in.expression_base

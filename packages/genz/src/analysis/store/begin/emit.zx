@@ -9,14 +9,16 @@ import invoke from "./invoke"
 import type { Emit as Input, Output } from "./model"
 
 export default function (in: Input): Output {
+    const [needed, bases] = in
+
     const context = identifier({
-        state: initialize(in.bases),
+        state: initialize(bases),
         name: bytes.fromText(context_name)
     })
 
     const slots = array({
         state: context.state,
-        slots: in.slots
+        slots: needed
     })
 
     const result = invoke({

@@ -3,30 +3,18 @@
 
     <Args in={Flow.LayoutCursor} out={Flow.LayoutCursor} />
 
-    <Call
-        fn="../prepare_layouts"
-        in={{
-            id: $in.references[$in.row],
-            layouts: $in.layouts
-        }}
-    />
+    <Call fn="next_layout" in={$in} />
 
-    <If on={$ctx.prepare_layouts}>
+    <If on={$ctx.next_layout.required}>
         <Call
             fn="model.materializeType"
             in={[
                 $in.frame,
-                $in.references[$in.row],
+                $ctx.next_layout.id,
                 Flow.StoredType.StateLayout
             ]}
         />
     </If>
 
-    <Return
-        value={{
-            ...$in,
-            row: $in.row + 1,
-            running: $in.row + 1 < $in.references.length
-        }}
-    />
+    <Return value={$ctx.next_layout.cursor} />
 </Module>

@@ -19,6 +19,12 @@ pub const Options = struct {
     /// Optional caller-owned index. Its buckets use the scratch allocator and its keys may borrow the result.
     registered_paths: ?*project.source_index.Map = null,
     retain_source_dependencies: bool = false,
+    selection: ?Selection = null,
+};
+
+pub const Selection = struct {
+    allocator: std.mem.Allocator,
+    output: *[]const rx.ModuleSource,
 };
 
 pub const Source = union(enum) { zx: usize, rx: usize, store: usize };

@@ -1,8 +1,8 @@
-import type { AstWriter, StateConversion } from "ast_rows"
+import type { AstWriter } from "ast_rows"
 import type { LoopConsumer, Lowering } from "lowering_host"
 import type { Guard } from "../../../../aggregate/binding/model"
-import type { Snapshot, Target } from "../../../workflow/execute/spans"
-import type { Completion, Input as Facts, Preparation } from "../model"
+import type { Target } from "../../../workflow/execute/spans"
+import type { Input as Facts } from "../model"
 
 export type Input = {
     consumer?: LoopConsumer,
@@ -19,42 +19,7 @@ export type Input = {
     facts: Facts
 }
 
-export type Actions =
-    Input.Pick(
-        "consumer",
-        "frame",
-        "writer",
-        "state",
-        "type_id"
-    ) & {
-        preparation: Preparation,
-        completion: Completion
-    }
-
-export type Complete =
-    Input.Pick(
-        "writer",
-        "changed_name",
-        "type_id",
-        "state",
-        "initial"
-    ) & {
-        completion: Completion,
-        prepared: StateConversion
-    }
-
 export type Value = {
     root: u32,
     guard?: Guard
-}
-
-export type Publication = Input.Pick(
-    "frame",
-    "writer",
-    "renewals",
-    "declarations",
-    "frame_span"
-) & {
-    value: Value,
-    body: Snapshot
 }

@@ -5,17 +5,10 @@
 
     <Args in={Walk.Cursor} out={Walk.Cursor} />
 
-    <Call fn="scan" in={$in.omit(["diagnostic"])} />
+    <Call fn="scan" in={$in} />
 
     <If on={$ctx.scan.step == Application.Step.Publish}>
-        <Call
-            module="publish"
-            in={$in.omit([
-                "count",
-                "positions",
-                "diagnostic"
-            ])}
-        />
+        <Call module="publish" in={$in} />
 
         <Call
             fn="update_cursor"
@@ -48,10 +41,10 @@
 
     <Call
         module="child"
-        in={{
-            ...$in.omit(["diagnostic"]),
-            ...$ctx.scan.omit(["positions"])
-        }}
+        in={[
+            $in,
+            $ctx.scan
+        ]}
     />
 
     <If on={$in.candidate.frame.route == Admission.Route.Same}>
@@ -109,12 +102,7 @@
 
     <Call
         module="push"
-        in={$in.omit([
-            "stack",
-            "count",
-            "positions",
-            "diagnostic"
-        ])}
+        in={$in.candidate.frame}
     />
 
     <Call fn="push_position" in={$ctx.scan.positions} />

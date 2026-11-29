@@ -1,17 +1,11 @@
 <Module>
-    <Type from="model" as="Model" />
+    <Type from="model" as="Cache" />
 
-    <Args in={Model.WriteEntries} out={string?} />
+    <Args in={Cache.WriteWalk} out={Cache.WriteWalk} />
 
-    <Loop on={$in.error_name == null && $in.index < $in.dirty.length}>
-        <Call
-            module="write_entries"
-            in={{
-                ...$in,
-                index: 0
-            }}
-        />
+    <Loop on={$in.index < $in.dirty.length && $in.pending == null}>
+        <Call module="write_entries" in={$in} />
     </Loop>
 
-    <Return value={$ctx.write_entries.error_name} />
+    <Return value={$ctx.write_entries} />
 </Module>

@@ -6,11 +6,10 @@
     <If on={$in.body != null}>
         <Call
             module="next"
-            in={{
-                index: $in.body.index,
-                remaining: $in.remaining,
-                rows: $in.body.rows
-            }}
+            in={[
+                $in.body,
+                $in.remaining
+            ]}
         />
 
         <If on={$ctx.next.route != Flow.Route.Done}>
@@ -26,12 +25,15 @@
             />
         </If>
 
-        <Return
-            value={{
-                ...$in,
-                remaining: $ctx.next.route == Flow.Route.Done ? 0 : $ctx.next.remaining
-            }}
+        <Call
+            fn="advance"
+            in={[
+                $in,
+                $ctx.next
+            ]}
         />
+
+        <Return value={$ctx.advance} />
     </If>
 
     <Return value={$in} />

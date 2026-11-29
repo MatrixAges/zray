@@ -4,15 +4,21 @@ import append from "../../../ast/fields/append"
 import emptyFields from "../../../ast/fields/empty"
 import slotName from "../slot_name"
 
-import type { Input, State as Output } from "./initial_model"
+import type { Input as Bases } from "../../../ast/context/model"
+import type { State as Output } from "./initial_model"
+import type { Input as Request } from "./initialize_input"
+
+export type Input = [Request, Bases]
 
 export default function (in: Input): Output {
+    const [request, bases] = in
+
     const fields = loop({
-        context: initialize(in.bases),
+        context: initialize(bases),
         fields: emptyFields({}),
         index: 0
     }, {
-        while: current => current.index < in.store_count,
+        while: current => current.index < request.store_count,
         next: current => {
             const value = nullValue(current.context)
 
@@ -29,7 +35,10 @@ export default function (in: Input): Output {
     })
 
     return {
-        source: in,
+        source: {
+            ...request.omit(["writer"]),
+            bases
+        },
         context: fields.context,
         fields: fields.fields
     }

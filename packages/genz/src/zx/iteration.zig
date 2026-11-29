@@ -4,10 +4,8 @@ const ir = zx.ir;
 const node = @import("../node.zig");
 const Lower = @import("lower.zig");
 const Consumer = @import("iteration_consumer.zig").Consumer;
-const result = @import("iteration/result.zig");
 const Frame = @import("iteration/execution/frame.zig");
 const prepare = @import("iteration/execution/prepare.zig");
-const emit = @import("iteration/execution/emission.zig");
 const generated = @import("genz_options").generated_analysis;
 const entry = if (generated) @import("generated_lower_loop") else struct {};
 const Input = if (generated) std.meta.Child(entry.Input) else void;
@@ -150,7 +148,7 @@ const StoreHost = if (generated) struct {
 
         if (pending.store_5) |next| {
             if (next.projected) |projected| {
-                emit.enterLoopUpdate(frame, if (projected) .Projected else .Ordinary, next.delayed);
+                frame.openUpdate(if (projected) .Projected else .Ordinary, next.delayed);
             } else {
                 frame.restoreUpdate();
             }
@@ -166,6 +164,8 @@ const StoreHost = if (generated) struct {
         names[@backingInt(frame.iteration.parameter)] = name;
     }
 } else void;
+
+pub const Mode = enum { reference, value, discard, consume };
 
 pub fn lower(self: *Lower, id: ir.ExprId, iteration: ir.Iteration) Lower.Error!node.ExpressionId {
     return (try lowerMode(self, id, iteration, .reference, null)).?;
@@ -187,13 +187,13 @@ pub fn consume(self: *Lower, id: ir.ExprId, consumer: Consumer) Lower.Error!?nod
     return lowerMode(self, id, self.program.expression(id).value.iteration, .consume, consumer);
 }
 
-fn lowerMode(self: *Lower, id: ir.ExprId, iteration: ir.Iteration, mode: result.Mode, consumer: ?Consumer) Lower.Error!?node.ExpressionId {
+fn lowerMode(self: *Lower, id: ir.ExprId, iteration: ir.Iteration, mode: Mode, consumer: ?Consumer) Lower.Error!?node.ExpressionId {
     var frame = Frame.create(self, id, iteration, mode, consumer);
 
     if (!generated) {
         defer frame.restoreSeed();
 
-        return runSeed(&frame);
+        return @import("iteration/seed.zig").run(&frame);
     }
 
     frame.previous = self.loop;
@@ -327,70 +327,4 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
     };
 
     return if (output.expression) |expression| @fromBackingInt(expression) else null;
-}
-
-fn runSeed(frame: *Frame) Lower.Error!?node.ExpressionId {
-    const self = frame.lowering;
-    const operand = frame.iteration.initial;
-
-    switch (try prepare.beginLoweredLoop(frame)) {
-        .Reject => return null,
-        .Dereference => return try self.builder.expression(.{ .dereference = try lower(self, frame.id, frame.iteration) }),
-        .Proceed => {},
-    }
-
-    const route = frame.initial.evaluation;
-
-    if (route == .Deep) prepare.setLoopInitialScope(frame, true);
-
-    const value = if (route == .Value) try @import("value_call/root.zig").expression(self, operand) else try self.expr(operand);
-
-    if (route == .Deep) prepare.setLoopInitialScope(frame, false);
-    try prepare.saveLoopInitial(frame, @backingInt(value));
-    try prepare.prepareLoopState(frame);
-    try prepare.openLoopParameters(frame);
-    try prepare.prepareLoopUpdate(frame);
-
-    const projected = frame.fields != null;
-
-    if (projected) {
-        const mutable = @import("iteration/renewal_seed.zig").needsEntries(self, frame.id);
-
-        try emit.declareSeedState(frame, .State, true, mutable, @backingInt(frame.initial_state));
-    }
-
-    const first = try emit.lowerLoopFirstTest(frame);
-
-    emit.enterLoopUpdate(frame, if (projected) .Projected else .Ordinary, false);
-
-    const condition = try self.expr(@fromBackingInt(frame.schedule.condition));
-    const body: ir.ExprId = @fromBackingInt(frame.schedule.step);
-    const update = if (frame.schedule.by_value) try @import("value_call/root.zig").expression(self, body) else try self.expr(body);
-
-    frame.restoreUpdate();
-
-    frame.next = .{
-        .condition = condition,
-        .value = update,
-        .first = if (first) |id| @fromBackingInt(id) else null,
-    };
-
-    if (!projected) try emit.declareSeedState(frame, frame.initial.parameters, false, true, @backingInt(frame.initial_state));
-
-    const prefix = try emit.enterLoweredLoop(frame);
-    const written = try emit.writeLoopUpdate(frame);
-
-    const span = try @import("iteration/frame.zig").lower(self, if (projected) .{} else prefix.growth, written, .{
-        .condition = frame.next.condition,
-        .after_step = frame.schedule.after_step,
-        .guarded_initial = !projected and frame.guard != null,
-    });
-
-    const recovered = try emit.recoverLoweredLoop(frame);
-
-    return @fromBackingInt(try emit.finishLoweredLoop(frame, recovered, .{
-        .renewals = if (projected) prefix.growth else .{},
-        .declarations = prefix.declarations,
-        .frame = span,
-    }));
 }

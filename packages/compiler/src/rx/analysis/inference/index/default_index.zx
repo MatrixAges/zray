@@ -1,0 +1,31 @@
+import site from "../projections/site"
+
+import type { Site } from "../projections/site"
+import type { Replay } from "./workflow"
+
+export type Input = [Replay, u64?]
+
+export type Candidate = {
+    site: Site,
+    target: u32,
+    value: u32
+}
+
+export type Output = Candidate?
+
+export default function (in: Input): Output {
+    const [replay, row] = in
+
+    if (row == null) {
+        return null
+    }
+
+    return {
+        site: site([
+            replay.spans,
+            row
+        ]),
+        target: replay.targets[row],
+        value: replay.values[row]
+    }
+}

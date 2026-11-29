@@ -1,0 +1,14 @@
+import type { Input as Output } from "../../../ir/canonical/validation/function_columns"
+import type { Admission as Input } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        ...in.source.pick([
+            "symbols",
+            "expressions",
+            "contracts"
+        ]),
+        stores: in.stores,
+        max_offset: in.max_offset
+    }
+}

@@ -3,7 +3,14 @@
 
     <Args in={Installation.Fresh} out={Installation.FreshOutcome} />
 
-    <Call fn="../effects.prepareIndex" in={$in.index} />
+    <Call
+        module="catalog"
+        in={$in.pick([
+            "index",
+            "embedded_index",
+            "limit"
+        ])}
+    />
 
     <Call
         fn="begin_seed"
@@ -23,7 +30,7 @@
             module="closure"
             in={{
                 ...$in,
-                catalog: $ctx.prepareIndex,
+                catalog: $ctx.catalog,
                 owner: 0,
                 consumed: 0,
                 count: $in.members,

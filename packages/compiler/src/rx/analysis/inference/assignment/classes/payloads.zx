@@ -4,24 +4,12 @@ import { max_nesting_depth } from "core/const"
 import payload from "../../optional/payload"
 import { Action as PayloadAction } from "../../optional/payload"
 
-import type { View } from "../application/merge"
+import type { Cursor, Iteration as Input } from "./payload/model"
 
 export enum Action {
     Scan,
     Register,
     Depth
-}
-
-export type Cursor = {
-    next: u64,
-    source?: u32,
-    remaining?: u64,
-    values: u32[]
-}
-
-export type Input = Cursor & {
-    view: View,
-    limit: u64
 }
 
 export type Output = Cursor.Omit("source") & {
@@ -31,7 +19,8 @@ export type Output = Cursor.Omit("source") & {
 }
 
 export default function (in: Input): Output {
-    const { graph, known, parents } = in.view
+    const { view, limit } = in.range
+    const { graph, known, parents } = view
 
     const source = in.source ?? integers.narrow(in.next)
 
@@ -45,7 +34,7 @@ export default function (in: Input): Output {
     }
 
     return loop(initial, {
-        while: state => state.action == Action.Scan && state.next < in.limit,
+        while: state => state.action == Action.Scan && state.next < limit,
         next: state => {
             const source = state.source
             const result = payload({
@@ -69,7 +58,7 @@ export default function (in: Input): Output {
                 state.next += 1
                 state.remaining = null
 
-                if (state.next < in.limit) {
+                if (state.next < limit) {
                     state.source = integers.narrow(state.next)
                 }
             }

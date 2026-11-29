@@ -1,0 +1,30 @@
+import planFields from "../../../../zx/analysis/selection/plan"
+import { Mode } from "../fields/view"
+import { Status } from "./model"
+
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const plan = planFields(in.omit([
+        "mode",
+        "final"
+    ]))
+
+    if (!plan.missing) {
+        return {
+            indices: plan.indices,
+            all: plan.all,
+            status: Status.Ready,
+            count: plan.all ? in.count : plan.indices.length
+        }
+    }
+
+    const final = in.final || in.mode == Mode.Declared
+
+    return {
+        indices: [],
+        all: false,
+        status: final ? Status.Missing : Status.Wait,
+        count: 0
+    }
+}

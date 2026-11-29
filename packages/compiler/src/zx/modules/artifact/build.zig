@@ -264,7 +264,7 @@ pub const TypeCollector = struct {
     items: ir.TypeStorage = .{},
     nominal_origins: NominalOrigins,
     pub fn init(allocator: std.mem.Allocator, temporary: std.mem.Allocator, source: ir.TypeTable, origins: NominalOrigins.Table) CollectionError!TypeCollector {
-        if (!@import("../../ir/type_rules.zig").validate(source)) return error.InvalidIr;
+        if (!@import("../../ir/validate.zig").validateTypes(source)) return error.InvalidIr;
         if (!origins.hasValidShape()) return error.InvalidModule;
 
         const mapping = try temporary.alloc(?ir.TypeId, source.count());

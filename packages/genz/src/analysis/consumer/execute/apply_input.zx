@@ -1,0 +1,13 @@
+import { Phase } from "./model"
+
+import type { Apply as Output, Input } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        facts: {
+            ...in.source,
+            ...in.facts
+        },
+        fallback_only: in.phase == Phase.AfterLayout
+    }
+}

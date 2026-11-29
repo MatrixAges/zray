@@ -1,6 +1,5 @@
 <Module>
     <Type from="model" as="Block" />
-    <Type from="effect/model" as="Operation" />
 
     <Args in={Block.Payload} out={Block.Outcome} />
 
@@ -19,7 +18,7 @@
         name="yes"
         out={{
             entry: $ctx.boolean,
-            remaining: $ctx.run.path
+            remaining: $ctx.child
         }}
     >
         <Call
@@ -33,23 +32,23 @@
         <Call module="boolean" />
 
         <Call
-            module="effect/run"
-            in={{
-                step: Operation.Step.Child,
-                row: $in.scope.control.branch_yes[$in.payload],
-                path: {
-                    path: $ctx.boolean,
-                    violations: $ctx.guard.violations
-                }
-            }}
+            fn="branch_child"
+            in={[
+                $in,
+                true,
+                $ctx.boolean,
+                $ctx.guard.violations
+            ]}
         />
+
+        <Call module="child" />
     </Task>
 
     <Task
         name="no"
         out={{
             entry: $ctx.boolean,
-            remaining: $ctx.run.path
+            remaining: $ctx.child
         }}
     >
         <Call
@@ -63,16 +62,16 @@
         <Call module="boolean" />
 
         <Call
-            module="effect/run"
-            in={{
-                step: Operation.Step.Child,
-                row: $in.scope.control.branch_no[$in.payload],
-                path: {
-                    path: $ctx.boolean,
-                    violations: $ctx.task.yes.remaining.violations
-                }
-            }}
+            fn="branch_child"
+            in={[
+                $in,
+                false,
+                $ctx.boolean,
+                $ctx.task.yes.remaining.violations
+            ]}
         />
+
+        <Call module="child" />
     </Task>
 
     <If

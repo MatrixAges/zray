@@ -3,42 +3,44 @@ import admit from "./admit"
 import endpoints from "./endpoints"
 import { Action } from "./model"
 
-import type { Progress as Output, Series as Input } from "./model"
+import type { Progress as Output } from "./model"
+import type { BatchCursor as Input } from "./workflow"
 
 export default function (in: Input): Output {
+    const { request, next, position } = in
+    const { storage, values, targets, known, repeated } = request
+
     const zero: u32 = 0
     const zero_key: u64 = 0
 
     return loop({
-        next: in.next,
-        position: in.position,
+        next,
+        position,
         action: Action.Skip,
-        capacity: in.buckets.length,
+        capacity: storage.buckets.length,
         left: zero,
         right: zero,
         key: zero_key,
         slot: 0
     }, {
-        while: state => state.action == Action.Skip && state.next < in.values.length,
+        while: state => state.action == Action.Skip && state.next < values.length,
         next: state => {
             const index = state.next
-            const known = in.known
-            const repeated = in.repeated
             const right: u32? = match {
                 repeated != null => repeated,
                 known != null => knownNode({
                     known,
-                    type_id: in.targets[index]
+                    type_id: targets[index]
                 }),
-                _ => in.targets[index]
+                _ => targets[index]
             }
 
             if (right == null) {
                 state.action = Action.Register
             } else {
                 const pair = endpoints({
-                    parents: in.parents,
-                    left: in.values[index],
+                    parents: storage.parents,
+                    left: values[index],
                     right
                 })
 
@@ -46,11 +48,11 @@ export default function (in: Input): Output {
                     state.next += 1
                 } else {
                     const result = admit({
-                        keys: in.keys,
-                        buckets: in.buckets,
+                        keys: storage.keys,
+                        buckets: storage.buckets,
                         pair,
                         position: state.position,
-                        capacity: in.capacity
+                        capacity: storage.capacity
                     })
 
                     if (result.action == Action.Skip) {

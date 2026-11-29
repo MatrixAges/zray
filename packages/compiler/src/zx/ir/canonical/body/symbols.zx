@@ -5,22 +5,21 @@ import offsets from "../expressions/validation/offsets"
 
 import type { Symbols } from "core/symbol_table/model"
 
-export type Input = {
-    symbols: Symbols,
-    max_offset: u64
-}
+export type Input = [Symbols, u64]
 
 export type Output = bool
 
 export default function (in: Input): Output {
+    const [symbols, max_offset] = in
+
     const index_limit = integers.widen(max_u32)
 
-    const count = in.symbols.names.length
+    const count = symbols.names.length
 
-    const not_length = count != in.symbols.types.length
-    const not_length_2 = count != in.symbols.ownership.length
-    const not_length_3 = count != in.symbols.span_start.length
-    const not_length_4 = count != in.symbols.span_end.length
+    const not_length = count != symbols.types.length
+    const not_length_2 = count != symbols.ownership.length
+    const not_length_3 = count != symbols.span_start.length
+    const not_length_4 = count != symbols.span_end.length
 
     const condition = (
         - count > index_limit
@@ -35,8 +34,8 @@ export default function (in: Input): Output {
     }
 
     return offsets({
-        starts: in.symbols.span_start,
-        ends: in.symbols.span_end,
-        max_offset: in.max_offset
+        starts: symbols.span_start,
+        ends: symbols.span_end,
+        max_offset
     })
 }

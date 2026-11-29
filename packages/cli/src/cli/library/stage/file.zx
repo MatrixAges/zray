@@ -1,0 +1,17 @@
+import { readTextColumn } from "memory"
+
+import type { PlannedFile } from "./model"
+
+export type Input = PlannedFile
+
+export type Output = {
+    path: string,
+    source: string
+}
+
+export default function (in: Input): Output {
+    return {
+        path: in.modules[in.index].path,
+        source: readTextColumn(in.sources, in.index)
+    }
+}

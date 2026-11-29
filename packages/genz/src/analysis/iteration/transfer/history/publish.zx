@@ -1,13 +1,17 @@
-import type { Record } from "./model"
+import type { Transfer } from "./model"
 
-export type Input = Record & {
-    span: u64
-}
+export type Input = Transfer?
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
-    $store.history.record = in
+    $store.history.record = {
+        transfer: in,
+        types: [],
+        owners: [],
+        values: [],
+        ready: []
+    }
 }

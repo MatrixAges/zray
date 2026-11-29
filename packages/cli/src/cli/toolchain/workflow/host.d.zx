@@ -11,11 +11,6 @@ export enum Status {
     ZxcZigRequired
 }
 
-export enum TarCompression {
-    Xz,
-    Gzip
-}
-
 export type CachePaths = {
     parent: string,
     root: string,
@@ -41,15 +36,4 @@ export type CacheInput = {
 }
 
 export declare function withLockedCache(allocator, io, input: CacheInput): Status throws
-export declare function openCache(io, path: string): bool throws
 export declare function regularFile(io, directory: string, path: string): bool throws
-export declare function clearStaging(io, path: string): void throws
-
-export declare function extractZip(io, directory: string, archive: u8[]): void throws
-export declare function extractTar(
-    allocator,
-    io,
-    directory: string,
-    archive: u8[],
-    compression: TarCompression
-): void throws

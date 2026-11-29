@@ -1,11 +1,21 @@
-import type { Published as Input } from "./model"
+import type { Row } from "./constants"
+
+export type Input = [string, u32, u64, bool, Row[]?]
 
 export type Output = u64
 
 export default function (in: Input, {
     $store
 }): Output {
-    $store.rows.pending = in
+    const [name, id, row, imported, constants] = in
 
-    return in.row + 1
+    $store.rows.pending = {
+        name,
+        id,
+        row,
+        imported,
+        constants
+    }
+
+    return row + 1
 }

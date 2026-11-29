@@ -7,12 +7,14 @@
 
     <Store from="object" as="object" />
 
+    <Call fn="read_cache" in={$store.object.effect} />
+
     <Call
         fn="query"
-        in={{
-            ...$in.request.query,
-            cache: $in.request.context.cache
-        }}
+        in={[
+            $in.request.query,
+            $ctx.read_cache
+        ]}
     />
 
     <If

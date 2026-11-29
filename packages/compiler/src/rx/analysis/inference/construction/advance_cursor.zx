@@ -1,12 +1,15 @@
-import type { ConstructionCursor as Output } from "../object_closure/replay"
+import type {
+    ConstructionCursor as Output,
+    Input as Request
+} from "../object_closure/replay"
 
-export type Input = [Output, u64]
+export type Input = [Request, u64]
 
 export default function (in: Input): Output {
-    const [cursor, first] = in
+    const [request, first] = in
 
     return {
-        ...cursor,
+        request,
         first
     }
 }

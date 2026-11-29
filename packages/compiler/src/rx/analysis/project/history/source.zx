@@ -1,22 +1,23 @@
 import bytes from "std:bytes"
 import memory from "memory"
 
-import type { Scan } from "./model"
+import type { SourcePair } from "./model"
 
-export type Input = Scan
+export type Input = [SourcePair, u64]
 
 export type Output = u64?
 
     // Null rejects a changed path or source count. The end row means no text changed.
 export default function (in: Input): Output {
-    const { earlier, current, earlier_count, current_count } = in.sources
+    const [sources, first] = in
+    const { earlier, current, earlier_count, current_count } = sources
 
     if (earlier_count != current_count) {
         return null
     }
 
     return loop({
-        row: in.first,
+        row: first,
         same_path: true,
         same_text: true
     }, {

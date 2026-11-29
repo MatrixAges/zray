@@ -8,10 +8,10 @@
 
     <Call
         fn="lead_names"
-        in={{
-            frame: $in.source.frame,
-            serial: $ctx.readAstOrigin.serial
-        }}
+        in={[
+            $in.source.frame,
+            $ctx.readAstOrigin.serial
+        ]}
     />
 
     <Call
@@ -37,10 +37,10 @@
 
     <Call
         fn="worker_input"
-        in={{
-            ...$in,
-            callee: $ctx.lowerTerm
-        }}
+        in={[
+            $in,
+            $ctx.lowerTerm
+        ]}
     />
 
     <Call module="../../worker/execute/run" />
@@ -58,16 +58,13 @@
 
     <Call
         fn="append_branch"
-        in={{
-            cursor: $in,
-            record: {
-                argument: $ctx.lowerExpression,
-                worker_type: $ctx.run,
-                ...$ctx.lead_names,
-                thread_name: $ctx.name,
-                symbol: $in.source.symbols[$in.index]
-            }
-        }}
+        in={[
+            $in,
+            $ctx.lowerExpression,
+            $ctx.run,
+            $ctx.lead_names,
+            $ctx.name
+        ]}
     />
 
     <Return value={$ctx.append_branch} />

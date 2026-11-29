@@ -16,13 +16,11 @@
 
     <Call
         fn="selection/start"
-        in={{
-            scope: $in.scope,
-            payload: $in.payload,
-            subject: $ctx.evaluate.text ?? "",
-            path: $ctx.guard.path,
-            violations: $ctx.guard.violations
-        }}
+        in={[
+            $in,
+            $ctx.guard,
+            $ctx.evaluate.text
+        ]}
     />
 
     <Loop on={$in.row < $in.end}>

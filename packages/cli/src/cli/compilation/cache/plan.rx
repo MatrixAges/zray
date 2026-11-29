@@ -1,0 +1,81 @@
+<Module>
+    <Type from="model" as="Cache" />
+
+    <Args in={Cache.Input} out={Cache.Next} />
+
+    <If on={$in.error_name != null}>
+        <Return
+            value={{
+                effect: {
+                    operation: Cache.Operation.Done
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.read_count != null}>
+        <Call fn="read_entries" in={$in} />
+
+        <Loop on={$in.index < $in.count && $in.pending == null}>
+            <Call module="read_entry" />
+        </Loop>
+
+        <If on={$ctx.read_entry.pending != null}>
+            <Return
+                value={{
+                    effect: $ctx.read_entry.pending,
+                    read: $ctx.read_entry
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                effect: {
+                    operation: Cache.Operation.Done
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.write == null || !$in.write.is_native}>
+        <Call
+            module="write_batch"
+            in={{
+                is_native: false,
+                dirty: $in.source_dirty,
+                index: $in.write == null ? 0 : $in.write.index
+            }}
+        />
+
+        <If on={$ctx.write_batch.pending != null}>
+            <Return
+                value={{
+                    effect: $ctx.write_batch.pending,
+                    write: $ctx.write_batch
+                }}
+            />
+        </If>
+    </If>
+
+    <Call fn="native_writes" in={$in} />
+
+    <Call module="write_batch" />
+
+    <If on={$ctx.write_batch.pending != null}>
+        <Return
+            value={{
+                effect: $ctx.write_batch.pending,
+                write: $ctx.write_batch
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            effect: {
+                operation: Cache.Operation.Done
+            }
+        }}
+    />
+</Module>

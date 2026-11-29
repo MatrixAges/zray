@@ -6,13 +6,13 @@ const Context = @import("../../iteration_value/root.zig");
 const Consumer = @import("../../iteration_consumer.zig").Consumer;
 const SeedParameters = @import("../parameters_seed.zig");
 const Fields = @import("../fields/root.zig");
-const Result = @import("../result.zig");
+const Mode = @import("../../iteration.zig").Mode;
 const state_scope = @import("../../state_value/scope.zig");
 const Represented = @typeInfo(@TypeOf(@import("../../state_value/root.zig").enter)).@"fn".return_type.?;
-const InitialGuard = @import("../../iteration_value/initial.zig");
-const Initial = @import("../initial.zig");
+const InitialGuard = if (generated) void else @import("../seed.zig").InitialGuard;
+const Initial = @import("../../iteration_layout.zig").SelectionPlan.Initial;
 const Selection = @import("../../iteration_layout.zig").SelectionPlan.Selection;
-const Step = @import("../step.zig");
+const Step = @import("../step_seed.zig");
 const generated = @import("genz_options").generated_analysis;
 const Input = if (generated) std.meta.Child(@import("generated_lower_loop").Input) else void;
 pub const UpdateScope = enum { None, Projected, Ordinary };
@@ -35,7 +35,7 @@ lowering: *Lower,
 previous: ?*Self = null,
 id: ir.ExprId,
 iteration: ir.Iteration,
-mode: Result.Mode,
+mode: Mode,
 consumer: ?Consumer,
 body: Context.Statements,
 loop: Context.Statements,
@@ -45,7 +45,7 @@ name: []const u8 = undefined,
 state: node.ExpressionId = undefined,
 selection: Selection = undefined,
 type_id: ir.TypeId = undefined,
-initial: Initial.Plan = std.mem.zeroes(Initial.Plan),
+initial: Initial = std.mem.zeroes(Initial),
 context: Context = undefined,
 initial_scope: ?state_scope.Frame(.Iteration) = null,
 guard_name: ?[]const u8 = null,
@@ -63,10 +63,10 @@ step_scope: union(UpdateScope) {
     Projected: state_scope.Frame(.Projected),
     Ordinary: state_scope.Frame(.Deferred),
 } = .None,
-next: Step.Values = undefined,
+next: if (generated) void else Step.Values = undefined,
 tracker: ?[]const u8 = undefined,
 state_info: StateInfo = .{ .name = &.{}, .reference = 0, .forwarded = null },
-pub fn create(lowering: *Lower, id: ir.ExprId, iteration: ir.Iteration, mode: Result.Mode, consumer: ?Consumer) Self {
+pub fn create(lowering: *Lower, id: ir.ExprId, iteration: ir.Iteration, mode: Mode, consumer: ?Consumer) Self {
     return .{
         .lowering = lowering,
         .id = id,
@@ -86,6 +86,16 @@ pub fn statements(lowering: *Lower) Context.Statements {
 
 pub fn output(self: *Self) *Context.Statements {
     return if (self.fields != null) &self.projected_body else &self.body;
+}
+
+pub fn openUpdate(frame: *Self, update: UpdateScope, delayed: bool) void {
+    const self = frame.lowering;
+
+    frame.step_scope = switch (update) {
+        .Projected => .{ .Projected = state_scope.enter(self, .Projected, .{ .loop_fields = &frame.fields.? }) },
+        .Ordinary => .{ .Ordinary = state_scope.enter(self, .Deferred, .{ .deferred_lists = delayed }) },
+        .None => unreachable,
+    };
 }
 
 pub fn restoreUpdate(self: *Self) void {

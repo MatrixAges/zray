@@ -119,7 +119,7 @@ pub fn selectFunction(self: *Self, id: ir.FunctionId) Error!void {
 const ModuleDeclarations = @import("../node/stored.zig").Declarations;
 
 pub fn declarations(self: *Self) Error!ModuleDeclarations {
-    return @import("module/execution/entry.zig").lower(self);
+    return @import("module/execution/frame.zig").lower(self);
 }
 
 pub fn functionValue(self: *Self, name: []const u8) Error!node.Declaration {
@@ -190,7 +190,7 @@ const Probe = @import("expression_map.zig").Probe;
 pub fn expr(self: *Self, id: ir.ExprId) Error!node.ExpressionId {
     const value = try evaluate(self, id, null);
 
-    return @import("expressions/growth.zig").finish(self, id, value);
+    return @import("growth.zig").finish(self, id, value);
 }
 
 pub fn exprWithCache(self: *Self, id: ir.ExprId, probe: Probe) Error!node.ExpressionId {
@@ -198,7 +198,7 @@ pub fn exprWithCache(self: *Self, id: ir.ExprId, probe: Probe) Error!node.Expres
 
     const value = try evaluate(self, id, probe);
 
-    return @import("expressions/growth.zig").finish(self, id, value);
+    return @import("growth.zig").finish(self, id, value);
 }
 
 inline fn evaluate(self: *Self, id: ir.ExprId, prior: ?Probe) Error!node.ExpressionId {
@@ -235,7 +235,7 @@ fn lowerUncached(self: *Self, id: ir.ExprId) Error!node.ExpressionId {
     const value_type = try self.typeExpr(value.type_id);
 
     return switch (value.value) {
-        .task => @import("tasks/root.zig").start(self, id, false),
+        .task => @import("tasks/root_seed.zig").start(self, id, false),
         .await_task => |child| @import("tasks/root_seed.zig").wait(self, child),
         .cancel_task => |child| @import("tasks/root_seed.zig").cancel(self, child),
         .parallel => |branches| @import("tasks/root_seed.zig").parallel(self, value.type_id, branches),
@@ -259,8 +259,8 @@ fn lowerUncached(self: *Self, id: ir.ExprId) Error!node.ExpressionId {
         .transform => |transform| @import("transform.zig").lower(self, id, transform),
         .scope => |scope| @import("scope.zig").lower(self, scope),
         .iteration => |iteration| @import("iteration.zig").lower(self, id, iteration),
-        .list_update => @import("list_update.zig").lower(self, id),
-        .call => |invocation| @import("regular_call/root.zig").lower(self, invocation),
+        .list_update => @import("list_update_seed.zig").lower(self, id),
+        .call => |invocation| @import("regular_call/seed.zig").lower(self, invocation),
     };
 }
 
@@ -321,7 +321,37 @@ pub fn dereference(self: *Self, value: node.ExpressionId) Error!node.ExpressionI
 pub fn call(self: *Self, callee: node.ExpressionId, arguments: []const node.ExpressionId, fallible: bool) Error!node.ExpressionId {
     if (!@import("genz_options").generated_analysis) return @import("invocation/seed.zig").call(self, callee, arguments, fallible);
 
-    return @import("invocation/call.zig").lower(self, callee, arguments, fallible);
+    const view = @import("../node/view.zig");
+    const entry = @import("generated_invocation_call");
+    const Input = std.meta.Child(entry.Input);
+    const Expressions = std.meta.Child(@FieldType(Input, "expressions"));
+    const Capture = std.meta.Child(@typeInfo(@FieldType(Input, "capture")).optional.child);
+    const rows = &self.builder.nodes.expressions;
+
+    const expressions: Expressions = .{
+        .tags = view.slice(@FieldType(Expressions, "tags"), rows.tags.items),
+        .offsets = rows.offsets.items,
+        .identifier = rows.payloads.identifier.values.items,
+        .field_target = view.slice(@FieldType(Expressions, "field_target"), rows.payloads.field.fields.target.values.items),
+    };
+
+    const owned = try self.allocator.dupe(node.ExpressionId, arguments);
+    var capture: Capture = undefined;
+
+    const input: Input = .{
+        .expressions = &expressions,
+        .callee = @backingInt(callee),
+        .arguments = view.slice(@FieldType(Input, "arguments"), owned),
+        .expression_base = @intCast(rows.tags.items.len),
+        .fallible = fallible,
+        .capture = if (self.capture) |boundary| captured: {
+            capture = .{ .name = boundary.name, .label = boundary.label, .failure = @backingInt(boundary.failure) };
+
+            break :captured &capture;
+        } else null,
+    };
+
+    return self.publishExpression(entry, &input);
 }
 
 pub fn builtin(self: *Self, name: @FieldType(@FieldType(node.Expression, "builtin"), "name"), arguments: []const node.ExpressionId) Error!node.ExpressionId {
@@ -344,15 +374,22 @@ pub fn builtin(self: *Self, name: @FieldType(@FieldType(node.Expression, "builti
 fn publishExpression(self: *Self, comptime entry: type, input: entry.Input) Error!node.ExpressionId {
     var buffer: [std.heap.page_size_min]u8 = undefined;
     var memory = std.heap.FixedBufferAllocator.init(&buffer);
-    const output = try zx.columns.invoke(entry.executeValue, memory.allocator(), input);
-    const rows = zx.columns.view(std.meta.Child(entry.Output), output);
-    const table = &self.builder.nodes.expressions;
-    const root = table.tags.items.len;
+    const output = zx.columns.invoke(entry.executeValue, memory.allocator(), input) catch |err| return @import("construction/publication.zig").failure(err);
+    const Output = std.meta.Child(entry.Output);
+    const composite = @hasField(Output, "nodes");
 
-    @import("../node/import_rows.zig").appendBorrowed(self.allocator, table, &rows) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.InvalidAst => unreachable,
-    };
+    if (comptime composite) {
+        if (!output.valid) return error.OutOfMemory;
+    }
+
+    const Rows = if (composite) std.meta.Child(@FieldType(Output, "nodes")) else Output;
+    const rows = zx.columns.view(Rows, if (composite) output.nodes else output);
+    const table = &self.builder.nodes.expressions;
+    const root = if (composite) output.root else table.tags.items.len;
+
+    @import("../node/import_rows.zig").appendBorrowed(self.allocator, table, &rows) catch |err| return @import("construction/publication.zig").failure(err);
+
+    if (comptime composite) self.uses_allocator = self.uses_allocator or output.uses_allocator;
 
     return @fromBackingInt(@intCast(root));
 }

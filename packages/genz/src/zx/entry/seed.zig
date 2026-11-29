@@ -22,7 +22,7 @@ fn forward(lowering: *Lower, inner: node.Function) Lower.Error!node.Declaration 
     const parameters = try lowering.allocator.dupe(node.Field, inner.parameters);
     const arguments = try lowering.allocator.alloc(node.ExpressionId, parameters.len);
     const arena = try builder.identifier("arena");
-    parameters[0] = .{ .name = "arena", .value = try builder.expression(.{ .pointer = try @import("../intrinsics.zig").standardField(lowering, &.{ "heap", "ArenaAllocator" }) }) };
+    parameters[0] = .{ .name = "arena", .value = try builder.expression(.{ .pointer = try @import("../intrinsics/seed.zig").standardField(lowering, &.{ "heap", "ArenaAllocator" }) }) };
     arguments[0] = try builder.call(try builder.field(arena, "allocator"), &.{});
 
     for (parameters[1..], arguments[1..]) |parameter, *argument| argument.* = try builder.identifier(parameter.name);

@@ -4,7 +4,7 @@ const builtin = @import("builtin");
 const Message = std.zig.Server.Message;
 pub const Input = struct { prefix: Message.PathPrefix, path: []const u8 };
 pub const Mode = enum { application, translation };
-pub const process = @import("process.zig");
+pub const process = struct { pub const run = runProcess; };
 pub const constants = source.process_constants.@"zx.constants";
 
 pub const Result = struct {
@@ -43,11 +43,6 @@ pub fn decode(allocator: std.mem.Allocator, stdout: []const u8, stderr: []const 
 const source = @import("cli_source");
 const frame_constants = source.frame_constants.@"zx.constants";
 const diagnostic_constants = source.diagnostic_constants.@"zx.constants";
-
-pub const resolveNative = @import("zx").native_lookup.Resolver(&.{
-    @This(),
-    process,
-}).resolve;
 
 comptime {
     checkLayout(std.zig.ErrorBundle.ErrorMessageList, &.{ "len", "start", "compile_log_text" }, diagnostic_constants.root_words);
@@ -146,4 +141,75 @@ pub fn decodeFrames(allocator: std.mem.Allocator, stdout: []const u8, terminatio
         .inputs_complete = outcome.status == .SuccessWithInputs,
         .termination = termination,
     };
+}
+
+const ClientMessage = std.zig.Client.Message;
+
+comptime {
+    if (@sizeOf(ClientMessage.Header) != 2 * @sizeOf(u32) or
+        @backingInt(ClientMessage.Tag.update) != constants.update_tag or
+        @backingInt(ClientMessage.Tag.exit) != constants.exit_tag)
+    {
+        @compileError("Unexpected Zig client frame layout");
+    }
+}
+
+fn runProcess(io: std.Io, allocator: std.mem.Allocator, arguments: []const []const u8, environment: *const std.process.Environ.Map, mode: Mode) !Result {
+    var child = try std.process.spawn(io, .{
+        .argv = arguments,
+        .environ_map = environment,
+        .stdin = .pipe,
+        .stdout = .pipe,
+        .stderr = .pipe,
+    });
+
+    defer child.kill(io);
+
+    var scratch_buffer: [128]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&scratch_buffer);
+    const request = try source.request.executeValue(scratch.allocator(), {});
+
+    std.debug.assert(request.len == 2 * @sizeOf(ClientMessage.Header));
+
+    try child.stdin.?.writeStreamingAll(io, request);
+
+    child.stdin.?.close(io);
+
+    child.stdin = null;
+    var buffer: std.Io.File.MultiReader.Buffer(2) = undefined;
+    var reader: std.Io.File.MultiReader = undefined;
+
+    reader.init(allocator, io, buffer.toStreams(), &.{ child.stdout.?, child.stderr.? });
+    defer reader.deinit();
+
+    while (true) {
+        const length: ?u64 = read: {
+            reader.fill(constants.reserve_bytes, .none) catch |err| switch (err) {
+                error.EndOfStream => break :read null,
+                else => return err,
+            };
+
+            break :read @max(reader.reader(0).bufferedLen(), reader.reader(1).bufferedLen());
+        };
+
+        switch (try source.backend_capture.executeValue(allocator, length)) {
+            .Done => break,
+            .More => continue,
+            .Limit => return error.BackendOutputTooLarge,
+        }
+    }
+
+    try reader.checkAnyError();
+
+    var result = try decodeFrames(allocator, reader.reader(0).buffered(), try child.wait(io), mode);
+    const stderr = reader.reader(1);
+
+    if (stderr.bufferedLen() != 0) {
+        const storage = stderr.buffer;
+        result.stderr = stderr.buffered();
+        result.captured_stderr = if (allocator.resize(storage, stderr.end)) storage[0..stderr.end] else storage;
+        stderr.buffer = &.{};
+    }
+
+    return result;
 }

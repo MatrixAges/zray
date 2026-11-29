@@ -3,15 +3,9 @@ import { max_u32 } from "core/const"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "./model"
+import type { Output as Shape } from "./shape"
 
-export type Input = {
-    expressions: Expressions,
-    rows: u32[],
-    returned?: u32,
-    index: u64,
-    next_id: u64,
-    valid: bool
-}
+export type Input = [Expressions, Shape, u64]
 
 export type Output = {
     items: u32[],
@@ -20,16 +14,23 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const returned = in.returned
+    const [expressions, shape, base] = in
+    const { rows, returned } = shape
 
     if (returned == null) {
         return {
-            items: in.rows,
-            next_id: in.next_id
+            items: rows,
+            next_id: base
         }
     }
 
-    return loop(in, {
+    return loop({
+        expressions,
+        rows,
+        index: 0,
+        next_id: base,
+        valid: true
+    }, {
         while: state => state.valid && state.index < state.rows.length,
         next: state => {
             const index = state.index

@@ -1,0 +1,49 @@
+import eligible from "../../state/ownership/eligible"
+import freshBuffer from "./fresh_buffer"
+
+import type { Buffer, BufferPlan } from "./workflow"
+
+export type Input = Buffer & {
+    target: u32,
+    represented: bool
+}
+
+export type Output = BufferPlan
+
+export default function (in: Input): Output {
+    const deferred = in.represented && in.deferred_lists
+
+    if (in.in_place && !deferred) {
+        return {
+            deferred: false,
+            in_place: true,
+            transfer: false,
+            grow: false
+        }
+    }
+
+    const transfer = eligible({
+        ...in.pick([
+            "first",
+            "transfers"
+        ]),
+        node: in.target,
+        slot: 0
+    })
+
+    const fresh = transfer && !in.iteration && freshBuffer(
+        in.pick([
+            "types",
+            "table",
+            "cache",
+            "target"
+        ])
+    )
+
+    return {
+        deferred: deferred && !fresh,
+        in_place: in.in_place || fresh,
+        transfer: in.represented && transfer,
+        grow: in.grow && !fresh
+    }
+}

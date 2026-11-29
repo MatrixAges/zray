@@ -1,89 +1,69 @@
 <Module>
+    <Type from="workflow" as="Collection" />
     <Type from="index" as="IO" />
-    <Type from="model" as="Collection" />
 
-    <Args in={Collection.Visit} out={Collection.VisitResult} />
+    <Args in={Collection.Input} out={Collection.Input} />
 
-    <Store from="work" as="work" />
+    <If on={$in.file != null && $in.selected != null && $in.kind != null}>
+        <If on={$in.file.availability != IO.Availability.Ready}>
+            <Call
+                module="files/unavailable"
+                in={{
+                    kind: $in.kind,
+                    first: $in.index == 0,
+                    availability: $in.file.availability,
+                    problem: $in.file.problem
+                }}
+            />
 
-    <Call
-        module="files/read"
-        in={$in.omit([
-            "root",
-            "row"
-        ])}
-    />
+            <Call
+                fn="complete"
+                in={{
+                    walk: $in,
+                    visit: $ctx.unavailable
+                }}
+            />
 
-    <If on={$ctx.read.readiness == Collection.Readiness.Ready}>
+            <Return value={$ctx.complete} />
+        </If>
+
         <Call
             fn="document"
             in={{
-                row: $in.row,
-                absolute: $in.absolute,
-                relative: $in.relative,
-                source: $ctx.read.source,
-                fresh: $ctx.read.fresh,
+                row: $in.index,
+                absolute: $in.selected.absolute,
+                relative: $in.selected.relative,
+                source: $in.file.source,
+                fresh: $in.file.fresh,
                 retained: $in.retained
             }}
         />
 
         <If on={$in.kind == IO.Kind.Zx}>
-            <Call
-                fn="index.collectZxReferences"
-                in={[
-                    $in.collection,
-                    $ctx.document
-                ]}
-            />
-
-            <If on={$ctx.collectZxReferences.length != 0}>
-                <Call
-                    fn="enqueue"
-                    in={{
-                        work: $store.work.pending,
-                        paths: $ctx.collectZxReferences
-                    }}
-                    setter={[$store.work.pending]}
-                />
-            </If>
-
             <Return
                 value={{
-                    readiness: Collection.Readiness.Ready
+                    ...$in,
+                    phase: Collection.Phase.ZxReferences,
+                    waiting: true,
+                    document: $ctx.document
                 }}
             />
-
-            <Else>
-                <Call
-                    module="documents/xml"
-                    in={{
-                        collection: $in.collection,
-                        root: $in.root,
-                        document: $ctx.document
-                    }}
-                />
-
-                <If on={$ctx.xml}>
-                    <Return
-                        value={{
-                            readiness: Collection.Readiness.Ready
-                        }}
-                    />
-                </If>
-            </Else>
         </If>
 
         <Return
             value={{
-                readiness: Collection.Readiness.Invalid
+                ...$in,
+                phase: Collection.Phase.ParseXml,
+                waiting: true,
+                document: $ctx.document
             }}
         />
     </If>
 
     <Return
-        value={$ctx.read.pick([
-            "readiness",
-            "problem"
-        ])}
+        value={{
+            ...$in,
+            phase: Collection.Phase.Done
+        }}
     />
 </Module>

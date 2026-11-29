@@ -41,7 +41,7 @@ pub fn constants(self: *Self, values: []const ir.Constant) Error![]const ir.Cons
     const result = try self.allocator.alloc(ir.Constant, values.len);
 
     for (values, result) |value, *owned| {
-        owned.* = try @import("../../analysis/constants/copy.zig").copy(self.allocator, value);
+        owned.* = try @import("../../analysis/constants/input.zig").copy(self.allocator, value);
         owned.type_id = try self.types.include(value.type_id);
     }
 

@@ -1,14 +1,19 @@
 import path from "std:path"
 
+import type { BundleResponse } from "./model"
+
 export type Input = {
     paths: string[],
+    bundle?: BundleResponse,
     external_includes: string[]
 }
 
 export type Output = string[]
 
 export default function (in: Input): Output {
-    const { paths, external_includes } = in
+    const { bundle, external_includes } = in
+
+    const paths = bundle == null ? in.paths : bundle.includes
 
     return loop({
         index: 0,

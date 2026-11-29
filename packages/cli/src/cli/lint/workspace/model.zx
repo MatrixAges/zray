@@ -1,8 +1,40 @@
-import type { SemanticLint, WorkspacePlan } from "lint_workflow_host"
-import type { Input as ConfigurationInput } from "../../configuration/model"
+import type { WorkspacePlan } from "lint_workflow_host"
+import type {
+    Input as ConfigurationInput,
+    Result as ConfigurationResult
+} from "../../configuration/model"
+import type { WorkspaceOutcome } from "../model"
+
+export enum Stage {
+    Start,
+    Discover,
+    Resolve,
+    CheckMember,
+    ReportMember,
+    Done
+}
+
+export type Input = {
+    stage: Stage,
+    configuration: ConfigurationInput,
+    plan?: WorkspacePlan,
+    diagnostic?: string,
+    index: u64,
+    valid: bool,
+    member_valid?: bool
+}
+
+export type Step = {
+    stage: Stage,
+    status?: WorkspaceOutcome,
+    diagnostic?: string,
+    path?: string,
+    configuration?: ConfigurationResult,
+    index?: u64,
+    valid?: bool
+}
 
 export type Member = {
-    check: SemanticLint,
     plan: WorkspacePlan,
     configuration: ConfigurationInput,
     index: u64
@@ -10,5 +42,5 @@ export type Member = {
 
 export type Members = Member & {
     valid: bool,
-    running: bool
+    pending?: Step
 }

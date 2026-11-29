@@ -1,0 +1,34 @@
+<Module>
+    <Type from="workflow" as="Collection" />
+
+    <Args in={Collection.Input} out={Collection.Input} />
+
+    <Store from="records" as="records" />
+
+    <If on={$in.kind != null}>
+        <Call
+            fn="record"
+            in={{
+                records: $store.records.selected,
+                kind: $in.kind,
+                index: $in.index
+            }}
+            setter={[$store.records.selected]}
+        />
+
+        <Return
+            value={{
+                ...$in,
+                phase: Collection.Phase.Next,
+                index: $in.index + 1
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Collection.Phase.Done
+        }}
+    />
+</Module>

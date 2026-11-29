@@ -99,7 +99,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
 
 const PreparedInputs = struct {
     sources: []const compiler.project.Source,
-    modules: []const @import("rx").ModuleSource,
+    modules: generation.PartitionedModules,
     packages: []const compiler.project.Package,
 };
 
@@ -185,8 +185,10 @@ const GenerationIO = struct {
         };
     }
 
-    fn prepareModules(self: *const GenerationIO, modules: []const @import("rx").TextSource, packages: []const compiler.project.Package) ![]const @import("rx").ModuleSource {
-        return self.resident.modules.prepare(self.owned, modules, try fingerprint.packages(self.allocator, packages));
+    fn prepareModules(self: *const GenerationIO, modules: []const @import("rx").TextSource, packages: []const compiler.project.Package) !generation.PartitionedModules {
+        const prepared = try self.resident.modules.prepare(self.owned, modules, try fingerprint.packages(self.allocator, packages));
+
+        return generation.partitionSeed(self.owned, prepared);
     }
     fn emit(
         self: *const GenerationIO,
@@ -195,7 +197,7 @@ const GenerationIO = struct {
         packages: []const compiler.project.Package,
         interfaces: interface_inputs.Result,
         sources: []const compiler.project.Source,
-        modules: []const @import("rx").ModuleSource,
+        modules: generation.PartitionedModules,
     ) ![]const u8 {
         return generation.run(self.target(io), self.owned, self.project.entries, .{
             .modules = modules,
@@ -488,10 +490,11 @@ fn prepareInputs(host: *const GenerationIO, plan: anytype) !PreparedInputs {
     for (input, catalog.modules) |*slot, doc| slot.* = .{ .path = doc.path, .source = doc.source, .packages = packages };
 
     const digest = plan.package_digest[0..@sizeOf(fingerprint.Digest)].*;
+    const modules = try host.resident.modules.prepare(host.owned, input, digest);
 
     return .{
         .sources = sources,
-        .modules = try host.resident.modules.prepare(host.owned, input, digest),
+        .modules = try generation.PartitionedModules.publish(host.owned, modules, plan.store_rows),
         .packages = packages,
     };
 }

@@ -9,21 +9,17 @@
         <If on={!$in.after_step && $in.prefix_count > 0}>
             <Call
                 fn="entry"
-                in={{
-                    condition: $in.condition,
-                    statement_base: $in.statement_base,
-                    prefix_count: $in.prefix_count
-                }}
+                in={$in}
             />
 
             <Call
                 fn="publish"
-                in={{
-                    source: $in,
-                    guard: $ctx.guard,
-                    loop: $ctx.guard.loop,
-                    entry: $ctx.entry
-                }}
+                in={[
+                    $in,
+                    $ctx.guard.loop,
+                    $ctx.guard,
+                    $ctx.entry
+                ]}
             />
 
             <Return value={$ctx.publish} />
@@ -31,11 +27,12 @@
 
         <Call
             fn="publish"
-            in={{
-                source: $in,
-                guard: $ctx.guard,
-                loop: $ctx.guard.loop
-            }}
+            in={[
+                $in,
+                $ctx.guard.loop,
+                $ctx.guard,
+                null
+            ]}
         />
 
         <Return value={$ctx.publish} />
@@ -45,10 +42,12 @@
 
     <Call
         fn="publish"
-        in={{
-            source: $in,
-            loop: $ctx.body
-        }}
+        in={[
+            $in,
+            $ctx.body,
+            null,
+            null
+        ]}
     />
 
     <Return value={$ctx.publish} />

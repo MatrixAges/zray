@@ -1,0 +1,20 @@
+import { Phase, PhaseGroup } from "./model"
+
+export type Input = Phase
+
+export type Output = PhaseGroup
+
+export default function (in: Input): Output {
+    return match in {
+        Phase.Cache => PhaseGroup.ApplicationBuild,
+        Phase.Modules => PhaseGroup.ApplicationBuild,
+        Phase.CollectInitializers => PhaseGroup.ApplicationBuild,
+        Phase.EmitInitializers => PhaseGroup.ApplicationBuild,
+        Phase.EmitState => PhaseGroup.ApplicationBuild,
+        Phase.ReportCache => PhaseGroup.Backend,
+        Phase.Toolchain => PhaseGroup.Backend,
+        Phase.ResolveNative => PhaseGroup.Backend,
+        Phase.Backend => PhaseGroup.Backend,
+        _ => PhaseGroup.GatewayBuild
+    }
+}

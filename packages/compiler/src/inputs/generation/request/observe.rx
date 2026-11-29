@@ -4,15 +4,10 @@
     <Args in={Request.Observe} out={Request.Observation} />
 
     <If on={$in.write}>
+        <Call fn="open_observation" in={$in.roots} />
+
         <Loop on={$in.row < $in.roots.length}>
-            <Call
-                module="observe_root"
-                in={{
-                    roots: $in.roots,
-                    row: 0,
-                    observed: []
-                }}
-            />
+            <Call module="observe_root" />
         </Loop>
 
         <Call

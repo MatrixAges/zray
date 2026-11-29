@@ -1,0 +1,20 @@
+import type { Coverage as Output, Input as Request } from "../effect"
+
+export type Input = [Request, bool?]
+
+export default function (in: Input): Output {
+    const [row, truth] = in
+
+    return {
+        ...row.pick([
+            "position",
+            "labels",
+            "fallback",
+            "end",
+            "case_remaining",
+            "case_stopped",
+            "inference"
+        ]),
+        truth
+    }
+}

@@ -6,12 +6,13 @@ export type Input = [Child, u32]
 
 export default function (in: Input): Output {
     const [child, right] = in
+    const [cursor, scan] = child
 
     return {
-        view: child.view,
-        left: child.left,
+        view: cursor.view,
+        left: scan.left,
         right,
-        depth: child.depth + child.count,
-        rooted: child.step == Step.Merge
+        depth: cursor.depth + cursor.count,
+        rooted: scan.step == Step.Merge
     }
 }

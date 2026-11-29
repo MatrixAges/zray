@@ -4,17 +4,10 @@
 
     <Args in={Validation.Request} out={Projection.Diagnostic?} />
 
+    <Call fn="open_cursor" in={$in} />
+
     <Loop on={$in.diagnostic == null && $in.index < $in.request.columns.left.length}>
-        <Call
-            module="advance"
-            in={{
-                request: $in,
-                index: 0,
-                source_type: null,
-                resolved: null,
-                diagnostic: null
-            }}
-        />
+        <Call module="advance" />
     </Loop>
 
     <Return value={$ctx.advance.diagnostic} />

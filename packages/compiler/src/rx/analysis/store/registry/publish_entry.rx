@@ -5,19 +5,7 @@
 
     <Store from="publication" as="publication" />
 
-    <Call
-        fn="stage_publication"
-        in={{
-            row: $in.row,
-            copy_objects: $in.retained
-        }}
-        setter={[$store.publication.definition]}
-    />
+    <Call fn="stage_publication" in={$in} setter={[$store.publication.definition]} />
 
-    <Return
-        value={{
-            ...$in,
-            row: $in.row + 1
-        }}
-    />
+    <Return value={$ctx.stage_publication} />
 </Module>

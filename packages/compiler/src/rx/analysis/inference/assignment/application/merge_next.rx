@@ -7,17 +7,7 @@
 
     <Store from="../../solve/replay" as="replay" />
 
-    <Call
-        fn="merge"
-        in={{
-            view: $in.request.view,
-            classes: $in.request.classes,
-            next: $in.next,
-            other: $in.other,
-            value: $in.value,
-            remaining: $in.remaining
-        }}
-    />
+    <Call fn="merge" in={$in} />
 
     <If on={$ctx.merge.action == Merge.Action.Depth}>
         <Call
@@ -44,15 +34,16 @@
 
         <Call fn="../../solve/read_assignment_payload" in={$store.replay.effect} />
 
-        <Return
-            value={{
-                request: $in.request,
-                next: $ctx.merge.next,
-                other: $ctx.merge.other,
-                value: $ctx.read_assignment_payload.id,
-                remaining: $ctx.read_assignment_payload.remaining
-            }}
+        <Call
+            fn="resume_merge"
+            in={[
+                $in.request,
+                $ctx.merge,
+                $ctx.read_assignment_payload
+            ]}
         />
+
+        <Return value={$ctx.resume_merge} />
     </If>
 
     <If on={$ctx.merge.action == Merge.Action.Merge}>
@@ -67,13 +58,14 @@
         />
     </If>
 
-    <Return
-        value={{
-            request: $in.request,
-            next: $ctx.merge.next,
-            other: null,
-            value: 0,
-            remaining: 0
-        }}
+    <Call
+        fn="resume_merge"
+        in={[
+            $in.request,
+            $ctx.merge,
+            null
+        ]}
     />
+
+    <Return value={$ctx.resume_merge} />
 </Module>

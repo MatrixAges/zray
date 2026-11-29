@@ -45,8 +45,8 @@ fn execute(types: *Types, view: anytype, request: ResolveRequest(@TypeOf(view)))
 
     const base = zx.ir.TypeTable.borrow(Abi.Table, types.items.view());
     const Aliases = std.meta.Child(@FieldType(Abi.Context, "aliases"));
-    const aliases = @import("../semantic/resolving/host/aliases.zig").borrow(types.aliases);
-    const alias_view = aliases.view(Aliases);
+    const aliases = zx.ir.Export.borrowNames(types.aliases);
+    const alias_view = @import("../semantic/resolving/batch/host.zig").viewAliasRows(Aliases, &aliases);
     const resolved = types.resolved.view(Abi.Cache);
 
     const context: Abi.Context = .{

@@ -1,10 +1,22 @@
-import type { ReadInput as Input, ReadWalk } from "./model"
-
-export type Output = ReadWalk
+import type { Input, ReadWalk as Output } from "./model"
 
 export default function (in: Input): Output {
+    if (in.read == null) {
+        return {
+            count: in.read_count ?? 0,
+            index: 0,
+            key_index: 0,
+            loaded: false,
+            keys: []
+        }
+    }
+
+    const previous = in.read
+
     return {
-        ...in,
-        index: 0
+        ...previous,
+        keys: in.keys ?? previous.keys,
+        loaded: true,
+        pending: null
     }
 }

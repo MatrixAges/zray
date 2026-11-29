@@ -9,8 +9,10 @@ import {
     scalar_enumeration
 } from "core/constant/const"
 import memory from "memory"
+import { readBorrowedRowText } from "memory/columns"
 
 import readU32 from "../../../../core/column_view/u32"
+import payloadWord from "../../../../core/constant/payload_word"
 import valueKind from "../../../../core/constant/value_kind"
 import remap from "../remapping/id"
 
@@ -46,8 +48,21 @@ export default function (in: Input): Output {
             const values = source.values
             const kind = memory.readScalarKind(values, row)
             const integer = kind == scalar_integer || kind == scalar_negative_integer
+            const enumerated = kind == scalar_enumeration
+            const logical = kind == scalar_boolean
+            const word = match {
+                integer || enumerated || logical => payloadWord({
+                    payload: memory.borrowScalarPayload(values, row),
+                    kind
+                }),
+                _ => 0
+            }
             const name = memory.readTextColumn(source.names, row)
-            const text = memory.readScalarText(values, row) ?? ""
+            const text = match {
+                kind == scalar_string =>
+                    readBorrowedRowText(memory.borrowScalarPayload(values, row), 0),
+                _ => ""
+            }
 
             state.rows = state.rows.push({
                 name: own_text ? strings.copy(name) : name,
@@ -60,7 +75,7 @@ export default function (in: Input): Output {
                         mapping: types
                     }),
                     kind: valueKind(kind),
-                    integer: integer ? memory.readScalarWord(values, row) : 0,
+                    integer: integer ? word : 0,
                     negative: kind == scalar_negative_integer,
                     floating: match {
                         kind == scalar_float => memory.readScalarFloat(values, row),
@@ -70,15 +85,9 @@ export default function (in: Input): Output {
                         own_text && kind == scalar_string => strings.copy(text),
                         _ => text
                     },
-                    boolean:
-                        kind == scalar_boolean &&
-                        memory.readScalarWord(values, row) != 0,
+                    boolean: logical && word != 0,
                     enumeration: match {
-                        kind == scalar_enumeration =>
-                            integers.narrow(memory.readScalarWord(
-                                values,
-                                row
-                            )),
+                        enumerated => integers.narrow(word),
                         _ => 0
                     }
                 }

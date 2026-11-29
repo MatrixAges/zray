@@ -1,21 +1,23 @@
 import type { Link as Input, Work as Output } from "./model"
 
 export default function (in: Input): Output {
-    const context = in.state.context
+    const [state, reference] = in
+
+    const context = state.context
 
     return {
-        ...in.state,
-        callee: in.reference.root,
-        request: in.reference.request,
+        ...state,
+        callee: reference.root,
+        request: reference.request,
         context: {
             ...context,
             expressions: {
                 ...context.expressions,
-                ...in.reference.nodes.omit(["string"])
+                ...reference.nodes.omit(["string"])
             },
             forms: {
                 ...context.forms,
-                string: in.reference.nodes.string
+                string: reference.nodes.string
             }
         }
     }

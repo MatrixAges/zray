@@ -1,17 +1,13 @@
 <Module>
     <Type from="model" as="Result" />
 
-    <Args in={Result.State} out={Result.State} />
+    <Args in={Result.State} out={Result.Members} />
+
+    <Call fn="open_members" in={$in} />
 
     <Loop on={$in.running}>
-        <Call
-            module="member"
-            in={{
-                ...$in,
-                running: $in.index < $in.source.members.length && $in.state.context.valid
-            }}
-        />
+        <Call module="member" />
     </Loop>
 
-    <Return value={$ctx.member.omit(["running"])} />
+    <Return value={$ctx.member} />
 </Module>

@@ -7,6 +7,7 @@ import emitField from "../../expressions/read/emit_field"
 import emitIndex from "../../expressions/read/emit_index"
 import emitLength from "../../expressions/read/emit_length"
 import readList from "../../expressions/read/items"
+import requireRow from "../../expressions/require_row"
 
 import type { Runnable as Source } from "./model"
 
@@ -65,7 +66,7 @@ export default function (in: Input): Output {
         return emitLength({
             writer,
             source: items,
-            type_expr: in.length_type ?? host.invalidLowering(),
+            type_expr: requireRow(in.length_type),
             buffered: false
         })
     }

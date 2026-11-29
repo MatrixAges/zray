@@ -2,19 +2,19 @@ import integers from "std:integer"
 import { max_u32 } from "core/const"
 import probe from "core/integer/wide_index/probe"
 
-export type Input = {
-    keys: u64[],
-    count: u64,
-    capacity: u64
-}
+import type { Storage } from "./workflow"
+
+export type Input = [Storage, u64, u64]
 
 export type Output = u32[]
 
 export default function (in: Input): Output {
+    const [storage, count, capacity] = in
+
     const empty: u32[] = []
 
     const initial = loop(empty, {
-        while: buckets => buckets.length < in.capacity,
+        while: buckets => buckets.length < capacity,
         next: buckets => {
             buckets = buckets.push(max_u32)[0]
         },
@@ -25,12 +25,12 @@ export default function (in: Input): Output {
         buckets: initial,
         position: 0
     }, {
-        while: state => state.position < in.count,
+        while: state => state.position < count,
         next: state => {
             const slot = probe({
-                keys: in.keys,
+                keys: storage.keys,
                 buckets: state.buckets,
-                key: in.keys[state.position]
+                key: storage.keys[state.position]
             })
 
             state.buckets[slot] = integers.narrow(state.position)

@@ -1,0 +1,54 @@
+<Module>
+    <Type from="model" as="Scope" />
+
+    <Args in={Scope.Input} out={Scope.Prepared} />
+
+    <Call
+        fn="../result"
+        in={{
+            ...$in.selection.pick([
+                "symbols",
+                "values",
+                "types"
+            ]),
+            result: $in.result
+        }}
+    />
+
+    <If on={!$in.selection.iteration && $ctx.result.candidate != null}>
+        <Call
+            module="../../consumer/execute/run"
+            in={{
+                ...$in.pick([
+                    "types",
+                    "result",
+                    "layout"
+                ]),
+                table: $in.expressions,
+                ...$ctx.result.candidate
+            }}
+        />
+
+        <Call
+            fn="prepared_value"
+            in={{
+                ...$in,
+                plan: $ctx.result,
+                consumed: $ctx.run
+            }}
+        />
+
+        <Return value={$ctx.prepared_value} />
+    </If>
+
+    <Call
+        fn="prepared_value"
+        in={{
+            ...$in,
+            plan: $ctx.result,
+            consumed: null
+        }}
+    />
+
+    <Return value={$ctx.prepared_value} />
+</Module>

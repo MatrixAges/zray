@@ -1,7 +1,32 @@
 <Module>
     <Type from="model" as="Expression" />
+    <Type from="effect/model" as="Operation" />
 
     <Args in={Expression.Input} out={Expression.Outcome} />
+
+    <Store from="effect/operation" as="operation" />
+
+    <Call fn="budget" in={$in.steps} />
+
+    <If on={$ctx.budget.diagnostic != null}>
+        <Return
+            value={{
+                diagnostic: $ctx.budget.diagnostic
+            }}
+        />
+    </If>
+
+    <Call
+        fn="effect/submit"
+        in={{
+            request: {
+                step: Operation.Step.Advance,
+                steps: $ctx.budget.steps
+            },
+            previous: $store.operation.exchange
+        }}
+        setter={[$store.operation.exchange]}
+    />
 
     <Call fn="depth" in={$in.depth} />
 
@@ -23,21 +48,21 @@
     >
         <Call
             fn="project"
-            in={{
-                columns: $in.columns,
-                payload: $ctx.prepare.payload
-            }}
+            in={[
+                $in.columns,
+                $ctx.prepare.payload
+            ]}
         />
 
         <Call module="evaluate" in={$ctx.project.expression} />
 
         <Call
             fn="field"
-            in={{
-                value: $ctx.evaluate,
-                layout: $in.layout,
-                index: $ctx.project.index
-            }}
+            in={[
+                $ctx.evaluate,
+                $in.layout,
+                $ctx.project.index
+            ]}
         />
 
         <Return
@@ -45,6 +70,18 @@
                 value: $ctx.field
             }}
         />
+    </If>
+
+    <If on={$ctx.prepare.literal}>
+        <Call
+            fn="literal"
+            in={[
+                $in,
+                $ctx.prepare
+            ]}
+        />
+
+        <Return value={$ctx.literal} />
     </If>
 
     <Switch on={$ctx.prepare.kind}>
@@ -58,66 +95,6 @@
             />
 
             <Return value={$ctx.reference} />
-        </Case>
-
-        <Case value={Expression.ExpressionKind.Integer}>
-            <Call
-                fn="literal"
-                in={{
-                    columns: $in.columns,
-                    payload: $ctx.prepare.payload,
-                    types: $in.types,
-                    type_id: $ctx.prepare.type_id,
-                    kind: Expression.ExpressionKind.Integer
-                }}
-            />
-
-            <Return value={$ctx.literal} />
-        </Case>
-
-        <Case value={Expression.ExpressionKind.NegativeInteger}>
-            <Call
-                fn="literal"
-                in={{
-                    columns: $in.columns,
-                    payload: $ctx.prepare.payload,
-                    types: $in.types,
-                    type_id: $ctx.prepare.type_id,
-                    kind: Expression.ExpressionKind.NegativeInteger
-                }}
-            />
-
-            <Return value={$ctx.literal} />
-        </Case>
-
-        <Case value={Expression.ExpressionKind.EnumValue}>
-            <Call
-                fn="literal"
-                in={{
-                    columns: $in.columns,
-                    payload: $ctx.prepare.payload,
-                    types: $in.types,
-                    type_id: $ctx.prepare.type_id,
-                    kind: Expression.ExpressionKind.EnumValue
-                }}
-            />
-
-            <Return value={$ctx.literal} />
-        </Case>
-
-        <Case value={Expression.ExpressionKind.Boolean}>
-            <Call
-                fn="literal"
-                in={{
-                    columns: $in.columns,
-                    payload: $ctx.prepare.payload,
-                    types: $in.types,
-                    type_id: $ctx.prepare.type_id,
-                    kind: Expression.ExpressionKind.Boolean
-                }}
-            />
-
-            <Return value={$ctx.literal} />
         </Case>
 
         <Case value={Expression.ExpressionKind.Unit}>
@@ -136,13 +113,11 @@
 
             <Call
                 fn="unary"
-                in={{
-                    operand: $ctx.evaluate,
-                    columns: $in.columns,
-                    payload: $ctx.prepare.payload,
-                    types: $in.types,
-                    type_id: $ctx.prepare.type_id
-                }}
+                in={[
+                    $ctx.evaluate,
+                    $in,
+                    $ctx.prepare
+                ]}
             />
 
             <Return value={$ctx.unary} />
@@ -204,24 +179,28 @@
 
         <Case value={Expression.ExpressionKind.Conditional}>
             <Call
-                module="conditional"
-                in={{
-                    columns: $in.columns,
-                    payload: $ctx.prepare.payload
-                }}
+                fn="payload"
+                in={[
+                    $in.columns,
+                    $ctx.prepare.payload
+                ]}
             />
+
+            <Call module="conditional" />
 
             <Return value={$ctx.conditional} />
         </Case>
 
         <Case value={Expression.ExpressionKind.Match}>
             <Call
-                module="match_value"
-                in={{
-                    columns: $in.columns,
-                    payload: $ctx.prepare.payload
-                }}
+                fn="payload"
+                in={[
+                    $in.columns,
+                    $ctx.prepare.payload
+                ]}
             />
+
+            <Call module="match_value" />
 
             <Return value={$ctx.match_value} />
         </Case>
@@ -229,11 +208,11 @@
         <Case value={Expression.ExpressionKind.Tuple}>
             <Call
                 module="aggregate"
-                in={{
-                    columns: $in.columns,
-                    payload: $ctx.prepare.payload,
-                    object: false
-                }}
+                in={[
+                    $in.columns,
+                    $ctx.prepare.payload,
+                    false
+                ]}
             />
 
             <Return value={$ctx.aggregate} />
@@ -242,11 +221,11 @@
         <Case value={Expression.ExpressionKind.Object}>
             <Call
                 module="aggregate"
-                in={{
-                    columns: $in.columns,
-                    payload: $ctx.prepare.payload,
-                    object: true
-                }}
+                in={[
+                    $in.columns,
+                    $ctx.prepare.payload,
+                    true
+                ]}
             />
 
             <Return value={$ctx.aggregate} />

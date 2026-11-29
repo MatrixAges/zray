@@ -7,17 +7,21 @@
 
     <Call
         fn="stage"
-        in={{
-            row: $in.row,
-            path: $in.keys[$in.row]
-        }}
+        in={[
+            $in.row,
+            $in.keys[$in.row],
+            null
+        ]}
         setter={[$store.registration.effect]}
     />
 
-    <Return
-        value={{
-            keys: $in.keys,
-            row: $in.row + 1
-        }}
+    <Call
+        fn="cursor"
+        in={[
+            $in.keys,
+            $in.row + 1
+        ]}
     />
+
+    <Return value={$ctx.cursor} />
 </Module>

@@ -6,14 +6,10 @@
 
     <Store from="documents" as="documents" />
 
+    <Call fn="open_load" in={$in} />
+
     <Loop on={$in.row < $in.load.roots.length}>
-        <Call
-            module="load_next"
-            in={{
-                load: $in,
-                row: 0
-            }}
-        />
+        <Call module="load_next" />
     </Loop>
 
     <Call fn="read_documents" in={$store.documents.loaded} />

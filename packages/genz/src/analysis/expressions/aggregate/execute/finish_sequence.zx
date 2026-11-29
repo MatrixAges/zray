@@ -1,5 +1,4 @@
-import { collectAstSpans } from "ast_rows"
-
+import collectAstSpans from "../../../../ast/rows/collect_spans"
 import finishStored from "../../../aggregate/execute/finish_stored"
 
 import type { AstWriter } from "ast_rows"
@@ -17,7 +16,15 @@ export type Output = u32
 export default function (in: Input): Output {
     const { writer, frame, value, spans } = in
 
-    const span = collectAstSpans(writer, [], [], spans, 0, true, false)
+    const span = collectAstSpans([
+        writer,
+        [],
+        [],
+        spans,
+        0,
+        true,
+        false
+    ])
 
     return finishStored([
         frame,

@@ -1,54 +1,23 @@
 <Module>
     <Type from="model" as="Driver" />
 
-    <Args in={Driver.BuildResult} out={void} />
-
-    <Store from="state" as="watch_state" />
+    <Args in={Driver.Exchange} out={Driver.Exchange} />
 
     <If on={$in.status == Driver.Status.Success}>
-        <Call
-            fn="index.captureSnapshot"
-            in={[
-                $in.watch,
-                Driver.SnapshotSlot.Success,
-                $in.has_published_snapshot
-            ]}
-        />
-
-        <Call
-            fn="record_snapshot"
-            in={{
-                snapshots: $store.watch_state.snapshots,
-                observed: $ctx.captureSnapshot
+        <Return
+            value={{
+                ...$in,
+                phase: Driver.Phase.Capture,
+                request: {
+                    operation: Driver.Operation.Capture,
+                    snapshot: Driver.SnapshotSlot.Success,
+                    published: $in.has_published_snapshot
+                }
             }}
-            setter={[$store.watch_state.snapshots]}
         />
-
-        <Else>
-            <Call
-                module="restore"
-                in={{
-                    watch: $in.watch,
-                    observed: $store.watch_state.snapshots.observed
-                }}
-            />
-
-            <Call
-                fn="index.captureSnapshot"
-                in={[
-                    $in.watch,
-                    Driver.SnapshotSlot.Failure,
-                    false
-                ]}
-            />
-
-            <Call
-                fn="record_snapshot"
-                in={{
-                    snapshots: $store.watch_state.snapshots
-                }}
-                setter={[$store.watch_state.snapshots]}
-            />
-        </Else>
     </If>
+
+    <Call module="restore" in={$in} />
+
+    <Return value={$ctx.restore} />
 </Module>

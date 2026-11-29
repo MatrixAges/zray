@@ -1,24 +1,11 @@
 <Module>
     <Type from="reset" as="Reset" />
-    <Type from="operation" as="Operation" />
 
     <Args in={Reset.Worker} out={Reset.Worker} />
 
     <Store from="workspace" as="workspace" />
 
-    <Call
-        fn="stage"
-        in={[
-            Operation.Action.ResetWorker,
-            $in.index
-        ]}
-        setter={[$store.workspace.effect]}
-    />
+    <Call fn="reset_worker" in={$in} setter={[$store.workspace.effect]} />
 
-    <Return
-        value={{
-            ...$in,
-            index: $in.index + 1
-        }}
-    />
+    <Return value={$ctx.reset_worker} />
 </Module>

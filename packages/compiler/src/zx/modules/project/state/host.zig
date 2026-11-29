@@ -43,35 +43,24 @@ pub fn open(allocator: std.mem.Allocator, context: *const Context) std.mem.Alloc
             .Native => failure("invalid shared native module table"),
             .Nominal => failure("invalid shared nominal type table"),
             .Ready => .{ .state = .{
-                .types = ownedColumns(ir.TypeStorage, opened.snapshot.?.types),
-                .native_modules = ownedColumns(ir.NativeModuleStorage, opened.snapshot.?.modules),
-                .origins = .{ .allocator = allocator, .items = ownedColumns(Origins.Storage, opened.snapshot.?.origins) },
+                .types = zx.columns.storage.adopt(ir.TypeStorage, opened.snapshot.?.types),
+                .native_modules = zx.columns.storage.adopt(ir.NativeModuleStorage, opened.snapshot.?.modules),
+                .origins = .{ .allocator = allocator, .items = zx.columns.storage.adopt(Origins.Storage, opened.snapshot.?.origins) },
             } },
         };
     }
 
-    if (context.types.count() != 0 and !@import("../../../ir/type_rules.zig").validate(context.types)) return failure("invalid shared type table");
-    if (!@import("../../native_context.zig").valid(context.types, context.native_modules)) return failure("invalid shared native module table");
-    if (!try @import("../../../analysis/semantic/origins.zig").valid(context.types, context.nominal_types)) return failure("invalid shared nominal type table");
+    if (context.types.count() != 0 and !@import("../../../ir/validate.zig").validateTypes(context.types)) return failure("invalid shared type table");
+    if (!@import("../../native.zig").Context.valid(context.types, context.native_modules)) return failure("invalid shared native module table");
+    if (!try @import("../../nominal_origins.zig").valid(context.types, context.nominal_types)) return failure("invalid shared nominal type table");
 
     const types = try @import("../../../analysis/type_table.zig").storage(allocator, context.types);
-    const native_modules = try @import("../../native_context.zig").storage(allocator, context.native_modules);
+    const native_modules = try @import("../../native.zig").Context.storage(allocator, context.native_modules);
     var origins: Origins = .{ .allocator = allocator };
 
     try origins.copyValidated(types.view(), context.nominal_types);
 
     return .{ .state = .{ .types = types, .native_modules = native_modules, .origins = origins } };
-}
-
-fn ownedColumns(comptime Storage: type, snapshot: anytype) Storage {
-    var storage: Storage = undefined;
-
-    // The validated snapshot allocates every column in the project allocator.
-    inline for (@typeInfo(Storage).@"struct".field_names) |name| {
-        @field(storage, name) = @FieldType(Storage, name).fromOwnedSlice(@constCast(@field(snapshot, name)));
-    }
-
-    return storage;
 }
 
 fn failure(message: []const u8) Open {

@@ -105,10 +105,20 @@ fn failure(err: anyerror) Lower.Error {
 }
 
 fn seed(self: *Lower, errors: ?[]const []const u8) Lower.Error!void {
-    self.allows_allocation = @import("policy.zig").allowsAllocation(errors);
+    self.allows_allocation = allowsAllocation(errors);
 
     for (self.names, 0..) |*name, index| name.* = if (index == 0) "in" else try std.fmt.allocPrint(self.allocator, "value_{d}", .{index});
 
     @memset(self.used, false);
     @memset(self.cache_reads, 0);
+}
+
+pub fn allowsAllocation(errors: ?[]const []const u8) bool {
+    const names = errors orelse return true;
+
+    for (names) |name| {
+        if (std.mem.eql(u8, name, "OutOfMemory")) return true;
+    }
+
+    return false;
 }

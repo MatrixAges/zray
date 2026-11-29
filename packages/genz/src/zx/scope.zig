@@ -78,7 +78,7 @@ fn lowerBinding(self: *Lower, output: *std.ArrayList(node.Statement), binding: s
     return switch (binding.action) {
         .Reuse => (try reuse.*.?.publishSeed(self, output, binding.position)).?,
         .Skip => .{},
-        .Task => @import("tasks/root.zig").bind(self, self.names[@backingInt(binding.symbol.?)], binding.value, false),
+        .Task => @import("tasks/root_seed.zig").bindBlock(self, self.names[@backingInt(binding.symbol.?)], binding.value, false),
         .Discard, .Value, .Ordinary => publishBinding(self, output, binding, result_type, reuse.* != null and reuse.*.?.variables[binding.position]),
         .Iteration => unreachable,
     };

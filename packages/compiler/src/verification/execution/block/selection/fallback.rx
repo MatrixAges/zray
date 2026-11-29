@@ -14,26 +14,16 @@
 
     <Call module="../boolean" />
 
-    <If on={$in.fallback != null}>
-        <Call
-            module="../effect/run"
-            in={{
-                step: Operation.Step.Child,
-                row: $in.fallback,
-                path: {
-                    path: $ctx.boolean,
-                    violations: $in.violations
-                }
-            }}
-        />
-
-        <Return value={$ctx.run.path} />
-    </If>
-
-    <Return
-        value={{
-            path: $ctx.boolean,
-            violations: $in.violations
-        }}
+    <Call
+        fn="case_child"
+        in={[
+            $in,
+            $ctx.boolean,
+            true
+        ]}
     />
+
+    <Call module="../child" />
+
+    <Return value={$ctx.child} />
 </Module>

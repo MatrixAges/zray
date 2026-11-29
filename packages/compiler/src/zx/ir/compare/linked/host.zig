@@ -14,7 +14,7 @@ pub fn View(comptime Functions: type) type {
 
     const Table = struct {
         headers: Headers,
-        rows: [groups.len]memory.ReferenceRows,
+        rows: [groups.len]memory.ReferenceColumn,
         references: [groups.len]References,
         view: Part,
         fn borrow(self: *@This(), table: *const ir.FunctionTable) void {

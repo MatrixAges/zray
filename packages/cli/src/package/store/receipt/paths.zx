@@ -1,20 +1,31 @@
 import bytes from "std:bytes"
+import integers from "std:integer"
 
+import get from "../../core/bytes/index/get"
+import insert from "../../core/bytes/index/insert"
 import normalize from "../../package/archive/path/normalize"
 import { digest_width } from "../const"
 import { Status } from "./model"
 
 import type { ReceiptFile } from "package_receipt_host"
-import type { Output } from "./model"
+import type { Index } from "../../core/bytes/index/model"
+import type { Paths as Output } from "./model"
 
 export type Input = ReceiptFile[]
 
 export default function (in: Input): Output {
     const count = in.length
 
+    const index: Index = {
+        keys: [],
+        values: [],
+        buckets: []
+    }
+
     return loop({
         row: 0,
-        status: Status.Valid
+        status: Status.Valid,
+        index
     }, {
         while: state => state.status == Status.Valid && state.row < count,
         next: state => {
@@ -37,27 +48,25 @@ export default function (in: Input): Output {
                 } else {
                     const wanted = bytes.fromText(path)
 
-                    const duplicate = loop(0, {
-                        while: prev =>
-                            prev < row &&
-                            !bytes.equals(
-                                bytes.fromText(in[prev].path),
-                                wanted
-                            ),
-                        next: prev => {
-                            prev += 1
-                        },
-                        return: prev => prev < row
+                    const duplicate = get({
+                        index: state.index,
+                        key: wanted
                     })
 
-                    if (duplicate) {
+                    if (duplicate != null) {
                         state.status = Status.InvalidPackageReceipt
+                    } else {
+                        state.index = insert({
+                            index: state.index,
+                            key: wanted,
+                            value: integers.narrow(row)
+                        })
                     }
                 }
             }
 
             state.row += 1
         },
-        return: state => state.status
+        return: state => state.omit(["row"])
     })
 }

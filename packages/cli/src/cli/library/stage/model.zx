@@ -1,30 +1,51 @@
-import type { Stage } from "library_stage_host"
-import type { Status as AbiStatus } from "../../abi/plan/model"
-import type { Input as Abi } from "../../abi/workflow"
-import type { Files } from "../../workspace_files/model"
-import type { Input as PublicationLayout } from "../publication/layout/model"
-import type { Preparation } from "../resources/model"
+import type { PublicationLayout, StageAbiFile, StageModule } from "library_stage_host"
+import type { TextColumn } from "memory"
+import type { Input as Abi, Output as RenderedAbi } from "../../abi/workflow"
+import type { Output as Inventory } from "../inventory/model"
+import type { Input as LayoutInput } from "../publication/layout/model"
+import type { Cursor, Preparation } from "../resources/model"
 
-export type Input = {
-    stage: Stage,
-    abi: Abi,
-    layout: PublicationLayout,
-    resources: Preparation,
-    files: StageFiles
+export enum Phase {
+    Start,
+    Resources,
+    Bundle,
+    Artifact,
+    Manifest,
+    Render,
+    Inventory,
+    Done
 }
 
-export type Output = {
-    abi_status: AbiStatus,
-    paths?: string[]
+export type Input = {
+    phase: Phase,
+    abi: Abi,
+    layout: LayoutInput,
+    resources: Preparation,
+    files: StageFiles,
+    rendered?: RenderedAbi,
+    cursor: Cursor,
+    plan?: PublicationLayout,
+    library_paths: string[],
+    views: string?[],
+    build_source?: string,
+    inventory?: Inventory,
+    invalid_layout: bool
 }
 
 export type StageFiles = {
     abi_path: string,
     build_path: string,
-    abi: string,
-    aliases: Files,
-    generated: Files,
-    public: Files
+    generated: TextColumn,
+    public: TextColumn
+}
+
+export type PlannedFiles = {
+    modules: StageModule[],
+    sources: TextColumn
+}
+
+export type PlannedFile = PlannedFiles & {
+    index: u64
 }
 
 export type File = {
@@ -35,9 +56,15 @@ export type File = {
 
 export type FileGroup = {
     directory: string,
-    files: Files
+    files: PlannedFiles
 }
 
 export type FileWrite = FileGroup & {
+    index: u64
+}
+
+export type AliasWrite = {
+    directory: string,
+    views: StageAbiFile[],
     index: u64
 }

@@ -1,0 +1,27 @@
+import { Action } from "./model"
+
+import type { Output as Propagation } from "./model"
+import type { Cursor as Output, Diagnostic } from "./workflow"
+
+export type Input = [Output, Propagation, Diagnostic?]
+
+export default function (in: Input): Output {
+    const [cursor, propagation, diagnostic] = in
+
+    if (propagation.action == Action.Unify) {
+        const start = propagation.row + 1
+
+        return {
+            request: cursor.request,
+            start,
+            running: start < cursor.request.view.values.length,
+            diagnostic: null
+        }
+    }
+
+    return {
+        ...cursor,
+        running: false,
+        diagnostic: diagnostic == null ? cursor.diagnostic : diagnostic
+    }
+}

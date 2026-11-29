@@ -1,6 +1,6 @@
-import memory from "memory"
-
 import appendEntries from "./append_entries"
+import edgeAt from "./edge_at"
+import countEdges from "./edge_count"
 import publishGroup from "./publish_group"
 
 import type { Entry, Input } from "./model"
@@ -8,9 +8,10 @@ import type { Entry, Input } from "./model"
 export type Output = Entry[]
 
 export default function (in: Input): Output {
-    const { owner, targets, aliases, surfaces } = in
+    const { owner, surfaces } = in
 
-    const edges = memory.listLength(targets, owner)
+    const routes = in.omit(["name"])
+    const edges = countEdges(routes)
     const empty: Entry[] = []
 
     return loop({
@@ -20,19 +21,21 @@ export default function (in: Input): Output {
         while: state => state.index <= edges,
         next: state => {
             const own = state.index == edges
-            const target = match own {
-                true => owner,
-                _ => memory.readListIndex(targets, owner, state.index)
-            }
-            const name = match own {
-                true => in.name,
-                _ => memory.readListText(aliases, owner, state.index)
+            const edge = match own {
+                true => ({
+                    target: owner,
+                    name: in.name
+                }),
+                _ => edgeAt({
+                    routes,
+                    index: state.index
+                })
             }
 
             const items = publishGroup({
-                rows: surfaces[target].rows,
-                target,
-                name
+                rows: surfaces[edge.target].rows,
+                target: edge.target,
+                name: edge.name
             })
 
             state.entries = appendEntries({

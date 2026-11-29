@@ -6,14 +6,14 @@ import { smt_false, smt_true } from "../../scalar/const"
 import enumWidth from "../../scalar/enum_width"
 import numeric from "../../scalar/integer_traits"
 
-import type { Outcome as Output, TypedPayload } from "./model"
+import type { Input as Expression, Outcome as Output, Prepared } from "./model"
 
-export type Input = TypedPayload & {
-    kind: ExpressionKind
-}
+export type Input = [Expression, Prepared]
 
 export default function (in: Input): Output {
-    const { columns, payload, types, type_id, kind } = in
+    const [expression, prepared] = in
+    const { columns, types } = expression
+    const { payload, type_id, kind } = prepared
 
     if (kind == ExpressionKind.Boolean) {
         return {

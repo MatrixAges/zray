@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Cache" />
 
-    <Args in={Cache.NativeWalk} out={Cache.NativeWalk} />
+    <Args in={Cache.ReadWalk} out={Cache.ReadWalk} />
 
     <Store from="seen" as="disk_imports" />
 
@@ -9,34 +9,28 @@
         fn="admit_native"
         in={{
             seen: $store.disk_imports.seen,
-            key: $in.keys[$in.index]
+            key: $in.keys[$in.key_index]
         }}
         setter={[$store.disk_imports.seen]}
     />
 
     <If on={$ctx.admit_native}>
-        <Call
-            fn="../index.loadDiskSemanticNative"
-            in={[
-                $in.compilation,
-                $in.keys[$in.index]
-            ]}
+        <Return
+            value={{
+                ...$in,
+                key_index: $in.key_index + 1,
+                pending: {
+                    operation: Cache.Operation.Native,
+                    key: $in.keys[$in.key_index]
+                }
+            }}
         />
-
-        <If on={$ctx.loadDiskSemanticNative != null}>
-            <Return
-                value={{
-                    ...$in,
-                    error_name: $ctx.loadDiskSemanticNative
-                }}
-            />
-        </If>
     </If>
 
     <Return
         value={{
             ...$in,
-            index: $in.index + 1
+            key_index: $in.key_index + 1
         }}
     />
 </Module>

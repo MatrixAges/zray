@@ -4,7 +4,7 @@ const node = @import("../../node.zig");
 const Context = @import("root.zig");
 const Lower = @import("../lower.zig");
 const aggregate = @import("../aggregate.zig");
-const intrinsic = @import("../intrinsics.zig");
+const intrinsic = @import("../intrinsics/seed.zig");
 const buffer = @import("buffer_seed.zig");
 
 pub fn operation(self: *Context, id: ir.ExprId) Lower.Error!node.ExpressionId {

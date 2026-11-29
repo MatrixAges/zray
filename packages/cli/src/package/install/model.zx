@@ -7,6 +7,7 @@ import type {
     Release
 } from "installation_host"
 import type { TextColumn } from "memory"
+import type { Manifests } from "../../package_rules/workspace/manifest/model"
 
 export enum Status {
     Installed,
@@ -20,7 +21,15 @@ export enum Status {
     InstalledManifestMissing,
     InvalidInstalledManifest,
     InstalledManifestDoesNotMatchLock,
-    InvalidLockPackageCount
+    InvalidLockPackageCount,
+    InvalidLockWorkspaceTarget,
+    InvalidLockWorkspacePath,
+    LockVersionMismatch,
+    InvalidRange,
+    InvalidVersion,
+    Overflow,
+    TooManyLockDependencies,
+    PackageVersionNotFound
 }
 
 export type LockedArchives = {
@@ -38,23 +47,23 @@ export type Fetch = {
 export type Input = {
     configuration: string,
     index?: string,
+    embedded_index: u8[],
+    limit: u64,
     member_views: Members,
     workspace_declarations: MemberDeclarations,
-    previous?: Previous,
+    manifests: Manifests,
     fetch: Fetch,
     members: u64,
     maximum_edges: u64,
     maximum_packages: u64,
-    maximum_bytes: u64,
     root: string,
-    has_lock: bool,
-    locked_workspace: string?[],
-    locked_archives: LockedArchives,
     frozen: bool
 }
 
 export type Fresh = {
     index?: string,
+    embedded_index: u8[],
+    limit: u64,
     member_views: Members,
     workspace_declarations: MemberDeclarations,
     fetch: Fetch,
@@ -104,7 +113,6 @@ export type Publication = {
     configuration: string,
     previous?: Previous,
     root: string,
-    maximum_bytes: u64,
     paths: string[]
 }
 

@@ -6,7 +6,78 @@ const Module = @import("module.zig");
 const expression = @import("expression.zig");
 const target = @import("call/target.zig");
 const Lowering = @import("program.zig");
-pub const Metadata = @import("project/mixed/metadata.zig");
+
+pub const Metadata = struct {
+    const Self = @This();
+    const ir = zx.ir;
+    const generated = @import("rx_options").generated_graph;
+
+    calls: []Module.Call,
+    result: ?ir.Program,
+    functions: usize,
+    natives: usize,
+    initializers: usize,
+    /// Detaches the entry observations from the growable project columns before linking.
+    fn capture(flow: *@import("flow_compile.zig")) std.mem.Allocator.Error!?*Self {
+        const calls = flow.calls.items;
+
+        if (calls.len == 0 and flow.root_return == null) return null;
+
+        const options = flow.inputs;
+        const types = (try flow.takeTypeStorage()).view();
+        const functions = options.shared_functions.count();
+
+        if (comptime generated) {
+            const rule = @import("generated_rx_capture_mixed_observations");
+            const lists = functionRows(calls);
+            var input: std.meta.Child(rule.Input) = .{ .functions = @ptrCast(&lists), .first = 0, .count = calls.len, .shared_functions = functions };
+            const descriptor: *const std.meta.Child(rule.Input) = &input;
+            var buffer: [512]u8 = undefined;
+            var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+
+            while (input.first < input.count) {
+                scratch.reset();
+
+                const plan = rule.executeIn(scratch.allocator(), descriptor) catch unreachable;
+
+                for (calls[@intCast(input.first)..@intCast(plan.end)]) |*call| detach(call, types, plan.shared);
+
+                input.first = plan.end;
+            }
+        } else {
+            for (calls) |*call| detach(call, types, call.callee.functions.count() == functions);
+        }
+
+        const retained = try flow.allocator.create(Self);
+
+        retained.* = .{
+            .calls = calls,
+            .result = if (flow.root_return) |value| value.* else null,
+            .functions = functions,
+            .natives = options.native_modules.count(),
+            .initializers = options.store_initializers.len,
+        };
+
+        if (retained.result) |*result| {
+            result.types = types;
+            result.native_modules = .{};
+        }
+
+        return retained;
+    }
+    pub fn functionRows(calls: []const Module.Call) zx.memory.ListColumn {
+        return zx.memory.borrowSliceColumn(&.{ "callee", "functions", "files" }, calls);
+    }
+    fn detach(call: *Module.Call, types: ir.TypeTable, shared: bool) void {
+        if (shared) call.callee.functions = .{};
+
+        call.callee.types = types;
+        call.callee.native_modules = .{};
+        call.argument.types = types;
+        call.argument.native_modules = .{};
+        call.store_initializers = &.{};
+    }
+};
 
 pub const Body = struct {
     lowered: Lowering.Result,

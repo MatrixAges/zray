@@ -72,7 +72,7 @@ const InputFrame = struct {
     const Current = @import("../native.zig").Current;
     const Origins = @import("../../nominal_origins.zig");
     const borrow = @import("zx").columns;
-    const names = @import("../../../ir/canonical/validation/names/view.zig");
+    const names = ir.Export;
     const RequestInput = std.meta.Child(@import("generated_native_restore").Input);
     const Validation = std.meta.Child(@FieldType(RequestInput, "validation"));
     const Request = std.meta.Child(@FieldType(Validation, "request"));
@@ -87,7 +87,7 @@ const InputFrame = struct {
     types: std.meta.Child(@FieldType(Validation, "types")),
     base: std.meta.Child(@FieldType(RequestInput, "base")),
     base_origins: std.meta.Child(@FieldType(RequestInput, "base_origins")),
-    export_rows: names.Rows,
+    export_rows: names.NameRows,
     exports: std.meta.Child(@FieldType(Request, "exports")),
     request: Request,
     validation: Validation,
@@ -105,8 +105,8 @@ const InputFrame = struct {
         self.types = ir.TypeTable.borrow(@TypeOf(self.types), artifact.types);
         self.base = ir.TypeTable.borrow(@TypeOf(self.base), current.types.view());
         self.base_origins = Origins.Table.borrow(@TypeOf(self.base_origins), current.origins.items.view());
-        self.export_rows = names.borrow(artifact.exports);
-        self.exports = names.view(@TypeOf(self.exports), &self.export_rows);
+        self.export_rows = names.borrowNames(artifact.exports);
+        self.exports = names.viewNames(@TypeOf(self.exports), &self.export_rows);
 
         self.request = .{
             .path = artifact.path,

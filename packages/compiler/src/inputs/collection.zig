@@ -188,33 +188,6 @@ pub const order = struct {
             start = end;
         }
     }
-    pub fn select(comptime Row: type, backing: std.mem.Allocator, source: []const Row, indices: []const u64, target: []Row) !void {
-        if (comptime !generated) {
-            for (target, indices) |*row, index| row.* = source[@intCast(index)];
-
-            return;
-        }
-
-        var scratch = std.heap.ArenaAllocator.init(backing);
-
-        defer scratch.deinit();
-
-        const memory = zx.memory;
-        const rule = @import("generated_input_row_selection");
-        const from = memory.borrowNestedColumn(Row, &.{}, source);
-
-        const input: std.meta.Child(rule.Input) = .{
-            .source = @ptrCast(&from),
-            .indices = indices,
-            .width = @sizeOf(Row),
-        };
-
-        const records = try rule.executeIn(scratch.allocator(), &input);
-
-        for (records, target) |record, *slot| {
-            @memcpy(std.mem.asBytes(slot), record);
-        }
-    }
     fn sortSeed(comptime Row: type, rows: []Row) void {
         std.mem.sort(Row, rows, {}, struct {
             fn less(_: void, left: Row, right: Row) bool {

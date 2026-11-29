@@ -9,6 +9,14 @@ export default function (in: Input): Output {
     const kind = columns.kinds[id]
     const payload = integers.widen(columns.payloads[id])
 
+    const literal = match kind {
+        ExpressionKind.Integer => true,
+        ExpressionKind.NegativeInteger => true,
+        ExpressionKind.EnumValue => true,
+        ExpressionKind.Boolean => true,
+        _ => false
+    }
+
     const first = match kind {
         ExpressionKind.Reference => columns.references[payload],
         ExpressionKind.Call => columns.call_functions[payload],
@@ -22,6 +30,7 @@ export default function (in: Input): Output {
 
     return {
         kind,
+        literal,
         payload,
         type_id: columns.types[id],
         first,

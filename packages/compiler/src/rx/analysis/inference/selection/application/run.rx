@@ -5,14 +5,16 @@
 
     <Args in={Selection.Request} out={void} />
 
+    <Call
+        fn="advance_cursor"
+        in={[
+            $in,
+            0
+        ]}
+    />
+
     <Loop on={$in.position < $in.request.count}>
-        <Call
-            module="advance"
-            in={{
-                request: $in,
-                position: 0
-            }}
-        />
+        <Call module="advance" />
     </Loop>
 
     <If on={$in.final}>

@@ -1,28 +1,34 @@
 <Module>
-    <Type from="model" as="Model" />
+    <Type from="workflow" as="Preparation" />
 
-    <Args in={Model.ModulePathWalk} out={Model.ModulePathWalk} />
+    <Args in={Preparation.Input} out={Preparation.Input} />
 
-    <Call
-        fn="index.resolvePathParts"
-        in={[
-            $in.root,
-            $in.paths[$in.index]
-        ]}
-    />
+    <If on={$in.paths != null && $in.index < $in.paths.length}>
+        <Call
+            fn="index.resolvePathParts"
+            in={[
+                $in.root,
+                $in.paths[$in.index]
+            ]}
+        />
 
-    <Call
-        fn="index.validatePreparedPath"
-        in={[
-            $in.preparation,
-            $ctx.resolvePathParts
-        ]}
-    />
+        <Return
+            value={{
+                ...$in,
+                phase: Preparation.Phase.ValidateModule,
+                waiting: true,
+                path: $ctx.resolvePathParts,
+                index: $in.index + 1
+            }}
+        />
+    </If>
 
     <Return
         value={{
             ...$in,
-            index: $in.index + 1
+            phase: Preparation.Phase.Types,
+            waiting: true,
+            index: 0
         }}
     />
 </Module>

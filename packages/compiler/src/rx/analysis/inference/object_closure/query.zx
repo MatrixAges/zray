@@ -11,15 +11,16 @@ import {
 import type { Kind as Shape } from "../unification/model"
 import type { Cache } from "./cache"
 
-export type Input = {
+export type Request = {
     root: u32,
     kind: Shape,
     revision: u64,
     constructions: u64,
     selections: u64,
-    cache: Cache,
     spread: bool
 }
+
+export type Input = [Request, Cache]
 
 export enum Action {
     Accept,
@@ -35,27 +36,28 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const [request, cache] = in
+
     const rejected: Output = {
         action: Action.Reject,
         position: 0,
         shared: false
     }
 
-    if (in.kind == Kind.Known) {
+    if (request.kind == Kind.Known) {
         return {
             ...rejected,
             action: Action.Accept
         }
     }
 
-    if (in.constructions == 0 && in.selections == 0) {
+    if (request.constructions == 0 && request.selections == 0) {
         return rejected
     }
 
-    const cache = in.cache
     const keys = cache.index[keys_slot]
 
-    if (keys.length == 0 || cache.revision != in.revision) {
+    if (keys.length == 0 || cache.revision != request.revision) {
         return {
             ...rejected,
             action: Action.Rebuild
@@ -65,21 +67,21 @@ export default function (in: Input): Output {
     const entry = position({
         keys,
         buckets: cache.index[buckets_slot],
-        key: in.root
+        key: request.root
     })
 
     if (entry == null) {
         return rejected
     }
 
-    const slot = in.spread ? spread_slot : selection_slot
+    const slot = request.spread ? spread_slot : selection_slot
     const cached = cache.marks[slot]
 
     if (cached.length == 0) {
         return {
             action: Action.Propagate,
             position: entry,
-            shared: in.selections == 0
+            shared: request.selections == 0
         }
     }
 

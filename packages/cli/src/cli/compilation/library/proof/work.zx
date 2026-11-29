@@ -1,0 +1,35 @@
+import bytes from "std:bytes"
+import crypto from "std:crypto"
+import encoding from "std:encoding"
+
+import { proof_extension } from "../../../library/proof/const"
+
+import type { Entry as Input, Work as Output } from "./model"
+
+export default function (in: Input): Output {
+    const heading = `public module ${in.item.name}:`
+
+    if (!in.item.executable) {
+        return {
+            index: in.index,
+            notice:
+                `${heading} type interface validated; no executable proof obligation\n`,
+            executable: false
+        }
+    }
+
+    const name = bytes.fromText(in.item.name)
+
+    const output: string? = match {
+        in.output_base != null =>
+            `${in.output_base}.${encoding.encodeHex(crypto.sha256(name))}.${proof_extension}`,
+        _ => null
+    }
+
+    return {
+        index: in.index,
+        notice: `${heading}\n`,
+        executable: true,
+        output
+    }
+}

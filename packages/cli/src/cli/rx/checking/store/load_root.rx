@@ -5,31 +5,24 @@
 
     <Store from="seen" as="seen" />
 
-    <Call
-        fn="../index.loadStoreCheckRoot"
-        in={[
-            $in.check,
-            $in.index
-        ]}
-    />
-
-    <If on={$ctx.loadStoreCheckRoot.length != 0}>
-        <Call
-            fn="admit_imports"
-            in={{
-                batch: $in.index,
-                visited: $store.seen.visited,
-                paths: $ctx.loadStoreCheckRoot
-            }}
-            setter={[$store.seen.visited]}
-        />
+    <If on={$in.paths != null}>
+        <If on={$in.paths.length != 0}>
+            <Call
+                fn="admit_imports"
+                in={{
+                    batch: $in.index,
+                    visited: $store.seen.visited,
+                    paths: $in.paths
+                }}
+                setter={[$store.seen.visited]}
+            />
+        </If>
     </If>
 
     <Return
         value={{
-            ...$in,
-            index: $in.index + 1,
-            running: $in.index + 1 < $in.root_count
+            root_count: $in.root_count,
+            index: $in.index + 1
         }}
     />
 </Module>

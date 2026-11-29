@@ -3,15 +3,9 @@
 
     <Args in={State.Shared} out={State.Admission} />
 
-    <Call
-        module="../../../analysis/semantic/validate_types"
-        in={{
-            maximum_count: $in.maximum_count,
-            scalar_count: $in.scalar_count,
-            table: $in.table,
-            trusted: $in.table.kinds.length == 0
-        }}
-    />
+    <Call fn="type_validation" in={$in} />
+
+    <Call module="../../../analysis/semantic/validate_types" />
 
     <If on={!$ctx.validate_types}>
         <Return value={State.Admission.Types} />
@@ -19,10 +13,10 @@
 
     <Call
         module="../../../ir/canonical/native_modules_check"
-        in={{
-            table: $in.table,
-            modules: $in.modules
-        }}
+        in={$in.pick([
+            "table",
+            "modules"
+        ])}
     />
 
     <If on={!$ctx.native_modules_check}>
@@ -31,11 +25,11 @@
 
     <Call
         module="../../../analysis/semantic/origins"
-        in={{
-            table: $in.table,
-            origins: $in.origins,
-            names: $in.names
-        }}
+        in={$in.pick([
+            "table",
+            "origins",
+            "names"
+        ])}
     />
 
     <If on={!$ctx.origins}>

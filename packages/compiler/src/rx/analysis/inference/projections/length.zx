@@ -7,31 +7,20 @@ import find from "../known/find"
 import { Kind } from "../unification/model"
 import candidate from "./candidate"
 
-import type { State as Known } from "core/integer/map/model"
 import type { Output as Field } from "../fields/model"
-import type { Kind as NodeKind } from "../unification/model"
-import type { Types } from "./candidate"
-
-export type Input = {
-    kinds: NodeKind[],
-    arguments: u32[],
-    types: Types,
-    allowed: u16?[],
-    parents: u32[],
-    known: Known,
-    targets: u32[],
-    values: u32[],
-    start: u64
-}
+import type { Cursor as Input } from "./model"
 
 export type Output = {
     row: u64,
     root: u32,
     plan: Field,
-    node?: u32
+    node?: u32,
+    cursor: Input
 }
 
 export default function (in: Input): Output {
+    const { request } = in
+
     const initial: Field = {
         route: Route.DeferLength,
         value: 0
@@ -41,50 +30,50 @@ export default function (in: Input): Output {
     const missing: u32? = null
 
     const scalar = find({
-        known: in.known,
+        known: request.known,
         type_id: scalar_u64
     })
 
-    return loop({
-        row: in.start,
+    const result = loop({
+        row: in.row,
         root: zero,
         plan: initial,
         node: missing
     }, {
         while: state =>
-            state.plan.route == Route.DeferLength && state.row < in.targets.length,
+            state.plan.route == Route.DeferLength && state.row < request.targets.length,
         next: state => {
             const row = state.row
             const root = representative({
-                parents: in.parents,
-                value: in.targets[row]
+                parents: request.parents,
+                value: request.targets[row]
             })
             const index = integers.widen(root)
-            const kind = in.kinds[index]
+            const kind = request.kinds[index]
 
             if (kind != Kind.Unknown) {
                 const plan = candidate({
-                    types: in.types,
+                    types: request.types,
                     kind,
-                    argument: in.arguments[index],
-                    restricted: in.allowed[index] != null
+                    argument: request.arguments[index],
+                    restricted: request.allowed[index] != null
                 })
 
                 const node: u32? = match plan.route {
                     Route.Length => scalar,
                     Route.KnownMember => find({
-                        known: in.known,
+                        known: request.known,
                         type_id: plan.value
                     }),
                     _ => null
                 }
 
                 const done = node != null && representative({
-                    parents: in.parents,
+                    parents: request.parents,
                     value: node
                 }) == representative({
-                    parents: in.parents,
-                    value: in.values[row]
+                    parents: request.parents,
+                    value: request.values[row]
                 })
 
                 if (!done) {
@@ -100,4 +89,14 @@ export default function (in: Input): Output {
         },
         return: state => state
     })
+
+    const end = request.targets.length
+
+    return {
+        ...result,
+        cursor: {
+            request,
+            row: result.row == end ? end : result.row + 1
+        }
+    }
 }

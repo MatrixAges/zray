@@ -6,6 +6,7 @@ import { items_field } from "../../iteration/types/const"
 import { Property } from "../../state/queries/model"
 import query from "../../state/queries/read"
 import lowerType from "../../types/type_expression"
+import requireRow from "../require_row"
 import readElement from "./element"
 import emitField from "./emit_field"
 import emitIndex from "./emit_index"
@@ -44,7 +45,7 @@ export default function (in: Input): Output {
                 in.type_id,
                 false
             ]),
-            _ => in.result_type ?? host.invalidLowering()
+            _ => requireRow(in.result_type)
         }
 
         if (iteration) {
@@ -61,7 +62,7 @@ export default function (in: Input): Output {
         const projection = in.projection
 
         if (projection == null) {
-            return host.invalidLowering()
+            return requireRow(null)
         }
 
         const raw = rawProjection({
@@ -89,7 +90,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const key = in.detail ?? host.invalidLowering()
+    const key = requireRow(in.detail)
 
     if (iteration) {
         const target = host.lowerExpression(frame, operand, false, null, null, null)
@@ -113,7 +114,7 @@ export default function (in: Input): Output {
     const projection = in.projection
 
     if (projection == null) {
-        return host.invalidLowering()
+        return requireRow(null)
     }
 
     const raw = rawProjection({

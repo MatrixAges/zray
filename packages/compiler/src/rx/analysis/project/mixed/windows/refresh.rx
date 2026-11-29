@@ -10,59 +10,26 @@
         <Return value={$in} />
     </If>
 
-    <If on={$in.position == $in.end}>
-        <Call
-            fn="batch_end"
-            in={$in.pick([
-                "batch_ends",
-                "batch"
-            ])}
-        />
-
-        <Call
-            fn="../stage"
-            in={{
-                step: Operation.Step.Prefetch,
-                first: $in.position,
-                end: $ctx.batch_end
-            }}
-            setter={[$store.mixed.effect]}
-        />
-
-        <Call fn="../read_count" in={$store.mixed.effect} />
-        <Call fn="../read_positions" in={$store.mixed.effect} />
-
-        <Return
-            value={{
-                ...$in,
-                end: $ctx.batch_end,
-                batch: $in.batch + 1,
-                limit: $in.position + $ctx.read_count,
-                prepared_positions: $ctx.read_positions,
-                prepared_cursor: 0
-            }}
-        />
-    </If>
+    <Call fn="batch_end" in={$in} />
 
     <Call
         fn="../stage"
         in={{
             step: Operation.Step.Prefetch,
             first: $in.position,
-            end: $in.end
+            end: $ctx.batch_end.end
         }}
         setter={[$store.mixed.effect]}
     />
 
-    <Call fn="../read_count" in={$store.mixed.effect} />
-    <Call fn="../read_positions" in={$store.mixed.effect} />
-
-    <Return
-        value={{
-            ...$in,
-            limit: $in.position + $ctx.read_count,
-            prepared_positions: $ctx.read_positions,
-            prepared_cursor: 0
-        }}
+    <Call
+        fn="prefetched"
+        in={[
+            $in,
+            $ctx.batch_end,
+            $store.mixed.effect
+        ]}
     />
+
+    <Return value={$ctx.prefetched} />
 </Module>

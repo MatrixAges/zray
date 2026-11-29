@@ -39,23 +39,20 @@
         </Else>
     </If>
 
-    <Call fn="body_plan" in={$store.body.effect} />
-
     <Call
-        module="../publication/plan"
-        in={{
-            ...$in.options,
-            ...$ctx.body_plan
-        }}
+        fn="body_plan"
+        in={[
+            $store.body.effect,
+            $in.options
+        ]}
     />
+
+    <Call module="../publication/plan" in={$ctx.body_plan.request} />
 
     <If on={$ctx.plan.append}>
         <Call
             module="../../artifact/materializing/publication/reserve_columns"
-            in={{
-                current: $ctx.body_plan.linked_count,
-                count: 1
-            }}
+            in={$ctx.body_plan.reserve}
         />
 
         <Call

@@ -1,0 +1,21 @@
+import memory from "memory"
+
+import type { Origins } from "package_graph_host"
+
+export type Input = {
+    origins: Origins,
+    index: u64
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { origins, index } = in
+
+    const column = match {
+        origins.local[index] == 0 => origins.archive_digests,
+        _ => origins.workspace_paths
+    }
+
+    return memory.readTextColumn(column, index)
+}

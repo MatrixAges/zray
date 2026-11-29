@@ -1,10 +1,24 @@
 import empty from "../../../../ast/fields/empty"
 
-import type { Input, State as Output } from "./model"
+import type { AstOrigin } from "ast_rows"
+import type { Request, State as Output } from "./model"
+import type { Output as Resolved } from "./resolve"
+
+export type Input = [Request, Resolved, AstOrigin]
 
 export default function (in: Input): Output {
+    const [request, resolved, origin] = in
+
     return {
-        source: in,
+        source: {
+            ...request,
+            ...resolved,
+            ...origin.pick([
+                "expression_base",
+                "field_base",
+                "serial"
+            ])
+        },
         expressions: {
             tags: [],
             offsets: [],

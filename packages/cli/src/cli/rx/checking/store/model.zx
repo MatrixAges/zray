@@ -1,20 +1,38 @@
-import type { StoreCheck, StoreImport } from "rx_checking_host"
+import type { StoreImport } from "rx_checking_host"
 
 export type Visited = {
     paths: string[],
     imports: StoreImport[]
 }
 
+export enum Phase {
+    Start,
+    ReadRoot,
+    Graph,
+    Signatures,
+    Registry,
+    Done
+}
+
 export type Input = {
-    check: StoreCheck,
-    root_count: u64
+    phase: Phase,
+    root_count: u64,
+    index: u64,
+    paths?: string[],
+    valid: bool
 }
 
 export type RootStep = {
-    check: StoreCheck,
     root_count: u64,
     index: u64,
-    running: bool
+    paths?: string[]
+}
+
+export type Step = {
+    phase: Phase,
+    index?: u64,
+    imports?: StoreImport[],
+    valid?: bool
 }
 
 export type AdmitInput = {

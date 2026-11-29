@@ -5,54 +5,57 @@
 
     <Call
         fn="shape"
-        in={{
-            body: $in.body,
-            expressions: $in.expressions
-        }}
+        in={$in.pick([
+            "body",
+            "expressions"
+        ])}
     />
 
     <If on={$ctx.shape.returned == null}>
-        <Return
-            value={{
-                returned: null,
-                rows: [],
-                bindings: [],
-                count: 0
-            }}
+        <Call
+            fn="finish"
+            in={[
+                null,
+                [],
+                0
+            ]}
         />
+
+        <Return value={$ctx.finish} />
     </If>
 
     <Call fn="bindings" in={$in.scope} />
 
     <If on={!$ctx.bindings.valid}>
-        <Return
-            value={{
-                returned: null,
-                rows: [],
-                bindings: [],
-                count: 0
-            }}
+        <Call
+            fn="finish"
+            in={[
+                null,
+                [],
+                0
+            ]}
         />
+
+        <Return value={$ctx.finish} />
     </If>
 
     <Call
         fn="rows"
-        in={{
-            expressions: $in.expressions,
-            rows: $ctx.shape.rows,
-            returned: $ctx.shape.returned,
-            index: 0,
-            next_id: $in.base,
-            valid: true
-        }}
+        in={[
+            $in.expressions,
+            $ctx.shape,
+            $in.base
+        ]}
     />
 
-    <Return
-        value={{
-            returned: $ctx.rows.returned,
-            rows: $ctx.rows.items,
-            bindings: $ctx.bindings.ids,
-            count: $ctx.rows.next_id - $in.base
-        }}
+    <Call
+        fn="finish"
+        in={[
+            $ctx.rows,
+            $ctx.bindings.ids,
+            $in.base
+        ]}
     />
+
+    <Return value={$ctx.finish} />
 </Module>

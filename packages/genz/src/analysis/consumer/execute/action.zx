@@ -1,0 +1,27 @@
+import { Mode } from "./attempt"
+import { Decision } from "./model"
+
+import type { Attempt as Output } from "./attempt"
+import type { Input as Request } from "./run_model"
+
+export type Input = [Request, Decision]
+
+export default function (in: Input): Output {
+    const [request, decision] = in
+
+    const mode = match decision {
+        Decision.Simd => Mode.Simd,
+        Decision.Scalar => Mode.Scalar,
+        _ => Mode.Layout
+    }
+
+    return {
+        ...request.pick([
+            "symbol",
+            "value",
+            "result",
+            "layout"
+        ]),
+        mode
+    }
+}

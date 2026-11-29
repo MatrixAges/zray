@@ -7,23 +7,26 @@
 
     <Call fn="register" in={$in} />
 
+    <Call
+        fn="cursor"
+        in={[
+            $ctx.register.keys,
+            0
+        ]}
+    />
+
     <Loop on={$in.row < $in.keys.length}>
-        <Call
-            module="decode"
-            in={{
-                keys: $ctx.register.keys,
-                row: 0
-            }}
-        />
+        <Call module="decode" />
     </Loop>
 
     <If on={$ctx.register.issue != null}>
         <Call
             fn="stage"
-            in={{
-                row: $ctx.register.keys.length,
-                message: $ctx.register.issue
-            }}
+            in={[
+                $ctx.register.keys.length,
+                null,
+                $ctx.register.issue
+            ]}
             setter={[$store.registration.effect]}
         />
     </If>

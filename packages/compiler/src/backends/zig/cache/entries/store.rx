@@ -3,23 +3,14 @@
 
     <Args in={Store.Input} out={Store.Outcome} />
 
-    <Call
-        fn="replace"
-        in={$in.pick([
-            "previous",
-            "queue",
-            "count",
-            "persistent",
-            "needs_write"
-        ])}
-    />
+    <Call fn="replace" in={$in} />
 
     <Call
         fn="../writes/complete"
-        in={$in.pick([
-            "active",
-            "threaded"
-        ])}
+        in={[
+            $in.active,
+            $in.threaded
+        ]}
     />
 
     <Return

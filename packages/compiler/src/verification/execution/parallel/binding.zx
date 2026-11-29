@@ -1,0 +1,23 @@
+import { Step } from "../block/effect/model"
+
+import type { Effect } from "../block/effect/model"
+import type { Bindings as Input } from "./model"
+
+export type Output = {
+    effect: Effect,
+    cursor: Input
+}
+
+export default function (in: Input): Output {
+    return {
+        effect: {
+            step: Step.Bind,
+            row: in.symbols[in.first + in.index],
+            value: in.values[in.index]
+        },
+        cursor: {
+            ...in,
+            index: in.index + 1
+        }
+    }
+}

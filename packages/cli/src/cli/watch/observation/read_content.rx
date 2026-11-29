@@ -1,0 +1,42 @@
+<Module>
+    <Type from="model" as="Snapshot" />
+
+    <Args in={Snapshot.ContentInput} out={Snapshot.Reading} />
+
+    <Call
+        fn="index.observe"
+        in={{
+            operation: Snapshot.Operation.Read,
+            path: $in.path,
+            started: $in.started,
+            directory: $in.directory
+        }}
+    />
+
+    <If on={$ctx.observe.reading != null}>
+        <If on={$ctx.observe.entries != null}>
+            <Call
+                module="directory/digest"
+                in={{
+                    ...$ctx.observe.entries,
+                    all_entries: $in.directory_entries
+                }}
+            />
+
+            <Return
+                value={{
+                    fact: {
+                        ...$ctx.observe.reading.fact,
+                        digest: $ctx.digest
+                    }
+                }}
+            />
+        </If>
+
+        <Return value={$ctx.observe.reading} />
+    </If>
+
+    <Call fn="probe_fact" in={$ctx.observe} />
+
+    <Return value={$ctx.probe_fact} />
+</Module>

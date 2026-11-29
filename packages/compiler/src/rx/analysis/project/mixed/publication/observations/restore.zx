@@ -1,14 +1,25 @@
 import capture from "./capture"
 
-import type { Input as Capture, Output as Range } from "./capture"
+import type { Input as Capture } from "./capture"
 
 export type Input = Capture.Omit("shared_functions")
 
-export type Output = Range
+export type Output = {
+    cursor: Input,
+    shared: bool
+}
 
 export default function (in: Input): Output {
-    return capture({
+    const range = capture({
         ...in,
         shared_functions: 0
     })
+
+    return {
+        cursor: {
+            ...in,
+            first: range.end
+        },
+        shared: range.shared
+    }
 }

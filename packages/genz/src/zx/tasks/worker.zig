@@ -159,3 +159,90 @@ pub fn lowerComparator(self: *Lower, id: u32, child: u32, errors: ?[]const []con
 
     return .{ .declaration = declaration, .io = worker.uses_io, .process = worker.uses_process };
 }
+
+pub fn Launch(comptime Slot: type) type {
+    return struct {
+        const State = std.meta.Child(Slot);
+
+        state: State = .{
+            .task = null,
+            .worker = 0,
+            .process = false,
+            .symbols = &.{},
+            .names = &.{},
+            .count = 0,
+            .keys = &.{},
+            .buckets = &.{},
+        },
+        pub fn commit(self: *@This(), parent: *Lower, pending: Slot) Lower.Error!Slot {
+            if (pending.task) |id| {
+                const captures = parent.program.expression(@fromBackingInt(id)).value.task.captures;
+                const stack = parent.stack_symbols.current();
+                const process = parent.entry_flags.body_process;
+
+                self.state.symbols = view.slice(@FieldType(State, "symbols"), captures);
+                self.state.names = parent.names;
+                self.state.count = stack.count;
+                self.state.keys = stack.keys.items;
+                self.state.buckets = stack.buckets.items;
+                self.state.process = process;
+                parent.uses_allocator = true;
+                parent.uses_io = true;
+                parent.uses_process = parent.uses_process or process;
+                self.state.worker = @backingInt(try lower(parent, @fromBackingInt(id), process));
+            } else {
+                for (self.state.symbols) |symbol| parent.used[symbol] = true;
+            }
+
+            return &self.state;
+        }
+    };
+}
+
+pub const TaskStart = struct {
+    pub fn start(self: *Lower, id: ir.ExprId, concurrent: bool) Lower.Error!node.ExpressionId {
+        if (comptime !@import("genz_options").generated_analysis) return @import("root_seed.zig").start(self, id, concurrent);
+
+        return @fromBackingInt((try run(self, id, concurrent, null)).expression);
+    }
+
+    pub fn bind(self: *Lower, name: []const u8, id: ir.ExprId, concurrent: bool) Lower.Error!node.Block {
+        if (comptime !@import("genz_options").generated_analysis) return @import("root_seed.zig").bindBlock(self, name, id, concurrent);
+
+        return rows.unpackSpan((try run(self, id, concurrent, name)).span);
+    }
+
+    const workflow = @import("generated_execute_task_start");
+    const Slot = Store(workflow, "store_0");
+
+    const Host = struct {
+        lowering: *Lower,
+        launch: Launch(Slot) = .{},
+        store_0: *Slot,
+        pub fn commit(self: *@This(), pending: anytype) Lower.Error!void {
+            if (pending.store_0) |request| self.store_0.* = try self.launch.commit(self.lowering, request);
+        }
+    };
+
+    fn run(self: *Lower, id: ir.ExprId, concurrent: bool, name: ?[]const u8) Lower.Error!std.meta.Child(workflow.Output) {
+        var scratch: std.heap.ArenaAllocator = .init(self.workspace);
+        var buffer: [std.heap.page_size_min]u8 = undefined;
+        var memory: std.heap.BufferFirstAllocator = .init(&buffer, scratch.allocator());
+
+        defer scratch.deinit();
+
+        const input: std.meta.Child(workflow.Input) = .{
+            .writer = @ptrCast(self),
+            .task = @backingInt(id),
+            .concurrent = concurrent,
+            .name = name,
+        };
+
+        var slot: Slot = undefined;
+        var host: Host = .{ .lowering = self, .store_0 = &slot };
+        slot = &host.launch.state;
+        const output = workflow.executeIn(memory.allocator(), &input, &host) catch |err| return rows.failure(err);
+
+        return output.*;
+    }
+};

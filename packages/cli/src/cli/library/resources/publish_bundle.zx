@@ -1,0 +1,47 @@
+import { readTextColumn } from "memory"
+
+import type { PreparedBundle } from "library_stage_host"
+import type { BundleResponse } from "./model"
+
+export type Input = {
+    items: PreparedBundle[],
+    response?: BundleResponse,
+    index: u64,
+    record_paths: bool
+}
+
+export type Output = PreparedBundle[]
+
+export default function (in: Input): Output {
+    const { items, response, index, record_paths } = in
+
+    if (response == null) {
+        return items
+    }
+
+    if (!record_paths) {
+        return items.push({
+            index
+        })[0]
+    }
+
+    const empty: string[] = []
+
+    const files = loop({
+        index: 0,
+        files: empty
+    }, {
+        while: state => state.index < response.count,
+        next: state => {
+            state.files =
+                state.files.push(readTextColumn(response.paths, state.index))[0]
+            state.index += 1
+        },
+        return: state => state.files
+    })
+
+    return items.push({
+        index,
+        files
+    })[0]
+}

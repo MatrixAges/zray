@@ -6,7 +6,7 @@ const Lower = @import("../lower.zig");
 const aggregate = @import("../aggregate.zig");
 const lists = @import("../state_value/list.zig");
 const functions = @import("functions_seed.zig");
-const intrinsic = @import("../intrinsics.zig");
+const intrinsic = @import("../intrinsics/seed.zig");
 
 pub fn lower(self: *Lower, id: ir.ExprId, value: ir.Transform) Lower.Error!node.ExpressionId {
     const slot = self.task_declarations.count();

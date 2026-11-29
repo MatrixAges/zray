@@ -1,39 +1,11 @@
 <Module>
     <Type from="model" as="Driver" />
 
-    <Args in={Driver.WatchInput} out={bool} />
+    <Args in={Driver.Exchange} out={Driver.Exchange} />
 
-    <Store from="state" as="watch_state" />
-
-    <Call
-        fn="notice"
-        in={{
-            kind: Driver.Notice.Watching,
-            detail: $in.input_path
-        }}
-    />
-
-    <Call
-        fn="index.writeWatchMessage"
-        in={[
-            $in.watch,
-            $ctx.notice,
-            true,
-            null
-        ]}
-    />
-
-    <Loop on={$in.running}>
-        <Call
-            module="cycle"
-            in={{
-                ...$in,
-                running: true,
-                canceled: false,
-                status: Driver.Status.Initial
-            }}
-        />
+    <Loop on={$in.phase != Driver.Phase.Done && $in.request == null}>
+        <Call module="cycle" in={$in} />
     </Loop>
 
-    <Return value={$ctx.cycle.canceled} />
+    <Return value={$ctx.cycle} />
 </Module>

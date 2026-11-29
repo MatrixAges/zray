@@ -29,11 +29,14 @@
         }}
     />
 
-    <Return
-        value={{
-            ...$in,
-            row: $in.row + 1,
-            reached: $ctx.operate
-        }}
+    <Call
+        fn="returns"
+        in={[
+            $in.end,
+            $in.row + 1,
+            $ctx.operate
+        ]}
     />
+
+    <Return value={$ctx.returns} />
 </Module>

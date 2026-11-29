@@ -2,32 +2,31 @@ import { smt_false } from "../../scalar/const"
 
 import type { Step, Traversal } from "./model"
 
-export type Input = {
-    current: Traversal,
-    next: Step
-}
+export type Input = [Traversal, Step]
 
 export type Output = Traversal
 
 export default function (in: Input): Output {
-    const next_row = in.current.row + 1
+    const [current, next] = in
 
-    if (in.next.path == null) {
+    const next_row = current.row + 1
+
+    if (next.path == null) {
         return {
-            ...in.current,
+            ...current,
             path: smt_false,
-            violations: in.next.violations,
+            violations: next.violations,
             row: next_row,
             running: false,
-            unsupported: in.next.unsupported
+            unsupported: next.unsupported
         }
     }
 
     return {
-        ...in.current,
-        path: in.next.path,
-        violations: in.next.violations,
+        ...current,
+        path: next.path,
+        violations: next.violations,
         row: next_row,
-        running: next_row < in.current.end
+        running: next_row < current.end
     }
 }

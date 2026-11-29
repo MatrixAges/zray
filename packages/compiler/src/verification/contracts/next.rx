@@ -6,12 +6,16 @@
     <Call fn="clause" in={$in} />
 
     <If on={!$ctx.clause.selected}>
-        <Return
-            value={{
-                ...$in,
-                row: $in.row + 1
-            }}
+        <Call
+            fn="advance"
+            in={[
+                $in,
+                $in.path,
+                $in.violations
+            ]}
         />
+
+        <Return value={$ctx.advance} />
     </If>
 
     <Call module="../execution/block/effect/run" in={$ctx.clause.request} />
@@ -45,14 +49,16 @@
             }}
         />
 
-        <Return
-            value={{
-                ...$in,
-                path: $ctx.conjoin,
-                violations: $ctx.entry_safety,
-                row: $in.row + 1
-            }}
+        <Call
+            fn="advance"
+            in={[
+                $in,
+                $ctx.conjoin,
+                $ctx.entry_safety
+            ]}
         />
+
+        <Return value={$ctx.advance} />
     </If>
 
     <Call
@@ -64,11 +70,14 @@
         }}
     />
 
-    <Return
-        value={{
-            ...$in,
-            ...$ctx.guard,
-            row: $in.row + 1
-        }}
+    <Call
+        fn="advance"
+        in={[
+            $in,
+            $ctx.guard.path,
+            $ctx.guard.violations
+        ]}
     />
+
+    <Return value={$ctx.advance} />
 </Module>

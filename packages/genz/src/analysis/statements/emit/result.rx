@@ -1,0 +1,41 @@
+<Module>
+    <Type from="model" as="Emit" />
+
+    <Args in={Emit.Input} out={Emit.Body} />
+
+    <Call fn="result_source" in={$in} />
+
+    <If on={$ctx.result_source.candidate != null}>
+        <Call
+            module="../../consumer/execute/run"
+            in={{
+                types: $in.context.types,
+                table: $in.context.consumer_expressions,
+                ...$ctx.result_source.candidate,
+                layout: $in.context.value_output
+            }}
+        />
+
+        <Call
+            fn="lower_result"
+            in={{
+                context: $in.context,
+                source: $ctx.result_source.source,
+                fused: $ctx.run
+            }}
+        />
+
+        <Return value={$ctx.lower_result} />
+    </If>
+
+    <Call
+        fn="lower_result"
+        in={{
+            context: $in.context,
+            source: $ctx.result_source.source,
+            fused: null
+        }}
+    />
+
+    <Return value={$ctx.lower_result} />
+</Module>

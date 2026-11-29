@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const generation = @import("../partition.zig");
-const Scanning = @import("../partition/scanning.zig");
+const Scanning = @import("../partition.zig").Scanning;
 const generated = @import("parser_options").generated_parser;
 const worker = if (generated) @import("generated_bootstrap_output_worker") else void;
 const Input = if (generated) std.meta.Child(worker.Input) else void;

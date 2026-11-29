@@ -1,6 +1,7 @@
 import integers from "std:integer"
-import { collectAstSpans } from "ast_rows"
 
+import collectAstSpans from "../../../../ast/rows/collect_spans"
+import packSpan from "../../../node_headers/block/span"
 import unpackSpan from "../../../tasks/worker/execute/reference"
 import saveScopeWrites from "./save_scope_writes"
 
@@ -8,26 +9,32 @@ import type { Block } from "../../switch/model"
 import type { Write } from "../commit"
 import type { Step, StepResult as Output } from "./model"
 
-export type Input = {
-    step: Step,
-    outer: u64,
-    tail: Block
-}
+export type Input = [Step, u32, u64, Block]
 
 export default function (in: Input): Output {
-    const { context, state, scope, first, placement, child } = in.step
+    const [step, first_statement, statement_count, tail] = in
+    const { context, state, scope, first, placement, child } = step
 
-    const outer = unpackSpan(in.outer)
-    const tail = in.tail
+    const outer = unpackSpan(packSpan([
+        first_statement,
+        statement_count
+    ]))
 
-    const start = unpackSpan(collectAstSpans(context.writer, [
-        outer.start,
-        tail.start
-    ], [
-        outer.count,
-        tail.count
-    ], [], 0, false,
-        false)).start
+    const start = unpackSpan(collectAstSpans([
+        context.writer,
+        [
+            outer.start,
+            tail.start
+        ],
+        [
+            outer.count,
+            tail.count
+        ],
+        [],
+        0,
+        false,
+        false
+    ])).start
 
     const write: Write = {
         row: integers.widen(first),

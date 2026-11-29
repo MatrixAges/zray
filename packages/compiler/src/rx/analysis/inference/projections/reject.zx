@@ -1,19 +1,17 @@
 import { unknown_length } from "./const"
 
-import type { Replay } from "./model"
-import type { Diagnostic } from "./site"
+import type { Diagnostic, SpanSource } from "./site"
 
-export type Input = {
-    replay: Replay,
-    row: u64
-}
+export type Input = [SpanSource, u64]
 
 export type Output = Diagnostic
 
 export default function (in: Input): Output {
+    const [spans, row] = in
+
     return {
-        spans: in.replay.spans,
-        row: in.row,
+        spans,
+        row,
         message: unknown_length,
         unsupported: false
     }

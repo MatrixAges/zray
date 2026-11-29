@@ -1,12 +1,26 @@
-import type { Analysis, AnalysisIssue } from "library_workflow_host"
+import type { AnalysisIssue, CompiledSelection, Inference } from "library_workflow_host"
 import type { TextColumn } from "memory"
-import type { Input as CompiledSelection } from "../consumption/model"
+import type { Input as CompiledInput } from "../consumption/model"
+
+export enum Phase {
+    Start,
+    Compiled,
+    Begin,
+    Discover,
+    InferRx,
+    InferZx,
+    Done
+}
 
 export type Input = {
-    analysis: Analysis,
+    phase: Phase,
     export_count: u64,
     exports: Exports,
-    compiled?: CompiledSelection
+    compiled?: CompiledInput,
+    index: u64,
+    entry?: Entry,
+    inference?: Inference,
+    has_rx: bool
 }
 
 export type Exports = {
@@ -20,20 +34,12 @@ export type Entry = {
     path: string
 }
 
-export type EntryInput = {
-    analysis: Analysis,
-    entry: Entry,
-    index: u64
-}
-
-export type Entries = {
-    analysis: Analysis,
+export type Cursor = {
     exports: Exports,
     count: u64,
     index: u64,
-    valid: bool,
-    running: bool,
-    issue?: AnalysisIssue
+    inference?: Inference,
+    request?: Step
 }
 
 export enum Outcome {
@@ -45,4 +51,12 @@ export enum Outcome {
 export type Result = {
     outcome: Outcome,
     issue?: AnalysisIssue
+}
+
+export type Step = {
+    phase: Phase,
+    compiled?: CompiledSelection,
+    index?: u64,
+    entry?: Entry,
+    result?: Result
 }

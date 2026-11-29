@@ -2,10 +2,18 @@ import memory from "memory"
 
 import type { Cursor } from "../windows"
 
-export type Input = Cursor.Pick("batch_ends", "batch")
+export type Input = Cursor
 
-export type Output = u64
+export type Output = {
+    end: u64,
+    batch: u64
+}
 
 export default function (in: Input): Output {
-    return memory.readColumnIndex(in.batch_ends, in.batch)
+    const advance = in.position == in.end
+
+    return {
+        end: advance ? memory.readColumnIndex(in.batch_ends, in.batch) : in.end,
+        batch: advance ? in.batch + 1 : in.batch
+    }
 }

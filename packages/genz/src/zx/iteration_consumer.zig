@@ -6,9 +6,7 @@ const Lower = @import("lower.zig");
 pub const Consumer = struct { symbol: ir.SymbolId, result: ir.ExprId, layout: bool = false };
 
 pub fn lower(self: *Lower, symbol: ir.SymbolId, value: ir.ExprId, result: ir.ExprId, layout: bool) Lower.Error!?node.ExpressionId {
-    if (!@import("genz_options").generated_analysis) return @import("iteration_consumer/seed.zig").lower(self, symbol, value, result, layout);
-
-    return Execution.lower(self, .{ .symbol = symbol, .result = result, .layout = layout }, value);
+    return @import("iteration_consumer/seed.zig").lower(self, symbol, value, result, layout);
 }
 
 pub fn projection(program: ir.Program, result: ir.ExprId, symbol: ir.SymbolId) bool {
@@ -46,7 +44,7 @@ fn readSeed(self: *Lower, consumer: Consumer, id: ir.ExprId, state: node.Express
             break :value fromAbi(self, expression.type_id, projected);
         },
         .index => |item| value: {
-            const projected = try @import("intrinsics.zig").index(self, try @import("state_value/list.zig").items(self, self.program.expression(item.target).type_id, try readSeed(self, consumer, item.target, state)), try self.expr(item.index));
+            const projected = try @import("intrinsics/seed.zig").index(self, try @import("state_value/list.zig").items(self, self.program.expression(item.target).type_id, try readSeed(self, consumer, item.target, state)), try self.expr(item.index));
 
             if (!self.state_active or !self.state_plan.represented(self.program, expression.type_id)) break :value projected;
 
@@ -64,59 +62,58 @@ fn fromAbi(self: *Lower, id: ir.TypeId, value: node.ExpressionId) Lower.Error!no
     return @import("state_value/conversion.zig").read(self, id, value);
 }
 
+pub fn Continuation(comptime Store: type) type {
+    return struct {
+        const State = std.meta.Child(Store);
+
+        state: State = .{
+            .attempt = null,
+            .root = null,
+            .transaction = false,
+            .capture = false,
+            .count = 0,
+            .metadata = &.{},
+            .keys = &.{},
+            .values = &.{},
+        },
+        pub fn commit(self: *@This(), lowering: *Lower, pending: Store) Lower.Error!Store {
+            if (pending.attempt) |attempt| {
+                const iteration: ir.ExprId = @fromBackingInt(attempt.value);
+
+                const selected: Consumer = .{
+                    .symbol = @fromBackingInt(attempt.symbol),
+                    .result = @fromBackingInt(attempt.result),
+                    .layout = attempt.layout and attempt.mode != .Scalar,
+                };
+
+                const next = if (attempt.mode == .Simd)
+                    try @import("simd/emission.zig").lower(lowering, iteration, selected)
+                else
+                    try @import("iteration.zig").consume(lowering, iteration, selected);
+
+                self.state.root = if (next) |id| @backingInt(id) else null;
+            } else {
+                const cache = &lowering.cache.state;
+                self.state.count = cache.count;
+                self.state.metadata = cache.metadata.items;
+                self.state.keys = cache.keys.items;
+                self.state.values = cache.values.items;
+                self.state.transaction = lowering.transaction();
+                self.state.capture = lowering.capture != null;
+            }
+
+            return &self.state;
+        }
+    };
+}
+
 pub const Execution = struct {
     const zx = @import("zx");
     const publication = @import("construction/publication.zig");
-    const entry = @import("generated_lower_loop_consumer");
     const reader = @import("generated_consumer_read");
     const ReadInput = std.meta.Child(reader.Input);
     const ReadSource = std.meta.Child(@FieldType(ReadInput, "source"));
-    const Input = std.meta.Child(entry.Input);
-    const Source = std.meta.Child(@FieldType(Input, "source"));
-    const Facts = std.meta.Child(@FieldType(Input, "facts"));
-    const Cache = std.meta.Child(@FieldType(Facts, "cache"));
-    const Phase = @FieldType(Input, "phase");
-    const Output = std.meta.Child(entry.Output);
 
-    pub fn lower(self: *Lower, selected: Consumer, iteration: ir.ExprId) Lower.Error!?node.ExpressionId {
-        const program: *const ir.Program = &self.program;
-        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Source, "types")), program.types);
-
-        const source: Source = .{
-            .types = &types,
-            .table = zx.columns.pointer(@FieldType(Source, "table"), &program.expressions),
-            .symbol = @backingInt(selected.symbol),
-            .value = @backingInt(iteration),
-            .result = @backingInt(selected.result),
-        };
-
-        var phase: Phase = .Initial;
-
-        while (true) {
-            const output = try decide(self, &source, phase);
-
-            switch (output.decision) {
-                .None => return null,
-                .Simd => {
-                    if (try @import("simd/emission.zig").lower(self, iteration, selected)) |id| return id;
-
-                    phase = .AfterSimd;
-                },
-                .Scalar => return @import("iteration.zig").consume(self, iteration, .{
-                    .symbol = selected.symbol,
-                    .result = selected.result,
-                    .layout = false,
-                }),
-                .Layout => {
-                    const result = try @import("iteration.zig").consume(self, iteration, selected);
-
-                    if (result != null or !output.retry) return result;
-
-                    phase = .AfterLayout;
-                },
-            }
-        }
-    }
     fn read(self: *Lower, symbol: ir.SymbolId, root: ir.ExprId, state: node.ExpressionId) Lower.Error!node.ExpressionId {
         var arena = std.heap.ArenaAllocator.init(self.workspace);
         var storage: [1024]u8 = undefined;
@@ -149,20 +146,6 @@ pub const Execution = struct {
 
         return @fromBackingInt(output);
     }
-    fn decide(self: *const Lower, source: *const Source, phase: Phase) Lower.Error!Output {
-        const cache = self.cache.view(Cache);
-        const facts: Facts = .{ .cache = &cache, .transaction = self.transaction(), .capture = self.capture != null };
-        const input: Input = .{ .source = source, .facts = &facts, .phase = phase };
-        var arena = std.heap.ArenaAllocator.init(self.workspace);
-        var buffer: [std.heap.page_size_min]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-        defer arena.deinit();
-
-        const output = entry.executeIn(scratch.allocator(), &input) catch |err| return publication.failure(err);
-
-        return output.*;
-    }
 };
 
 pub const Policy = struct {
@@ -173,9 +156,9 @@ pub const Policy = struct {
         const Arguments = std.meta.Child(query.Input);
 
         const input: Arguments = .{
-            .table = zx.columns.pointer(@FieldType(Arguments, "table"), &program.expressions),
-            .result = @backingInt(result),
-            .symbol = @backingInt(symbol),
+            zx.columns.pointer(@FieldType(Arguments, "0"), &program.expressions),
+            @backingInt(symbol),
+            @backingInt(result),
         };
 
         return invoke(query, &input);
@@ -196,6 +179,6 @@ pub const Policy = struct {
     fn invoke(comptime query: type, input: anytype) bool {
         var fixed = std.heap.FixedBufferAllocator.init(&.{});
 
-        return zx.columns.invoke(query.executeValue, fixed.allocator(), input) catch @panic("invalid iteration consumer projection");
+        return query.executeIn(fixed.allocator(), input) catch @panic("invalid iteration consumer projection");
     }
 };

@@ -2,13 +2,7 @@ import integers from "std:integer"
 
 import root from "./root"
 
-import type { Edges } from "../model"
-
-export type Input = {
-    payloads: u32[],
-    count: u64,
-    edges: Edges
-}
+import type { Input } from "./model"
 
 export type Output = u32[]
 
@@ -60,11 +54,11 @@ export default function (in: Input): Output {
                 const target = edges.right[state.edge]
                 const left_root = root({
                     parents: state.parents,
-                    item: in.payloads[integers.widen(source)]
+                    item: in.payloads.initial[integers.widen(source)]
                 })
                 const right_root = root({
                     parents: state.parents,
-                    item: in.payloads[integers.widen(target)]
+                    item: in.payloads.initial[integers.widen(target)]
                 })
 
                 const left = integers.widen(left_root)

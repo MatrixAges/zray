@@ -46,16 +46,16 @@
         }}
     />
 
+    <Call
+        fn="../../resources/open_cache"
+        in={[
+            $ctx.build.cache_types,
+            $ctx.build.cache_values
+        ]}
+    />
+
     <Loop on={$in.running}>
-        <Call
-            module="../../resources/cache_row"
-            in={{
-                types: $ctx.build.cache_types,
-                values: $ctx.build.cache_values,
-                row: 0,
-                running: $ctx.build.cache_types.length != 0
-            }}
-        />
+        <Call module="../../resources/cache_row" />
     </Loop>
 
     <Call
@@ -67,10 +67,13 @@
         ]}
     />
 
-    <Return
-        value={{
-            root: $ctx.build.root,
-            span: $ctx.publish_span
-        }}
+    <Call
+        fn="../../../../ast/statements/published"
+        in={[
+            $ctx.build.root,
+            $ctx.publish_span
+        ]}
     />
+
+    <Return value={$ctx.published} />
 </Module>

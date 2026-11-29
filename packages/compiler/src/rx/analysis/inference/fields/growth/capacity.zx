@@ -1,23 +1,20 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
 
-export type Input = {
-    prefix: u64,
-    capacity: u64,
-    published: u64,
-    count: u64
-}
+export type Input = [u64, u64, u64, u64]
 
 export type Output = u64?
 
 export default function (in: Input): Output {
-    if (in.published == in.prefix && in.count <= in.capacity) {
+    const [prefix, capacity, published, count] = in
+
+    if (published == prefix && count <= capacity) {
         return null
     }
 
     const maximum = integers.widen(max_u32)
-    const reserve = in.prefix + in.prefix / 2
+    const reserve = prefix + prefix / 2
     const preferred = reserve < maximum ? reserve : maximum
 
-    return in.count > preferred ? in.count : preferred
+    return count > preferred ? count : preferred
 }

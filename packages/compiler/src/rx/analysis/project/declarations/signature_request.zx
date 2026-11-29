@@ -1,0 +1,15 @@
+import type { Request as Output } from "../type_imports/admission"
+import type { Selection, Signatures } from "./workflow"
+
+export type Input = [Selection, Signatures]
+
+export default function (in: Input): Output {
+    const [selection, signatures] = in
+
+    return {
+        targets: selection.cursor.targets,
+        signatures,
+        edge: selection.edge ?? 0,
+        has_alias: selection.hit.second != null
+    }
+}

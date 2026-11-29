@@ -18,44 +18,26 @@
     />
 
     <If on={$ctx.walk.issue != Graph.Issue.None}>
-        <Return
-            value={{
-                order: [],
-                count: 0,
-                batch_ends: [],
-                cycle: {
-                    owner: $ctx.walk.owner,
-                    edge: $ctx.walk.edge
-                }
-            }}
+        <Call
+            fn="batches"
+            in={[
+                $ctx.walk,
+                []
+            ]}
         />
+
+        <Return value={$ctx.batches} />
     </If>
 
-    <Call
-        fn="rank"
-        in={{
-            order: $ctx.walk.order,
-            depths: $ctx.walk.depths,
-            count: $ctx.walk.count,
-            first_end: $ctx.walk.first_end
-        }}
-    />
+    <Call fn="rank" in={$ctx.walk} />
 
     <Call
         fn="batches"
-        in={{
-            order: $ctx.rank,
-            depths: $ctx.walk.depths,
-            count: $ctx.walk.count
-        }}
+        in={[
+            $ctx.walk,
+            $ctx.rank
+        ]}
     />
 
-    <Return
-        value={{
-            order: $ctx.rank,
-            count: $ctx.walk.count,
-            batch_ends: $ctx.batches,
-            cycle: null
-        }}
-    />
+    <Return value={$ctx.batches} />
 </Module>

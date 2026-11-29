@@ -1,3 +1,4 @@
+import type { TextColumn } from "memory"
 import type { Registration } from "snapshot_host"
 
 export enum Status {
@@ -21,4 +22,9 @@ export type Scan = {
 
 export type Cursor = Scan & {
     status: Status
+}
+
+export type Scoped = Input.Omit("root") & {
+    roots: TextColumn,
+    windows: bool
 }

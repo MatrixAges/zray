@@ -1,0 +1,15 @@
+import type { Request, Required as Output } from "./model"
+
+export type Input = [Request, u64, u32]
+
+export default function (in: Input): Output {
+    const [request, row, target] = in
+
+    return {
+        part: request.parts[row],
+        name: request.names[row],
+        target,
+        route: request.routes[row],
+        shape: request.shape
+    }
+}

@@ -6,13 +6,13 @@
 
     <Store from="../../object_closure/object" as="object" />
 
-    <If on={$in.register_type != null}>
+    <If on={$in[3] != null}>
         <Call
             fn="../../object_closure/stage"
             in={{
                 object_step: ObjectEffect.Step.RegisterSource,
-                row: $in.part,
-                type_id: $in.register_type
+                row: $in[0],
+                type_id: $in[3]
             }}
             setter={[$store.object.effect]}
         />
@@ -22,5 +22,5 @@
         <Return value={$ctx.read_id} />
     </If>
 
-    <Return value={$in.source ?? $in.target} />
+    <Return value={$in[2] ?? $in[1]} />
 </Module>

@@ -3,14 +3,16 @@
 
     <Args in={Registration.Batch} out={void} />
 
+    <Call
+        fn="batch_cursor"
+        in={[
+            $in,
+            0,
+            $in.position
+        ]}
+    />
+
     <Loop on={$in.next < $in.request.values.length}>
-        <Call
-            module="advance_batch"
-            in={{
-                request: $in,
-                next: 0,
-                position: $in.position
-            }}
-        />
+        <Call module="advance_batch" />
     </Loop>
 </Module>

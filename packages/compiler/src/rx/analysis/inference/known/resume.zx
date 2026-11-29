@@ -1,0 +1,37 @@
+import { Action } from "./model"
+import step from "./step"
+
+import type { Output as Registered } from "./model"
+import type { Cursor as Output, Request } from "./workflow"
+
+export type Input = [Request, Registered]
+
+export default function (in: Input): Output {
+    const [request, registered] = in
+    const { next, end, type_id, remaining, value, action } = registered
+
+    if (action != Action.Commit) {
+        return {
+            request,
+            next,
+            end,
+            type_id,
+            remaining,
+            value,
+            running: action == Action.Reserve
+        }
+    }
+
+    return {
+        request,
+        end: end + 1,
+        value,
+        ...step({
+            members: request.members,
+            types: request.types,
+            next,
+            type_id,
+            remaining
+        })
+    }
+}

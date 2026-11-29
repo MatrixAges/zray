@@ -1,8 +1,12 @@
 import type {
-    Compilation,
+    CompilationDependencies,
     CompilationText,
-    GenerationLocation,
-    Status
+    GenerationStats,
+    OutputIssue,
+    SemanticCacheStats,
+    StageFailure,
+    Status,
+    TextEmission
 } from "compilation_host"
 
 export type Settings = {
@@ -21,12 +25,24 @@ export type Settings = {
 }
 
 export type Request = {
-    compilation: Compilation,
     settings: Settings,
     watching: bool,
     input: string,
     explicit_config: bool,
-    formatting_notice: string
+    formatting_notice: string,
+    stage: Status,
+    source?: u8[],
+    project_failure?: StageFailure,
+    dependencies?: CompilationDependencies,
+    cache_error?: string,
+    cache_stats?: SemanticCacheStats,
+    generation_stats?: GenerationStats,
+    analysis_diagnostic?: string,
+    accepted: bool,
+    toolchain_error?: string,
+    zig_version: string,
+    text?: TextEmission,
+    module_issue?: OutputIssue
 }
 
 export type Outcome = {
@@ -34,23 +50,18 @@ export type Outcome = {
     stdout?: string,
     diagnostic?: string,
     flush_diagnostics?: bool,
-    defer_diagnostic_flush?: bool
+    defer_diagnostic_flush?: bool,
+    notice?: string,
+    statistics?: string,
+    track_library?: bool,
+    library_manifest?: bool,
+    source_count?: u64,
+    source?: u8[],
+    generation_path?: string
 }
 
-export type Query = Request & {
-    proof: bool
-}
-
-export type CacheLoad = Request & {
-    has_compiled_libraries: bool,
-    source_count: u64
-}
-
-export type TextPublication = Request & {
+export type TextPublication = {
+    settings: Settings,
+    formatting_notice: string,
     text: CompilationText
-}
-
-export type NativeRequest = Request & {
-    source: u8[],
-    generation?: GenerationLocation
 }

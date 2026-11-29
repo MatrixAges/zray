@@ -2,7 +2,7 @@
     <Type from="workflow" as="Scopes" />
     <Type from="index" as="Host" />
 
-    <Args in={Scopes.Traversal} out={Host.Admission} />
+    <Args in={Scopes.Traversal} out={Scopes.TraversalResult} />
 
     <Loop
         on={$in.status == Host.Admission.Valid && $in.row < $in.binding.window.modules}
@@ -10,5 +10,10 @@
         <Call module="next_module" in={$in} />
     </Loop>
 
-    <Return value={$ctx.next_module.status} />
+    <Return
+        value={$ctx.next_module.pick([
+            "status",
+            "published"
+        ])}
+    />
 </Module>

@@ -1,0 +1,36 @@
+<Module>
+    <Type from="model" as="Fresh" />
+
+    <Args in={Fresh.AdvanceInput} out={Fresh.Advance} />
+
+    <Call fn="scan" in={$in.omit(["catalog"])} />
+
+    <If on={$ctx.scan.pending != null}>
+        <Call
+            module="../../../package_rules/registry/select"
+            in={{
+                ...$in.catalog,
+                ...$ctx.scan.pending
+            }}
+        />
+
+        <Call
+            fn="selected_release"
+            in={{
+                scan: $ctx.scan,
+                name: $ctx.scan.pending.name,
+                selected: $ctx.select
+            }}
+        />
+
+        <Return value={$ctx.selected_release} />
+    </If>
+
+    <Return
+        value={{
+            status: $ctx.scan.status,
+            cursor: $ctx.scan.cursor,
+            edges: $ctx.scan.edges
+        }}
+    />
+</Module>

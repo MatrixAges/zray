@@ -1,15 +1,37 @@
-import type { Output as Counters } from "./counters"
-import type { Input as Modules, Output as ModuleSpans } from "./modules"
+import type { ReadColumn } from "memory"
 import type { Output as Span } from "./span"
 
-export type Input = Modules & {
+export type Window = {
+    rows: ReadColumn,
+    modules: {
+        surfaces: u64,
+        functions: u64,
+        present: u64,
+        available: bool[]
+    },
+    first: u64,
+    end: u64
+}
+
+export type Spans = {
+    present: Span,
+    surfaces?: Span,
+    functions?: Span
+}
+
+export type Input = Window & {
     checkpoints: u64,
     reused_before: u64,
     verified_end: u64
 }
 
+export type Counters = {
+    verified: u64,
+    reused: u64
+}
+
 export type Output = {
-    modules: ModuleSpans,
+    modules: Spans[],
     checkpoints: Span,
     counters: Counters
 }

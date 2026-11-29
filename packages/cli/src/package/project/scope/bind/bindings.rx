@@ -1,0 +1,39 @@
+<Module>
+    <Type from="model" as="Scopes" />
+
+    <Args in={Scopes.Input} out={Scopes.Result} />
+
+    <Store from="surfaces" as="surfaces" />
+
+    <Loop on={$in.index < $in.graph.surfaces.length}>
+        <Call
+            module="prepare"
+            in={{
+                ...$in,
+                index: 0
+            }}
+        />
+    </Loop>
+
+    <Loop on={$in.diagnostic == null && $in.index < $in.graph.surfaces.length}>
+        <Call
+            module="publish"
+            in={{
+                ...$ctx.prepare,
+                index: 0,
+                plans: []
+            }}
+        />
+    </Loop>
+
+    <Call
+        fn="result"
+        in={{
+            resolved: $store.surfaces.resolved,
+            plans: $ctx.publish.plans,
+            diagnostic: $ctx.publish.diagnostic
+        }}
+    />
+
+    <Return value={$ctx.result} />
+</Module>

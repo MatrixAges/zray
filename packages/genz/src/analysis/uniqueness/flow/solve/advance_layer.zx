@@ -1,0 +1,14 @@
+import type { LayerCursor as Input } from "./model"
+
+export type Output = Input
+
+export default function (in: Input): Output {
+    const layer = in.layer + 1
+
+    return {
+        ...in,
+        layer,
+        first: in.ends[in.layer],
+        running: layer < in.ends.length
+    }
+}

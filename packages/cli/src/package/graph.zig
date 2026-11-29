@@ -6,6 +6,8 @@ const Manifest = @import("manifest/model.zig").Manifest;
 const manifest_input = @import("manifest.zig");
 const pkgs = @import("pkgs");
 const memory = @import("zx").memory;
+const native_graph = @import("cli_abi").layouts.@"zig:package_graph_host";
+const native_install = @import("cli_abi").layouts.@"zig:installation_host";
 pub const Dependency = struct { name: []const u8, target: usize, development: bool };
 pub const DependencyColumns = struct { targets: memory.ListColumn, names: memory.ListColumn };
 pub const Package = struct { path: []const u8, manifest: Manifest, dependencies: []const Dependency = &.{} };
@@ -16,19 +18,6 @@ pub const Result = struct {
     packages: []Package = &.{},
     locked: ?LockedDependencies = null,
     diagnostic: ?[]const u8 = null,
-    pub fn dependency(self: *const Result, owner: usize, index: usize) Dependency {
-        if (self.locked) |*locked| return locked.get(owner, index);
-
-        return self.packages[owner].dependencies[index];
-    }
-
-    pub fn dependencyColumns(self: *const Result) DependencyColumns {
-        return if (self.locked) |locked| locked.columns else .{
-            .targets = memory.borrowListColumn(usize, "dependencies", "target", self.packages),
-            .names = memory.borrowListColumn([]const u8, "dependencies", "name", self.packages),
-        };
-    }
-
     pub fn write(self: *const Result, output: *std.Io.Writer) std.Io.Writer.Error!void {
         const options: std.json.Stringify.Options = .{ .whitespace = .indent_2 };
 
@@ -229,4 +218,131 @@ fn resolve(io: std.Io, result: *Result, original: workspace.Request, captured: ?
         .InvalidVersion => return error.InvalidVersion,
         .Overflow => return error.Overflow,
     }
+}
+
+pub fn parseGraphLock(allocator: std.mem.Allocator, source: []const u8) !*const native_graph.Origins {
+    const parsed = try pkgs.Lock.parse(allocator, source);
+
+    return projectLock(allocator, parsed.value);
+}
+
+fn projectLock(allocator: std.mem.Allocator, lock: pkgs.Lock) !*const native_graph.Origins {
+    const packages = lock.packages;
+    const flags = try allocator.alloc(u8, packages.len);
+
+    pkgs.workspace.graph.prepare(flags, packages, .lock);
+
+    const projection = try allocator.create(struct {
+        names: memory.TextColumn,
+        versions: memory.TextColumn,
+        paths: memory.TextColumn,
+        sources: memory.TextColumn,
+        digests: memory.TextColumn,
+        edge_names: memory.ListColumn,
+        requirements: memory.ListColumn,
+        kinds: memory.ListColumn,
+        targets: memory.ListColumn,
+        locked: native_graph.Locked,
+        view: native_graph.Origins,
+    });
+
+    var sample: pkgs.Lock.Package = undefined;
+    sample.source = .{ .workspace = undefined };
+    projection.names = memory.borrowTextColumn("name", packages);
+    projection.versions = memory.borrowTextColumn("version", packages);
+    projection.paths = memory.borrowProjectedText(packages, &sample, &sample.source.workspace);
+    sample.source = .{ .archive = undefined };
+    projection.sources = memory.borrowProjectedText(packages, &sample, &sample.source.archive.archive);
+    projection.digests = memory.borrowProjectedText(packages, &sample, &sample.source.archive.sha256);
+    projection.edge_names = memory.borrowListColumn([]const u8, "dependencies", "name", packages);
+    projection.requirements = memory.borrowListColumn([]const u8, "dependencies", "requirement", packages);
+    projection.kinds = memory.borrowListColumn(bool, "dependencies", "development", packages);
+    projection.targets = memory.borrowListColumn(usize, "dependencies", "target", packages);
+
+    projection.locked = .{
+        .names = @ptrCast(&projection.names),
+        .versions = @ptrCast(&projection.versions),
+        .edge_names = @ptrCast(&projection.edge_names),
+        .requirements = @ptrCast(&projection.requirements),
+        .kinds = @ptrCast(&projection.kinds),
+    };
+
+    projection.view = .{
+        .local = flags,
+        .count = packages.len,
+        .workspace_paths = @ptrCast(&projection.paths),
+        .archive_sources = @ptrCast(&projection.sources),
+        .archive_digests = @ptrCast(&projection.digests),
+        .locked = &projection.locked,
+        .targets = @ptrCast(&projection.targets),
+    };
+
+    return &projection.view;
+}
+
+pub fn parseGraphMapping(allocator: std.mem.Allocator, source: []const u8) !*const native_graph.Mapping {
+    const result = try allocator.create(native_graph.Mapping);
+    result.* = try std.json.parseFromSliceLeaky(native_graph.Mapping, allocator, source, .{});
+
+    return result;
+}
+
+pub fn sealLock(allocator: std.mem.Allocator, packages: []const *const native_install.Package, dependencies: []const []const []const *const native_install.Edge) !*const native_install.Previous {
+    const lock = try assembleLock(allocator, packages, dependencies);
+    const projection = try projectLock(allocator, lock);
+    const view = try allocator.create(native_install.Previous);
+
+    view.* = .{
+        .declarations = @ptrCast(projection.locked),
+        .paths = @ptrCast(projection.workspace_paths),
+        .local = projection.local,
+        .source = try std.json.Stringify.valueAlloc(allocator, lock, .{ .whitespace = .indent_2 }),
+    };
+
+    return view;
+}
+
+fn assembleLock(allocator: std.mem.Allocator, packages: []const *const native_install.Package, dependencies: []const []const []const *const native_install.Edge) !pkgs.Lock {
+    const rows = try allocator.alloc(pkgs.Lock.Package, packages.len);
+
+    for (rows, packages, dependencies) |*row, package, batches| {
+        var count: usize = 0;
+
+        for (batches) |batch| count += batch.len;
+
+        const edges = try allocator.alloc(pkgs.Lock.Dependency, count);
+        var offset: usize = 0;
+
+        for (batches) |batch| {
+            for (batch, edges[offset..][0..batch.len]) |edge, *target| {
+                target.* = .{
+                    .name = edge.name,
+                    .requirement = edge.requirement,
+                    .target = @intCast(edge.target),
+                    .development = edge.development,
+                };
+            }
+
+            offset += batch.len;
+        }
+
+        row.* = .{
+            .name = package.name,
+            .version = package.version,
+            .source = if (package.workspace) |path|
+                .{ .workspace = path }
+            else archive: {
+                const archive = package.archive.?;
+
+                break :archive .{ .archive = .{ .archive = archive.source, .sha256 = archive.sha256 } };
+            },
+            .dependencies = edges,
+        };
+    }
+
+    const lock: pkgs.Lock = .{ .format_version = 1, .packages = rows };
+
+    try lock.validate(allocator);
+
+    return lock;
 }

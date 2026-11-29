@@ -1,11 +1,17 @@
-import type { PublishedDefinition } from "./model"
+import type { Publication as Input } from "./model"
 
-export type Input = PublishedDefinition
-
-export type Output = void
+export type Output = Input
 
 export default function (in: Input, {
     $store
 }): Output {
-    $store.publication.definition = in
+    $store.publication.definition = {
+        row: in.row,
+        copy_objects: in.retained
+    }
+
+    return {
+        ...in,
+        row: in.row + 1
+    }
 }

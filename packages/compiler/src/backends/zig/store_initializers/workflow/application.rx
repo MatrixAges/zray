@@ -7,63 +7,25 @@
         <Case value={Application.Phase.Prepare}>
             <Call fn="capacity" in={$in.plan.count} />
 
-            <Return
-                value={{
-                    status: Application.Status.Ready,
-                    capacity: $ctx.capacity
-                }}
-            />
+            <Return value={$ctx.capacity} />
         </Case>
 
         <Case value={Application.Phase.Select}>
-            <Call
-                fn="select"
-                in={$in.pick([
-                    "plan",
-                    "row"
-                ])}
-            />
+            <Call fn="select" in={$in} />
 
-            <Return
-                value={{
-                    status: Application.Status.Ready,
-                    capacity: 0,
-                    request: $ctx.select
-                }}
-            />
+            <Return value={$ctx.select} />
         </Case>
 
         <Case value={Application.Phase.Admit}>
-            <Call
-                fn="admit"
-                in={$in.pick([
-                    "plan",
-                    "buckets",
-                    "candidate"
-                ])}
-            />
+            <Call fn="admit" in={$in} />
 
             <Return value={$ctx.admit} />
         </Case>
 
         <Default>
-            <Call
-                fn="coverage"
-                in={$in.pick([
-                    "plan",
-                    "paths",
-                    "types",
-                    "values",
-                    "buckets"
-                ])}
-            />
+            <Call fn="coverage" in={$in} />
 
-            <Return
-                value={{
-                    status: $ctx.coverage,
-                    capacity: 0
-                }}
-            />
+            <Return value={$ctx.coverage} />
         </Default>
     </Switch>
 </Module>

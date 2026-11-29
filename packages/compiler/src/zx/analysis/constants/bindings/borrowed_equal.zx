@@ -1,13 +1,7 @@
-import floats from "std:float"
-import {
-    scalar_integer,
-    scalar_negative_integer,
-    scalar_float,
-    scalar_string,
-    scalar_boolean,
-    scalar_enumeration
-} from "core/constant/const"
+import bytes from "std:bytes"
+import { scalar_string } from "core/constant/const"
 import memory from "memory"
+import { readBorrowedRowText } from "memory/columns"
 
 import type { ReadColumn } from "memory"
 
@@ -29,22 +23,12 @@ export default function (in: Input): Output {
         return false
     }
 
-    const negative = kind == scalar_negative_integer
-    const integer = kind == scalar_integer || negative
-    const discrete = kind == scalar_boolean || kind == scalar_enumeration
+    const a = memory.borrowScalarPayload(previous, left)
+    const b = memory.borrowScalarPayload(current, right)
 
-    if (integer || discrete) {
-        return memory.readScalarWord(previous, left) ==
-            memory.readScalarWord(current, right)
+    if (kind == scalar_string) {
+        return readBorrowedRowText(a, 0) == readBorrowedRowText(b, 0)
     }
 
-    return match kind {
-        scalar_float =>
-            floats.bits(memory.readScalarFloat(previous, left)) ==
-            floats.bits(memory.readScalarFloat(current, right)),
-        scalar_string =>
-            memory.readScalarText(previous, left) ==
-            memory.readScalarText(current, right),
-        _ => false,
-    }
+    return bytes.equals(a, b)
 }

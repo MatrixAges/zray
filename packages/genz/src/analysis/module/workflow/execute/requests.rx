@@ -1,23 +1,16 @@
 <Module>
     <Type from="model" as="Workflow" />
 
-    <Args
-        in={{
-            running: bool
-        }}
-        out={{
-            running: bool
-        }}
-    />
+    <Args in={bool} out={bool} />
 
     <Store from="emission" as="emission" />
 
     <Call
         fn="submit"
-        in={{
-            step: Workflow.Step.TakeRequest,
-            comparison: 0
-        }}
+        in={[
+            Workflow.Step.TakeRequest,
+            0
+        ]}
         setter={[$store.emission.operation]}
     />
 
@@ -32,9 +25,5 @@
         <Call module="publish_request" in={$ctx.request.steps} />
     </If>
 
-    <Return
-        value={{
-            running: $ctx.receipt.running
-        }}
-    />
+    <Return value={$ctx.receipt.running} />
 </Module>

@@ -1,7 +1,7 @@
 <Module>
-    <Type from="model" as="Toolchain" />
+    <Type from="model" as="Model" />
 
-    <Args in={Toolchain.Archive} out={Toolchain.Status} />
+    <Args in={Model.Archive} out={Model.ArchiveResult} />
 
     <Call
         fn="hash"
@@ -12,29 +12,21 @@
     />
 
     <If on={!$ctx.hash}>
-        <Return value={Toolchain.Status.CorruptBundledToolchain} />
-    </If>
-
-    <If on={$in.zip}>
-        <Call
-            fn="index.extractZip"
-            in={[
-                $in.directory,
-                $in.archive
-            ]}
+        <Return
+            value={{
+                status: Model.Status.CorruptBundledToolchain
+            }}
         />
-
-        <Else>
-            <Call
-                fn="index.extractTar"
-                in={[
-                    $in.directory,
-                    $in.archive,
-                    Toolchain.TarCompression.Xz
-                ]}
-            />
-        </Else>
     </If>
 
-    <Return value={Toolchain.Status.Ready} />
+    <Return
+        value={{
+            status: Model.Status.Ready,
+            request: {
+                format: $in.zip ? Model.ArchiveFormat.Zip : Model.ArchiveFormat.Xz,
+                directory: $in.directory,
+                bytes: $in.archive
+            }
+        }}
+    />
 </Module>

@@ -3,7 +3,14 @@
 
     <Args in={Resources.ModuleInput} out={string[]} />
 
-    <Call module="include_paths" in={$in} />
+    <Call
+        fn="includes"
+        in={{
+            paths: $in.includes,
+            bundle: $in.bundle,
+            external_includes: $in.external_includes
+        }}
+    />
 
     <If on={$in.header != null}>
         <Call
@@ -40,5 +47,5 @@
         />
     </If>
 
-    <Return value={$ctx.include_paths} />
+    <Return value={$ctx.includes} />
 </Module>

@@ -8,27 +8,28 @@
     <If on={$in.reuse_versions}>
         <If on={$ctx.scan_input.verified != null}>
             <Call
-                fn="index.classify"
-                in={[
-                    $ctx.scan_input.path,
-                    {
+                fn="index.observe"
+                in={{
+                    operation: Snapshot.Operation.Classify,
+                    path: $ctx.scan_input.path,
+                    previous: {
                         previous: $ctx.scan_input.verified,
                         physical_path: $ctx.scan_input.fact.physical_path
                     }
-                ]}
+                }}
             />
 
-            <If on={$ctx.classify.failure != null}>
+            <If on={$ctx.observe.failure != null}>
                 <Return
                     value={{
                         ...$in,
                         same: false,
-                        failure: $ctx.classify.failure
+                        failure: $ctx.observe.failure
                     }}
                 />
             </If>
 
-            <If on={$ctx.classify.unchanged}>
+            <If on={$ctx.observe.unchanged}>
                 <Return
                     value={{
                         ...$in,

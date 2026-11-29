@@ -1,29 +1,26 @@
 <Module>
     <Type from="model" as="Driver" />
 
-    <Args in={Driver.Cycle} out={Driver.WaitOutcome} />
+    <Args in={Driver.Exchange} out={Driver.Exchange} />
 
-    <If on={$in.status == Driver.Status.Retry}>
-        <Call fn="delay_interval" in={true} />
+    <Store from="state" as="watch_state" />
 
-        <Call fn="index.delay" />
-
-        <Return value={Driver.WaitOutcome.Idle} />
-    </If>
-
-    <Call fn="start_poll" in={$in} />
-
-    <Loop on={$in.running}>
-        <Call module="poll" />
+    <Loop
+        on={$in.request == null && $in.phase != Driver.Phase.Compile &&
+            $in.phase != Driver.Phase.Done}
+    >
+        <Call module="poll" in={$in} />
     </Loop>
 
-    <If on={$ctx.poll.canceled}>
-        <Return value={Driver.WaitOutcome.Canceled} />
+    <If on={$ctx.poll.phase == Driver.Phase.Compile && $ctx.poll.poll != null}>
+        <If on={$ctx.poll.poll.changed}>
+            <Call
+                fn="clear_diagnostic"
+                in={$store.watch_state.diagnostics}
+                setter={[$store.watch_state.diagnostics]}
+            />
+        </If>
     </If>
 
-    <If on={$ctx.poll.changed}>
-        <Return value={Driver.WaitOutcome.Changed} />
-    </If>
-
-    <Return value={Driver.WaitOutcome.Idle} />
+    <Return value={$ctx.poll} />
 </Module>

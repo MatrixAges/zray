@@ -2,7 +2,7 @@ const std = @import("std");
 const node = @import("../../node.zig");
 const Builder = @import("../../builder.zig");
 const state = @import("../state.zig");
-const storage = @import("storage.zig");
+const storage = @import("storage_seed.zig");
 
 pub fn lower(builder: Builder, declarations: *std.ArrayList(node.Declaration), objects: []const state.Object, requirements: state.Requirements, execute: bool) std.mem.Allocator.Error!void {
     const allocator = builder.allocator;

@@ -4,7 +4,7 @@ const node = @import("../../node.zig");
 const Context = @import("root.zig");
 const Lower = @import("../lower.zig");
 const aggregate = @import("../aggregate.zig");
-const intrinsic = @import("../intrinsics.zig");
+const intrinsic = @import("../intrinsics/seed.zig");
 
 pub fn lower(context: *Context, body: *std.ArrayList(node.Statement), type_id: ir.TypeId, source: node.ExpressionId) Lower.Error!node.ExpressionId {
     const self = context.lowering;

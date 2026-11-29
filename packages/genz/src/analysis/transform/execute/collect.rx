@@ -154,23 +154,19 @@
     <Call fn="index.finalBases" />
 
     <Call
-        module="../collect/publish"
-        in={{
-            source: $in.source.root,
-            callback: $in.callback,
-            ...$ctx.store_collection.pick([
-                "result",
-                "value",
-                "index"
-            ]),
-            bases: $ctx.finalBases,
-            capture: $ctx.captureElement.name,
-            name: $ctx.prepare_collection.name,
-            element_start: $ctx.elementRange.start,
-            element_count: $ctx.elementRange.count,
-            outer_count: $ctx.outerRange.count
-        }}
+        fn="collect_input"
+        in={[
+            $in,
+            $ctx.store_collection,
+            $ctx.finalBases,
+            $ctx.captureElement.name,
+            $ctx.prepare_collection.name,
+            $ctx.elementRange,
+            $ctx.outerRange
+        ]}
     />
+
+    <Call module="../collect/publish" />
 
     <Call
         fn="collect_publication"

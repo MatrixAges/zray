@@ -4,19 +4,15 @@ import { StoredType } from "lowering_host"
 import readAstOrigin from "../../../ast/rows/origin"
 
 import type { Input as Output } from "./model"
-import type { Evaluated, Input as Request } from "./workflow"
+import type { BufferPlan, Evaluated, Evaluation } from "./workflow"
 
-export type Input = Request.Pick(
+export type Input = Evaluation.Pick(
     "ast",
     "represented",
     "source_type",
-    "deferred",
-    "in_place",
-    "transfer",
-    "grow",
     "exact",
     "shared"
-) & {
+) & BufferPlan & {
     evaluated: Evaluated
 }
 

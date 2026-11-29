@@ -3,7 +3,7 @@ const zx = @import("zx");
 const ir = zx.ir;
 const Function = @import("function.zig");
 const Level = @import("level.zig").Level;
-const Growth = @import("growth.zig");
+const Growth = @import("row_output.zig").Growth;
 const Summaries = @import("summaries.zig");
 const Hash = @import("zx").Sha256;
 const Self = @This();
@@ -408,7 +408,7 @@ pub fn stale(self: *const Self) bool {
 
 /// The records this run used or added, for `load` in a later run.
 pub fn save(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.Error![]u8 {
-    if (generated_encoding) return @import("memo/writing.zig").save(self, allocator);
+    if (generated_encoding) return @import("memo/disk.zig").save(self, allocator);
 
     var out: std.Io.Writer.Allocating = .init(allocator);
 
@@ -428,7 +428,7 @@ pub fn save(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.E
 
 /// Takes the records of an earlier `save`; malformed data leaves the memo as it was.
 pub fn load(self: *Self, bytes: []const u8) std.mem.Allocator.Error!void {
-    if (generated_encoding) return @import("memo/loading.zig").load(self, bytes);
+    if (generated_encoding) return @import("memo/disk.zig").load(self, bytes);
 
     var reader: std.Io.Reader = .fixed(bytes);
 

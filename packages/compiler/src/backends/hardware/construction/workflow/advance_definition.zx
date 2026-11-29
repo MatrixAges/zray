@@ -1,0 +1,32 @@
+import type { Graph } from "../../terms/parse/model"
+import type { Table } from "../../terms/table"
+import type { DefinitionWalk as Output } from "./model"
+
+export type Publication = [Graph, Table, string]
+
+export type Input = [Output, Publication?]
+
+export default function (in: Input): Output {
+    const [cursor, publication] = in
+
+    if (publication == null) {
+        return {
+            ...cursor,
+            running: false,
+            valid: false
+        }
+    }
+
+    const [graph, variables, origin_file] = publication
+
+    const row = cursor.row + 1
+
+    return {
+        ...cursor,
+        graph,
+        variables,
+        row,
+        origin_file,
+        running: row < cursor.rows.names.length
+    }
+}

@@ -19,28 +19,24 @@
         <If on={$in.signature != null}>
             <Call
                 fn="signature"
-                in={{
-                    signature: $in.signature,
-                    row: $ctx.names.default_member
-                }}
+                in={[
+                    $in.signature,
+                    $ctx.names.default_member
+                ]}
             />
 
-            <Return
-                value={{
-                    ...$ctx.signature
-                }}
-            />
+            <Return value={$ctx.signature} />
         </If>
     </If>
 
     <If on={$in.signature == null}>
         <Call
             fn="entry"
-            in={{
-                own: $in.own,
-                row: $ctx.names.default_member,
-                ids: $in.ids
-            }}
+            in={[
+                $in.own,
+                $ctx.names.default_member,
+                $in.ids
+            ]}
         />
 
         <Return

@@ -1,0 +1,11 @@
+import diagnostic from "./diagnostic"
+import { Status } from "./model"
+
+import type { Binding as Input, Selection as Output } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        binding: in,
+        message: in.status == Status.Accepted ? null : diagnostic(in.status)
+    }
+}

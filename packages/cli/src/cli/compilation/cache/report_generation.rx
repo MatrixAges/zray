@@ -1,37 +1,24 @@
 <Module>
-    <Type from="model" as="Cache" />
+    <Type from="../index" as="IO" />
+    <Type from="../model" as="Compile" />
 
-    <Args in={Cache.GenerationReport} out={void} />
+    <Args in={Compile.Request} out={Compile.Outcome} />
 
-    <Call
-        fn="../index.finishCompilationGeneration"
-        in={[
-            $in.compilation,
-            $in.show_stats
-        ]}
-    />
+    <If on={$in.generation_stats != null}>
+        <Call fn="generation_report" in={$in.generation_stats} />
 
-    <If on={$ctx.finishCompilationGeneration != null}>
-        <Call fn="generation_report" in={$ctx.finishCompilationGeneration} />
-
-        <If on={$ctx.generation_report.io_notice != null}>
-            <Call
-                fn="../index.writeCompilationDiagnostic"
-                in={[
-                    $in.compilation,
-                    $ctx.generation_report.io_notice
-                ]}
-            />
-        </If>
-
-        <If on={$ctx.generation_report.stats != null}>
-            <Call
-                fn="../index.writeCompilationDiagnostic"
-                in={[
-                    $in.compilation,
-                    $ctx.generation_report.stats
-                ]}
-            />
-        </If>
+        <Return
+            value={{
+                status: IO.Status.ResolveToolchain,
+                notice: $ctx.generation_report.io_notice,
+                statistics: $ctx.generation_report.stats
+            }}
+        />
     </If>
+
+    <Return
+        value={{
+            status: IO.Status.ResolveToolchain
+        }}
+    />
 </Module>

@@ -1,0 +1,16 @@
+import type { Input } from "./application/model"
+import type { Input as Output } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        ...in.pick([
+            "keys",
+            "omit",
+            "mode",
+            "final"
+        ]),
+        names: in.source.names,
+        first: 0,
+        count: in.source.names.length
+    }
+}

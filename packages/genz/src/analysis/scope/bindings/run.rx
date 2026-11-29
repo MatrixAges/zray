@@ -4,7 +4,8 @@
     <Args in={Scope.Input} out={u32} />
 
     <Call fn="stacked" in={$in.selection} />
-    <Call fn="prepare" in={$in} />
+
+    <Call module="prepare" in={$in} />
 
     <If on={!$in.selection.iteration}>
         <Call
@@ -59,17 +60,16 @@
     <Call fn="workflow.readAstOrigin" in={$in.writer} />
 
     <Call
-        module="../../iteration/scope/build"
-        in={{
-            writer: $in.writer,
-            frame: $in.frame,
-            bindings: $ctx.iteration,
-            result: $ctx.prepare.value,
-            expression_base: $ctx.readAstOrigin.expression_base,
-            statement_base: $ctx.readAstOrigin.statement_base,
-            serial: $ctx.readAstOrigin.serial
-        }}
+        fn="iteration_input"
+        in={[
+            $in,
+            $ctx.iteration,
+            $ctx.readAstOrigin,
+            $ctx.prepare.value
+        ]}
     />
+
+    <Call module="../../iteration/scope/build" />
 
     <Return value={$ctx.build} />
 </Module>

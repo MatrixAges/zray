@@ -1,8 +1,8 @@
 const std = @import("std");
-const ir = @import("zx").ir;
+const zx = @import("zx");
+const ir = zx.ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const policy = @import("policy.zig");
 const state = @import("../state_value/root.zig");
 const scope = @import("../state_value/scope.zig");
 const generated = @import("genz_options").generated_analysis;
@@ -11,7 +11,7 @@ const Error = Lower.Error;
 const Step = enum { Enter, Reuse, Bind, Open, Value, Abi, Prototype, Body };
 
 pub fn lower(self: *Lower, name: []const u8, comptime signature: bool) Error!node.Declaration {
-    const mode = policy.value(self);
+    const mode = valueMode(self);
 
     if (generated) {
         const entry = @import("generated_lower_value_function");
@@ -71,4 +71,45 @@ fn emit(self: *Lower, name: []const u8, steps: anytype) Error!node.Declaration {
     };
 
     unreachable;
+}
+
+const ValueMode = struct { enter: bool, bind_input: bool, value_output: bool };
+
+fn valueMode(self: *const Lower) ValueMode {
+    if (!generated) return seedValueMode(self);
+
+    const entry = @import("generated_function_value_mode");
+    const program = &self.program;
+    const queries = self.state_plan.queries;
+
+    const input: std.meta.Child(entry.Input) = .{
+        .input = @fromBackingInt(@backingInt(queries[@backingInt(program.input_type)])),
+        .output = @fromBackingInt(@backingInt(queries[@backingInt(program.output_type)])),
+        .kinds = program.types.kinds,
+        .first = program.types.first,
+        .output_type = @backingInt(program.output_type),
+        .state_active = self.state_active,
+        .public_value = self.public_value_output,
+    };
+
+    var memory = std.heap.FixedBufferAllocator.init(&.{});
+    const result = zx.columns.invoke(entry.executeValue, memory.allocator(), &input) catch unreachable;
+
+    return zx.columns.view(ValueMode, result);
+}
+
+fn seedValueMode(self: *const Lower) ValueMode {
+    const program = self.program;
+    const represented_output = self.state_plan.represented(program, program.output_type);
+    const enter = represented_output or self.state_plan.represented(program, program.input_type) or self.state_plan.inlineRows(program, program.input_type);
+    const output = program.typeOf(program.output_type);
+    var payload = output;
+
+    while (payload == .optional) payload = program.typeOf(payload.optional);
+
+    return .{
+        .enter = enter,
+        .bind_input = (enter or self.state_active) and !self.public_value_output,
+        .value_output = payload != .native_reference and (!enter or represented_output or (output != .object and output != .tuple)),
+    };
 }

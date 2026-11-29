@@ -1,0 +1,12 @@
+<Module>
+    <Type from="../../../package_rules/registry/model" as="Registry" />
+    <Type from="result" as="Report" />
+
+    <Args in={Registry.Query} out={Report.Output} />
+
+    <Call module="../../../package_rules/registry/select" in={$in} />
+
+    <Call fn="result" />
+
+    <Return value={$ctx.result} />
+</Module>

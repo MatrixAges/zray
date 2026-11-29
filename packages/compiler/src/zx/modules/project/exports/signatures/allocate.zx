@@ -1,8 +1,12 @@
 import reservation from "./reservation"
 
 import type { Input } from "./model"
+import type { Input as Native } from "./native"
 
-export type Output = u64
+export type Output = {
+    count: u64,
+    native: Native
+}
 
 export default function (in: Input, {
     $store
@@ -12,5 +16,13 @@ export default function (in: Input, {
 
     $store.rows.pending = reservation(count)
 
-    return count
+    return {
+        count,
+        native: {
+            kinds: in.kinds,
+            bindings: in.bindings,
+            start: count - in.bindings.count,
+            index: 0
+        }
+    }
 }

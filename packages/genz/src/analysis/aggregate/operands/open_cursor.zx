@@ -1,0 +1,15 @@
+import type { Cursor as Output, Source as Input } from "./evaluation"
+
+export default function (in: Input): Output {
+    return {
+        ...in,
+        row: 0,
+        running: in.operands.length != 0,
+        bindings: {
+            names: [],
+            values: [],
+            references: []
+        },
+        prior: []
+    }
+}

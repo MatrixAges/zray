@@ -1,0 +1,20 @@
+import { max_steps, step_limit_message } from "../../graph/const"
+
+export type Input = u64
+
+export type Output = {
+    steps?: u64,
+    diagnostic?: string
+}
+
+export default function (in: Input): Output {
+    if (in >= max_steps) {
+        return {
+            diagnostic: step_limit_message
+        }
+    }
+
+    return {
+        steps: in + 1
+    }
+}

@@ -15,7 +15,9 @@
     />
 
     <If on={$ctx.hashTreeFile != null}>
-        <If on={$ctx.hashTreeFile.digest == $in.expected}>
+        <Call fn="index.encodeHex" in={$ctx.hashTreeFile.digest} />
+
+        <If on={$ctx.encodeHex == $in.expected}>
             <Return value={$ctx.hashTreeFile.length} />
         </If>
     </If>

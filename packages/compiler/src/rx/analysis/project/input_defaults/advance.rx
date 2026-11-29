@@ -20,19 +20,26 @@
 
         <Call fn="../constraints/collection/read_parents" in={$store.collection.effect} />
 
-        <Return
-            value={{
-                ...$in,
-                parents: $ctx.read_parents,
-                next: $ctx.next.next
-            }}
+        <Call
+            fn="resume"
+            in={[
+                $in,
+                $ctx.read_parents,
+                $ctx.next.next
+            ]}
         />
+
+        <Return value={$ctx.resume} />
     </If>
 
-    <Return
-        value={{
-            ...$in,
-            next: $ctx.next.next
-        }}
+    <Call
+        fn="resume"
+        in={[
+            $in,
+            $in.parents,
+            $ctx.next.next
+        ]}
     />
+
+    <Return value={$ctx.resume} />
 </Module>

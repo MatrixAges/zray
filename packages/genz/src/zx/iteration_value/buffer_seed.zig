@@ -4,7 +4,7 @@ const node = @import("../../node.zig");
 const Context = @import("root.zig");
 const Lower = @import("../lower.zig");
 const aggregate = @import("../aggregate.zig");
-const intrinsic = @import("../intrinsics.zig");
+const intrinsic = @import("../intrinsics/seed.zig");
 
 pub fn create(self: *Context, id: ir.TypeId, source: node.ExpressionId) Lower.Error!node.ExpressionId {
     const lowering = self.lowering;

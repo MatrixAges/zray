@@ -2,18 +2,15 @@ import integers from "std:integer"
 
 import unpackSpan from "../../../tasks/worker/execute/reference"
 
-import type { Input as Selection } from "../../switch/model"
+import type { AstOrigin } from "ast_rows"
+import type { Input as Output } from "../../switch/model"
 import type { Step } from "./model"
 
-export type Input = {
-    step: Step,
-    arm_base: u64
-}
-
-export type Output = Selection.Omit("bases")
+export type Input = [Step, u64, AstOrigin]
 
 export default function (in: Input): Output {
-    const { context, state, placement } = in.step
+    const [step, arm_base, bases] = in
+    const { context, state, placement } = step
 
     const payload = integers.widen(state.selection_payloads[placement])
     const cases = state.selection_cases[placement]
@@ -21,6 +18,7 @@ export default function (in: Input): Output {
     const block = unpackSpan(fallback ?? 0)
 
     return {
+        bases,
         name: state.selection_names[placement],
         subject: state.selection_values[placement],
         reference: state.selection_references[placement],
@@ -29,7 +27,7 @@ export default function (in: Input): Output {
         total_count: integers.widen(context.control.selection_count[payload]),
         fallback_start: fallback != null ? block.start : null,
         fallback_count: block.count,
-        arm_base: integers.narrow(in.arm_base),
+        arm_base: integers.narrow(arm_base),
         cases: {
             body_start: cases.body_start.reverse()[0],
             body_count: cases.body_count.reverse()[0],

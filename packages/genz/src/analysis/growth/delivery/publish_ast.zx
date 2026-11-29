@@ -6,7 +6,17 @@ import { requireAllocation } from "memory"
 import type { PublishAst as Input, Published as Output } from "./execute_model"
 
 export default function (in: Input): Output {
-    const { frame, writer, output } = in
+    const [request, output] = in
+
+    if (output == null) {
+        return {
+            root: 0,
+            start: 0,
+            count: 0
+        }
+    }
+
+    const { frame, writer } = request
     const { result } = output
 
     requireAllocation(result.valid)

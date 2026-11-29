@@ -1,0 +1,17 @@
+import type { Prepare as Output, Stores } from "../../store/references/model"
+import type { Selection } from "./workflow"
+
+export type Input = [Selection, Stores]
+
+export default function (in: Input): Output {
+    const [selection, stores] = in
+    const { cursor, edge, hit } = selection
+
+    return {
+        stores,
+        owner: cursor.targets.owners[edge ?? 0],
+        alias: hit.second,
+        layout: cursor.tree.layout,
+        index: cursor.namespaces
+    }
+}

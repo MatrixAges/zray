@@ -1,6 +1,6 @@
 const std = @import("std");
 const analysis = @import("../root.zig");
-const Context = @import("host.zig").Context;
+const Context = @import("../root.zig").Context;
 const visits = @import("visit/seed.zig");
 const Round = @import("../work.zig").Round;
 const PlanWriter = @import("../root.zig").PlanWriter;

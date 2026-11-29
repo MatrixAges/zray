@@ -1,24 +1,44 @@
-import type { Ranked } from "./model"
+import { Issue } from "../../../dependency_graph/model"
 
-export type Input = Ranked
+import type { Output as Walk } from "../../../dependency_graph/walk"
+import type { Output } from "./model"
 
-export type Output = u64[]
+export type Input = [Walk, u64[]]
 
 export default function (in: Input): Output {
-    if (in.count == 0) {
-        return []
+    const [walk, order] = in
+    const { count, depths } = walk
+
+    if (walk.issue != Issue.None) {
+        return {
+            order: [],
+            count: 0,
+            batch_ends: [],
+            cycle: {
+                owner: walk.owner,
+                edge: walk.edge
+            }
+        }
+    }
+
+    if (count == 0) {
+        return {
+            order,
+            count,
+            batch_ends: []
+        }
     }
 
     const ends: u64[] = []
 
-    return loop({
+    const batch_ends = loop({
         position: 1,
-        depth: in.depths[in.order[0]],
+        depth: depths[order[0]],
         ends
     }, {
-        while: state => state.position < in.count,
+        while: state => state.position < count,
         next: state => {
-            const depth = in.depths[in.order[state.position]]
+            const depth = depths[order[state.position]]
 
             if (depth != state.depth) {
                 state.ends = state.ends.push(state.position)[0]
@@ -27,6 +47,12 @@ export default function (in: Input): Output {
 
             state.position += 1
         },
-        return: state => state.ends.push(in.count)[0]
+        return: state => state.ends.push(count)[0]
     })
+
+    return {
+        order,
+        count,
+        batch_ends
+    }
 }

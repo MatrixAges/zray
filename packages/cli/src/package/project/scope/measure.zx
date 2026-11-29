@@ -1,11 +1,12 @@
-import memory from "memory"
+import edgeAt from "./edge_at"
+import countEdges from "./edge_count"
 
 import type { Routes as Input, Measurement as Output } from "./model"
 
 export default function (in: Input): Output {
-    const { owner, targets, surfaces } = in
+    const { owner, surfaces } = in
 
-    const edges = memory.listLength(targets, owner)
+    const edges = countEdges(in)
     const missing: u64? = null
 
     return loop({
@@ -15,7 +16,11 @@ export default function (in: Input): Output {
     }, {
         while: state => state.edge < edges && state.missing == null,
         next: state => {
-            const target = memory.readListIndex(targets, owner, state.edge)
+            const edge = edgeAt({
+                routes: in,
+                index: state.edge
+            })
+            const target = edge.target
             const count = surfaces[target].rows.length
 
             if (count == 0) {

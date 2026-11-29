@@ -25,6 +25,20 @@ pub const CachePublisher = struct {
     }
 };
 
+const RegularStore = std.meta.Child(@FieldType(regular_entry.zx_pending, "store_0"));
+const RegularLaunch = @import("../tasks/worker.zig").Launch(RegularStore);
+
+const RegularHost = struct {
+    lowering: *Lower,
+    launch: RegularLaunch = .{},
+    store_0: *RegularStore,
+    pub fn commit(self: *@This(), pending: anytype) Lower.Error!void {
+        const request = pending.store_0 orelse return;
+
+        self.store_0.* = try self.launch.commit(self.lowering, request);
+    }
+};
+
 pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     const Input = std.meta.Child(regular_entry.Input);
     const Store = std.meta.Child(@FieldType(Input, "store"));
@@ -138,7 +152,11 @@ pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
 
     defer scratch.deinit();
 
-    const output = regular_entry.executeIn(memory.allocator(), &input) catch |err| return executionFailure(err);
+    var launch: RegularStore = undefined;
+    var host: RegularHost = .{ .lowering = self, .store_0 = &launch };
+    launch = &host.launch.state;
+
+    const output = regular_entry.executeIn(memory.allocator(), &input, &host) catch |err| return executionFailure(err);
 
     self.uses_context = self.uses_context or output.uses_context;
     self.uses_io = self.uses_io or output.uses_io;
@@ -153,11 +171,26 @@ pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     const Expressions = std.meta.Child(@FieldType(Input, "expressions"));
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
     const expressions = zx.columns.borrow(Expressions, @as(*const ir.ExpressionTable, &self.program.expressions));
-    const plan = @import("../value_call/policy.zig").dispatch(self, id);
+    const Dispatch = std.meta.Child(@FieldType(Input, "dispatch"));
+    const row = @backingInt(id);
+    const expression_table = &self.program.expressions;
+    const category = expression_table.kinds[row];
+    const type_id = expression_table.types[row];
+    const flags = self.plan.get(id);
+    const Cache = std.meta.Child(@FieldType(Dispatch, "cache"));
+    const state = self.cache.view(std.meta.Child(@FieldType(Cache, "state")));
+    const cached: Cache = .{ .state = &state, .key = row };
 
-    comptime view.compatible(@TypeOf(plan.route), @FieldType(Input, "route"));
-
-    const probe: std.meta.Child(@FieldType(Input, "probe")) = .{ .checked = plan.probe.checked, .value = plan.probe.value };
+    const dispatch: Dispatch = .{
+        .kind = zx.columns.view(@FieldType(Dispatch, "kind"), category),
+        .type_kind = self.program.types.kinds[type_id],
+        .query = zx.columns.view(@FieldType(Dispatch, "query"), self.state_plan.queries[type_id]),
+        .normalize = flags.normalize,
+        .renew = flags.renew,
+        .active = self.state_active,
+        .cache = &cached,
+        .value_function = if (category == .Call) self.value_functions[expression_table.call_functions[expression_table.payloads[row]]] else false,
+    };
 
     const input: Input = .{
         .frame = @ptrCast(self),
@@ -165,8 +198,7 @@ pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         .expressions = &expressions,
         .types = &types,
         .id = @backingInt(id),
-        .route = @fromBackingInt(@backingInt(plan.route)),
-        .probe = &probe,
+        .dispatch = &dispatch,
     };
 
     return invokeWith(self, value_entry, &input);

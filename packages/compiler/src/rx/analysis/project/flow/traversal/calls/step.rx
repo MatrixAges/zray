@@ -116,22 +116,19 @@
             <Else>
                 <Call
                     module="../write_step"
-                    in={{
-                        index:
-                            $in.cursor.target_first +
-                            ($in.row - $in.cursor.target_start),
-                        kind: Operation.FlowKind.Call,
-                        first: $ctx.task.register_flow_call
-                    }}
+                    in={[
+                        $in.cursor.target_first + ($in.row - $in.cursor.target_start),
+                        Operation.FlowKind.Call,
+                        $ctx.task.register_flow_call,
+                        null,
+                        null
+                    ]}
                 />
             </Else>
         </If>
     </If>
 
-    <Return
-        value={{
-            ...$in,
-            row: $in.row + 1
-        }}
-    />
+    <Call fn="advance" in={$in} />
+
+    <Return value={$ctx.advance} />
 </Module>

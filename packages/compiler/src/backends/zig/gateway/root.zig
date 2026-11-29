@@ -242,14 +242,14 @@ fn bindState(allocator: std.mem.Allocator, library: *const Library, bundle: Bund
     const export_names = memory.borrowTextColumn("name", library.exports);
     const facade_names = memory.borrowTextColumn("name", bundle.public_modules);
     const facade_functions = memory.borrowOptionalU32Column("function", library.exports);
-    const facade_io = memory.borrowReadColumn(?bool, "requires_io", bundle.public_modules);
+    const facade_io = memory.borrowReadColumn(@FieldType(@TypeOf(bundle.public_modules[0]), "io_requirement"), "io_requirement", bundle.public_modules);
     const facade_process = memory.borrowReadColumn(bool, "requires_process", bundle.public_modules);
 
     const members: Members = .{
         .export_names = @ptrCast(&export_names),
         .names = @ptrCast(&facade_names),
         .functions = @ptrCast(&facade_functions),
-        .requires_io = @ptrCast(&facade_io),
+        .io_requirement = @ptrCast(&facade_io),
         .requires_process = @ptrCast(&facade_process),
         .count = library.exports.len,
     };

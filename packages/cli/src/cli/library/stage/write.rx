@@ -2,126 +2,119 @@
     <Type from="model" as="Stage" />
     <Type from="../../abi/plan/model" as="AbiPlan" />
 
-    <Args in={Stage.Input} out={Stage.Output} />
+    <Args in={Stage.Input} out={Stage.Input} />
 
-    <Call module="../../abi/run" in={$in.abi} />
+    <Switch on={$in.phase}>
+        <Case value={Stage.Phase.Start}>
+            <Call module="../../abi/run" in={$in.abi} />
 
-    <If on={$ctx.run.status != AbiPlan.Status.Valid}>
-        <Return
-            value={{
-                abi_status: $ctx.run.status
-            }}
-        />
-    </If>
+            <If on={$ctx.run.status != AbiPlan.Status.Valid}>
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Stage.Phase.Done,
+                        rendered: $ctx.run
+                    }}
+                />
+            </If>
 
-    <Call module="../resources/write" in={$in.resources} />
-    <Call module="../publication/layout/plan" in={$in.layout} />
+            <Call
+                fn="../../command/scope/paths"
+                in={{
+                    root: $in.resources.setup.root,
+                    paths: $in.resources.setup.libraries
+                }}
+            />
 
-    <Call
-        fn="index.prepareStageLayout"
-        in={[
-            $in.stage,
-            $ctx.run.omit(["status"]),
-            $ctx.plan,
-            $ctx.write.library_paths,
-            $ctx.write.unbundled
-        ]}
-    />
+            <Return
+                value={{
+                    ...$in,
+                    phase: Stage.Phase.Resources,
+                    rendered: $ctx.run,
+                    library_paths: $ctx.paths
+                }}
+            />
+        </Case>
 
-    <Call fn="index.writeStageArtifact" in={$in.stage} />
+        <Case value={Stage.Phase.Resources}>
+            <Call
+                module="../resources/write"
+                in={{
+                    ...$in.resources,
+                    cursor: $in.cursor
+                }}
+            />
 
-    <Call
-        module="write_file"
-        in={{
-            directory: $in.resources.directory,
-            path: $in.files.abi_path,
-            source: $in.files.abi
-        }}
-    />
+            <If on={$ctx.write.pending != null}>
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Stage.Phase.Bundle,
+                        cursor: $ctx.write
+                    }}
+                />
+            </If>
 
-    <Call
-        module="write_files"
-        in={{
-            directory: $in.resources.directory,
-            files: $in.files.aliases
-        }}
-    />
+            <Call module="../publication/layout/plan" in={$in.layout} />
 
-    <Call
-        module="write_files"
-        in={{
-            directory: $in.resources.directory,
-            files: $in.files.generated
-        }}
-    />
+            <If on={!$ctx.plan.valid}>
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Stage.Phase.Done,
+                        invalid_layout: true
+                    }}
+                />
+            </If>
 
-    <Call
-        module="write_files"
-        in={{
-            directory: $in.resources.directory,
-            files: $in.files.public
-        }}
-    />
+            <Return
+                value={{
+                    ...$in,
+                    phase: Stage.Phase.Artifact,
+                    cursor: $ctx.write,
+                    plan: $ctx.plan
+                }}
+            />
+        </Case>
 
-    <Call fn="index.writeStageManifest" in={$in.stage} />
+        <Case value={Stage.Phase.Artifact}>
+            <Call module="output_files" in={$in} />
 
-    <Task name="build">
-        <Call
-            fn="../publication/native_views"
-            in={{
-                names: $in.resources.modules.names,
-                count: $in.resources.count,
-                views: $ctx.run.views
-            }}
-        />
+            <Return value={$ctx.output_files} />
+        </Case>
 
-        <Call
-            fn="index.renderStageBuild"
-            in={[
-                $in.stage,
-                $ctx.native_views
-            ]}
-        />
+        <Case value={Stage.Phase.Manifest}>
+            <If on={$in.rendered != null}>
+                <Call
+                    fn="../publication/native_views"
+                    in={{
+                        names: $in.resources.modules.names,
+                        count: $in.resources.count,
+                        views: $in.rendered.views
+                    }}
+                />
 
-        <Call
-            module="write_file"
-            in={{
-                directory: $in.resources.directory,
-                path: $in.files.build_path,
-                source: $ctx.renderStageBuild
-            }}
-        />
-    </Task>
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Stage.Phase.Render,
+                        views: $ctx.native_views
+                    }}
+                />
+            </If>
+        </Case>
 
-    <Call
-        module="../inventory/collect"
-        in={{
-            directory: $in.resources.directory
-        }}
-    />
+        <Case value={Stage.Phase.Render}>
+            <Call module="inventory" in={$in} />
 
-    <If on={!$ctx.collect.valid}>
-        <Return
-            value={{
-                abi_status: AbiPlan.Status.Valid
-            }}
-        />
-    </If>
-
-    <Call
-        fn="index.writeStageInventory"
-        in={[
-            $in.stage,
-            $ctx.write.external_includes,
-            $ctx.collect.paths,
-            $ctx.collect.digests
-        ]}
-    />
+            <Return value={$ctx.inventory} />
+        </Case>
+    </Switch>
 
     <Return
         value={{
-            abi_status: AbiPlan.Status.Valid,
-            paths: $ctx.collect.paths
+            ...$in,
+            phase: Stage.Phase.Done
         }}
     />
 </Module>

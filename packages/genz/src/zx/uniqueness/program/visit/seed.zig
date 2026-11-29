@@ -1,10 +1,10 @@
 const std = @import("std");
-const Context = @import("../host.zig").Context;
+const Context = @import("../../root.zig").Context;
 const Function = @import("../../function.zig");
 const Plan = Function.Plan;
 const Feedback = @import("../../work.zig").Round.Feedback;
 const Error = std.mem.Allocator.Error;
-const Growth = @import("../../growth.zig");
+const Growth = @import("../../row_output.zig").Growth;
 
 fn applyDemand(ctx: *Context, allocator: std.mem.Allocator, growth: *Growth.Store, rows: Growth.Rows, marks: []const Function.Mark, origin: Origin) Error![]const u64 {
     if (origin == .Ahead) try Growth.restore(growth, rows);

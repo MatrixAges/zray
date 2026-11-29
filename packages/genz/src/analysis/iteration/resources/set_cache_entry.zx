@@ -1,12 +1,22 @@
-export type Input = {
-    type_id: u32,
-    value: u32
-}
+import type { CacheCursor as Input } from "./model"
 
-export type Output = void
+export type Output = Input
 
 export default function (in: Input, {
     $store
 }): Output {
-    $store.cache.entry = in
+    const { types, values, row } = in
+
+    $store.cache.entry = {
+        type_id: types[row],
+        value: values[row]
+    }
+
+    const next = row + 1
+
+    return {
+        ...in,
+        row: next,
+        running: next < types.length
+    }
 }

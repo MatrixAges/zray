@@ -14,10 +14,13 @@
         setter={[$store.tree.operation]}
     />
 
-    <Return
-        value={{
-            ...$in,
-            row: $in.row + 1
-        }}
+    <Call
+        fn="adapter_cursor"
+        in={[
+            $in.row + 1,
+            $in.count
+        ]}
     />
+
+    <Return value={$ctx.adapter_cursor} />
 </Module>

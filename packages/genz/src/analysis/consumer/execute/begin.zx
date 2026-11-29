@@ -1,0 +1,21 @@
+import integers from "std:integer"
+
+import { Phase } from "./model"
+
+import type { Cursor as Output, Input } from "./run_model"
+
+export default function (in: Input): Output {
+    return {
+        source: {
+            types: in.types,
+            table: in.table,
+            value: in.value,
+            symbol: integers.widen(in.symbol),
+            result: integers.widen(in.result)
+        },
+        request: in,
+        root: null,
+        phase: Phase.Initial,
+        running: true
+    }
+}

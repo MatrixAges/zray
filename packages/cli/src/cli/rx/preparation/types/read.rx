@@ -1,38 +1,11 @@
 <Module>
-    <Type from="../model" as="Preparation" />
+    <Type from="../scan" as="Scan" />
 
-    <Args in={Preparation.TypeRead} out={Preparation.PassResult} />
+    <Args in={Scan.Input} out={Scan.Input} />
 
-    <Store from="seen" as="seen" />
-
-    <Call
-        fn="admit_path"
-        in={{
-            visited: $store.seen.visited,
-            path: $in.path
-        }}
-        setter={[$store.seen.visited]}
-    />
-
-    <If on={!$ctx.admit_path}>
-        <Return
-            value={{
-                valid: true
-            }}
-        />
-    </If>
-
-    <Call
-        fn="../index.validateTypeSourceFile"
-        in={[
-            $in.references,
-            $in.path
-        ]}
-    />
-
-    <If on={!$in.scoped}>
-        <Call fn="../index.rootRealpath" in={$in.project_root} />
-        <Call fn="../index.sourceRealpath" in={$in.path} />
+    <If on={!$in.scoped && $in.target != null}>
+        <Call fn="../index.rootRealpath" in={$in.root} />
+        <Call fn="../index.sourceRealpath" in={$in.target.source_path} />
 
         <Call
             fn="../../../standard/path/relative_from"
@@ -47,25 +20,20 @@
         <If on={$ctx.escape_diagnostic != null}>
             <Return
                 value={{
-                    valid: false,
-                    outside_project: true
+                    ...$in,
+                    phase: Scan.Phase.Done,
+                    outside: true,
+                    valid: false
                 }}
             />
         </If>
     </If>
 
-    <Call
-        fn="../index.readPreparedTypeSource"
-        in={[
-            $in.references,
-            $in.reference,
-            $in.path
-        ]}
-    />
-
     <Return
         value={{
-            valid: $ctx.readPreparedTypeSource
+            ...$in,
+            phase: Scan.Phase.ReadSource,
+            waiting: true
         }}
     />
 </Module>

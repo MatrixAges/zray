@@ -1,0 +1,34 @@
+import type { Input as Output } from "./model"
+import type { Input as Request } from "./request"
+
+export type Worker = {
+    task?: u32,
+    worker: u32,
+    process: bool,
+    symbols: u32[],
+    names: u8[][],
+    count: u64,
+    keys: u32[],
+    buckets: u32[]
+}
+
+export type Input = [Request, Worker]
+
+export default function (in: Input): Output {
+    const [request, worker] = in
+
+    return {
+        ...request.omit(["task"]),
+        ...worker.pick([
+            "worker",
+            "process",
+            "symbols",
+            "names"
+        ]),
+        stack: worker.pick([
+            "count",
+            "keys",
+            "buckets"
+        ])
+    }
+}

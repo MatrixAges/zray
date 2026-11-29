@@ -75,7 +75,7 @@ pub const Result = struct {
 };
 
 pub fn analyze(allocator: std.mem.Allocator, parsed: Parsed, options: Options) std.mem.Allocator.Error!Result {
-    if (@import("../frontend/expression_result.zig").indexed_enabled) return Generated.analyze(allocator, parsed, options);
+    if (@import("../frontend/parse_expression.zig").ExpressionInput.indexed_enabled) return Generated.analyze(allocator, parsed, options);
 
     var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -93,7 +93,7 @@ pub fn analyze(allocator: std.mem.Allocator, parsed: Parsed, options: Options) s
 }
 
 fn analyzeIn(allocator: std.mem.Allocator, parsed: Parsed, options: Options, reporter: *zx.Reporter) zx.Error!Expression {
-    if (options.types.count() != 0 and !@import("../ir/type_rules.zig").validate(options.types)) return reporter.fail(.contract, parsed.expression.span, "invalid shared type table");
+    if (options.types.count() != 0 and !@import("../ir/validate.zig").validateTypes(options.types)) return reporter.fail(.contract, parsed.expression.span, "invalid shared type table");
 
     const aliases = try options.aliasRows(allocator);
 
@@ -147,10 +147,10 @@ pub fn compileForLinking(allocator: std.mem.Allocator, parsed: Parsed, options: 
     return compileStage(allocator, parsed, options, true);
 }
 
-pub fn compileInput(allocator: std.mem.Allocator, input: *const @import("../frontend/expression_result.zig").Result, options: Options, comptime linking: bool) std.mem.Allocator.Error!ProgramResult {
+pub fn compileInput(allocator: std.mem.Allocator, input: *const @import("../frontend/parse_expression.zig").ExpressionInput.Result, options: Options, comptime linking: bool) std.mem.Allocator.Error!ProgramResult {
     return switch (input.*) {
         .native => |result| compileStage(allocator, result.value.parsed, options, linking),
-        .indexed => |result| if (@import("../frontend/expression_result.zig").indexed_enabled)
+        .indexed => |result| if (@import("../frontend/parse_expression.zig").ExpressionInput.indexed_enabled)
             Generated.compile(allocator, result, options, linking)
         else
             unreachable,
@@ -158,7 +158,7 @@ pub fn compileInput(allocator: std.mem.Allocator, input: *const @import("../fron
 }
 
 fn compileStage(allocator: std.mem.Allocator, parsed: anytype, options: Options, comptime linking: bool) std.mem.Allocator.Error!ProgramResult {
-    if (@import("../frontend/expression_result.zig").indexed_enabled) return Generated.compile(allocator, parsed, options, linking);
+    if (@import("../frontend/parse_expression.zig").ExpressionInput.indexed_enabled) return Generated.compile(allocator, parsed, options, linking);
 
     var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -179,7 +179,7 @@ fn buildSeedProgram(allocator: std.mem.Allocator, parsed: anytype, options: Opti
     const span = parsed.expression.span;
     const trusted = options.borrow_types and !@import("../ir/validate.zig").internal;
 
-    if (!trusted and options.types.count() != 0 and !@import("../ir/type_rules.zig").validate(options.types)) return reporter.fail(.contract, span, "invalid shared type table");
+    if (!trusted and options.types.count() != 0 and !@import("../ir/validate.zig").validateTypes(options.types)) return reporter.fail(.contract, span, "invalid shared type table");
 
     const aliases = try options.aliasRows(allocator);
 
@@ -252,7 +252,7 @@ fn buildSeedProgram(allocator: std.mem.Allocator, parsed: anytype, options: Opti
     var program = ir.Program{
         .file_name = try allocator.dupe(u8, parsed.file_name),
         .types = if (options.type_storage != null) analyzer.types.items.view() else try analyzer.types.items.finish(allocator),
-        .native_modules = if (options.borrow_native_modules) options.native_modules else try @import("../modules/native_context.zig").copy(allocator, options.native_modules),
+        .native_modules = if (options.borrow_native_modules) options.native_modules else try @import("../modules/native.zig").Context.copy(allocator, options.native_modules),
         .symbols = try analyzer.symbols.finish(allocator),
         .expressions = try analyzer.nodes.finish(allocator),
         .input_type = input_type,
@@ -314,14 +314,14 @@ const Generated = struct {
     fn execute(comptime mode: Mode, scratch: *std.heap.ArenaAllocator, allocator: std.mem.Allocator, parsed: anytype, options: Options, reporter: *zx.Reporter) zx.Error!generated.Output {
         const temporary = scratch.allocator();
         const bindings = options.binding_columns orelse try marshal(temporary, options.bindings);
-        const rows = @import("semantic/resolving/host/aliases.zig").borrow(options.aliases);
+        const rows = zx.ir.Export.borrowNames(options.aliases);
         const Aliases = std.meta.Child(@FieldType(Input, "aliases"));
 
         const aliases: Aliases = if (options.alias_columns) |columns|
             .{ .rows = null, .row_count = 0, .names = columns.names, .ids = @ptrCast(columns.types) }
 
         else
-            rows.view(Aliases);
+            @import("semantic/resolving/batch/host.zig").viewAliasRows(Aliases, &rows);
 
         const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "type_base")), options.types);
 
@@ -377,7 +377,7 @@ const Generated = struct {
         return .{
             .file_name = try allocator.dupe(u8, file_name),
             .types = try extended(allocator, output, options),
-            .native_modules = if (options.borrow_native_modules) options.native_modules else try @import("../modules/native_context.zig").copy(allocator, options.native_modules),
+            .native_modules = if (options.borrow_native_modules) options.native_modules else try @import("../modules/native.zig").Context.copy(allocator, options.native_modules),
             .input_type = @fromBackingInt(output.input_type),
             .output_type = @fromBackingInt(output.output_type),
             .output_ownership = switch (output.output_ownership) {

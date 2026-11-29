@@ -1,39 +1,52 @@
-import type { Compilation, GenerationLocation } from "compilation_host"
+import type { CacheAccess, GenerationLocation } from "compilation_host"
 import type { Index } from "core/bytes/index/model"
 
-export type ReadInput = {
-    compilation: Compilation,
-    count: u64
+export enum Operation {
+    Source,
+    Native,
+    Save,
+    Done
 }
 
-export type ReadWalk = ReadInput & {
+export type Effect = {
+    operation: Operation,
+    index?: u64,
+    key?: string,
+    is_native?: bool
+}
+
+export type ReadWalk = {
+    count: u64,
     index: u64,
-    error_name?: string
+    key_index: u64,
+    loaded: bool,
+    keys: string[],
+    pending?: Effect
+}
+
+export type WriteWalk = {
+    is_native: bool,
+    dirty: bool[],
+    index: u64,
+    pending?: Effect
 }
 
 export type Input = {
-    compilation: Compilation,
     read_count?: u64,
     source_dirty: bool[],
-    native_dirty: bool[]
+    native_dirty: bool[],
+    read?: ReadWalk,
+    write?: WriteWalk,
+    keys?: string[],
+    error_name?: string,
+    event?: Event
 }
 
-export type WriteEntries = {
-    compilation: Compilation,
-    is_native: bool,
-    dirty: bool[]
-}
-
-export type WriteWalk = WriteEntries & {
-    index: u64,
-    error_name?: string
-}
-
-export type NativeWalk = {
-    compilation: Compilation,
-    keys: string[],
-    index: u64,
-    error_name?: string
+export type Next = {
+    effect: Effect,
+    counts?: Counters,
+    read?: ReadWalk,
+    write?: WriteWalk
 }
 
 export type Admission = {
@@ -41,9 +54,22 @@ export type Admission = {
     key: string
 }
 
-export type GenerationReport = {
-    compilation: Compilation,
-    show_stats: bool
+export type OptionalGenerationLocation = GenerationLocation?
+
+export type Event = {
+    access?: CacheAccess,
+    native: bool
 }
 
-export type OptionalGenerationLocation = GenerationLocation?
+export type Counters = {
+    loaded: u64,
+    discarded: u64,
+    written: u64,
+    native_loaded: u64,
+    native_written: u64
+}
+
+export type Update = {
+    counts: Counters,
+    event: Event
+}

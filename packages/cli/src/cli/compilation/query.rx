@@ -1,65 +1,44 @@
 <Module>
     <Type from="index" as="IO" />
-    <Type from="model" as="Query" />
+    <Type from="model" as="Compile" />
 
-    <Args in={Query.Query} out={Query.Outcome} />
+    <Args in={Compile.Request} out={Compile.Outcome} />
 
-    <Call
-        fn="index.analyzeCompilation"
-        in={[
-            $in.compilation,
-            $in.settings.cache
-        ]}
-    />
+    <If on={$in.stage == IO.Status.Analyze}>
+        <If on={$in.analysis_diagnostic != null}>
+            <Call
+                fn="analysis_diagnostic"
+                in={{
+                    proof: $in.settings.verifying,
+                    message: $in.analysis_diagnostic
+                }}
+            />
 
-    <If on={$ctx.analyzeCompilation != null}>
-        <Call
-            fn="analysis_diagnostic"
-            in={{
-                proof: $in.proof,
-                message: $ctx.analyzeCompilation
-            }}
-        />
-
-        <Return
-            value={{
-                status: IO.Status.Failed,
-                diagnostic: $ctx.analysis_diagnostic
-            }}
-        />
-    </If>
-
-    <If on={$in.proof}>
-        <Call fn="index.verifyCompilationProgram" in={$in.compilation} />
-
-        <If on={!$ctx.verifyCompilationProgram}>
             <Return
                 value={{
                     status: IO.Status.Failed,
-                    flush_diagnostics: true
+                    diagnostic: $ctx.analysis_diagnostic
                 }}
             />
         </If>
 
-        <Else>
-            <Call fn="index.generateCompilationFpga" in={$in.compilation} />
-
-            <If on={!$ctx.generateCompilationFpga}>
-                <Return
-                    value={{
-                        status: IO.Status.Failed,
-                        flush_diagnostics: true
-                    }}
-                />
-            </If>
-        </Else>
+        <Return
+            value={{
+                status: $in.settings.verifying ? IO.Status.Verify : IO.Status.Fpga
+            }}
+        />
     </If>
 
-    <Call module="cache/finish" in={$in.omit(["proof"])} />
+    <If on={$in.accepted}>
+        <Call module="cache/complete" in={$in} />
+
+        <Return value={$ctx.complete} />
+    </If>
 
     <Return
         value={{
-            status: IO.Status.Success
+            status: IO.Status.Failed,
+            flush_diagnostics: true
         }}
     />
 </Module>

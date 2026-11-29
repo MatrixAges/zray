@@ -1,0 +1,149 @@
+<Module>
+    <Type from="workflow" as="Preparation" />
+
+    <Args in={Preparation.Input} out={Preparation.Input} />
+
+    <Switch on={$in.phase}>
+        <Case value={Preparation.Phase.Start}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Preparation.Phase.Documents,
+                    waiting: true
+                }}
+            />
+        </Case>
+
+        <Case value={Preparation.Phase.Documents}>
+            <If on={$in.paths != null}>
+                <Call
+                    fn="index.physicalRoot"
+                    in={[
+                        $in.root,
+                        false
+                    ]}
+                />
+
+                <Return
+                    value={{
+                        ...$in,
+                        physical_root: $ctx.physicalRoot,
+                        phase: Preparation.Phase.ModulePaths
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Preparation.Phase.ModulePaths}>
+            <Loop on={$in.phase == Preparation.Phase.ModulePaths}>
+                <Call module="validate_modules" in={$in} />
+            </Loop>
+
+            <Return value={$ctx.validate_modules} />
+        </Case>
+
+        <Case value={Preparation.Phase.ValidateModule}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Preparation.Phase.ModulePaths
+                }}
+            />
+        </Case>
+
+        <Case value={Preparation.Phase.Types}>
+            <If on={$in.functions != null}>
+                <Call module="sources/prepare" in={$in} />
+
+                <Return value={$ctx.prepare} />
+            </If>
+        </Case>
+
+        <Case value={Preparation.Phase.Roots}>
+            <Loop on={$in.phase == Preparation.Phase.Roots}>
+                <Call module="sources/root" in={$in} />
+            </Loop>
+
+            <Return value={$ctx.root} />
+        </Case>
+
+        <Case value={Preparation.Phase.LoadRoot}>
+            <If on={$in.discovered != null}>
+                <If on={$in.scoped}>
+                    <Return
+                        value={{
+                            ...$in,
+                            phase: Preparation.Phase.Roots,
+                            seen: $in.discovered.seen
+                        }}
+                    />
+                </If>
+
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Preparation.Phase.DiscoveredPaths,
+                        seen: $in.discovered.seen,
+                        checked: 0
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Preparation.Phase.DiscoveredPaths}>
+            <Loop on={$in.phase == Preparation.Phase.DiscoveredPaths}>
+                <Call module="sources/check" in={$in} />
+            </Loop>
+
+            <Return value={$ctx.check} />
+        </Case>
+
+        <Case value={Preparation.Phase.ValidateDiscovered}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Preparation.Phase.DiscoveredPaths
+                }}
+            />
+        </Case>
+
+        <Case value={Preparation.Phase.Libraries}>
+            <If on={$in.valid}>
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Preparation.Phase.Infer,
+                        waiting: true
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Preparation.Phase.Infer}>
+            <If on={$in.valid && $in.paths != null}>
+                <Call
+                    fn="evidence"
+                    in={{
+                        root: $in.root,
+                        paths: $in.paths
+                    }}
+                />
+
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Preparation.Phase.Done,
+                        evidence: $ctx.evidence
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Preparation.Phase.Done
+        }}
+    />
+</Module>

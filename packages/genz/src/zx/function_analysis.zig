@@ -202,17 +202,17 @@ fn remainingSeed(allocator: std.mem.Allocator, program: ir.Program, exported: []
     const return_allocations = try allocator.alloc(bool, errors.len);
 
     for (return_allocations, program.functions.native_modules, errors) |*allowed, native, names| {
-        allowed.* = native == null and @import("functions/policy.zig").allowsAllocation(names);
+        allowed.* = native == null and @import("functions/context.zig").allowsAllocation(names);
     }
 
     return .{
         .value = value,
-        .io = try @import("io.zig").functions(allocator, program),
-        .process = try @import("io.zig").Capabilities.functions(allocator, program, .process),
+        .io = try @import("entry_flags/seed.zig").Io.functions(allocator, program),
+        .process = try @import("entry_flags/seed.zig").Io.Capabilities.functions(allocator, program, .process),
         .tasks = try @import("allocator.zig").Tasks.functions(allocator, program),
         .fresh_outputs = try freshOutputs(allocator, program),
         .constructed_outputs = try @import("value_call/analysis.zig").Fresh.functions(allocator, program),
-        .identity_free = try @import("iteration_layout/identity_free.zig").functions(allocator, program, value.pure),
+        .identity_free = try @import("iteration_layout/seed.zig").Identity.functions(allocator, program, value.pure),
         .errors = errors,
         .return_allocations = return_allocations,
         .entry_flags = undefined,

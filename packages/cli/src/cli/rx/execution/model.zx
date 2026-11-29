@@ -1,23 +1,56 @@
-import type { RxApplication, Status } from "rx_execution_host"
+import type { ApplicationLoad, ApplicationText, Status } from "rx_execution_host"
 import type { Settings } from "../../compilation/model"
 
-export type Request = {
-    application: RxApplication,
+export enum Phase {
+    Start,
+    Load,
+    Analyze,
+    Verify,
+    Fpga,
+    Text,
+    Cache,
+    Modules,
+    CollectInitializers,
+    EmitInitializers,
+    EmitState,
+    GatewayStart,
+    GatewayLoad,
+    GatewayLink,
+    GatewayBind,
+    GatewayCache,
+    GatewaySources,
+    GatewayServices,
+    GatewayAssemble,
+    GatewayEmpty,
+    GatewayRunner,
+    ReportCache,
+    Toolchain,
+    ResolveNative,
+    Backend,
+    Done
+}
+
+export enum PhaseGroup {
+    ApplicationBuild,
+    GatewayBuild,
+    Backend
+}
+
+export type Exchange = {
+    phase: Phase,
     input_path: string,
-    settings: Settings
+    settings: Settings,
+    loaded?: ApplicationLoad,
+    stores?: u64,
+    valid: bool,
+    linked: bool,
+    text?: ApplicationText,
+    backend_status: Status
 }
 
-export type Loaded = Request & {
-    entry: string
-}
-
-export type Analyzed = Request & {
-    stores: u64
-}
-
-export type Build = {
-    application: RxApplication,
-    stores: u64
+export type Step = {
+    phase: Phase,
+    outcome?: EntryOutcome
 }
 
 export type EntryOutcome = {

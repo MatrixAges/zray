@@ -1,9 +1,7 @@
 import type { Kind } from "../unification/model"
-import type { Cache } from "./cache"
-import type { Input } from "./query"
+import type { Request as Query } from "./query"
 
 export type Context = {
-    cache: Cache,
     kinds: Kind[],
     revision: u64,
     constructions: u64,
@@ -17,7 +15,7 @@ export type Spread = {
 
 export type Request = {
     context: Context,
-    query: Input.Omit("cache")
+    query: Query
 }
 
 export type Cursor = {

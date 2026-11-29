@@ -1,0 +1,46 @@
+import claim from "../claim"
+
+import type { Action } from "../../body/model"
+import type { Output as Claim } from "../claim"
+import type { Input as Request, Output, Selected } from "./model"
+
+export type Input = [Request, Selected, Action?]
+
+export default function (in: Input): Output {
+    const [request, selected, action] = in
+
+    if (action == null) {
+        return {
+            prepared_next: request.prepared_cursor
+        }
+    }
+
+    const prepared = match action {
+        Action.AnalyzeZX => true,
+        Action.LowerRX => true,
+        _ => false
+    }
+
+    const claimed: Claim = match {
+        prepared => claim({
+            positions: request.prepared_positions,
+            cursor: request.prepared_cursor,
+            position: selected.position
+        }),
+        _ => {
+            cursor: request.prepared_cursor,
+            row: null
+        }
+    }
+
+    return {
+        prepared_next: claimed.cursor,
+        selection: {
+            position: selected.position,
+            following: selected.position + 1,
+            index: selected.index,
+            action,
+            prepared_row: claimed.row
+        }
+    }
+}

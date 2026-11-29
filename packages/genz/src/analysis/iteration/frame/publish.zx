@@ -6,6 +6,7 @@ import { requireAllocation } from "memory"
 
 import emptyExpressions from "../../../ast/expressions/empty"
 import emptyForms from "../../../ast/expressions/forms/empty"
+import collectAstSpans from "../../../ast/rows/collect_spans"
 import emptyStatements from "../../../ast/statements/empty"
 import publishBasic from "../../../ast/statements/publish_basic"
 import {
@@ -21,9 +22,8 @@ import { guard_rows } from "./const"
 import type { Output, Publication as Input } from "./model"
 
 export default function (in: Input): Output {
-    const source = in.source
-    const guard = in.guard
-    const entry = in.entry
+    const [source, loop_body, guard, entry] = in
+
     const guarded = guard != null
     const extra = guarded ? guard_rows : 0
     const base = integers.widen(source.statement_base) + extra
@@ -92,7 +92,7 @@ export default function (in: Input): Output {
 
     const prefix_block =
         unpackSpan(
-            ast.collectAstSpans(
+            collectAstSpans([
                 source.writer,
                 [source.prefix_start],
                 [integers.narrow(source.prefix_count)],
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
                 0,
                 true,
                 false
-            )
+            ])
         ).start
 
     const loop_span = publishBasic([
@@ -109,9 +109,9 @@ export default function (in: Input): Output {
             ...basicStatements({}),
             tags: [StatementsKind.WhileLoop],
             offsets: [0],
-            while_loop_condition: [in.loop.condition],
-            while_loop_body_start: [in.loop.start],
-            while_loop_body_len: [integers.narrow(in.loop.count)],
+            while_loop_condition: [loop_body.condition],
+            while_loop_body_start: [loop_body.start],
+            while_loop_body_len: [integers.narrow(loop_body.count)],
             while_loop_capture: [null]
         }
     ])
@@ -144,8 +144,8 @@ export default function (in: Input): Output {
         )
     }
 
-    return packSpan({
-        start: integers.narrow(start),
+    return packSpan([
+        integers.narrow(start),
         count
-    })
+    ])
 }

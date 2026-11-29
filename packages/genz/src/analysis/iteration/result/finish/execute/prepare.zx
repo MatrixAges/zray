@@ -1,11 +1,8 @@
 import integers from "std:integer"
-import {
-    convertStateValue,
-    StateValueMode,
-    collectAstSpans
-} from "ast_rows"
+import { convertStateValue, StateValueMode } from "ast_rows"
 import host from "lowering_host"
 
+import collectAstSpans from "../../../../../ast/rows/collect_spans"
 import readAstOrigin from "../../../../../ast/rows/origin"
 import withoutStatements from "../../../../../ast/statements/without_statements"
 import finishStored from "../../../../aggregate/execute/finish_stored"
@@ -15,14 +12,18 @@ import { word_radix } from "../../../../node_headers/block/const"
 import { Preparation } from "../model"
 
 import type { StateConversion } from "ast_rows"
-import type { Actions as Input } from "./model"
+import type { Output as Plan } from "../model"
+import type { Input as Request } from "./model"
+
+export type Input = [Request, Plan]
 
 export type Output = StateConversion
 
 export default function (in: Input): Output {
-    const { consumer, frame, writer, state, type_id } = in
+    const [request, plan] = in
+    const { consumer, frame, writer, state, type_id } = request
 
-    if (in.preparation == Preparation.Reserve) {
+    if (plan.preparation == Preparation.Reserve) {
         const current = readAstOrigin(writer)
 
         host.finishGeneratedAst(frame, current.serial + 1, false)
@@ -30,7 +31,7 @@ export default function (in: Input): Output {
         return withoutStatements(state)
     }
 
-    if (in.preparation == Preparation.Block) {
+    if (plan.preparation == Preparation.Block) {
         const current = readAstOrigin(writer)
 
         return withoutStatements(finishStored([
@@ -43,14 +44,14 @@ export default function (in: Input): Output {
     }
 
     if (consumer != null) {
-        const buffered = in.preparation == Preparation.BufferedConsumer
-        const planned = buffered || in.preparation == Preparation.DeepConsumer
+        const buffered = plan.preparation == Preparation.BufferedConsumer
+        const planned = buffered || plan.preparation == Preparation.DeepConsumer
         const row: u32? = planned ? null : consumer.result
 
         const projected =
             host.projectIterationResult(frame, buffered, consumer, state, row)
 
-        if (in.preparation == Preparation.ConvertedConsumer) {
+        if (plan.preparation == Preparation.ConvertedConsumer) {
             const bound = publishOperand({
                 frame,
                 writer,
@@ -76,11 +77,11 @@ export default function (in: Input): Output {
         return withoutStatements(projected)
     }
 
-    if (in.preparation == Preparation.Unit) {
+    if (plan.preparation == Preparation.Unit) {
         return withoutStatements(emitUnit(writer))
     }
 
-    const mode = match in.preparation {
+    const mode = match plan.preparation {
         Preparation.Layout => StateValueMode.Layout,
         _ => StateValueMode.Pointer
     }
@@ -90,7 +91,7 @@ export default function (in: Input): Output {
     return withoutStatements(finishStored([
         frame,
         writer,
-        collectAstSpans(
+        collectAstSpans([
             writer,
             [],
             [],
@@ -98,7 +99,7 @@ export default function (in: Input): Output {
             converted.last,
             true,
             false
-        ),
+        ]),
         converted.root,
         null
     ]))

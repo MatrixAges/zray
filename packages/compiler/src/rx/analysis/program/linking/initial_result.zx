@@ -1,0 +1,25 @@
+import headers from "./headers"
+
+import type { Output as Input } from "./model"
+import type { Output } from "./workflow"
+
+export default function (in: Input): Output {
+    const { returned, rows, count, bindings } = in
+
+    if (returned == null) {
+        return {
+            initial: null
+        }
+    }
+
+    return {
+        initial: {
+            returned,
+            first: rows.length > 0 ? 0 : null,
+            ranges: headers(rows),
+            count,
+            rows,
+            bindings
+        }
+    }
+}

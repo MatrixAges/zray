@@ -2,16 +2,16 @@
     <Type from="../rows" as="AST" />
     <Type from="model" as="Sort" />
 
-    <Args in={Sort.Reservation} out={u8[]} />
+    <Args in={Sort.Slot} out={u8[]} />
 
-    <Call fn="../rows.astExpressionCount" in={$in.writer} />
+    <Call fn="../rows.astExpressionCount" in={$in[0]} />
 
     <Call
         fn="../reserve"
-        in={{
-            index: $in.slot,
-            expression_base: $ctx.astExpressionCount
-        }}
+        in={[
+            $in[1],
+            $ctx.astExpressionCount
+        ]}
     />
 
     <Call fn="../rows.requireAllocation" in={$ctx.reserve.valid} />
@@ -19,7 +19,7 @@
     <Call
         fn="../rows.appendExpressionRows"
         in={[
-            $in.writer,
+            $in[0],
             {
                 expression: {
                     source: $ctx.reserve.expressions,
@@ -32,7 +32,7 @@
     <Call
         fn="../rows.publishAstDeclarations"
         in={[
-            $in.writer,
+            $in[0],
             {
                 declaration: {
                     constants: $ctx.reserve.declarations.omit(["tags"])

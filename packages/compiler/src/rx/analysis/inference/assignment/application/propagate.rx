@@ -6,17 +6,10 @@
 
     <Store from="../../solve/replay" as="replay" />
 
+    <Call fn="open_merge" in={$in} />
+
     <Loop on={$in.next < $in.request.classes.groups.length}>
-        <Call
-            module="merge_next"
-            in={{
-                request: $in,
-                next: 0,
-                other: null,
-                value: 0,
-                remaining: 0
-            }}
-        />
+        <Call module="merge_next" />
     </Loop>
 
     <Call

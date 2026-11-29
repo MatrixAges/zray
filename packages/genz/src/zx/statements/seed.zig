@@ -73,7 +73,7 @@ fn emit(self: *Lower, output: *std.ArrayList(node.Statement), values: ir.Block, 
             const bind = @import("../binding/seed.zig");
 
             if (bind.before(self, binding.value, binding.symbol, false) == .Task) {
-                break :bound try @import("../tasks/root.zig").bind(self, self.names[@backingInt(binding.symbol)], binding.value, false);
+                break :bound try @import("../tasks/root_seed.zig").bindBlock(self, self.names[@backingInt(binding.symbol)], binding.value, false);
             }
 
             const locals = @import("../value_call/locals.zig");

@@ -4,18 +4,13 @@ import { requireAllocation } from "memory"
 
 import publishBinding from "../../../../ast/statements/publish_binding"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
-import type { Built, Output } from "./model"
+import type { Built, Output, Request } from "./model"
 
-export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
-    built: Built
-}
+export type Input = [Request, Built]
 
 export default function (in: Input): Output {
-    const { built, frame, writer } = in
+    const [request, built] = in
+    const { frame, writer } = request
 
     requireAllocation(built.valid)
 

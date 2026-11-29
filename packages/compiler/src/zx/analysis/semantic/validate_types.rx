@@ -1,17 +1,7 @@
 <Module>
-    <Type from="constructing/delta" as="Delta" />
     <Type from="types/validation/shape" as="Shape" />
 
-    <Args
-        in={{
-            maximum_count: u64,
-            scalar_count: u64,
-            table: Delta.Output,
-            trusted: bool,
-            prefix?: Shape.Prefix
-        }}
-        out={bool}
-    />
+    <Args in={Shape.Input} out={bool} />
 
     <If on={$in.trusted}>
         <Return value={true} />
@@ -19,17 +9,13 @@
 
     <Call
         fn="types/validation/shape"
-        in={$in.omit(["trusted"])}
+        in={$in}
     />
 
     <If on={$ctx.shape}>
         <Call
             fn="types/validation/rows"
-            in={{
-                table: $in.table,
-                scalar_count: $in.scalar_count,
-                prefix: $in.prefix
-            }}
+            in={$in}
         />
 
         <Return value={$ctx.rows} />

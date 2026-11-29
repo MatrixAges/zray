@@ -19,10 +19,10 @@
 
     <Call
         fn="./symbols"
-        in={{
-            symbols: $in.body.symbols,
-            max_offset: $in.max_offset
-        }}
+        in={[
+            $in.body.symbols,
+            $in.max_offset
+        ]}
     />
 
     <If on={!$ctx.symbols}>
@@ -32,10 +32,10 @@
     <Task name="expressions" out={$ctx.validate}>
         <Call
             fn="../expressions/validation/validate"
-            in={{
-                table: $in.body.expressions,
-                max_offset: $in.max_offset
-            }}
+            in={[
+                $in.body.expressions,
+                $in.max_offset
+            ]}
         />
     </Task>
 

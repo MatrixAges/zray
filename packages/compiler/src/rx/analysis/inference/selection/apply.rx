@@ -30,18 +30,9 @@
         />
     </If>
 
-    <Call
-        module="project"
-        in={{
-            names: $in.source.names,
-            first: 0,
-            count: $in.source.names.length,
-            keys: $in.keys,
-            omit: $in.omit,
-            mode: $in.mode,
-            final: $in.final
-        }}
-    />
+    <Call fn="project_input" in={$in} />
+
+    <Call module="project" />
 
     <If on={$ctx.project.status == Projection.Status.Missing}>
         <Call
@@ -67,10 +58,10 @@
 
         <Call
             fn="application/request"
-            in={{
-                selection: $in,
-                projection: $ctx.project
-            }}
+            in={[
+                $in,
+                $ctx.project
+            ]}
         />
 
         <Call module="application/run" />

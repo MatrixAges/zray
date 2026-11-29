@@ -1,7 +1,32 @@
 <Module>
-    <Type from="model" as="Step" />
+    <Type from="model" as="Analysis" />
 
-    <Args in={Step.Entries} out={Step.Entries} />
+    <Args in={Analysis.Cursor} out={Analysis.Cursor} />
+
+    <If on={$in.inference != null}>
+        <If on={!$in.inference.valid}>
+            <Return
+                value={{
+                    ...$in,
+                    request: {
+                        phase: Analysis.Phase.Done,
+                        result: {
+                            outcome: Analysis.Outcome.Invalid,
+                            issue: $in.inference.issue
+                        }
+                    }
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                exports: $in.exports,
+                count: $in.count,
+                index: $in.index + 1
+            }}
+        />
+    </If>
 
     <Call
         fn="export_entry"
@@ -11,22 +36,15 @@
         }}
     />
 
-    <Call
-        module="entry"
-        in={{
-            analysis: $in.analysis,
-            entry: $ctx.export_entry,
-            index: $in.index
-        }}
-    />
+    <Call module="entry" />
 
     <Return
         value={{
             ...$in,
-            index: $in.index + 1,
-            valid: $ctx.entry.valid,
-            issue: $ctx.entry.issue,
-            running: $ctx.entry.valid && $in.index + 1 < $in.count
+            request: {
+                ...$ctx.entry,
+                index: $in.index
+            }
         }}
     />
 </Module>

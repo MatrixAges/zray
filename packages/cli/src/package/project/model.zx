@@ -1,11 +1,10 @@
-import type { Project } from "package_workspace_host"
+import type { ManifestData } from "package_workspace_host"
+import type { SearchInput } from "../workspace/discover/model"
 import type { Result as Bindings } from "./scope/bind/model"
 
-export type Input = {
-    project: Project,
-    entry: string,
+export type Input = SearchInput & {
     windows: bool,
-    config_path?: string
+    limit: u64
 }
 
 export type Outcome = {
@@ -13,5 +12,6 @@ export type Outcome = {
     entry?: string,
     outside_package: bool,
     diagnostic?: string,
-    bindings?: Bindings
+    bindings?: Bindings,
+    manifests?: ManifestData[]
 }

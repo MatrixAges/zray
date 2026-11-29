@@ -1,6 +1,6 @@
 const std = @import("std");
 const ir = @import("zx").ir;
-const Call = @import("host.zig").Call;
+const Call = @import("../function_body.zig").Call;
 
 pub fn write(allocator: std.mem.Allocator, program: *ir.Program, call: Call) std.mem.Allocator.Error!void {
     const stores = try allocator.alloc(u32, call.store_types.len);

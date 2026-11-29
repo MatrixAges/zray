@@ -5,6 +5,8 @@
 
     <Store from="../../../expressions/cache/publication" as="cache" />
 
+    <Call fn="read_id" in={$in} />
+
     <Call
         fn="model.projectIterationResult"
         in={[
@@ -12,24 +14,20 @@
             $in.buffered,
             $in.consumer,
             $in.state,
-            $in.ids[$in.row]
+            $ctx.read_id
         ]}
     />
 
     <Call
         fn="../../../expressions/cache/publish"
         in={{
-            id: $in.ids[$in.row],
+            id: $ctx.read_id,
             value: $ctx.projectIterationResult
         }}
         setter={[$store.cache.entry]}
     />
 
-    <Return
-        value={{
-            ...$in,
-            row: $in.row + 1,
-            running: $in.row + 1 < $in.ids.length
-        }}
-    />
+    <Call fn="advance_read" in={$in} />
+
+    <Return value={$ctx.advance_read} />
 </Module>

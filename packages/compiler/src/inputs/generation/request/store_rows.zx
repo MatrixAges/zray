@@ -1,0 +1,34 @@
+import bytes from "std:bytes"
+
+import { store_suffix } from "../../../const"
+import ends from "../../../rx/path_kind/ends"
+
+import type { Document } from "../../fingerprint/model"
+
+export type Input = Document[]
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const rows: u64[] = []
+
+    return loop({
+        row: 0,
+        rows
+    }, {
+        while: state => state.row < in.length,
+        next: state => {
+            const path = in[state.row].path
+
+            if (ends({
+                source: bytes.fromText(path),
+                pattern: store_suffix
+            })) {
+                state.rows = state.rows.push(state.row)[0]
+            }
+
+            state.row += 1
+        },
+        return: state => state.rows
+    })
+}

@@ -13,11 +13,6 @@ io: std.Io,
 allocator: std.mem.Allocator,
 directory: []const u8,
 buffer: std.Io.Writer.Allocating,
-loaded: usize = 0,
-discarded: usize = 0,
-written: usize = 0,
-native_loaded: usize = 0,
-native_written: usize = 0,
 pub fn init(io: std.Io, allocator: std.mem.Allocator, backing: std.mem.Allocator, root: []const u8) !Self {
     const directory = try std.fs.path.join(allocator, &.{ root, ".zxc", "cache", "semantic", &std.fmt.bytesToHex(identity(), .lower) });
 
@@ -31,8 +26,7 @@ pub fn deinit(self: *Self) void {
     self.* = undefined;
 }
 
-pub fn loadDiskSemanticSource(allocator: Allocator, handle: *const anyopaque, index: u64) Allocator.Error!*const layouts.SemanticCacheRead {
-    const self = Compilation.get(handle);
+pub fn loadDiskSemanticSource(allocator: Allocator, self: *Compilation, index: u64) Allocator.Error!*const layouts.SemanticCacheRead {
     const disk = &self.storage.?;
     const cache = &self.semantic.?;
     const project = self.loaded.project;
@@ -42,15 +36,13 @@ pub fn loadDiskSemanticSource(allocator: Allocator, handle: *const anyopaque, in
     defer disk.allocator.free(path);
 
     const result = try allocator.create(layouts.SemanticCacheRead);
-    result.* = .{ .native_keys = &.{}, .error_name = null };
+    result.* = .{ .native_keys = &.{}, .access = null, .error_name = null };
 
-    const loaded = disk.loadEntry(cache.allocator, &cache.entries, path, .source) catch |err| {
+    result.access = disk.loadEntry(cache.allocator, &cache.entries, path, .source) catch |err| {
         result.error_name = try ioError(err);
 
         return result;
     };
-
-    if (loaded) disk.loaded += 1;
 
     const parsed = cache.parse_cache.getModule(source.source, path) catch |err| {
         result.error_name = try ioError(err);
@@ -87,15 +79,19 @@ const ImportKeys = struct {
     }
 };
 
-pub fn loadDiskSemanticNative(handle: *const anyopaque, key: []const u8) Allocator.Error!?[]const u8 {
-    const self = Compilation.get(handle);
+const Access = @import("cli_abi").native.@"zig:compilation_host".CacheAccess;
+
+pub const AccessResult = struct {
+    access: ?Access = null,
+    error_name: ?[]const u8 = null,
+};
+
+pub fn loadDiskSemanticNative(self: *Compilation, key: []const u8) Allocator.Error!AccessResult {
     const disk = &self.storage.?;
     const cache = &self.semantic.?;
-    const loaded = disk.loadEntry(cache.allocator, &cache.native.items, key, .native) catch |err| return try ioError(err);
+    const access = disk.loadEntry(cache.allocator, &cache.native.items, key, .native) catch |err| return .{ .error_name = try ioError(err) };
 
-    if (loaded) disk.native_loaded += 1;
-
-    return null;
+    return .{ .access = access };
 }
 
 fn ioError(err: anyerror) Allocator.Error![]const u8 {
@@ -104,34 +100,28 @@ fn ioError(err: anyerror) Allocator.Error![]const u8 {
     return @errorName(err);
 }
 
-fn loadEntry(self: *Self, allocator: std.mem.Allocator, entries: *SemanticCache.entry_store.Map, key: []const u8, kind: Kind) !bool {
+fn loadEntry(self: *Self, allocator: std.mem.Allocator, entries: *SemanticCache.entry_store.Map, key: []const u8, kind: Kind) !?Access {
     const location = try self.filePath(key, kind);
 
     defer self.allocator.free(location);
 
     const bytes = self.read(location) catch |err| switch (err) {
-        error.FileNotFound => return false,
-        error.StreamTooLong => {
-            self.discarded += 1;
-
-            return false;
-        },
+        error.FileNotFound => return null,
+        error.StreamTooLong => return .Discarded,
         else => return err,
     };
 
     SemanticCache.entry_store.load(allocator, entries, bytes, identity(), key) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
 
-        self.discarded += 1;
-
-        return false;
+        return .Discarded;
     };
 
-    return true;
+    return .Loaded;
 }
 
-pub fn dirtyDiskSemanticEntries(allocator: Allocator, handle: *const anyopaque) Allocator.Error!*const layouts.SemanticCacheDirty {
-    const cache = &Compilation.get(handle).semantic.?;
+pub fn dirtyDiskSemanticEntries(allocator: Allocator, self: *Compilation) Allocator.Error!*const layouts.SemanticCacheDirty {
+    const cache = &self.semantic.?;
     const flags = try allocator.create(layouts.SemanticCacheDirty);
     const source_values = cache.entries.values.items;
     const native_values = cache.native.items.values.items;
@@ -146,30 +136,27 @@ pub fn dirtyDiskSemanticEntries(allocator: Allocator, handle: *const anyopaque) 
     return flags;
 }
 
-pub fn semanticDiskCacheStats(allocator: Allocator, handle: *const anyopaque) Allocator.Error!*const layouts.SemanticCacheStats {
-    const self = Compilation.get(handle);
-    const disk = &self.storage.?;
+pub fn semanticDiskCacheStats(allocator: Allocator, self: *Compilation, counts: anytype) Allocator.Error!*const layouts.SemanticCacheStats {
     const cache = &self.semantic.?;
     const stats = try allocator.create(layouts.SemanticCacheStats);
 
     stats.* = .{
         .analyzed = cache.analyzed,
         .reused = cache.reused,
-        .loaded = disk.loaded,
-        .written = disk.written,
-        .discarded = disk.discarded,
+        .loaded = counts.loaded,
+        .written = counts.written,
+        .discarded = counts.discarded,
         .uncacheable = cache.uncacheable,
         .native_analyzed = cache.native.analyzed,
         .native_reused = cache.native.reused,
-        .native_loaded = disk.native_loaded,
-        .native_written = disk.native_written,
+        .native_loaded = counts.native_loaded,
+        .native_written = counts.native_written,
     };
 
     return stats;
 }
 
-pub fn saveDiskSemanticEntry(handle: *const anyopaque, is_native: bool, index: u64) Allocator.Error!?[]const u8 {
-    const self = Compilation.get(handle);
+pub fn saveDiskSemanticEntry(self: *Compilation, is_native: bool, index: u64) Allocator.Error!AccessResult {
     const disk = &self.storage.?;
     const cache = &self.semantic.?;
     const row: usize = @intCast(index);
@@ -180,19 +167,17 @@ pub fn saveDiskSemanticEntry(handle: *const anyopaque, is_native: bool, index: u
     const location = try disk.filePath(key, kind);
 
     defer disk.allocator.free(location);
-    SemanticCache.codec.encodeInto(&disk.buffer, entry.result.value, entry.context_digest, identity()) catch |err| return try ioError(err);
+    SemanticCache.codec.encodeInto(&disk.buffer, entry.result.value, entry.context_digest, identity()) catch |err| return .{ .error_name = try ioError(err) };
 
     const bytes = disk.buffer.writer.buffered();
 
-    if (bytes.len >= SemanticCache.maximum_file_size) return null;
+    if (bytes.len >= SemanticCache.maximum_file_size) return .{};
 
-    @import("artifact_io").fs.writeFileAtomic(disk.io, .{ .path = location, .data = bytes, .make_path = true }) catch |err| return try ioError(err);
+    @import("artifact_io").fs.writeFileAtomic(disk.io, .{ .path = location, .data = bytes, .make_path = true }) catch |err| return .{ .error_name = try ioError(err) };
 
     entry.dirty = false;
 
-    if (is_native) disk.native_written += 1 else disk.written += 1;
-
-    return null;
+    return .{ .access = .Saved };
 }
 
 fn filePath(self: *const Self, source: []const u8, kind: Kind) std.mem.Allocator.Error![]u8 {

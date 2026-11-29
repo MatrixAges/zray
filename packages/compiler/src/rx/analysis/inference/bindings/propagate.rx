@@ -4,28 +4,16 @@
     <Args in={Bindings.Input} out={Bindings.Output} />
 
     <If on={$in.start == 0 && $in.collisions.left.length != 0}>
-        <Call
-            fn="collisions"
-            in={{
-                topology: $in.topology,
-                rows: $in.collisions
-            }}
-        />
+        <Call fn="collisions" in={$in} />
 
         <If on={$ctx.collisions != null}>
-            <Return
-                value={{
-                    action: Bindings.Action.Conflict,
-                    row: $ctx.collisions ?? 0,
-                    value: 0
-                }}
-            />
+            <Return value={$ctx.collisions} />
         </If>
     </If>
 
     <Call
         fn="scan"
-        in={$in.omit(["collisions"])}
+        in={$in}
     />
 
     <Return value={$ctx.scan} />

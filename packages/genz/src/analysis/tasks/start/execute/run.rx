@@ -1,73 +1,25 @@
 <Module>
-    <Type from="model" as="Start" />
-    <Type from="../../rows" as="AST" />
+    <Type from="request" as="Start" />
 
-    <Args in={Start.Input} out={Start.Output} />
+    <Args in={Start.Input} out={Start.Started} />
 
-    <Call fn="../../rows.readAstOrigin" in={$in.writer} />
+    <Store from="launch" as="launch" />
 
-    <Call
-        module="../build"
-        in={{
-            ...$in.omit(["writer"]),
-            bases: $ctx.readAstOrigin
-        }}
-    />
-
-    <Call fn="../../rows.requireAllocation" in={$ctx.build.valid} />
+    <Call fn="prepare" in={$in.task} setter={[$store.launch.worker]} />
 
     <Call
-        fn="../../rows.appendExpressionRows"
+        fn="emit_request"
         in={[
-            $in.writer,
-            {
-                expression: {
-                    source: $ctx.build.expressions,
-                    forms: $ctx.build.forms,
-                    ownership: AST.AstPayloadOwnership.BorrowingText
-                }
-            }
+            $in,
+            $store.launch.worker
         ]}
     />
 
-    <If on={$ctx.build.binding != null}>
-        <Call fn="../../../statements/basic/empty" in={{}} />
+    <Call module="emit" />
 
-        <Call
-            fn="../../../../ast/statements/publish_basic"
-            in={[
-                $in.writer,
-                {
-                    ...$ctx.empty,
-                    ...$ctx.build.binding.statements.pick([
-                        "tags",
-                        "offsets",
-                        "variable_name",
-                        "variable_type_expr",
-                        "variable_value",
-                        "variable_exported",
-                        "discard_error",
-                        "defer_scope_start",
-                        "defer_scope_len"
-                    ])
-                }
-            ]}
-        />
+    <Call fn="prepare" in={null} setter={[$store.launch.worker]} />
 
-        <Return
-            value={{
-                value: $ctx.build.root,
-                first: $ctx.build.binding.first,
-                count: $ctx.build.binding.count
-            }}
-        />
-    </If>
+    <Call fn="receipt" in={$ctx.emit} />
 
-    <Return
-        value={{
-            value: $ctx.build.root,
-            first: 0,
-            count: 0
-        }}
-    />
+    <Return value={$ctx.receipt} />
 </Module>

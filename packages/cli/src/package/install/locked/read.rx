@@ -1,0 +1,64 @@
+<Module>
+    <Type from="model" as="Lock" />
+
+    <Args in={Lock.Input} out={Lock.Output} />
+
+    <Call fn="../../graph/installed/lock_path" in={$in.root} />
+
+    <Call
+        fn="../../graph/installed/lock_input"
+        in={[
+            null,
+            $ctx.lock_path
+        ]}
+    />
+
+    <Call module="../../manifest/input/observed_file" />
+
+    <If on={$ctx.observed_file == null}>
+        <Return
+            value={{
+                has_lock: false
+            }}
+        />
+    </If>
+
+    <Call fn="../../graph/effects/index.parseGraphLock" in={$ctx.observed_file ?? ""} />
+
+    <Call
+        fn="../../graph/effects/index.compare"
+        in={{
+            manifests: $in.manifests,
+            locked: $ctx.parseGraphLock.locked,
+            paths: $in.paths,
+            count: $in.count,
+            ordinal: 0,
+            local: $ctx.parseGraphLock.local,
+            length: $ctx.parseGraphLock.count,
+            locked_paths: $ctx.parseGraphLock.workspace_paths
+        }}
+    />
+
+    <If on={$ctx.compare == null || $ctx.compare != $in.count}>
+        <Return
+            value={{
+                has_lock: true
+            }}
+        />
+    </If>
+
+    <Call
+        fn="view"
+        in={{
+            origins: $ctx.parseGraphLock,
+            source: $ctx.observed_file ?? ""
+        }}
+    />
+
+    <Return
+        value={{
+            has_lock: true,
+            reuse: $ctx.view
+        }}
+    />
+</Module>

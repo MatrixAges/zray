@@ -1,0 +1,63 @@
+<Module>
+    <Type from="model" as="Stage" />
+
+    <Args in={Stage.Input} out={Stage.Input} />
+
+    <If on={$in.rendered != null && $in.plan != null}>
+        <Call
+            module="write_file"
+            in={{
+                directory: $in.resources.directory,
+                path: $in.files.abi_path,
+                source: $in.rendered.source
+            }}
+        />
+
+        <Loop on={$in.index < $in.views.length}>
+            <Call
+                module="write_alias"
+                in={{
+                    directory: $in.resources.directory,
+                    views: $in.rendered.views,
+                    index: 0
+                }}
+            />
+        </Loop>
+
+        <Call
+            module="write_files"
+            in={{
+                directory: $in.resources.directory,
+                files: {
+                    modules: $in.plan.generated,
+                    sources: $in.files.generated
+                }
+            }}
+        />
+
+        <Call
+            module="write_files"
+            in={{
+                directory: $in.resources.directory,
+                files: {
+                    modules: $in.plan.public,
+                    sources: $in.files.public
+                }
+            }}
+        />
+
+        <Return
+            value={{
+                ...$in,
+                phase: Stage.Phase.Manifest
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Stage.Phase.Done
+        }}
+    />
+</Module>

@@ -6,17 +6,28 @@ import initialLower from "./lower"
 import { Issue, Stage } from "./model"
 import initialUpper from "./upper"
 
-import type { Problem, Solution } from "./model"
+import type { Edges } from "../model"
+import type { Graph, Solution } from "./model"
 
-export type Input = Problem
+export type Input = [Graph, Edges, Edges]
 
 export type Output = Solution
 
 export default function (in: Input): Output {
-    const assignment_count = in.assignments.left.length
-    const edge_count = assignment_count + in.optionals.left.length
-    const nodes = in.graph.nodes
-    const lower = initialLower(in.graph)
+    const [graph, assignments, optionals] = in
+
+    const assignment_count = assignments.left.length
+    const edge_count = assignment_count + optionals.left.length
+    const nodes = graph.nodes
+    const lower = initialLower(graph)
+
+    if (edge_count == 0) {
+        return {
+            issue: Issue.None,
+            position: 0,
+            depths: lower
+        }
+    }
 
     const upper = initialUpper({
         nodes,
@@ -80,7 +91,7 @@ export default function (in: Input): Output {
                     state.changed = false
                 } else {
                     const optional = state.position >= assignment_count
-                    const edges = optional ? in.optionals : in.assignments
+                    const edges = optional ? optionals : assignments
                     const cursor = state.position
                     const position = optional ? cursor - assignment_count : cursor
                     const left = integers.widen(edges.left[position])

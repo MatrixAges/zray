@@ -1,15 +1,9 @@
-export type ExtractedFile = {
-    path: string,
-    sha256: string,
-    executable: bool
-}
-
-export declare function downloadRemote(allocator, io, source: string): u8[] throws
-export declare function stagingNonce(allocator, io): string throws { OutOfMemory }
-export declare function unpack(
+export declare function stagingNonce(allocator, io): u8[] throws { OutOfMemory }
+export declare function unpackReceipt(
     allocator,
     io,
     staging: string,
-    bytes: u8[]
-): ExtractedFile[] throws
+    bytes: u8[],
+    digest: string
+): u8[] throws
 export declare function publishStaging(io, staging: string, destination: string): bool throws

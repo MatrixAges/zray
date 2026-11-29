@@ -9,20 +9,13 @@ export type Request = {
     minimum: u64
 }
 
-export type Collect = Request.Pick("selection") & {
-    initial: Selected,
-    limit: u64
-}
+export type Collect = [Request, Selected, u64]
 
-export type Cursor = Collect.Omit("initial") & {
+export type Cursor = Request.Pick("selection") & {
+    limit: u64,
     cursor: u64,
     scan: u64,
     positions: u64[],
-    accepted: u64,
-    last: u64
-}
-
-export type Accepted = {
     count: u64,
     last: u64
 }

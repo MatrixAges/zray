@@ -1,13 +1,28 @@
 <Module>
-    <Type from="model" as="Project" />
+    <Type from="../workspace/discover/model" as="Discovery" />
+    <Type from="../workspace/collection/configured_model" as="Workspace" />
 
-    <Args in={Project.Input} out={string?} />
+    <Args
+        in={Discovery.Selection & Workspace.Input.Pick("registration")}
+        out={Workspace.Output}
+    />
 
-    <If on={$in.config_path != null}>
-        <Return value={$in.config_path} />
+    <If on={$in.captured != null}>
+        <Return
+            value={{
+                snapshot: $in.captured
+            }}
+        />
     </If>
 
-    <Call fn="index.findProjectConfiguration" in={$in.project} />
+    <Call
+        module="../workspace/collection/run"
+        in={{
+            path: $in.path,
+            registration: $in.registration,
+            root: $in.known
+        }}
+    />
 
-    <Return value={$ctx.findProjectConfiguration} />
+    <Return value={$ctx.run} />
 </Module>

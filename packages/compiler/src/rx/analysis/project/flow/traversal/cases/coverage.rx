@@ -10,44 +10,37 @@
 
     <Call
         fn="is_default"
-        in={$in.pick([
-            "labels",
-            "position",
-            "fallback"
-        ])}
+        in={[
+            $in.labels,
+            $in.position,
+            $in.fallback
+        ]}
     />
 
     <If on={$ctx.is_default}>
+        <Call fn="open_lookahead" in={$in} />
+
         <Loop on={!$in.stopped && $in.position < $in.end}>
-            <Call
-                module="lookahead"
-                in={{
-                    labels: $in.labels,
-                    fallback: $in.fallback,
-                    end: $in.end,
-                    position: $in.position + 1,
-                    stopped: $in.case_stopped,
-                    remaining: $in.case_remaining
-                }}
-            />
+            <Call module="lookahead" />
         </Loop>
 
-        <Return
-            value={{
-                truth: $ctx.lookahead.remaining,
-                stopped: true,
-                remaining: $ctx.lookahead.remaining
-            }}
+        <Call
+            fn="record_case"
+            in={[
+                $in,
+                $ctx.lookahead
+            ]}
         />
+
+        <Return value={$ctx.record_case} />
     </If>
 
     <Call
         fn="record_case"
-        in={$in.pick([
-            "truth",
-            "case_remaining",
-            "case_stopped"
-        ])}
+        in={[
+            $in,
+            null
+        ]}
     />
 
     <Return value={$ctx.record_case} />

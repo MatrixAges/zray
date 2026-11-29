@@ -1,0 +1,30 @@
+<Module>
+    <Type from="index" as="IO" />
+    <Type from="model" as="Compile" />
+
+    <Args in={Compile.Request} out={Compile.Outcome} />
+
+    <If on={$in.settings.formatting}>
+        <Call module="format" in={$in} />
+
+        <Return value={$ctx.format} />
+    </If>
+
+    <Call fn="../workspace_files/index.fromText" in={$in.input} />
+
+    <Call fn="../lint/is_rx" />
+
+    <If on={$ctx.is_rx && !$in.settings.library}>
+        <Return
+            value={{
+                status: IO.Status.RunRx
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            status: IO.Status.LoadProject
+        }}
+    />
+</Module>

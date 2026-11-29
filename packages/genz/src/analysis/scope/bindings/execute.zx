@@ -17,7 +17,6 @@ export type Input = {
 }
 
 export type Output = {
-    span?: u64,
     publication?: Publication
 }
 
@@ -25,17 +24,6 @@ export default function (in: Input): Output {
     const { source, binding, type_id } = in
     const { frame, writer, selection, variables, names } = source
     const { action, position, symbol, value } = binding
-
-    if (action == Action.Task) {
-        return {
-            span: host.launchTask(
-                frame,
-                value,
-                names[integers.widen(symbol ?? 0)],
-                false
-            ).span
-        }
-    }
 
     const prepared: BorrowedOperand? = match {
         symbol != null => lowerBorrowedOperand(

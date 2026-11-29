@@ -31,100 +31,12 @@
         />
 
         <Else>
-            <Call
-                fn="index.readCompilationDependencies"
-                in={[
-                    $in.compilation,
-                    $ctx.readInput.bytes,
-                    $in.settings.cache,
-                    $in.settings.cache && $in.settings.native
-                ]}
-            />
-
-            <If on={$ctx.readCompilationDependencies.failure != null}>
-                <Call
-                    fn="stage_diagnostic"
-                    in={$ctx.readCompilationDependencies.failure}
-                />
-
-                <Return
-                    value={{
-                        status: IO.Status.Failed,
-                        diagnostic: $ctx.stage_diagnostic
-                    }}
-                />
-            </If>
-
-            <If on={$ctx.readCompilationDependencies.has_rx}>
-                <Return
-                    value={{
-                        status: IO.Status.RunRx
-                    }}
-                />
-            </If>
-
-            <Call
-                module="cache/load"
-                in={{
-                    ...$in,
-                    has_compiled_libraries:
-                        $ctx.readCompilationDependencies.has_compiled_libraries,
-                    source_count: $ctx.readCompilationDependencies.source_count
+            <Return
+                value={{
+                    status: IO.Status.ReadDependencies,
+                    source: $ctx.readInput.bytes
                 }}
             />
-
-            <If on={$in.settings.verifying || $in.settings.fpga}>
-                <Call
-                    module="query"
-                    in={{
-                        ...$in,
-                        proof: $in.settings.verifying
-                    }}
-                />
-
-                <Return value={$ctx.query} />
-            </If>
-
-            <If on={$in.settings.native}>
-                <Call
-                    module="native"
-                    in={{
-                        ...$in,
-                        source: $ctx.readInput.bytes,
-                        generation: $ctx.readCompilationDependencies.generation
-                    }}
-                />
-
-                <Return value={$ctx.native} />
-            </If>
-
-            <Call
-                fn="index.emitCompilationText"
-                in={[
-                    $in.compilation,
-                    $ctx.readInput.bytes
-                ]}
-            />
-
-            <If on={$ctx.emitCompilationText.issue != null}>
-                <Call fn="output_issue" in={$ctx.emitCompilationText.issue} />
-
-                <Return value={$ctx.output_issue} />
-
-                <Else>
-                    <Call module="cache/finish" in={$in} />
-
-                    <Call
-                        module="output"
-                        in={{
-                            ...$in,
-                            text: $ctx.emitCompilationText.text
-                        }}
-                    />
-
-                    <Return value={$ctx.output} />
-                </Else>
-            </If>
         </Else>
     </If>
 </Module>

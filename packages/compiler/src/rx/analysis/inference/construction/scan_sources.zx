@@ -1,0 +1,25 @@
+import named from "./named"
+import sources from "./sources"
+
+import type { Request, Step as Output } from "./sources"
+
+export type Input = [Request.Omit("first", "keys"), string[], u64]
+
+export default function (in: Input): Output {
+    const [scan, keys, first] = in
+
+    const names = named({
+        names: scan.names,
+        keys,
+        initial: scan.initial,
+        first
+    })
+
+    return {
+        ...sources({
+            ...scan.omit(["initial"]),
+            row: names.row
+        }),
+        keys: names.keys
+    }
+}

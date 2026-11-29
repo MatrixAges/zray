@@ -2,16 +2,13 @@ import integers from "std:integer"
 
 import packSpan from "../../node_headers/block/span"
 
-export type Input = {
-    start: u64,
-    count: u64
-}
+import type { Published as Input } from "./execute_model"
 
 export type Output = u64
 
 export default function (in: Input): Output {
-    return packSpan({
-        start: integers.narrow(in.start),
-        count: in.count
-    })
+    return packSpan([
+        integers.narrow(in.start),
+        in.count
+    ])
 }

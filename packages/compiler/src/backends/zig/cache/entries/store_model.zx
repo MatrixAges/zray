@@ -1,9 +1,25 @@
+import type { TextColumn } from "memory"
 import type { Action, Input as WriteSchedule } from "../writes/model"
-import type { Input as Replacement, Output as Change } from "./replace"
+
+export type Previous = {
+    pending?: u64,
+    source: string
+}
+
+export type Change = {
+    append?: u64,
+    retire?: u64
+}
 
 export type Outcome = Change & {
     finish: Action,
     release: bool
 }
 
-export type Input = Replacement & WriteSchedule.Pick("active", "threaded")
+export type Input = WriteSchedule.Pick("active", "threaded") & {
+    previous?: Previous,
+    queue: TextColumn,
+    count: u64,
+    persistent: bool,
+    needs_write: bool
+}

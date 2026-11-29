@@ -41,28 +41,30 @@
         />
 
         <If on={$ctx.build.clear_plan != null}>
+            <Call
+                fn="open_layouts"
+                in={[
+                    $in,
+                    $ctx.build.clear_plan
+                ]}
+            />
+
             <Loop on={$in.running}>
-                <Call
-                    module="layout_row"
-                    in={{
-                        frame: $in.frame,
-                        references: $ctx.build.clear_plan.references,
-                        layouts: $in.layouts,
-                        row: 0,
-                        running: $ctx.build.clear_plan.references.length != 0
-                    }}
-                />
+                <Call module="layout_row" />
             </Loop>
         </If>
 
-        <Return
-            value={{
-                name: $ctx.retainLoweringText,
-                helper: $ctx.retain_helper,
-                clear_plan: $ctx.build.clear_plan,
-                type_expr: $ctx.materializeType
-            }}
+        <Call
+            fn="prepared"
+            in={[
+                $ctx.retainLoweringText,
+                $ctx.retain_helper,
+                $ctx.build.clear_plan,
+                $ctx.materializeType
+            ]}
         />
+
+        <Return value={$ctx.prepared} />
     </If>
 
     <Return value={null} />

@@ -1,0 +1,57 @@
+<Module>
+    <Type from="model" as="Semantic" />
+    <Type from="../model" as="Lint" />
+
+    <Args in={Semantic.Input} out={Semantic.Step} />
+
+    <Store from="deferred" as="deferred" />
+
+    <Call fn="../is_manifest" in={$in.configuration.input_path} />
+
+    <Call
+        module="configuration"
+        in={{
+            manifest: $ctx.is_manifest,
+            request: $in.configuration
+        }}
+    />
+
+    <If on={$ctx.configuration != null}>
+        <Call
+            fn="save_configuration"
+            in={{
+                result: $ctx.configuration
+            }}
+            setter={[$store.deferred.configuration]}
+        />
+
+        <If on={!$ctx.configuration.valid}>
+            <Return
+                value={{
+                    stage: Semantic.Stage.Done,
+                    outcome: Lint.SemanticOutcome.Invalid
+                }}
+            />
+        </If>
+
+        <Else>
+            <Call fn="../is_source" in={$in.configuration.input_path} />
+
+            <If on={!$ctx.is_source}>
+                <Return
+                    value={{
+                        stage: Semantic.Stage.Done,
+                        outcome: Lint.SemanticOutcome.InvalidInput
+                    }}
+                />
+            </If>
+        </Else>
+    </If>
+
+    <Return
+        value={{
+            stage: Semantic.Stage.Load,
+            manifest: $ctx.is_manifest
+        }}
+    />
+</Module>

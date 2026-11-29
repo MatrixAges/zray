@@ -14,7 +14,23 @@
         />
     </If>
 
-    <Call fn="../policy" in={$in.policy} />
+    <Call
+        fn="borrow"
+        in={[
+            $in.borrow,
+            $in.id,
+            $in.selected
+        ]}
+    />
+
+    <Call
+        fn="../policy"
+        in={{
+            active: $in.active,
+            selected: $in.selected,
+            borrowed: $ctx.borrow
+        }}
+    />
 
     <Call
         fn="model.materializeType"

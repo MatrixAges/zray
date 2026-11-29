@@ -1,84 +1,24 @@
-import {
-    AstPayloadOwnership
-} from "ast_rows"
-import { publishAstRows } from "ast_rows"
-import host from "lowering_host"
-
-import { operand_prefix } from "../../../../../ast/context/const"
-import fresh from "../../../../../ast/fresh"
-import { astExpressionCount } from "../../../../../ast/rows/counts"
-import readAstOrigin from "../../../../../ast/rows/origin"
 import publishBinding from "../../../../../ast/statements/publish_binding"
-import identifierRows from "../../../../aggregate/binding/identifier_rows"
 import bindings from "../../../../aggregate/operands/bindings"
 
-import type { Input as ObjectInput, Observed } from "./model"
+import type { AstWriter } from "ast_rows"
+import type { Result } from "../../../../aggregate/operands/evaluation"
+import type { Observed } from "./model"
 
-export type Input = ObjectInput.Pick(
-    "frame",
-    "writer",
-    "evaluation"
-)
+export type Input = {
+    writer: AstWriter,
+    evaluated: Result
+}
 
 export type Output = Observed
 
 export default function (in: Input): Output {
-    const { frame, writer, evaluation } = in
+    const { evaluated, writer } = in
 
-    const names: u8[][] = []
-    const values: u32[] = []
-    const references: u32[] = []
-    const prior: u64[] = []
-
-    const observed = loop({
-        names,
-        values,
-        references,
-        prior,
-        index: 0
-    }, {
-        while: state => state.index < evaluation.length,
-        next: state => {
-            const current = readAstOrigin(writer)
-
-            const reserved = fresh({
-                serial: current.serial,
-                prefix: operand_prefix
-            })
-
-            const name = host.retainLoweringText(frame, reserved.name)
-
-            host.finishGeneratedAst(frame, reserved.serial, false)
-
-            const item = evaluation[state.index]
-            const value = host.lowerExpression(frame, item, false, null, null, null)
-            const reference = astExpressionCount(writer)
-
-            const published = publishAstRows(
-                writer,
-                {
-                    expression: {
-                        source: identifierRows(name),
-                        ownership: AstPayloadOwnership.Borrowed
-                    }
-                }
-            )
-
-            const count = host.observeOperand(frame, item, reference, false)
-
-            state.names = state.names.push(name)[0]
-            state.values = state.values.push(value)[0]
-            state.references = state.references.push(reference)[0]
-            state.prior = state.prior.push(count)[0]
-            state.index += 1
-        },
-        return: state => state.omit(["index"])
-    })
-
-    const bound = bindings({
-        names: observed.names,
-        values: observed.values
-    })
+    const bound = bindings(evaluated.bindings.pick([
+        "names",
+        "values"
+    ]))
 
     const span = publishBinding({
         writer,
@@ -94,8 +34,8 @@ export default function (in: Input): Output {
     })
 
     return {
-        references: observed.references,
-        prior: observed.prior,
+        references: evaluated.bindings.references,
+        prior: evaluated.prior,
         span
     }
 }

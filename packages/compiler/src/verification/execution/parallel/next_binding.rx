@@ -1,22 +1,11 @@
 <Module>
     <Type from="model" as="Parallel" />
-    <Type from="../block/effect/model" as="Operation" />
 
     <Args in={Parallel.Bindings} out={Parallel.Bindings} />
 
-    <Call
-        module="../block/effect/run"
-        in={{
-            step: Operation.Step.Bind,
-            row: $in.symbols[$in.first + $in.index],
-            value: $in.values[$in.index]
-        }}
-    />
+    <Call fn="binding" in={$in} />
 
-    <Return
-        value={{
-            ...$in,
-            index: $in.index + 1
-        }}
-    />
+    <Call module="../block/effect/run" in={$ctx.binding.effect} />
+
+    <Return value={$ctx.binding.cursor} />
 </Module>

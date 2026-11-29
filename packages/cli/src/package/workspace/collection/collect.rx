@@ -1,0 +1,105 @@
+<Module>
+    <Type from="model" as="Workspace" />
+
+    <Args in={Workspace.Input} out={Workspace.Output} />
+
+    <Store from="state" as="state" />
+
+    <If on={$in.patterns.length > 0}>
+        <Call fn="../glob/invalid" in={$in.patterns} />
+
+        <If on={$ctx.invalid != null}>
+            <Call
+                fn="invalid_pattern"
+                in={{
+                    path: $in.path,
+                    pattern: $in.patterns[$ctx.invalid]
+                }}
+            />
+
+            <Return
+                value={{
+                    paths: [],
+                    manifests: [],
+                    diagnostic: $ctx.invalid_pattern
+                }}
+            />
+        </If>
+
+        <Call fn="reset_paths" in={[]} setter={[$store.state.discovered]} />
+        <Call fn="reset_members" in={[]} setter={[$store.state.accepted]} />
+
+        <Call
+            fn="seed_seen"
+            in={$in.root_name}
+            setter={[$store.state.seen]}
+        />
+
+        <Call
+            module="directories"
+            in={{
+                ...$in.pick([
+                    "root",
+                    "registration"
+                ]),
+                path: ""
+            }}
+        />
+
+        <Call
+            fn="queue"
+            in={{
+                stack: [],
+                children: $ctx.directories
+            }}
+        />
+
+        <Loop on={$in.pending.length != 0}>
+            <Call
+                module="walk"
+                in={{
+                    ...$in.pick([
+                        "root",
+                        "registration",
+                        "patterns"
+                    ]),
+                    pending: $ctx.queue
+                }}
+            />
+        </Loop>
+
+        <Call fn="sort_paths" in={$store.state.discovered} />
+
+        <Loop on={$in.running}>
+            <Call
+                module="members"
+                in={{
+                    ...$in.pick([
+                        "root",
+                        "registration",
+                        "known"
+                    ]),
+                    paths: $ctx.sort_paths,
+                    index: 0,
+                    running: $ctx.sort_paths.length != 0
+                }}
+            />
+        </Loop>
+
+        <Call fn="result" in={$store.state.accepted} />
+
+        <Return
+            value={{
+                ...$ctx.result,
+                diagnostic: $ctx.members.diagnostic
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            paths: [],
+            manifests: []
+        }}
+    />
+</Module>

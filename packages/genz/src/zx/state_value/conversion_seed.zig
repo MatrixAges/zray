@@ -26,7 +26,7 @@ pub fn convert(self: *Lower, body: *std.ArrayList(node.Statement), id: ir.TypeId
             const converted = try convert(self, &present_body, child, payload, child_mode);
 
             return self.cast(try types.get(self, if (input) self.state_types else self.abi_types, id), try self.builder.expression(.{ .conditional = .{
-                .condition = try @import("../intrinsics.zig").binary(self, .not_equal, value, try self.builder.expression(.null_value)),
+                .condition = try @import("../intrinsics/seed.zig").binary(self, .not_equal, value, try self.builder.expression(.null_value)),
                 .yes = try aggregate.finish(self, &present_body, converted),
                 .no = try self.builder.expression(.null_value),
             } }));
@@ -91,7 +91,7 @@ pub fn convert(self: *Lower, body: *std.ArrayList(node.Statement), id: ir.TypeId
     const existing = try self.builder.expression(.{ .optional_unwrap = origin });
 
     return self.builder.expression(.{ .conditional = .{
-        .condition = try @import("../intrinsics.zig").binary(self, .not_equal, origin, try self.builder.expression(.null_value)),
+        .condition = try @import("../intrinsics/seed.zig").binary(self, .not_equal, origin, try self.builder.expression(.null_value)),
         .yes = if (mode == .layout) try self.builder.expression(.{ .dereference = existing }) else existing,
         .no = try aggregate.finish(self, &fallback, created),
     } });

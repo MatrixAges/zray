@@ -9,10 +9,7 @@ export type Ranges = {
     rx_end: u64
 }
 
-export type Input = {
-    sources: Ranges,
-    owner: u64
-}
+export type Input = [Ranges, u64]
 
 export type Output = {
     owner: u64,
@@ -21,7 +18,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { owner, sources } = in
+    const [sources, owner] = in
 
     return match {
         owner < sources.zx_count => ({

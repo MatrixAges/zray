@@ -10,6 +10,15 @@ pub const ReadColumn = struct {
 
 pub const TextColumn = ReadColumn;
 
+pub const Scalar = union(enum) {
+    integer: u64,
+    negative_integer: u64,
+    float: f64,
+    string: []const u8,
+    boolean: bool,
+    enumeration: u32,
+};
+
 pub const IndirectTextColumn = struct {
     bytes: []const u8,
     count: u64,
@@ -255,10 +264,6 @@ pub inline fn readColumnBool(source: *const anyopaque, index: u64) error{IndexOu
     return readColumn(bool, source, index);
 }
 
-pub inline fn readColumnOptionalBool(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!?bool {
-    return readColumn(?bool, source, index);
-}
-
 pub inline fn readColumnU32(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!u32 {
     return readColumn(u32, source, index);
 }
@@ -412,11 +417,37 @@ pub inline fn readColumn(comptime T: type, source: *const anyopaque, index: u64)
 }
 
 inline fn columnValue(comptime T: type, column: anytype, index: u64) error{IndexOutOfBounds}!T {
+    return (try columnItem(T, column, index)).*;
+}
+
+pub inline fn readScalarKind(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!u8 {
+    const Tag = @typeInfo(Scalar).@"union".tag_type.?;
+
+    return @intCast(@backingInt(@as(Tag, try readColumn(Scalar, source, index))));
+}
+
+pub inline fn readScalarFloat(source: *const anyopaque, index: u64) error{ IndexOutOfBounds, UnexpectedScalarKind }!f64 {
+    return switch (try readColumn(Scalar, source, index)) {
+        .float => |value| value,
+        else => error.UnexpectedScalarKind,
+    };
+}
+
+pub inline fn borrowScalarPayload(source: *const anyopaque, index: u64) error{IndexOutOfBounds}![]const u8 {
+    const column: *const ReadColumn = @ptrCast(@alignCast(source));
+    const value = try columnItem(Scalar, column, index);
+
+    return switch (value.*) {
+        inline else => |*payload| std.mem.asBytes(payload),
+    };
+}
+
+inline fn columnItem(comptime T: type, column: anytype, index: u64) error{IndexOutOfBounds}!*align(1) const T {
     if (index >= column.count) return error.IndexOutOfBounds;
 
     const item = column.bytes.ptr + @as(usize, @intCast(index * column.stride + column.offset));
 
-    return @as(*align(1) const T, @ptrCast(item)).*;
+    return @ptrCast(item);
 }
 
 inline fn read(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!*const NamedId {

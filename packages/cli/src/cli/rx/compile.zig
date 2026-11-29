@@ -6,9 +6,7 @@ const analyze = @import("preparation/project.zig");
 const generation = @import("../compilation/emit.zig");
 const toolchain = @import("toolchain_cache");
 const native = @import("../build/native.zig");
-const gateway = @import("gateway/compile.zig");
-const effects = @import("../sources/effects.zig");
-const Error = effects.Error;
+const gateway_analysis = @import("gateway/analyze.zig");
 const layouts = @import("cli_abi").layouts.@"zig:rx_execution_host";
 const Text = layouts.ApplicationText;
 const ApplicationLoad = layouts.ApplicationLoad;
@@ -27,18 +25,13 @@ pub const State = struct {
     initializers: []const compiler.zig.store_initializers.Initializer.Borrowed = &.{},
     paths: toolchain.Paths = undefined,
     native_project: project.Loaded = undefined,
-    gateway: ?gateway.Build = null,
-    failure: effects.Failure = .{},
-    pub fn get(handle: *const anyopaque) *State {
-        return effects.state(State, handle);
-    }
+    gateway: ?GatewayBuild = null,
     fn closeStore(self: *State) void {
         if (self.store_memory) |*scratch| scratch.deinit();
 
         self.store_memory = null;
         self.initializers = &.{};
     }
-
     fn deinit(self: *State) void {
         self.closeStore();
 
@@ -59,14 +52,12 @@ pub const State = struct {
         if (self.prepared) |*prepared| prepared.analysis.deinit();
         if (self.parsing) |*parsing| parsing.deinit();
     }
-    fn reportFailure(self: *State, err: anyerror) Error!bool {
-        if (err == error.OutOfMemory or err == error.Canceled) return self.failure.save(err);
-
-        self.context.stderr.print("{s}: {s}\n", .{ self.context.options.input, @errorName(err) }) catch |issue| return self.failure.save(issue);
+    fn reportFailure(self: *State, err: anyerror) !bool {
+        if (err == error.OutOfMemory or err == error.Canceled) return err;
+        try self.context.stderr.print("{s}: {s}\n", .{ self.context.options.input, @errorName(err) });
 
         return false;
     }
-
     fn inputs(self: *const State) ?*@import("watch_inputs").Inputs {
         return if (self.context.watch) |attempt| attempt.inputs else null;
     }
@@ -88,14 +79,15 @@ pub const State = struct {
             .project = self.loaded.project,
             .generation_cache = self.generationCache(),
             .solver = options.solver,
-            .verification_allocator = @import("../verify.zig").workspace_allocator,
+            .verification_allocator = std.heap.page_allocator,
             .writer = context.stderr,
             .type_output = if (options.output != null) &self.type_output.writer else null,
         };
     }
-    fn reportDiagnostic(self: *State, issue: compiler.Diagnostic) Error!bool {
+    fn reportDiagnostic(self: *State, issue: compiler.Diagnostic) !bool {
         defer issue.deinit();
-        self.context.stderr.print("{s}: {t}: {s}\n", .{ self.context.options.input, issue.code, issue.message }) catch |err| return self.failure.save(err);
+
+        try self.context.stderr.print("{s}: {t}: {s}\n", .{ self.context.options.input, issue.code, issue.message });
 
         return false;
     }
@@ -103,27 +95,15 @@ pub const State = struct {
 
 pub fn run(context: Compile.Context) !Compile.Status {
     var state: State = .{ .context = &context, .type_output = .init(context.allocator) };
-    const entry = @import("cli_source").run_rx_application;
-    const settings = context.options.executionSettings();
-    const reference = &state;
-
-    const request: std.meta.Child(entry.Input) = .{
-        .application = @ptrCast(&reference),
-        .input_path = context.options.input,
-        .settings = &settings,
-    };
-
     var arena = std.heap.ArenaAllocator.init(context.allocator);
 
     defer arena.deinit();
     defer state.deinit();
 
-    const outcome = entry.executeIn(arena.allocator(), &request, context.io) catch |err| {
-        const cause = state.failure.unwrap(err);
+    const outcome = execute(&state, arena.allocator()) catch |err| {
+        if (state.gateway == null) return err;
 
-        if (state.gateway == null) return cause;
-
-        _ = state.reportFailure(cause) catch |failure| return state.failure.unwrap(failure);
+        _ = try state.reportFailure(err);
 
         return .failed;
     };
@@ -134,30 +114,81 @@ pub fn run(context: Compile.Context) !Compile.Status {
     return native.status(outcome.status);
 }
 
-pub fn loadRxApplication(allocator: std.mem.Allocator, handle: *const anyopaque) (Error || std.mem.Allocator.Error)!*const ApplicationLoad {
-    const self = State.get(handle);
+const entry = @import("cli_source").run_rx_application;
+const Input = std.meta.Child(entry.Input);
+const Outcome = std.meta.Child(@FieldType(std.meta.Child(entry.Output), "outcome"));
+
+fn execute(self: *State, allocator: std.mem.Allocator) !Outcome {
     const context = self.context;
-    const result = try allocator.create(ApplicationLoad);
+    const settings = context.options.executionSettings();
+    var loaded: ApplicationLoad = undefined;
+
+    var input: Input = .{
+        .phase = .Start,
+        .input_path = context.options.input,
+        .settings = &settings,
+        .loaded = null,
+        .stores = null,
+        .valid = false,
+        .linked = false,
+        .text = null,
+        .backend_status = .Failed,
+    };
+
+    while (true) {
+        const step = try entry.executeIn(allocator, &input, context.io);
+
+        input.phase = step.phase;
+
+        switch (step.phase) {
+            .Load => {
+                loaded = try loadRxApplication(self);
+                input.loaded = &loaded;
+            },
+            .Analyze => input.stores = try analyzeRxApplication(self),
+            .Verify => input.valid = try verifyRxApplication(self),
+            .Fpga => input.valid = try generateRxFpga(self),
+            .Text => input.text = try emitRxApplicationText(self),
+            .Cache, .GatewayCache => try openRxApplicationCache(self),
+            .Modules => input.valid = try emitRxApplicationModules(self),
+            .CollectInitializers => try collectRxInitializers(self),
+            .EmitInitializers => try emitRxInitializers(self),
+            .EmitState => try emitRxState(self),
+            .GatewayLoad => input.valid = try loadGatewayBuild(self),
+            .GatewayLink => input.linked = try linkGatewayBuild(self),
+            .GatewayBind => try bindGatewayBuildRoutes(self),
+            .GatewaySources => try collectGatewayBuildSources(self),
+            .GatewayServices => input.valid = try emitGatewayBuildServices(self),
+            .GatewayAssemble => try assembleGatewayBuild(self),
+            .GatewayEmpty => try assembleEmptyGatewayBuild(self),
+            .GatewayRunner => try attachGatewayRunner(self),
+            .ReportCache => try reportRxApplicationCache(self),
+            .Toolchain => input.valid = try resolveRxToolchain(self),
+            .ResolveNative => try resolveRxNativeProject(self),
+            .Backend => input.backend_status = try runRxBackend(self),
+            .Done => return step.outcome.?,
+            .Start, .GatewayStart => {},
+        }
+    }
+}
+
+fn loadRxApplication(self: *State) !ApplicationLoad {
+    const context = self.context;
 
     self.loaded = project.loadWithInputs(context.io, context.allocator, context.options.input, context.options.project, self.inputs()) catch |err| {
-        if (err == error.OutOfMemory or err == error.Canceled) return self.failure.save(err);
+        if (err == error.OutOfMemory or err == error.Canceled) return err;
 
-        result.* = .{ .entry = null, .diagnostic = null, .error_name = @errorName(err) };
-
-        return result;
+        return .{ .entry = null, .diagnostic = null, .error_name = @errorName(err) };
     };
 
     if (self.loaded.diagnostic) |message| {
-        result.* = .{ .entry = null, .diagnostic = message, .error_name = null };
-    } else {
-        result.* = .{ .entry = self.loaded.project.entry, .diagnostic = null, .error_name = null };
+        return .{ .entry = null, .diagnostic = message, .error_name = null };
     }
 
-    return result;
+    return .{ .entry = self.loaded.project.entry, .diagnostic = null, .error_name = null };
 }
 
-pub fn analyzeRxApplication(handle: *const anyopaque) Error!?u64 {
-    const self = State.get(handle);
+fn analyzeRxApplication(self: *State) !?u64 {
     const context = self.context;
     const watched = if (context.watch) |attempt| attempt.parse_cache else null;
     self.parsing = .{ .allocator = context.backing, .keeps_replaced = true };
@@ -177,34 +208,30 @@ pub fn analyzeRxApplication(handle: *const anyopaque) Error!?u64 {
     return if (self.prepared) |*prepared| prepared.analysis.value.ir.stores.count() else null;
 }
 
-pub fn verifyRxApplication(handle: *const anyopaque) Error!bool {
-    const self = State.get(handle);
+fn verifyRxApplication(self: *State) !bool {
     const context = self.context;
     const prepared = &self.prepared.?;
 
-    return compiler.verification.check(context.io, @import("../verify.zig").workspace_allocator, prepared.analysis.value.ir, prepared.sources, self.loaded.project.entry, .{
+    return compiler.verification.check(context.io, std.heap.page_allocator, prepared.analysis.value.ir, prepared.sources, self.loaded.project.entry, .{
         .solver = context.options.solver,
         .output = context.options.output,
     }, context.stderr) catch |err| return self.reportFailure(err);
 }
 
-pub fn generateRxFpga(handle: *const anyopaque) Error!bool {
-    const self = State.get(handle);
+fn generateRxFpga(self: *State) !bool {
     const prepared = &self.prepared.?;
 
-    return @import("../fpga.zig").runProgram(self.context.*, &prepared.analysis.value.ir, prepared.sources, self.loaded.project.entry) catch |err| return self.reportFailure(err);
+    return @import("../compilation/emit.zig").runFpga(self.context.*, &prepared.analysis.value.ir, prepared.sources, self.loaded.project.entry) catch |err| return self.reportFailure(err);
 }
 
-pub fn openRxApplicationCache(handle: *const anyopaque) Error!void {
-    const self = State.get(handle);
+fn openRxApplicationCache(self: *State) !void {
     const context = self.context;
 
-    self.cache = generation.openGeneration(context.io, context.allocator, self.loaded.project.root_dir) catch |err| return self.failure.save(err);
+    self.cache = try generation.openGeneration(context.io, context.allocator, self.loaded.project.root_dir);
 }
 
-pub fn emitRxApplicationText(handle: *const anyopaque) Error!?*const Text {
-    const self = State.get(handle);
-    const result = compiler.emitProgramVerified(self.context.allocator, self.configuration(), &self.prepared.?.analysis) catch |err| return self.failure.save(err);
+fn emitRxApplicationText(self: *State) !?*const Text {
+    const result = try compiler.emitProgramVerified(self.context.allocator, self.configuration(), &self.prepared.?.analysis);
 
     if (result == .diagnostic) {
         _ = try self.reportDiagnostic(result.diagnostic);
@@ -218,9 +245,8 @@ pub fn emitRxApplicationText(handle: *const anyopaque) Error!?*const Text {
     return &self.text_view;
 }
 
-pub fn emitRxApplicationModules(handle: *const anyopaque) Error!bool {
-    const self = State.get(handle);
-    const result = compiler.emitModulesVerified(self.context.allocator, self.configuration(), &self.prepared.?.analysis) catch |err| return self.failure.save(err);
+fn emitRxApplicationModules(self: *State) !bool {
+    const result = try compiler.emitModulesVerified(self.context.allocator, self.configuration(), &self.prepared.?.analysis);
 
     if (result == .diagnostic) return self.reportDiagnostic(result.diagnostic);
 
@@ -229,60 +255,156 @@ pub fn emitRxApplicationModules(handle: *const anyopaque) Error!bool {
     return true;
 }
 
-pub fn collectRxInitializers(handle: *const anyopaque) Error!void {
-    const self = State.get(handle);
+fn collectRxInitializers(self: *State) !void {
     const prepared = &self.prepared.?;
 
     self.store_memory = .init(self.bundle.?.arena.child_allocator);
-    self.initializers = @import("rx_analysis").store.collectInitializers(self.store_memory.?.allocator(), prepared.store_definitions, &prepared.analysis.value.ir, &.{}) catch |err| return self.failure.save(err);
+    self.initializers = try @import("rx_analysis").store.collectInitializers(self.store_memory.?.allocator(), prepared.store_definitions, &prepared.analysis.value.ir, &.{});
 }
 
-pub fn emitRxInitializers(handle: *const anyopaque) Error!void {
-    const self = State.get(handle);
-
-    compiler.zig.store_initializers.append(&self.bundle.?, .{
+fn emitRxInitializers(self: *State) !void {
+    try compiler.zig.store_initializers.append(&self.bundle.?, .{
         .analysis = &self.prepared.?.analysis,
         .borrowed_initializers = self.initializers,
         .cache = self.generationCache(),
-    }) catch |err| return self.failure.save(err);
+    });
 }
 
-pub fn emitRxState(handle: *const anyopaque) Error!void {
-    const self = State.get(handle);
-
-    compiler.zig.state.append(&self.bundle.?, .{
+fn emitRxState(self: *State) !void {
+    try compiler.zig.state.append(&self.bundle.?, .{
         .analysis = &self.prepared.?.analysis,
         .cache = self.generationCache(),
-    }) catch |err| return self.failure.save(err);
+    });
 
     self.closeStore();
 }
 
-pub fn reportRxApplicationCache(handle: *const anyopaque) Error!void {
-    const self = State.get(handle);
-
-    generation.reportGeneration(&self.cache.?, self.context) catch |err| return self.failure.save(err);
+fn reportRxApplicationCache(self: *State) !void {
+    try generation.reportGeneration(&self.cache.?, self.context);
 }
 
-pub fn resolveRxToolchain(handle: *const anyopaque) Error!bool {
-    const self = State.get(handle);
+fn resolveRxToolchain(self: *State) !bool {
     const context = self.context;
-
     self.paths = toolchain.resolve(context.io, context.allocator, context.environment) catch |err| return self.reportFailure(err);
 
     return true;
 }
 
-pub fn resolveRxNativeProject(handle: *const anyopaque) Error!void {
-    const self = State.get(handle);
+fn resolveRxNativeProject(self: *State) !void {
     const bundle = &self.bundle.?;
 
-    self.native_project = @import("../standard.zig").resolve(self.context.allocator, self.loaded, bundle.native_modules.import_names, self.paths.standard, bundle.modules) catch |err| return self.failure.save(err);
+    self.native_project = try @import("../standard.zig").resolve(self.context.allocator, self.loaded, bundle.native_modules.import_names, self.paths.standard, bundle.modules);
 }
 
-pub fn runRxBackend(handle: *const anyopaque) Error!native.RxStatus {
-    const self = State.get(handle);
-    const result = native.run(self.context, &self.bundle.?, &self.native_project, self.paths) catch |err| return self.failure.save(err);
+fn runRxBackend(self: *State) !native.RxStatus {
+    const result = try native.run(self.context, &self.bundle.?, &self.native_project, self.paths);
 
     return native.sourceStatusAs(native.RxStatus, result);
+}
+
+const GatewayBuild = struct {
+    analyzed: ?gateway_analysis.Result = null,
+    linked: ?compiler.library.Result = null,
+    configuration: compiler.zig.gateway.Options = undefined,
+    sources: std.ArrayList(compiler.project.Source) = .empty,
+    services: ?compiler.zig.LibraryBundle = null,
+    fn deinit(self: *GatewayBuild, allocator: std.mem.Allocator) void {
+        if (self.services) |*services| services.deinit();
+
+        self.sources.deinit(allocator);
+
+        if (self.linked) |*linked| linked.deinit();
+        if (self.analyzed) |*analyzed| analyzed.deinit();
+    }
+};
+
+fn loadGatewayBuild(self: *State) !bool {
+    const context = self.context;
+
+    self.gateway = .{};
+    const build = &self.gateway.?;
+
+    build.analyzed = try gateway_analysis.run(context.allocator, .{
+        .io = context.io,
+        .loaded = self.loaded,
+        .writer = context.stderr,
+        .inputs = if (context.watch) |attempt| attempt.inputs else null,
+        .parse_cache = if (context.watch) |attempt| attempt.parse_cache else null,
+    });
+
+    return build.analyzed != null;
+}
+
+fn linkGatewayBuild(self: *State) !bool {
+    const build = &self.gateway.?;
+
+    build.linked = try build.analyzed.?.link(self.context.allocator);
+
+    return build.linked != null;
+}
+
+fn bindGatewayBuildRoutes(self: *State) !void {
+    const build = &self.gateway.?;
+    const definition = &build.analyzed.?.gateway.value.definition;
+    const routes = try compiler.zig.gateway.bindRoutes(self.context.allocator, definition, if (build.linked) |*library| library.exports else &.{});
+
+    build.configuration = .{
+        .routes = routes,
+        .listen = definition.listen orelse @import("cli_source").gateway_default_listen.@"zx.constants".default_listen,
+        .max_header_bytes = definition.max_header_bytes,
+        .max_body_bytes = definition.max_body_bytes,
+    };
+}
+
+fn collectGatewayBuildSources(self: *State) !void {
+    const build = &self.gateway.?;
+
+    build.sources = try build.analyzed.?.services.?.collectSources(self.context.allocator);
+}
+
+fn emitGatewayBuildServices(self: *State) !bool {
+    const context = self.context;
+    const options = &context.options;
+    const build = &self.gateway.?;
+
+    const emitted = try compiler.emitLibraryVerified(context.allocator, .{
+        .io = context.io,
+        .sources = build.sources.items,
+        .project = self.loaded.project,
+        .generation_cache = if (options.cache) &self.cache.? else null,
+        .solver = options.solver,
+        .verification_allocator = std.heap.page_allocator,
+        .writer = context.stderr,
+    }, &build.linked.?);
+
+    if (emitted == .diagnostic) {
+        defer emitted.diagnostic.deinit();
+
+        try context.stderr.print("{s}: {t}: {s}\n", .{ options.input, emitted.diagnostic.code, emitted.diagnostic.message });
+
+        return false;
+    }
+
+    build.services = emitted.bundle;
+
+    return true;
+}
+
+fn assembleGatewayBuild(self: *State) !void {
+    const build = &self.gateway.?;
+
+    self.bundle = try compiler.zig.gateway.create(&build.linked.?, &build.services.?, build.configuration);
+    build.services = null;
+
+    build.sources.deinit(self.context.allocator);
+
+    build.sources = .empty;
+}
+
+fn assembleEmptyGatewayBuild(self: *State) !void {
+    self.bundle = try compiler.zig.gateway.empty(self.context.allocator, self.gateway.?.configuration);
+}
+
+fn attachGatewayRunner(self: *State) !void {
+    self.bundle.?.runner = try compiler.zig.host.gateway(self.context.allocator);
 }

@@ -47,10 +47,10 @@ export default function (in: Input): Output {
     }, {
         while: state => state.remaining != 0,
         next: state => {
-            const binding = next({
+            const binding = next([
                 selection,
-                remaining: state.remaining
-            })
+                state.remaining
+            ])
             const { position, symbol } = binding
 
             const value: u32? = match binding.action {

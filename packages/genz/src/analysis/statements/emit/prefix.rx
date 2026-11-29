@@ -11,23 +11,9 @@
         <Return value={0} />
     </If>
 
-    <Call
-        module="../../store/begin/build"
-        in={{
-            writer: $in.context.writer,
-            control: $in.context.control.pick([
-                "statement_kinds",
-                "statement_payloads",
-                "evaluations",
-                "constant_values"
-            ]),
-            values: $in.context.store_values,
-            function_modes: $in.context.function_modes,
-            first: $in.scope_first,
-            count: $in.scope_count,
-            index: $in.index
-        }}
-    />
+    <Call fn="prefix_input" in={$in} />
+
+    <Call module="../../store/begin/build" />
 
     <If on={$ctx.build != null}>
         <Call

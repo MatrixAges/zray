@@ -2,7 +2,7 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const standardField = @import("../intrinsics.zig").standardField;
+const standardField = @import("../intrinsics/seed.zig").standardField;
 
 pub fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!node.ExpressionId {
     const declaration_index = self.task_declarations.count();

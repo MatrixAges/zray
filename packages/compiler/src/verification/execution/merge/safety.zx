@@ -2,12 +2,14 @@ import { smt_true } from "../../scalar/const"
 
 import type { Safety as Output } from "./model"
 
-export type Input = string[]
+export type Input = [string[], u64, string?]
 
 export default function (in: Input): Output {
+    const [violations, row, safe] = in
+
     return {
-        row: 0,
-        violations: in,
-        safe: smt_true
+        row,
+        violations,
+        safe: safe ?? smt_true
     }
 }

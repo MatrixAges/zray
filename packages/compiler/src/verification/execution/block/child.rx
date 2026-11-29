@@ -1,0 +1,32 @@
+<Module>
+    <Type from="model" as="Block" />
+    <Type from="effect/model" as="Operation" />
+
+    <Args in={Block.Child} out={Block.Outcome} />
+
+    <Call fn="child_range" in={$in} />
+
+    <If on={$ctx.child_range.empty}>
+        <Return
+            value={{
+                path: $in.path,
+                violations: $in.violations
+            }}
+        />
+    </If>
+
+    <Call
+        module="effect/run"
+        in={{
+            step: Operation.Step.Child,
+            first: $ctx.child_range.first,
+            count: $ctx.child_range.count,
+            path: {
+                path: $in.path,
+                violations: $in.violations
+            }
+        }}
+    />
+
+    <Return value={$ctx.run.path} />
+</Module>

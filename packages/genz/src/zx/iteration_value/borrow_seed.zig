@@ -17,8 +17,8 @@ fn borrow(self: *Context, body: *std.ArrayList(node.Statement), id: ir.TypeId, v
         .optional => |child| {
             if (!@import("../iteration_layout.zig").represented(lowering, child)) return value;
 
-            const present = try @import("../intrinsics.zig").binary(lowering, .not_equal, value, try lowering.builder.expression(.null_value));
-            const condition = if (guard) |parent| try @import("../intrinsics.zig").binary(lowering, .logical_and, parent, present) else present;
+            const present = try @import("../intrinsics/seed.zig").binary(lowering, .not_equal, value, try lowering.builder.expression(.null_value));
+            const condition = if (guard) |parent| try @import("../intrinsics/seed.zig").binary(lowering, .logical_and, parent, present) else present;
             const payload = try borrow(self, body, child, try lowering.builder.expression(.{ .optional_unwrap = value }), condition);
 
             return lowering.cast(try lowering.typeExpr(id), try lowering.builder.expression(.{ .conditional = .{

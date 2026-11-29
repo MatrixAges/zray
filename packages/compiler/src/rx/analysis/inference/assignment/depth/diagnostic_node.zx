@@ -1,0 +1,17 @@
+import { Issue } from "./model"
+
+import type { Output, Solution } from "./model"
+
+export type Input = [Solution, u32[], u64]
+
+export default function (in: Input): Output {
+    const [solution, targets, assignments] = in
+    const { issue, position } = solution
+
+    const invalid = issue == Issue.Bounds || issue == Issue.OptionalToRequired
+
+    return {
+        ...solution,
+        node: invalid && position >= assignments ? targets[position - assignments] : null
+    }
+}

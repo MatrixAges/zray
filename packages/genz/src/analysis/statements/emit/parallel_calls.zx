@@ -1,11 +1,7 @@
 import integers from "std:integer"
 
-import type { Invocations } from "../../parallel/emit/execute/model"
-import type { Input as Statement } from "./model"
-
-export type Input = Statement.Pick("context", "statement")
-
-export type Output = Invocations.Pick("arguments", "functions", "symbols")
+import type { Input as Output } from "../../parallel/emit/execute/model"
+import type { Input } from "./model"
 
 export default function (in: Input): Output {
     const { control, store_values, call_arguments } = in.context
@@ -16,7 +12,7 @@ export default function (in: Input): Output {
     const empty: u32[] = []
     const symbols: u32?[] = []
 
-    return loop({
+    const calls = loop({
         index: first,
         arguments: empty,
         functions: empty,
@@ -39,4 +35,16 @@ export default function (in: Input): Output {
         },
         return: state => state.omit(["index"])
     })
+
+    return {
+        ...calls,
+        ...in.context.pick([
+            "frame",
+            "writer",
+            "function_inputs",
+            "function_outputs",
+            "used",
+            "names"
+        ])
+    }
 }

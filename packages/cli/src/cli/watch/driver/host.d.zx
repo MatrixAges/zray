@@ -1,5 +1,3 @@
-export type Watch = opaque
-
 export enum Status {
     Initial,
     Success,
@@ -24,42 +22,3 @@ export type ScanResult = {
     changed: bool,
     error_name?: string
 }
-
-export type ObservedEntry = {
-    path: string,
-    directory: bool
-}
-
-export declare function interrupted(watch: Watch): bool
-export declare function delay(io, milliseconds: u64): void throws { Canceled }
-export declare function applicationFinished(watch: Watch): bool throws { WatchFailure }
-export declare function prepareApplication(watch: Watch): string? throws { WatchFailure }
-export declare function stopApplication(watch: Watch, report_exit: bool): string? throws { WatchFailure }
-export declare function startApplication(watch: Watch): string? throws { WatchFailure }
-export declare function scanInputs(allocator, watch: Watch, slot: SnapshotSlot): ScanResult
-    throws { WatchFailure, OutOfMemory }
-export declare function compileTurn(
-    allocator,
-    watch: Watch,
-    cache: bool,
-    previous: SnapshotSlot?,
-    backend_paths: string[]
-): CompilationTurn throws { WatchFailure, OutOfMemory }
-export declare function writeWatchMessage(
-    watch: Watch,
-    message: string,
-    flush_now: bool,
-    key: string?
-): string? throws { WatchFailure }
-export declare function captureSnapshot(
-    watch: Watch,
-    slot: SnapshotSlot,
-    published: bool
-): ObservedEntry[] throws { WatchFailure }
-export declare function reobservePath(
-    watch: Watch,
-    path: string,
-    directory: bool
-): void throws { WatchFailure }
-export declare function flush(watch: Watch): void throws { WatchFailure }
-export declare function releaseTurn(watch: Watch): void

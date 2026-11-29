@@ -1,6 +1,13 @@
-import type { Input as Scan } from "./scan"
+import type { State as Known } from "core/integer/map/model"
+import type { Graph } from "../optional/model"
 
-export type View = Scan.Omit("next", "infer_source")
+export type View = {
+    graph: Graph,
+    parents: u32[],
+    sources: u32[],
+    values: u32[],
+    known: Known
+}
 
 export type Replay = {
     view: View,

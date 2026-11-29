@@ -5,16 +5,9 @@
 
     <Args in={Walk.MergeInput} out={Walk.Diagnostic?} />
 
-    <Call
-        module="prepare"
-        in={{
-            view: $in.view,
-            left: $in.left,
-            right: $in.right,
-            depth: $in.depth,
-            rooted: false
-        }}
-    />
+    <Call fn="merge_request" in={$in} />
+
+    <Call module="prepare" in={$ctx.merge_request.prepare} />
 
     <Call fn="diagnose" in={$in.candidate.frame.route} />
 
@@ -37,10 +30,7 @@
         <If on={$in.candidate.frame.action != Application.Action.Adopt}>
             <Call
                 module="run"
-                in={$in.omit([
-                    "left",
-                    "right"
-                ])}
+                in={$ctx.merge_request.walk}
             />
 
             <Return value={$ctx.run} />

@@ -1,0 +1,38 @@
+import { Step } from "./model"
+
+import type { Output as Bundle } from "./model"
+
+export type Input = [u64?, bool]
+
+export type Output = Bundle?
+
+export default function (in: Input): Output {
+    const [capacity, has_library] = in
+
+    if (capacity == null) {
+        return null
+    }
+
+    const steps: Step[] = match {
+        has_library => [
+            Step.BindState,
+            Step.ReserveFiles,
+            Step.AppendModules,
+            Step.AppendFacades,
+            Step.PublishContract,
+            Step.PublishState,
+            Step.PublishApplication
+        ],
+        _ => [
+            Step.ReserveFiles,
+            Step.PublishContract,
+            Step.PublishState,
+            Step.PublishApplication
+        ]
+    }
+
+    return {
+        capacity,
+        steps
+    }
+}

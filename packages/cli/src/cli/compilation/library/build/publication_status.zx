@@ -1,0 +1,16 @@
+import { BuildStatus } from "compilation_host"
+
+export type Input = {
+    published: bool,
+    watching: bool
+}
+
+export type Output = BuildStatus
+
+export default function (in: Input): Output {
+    return match {
+        in.published => BuildStatus.Success,
+        in.watching => BuildStatus.Retry,
+        _ => BuildStatus.Changed
+    }
+}

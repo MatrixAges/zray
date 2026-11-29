@@ -1,0 +1,46 @@
+import type {
+    CollectionDocument,
+    CollectionPath,
+    FileRead,
+    GatewayRoutes,
+    Kind,
+    PhysicalResolution,
+    XmlValidation
+} from "rx_collection_host"
+import type { Issue, Records } from "./model"
+
+export enum Phase {
+    Start,
+    Next,
+    ChoosePath,
+    ResolvePhysical,
+    Read,
+    ZxReferences,
+    ParseXml,
+    ValidateXml,
+    Gateway,
+    XmlReferences,
+    Done
+}
+
+export type Input = {
+    phase: Phase,
+    waiting: bool,
+    entry: string,
+    root: string,
+    index: u64,
+    candidate?: string,
+    select_zx: bool,
+    selected?: CollectionPath,
+    kind?: Kind,
+    retained: bool,
+    physical?: PhysicalResolution,
+    file?: FileRead,
+    document?: CollectionDocument,
+    references?: string[],
+    parsed: bool,
+    validation?: XmlValidation,
+    routes?: GatewayRoutes,
+    records?: Records,
+    issue?: Issue
+}

@@ -6,22 +6,14 @@
 
     <Store from="unification" as="unification" />
 
-    <Call
-        fn="plan"
-        in={{
-            ...$in.omit(["view"]),
-            graph: $in.view.graph,
-            parents: $in.view.parents,
-            types: $in.view.types
-        }}
-    />
+    <Call fn="plan" in={$in} />
 
     <Call
         fn="snapshot"
-        in={{
-            view: $in.view,
-            plan: $ctx.plan
-        }}
+        in={[
+            $in.view,
+            $ctx.plan
+        ]}
     />
 
     <Call

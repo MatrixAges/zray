@@ -7,24 +7,9 @@
 
     <Store from="../solve/replay" as="replay" />
 
-    <Call
-        module="propagate"
-        in={{
-            ...$in.request.view.pick([
-                "topology",
-                "candidates",
-                "values"
-            ]),
-            collisions: {
-                ...$in.request.view.collisions.pick([
-                    "left",
-                    "right"
-                ]),
-                final: $in.request.final
-            },
-            start: $in.start
-        }}
-    />
+    <Call fn="propagation_input" in={$in} />
+
+    <Call module="propagate" />
 
     <If on={$ctx.propagate.action == Bindings.Action.Unify}>
         <Call
@@ -45,60 +30,72 @@
             setter={[$store.replay.effect]}
         />
 
-        <Return
-            value={{
-                request: $in.request,
-                start: $ctx.propagate.row + 1,
-                running: $ctx.propagate.row + 1 < $in.request.view.values.length,
-                diagnostic: null
-            }}
+        <Call
+            fn="resume"
+            in={[
+                $in,
+                $ctx.propagate,
+                null
+            ]}
         />
+
+        <Return value={$ctx.resume} />
     </If>
 
     <Switch on={$ctx.propagate.action}>
         <Case value={Bindings.Action.Conflict}>
             <Call
                 fn="diagnostic"
-                in={{
-                    source: Effect.DiagnosticSource.Collision,
-                    row: $ctx.propagate.row,
-                    message:
-                        $in.request.view.collisions.messages[$ctx.propagate.row]
-                }}
+                in={[
+                    Effect.DiagnosticSource.Collision,
+                    $ctx.propagate.row,
+                    $in.request.view.collisions.messages[$ctx.propagate.row]
+                ]}
             />
 
-            <Return
-                value={{
-                    ...$in,
-                    running: false,
-                    diagnostic: $ctx.diagnostic
-                }}
+            <Call
+                fn="resume"
+                in={[
+                    $in,
+                    $ctx.propagate,
+                    $ctx.diagnostic
+                ]}
             />
+
+            <Return value={$ctx.resume} />
         </Case>
 
         <Case value={Bindings.Action.Missing}>
             <Call
                 fn="diagnostic"
-                in={{
-                    source: Effect.DiagnosticSource.Lookup,
-                    row: $ctx.propagate.row
-                }}
+                in={[
+                    Effect.DiagnosticSource.Lookup,
+                    $ctx.propagate.row,
+                    null
+                ]}
             />
 
-            <Return
-                value={{
-                    ...$in,
-                    running: false,
-                    diagnostic: $ctx.diagnostic
-                }}
+            <Call
+                fn="resume"
+                in={[
+                    $in,
+                    $ctx.propagate,
+                    $ctx.diagnostic
+                ]}
             />
+
+            <Return value={$ctx.resume} />
         </Case>
     </Switch>
 
-    <Return
-        value={{
-            ...$in,
-            running: false
-        }}
+    <Call
+        fn="resume"
+        in={[
+            $in,
+            $ctx.propagate,
+            null
+        ]}
     />
+
+    <Return value={$ctx.resume} />
 </Module>

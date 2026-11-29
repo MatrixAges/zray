@@ -1,0 +1,30 @@
+import { module_executable_required, type_zx_required } from "./const"
+import { Phase } from "./scan"
+
+import type { Input as Scan } from "./scan"
+
+export type Input = Scan
+
+export type Output = Scan
+
+export default function (in: Input): Output {
+    const reference = in.reference
+
+    if (reference == null) {
+        return {
+            ...in,
+            phase: Phase.Done,
+            valid: false
+        }
+    }
+
+    return {
+        ...in,
+        phase: Phase.Done,
+        valid: false,
+        issue: {
+            reference,
+            message: in.types ? type_zx_required : module_executable_required
+        }
+    }
+}

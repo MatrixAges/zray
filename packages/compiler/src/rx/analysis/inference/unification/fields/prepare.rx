@@ -3,21 +3,9 @@
 
     <Args in={Fields.Input} out={Fields.Output} />
 
-    <Call
-        fn="capacity"
-        in={{
-            existing: $in.existing.length,
-            incoming: $in.incoming.length
-        }}
-    />
+    <Call fn="capacity" in={$in} />
 
-    <Call
-        module="align"
-        in={{
-            ...$in,
-            capacity: $ctx.capacity
-        }}
-    />
+    <Call module="align" />
 
     <Return value={$ctx.align} />
 </Module>

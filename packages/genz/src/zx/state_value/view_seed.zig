@@ -29,7 +29,7 @@ pub fn convert(self: *Lower, body: *std.ArrayList(node.Statement), id: ir.TypeId
             const converted = try convert(self, &present, child, payload, input);
 
             break :optional self.cast(target, try self.builder.expression(.{ .conditional = .{
-                .condition = try @import("../intrinsics.zig").binary(self, .not_equal, value, try self.builder.expression(.null_value)),
+                .condition = try @import("../intrinsics/seed.zig").binary(self, .not_equal, value, try self.builder.expression(.null_value)),
                 .yes = try aggregate.finish(self, &present, converted),
                 .no = try self.builder.expression(.null_value),
             } }));

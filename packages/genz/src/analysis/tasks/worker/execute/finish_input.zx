@@ -1,0 +1,21 @@
+import type { Output as Parameters } from "../prepare_model"
+import type { Finish as Output, Input as Request } from "./model"
+import type { Output as Range } from "./reference"
+
+export type Input = [Request, u8[], u64, u32, u32, Parameters, Range]
+
+export default function (in: Input): Output {
+    const [request, name, slot, value, output_type, parameters, body] = in
+
+    return {
+        writer: request.writer,
+        name,
+        slot,
+        value,
+        output_type,
+        errors: request.errors,
+        parameters_first: parameters.first,
+        parameters_count: parameters.count,
+        body_first: body.start
+    }
+}

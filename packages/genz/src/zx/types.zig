@@ -203,7 +203,7 @@ fn plain(self: *Lower, value: ir.Type, table: []const node.ExpressionId) Lower.E
             else => try self.builder.expression(.{ .primitive = std.meta.stringToEnum(@FieldType(node.Expression, "primitive"), @tagName(scalar)).? }),
         },
         .error_set => |members| try self.builder.expression(.{ .error_set = members }),
-        .task => |task| try self.call(try @import("intrinsics.zig").standardField(self, &.{ "Io", "Future" }), &.{try self.builder.expression(.{ .error_union = .{ .errors = self.program.typeOf(task.errors).error_set, .payload = try get(self, table, task.result) } })}, false),
+        .task => |task| try self.call(try @import("intrinsics/seed.zig").standardField(self, &.{ "Io", "Future" }), &.{try self.builder.expression(.{ .error_union = .{ .errors = self.program.typeOf(task.errors).error_set, .payload = try get(self, table, task.result) } })}, false),
         .optional => |child| try self.builder.expression(.{ .optional_type = try get(self, table, child) }),
         .list => |child| try self.builder.expression(.{ .const_slice = try get(self, table, child) }),
         .object, .tuple, .enumeration, .native_reference => unreachable,

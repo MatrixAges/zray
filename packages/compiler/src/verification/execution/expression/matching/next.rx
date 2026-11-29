@@ -21,10 +21,10 @@
     <If on={$ctx.task.test.text != null}>
         <Call
             fn="condition"
-            in={{
-                subject: $in.subject,
-                test: $ctx.task.test.text
-            }}
+            in={[
+                $in.subject,
+                $ctx.task.test.text
+            ]}
         />
 
         <Call
@@ -55,19 +55,24 @@
             }}
         />
 
-        <Return
-            value={{
-                ...$in,
-                row: $in.row - 1,
-                value: $ctx.run.value
-            }}
+        <Call
+            fn="advance"
+            in={[
+                $in,
+                $ctx.run.value
+            ]}
         />
+
+        <Return value={$ctx.advance} />
     </If>
 
-    <Return
-        value={{
-            ...$in,
-            unsupported: true
-        }}
+    <Call
+        fn="advance"
+        in={[
+            $in,
+            null
+        ]}
     />
+
+    <Return value={$ctx.advance} />
 </Module>

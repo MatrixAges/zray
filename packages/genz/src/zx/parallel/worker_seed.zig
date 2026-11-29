@@ -2,7 +2,7 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const standardField = @import("../intrinsics.zig").standardField;
+const standardField = @import("../intrinsics/seed.zig").standardField;
 
 pub fn lower(self: *Lower, id: ir.FunctionId) Lower.Error!node.ExpressionId {
     const function = self.program.functions.at(@backingInt(id));

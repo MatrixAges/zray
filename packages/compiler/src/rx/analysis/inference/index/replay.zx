@@ -10,9 +10,16 @@ import { Kind } from "../unification/model"
 import { Action } from "./model"
 
 import type { IndexPlan } from "../sequences/model"
-import type { Input, Output } from "./model"
+import type { Output as Result } from "./model"
+import type { Cursor as Input } from "./workflow"
+
+export type Output = Result & {
+    cursor: Input
+}
 
 export default function (in: Input): Output {
+    const { request } = in
+
     const empty: IndexPlan = {
         route: IndexRoute.Wait,
         child: 0,
@@ -21,32 +28,32 @@ export default function (in: Input): Output {
 
     const node: u32? = null
 
-    return loop({
-        row: in.start,
+    const result = loop({
+        row: in.row,
         action: Action.Done,
         plan: empty,
         node
     }, {
         while: state =>
-            state.action == Action.Done && state.row < in.targets.length,
+            state.action == Action.Done && state.row < request.targets.length,
         next: state => {
             const row = state.row
 
-            if (!in.resolved[row]) {
+            if (!request.resolved[row]) {
                 const parent = representative({
-                    parents: in.parents,
-                    value: in.targets[row]
+                    parents: request.parents,
+                    value: request.targets[row]
                 })
                 const root = integers.widen(parent)
-                const kind = in.graph.kinds[root]
+                const kind = request.graph.kinds[root]
 
                 if (kind != Kind.Unknown && kind != Kind.Sequence) {
                     const plan = index({
-                        graph: in.graph,
+                        graph: request.graph,
                         root,
-                        position: in.positions[row],
+                        position: request.positions[row],
                         target: target({
-                            graph: in.graph,
+                            graph: request.graph,
                             root
                         })
                     })
@@ -60,7 +67,7 @@ export default function (in: Input): Output {
                     }
                     const node: u32? = match {
                         type_id != null => knownNode({
-                            known: in.known,
+                            known: request.known,
                             type_id
                         }),
                         sequence => plan.child,
@@ -68,11 +75,11 @@ export default function (in: Input): Output {
                     }
 
                     const same = node != null && representative({
-                        parents: in.parents,
+                        parents: request.parents,
                         value: node
                     }) == representative({
-                        parents: in.parents,
-                        value: in.values[row]
+                        parents: request.parents,
+                        value: request.values[row]
                     })
 
                     if (same) {
@@ -91,4 +98,12 @@ export default function (in: Input): Output {
         },
         return: state => state
     })
+
+    return {
+        ...result,
+        cursor: {
+            request,
+            row: result.action == Action.Done ? request.targets.length : result.row + 1
+        }
+    }
 }

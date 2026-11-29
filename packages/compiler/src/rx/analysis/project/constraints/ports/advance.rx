@@ -6,41 +6,16 @@
 
     <Store from="../../workflow/solve/flow" as="flow" />
 
-    <Call
-        fn="next"
-        in={$in.pick([
-            "request",
-            "start"
-        ])}
-    />
-
-    <Call
-        fn="inferred"
-        in={{
-            origins: $in.request.origins,
-            first: $in.row,
-            end: $ctx.next.inferred_until
-        }}
-    />
+    <Call fn="next" in={$in} />
 
     <Call
         fn="../../workflow/solve/stage"
         in={{
             flow_step: Effect.Step.PublishPorts,
-            batch: {
-                first: $in.row,
-                offsets: $ctx.inferred,
-                declared: $ctx.next.declared
-            }
+            batch: $ctx.next.batch
         }}
         setter={[$store.flow.effect]}
     />
 
-    <Return
-        value={{
-            request: $in.request,
-            row: $ctx.next.next_module,
-            start: $ctx.next.next
-        }}
-    />
+    <Return value={$ctx.next.cursor} />
 </Module>

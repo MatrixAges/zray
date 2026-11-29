@@ -21,16 +21,14 @@
     <Call fn="../read_count" in={$store.mixed.effect} />
 
     <Call
-        module="../schedule/dispatch/plan"
-        in={{
-            rows: $in.rows,
-            first: $ctx.read_count,
-            end: $ctx.refresh.limit,
-            keep_skipped: $in.retain,
-            prepared_positions: $ctx.refresh.prepared_positions,
-            prepared_cursor: $ctx.refresh.prepared_cursor
-        }}
+        fn="dispatch_input"
+        in={[
+            $ctx.refresh,
+            $ctx.read_count
+        ]}
     />
+
+    <Call module="../schedule/dispatch/plan" />
 
     <If on={$ctx.plan.selection != null}>
         <Call
@@ -55,20 +53,26 @@
             />
         </If>
 
-        <Return
-            value={{
-                ...$ctx.refresh,
-                position: $ctx.dispatch,
-                prepared_cursor: $ctx.plan.prepared_next
-            }}
+        <Call
+            fn="resume"
+            in={[
+                $ctx.refresh,
+                $ctx.dispatch,
+                $ctx.plan.prepared_next
+            ]}
         />
+
+        <Return value={$ctx.resume} />
     </If>
 
-    <Return
-        value={{
-            ...$ctx.refresh,
-            position: $ctx.refresh.limit,
-            prepared_cursor: $ctx.plan.prepared_next
-        }}
+    <Call
+        fn="resume"
+        in={[
+            $ctx.refresh,
+            $ctx.refresh.limit,
+            $ctx.plan.prepared_next
+        ]}
     />
+
+    <Return value={$ctx.resume} />
 </Module>

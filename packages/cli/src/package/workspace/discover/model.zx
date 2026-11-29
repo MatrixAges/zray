@@ -1,21 +1,32 @@
-import type { Project } from "package_workspace_host"
+import type { Registration } from "snapshot_host"
+import type { Known, Snapshot } from "../collection/model"
 
 export type SearchInput = {
-    search: Project,
-    directory: string
+    entry: string,
+    registration?: Registration,
+    config_path?: string
 }
 
-export type Cursor = SearchInput & {
-    has_nearest: bool,
-    progress: Progress,
-    running: bool
+export type Cursor = {
+    directory: string,
+    registration?: Registration,
+    running: bool,
+    selected?: Selection,
+    diagnostic?: string
 }
 
-export enum Progress {
-    Advance,
-    Retained,
-    Stop,
-    Current,
-    Nearest,
-    Ancestor
+export type Selection = {
+    path: string,
+    known?: Known,
+    captured?: Snapshot
+}
+
+export type Outcome = {
+    selected?: Selection,
+    diagnostic?: string
+}
+
+export type State = {
+    nearest?: Known,
+    workspace_path?: string
 }

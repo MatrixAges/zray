@@ -3,24 +3,17 @@
 
     <Args in={Renew.State} out={Renew.State} />
 
+    <Call fn="open_traversal" in={$in} />
+
     <Loop on={$in.running}>
-        <Call
-            module="next"
-            in={{
-                ...$in,
-                applied: false,
-                index: $in.source.range.first,
-                skip_index: 0,
-                running: $in.source.range.first < $in.source.range.end
-            }}
-        />
+        <Call module="next" />
     </Loop>
 
     <Return
-        value={{
-            ...$in,
-            growth: $ctx.next.growth,
-            applied: $ctx.next.applied
-        }}
+        value={$ctx.next.omit([
+            "index",
+            "skip_index",
+            "running"
+        ])}
     />
 </Module>

@@ -1,33 +1,28 @@
 <Module>
-    <Type from="model" as="Project" />
+    <Type from="model" as="Check" />
 
-    <Args in={Project.ModuleStep} out={Project.ModuleStep} />
+    <Args in={Check.ModuleStep} out={Check.ModuleStep} />
 
-    <Call
-        fn="../index.readCheckCallModule"
-        in={[
-            $in.check,
-            $in.index
-        ]}
-    />
+    <If on={$in.calls != null}>
+        <Call fn="match_calls" in={$in.calls} />
 
-    <Call fn="match_calls" />
+        <Call
+            fn="group_calls"
+            in={{
+                owner: $in.roots[$in.index],
+                calls: $ctx.match_calls,
+                buckets: $in.buckets
+            }}
+        />
 
-    <Call
-        fn="group_calls"
-        in={{
-            owner: $in.roots[$in.index],
-            calls: $ctx.match_calls,
-            buckets: $in.buckets
-        }}
-    />
+        <Return
+            value={{
+                roots: $in.roots,
+                index: $in.index + 1,
+                buckets: $ctx.group_calls
+            }}
+        />
+    </If>
 
-    <Return
-        value={{
-            check: $in.check,
-            roots: $in.roots,
-            index: $in.index + 1,
-            buckets: $ctx.group_calls
-        }}
-    />
+    <Return value={$in} />
 </Module>

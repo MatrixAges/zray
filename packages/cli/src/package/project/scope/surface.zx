@@ -1,0 +1,24 @@
+import type { ManifestData } from "package_workspace_host"
+import type { Surface as Output } from "./model"
+
+export type Input = {
+    manifest: ManifestData,
+    path: string,
+    root: string
+}
+
+export default function (in: Input): Output {
+    const { manifest, path, root } = in
+
+    return {
+        path,
+        root,
+        entry: manifest.entry,
+        library: manifest.library,
+        exports: manifest.exports.map(item => ({
+            specifier: item.path,
+            source: item.source,
+            module: item.module
+        }))[0]
+    }
+}

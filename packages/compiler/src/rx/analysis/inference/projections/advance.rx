@@ -6,23 +6,10 @@
 
     <Store from="../solve/replay" as="replay" />
 
-    <Call
-        fn="length"
-        in={{
-            ...$in.request.omit([
-                "spans"
-            ]),
-            start: $in.row
-        }}
-    />
+    <Call fn="length" in={$in} />
 
     <If on={$ctx.length.row == $in.request.targets.length}>
-        <Return
-            value={{
-                ...$in,
-                row: $ctx.length.row
-            }}
-        />
+        <Return value={$ctx.length.cursor} />
     </If>
 
     <Call
@@ -53,10 +40,5 @@
         setter={[$store.replay.effect]}
     />
 
-    <Return
-        value={{
-            ...$in,
-            row: $ctx.length.row + 1
-        }}
-    />
+    <Return value={$ctx.length.cursor} />
 </Module>

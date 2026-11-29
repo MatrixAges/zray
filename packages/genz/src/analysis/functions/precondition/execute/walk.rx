@@ -3,16 +3,10 @@
 
     <Args in={Contract.Input} out={u64} />
 
+    <Call fn="open_cursor" in={$in} />
+
     <Loop on={$in.running}>
-        <Call
-            module="next"
-            in={{
-                source: $in,
-                index: 0,
-                running: $in.kinds.length != 0,
-                spans: []
-            }}
-        />
+        <Call module="next" />
     </Loop>
 
     <Call

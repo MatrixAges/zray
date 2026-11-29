@@ -5,103 +5,47 @@
 
     <If on={$in.setup != null}>
         <Call
-            module="../scan/visit"
-            in={{
-                ...$in.ranges,
-                roots: $in.setup.roots
-            }}
+            fn="visit_input"
+            in={[
+                $in,
+                $in.setup
+            ]}
         />
+
+        <Call module="../scan/visit" />
 
         <Call
-            module="../schedule"
-            in={{
-                offsets: $ctx.visit.starts,
-                ends: $ctx.visit.ends,
-                targets: $ctx.visit.targets,
-                roots: $in.setup.roots
-            }}
+            fn="schedule_input"
+            in={[
+                $ctx.visit,
+                $in.setup.roots
+            ]}
         />
 
-        <If on={$ctx.schedule.cycle != null}>
-            <Return
-                value={{
-                    cycle: {
-                        owner: $ctx.schedule.cycle.owner,
-                        edge: $ctx.schedule.cycle.edge -
-                            $ctx.visit.starts[$ctx.schedule.cycle.owner]
-                    }
-                }}
-            />
-        </If>
+        <Call module="../schedule" />
 
-        <Return
-            value={{
-                graph: {
-                    entry: $in.setup.roots[0],
-                    roots: $in.setup.roots,
-                    additional: $in.setup.additional,
-                    order: $ctx.schedule.order,
-                    count: $ctx.schedule.count,
-                    batch_ends: $ctx.schedule.batch_ends,
-                    retain_parses: $in.retain_parses,
-                    dependencies: $in.retain_dependencies ? $ctx.visit : null
-                }
-            }}
+        <Call
+            fn="finish"
+            in={[
+                $in,
+                $in.setup,
+                $ctx.schedule,
+                $ctx.visit
+            ]}
         />
+
+        <Return value={$ctx.finish} />
     </If>
 
-    <Call
-        fn="register"
-        in={$in.pick([
-            "ranges",
-            "root",
-            "capacity",
-            "paths"
-        ])}
-    />
-
-    <If on={$ctx.register.issue != null}>
-        <Return
-            value={{
-                path_issue: $ctx.register.issue
-            }}
-        />
-    </If>
+    <Call fn="register" in={$in} />
 
     <Call
         fn="roots"
-        in={{
-            ...$in.pick([
-                "root",
-                "ranges",
-                "explicit",
-                "explicit_count",
-                "entry",
-                "include_rx"
-            ]),
-            index: $ctx.register.pick([
-                "keys",
-                "buckets"
-            ])
-        }}
+        in={[
+            $in,
+            $ctx.register
+        ]}
     />
 
-    <If on={$ctx.roots.issue != null}>
-        <Return
-            value={{
-                root_issue: $ctx.roots.issue
-            }}
-        />
-    </If>
-
-    <Return
-        value={{
-            setup: {
-                keys: $ctx.register.keys,
-                buckets: $ctx.register.buckets,
-                roots: $ctx.roots.roots,
-                additional: $ctx.roots.additional
-            }
-        }}
-    />
+    <Return value={$ctx.roots} />
 </Module>

@@ -22,12 +22,14 @@
             <If on={$in.returns == null}>
                 <Call
                     module="write_step"
-                    in={{
-                        index:
-                            $in.cursor.target_first +
+                    in={[
+                        $in.cursor.target_first +
                             ($in.position - $in.cursor.target_start),
-                        kind: Operation.FlowKind.Return
-                    }}
+                        Operation.FlowKind.Return,
+                        null,
+                        null,
+                        null
+                    ]}
                 />
             </If>
         </Case>
@@ -85,44 +87,27 @@
         <Case value={Model.Action.OpenCase}>
             <Call
                 module="cases/open"
-                in={$in.pick([
-                    "position",
-                    "lengths",
-                    "labels",
-                    "fallback",
-                    "inference",
-                    "end",
-                    "case_remaining",
-                    "case_stopped"
-                ])}
+                in={$in}
             />
         </Case>
 
         <Case value={Model.Action.CloseTask}>
             <Call
                 module="tasks/close"
-                in={{
-                    lengths: $in.lengths,
-                    saved_bindings: $in.saved_bindings,
-                    cursor: $in.cursor,
-                    returns: $in.returns,
-                    results: $in.results,
-                    parallel: false
-                }}
+                in={[
+                    $in,
+                    false
+                ]}
             />
         </Case>
 
         <Case value={Model.Action.CloseParallelTask}>
             <Call
                 module="tasks/close"
-                in={{
-                    lengths: $in.lengths,
-                    saved_bindings: $in.saved_bindings,
-                    cursor: $in.cursor,
-                    returns: $in.returns,
-                    results: $in.results,
-                    parallel: true
-                }}
+                in={[
+                    $in,
+                    true
+                ]}
             />
         </Case>
 
@@ -138,35 +123,30 @@
             <If on={$in.returns == null}>
                 <Call
                     module="write_step"
-                    in={{
-                        index: $in.cursor.destination,
-                        kind: Operation.FlowKind.Parallel
-                    }}
+                    in={[
+                        $in.cursor.destination,
+                        Operation.FlowKind.Parallel,
+                        null,
+                        null,
+                        null
+                    ]}
                 />
             </If>
         </Case>
 
         <Case value={Model.Action.CloseSelection}>
             <If on={$in.returns == null}>
-                <Task name="check_flow_selection" out={$ctx.read_flag}>
-                    <Call
-                        fn="stage"
-                        in={{
-                            step: Operation.Step.CheckSelection
-                        }}
-                        setter={[$store.operations.effect]}
-                    />
-
-                    <Call fn="read_flag" in={$store.operations.effect} />
-                </Task>
+                <Call module="check_selection" />
 
                 <Call
                     module="write_step"
-                    in={{
-                        index: $in.cursor.destination,
-                        kind: Operation.FlowKind.Selection,
-                        exhaustive: $ctx.task.check_flow_selection
-                    }}
+                    in={[
+                        $in.cursor.destination,
+                        Operation.FlowKind.Selection,
+                        null,
+                        $ctx.check_selection,
+                        null
+                    ]}
                 />
             </If>
         </Case>
@@ -174,13 +154,7 @@
         <Case value={Model.Action.CloseCase}>
             <Call
                 module="cases/close"
-                in={$in.pick([
-                    "lengths",
-                    "saved_bindings",
-                    "saved_facts",
-                    "cursor",
-                    "returns"
-                ])}
+                in={$in}
             />
         </Case>
     </Switch>

@@ -1,0 +1,24 @@
+import type { GuardInfo, InitialValue as Output } from "./model"
+
+export type Guard = [u64, u32, u32]
+
+export type Input = [u8[], u32, Guard?]
+
+export default function (in: Input): Output {
+    const [name, value, guard] = in
+
+    const guard_info: GuardInfo? = match {
+        guard == null => null,
+        _ => {
+            body: guard[0],
+            condition: guard[1],
+            fallback: guard[2]
+        }
+    }
+
+    return {
+        name,
+        value,
+        guard_info
+    }
+}

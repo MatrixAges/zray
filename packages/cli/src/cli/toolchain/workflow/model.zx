@@ -1,6 +1,6 @@
-import type { Status } from "toolchain_host"
+import type { CacheInput, Status } from "toolchain_host"
 
-export { Status, TarCompression } from "toolchain_host"
+export { Status } from "toolchain_host"
 
 export type { CachePaths, CacheInput } from "toolchain_host"
 
@@ -53,4 +53,39 @@ export type Archive = {
     archive: u8[],
     expected: string,
     zip: bool
+}
+
+export enum CachePhase {
+    Start,
+    OpenRoot,
+    ClearStaging,
+    ZigArchive,
+    StandardArchive,
+    OpenStaging,
+    Done
+}
+
+export enum ArchiveFormat {
+    Zip,
+    Xz,
+    Gzip
+}
+
+export type ArchiveRequest = {
+    format: ArchiveFormat,
+    directory: string,
+    bytes: u8[]
+}
+
+export type ArchiveResult = {
+    status: Status,
+    request?: ArchiveRequest
+}
+
+export type Locked = {
+    phase: CachePhase,
+    cache: CacheInput,
+    opened: bool,
+    status: Status,
+    archive?: ArchiveRequest
 }

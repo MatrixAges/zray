@@ -16,11 +16,13 @@
         }}
     />
 
-    <Return
-        value={{
-            ...$in,
-            ...$ctx.guard,
-            row: $in.row + 1
-        }}
+    <Call
+        fn="advance_parameter"
+        in={[
+            $in,
+            $ctx.guard
+        ]}
     />
+
+    <Return value={$ctx.advance_parameter} />
 </Module>

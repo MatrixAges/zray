@@ -29,22 +29,17 @@
 
     <If on={$ctx.plan == null}>
         <Call
-            module="../fixpoint/create"
+            fn="../fixpoint/create"
             in={{
                 ...$in.functions,
                 held: $ctx.task.initial.held
             }}
         />
 
+        <Call fn="open_recursive" />
+
         <Loop on={$in.running}>
-            <Call
-                module="recursive"
-                in={{
-                    queue: $ctx.create,
-                    started: false,
-                    running: true
-                }}
-            />
+            <Call module="recursive" />
         </Loop>
 
         <Else>
@@ -69,19 +64,17 @@
 
                 <Call fn="read" in={$store.flow.exchange} />
 
+                <Call
+                    fn="open_layer"
+                    in={[
+                        $in.remembered,
+                        $ctx.plan,
+                        $ctx.read.hits
+                    ]}
+                />
+
                 <Loop on={$in.running}>
-                    <Call
-                        module="layer"
-                        in={{
-                            remembered: $in.remembered,
-                            order: $ctx.plan.order,
-                            ends: $ctx.plan.ends,
-                            hits: $ctx.read.hits,
-                            layer: 0,
-                            first: 0,
-                            running: $ctx.plan.ends.length != 0
-                        }}
-                    />
+                    <Call module="layer" />
                 </Loop>
             </If>
         </Else>

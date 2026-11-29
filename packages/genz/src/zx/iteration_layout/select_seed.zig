@@ -2,7 +2,7 @@ const ir = @import("zx").ir;
 const Lower = @import("../lower.zig");
 const layout = @import("../iteration_layout.zig");
 const consumers = @import("../iteration_consumer.zig");
-const Mode = @import("../iteration/result.zig").Mode;
+const Mode = @import("../iteration.zig").Mode;
 const Selection = @import("../iteration_layout.zig").SelectionPlan.Selection;
 
 pub fn choose(self: *Lower, id: ir.ExprId, iteration: ir.Iteration, mode: Mode, consumer: ?consumers.Consumer, projected_output: bool) Lower.Error!Selection {

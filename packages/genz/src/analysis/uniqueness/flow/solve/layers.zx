@@ -2,18 +2,25 @@ import integers from "std:integer"
 
 import type { MemoCursor } from "./model"
 
-export type Input = MemoCursor.Pick("order", "hits", "position")
+export type Input = MemoCursor
 
 export type Output = {
     body: u64,
-    keep: bool
+    keep: bool,
+    next: MemoCursor
 }
 
 export default function (in: Input): Output {
     const body = integers.widen(in.order[in.position])
+    const position = in.position + 1
 
     return {
         body,
-        keep: in.hits[body]
+        keep: in.hits[body],
+        next: {
+            ...in,
+            position,
+            running: position < in.end
+        }
     }
 }

@@ -7,14 +7,12 @@ import { Action } from "./model"
 
 import type { Binding as Output, Selected } from "./model"
 
-export type Input = {
-    selection: Selected,
-    remaining: u64
-}
+export type Input = [Selected, u64]
 
 export default function (in: Input): Output {
-    const data = in.selection
-    const position = in.remaining - 1
+    const [data, remaining] = in
+
+    const position = remaining - 1
     const symbol = data.symbols[position]
     const value = data.values[position]
     const row = integers.widen(value)

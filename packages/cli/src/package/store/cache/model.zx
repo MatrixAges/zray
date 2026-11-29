@@ -1,3 +1,5 @@
+import type { ResponseReader } from "package_download_host"
+
 export enum Status {
     Ready,
     InvalidPackageCacheDirectory,
@@ -8,11 +10,14 @@ export enum Status {
     InvalidPackageArchivePath,
     TooManyPackageEntries,
     PackageArchiveTooLarge,
-    PackageArchiveChecksumMismatch
+    PackageArchiveChecksumMismatch,
+    PackageDownloadFailed,
+    UnsupportedPackageContentEncoding
 }
 
 export type Request = {
     offline: bool,
+    reader: ResponseReader,
     cache: string,
     expected: string,
     source: string,
@@ -26,6 +31,7 @@ export type Result = {
 
 export type Input = {
     offline: bool,
+    reader: ResponseReader,
     root: string,
     destination: string,
     hex: string,
@@ -36,12 +42,13 @@ export type Input = {
 
 export type Output = Status
 
-export type Archive = Input.Pick("offline", "source", "base") & {
+export type Archive = Input.Pick("offline", "source", "base", "reader") & {
     path: string
 }
 
 export type Payload = {
     bytes?: u8[],
+    download_failure?: Status,
     too_large: bool,
     downloaded: bool
 }

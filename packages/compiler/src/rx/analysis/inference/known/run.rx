@@ -3,25 +3,16 @@
 
     <Args in={Registration.Request} out={Registration.Result} />
 
+    <Call fn="open_cursor" in={$in} />
+
     <Loop on={$in.running}>
-        <Call
-            module="advance"
-            in={{
-                request: $in,
-                next: 0,
-                end: $in.end,
-                type_id: $in.type_id,
-                remaining: $in.remaining,
-                value: 0,
-                running: true
-            }}
-        />
+        <Call module="advance" />
     </Loop>
 
     <Return
-        value={{
-            value: $ctx.advance.value,
-            remaining: $ctx.advance.remaining
-        }}
+        value={$ctx.advance.pick([
+            "value",
+            "remaining"
+        ])}
     />
 </Module>

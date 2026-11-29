@@ -1,18 +1,44 @@
+import type { Expressions } from "core/expression_table/model"
+import type { State as Cache } from "core/integer/map/model"
+import type { Table } from "core/type_table/model"
 import type { Ast } from "../workflow/model"
 
-export type Input = {
+export type Evaluation = {
     ast: Ast,
     represented: bool,
-    deferred: bool,
-    in_place: bool,
-    transfer: bool,
-    grow: bool,
     exact: bool,
     shared: bool,
     source_type: u32,
     target: u32,
     index: u32,
     value: u32
+}
+
+export type Buffer = {
+    types: Table,
+    table: Expressions,
+    cache: Cache,
+    first: u32[],
+    transfers: u64[],
+    deferred_lists: bool,
+    in_place: bool,
+    grow: bool,
+    iteration: bool
+}
+
+export type FreshSource = Buffer.Pick("types", "table", "cache") & {
+    target: u32
+}
+
+export type Input = Evaluation & {
+    buffer: Buffer
+}
+
+export type BufferPlan = {
+    deferred: bool,
+    in_place: bool,
+    transfer: bool,
+    grow: bool
 }
 
 export type Evaluated = {

@@ -4,16 +4,9 @@
     <Args in={Remap.Admission} out={Remap.FunctionOutput?} />
 
     <If on={!$in.checked}>
-        <Call
-            module="../../../ir/canonical/validation/function_columns"
-            in={{
-                stores: $in.stores,
-                symbols: $in.source.symbols,
-                expressions: $in.source.expressions,
-                contracts: $in.source.contracts,
-                max_offset: $in.max_offset
-            }}
-        />
+        <Call fn="function_validation" in={$in} />
+
+        <Call module="../../../ir/canonical/validation/function_columns" />
 
         <If on={!$ctx.function_columns}>
             <Return value={null} />

@@ -7,9 +7,9 @@ const Context = @import("../../iteration_value/root.zig");
 const aggregate = @import("../../aggregate.zig");
 const selection = @import("../../iteration_layout.zig").SelectionPlan;
 const seed_parameters = @import("../parameters_seed.zig");
-const initial = @import("../initial.zig");
+const initial = @import("../initial_seed.zig");
 const scope = @import("../../state_value/scope.zig");
-const step = @import("../step.zig");
+const step = @import("../step_seed.zig");
 const generated = @import("genz_options").generated_analysis;
 const Admission = if (generated) @FieldType(std.meta.Child(@import("generated_lower_loop").Input), "admission") else enum { Proceed, Dereference, Reject };
 const Error = Lower.Error;
@@ -65,7 +65,7 @@ pub fn saveLoopInitial(frame: *Frame, value: u32) Error!void {
     frame.initial_value = if (frame.initial.local) try aggregate.bind(frame.lowering, &frame.body, @fromBackingInt(value)) else @fromBackingInt(value);
 
     if (frame.initial.guard != .None) {
-        frame.guard = try @import("../../iteration_value/initial.zig").create(
+        frame.guard = try @import("../seed.zig").InitialGuard.create(
             frame.lowering,
             &frame.body,
             frame.iteration,

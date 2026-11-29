@@ -1,8 +1,9 @@
-export { FactKind, PathKind } from "snapshot_host"
+export { FactKind, Operation, PathKind } from "snapshot_host"
 
 import type {
     Fact,
     FileVersion,
+    Publication,
     Reading,
     Registration,
     Slot,
@@ -51,6 +52,18 @@ export type AddInput = {
     backend_input: bool
 }
 
+export type AdmissionInput = {
+    slot: Slot,
+    directory_entries: bool,
+    backend_input: bool,
+    preload?: bool
+}
+
+export type AdmissionDecision = {
+    admission: Admission,
+    publication?: Publication
+}
+
 export type RecordInput = {
     bytes: u8[],
     physical_path?: string,
@@ -93,4 +106,8 @@ export type Captured = {
 
 export type Verification = Captured & {
     versioned: bool
+}
+
+export type ContentInput = ReadInput & {
+    directory: bool
 }

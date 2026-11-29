@@ -16,7 +16,7 @@ pub fn convert(self: *Context, id: ir.TypeId, value: node.ExpressionId, output: 
             return @import("buffer_seed.zig").create(self, id, value);
         },
         .optional => |child| {
-            const present = try @import("../intrinsics.zig").binary(lowering, .not_equal, value, try lowering.builder.expression(.null_value));
+            const present = try @import("../intrinsics/seed.zig").binary(lowering, .not_equal, value, try lowering.builder.expression(.null_value));
             const payload = try lowering.builder.expression(.{ .optional_unwrap = value });
             const optional_type = if (output) try lowering.typeExpr(id) else layout;
 

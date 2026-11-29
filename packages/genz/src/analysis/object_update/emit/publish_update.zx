@@ -1,0 +1,60 @@
+import { AstPayloadOwnership, publishAstRows } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import type { AstWriter, StateConversion } from "ast_rows"
+import type { Output as Initial } from "./initial"
+import type { Output as Fragment } from "./model"
+
+export type Input = [AstWriter, Fragment, Initial, u64[]]
+
+export type Output = StateConversion
+
+export default function (in: Input): Output {
+    const [writer, output, initial, spans] = in
+
+    requireAllocation(output.valid)
+
+    const expressions = publishAstRows(
+        writer,
+        {
+            expression: {
+                source: output.expressions,
+                forms: output.forms,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    )
+
+    const statements = publishAstRows(
+        writer,
+        {
+            statement: {
+                source: output.statements,
+                variables: output.variables,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    )
+
+    const fields = output.fields
+
+    if (fields != null) {
+        const published = publishAstRows(
+            writer,
+            {
+                field: {
+                    source: fields,
+                    borrow_text: false
+                }
+            }
+        )
+    }
+
+    const prefix: u64[] = [initial.span]
+
+    return {
+        root: output.root,
+        parts: prefix.concat(spans)[0],
+        last: 0
+    }
+}

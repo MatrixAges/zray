@@ -1,6 +1,7 @@
 import { LowerTerm } from "lowering_host"
 import host from "lowering_host"
 
+import requireRow from "../require_row"
 import anchor from "./anchor"
 import { ReadAction } from "./model"
 import publish from "./publish_member"
@@ -39,7 +40,7 @@ export default function (in: Input): Output {
     const projection = in.projection
 
     if (projection == null) {
-        return host.invalidLowering()
+        return requireRow(null)
     }
 
     const raw = rawProjection({

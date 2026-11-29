@@ -6,10 +6,10 @@
 
     <Call
         fn="policy"
-        in={$in.pick([
-            "mode",
-            "store_count"
-        ])}
+        in={[
+            $in.mode,
+            $in.store_count
+        ]}
     />
 
     <If on={!$ctx.policy}>
@@ -20,31 +20,29 @@
 
     <Call
         fn="null_fields"
-        in={{
-            ...$in.omit([
-                "writer",
-            ]),
-            bases: $ctx.readAstOrigin
-        }}
+        in={[
+            $in,
+            $ctx.readAstOrigin
+        ]}
     />
 
     <Call fn="pending_object" />
 
     <Call
         fn="../../control/writes"
-        in={{
-            control: $in.control,
-            first: $in.first,
-            count: $in.count
-        }}
+        in={[
+            $in.control,
+            $in.first,
+            $in.count
+        ]}
     />
 
     <Call
         fn="pending_binding"
-        in={{
-            object: $ctx.pending_object,
-            mutable: $ctx.writes
-        }}
+        in={[
+            $ctx.pending_object,
+            $ctx.writes
+        ]}
     />
 
     <Call fn="../rows.requireAllocation" in={$ctx.pending_binding.valid} />

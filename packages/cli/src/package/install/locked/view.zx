@@ -1,0 +1,48 @@
+import memory from "memory"
+
+import type { Projection as Input, Reusable as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { origins, source } = in
+
+    const paths: string?[] = []
+
+    const locked_workspace = loop({
+        index: 0,
+        paths
+    }, {
+        while: state => state.index < origins.count,
+        next: state => {
+            if (origins.local[state.index] == 0) {
+                state.paths = state.paths.push(null)[0]
+            } else {
+                state.paths =
+                    state.paths.push(
+                        memory.readTextColumn(
+                            origins.workspace_paths,
+                            state.index
+                        )
+                    )[0]
+            }
+
+            state.index += 1
+        },
+        return: state => state.paths
+    })
+
+    return {
+        previous: {
+            declarations: origins.locked,
+            paths: origins.workspace_paths,
+            local: origins.local,
+            source
+        },
+        locked_workspace,
+        locked_archives: {
+            names: origins.locked.names,
+            versions: origins.locked.versions,
+            sources: origins.archive_sources,
+            digests: origins.archive_digests
+        }
+    }
+}

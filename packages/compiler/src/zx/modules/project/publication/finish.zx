@@ -1,0 +1,24 @@
+import type { Plan as Output, Publication, Request, Slot } from "./model"
+
+export type Input = [Request, Slot, Publication, bool]
+
+export default function (in: Input): Output {
+    const [request, slot, publication, recursive] = in
+
+    const added = slot.append ? 1 : 0
+    const hidden = !request.type_only && !recursive ? 1 : 0
+
+    const ownership_count: u64? = match {
+        request.check_ownership && !request.restored =>
+            request.linked_count + added - hidden,
+        _ => null
+    }
+
+    return {
+        ...slot,
+        publication,
+        own_function: recursive ? slot.id : null,
+        ownership_count,
+        publish_artifact: request.cache && !request.restored
+    }
+}

@@ -11,7 +11,7 @@
             fn="../stage"
             in={{
                 step: Operation.Step.InferTaskOutput,
-                parallel: $in.parallel
+                parallel: $in[1]
             }}
             setter={[$store.operations.effect]}
         />
@@ -19,14 +19,18 @@
         <Call fn="../read_id" in={$store.operations.effect} />
     </Task>
 
-    <If on={$in.parallel && $in.returns != null}>
+    <Call
+        fn="request_output"
+        in={[
+            $in[0].returns,
+            $in[1]
+        ]}
+    />
+
+    <If on={$ctx.request_output != null}>
         <Call
             fn="../stage"
-            in={{
-                step: Operation.Step.RequestTaskOutput,
-                value: $in.returns.output,
-                returned: $in.returns.returned
-            }}
+            in={$ctx.request_output}
             setter={[$store.operations.effect]}
         />
     </If>
@@ -35,9 +39,9 @@
         fn="../stage"
         in={{
             step: Operation.Step.BindTaskOutput,
-            parallel: $in.parallel,
+            parallel: $in[1],
             value: $ctx.task.infer_flow_task_output,
-            bindings: $in.saved_bindings
+            bindings: $in[0].saved_bindings
         }}
         setter={[$store.operations.effect]}
     />

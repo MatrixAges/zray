@@ -5,25 +5,24 @@ import widths from "./widths"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = {
-    table: Expressions,
-    max_offset: u64
-}
+export type Input = [Expressions, u64]
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    if (!widths(in.table)) {
+    const [table, max_offset] = in
+
+    if (!widths(table)) {
         return false
     }
 
-    if (!ranges(in.table) || !payloads(in.table)) {
+    if (!ranges(table) || !payloads(table)) {
         return false
     }
 
     return offsets({
-        starts: in.table.span_start,
-        ends: in.table.span_end,
-        max_offset: in.max_offset
+        starts: table.span_start,
+        ends: table.span_end,
+        max_offset
     })
 }

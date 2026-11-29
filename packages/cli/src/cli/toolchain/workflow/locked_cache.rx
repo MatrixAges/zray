@@ -1,24 +1,56 @@
 <Module>
     <Type from="model" as="Toolchain" />
 
-    <Args in={Toolchain.CacheInput} out={Toolchain.Status} />
+    <Args in={Toolchain.Locked} out={Toolchain.Locked} />
 
-    <Call fn="index.openCache" in={$in.paths.root} />
+    <Store from="staging" as="staging" />
 
-    <If on={$ctx.openCache}>
-        <Call
-            fn="ready"
-            in={{
-                ...$in.pick([
-                    "expected_marker",
-                    "override",
-                    "windows"
-                ]),
-                directory: $in.paths.root
+    <If on={$in.phase == Toolchain.CachePhase.Start}>
+        <Return
+            value={{
+                ...$in,
+                phase: Toolchain.CachePhase.OpenRoot
             }}
         />
+    </If>
 
-        <Return value={$ctx.ready} />
+    <If on={$in.phase == Toolchain.CachePhase.OpenRoot}>
+        <If on={$in.opened}>
+            <Call
+                fn="ready"
+                in={{
+                    ...$in.cache.pick([
+                        "expected_marker",
+                        "override",
+                        "windows"
+                    ]),
+                    directory: $in.cache.paths.root
+                }}
+            />
+
+            <Return
+                value={{
+                    ...$in,
+                    phase: Toolchain.CachePhase.Done,
+                    status: $ctx.ready
+                }}
+            />
+        </If>
+
+        <Call
+            fn="record_staging"
+            in={{
+                path: $in.cache.paths.staging
+            }}
+            setter={[$store.staging.lease]}
+        />
+
+        <Return
+            value={{
+                ...$in,
+                phase: Toolchain.CachePhase.ClearStaging
+            }}
+        />
     </If>
 
     <Call module="extract" in={$in} />

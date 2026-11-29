@@ -19,41 +19,17 @@
     </If>
 
     <If on={$in.buffered}>
+        <Call fn="open_transfer" in={$in} />
+
         <Loop on={$in.running}>
-            <Call
-                module="transfer_row"
-                in={{
-                    ...$in.pick([
-                        "lower",
-                        "consumer",
-                        "state",
-                        "plan"
-                    ]),
-                    slots: [],
-                    row: 0,
-                    running: $in.plan.transfers.length != 0
-                }}
-            />
+            <Call module="transfer_row" />
         </Loop>
     </If>
 
-    <Call fn="reads" in={$in.pick(["plan"])} />
+    <Call fn="reads" in={$in} />
 
     <Loop on={$in.running}>
-        <Call
-            module="read_row"
-            in={{
-                ...$in.pick([
-                    "lower",
-                    "consumer",
-                    "state"
-                ]),
-                buffered: $in.buffered,
-                ids: $ctx.reads,
-                row: 0,
-                running: $ctx.reads.length != 0
-            }}
-        />
+        <Call module="read_row" />
     </Loop>
 
     <If on={$in.consumer.layout}>

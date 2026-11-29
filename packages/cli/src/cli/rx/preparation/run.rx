@@ -1,62 +1,11 @@
 <Module>
-    <Type from="model" as="Preparation" />
+    <Type from="workflow" as="Preparation" />
 
-    <Args in={Preparation.ProjectRequest} out={string[]?} />
+    <Args in={Preparation.Input} out={Preparation.Input} />
 
-    <Call fn="index.loadPreparationDocuments" in={$in.preparation} />
-
-    <If on={!$ctx.loadPreparationDocuments}>
-        <Return value={null} />
-    </If>
-
-    <Call fn="index.preparePhysicalRoot" in={$in.preparation} />
-
-    <Loop on={$in.index < $in.paths.length}>
-        <Call
-            module="validate_modules"
-            in={{
-                preparation: $in.preparation,
-                paths: $ctx.preparePhysicalRoot,
-                root: $in.root,
-                index: 0
-            }}
-        />
+    <Loop on={!$in.waiting && $in.phase != Preparation.Phase.Done}>
+        <Call module="step" in={$in} />
     </Loop>
 
-    <Call fn="index.collectPreparationTypes" in={$in.preparation} />
-
-    <If on={$ctx.collectPreparationTypes != null}>
-        <Call
-            module="sources/prepare"
-            in={{
-                preparation: $in.preparation,
-                scoped: $in.scoped,
-                root: $in.root,
-                functions: $ctx.collectPreparationTypes
-            }}
-        />
-
-        <Call fn="index.collectPreparationLibraries" in={$in.preparation} />
-
-        <If on={!$ctx.collectPreparationLibraries}>
-            <Return value={null} />
-        </If>
-
-        <Call fn="index.inferPreparedProject" in={$in.preparation} />
-
-        <If on={$ctx.inferPreparedProject != null}>
-            <Call
-                fn="evidence"
-                in={{
-                    root: $in.root,
-                    paths: $in.evidence_paths,
-                    count: $ctx.inferPreparedProject
-                }}
-            />
-
-            <Return value={$ctx.evidence} />
-        </If>
-    </If>
-
-    <Return value={null} />
+    <Return value={$ctx.step} />
 </Module>

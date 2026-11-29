@@ -2,14 +2,11 @@ const std = @import("std");
 const builtin = @import("builtin");
 const bundle = @import("bundle");
 const source = @import("cli_source");
-const extract = @import("toolchain/extract.zig");
 const archive = @import("zig_archive");
 const abi = @import("cli_abi").native.@"zig:toolchain_host";
 const locked = source.toolchain_locked_cache;
 const Lease = std.meta.Child(@FieldType(locked.zx_pending, "store_0"));
 const columns = @import("zx").columns;
-pub const extractTar = extract.extractTar;
-pub const extractZip = extract.extractZip;
 pub const constants = source.toolchain_constants.@"zx.constants";
 pub const Paths = struct { root: []const u8, executable: []const u8, library: []const u8, standard: []const u8 };
 
@@ -93,14 +90,37 @@ pub fn withLockedCache(allocator: std.mem.Allocator, io: std.Io, input: abi.Cach
         cwd.deleteTree(io, lease.path) catch {};
     };
 
-    const status = try locked.executeIn(allocator, columns.pointer(locked.Input, input), &host, io);
+    const Locked = std.meta.Child(locked.Input);
 
-    if (status == .Ready) lease = &.{ .path = "" };
+    var request: Locked = .{
+        .phase = .Start,
+        .cache = columns.pointer(@FieldType(Locked, "cache"), input),
+        .opened = false,
+        .status = .Ready,
+        .archive = null,
+    };
 
-    return status;
+    while (true) {
+        const step = try locked.executeIn(allocator, &request, &host, io);
+
+        request = step.*;
+
+        switch (request.phase) {
+            .OpenRoot => request.opened = try openCache(io, input.paths.root),
+            .ClearStaging => try cwd.deleteTree(io, input.paths.staging),
+            .ZigArchive, .StandardArchive => try extractArchive(allocator, io, request.archive.?),
+            .OpenStaging => request.opened = try openCache(io, input.paths.staging),
+            .Done => {
+                if (request.status == .Ready) lease = &.{ .path = "" };
+
+                return request.status;
+            },
+            .Start => unreachable,
+        }
+    }
 }
 
-pub fn openCache(io: std.Io, path: []const u8) !bool {
+fn openCache(io: std.Io, path: []const u8) !bool {
     const directory = std.Io.Dir.cwd().openDir(io, path, .{}) catch |err| switch (err) {
         error.FileNotFound => return false,
         else => return err,
@@ -125,10 +145,6 @@ pub fn regularFile(io: std.Io, directory: []const u8, path: []const u8) !bool {
     return info.kind == .file and info.size != 0;
 }
 
-pub fn clearStaging(io: std.Io, path: []const u8) !void {
-    try std.Io.Dir.cwd().deleteTree(io, path);
-}
-
 fn cacheInput(comptime Input: type, environment: *const std.process.Environ.Map) Input {
     return .{
         .configured = environment.get(constants.cache_override),
@@ -149,4 +165,65 @@ pub fn root(allocator: std.mem.Allocator, environment: *const std.process.Enviro
         .MissingUserCacheDirectory => error.MissingUserCacheDirectory,
         .InvalidUserCacheDirectory => error.InvalidUserCacheDirectory,
     };
+}
+
+fn extractArchive(allocator: std.mem.Allocator, io: std.Io, item: anytype) !void {
+    const directory = try std.Io.Dir.cwd().openDir(io, item.directory, .{});
+
+    defer directory.close(io);
+
+    switch (item.format) {
+        .Zip => try zip(io, directory, item.bytes),
+        .Xz => try xz(io, allocator, directory, item.bytes),
+        .Gzip => try gzip(io, allocator, directory, item.bytes),
+    }
+}
+
+fn zip(io: std.Io, directory: std.Io.Dir, bytes: []const u8) !void {
+    {
+        const file = try directory.createFile(io, "zig.zip", .{});
+
+        defer file.close(io);
+
+        try file.writeStreamingAll(io, bytes);
+    }
+
+    {
+        const file = try directory.openFile(io, "zig.zip", .{});
+
+        defer file.close(io);
+
+        var buffer: [65536]u8 = undefined;
+        var reader = file.reader(io, &buffer);
+
+        try std.zip.extract(directory, &reader, .{});
+    }
+
+    try directory.deleteFile(io, "zig.zip");
+}
+
+fn xz(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir, bytes: []const u8) !void {
+    var input: std.Io.Reader = .fixed(bytes);
+    var decompressed = try std.compress.xz.Decompress.init(&input, allocator, &.{});
+
+    defer decompressed.deinit();
+
+    try std.tar.extract(io, directory, &decompressed.reader, .{});
+
+    var remaining: [65536]u8 = undefined;
+
+    while (try decompressed.reader.readSliceShort(&remaining) != 0) {}
+}
+
+fn gzip(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir, bytes: []const u8) !void {
+    var input: std.Io.Reader = .fixed(bytes);
+    const buffer = try allocator.alloc(u8, std.compress.flate.max_window_len);
+
+    defer allocator.free(buffer);
+
+    var decompressed = std.compress.flate.Decompress.init(&input, .gzip, buffer);
+
+    try std.tar.extract(io, directory, &decompressed.reader, .{});
+
+    _ = try decompressed.reader.discardRemaining();
 }

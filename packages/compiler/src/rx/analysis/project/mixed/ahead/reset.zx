@@ -8,10 +8,13 @@ export type Worker = {
     index: u64
 }
 
-export type Output = u64
+export type Output = Worker
 
 export default function (in: Input): Output {
     const { rows, workers } = in
 
-    return rows < workers ? rows : workers
+    return {
+        count: rows < workers ? rows : workers,
+        index: 0
+    }
 }

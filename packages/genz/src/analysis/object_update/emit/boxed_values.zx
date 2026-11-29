@@ -1,0 +1,83 @@
+import integers from "std:integer"
+
+import { astFieldCount } from "../../../ast/rows/counts"
+import boxedValue from "./boxed_value"
+
+import type { Boxed } from "./model"
+import type { Input as Update } from "./update_model"
+
+export type Input = Update.Omit("types")
+
+export type Output = {
+    boxed?: Boxed,
+    spans: u64[]
+}
+
+export default function (in: Input): Output {
+    const spans: u64[] = []
+
+    if (in.selected) {
+        return {
+            boxed: null,
+            spans
+        }
+    }
+
+    const { fields, field_names, field_indices, change } = in
+    const { positions } = change
+
+    const empty: u32?[] = []
+
+    const values = loop({
+        values: empty
+    }, {
+        while: state => state.values.length < field_names.length,
+        next: state => {
+            state.values = state.values.push(null)[0]
+        },
+        return: state => state.values
+    })
+
+    const base = in.pick([
+        "frame",
+        "writer",
+        "expression_types"
+    ])
+
+    const prepared = loop({
+        values,
+        spans,
+        row: 0
+    }, {
+        while: state => state.row < (positions.length == 0 ? 1 : positions.length),
+        next: state => {
+            const field = match {
+                positions.length == 0 => change.field_index,
+                _ => field_indices[integers.widen(positions[state.row])]
+            }
+
+            const expression = match {
+                positions.length == 0 => change.field_value,
+                _ => fields[integers.widen(positions[state.row])]
+            }
+
+            const result = boxedValue({
+                ...base,
+                expression
+            })
+
+            state.values[integers.widen(field)] = result.value
+            state.spans = state.spans.concat(result.spans)[0]
+            state.row += 1
+        },
+        return: state => state.omit(["row"])
+    })
+
+    return {
+        boxed: {
+            values: prepared.values,
+            field_base: astFieldCount(in.writer)
+        },
+        spans: prepared.spans
+    }
+}

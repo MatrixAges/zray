@@ -8,17 +8,13 @@ import check from "../unification/occurs/check"
 import { Reach } from "../unification/occurs/model"
 import shape from "../unification/shape"
 
-import type { Output as Admission, Rooted } from "../unification/admission/model"
-
-export type Input = Rooted & {
-    depth: u64,
-    rooted: bool
-}
+import type { Output as Admission } from "../unification/admission/model"
+import type { Prepare as Input } from "./model"
 
 export type Output = Admission
 
 export default function (in: Input): Output {
-    const { graph, parents, types } = in
+    const { graph, parents, types } = in.view
 
     const entered = roots({
         parents,

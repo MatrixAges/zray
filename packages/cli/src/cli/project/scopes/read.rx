@@ -1,43 +1,55 @@
 <Module>
-    <Type from="workflow" as="Model" />
+    <Type from="workflow" as="Scopes" />
     <Type from="index" as="Host" />
 
-    <Args in={Model.InterfaceRead} out={Model.InterfaceRead} />
+    <Args in={Scopes.Input} out={Scopes.Input} />
 
-    <Call fn="interface_row" in={$in} />
+    <If on={$in.window != null && $in.interface_row < $in.window.declarations}>
+        <Call
+            fn="interface_row"
+            in={{
+                window: $in.window,
+                interfaces: $in.workspace.interfaces,
+                loaded: $in.interfaces,
+                row: $in.interface_row,
+                status: $in.status
+            }}
+        />
 
-    <Call fn="rules/admission/interface" />
+        <Call fn="rules/admission/interface" />
 
-    <If on={$ctx.interface != Host.Admission.Valid}>
+        <If on={$ctx.interface != Host.Admission.Valid}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Scopes.Phase.Done,
+                    status: $ctx.interface
+                }}
+            />
+        </If>
+
+        <Call
+            fn="index.resolvePath"
+            in={[
+                $in.window.scope.owner,
+                $ctx.interface_row.path
+            ]}
+        />
+
         <Return
             value={{
                 ...$in,
-                status: $ctx.interface
+                phase: Scopes.Phase.Read,
+                waiting: true,
+                path: $ctx.resolvePath
             }}
         />
     </If>
 
-    <Call
-        fn="index.readNativeScopeInterface"
-        in={[
-            $in.window.frame,
-            $in.row
-        ]}
-    />
-
-    <Call
-        fn="append_interface"
-        in={{
-            loaded: $in.loaded,
-            source: $ctx.readNativeScopeInterface
-        }}
-    />
-
     <Return
         value={{
             ...$in,
-            loaded: $ctx.append_interface,
-            row: $in.row + 1
+            phase: Scopes.Phase.Bind
         }}
     />
 </Module>

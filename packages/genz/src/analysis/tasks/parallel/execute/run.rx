@@ -14,6 +14,52 @@
         ]}
     />
 
+    <If on={$in.kind == Parallel.ExpressionKind.Task}>
+        <Call
+            module="../../start/execute/run"
+            in={{
+                writer: $in.writer,
+                task: $in.id,
+                concurrent: false,
+                name: null
+            }}
+        />
+
+        <Return
+            value={{
+                expression: $ctx.run.expression,
+                uses_context: false,
+                uses_io: false
+            }}
+        />
+    </If>
+
+    <If
+        on={$in.kind == Parallel.ExpressionKind.AwaitTask ||
+            $in.kind == Parallel.ExpressionKind.CancelTask}
+    >
+        <Call
+            fn="../../../expressions/evaluate/future_source"
+            in={$in.pick([
+                "frame",
+                "writer",
+                "id",
+                "kind",
+                "expressions"
+            ])}
+        />
+
+        <Call module="../../../expressions/evaluate/future" />
+
+        <Return
+            value={{
+                expression: $ctx.future,
+                uses_context: false,
+                uses_io: true
+            }}
+        />
+    </If>
+
     <If on={$in.kind == Parallel.ExpressionKind.Parallel}>
         <Call
             module="lower"

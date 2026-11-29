@@ -1,5 +1,3 @@
-export type NativeScopeLoad = opaque
-
 export enum Admission {
     Valid,
     InvalidSpecifier,
@@ -20,7 +18,6 @@ export type ScopeOwner = {
 }
 
 export type ScopeWindow = {
-    frame: NativeScopeLoad,
     scope: ScopeOwner,
     declarations: u64,
     externals: u64,
@@ -52,29 +49,3 @@ export type PreparedModule = {
     dependencies: string[],
     includes: string[]
 }
-
-export declare function openNativeScope(allocator, frame: NativeScopeLoad, index: u64): ScopeWindow
-    throws { OutOfMemory }
-export declare function openNativeScopeArtifact(frame: NativeScopeLoad, path: string): void
-    throws { SourceLoadFailure }
-export declare function readNativeScopeInterface(
-    allocator,
-    frame: NativeScopeLoad,
-    row: u64
-): LoadedInterface
-    throws { SourceLoadFailure }
-export declare function finishNativeScopeDeclarations(
-    frame: NativeScopeLoad,
-    declarations: PublishedDeclaration[],
-    externals: string[],
-    bindings: Resolved[],
-    names: string[]
-): void throws { SourceLoadFailure }
-export declare function publishNativeScopeModule(
-    frame: NativeScopeLoad,
-    row: u64,
-    prepared: PreparedModule,
-    names: string[],
-    specifiers: string[]
-): void throws { SourceLoadFailure }
-export declare function closeNativeScope(frame: NativeScopeLoad): void

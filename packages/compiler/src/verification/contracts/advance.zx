@@ -1,0 +1,14 @@
+import type { Output } from "./apply"
+
+export type Input = [Output, string, string[]]
+
+export default function (in: Input): Output {
+    const [cursor, path, violations] = in
+
+    return {
+        ...cursor,
+        path,
+        violations,
+        row: cursor.row + 1
+    }
+}

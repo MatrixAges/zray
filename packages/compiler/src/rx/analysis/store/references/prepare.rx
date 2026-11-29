@@ -3,34 +3,11 @@
 
     <Args in={Namespace.Prepare} out={Namespace.Selection} />
 
-    <Call
-        fn="names"
-        in={$in.omit(["index"])}
-    />
+    <Call fn="names" in={$in} />
 
-    <Call
-        module="register"
-        in={{
-            index: $in.index,
-            ...$ctx.names
-        }}
-    />
+    <Call module="register" />
 
-    <If on={$ctx.register.status == Namespace.Status.Accepted}>
-        <Return
-            value={{
-                binding: $ctx.register,
-                message: null
-            }}
-        />
-    </If>
+    <Call fn="selection" />
 
-    <Call fn="diagnostic" in={$ctx.register.status} />
-
-    <Return
-        value={{
-            binding: $ctx.register,
-            message: $ctx.diagnostic
-        }}
-    />
+    <Return value={$ctx.selection} />
 </Module>

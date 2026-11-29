@@ -9,48 +9,29 @@
     <Call fn="../../../ast/rows/origin" in={$in.writer} />
 
     <Call
-        module="build"
-        in={{
-            ...$in.pick([
-                "type_id",
-                "value",
-                "history"
-            ]),
-            ...$ctx.resolve,
-            ...$ctx.origin.pick([
-                "expression_base",
-                "statement_base",
-                "serial",
-                "capture"
-            ])
-        }}
+        fn="build_input"
+        in={[
+            $in,
+            $ctx.resolve,
+            $ctx.origin
+        ]}
     />
+
+    <Call module="build" />
 
     <Call
         fn="publish_ast"
-        in={{
-            writer: $in.writer,
-            output: $ctx.build
-        }}
+        in={[
+            $in.writer,
+            $ctx.build
+        ]}
     />
 
     <Call
         fn="history/publish"
-        in={{
-            ...$ctx.build.record,
-            span: $ctx.publish_ast.span
-        }}
+        in={$ctx.publish_ast.transfer}
         setter={[$store.history.record]}
     />
 
-    <Call
-        fn="../../statements/rows.finishGeneratedAst"
-        in={[
-            $in.frame,
-            $ctx.build.serial,
-            true
-        ]}
-    />
-
-    <Return value={$ctx.publish_ast.omit(["span"])} />
+    <Return value={$ctx.publish_ast.omit(["transfer"])} />
 </Module>

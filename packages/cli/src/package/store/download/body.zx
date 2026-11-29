@@ -1,28 +1,25 @@
+import { maximum_archive } from "../const"
 import { Status } from "./model"
 
 import type { ResponseHead } from "package_download_host"
 
-export type Input = {
-    head: ResponseHead,
-    maximum_archive: u64
+export type Input = ResponseHead
+
+export type Output = {
+    status: Status,
+    limit: u64
 }
 
-export type Output = Status
-
 export default function (in: Input): Output {
-    const { head, maximum_archive } = in
-
-    if (!head.ok) {
-        return Status.PackageDownloadFailed
+    const status = match {
+        !in.ok => Status.PackageDownloadFailed,
+        !in.identity => Status.UnsupportedPackageContentEncoding,
+        in.length != null && in.length > maximum_archive => Status.PackageArchiveTooLarge,
+        _ => Status.Ready
     }
 
-    if (!head.identity) {
-        return Status.UnsupportedPackageContentEncoding
+    return {
+        status,
+        limit: maximum_archive
     }
-
-    if (head.length != null && head.length > maximum_archive) {
-        return Status.PackageArchiveTooLarge
-    }
-
-    return Status.Ready
 }

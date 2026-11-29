@@ -220,7 +220,7 @@ pub const InputAliases = struct {
 };
 
 pub const Projections = struct {
-    const Children = @import("../inline_call/children.zig");
+    const Children = @import("../inline_call/seed/children.zig");
     const Self = @This();
     const Error = std.mem.Allocator.Error;
     allocator: std.mem.Allocator,

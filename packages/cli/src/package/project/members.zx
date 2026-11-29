@@ -1,0 +1,33 @@
+import { root_path } from "../workspace/const"
+
+import type { ManifestData } from "package_workspace_host"
+import type { Snapshot as Input } from "../workspace/collection/model"
+
+export type Output = {
+    paths: string[],
+    manifests: ManifestData[]
+}
+
+export default function (in: Input): Output {
+    const paths: string[] = [root_path]
+    const manifests: ManifestData[] = [in.known.manifest]
+
+    return loop({
+        index: 0,
+        paths,
+        manifests
+    }, {
+        while: state => state.index < in.members.paths.length,
+        next: state => {
+            const index = state.index
+            state.paths = state.paths.push(in.members.paths[index])[0]
+            state.manifests =
+                state.manifests.push(in.members.manifests[index].manifest)[0]
+            state.index += 1
+        },
+        return: state => ({
+            paths: state.paths,
+            manifests: state.manifests
+        })
+    })
+}

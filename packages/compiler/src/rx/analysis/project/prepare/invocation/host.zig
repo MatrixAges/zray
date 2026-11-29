@@ -19,7 +19,7 @@ const entry = if (generated) @import("generated_rx_prepare_flow") else void;
 const Input = if (generated) std.meta.Child(@FieldType(std.meta.Child(entry.Input), "invocation")) else void;
 const AttributeView = if (generated) std.meta.Child(@FieldType(Input, "attributes")) else void;
 const EdgeView = if (generated) std.meta.Child(@FieldType(Input, "edges")) else void;
-const Reference = if (generated) std.meta.Child(std.meta.Child(@FieldType(EdgeView, "reference"))) else void;
+const Reference = if (generated) std.meta.Child(std.meta.Child(@FieldType(EdgeView, "references"))) else void;
 const StoreState = if (generated) std.meta.Child(@FieldType(entry.zx_pending, "store_0")) else void;
 const Effect = if (generated) std.meta.Child(StoreState) else void;
 const Publication = if (generated) std.meta.Child(std.meta.Child(@FieldType(Effect, "publication"))) else void;
@@ -158,7 +158,7 @@ pub const Invocation = struct {
         self.store = &self.snapshot;
         self.store_0 = &self.store;
         self.reference = self.loader.references.view(Reference, .call);
-        self.edges = .{ .reference = &self.reference, .first = 0 };
+        self.edges = .{ .references = &self.reference, .edge = 0 };
         self.attribute_view = .{ .names = @ptrCast(&self.names), .count = 0 };
 
         const signatures = self.loader.signatures;
@@ -217,7 +217,7 @@ pub const Invocation = struct {
         if (comptime generated) {
             self.names = memory.borrowTextColumn("name", self.node.attributes);
             self.attribute_view.count = self.names.count;
-            self.edges.first = self.loader.references.position;
+            self.edges.edge = self.loader.references.position;
             self.input.previous_end = previous_end;
             self.input.previous_kind = if (previous_end != 0) self.loader.plan.rows.items(.kind)[previous_end - 1] else null;
         }

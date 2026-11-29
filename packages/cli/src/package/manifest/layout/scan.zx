@@ -1,4 +1,10 @@
-import { key, scalar, block_mapping_start } from "./const"
+import {
+    block_mapping_start,
+    folded_scalar_style,
+    key,
+    literal_scalar_style,
+    scalar
+} from "./const"
 import classify from "./token"
 
 import type { Token } from "./token"
@@ -7,7 +13,7 @@ export type Input = {
     kinds: i32[],
     starts: u64[],
     ends: u64[],
-    block_scalars: bool[]
+    styles: i32[]
 }
 
 export type Field = {
@@ -43,8 +49,11 @@ export default function (in: Input): Output {
 
             if (state.pending && material) {
                 state.end = in.ends[state.index]
-                state.preserve_trailing =
-                    token == scalar && in.block_scalars[state.index]
+                const style = in.styles[state.index]
+                const block =
+                    style == literal_scalar_style || style == folded_scalar_style
+
+                state.preserve_trailing = token == scalar && block
             }
 
             const ends_root = root_field && closing

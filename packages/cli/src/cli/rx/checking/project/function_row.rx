@@ -1,34 +1,13 @@
 <Module>
-    <Type from="model" as="Project" />
+    <Type from="model" as="Check" />
 
-    <Args in={Project.FunctionWalk} out={Project.FunctionWalk} />
-
-    <Call
-        fn="../index.prepareCheckFunction"
-        in={[
-            $in.check,
-            $in.index,
-            $in.buckets[$in.index].calls
-        ]}
-    />
-
-    <Call
-        module="../function/run"
-        in={{
-            check: $in.check,
-            path: $ctx.prepareCheckFunction,
-            has_calls: $in.buckets[$in.index].calls.length != 0,
-            module_paths: $in.roots
-        }}
-    />
+    <Args in={Check.FunctionWalk} out={Check.FunctionWalk} />
 
     <Return
         value={{
-            ...$in,
             index: $in.index + 1,
-            valid: $ctx.run.valid,
-            diagnostic: $ctx.run.diagnostic,
-            running: $ctx.run.valid && $in.index + 1 < $in.buckets.length
+            buckets: $in.buckets,
+            advance: false
         }}
     />
 </Module>

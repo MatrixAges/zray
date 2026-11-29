@@ -1,6 +1,7 @@
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 
+import requireRow from "../../expressions/require_row"
 import lowerType from "../../types/type_expression"
 import { Operation as Borrow } from "../borrow/model"
 import { Operation } from "../conversion/model"
@@ -74,7 +75,7 @@ export default function (in: Input): Output {
                             id,
                             StoredType.StateLayout
                         ),
-                        Requirement.Unsupported => host.invalidLowering(),
+                        Requirement.Unsupported => requireRow(null),
                         _ => 0
                     }
                 }

@@ -1,0 +1,9 @@
+import type { Cursor as Output, Replay as Input } from "./workflow"
+
+export default function (in: Input): Output {
+    return {
+        request: in,
+        start: 0,
+        running: in.view.values.length != 0 || in.view.collisions.left.length != 0
+    }
+}

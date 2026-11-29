@@ -1,0 +1,46 @@
+<Module>
+    <Type from="scan" as="Scan" />
+
+    <Args in={Scan.Input} out={Scan.Input} />
+
+    <If on={$in.index < $in.items.length}>
+        <Call
+            fn="candidate"
+            in={$in.pick([
+                "types",
+                "items",
+                "index"
+            ])}
+        />
+
+        <If on={$ctx.candidate != null}>
+            <Return
+                value={{
+                    ...$in,
+                    reference: $ctx.candidate,
+                    index: $in.index + 1,
+                    phase: Scan.Phase.Resolve,
+                    waiting: true
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                ...$in,
+                index: $in.index + 1
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            module: $in.module + 1,
+            phase: Scan.Phase.NextModule,
+            reference: null,
+            target: null,
+            items: []
+        }}
+    />
+</Module>

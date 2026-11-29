@@ -1,0 +1,18 @@
+<Module>
+    <Type from="../index" as="IO" />
+    <Type from="../model" as="Compile" />
+
+    <Args in={Compile.Request} out={Compile.Outcome} />
+
+    <If on={$in.settings.cache}>
+        <Return
+            value={{
+                status: IO.Status.SaveCache
+            }}
+        />
+    </If>
+
+    <Call module="finish" in={$in} />
+
+    <Return value={$ctx.finish} />
+</Module>

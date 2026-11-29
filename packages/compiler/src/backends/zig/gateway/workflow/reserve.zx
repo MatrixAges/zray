@@ -1,11 +1,13 @@
 import { storage_module_count } from "./const"
 
-import type { Input as Bundle } from "./model"
+import type { Input } from "./model"
 
-export type Input = Bundle.Pick("modules", "public_modules")
-
-export type Output = u64
+export type Output = u64?
 
 export default function (in: Input): Output {
+    if (in.has_library && in.exports != in.public_modules) {
+        return null
+    }
+
     return in.modules + in.public_modules + storage_module_count
 }

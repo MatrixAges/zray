@@ -1,77 +1,95 @@
 <Module>
-    <Type from="model" as="Model" />
+    <Type from="../project/model" as="Check" />
 
-    <Args in={Model.Input} out={Model.Result} />
+    <Args in={Check.Exchange} out={Check.Step} />
 
-    <Call fn="../index.loadFunctionProject" in={$in.check} />
+    <If on={$in.phase == Check.Phase.FunctionSources}>
+        <If on={$in.has_rx == null}>
+            <Return
+                value={{
+                    phase: Check.Phase.Done,
+                    result: {
+                        valid: false
+                    }
+                }}
+            />
+        </If>
 
-    <If on={$ctx.loadFunctionProject == null}>
+        <If on={$in.buckets[$in.index].calls.length == 0 || $in.has_rx == true}>
+            <Return
+                value={{
+                    phase: Check.Phase.FunctionSignatures
+                }}
+            />
+        </If>
+
         <Return
             value={{
-                valid: false
+                phase: Check.Phase.FunctionAnalyze
             }}
         />
+    </If>
 
-        <Else>
-            <Call fn="../index.loadFunctionSources" in={$in.check} />
+    <If on={$in.signatures != null}>
+        <If on={!$in.signatures.valid}>
+            <Return
+                value={{
+                    phase: Check.Phase.Done,
+                    result: {
+                        valid: false
+                    }
+                }}
+            />
+        </If>
 
-            <If on={$ctx.loadFunctionSources == null}>
+        <If on={!$in.signatures.default_call}>
+            <Return
+                value={{
+                    phase: Check.Phase.NextFunction
+                }}
+            />
+        </If>
+
+        <If on={$in.signatures.deferred_sources.length != 0}>
+            <If on={$in.root != null && $in.path != null && $in.check != null}>
+                <Call
+                    fn="has_delegate"
+                    in={{
+                        delegate: $in.signatures.deferred_sources[0],
+                        root: $in.root,
+                        module_paths: $in.check.roots
+                    }}
+                />
+
+                <Call
+                    fn="delegate_result"
+                    in={{
+                        path: $in.path,
+                        found: $ctx.has_delegate
+                    }}
+                />
+
+                <If on={$ctx.delegate_result.valid}>
+                    <Return
+                        value={{
+                            phase: Check.Phase.NextFunction
+                        }}
+                    />
+                </If>
+
                 <Return
                     value={{
-                        valid: false
+                        phase: Check.Phase.Done,
+                        result: $ctx.delegate_result
                     }}
                 />
             </If>
-
-            <If on={!$in.has_calls || $ctx.loadFunctionSources == true}>
-                <Call fn="../index.analyzeFunctionSignatures" in={$in.check} />
-
-                <If on={!$ctx.analyzeFunctionSignatures.valid}>
-                    <Return
-                        value={{
-                            valid: false
-                        }}
-                    />
-                </If>
-
-                <If on={!$ctx.analyzeFunctionSignatures.default_call}>
-                    <Return
-                        value={{
-                            valid: true
-                        }}
-                    />
-                </If>
-
-                <If on={$ctx.analyzeFunctionSignatures.deferred_sources.length != 0}>
-                    <Call
-                        fn="has_delegate"
-                        in={{
-                            delegate:
-                                $ctx.analyzeFunctionSignatures.deferred_sources[0],
-                            root: $ctx.loadFunctionProject,
-                            module_paths: $in.module_paths
-                        }}
-                    />
-
-                    <Call
-                        fn="delegate_result"
-                        in={{
-                            path: $in.path,
-                            found: $ctx.has_delegate
-                        }}
-                    />
-
-                    <Return value={$ctx.delegate_result} />
-                </If>
-            </If>
-
-            <Call fn="../index.analyzeCheckedFunction" in={$in.check} />
-
-            <Return
-                value={{
-                    valid: $ctx.analyzeCheckedFunction
-                }}
-            />
-        </Else>
+        </If>
     </If>
+
+    <Return
+        value={{
+            phase: Check.Phase.FunctionAnalyze
+        }}
+    />
 </Module>

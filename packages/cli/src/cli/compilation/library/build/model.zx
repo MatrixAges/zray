@@ -1,0 +1,31 @@
+import type { BuildStatus } from "compilation_host"
+
+export enum Stage {
+    Start,
+    Analyze,
+    Link,
+    CollectSources,
+    OpenGeneration,
+    Emit,
+    ReportGeneration,
+    ResolveToolchain,
+    ResolveProject,
+    OpenStaging,
+    StageFiles,
+    Publish,
+    Done
+}
+
+export type Input = {
+    stage: Stage,
+    has_exports: bool,
+    fallback_entry?: string,
+    watching: bool,
+    accepted: bool
+}
+
+export type Step = {
+    stage: Stage,
+    entry?: string,
+    status?: BuildStatus
+}

@@ -7,8 +7,10 @@ import { pending_name } from "../const"
 import type { Binding as Input, Output } from "./initial_model"
 
 export default function (in: Input): Output {
-    const state = in.object.state
-    const kind = in.mutable ? StatementsKind.Variable : StatementsKind.Constant
+    const [object, mutable] = in
+
+    const state = object.state
+    const kind = mutable ? StatementsKind.Variable : StatementsKind.Constant
 
     return {
         expressions: state.context.expressions,
@@ -17,8 +19,8 @@ export default function (in: Input): Output {
         statements: emit({
             kind,
             name: bytes.fromText(pending_name),
-            type_expr: in.object.type_expr,
-            value: in.object.value
+            type_expr: object.type_expr,
+            value: object.value
         }),
         valid: state.context.valid
     }

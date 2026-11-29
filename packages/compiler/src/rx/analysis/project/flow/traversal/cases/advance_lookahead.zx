@@ -1,0 +1,28 @@
+import record from "../../../../condition/coverage"
+
+import type { Lookahead as Output } from "../effect"
+
+export type Input = [Output, bool, bool?]
+
+export default function (in: Input): Output {
+    const [cursor, fallback, label] = in
+
+    if (fallback) {
+        return {
+            ...cursor,
+            position: cursor.position + 1
+        }
+    }
+
+    const coverage = record({
+        remaining: cursor.remaining,
+        label
+    })
+
+    return {
+        ...cursor,
+        position: cursor.position + 1,
+        stopped: coverage.stopped,
+        remaining: coverage.remaining
+    }
+}

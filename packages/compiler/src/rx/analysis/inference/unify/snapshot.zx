@@ -3,15 +3,12 @@ import integers from "std:integer"
 import type { Output as Admission } from "../unification/admission/model"
 import type { Frame, View } from "./model"
 
-export type Input = {
-    view: View,
-    plan: Admission
-}
+export type Input = [View, Admission]
 
 export type Output = Frame
 
 export default function (in: Input): Output {
-    const { view, plan } = in
+    const [view, plan] = in
 
     const parent = integers.widen(plan.left)
     const child = integers.widen(plan.right)

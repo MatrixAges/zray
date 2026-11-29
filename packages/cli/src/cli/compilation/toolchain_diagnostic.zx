@@ -1,0 +1,16 @@
+export type Input = {
+    error_name: string,
+    zig_version: string
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const diagnostic = `zxc toolchain cache: ${in.error_name}\n`
+
+    if (in.error_name == "ZxcZigRequired") {
+        return `${diagnostic}this zxc does not embed Zig; set ZXC_ZIG to a Zig ${in.zig_version} executable\n`
+    }
+
+    return diagnostic
+}

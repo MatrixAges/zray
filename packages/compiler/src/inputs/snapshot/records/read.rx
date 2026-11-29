@@ -7,11 +7,11 @@
     <If on={$in.payload != null}>
         <Call
             fn="header"
-            in={{
-                payload: $in.payload,
-                context: $in.context,
-                count: $in.observed.length
-            }}
+            in={[
+                $in.payload,
+                $in.context,
+                $in.observed.length
+            ]}
         />
 
         <If on={$ctx.header == null}>
@@ -20,11 +20,11 @@
 
         <Call
             fn="scan"
-            in={{
-                payload: $in.payload,
-                observed: $in.observed,
-                now: $in.now
-            }}
+            in={[
+                $in.payload,
+                $in.observed,
+                $in.now
+            ]}
         />
 
         <If on={$ctx.scan}>

@@ -1,9 +1,19 @@
-import type { Effect as Input } from "./model"
+import { LoadStep } from "./model"
 
-export type Output = void
+import type { Load as Input } from "./model"
+
+export type Output = Input
 
 export default function (in: Input, {
     $store
 }): Output {
-    $store.loading.effect = in
+    $store.loading.effect = {
+        step: LoadStep.Compile,
+        row: in.row
+    }
+
+    return {
+        ...in,
+        row: in.row + 1
+    }
 }

@@ -1,0 +1,36 @@
+<Module>
+    <Type from="model" as="Ownership" />
+
+    <Args in={Ownership.Scoped} out={Ownership.Status} />
+
+    <If on={$in.roots.count == 0}>
+        <Return value={Ownership.Status.Valid} />
+    </If>
+
+    <Call
+        fn="../../project/scope/owning"
+        in={{
+            roots: [],
+            roots_column: $in.roots,
+            path: $in.path,
+            windows: $in.windows
+        }}
+    />
+
+    <If on={$ctx.owning != null}>
+        <Call
+            module="check"
+            in={{
+                ...$in.pick([
+                    "registration",
+                    "path"
+                ]),
+                root: $ctx.owning.root
+            }}
+        />
+
+        <Return value={$ctx.check} />
+    </If>
+
+    <Return value={Ownership.Status.Outside} />
+</Module>

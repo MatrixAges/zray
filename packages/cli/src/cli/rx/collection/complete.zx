@@ -1,0 +1,43 @@
+import { Readiness } from "./model"
+import { Phase } from "./workflow"
+
+import type { VisitResult } from "./model"
+import type { Input as Walk } from "./workflow"
+
+export type Input = {
+    walk: Walk,
+    visit: VisitResult
+}
+
+export type Output = Walk
+
+export default function (in: Input): Output {
+    const { walk, visit } = in
+
+    if (visit.readiness != Readiness.Invalid) {
+        return {
+            ...walk,
+            phase: Phase.Next,
+            index: walk.index + 1
+        }
+    }
+
+    const { selected } = walk
+    const { problem } = visit
+
+    if (selected == null || problem == null) {
+        return {
+            ...walk,
+            phase: Phase.Done
+        }
+    }
+
+    return {
+        ...walk,
+        phase: Phase.Done,
+        issue: {
+            path: selected.relative,
+            message: problem
+        }
+    }
+}

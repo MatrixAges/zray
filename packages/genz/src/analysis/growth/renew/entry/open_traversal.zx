@@ -1,0 +1,13 @@
+import type { State as Input, Traversal as Output } from "./model"
+
+export default function (in: Input): Output {
+    const index = in.source.range.first
+
+    return {
+        ...in,
+        applied: false,
+        index,
+        skip_index: 0,
+        running: index < in.source.range.end
+    }
+}

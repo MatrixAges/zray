@@ -15,8 +15,8 @@ export type Output = bool
 export default function (in: Input): Output {
     const { left, right, columns, left_row, right_row } = in
 
-    const a = memory.selectReferenceRow(left, left_row)
-    const b = memory.selectReferenceRow(right, right_row)
+    const a = memory.readReferencedBytes(left, left_row)
+    const b = memory.readReferencedBytes(right, right_row)
 
     if (memory.sameBorrowedBytes(a, b)) {
         return true

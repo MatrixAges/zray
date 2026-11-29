@@ -1,0 +1,17 @@
+import type { Branch as Output, Branches as Input } from "./model"
+
+export default function (in: Input): Output {
+    const futures: u8[][] = []
+    const parts: u64[] = []
+
+    return {
+        ...in,
+        futures,
+        sequence: {
+            parts,
+            last: 0
+        },
+        row: 0,
+        running: in.tasks.length != 0
+    }
+}

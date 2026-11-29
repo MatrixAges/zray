@@ -1,6 +1,6 @@
 const std = @import("std");
 const ir = @import("zx").ir;
-const Children = @import("../../inline_call/children.zig");
+const Children = @import("../../inline_call/seed/children.zig");
 pub const Last = std.AutoHashMapUnmanaged(ir.SymbolId, usize);
 
 pub fn collect(allocator: std.mem.Allocator, program: *const ir.Program, scope: ir.ScopeRow) std.mem.Allocator.Error!Last {

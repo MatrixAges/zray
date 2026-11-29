@@ -29,11 +29,10 @@
 
     <Call
         fn="retain_name"
-        in={{
-            expressions: $ctx.build.expressions,
-            slot: $ctx.build.name_slot,
-            name: $ctx.retainLoweringText
-        }}
+        in={[
+            $ctx.build,
+            $ctx.retainLoweringText
+        ]}
     />
 
     <Call
@@ -42,7 +41,7 @@
             $in.writer,
             {
                 expression: {
-                    source: $ctx.retain_name,
+                    source: $ctx.retain_name.expressions,
                     forms: $ctx.build.forms,
                     ownership: AST.AstPayloadOwnership.BorrowingText,
                     details: {
@@ -71,10 +70,7 @@
         in={{
             writer: $in.writer,
             rows: $ctx.build.statements,
-            variables: {
-                ...$ctx.build.variables,
-                variable_name: [$ctx.retainLoweringText]
-            },
+            variables: $ctx.retain_name.variables,
             ownership: AST.AstPayloadOwnership.BorrowingText
         }}
     />
@@ -88,11 +84,13 @@
         ]}
     />
 
-    <Return
-        value={{
-            root: $ctx.build.root,
-            headered: $ctx.build.headered,
-            span: $ctx.publish_span
-        }}
+    <Call
+        fn="published"
+        in={[
+            $ctx.build,
+            $ctx.publish_span
+        ]}
     />
+
+    <Return value={$ctx.published} />
 </Module>

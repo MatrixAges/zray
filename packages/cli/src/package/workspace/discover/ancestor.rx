@@ -1,25 +1,72 @@
 <Module>
+    <Type from="ancestor_model" as="Ancestor" />
     <Type from="model" as="Workspace" />
 
-    <Args in={Workspace.Cursor.Pick("search", "directory")} out={Workspace.Progress} />
+    <Args in={Ancestor.Input} out={Workspace.Outcome} />
+
+    <Store from="state" as="search" />
 
     <Call
-        fn="index.loadAncestor"
-        in={[
-            $in.search,
-            $in.directory
-        ]}
+        fn="workspace_path"
+        in={{
+            nearest: $in.nearest,
+            workspace_path: $in.candidate.path
+        }}
+        setter={[$store.search.state]}
     />
 
-    <If on={$ctx.loadAncestor != null}>
-        <Call fn="member" in={$ctx.loadAncestor} />
+    <Call
+        module="../collection/run"
+        in={{
+            path: $in.candidate.path,
+            registration: $in.registration,
+            root: $in.candidate,
+            member: $in.nearest
+        }}
+    />
 
-        <If on={$ctx.member}>
-            <Return value={Workspace.Progress.Ancestor} />
-        </If>
+    <Call fn="remember" in={$in.nearest} setter={[$store.search.state]} />
 
-        <Return value={Workspace.Progress.Advance} />
+    <If on={$ctx.run.diagnostic != null}>
+        <Return
+            value={{
+                diagnostic: $ctx.run.diagnostic
+            }}
+        />
     </If>
 
-    <Return value={Workspace.Progress.Stop} />
+    <If on={$ctx.run.snapshot != null}>
+        <Call fn="../paths/parent" in={$in.nearest.path} />
+
+        <If on={$ctx.parent != null}>
+            <Call
+                fn="../../../standard/path/relative_from"
+                in={[
+                    $in.root,
+                    $ctx.parent
+                ]}
+            />
+
+            <Call
+                fn="member"
+                in={{
+                    paths: $ctx.run.snapshot.members.paths,
+                    target: $ctx.relative_from
+                }}
+            />
+
+            <If on={$ctx.member}>
+                <Return
+                    value={{
+                        selected: {
+                            path: $in.candidate.path,
+                            captured: $ctx.run.snapshot
+                        }
+                    }}
+                />
+            </If>
+        </If>
+    </If>
+
+    <Return value={{}} />
 </Module>

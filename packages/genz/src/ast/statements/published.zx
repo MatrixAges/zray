@@ -1,4 +1,16 @@
-export type WithSpan = {
-    root: u32,
-    span: u64
+import type { StatementValue } from "ast_rows"
+
+export type { StatementValue as WithSpan } from "ast_rows"
+
+export type Input = [u32, u64]
+
+export type Output = StatementValue
+
+export default function (in: Input): Output {
+    const [root, span] = in
+
+    return {
+        root,
+        span
+    }
 }

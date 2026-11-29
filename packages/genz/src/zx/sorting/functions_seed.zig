@@ -1,7 +1,7 @@
 const std = @import("std");
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const intrinsic = @import("../intrinsics.zig");
+const intrinsic = @import("../intrinsics/seed.zig");
 
 pub fn less(self: *Lower, child: node.ExpressionId) Lower.Error!node.Declaration {
     const context = try self.builder.identifier("context");

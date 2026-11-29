@@ -1,6 +1,5 @@
 const std = @import("std");
 const Inputs = @import("watch_inputs").Inputs;
-const output = @import("../../watch/output.zig");
 const source = @import("cli_source");
 const rule = source.library_retirement_plan;
 const constants = source.library_publication_constants.@"zx.constants";
@@ -44,7 +43,7 @@ pub fn retired(io: std.Io, allocator: std.mem.Allocator, backing: std.mem.Alloca
     const physical_root = try std.Io.Dir.cwd().realPathFileAlloc(io, directory, scratch);
     const managed = previous.managed_files;
     const borrowed = memory.borrowReadFields(history, managed orelse previous.bundled_files);
-    const observed = try output.collectPaths(scratch, inputs);
+    const observed = try Inputs.collectPaths(scratch, inputs);
     var kept: StoreState = &.{ .paths = &.{} };
     var host: StoreHost = .{ .store_0 = &kept };
 

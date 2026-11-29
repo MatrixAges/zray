@@ -223,54 +223,7 @@ fn adapt(comptime Target: type, allocator: std.mem.Allocator, value: anytype, co
     };
 }
 
-const Inputs = @import("watch_inputs").Inputs;
 const Manifest = model.Manifest;
-const manifest_limit = 4 * 1024 * 1024;
-
-pub const File = struct {
-    path: []const u8,
-    physical: []const u8,
-};
-
-pub const Known = struct {
-    file: File,
-    data: Manifest,
-    pub fn matches(self: Known, file: File) bool {
-        return std.mem.eql(u8, self.file.path, file.path) and std.mem.eql(u8, self.file.physical, file.physical);
-    }
-};
-
-pub fn locate(io: std.Io, allocator: std.mem.Allocator, path: []const u8, inputs: ?*Inputs) !File {
-    if (inputs) |observed| try observed.add(io, path);
-
-    const physical = try std.Io.Dir.cwd().realPathFileAlloc(io, path, allocator);
-
-    return .{ .path = path, .physical = physical };
-}
-
-pub fn decode(io: std.Io, allocator: std.mem.Allocator, file: File, inputs: ?*Inputs) !Value {
-    const bytes = try std.Io.Dir.cwd().readFileAlloc(io, file.physical, std.heap.smp_allocator, .limited(manifest_limit));
-
-    defer std.heap.smp_allocator.free(bytes);
-
-    if (inputs) |observed| try observed.record(io, file.path, bytes);
-
-    return parseInto(allocator, bytes);
-}
-
-pub fn readInstalled(io: std.Io, allocator: std.mem.Allocator, path: []const u8, inputs: ?*Inputs) !Manifest {
-    if (inputs) |observed| try observed.add(io, path);
-
-    return switch (try decode(io, allocator, .{ .path = path, .physical = path }, inputs)) {
-        .data => |data| data,
-        .diagnostic => error.InvalidInstalledManifest,
-    };
-}
-
-pub fn diagnostic(allocator: std.mem.Allocator, path: []const u8, issue: model.Diagnostic) std.mem.Allocator.Error![]const u8 {
-    return std.fmt.allocPrint(allocator, "{s}:{d}:{d}: manifest: {s}", .{ path, issue.line, issue.column, issue.message });
-}
-
 const abi = @import("cli_abi").layouts.@"zig:package_workspace_host";
 
 pub fn readPackageFile(allocator: std.mem.Allocator, io: std.Io, path: []const u8, limit: u64) !?[]const u8 {
@@ -297,15 +250,6 @@ pub fn parsePackageManifest(allocator: std.mem.Allocator, bytes: []const u8) !*c
     return result;
 }
 
-pub fn view(allocator: std.mem.Allocator, data: Manifest) !*const abi.ManifestData {
-    var adapted = try adaptStruct(abi.ManifestData, allocator, data, false, "workspace");
-    adapted.workspace = if (data.workspace) |workspace| workspace.packages else null;
-    const result = try allocator.create(abi.ManifestData);
-    result.* = adapted;
-
-    return result;
-}
-
 pub fn materialize(allocator: std.mem.Allocator, source: anytype, copy_text: bool) !Manifest {
     var result = try adaptStruct(Manifest, allocator, source.*, copy_text, "workspace");
 
@@ -314,4 +258,59 @@ pub fn materialize(allocator: std.mem.Allocator, source: anytype, copy_text: boo
     } else null;
 
     return result;
+}
+
+const LayoutToken = struct {
+    kind: i32,
+    start: u64,
+    end: u64,
+    style: i32,
+};
+
+pub const LayoutColumns = struct {
+    kinds: []const i32,
+    starts: []const u64,
+    ends: []const u64,
+    styles: []const i32,
+};
+
+pub fn scanLayout(allocator: std.mem.Allocator, source: []const u8) !LayoutColumns {
+    var parser: c.yaml_parser_t = undefined;
+
+    if (c.yaml_parser_initialize(&parser) == 0) return error.OutOfMemory;
+
+    defer c.yaml_parser_delete(&parser);
+    c.yaml_parser_set_input_string(&parser, source.ptr, source.len);
+
+    var tokens: std.MultiArrayList(LayoutToken) = .empty;
+
+    errdefer tokens.deinit(allocator);
+
+    while (true) {
+        var token: c.yaml_token_t = std.mem.zeroes(c.yaml_token_t);
+
+        defer c.yaml_token_delete(&token);
+
+        if (c.yaml_parser_scan(&parser, &token) == 0) {
+            return if (parser.@"error" == c.YAML_MEMORY_ERROR) error.OutOfMemory else error.InvalidYamlLayout;
+        }
+
+        if (token.type == c.YAML_STREAM_END_TOKEN) break;
+
+        try tokens.append(allocator, .{
+            .kind = @intCast(token.type),
+            .start = token.start_mark.index,
+            .end = token.end_mark.index,
+            .style = if (token.type == c.YAML_SCALAR_TOKEN) @intCast(token.data.scalar.style) else 0,
+        });
+    }
+
+    const columns = tokens.slice();
+
+    return .{
+        .kinds = columns.items(.kind),
+        .starts = columns.items(.start),
+        .ends = columns.items(.end),
+        .styles = columns.items(.style),
+    };
 }

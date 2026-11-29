@@ -1,0 +1,22 @@
+import type { Environment, Input as Candidate } from "../match/model"
+
+export type Input = {
+    environment?: Environment,
+    id: u32
+}
+
+export type Output = Candidate?
+
+export default function (in: Input): Output {
+    const { environment } = in
+
+    if (environment == null) {
+        return null
+    }
+
+    return {
+        ...environment,
+        id: in.id,
+        evaluated: true
+    }
+}

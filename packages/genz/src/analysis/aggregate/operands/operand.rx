@@ -1,0 +1,32 @@
+<Module>
+    <Type from="evaluation" as="Operands" />
+
+    <Args in={Operands.Cursor} out={Operands.Cursor} />
+
+    <Store from="observation" as="observation" />
+
+    <Call fn="evaluate_operand" in={$in} />
+
+    <If on={$in.observe}>
+        <Call
+            fn="record"
+            in={{
+                key: $ctx.evaluate_operand.key,
+                reference: $ctx.evaluate_operand.reference,
+                buffered: $in.buffered
+            }}
+            setter={[$store.observation.cache]}
+        />
+    </If>
+
+    <Call
+        fn="next_operand"
+        in={[
+            $in,
+            $ctx.evaluate_operand,
+            $store.observation.cache
+        ]}
+    />
+
+    <Return value={$ctx.next_operand} />
+</Module>

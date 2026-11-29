@@ -3,20 +3,10 @@
 
     <Args in={Signatures.Request} out={Signatures.Result} />
 
+    <Call fn="open_cursor" in={$in} />
+
     <Loop on={$in.module < $in.request.columns.ports.inputs.length}>
-        <Call
-            module="advance"
-            in={{
-                request: $in,
-                module: 0,
-                binding: 0,
-                output: false,
-                bindings: [],
-                tasks: [],
-                inputs: [],
-                outputs: []
-            }}
-        />
+        <Call module="advance" />
     </Loop>
 
     <Return

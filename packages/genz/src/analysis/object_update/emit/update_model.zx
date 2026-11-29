@@ -1,0 +1,23 @@
+import type { StateConversion } from "ast_rows"
+import type { Table } from "core/type_table/model"
+import type {
+    Input as ObjectInput
+} from "../../expressions/aggregate/execute/object/model"
+import type { Change } from "../match/model"
+
+export { lowerExpression, materializeType, StoredType } from "lowering_host"
+
+export type Input = ObjectInput.Pick(
+    "frame",
+    "writer",
+    "fields",
+    "field_indices",
+    "field_names",
+    "selected",
+    "expression_types"
+) & {
+    change: Change,
+    types: Table
+}
+
+export type Output = StateConversion

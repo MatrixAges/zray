@@ -1,152 +1,238 @@
 <Module>
     <Type from="model" as="Driver" />
 
-    <Args in={Driver.Cycle} out={Driver.Cycle} />
+    <Args in={Driver.Exchange} out={Driver.Exchange} />
 
-    <Store from="state" as="watch_state" />
-
-    <If on={$in.run_application}>
-        <Call fn="index.interrupted" in={$in.watch} />
-
-        <If on={$ctx.interrupted}>
-            <Return
-                value={{
-                    ...$in,
-                    running: false
-                }}
-            />
-        </If>
-    </If>
-
-    <If on={$in.status != Driver.Status.Initial}>
-        <Call module="wait" in={$in} />
-
-        <If on={$ctx.wait == Driver.WaitOutcome.Canceled}>
-            <Return
-                value={{
-                    ...$in,
-                    running: false,
-                    canceled: true
-                }}
-            />
-        </If>
-
-        <If on={$ctx.wait == Driver.WaitOutcome.Changed}>
+    <Switch on={$in.phase}>
+        <Case value={Driver.Phase.Start}>
             <Call
-                fn="clear_diagnostic"
-                in={$store.watch_state.diagnostics}
-                setter={[$store.watch_state.diagnostics]}
+                fn="notice"
+                in={{
+                    kind: Driver.Notice.Watching,
+                    detail: $in.settings.input_path
+                }}
             />
-        </If>
-    </If>
 
-    <Call
-        fn="previous"
-        in={{
-            cache: $in.cache,
-            snapshots: $store.watch_state.snapshots
-        }}
-    />
+            <Return
+                value={{
+                    ...$in,
+                    phase: Driver.Phase.Cycle,
+                    request: {
+                        operation: Driver.Operation.Write,
+                        message: $ctx.notice,
+                        flush: true
+                    }
+                }}
+            />
+        </Case>
 
-    <Call
-        fn="index.compileTurn"
-        in={[
-            $in.watch,
-            $in.cache,
-            $ctx.previous,
-            $store.watch_state.snapshots.backend_paths
-        ]}
-    />
-
-    <If on={$ctx.compileTurn.backend_paths != null}>
-        <Call
-            fn="record_backend"
-            in={{
-                snapshots: $store.watch_state.snapshots,
-                paths: $ctx.compileTurn.backend_paths
-            }}
-            setter={[$store.watch_state.snapshots]}
-        />
-    </If>
-
-    <Call
-        fn="diagnostic_key"
-        in={{
-            diagnostic: $ctx.compileTurn.diagnostic,
-            normalize: $ctx.compileTurn.status == Driver.Status.BackendFailed,
-            windows: $in.windows,
-            previous: $store.watch_state.diagnostics
-        }}
-    />
-
-    <If on={$ctx.diagnostic_key != null}>
-        <Call
-            fn="index.writeWatchMessage"
-            in={[
-                $in.watch,
-                $ctx.compileTurn.diagnostic,
-                false,
-                $ctx.diagnostic_key
-            ]}
-        />
-
-        <Call
-            fn="record_diagnostic"
-            in={$ctx.writeWatchMessage ?? ""}
-            setter={[$store.watch_state.diagnostics]}
-        />
-    </If>
-
-    <Call
-        module="commit"
-        in={{
-            watch: $in.watch,
-            status: $ctx.compileTurn.status,
-            has_published_snapshot: $ctx.compileTurn.has_published_snapshot
-        }}
-    />
-
-    <If on={$ctx.compileTurn.status == Driver.Status.Success}>
-        <Call
-            fn="notice"
-            in={{
-                kind: Driver.Notice.Built,
-                detail: $in.output_path
-            }}
-        />
-
-        <Call
-            fn="index.writeWatchMessage"
-            in={[
-                $in.watch,
-                $ctx.notice,
-                false,
-                null
-            ]}
-        />
-
-        <If on={$in.run_application}>
-            <Call module="application/after_build" in={$in.watch} />
-
-            <If on={!$ctx.after_build}>
+        <Case value={Driver.Phase.Cycle}>
+            <If on={$in.settings.run_application}>
                 <Return
                     value={{
                         ...$in,
-                        running: false
+                        phase: Driver.Phase.CycleInterrupt,
+                        request: {
+                            operation: Driver.Operation.Interrupted
+                        }
                     }}
                 />
             </If>
-        </If>
-    </If>
+        </Case>
 
-    <Call fn="index.flush" in={$in.watch} />
-    <Call fn="index.releaseTurn" in={$in.watch} />
+        <Case value={Driver.Phase.CycleInterrupt}>
+            <If on={$in.response.checked == true}>
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Driver.Phase.Done
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Driver.Phase.Wait}>
+            <Call module="wait" in={$in} />
+
+            <Return value={$ctx.wait} />
+        </Case>
+
+        <Case value={Driver.Phase.RetryDelay}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Driver.Phase.Compile
+                }}
+            />
+        </Case>
+
+        <Case value={Driver.Phase.PollNext}>
+            <Call module="wait" in={$in} />
+
+            <Return value={$ctx.wait} />
+        </Case>
+
+        <Case value={Driver.Phase.PollDelay}>
+            <Call module="wait" in={$in} />
+
+            <Return value={$ctx.wait} />
+        </Case>
+
+        <Case value={Driver.Phase.PollInterrupt}>
+            <Call module="wait" in={$in} />
+
+            <Return value={$ctx.wait} />
+        </Case>
+
+        <Case value={Driver.Phase.PollApplication}>
+            <Call module="wait" in={$in} />
+
+            <Return value={$ctx.wait} />
+        </Case>
+
+        <Case value={Driver.Phase.PollReportExit}>
+            <Call module="wait" in={$in} />
+
+            <Return value={$ctx.wait} />
+        </Case>
+
+        <Case value={Driver.Phase.PollReadSnapshot}>
+            <Call module="wait" in={$in} />
+
+            <Return value={$ctx.wait} />
+        </Case>
+
+        <Case value={Driver.Phase.PollScan}>
+            <Call module="wait" in={$in} />
+
+            <Return value={$ctx.wait} />
+        </Case>
+
+        <Case value={Driver.Phase.PollNotice}>
+            <Call module="wait" in={$in} />
+
+            <Return value={$ctx.wait} />
+        </Case>
+
+        <Case value={Driver.Phase.Compile}>
+            <Call module="compile" in={$in} />
+
+            <Return value={$ctx.compile} />
+        </Case>
+
+        <Case value={Driver.Phase.Diagnostic}>
+            <Call module="diagnostic" in={$in} />
+
+            <Return value={$ctx.diagnostic} />
+        </Case>
+
+        <Case value={Driver.Phase.Commit}>
+            <Call module="commit" in={$in} />
+
+            <Return value={$ctx.commit} />
+        </Case>
+
+        <Case value={Driver.Phase.Restore}>
+            <Call module="commit" in={$in} />
+
+            <Return value={$ctx.commit} />
+        </Case>
+
+        <Case value={Driver.Phase.Capture}>
+            <Call module="after_capture" in={$in} />
+
+            <Return value={$ctx.after_capture} />
+        </Case>
+
+        <Case value={Driver.Phase.Built}>
+            <Call module="application/after_build" in={$in} />
+
+            <Return value={$ctx.after_build} />
+        </Case>
+
+        <Case value={Driver.Phase.RestartInterrupt}>
+            <Call module="application/after_build" in={$in} />
+
+            <Return value={$ctx.after_build} />
+        </Case>
+
+        <Case value={Driver.Phase.RestartFlush}>
+            <Call module="application/restart" in={$in} />
+
+            <Return value={$ctx.restart} />
+        </Case>
+
+        <Case value={Driver.Phase.PlanApplication}>
+            <Call module="application/restart" in={$in} />
+
+            <Return value={$ctx.restart} />
+        </Case>
+
+        <Case value={Driver.Phase.PrepareApplication}>
+            <Call module="application/restart" in={$in} />
+
+            <Return value={$ctx.restart} />
+        </Case>
+
+        <Case value={Driver.Phase.StopApplication}>
+            <Call module="application/restart" in={$in} />
+
+            <Return value={$ctx.restart} />
+        </Case>
+
+        <Case value={Driver.Phase.StartApplication}>
+            <Call module="application/restart" in={$in} />
+
+            <Return value={$ctx.restart} />
+        </Case>
+
+        <Case value={Driver.Phase.ApplicationNotice}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Driver.Phase.Flush
+                }}
+            />
+        </Case>
+
+        <Case value={Driver.Phase.Flush}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Driver.Phase.Release,
+                    request: {
+                        operation: Driver.Operation.Flush
+                    }
+                }}
+            />
+        </Case>
+
+        <Case value={Driver.Phase.Release}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Driver.Phase.Cycle,
+                    request: {
+                        operation: Driver.Operation.Release
+                    }
+                }}
+            />
+        </Case>
+    </Switch>
+
+    <If on={$in.status == Driver.Status.Initial}>
+        <Return
+            value={{
+                ...$in,
+                phase: Driver.Phase.Compile
+            }}
+        />
+    </If>
 
     <Return
         value={{
             ...$in,
-            running: true,
-            status: $ctx.compileTurn.status
+            phase: Driver.Phase.Wait
         }}
     />
 </Module>

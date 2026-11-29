@@ -1,5 +1,6 @@
 <Module>
     <Type from="model" as="Fresh" />
+    <Type from="../model" as="Installation" />
 
     <Args in={Fresh.Dependency} out={Fresh.Dependency} />
 
@@ -14,24 +15,35 @@
     />
 
     <Call
-        fn="../effects.advanceDependency"
-        in={[
-            $in.catalog,
-            $in.member_views,
-            $in.workspace_declarations,
-            $in.owner,
-            $ctx.archive_declarations,
-            $in.cursor,
-            $in.remaining
-        ]}
+        module="advance"
+        in={{
+            catalog: $in.catalog.registry,
+            members: $in.member_views,
+            workspace: $in.workspace_declarations,
+            owner: $in.owner,
+            archive: $ctx.archive_declarations,
+            cursor: $in.cursor,
+            remaining: $in.remaining,
+            limit: $in.limit
+        }}
     />
 
-    <If on={$ctx.advanceDependency.release == null}>
+    <If on={$ctx.advance.status != Installation.Status.Installed}>
+        <Return
+            value={{
+                ...$in,
+                status: $ctx.advance.status,
+                running: false
+            }}
+        />
+    </If>
+
+    <If on={$ctx.advance.release == null}>
         <Call
             fn="append_edges"
             in={{
                 batches: $in.batches,
-                batch: $ctx.advanceDependency.edges
+                batch: $ctx.advance.edges
             }}
         />
 
@@ -39,7 +51,7 @@
             value={{
                 ...$in,
                 batches: $ctx.append_edges,
-                cursor: $ctx.advanceDependency.cursor,
+                cursor: $ctx.advance.cursor,
                 running: false
             }}
         />
@@ -47,7 +59,7 @@
         <Else>
             <Call
                 fn="normalize_release"
-                in={$ctx.advanceDependency.release}
+                in={$ctx.advance.release}
             />
 
             <Call
@@ -70,7 +82,7 @@
                     fn="next"
                     in={{
                         dependency: $in,
-                        advance: $ctx.advanceDependency,
+                        advance: $ctx.advance,
                         archive: $ctx.archive
                     }}
                 />

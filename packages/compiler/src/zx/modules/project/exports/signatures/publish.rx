@@ -32,16 +32,8 @@
     </If>
 
     <Loop on={$in.index < $in.bindings.count}>
-        <Call
-            module="next_native"
-            in={{
-                kinds: $in.kinds,
-                bindings: $in.bindings,
-                start: $ctx.allocate - $in.bindings.count,
-                index: 0
-            }}
-        />
+        <Call module="next_native" in={$ctx.allocate.native} />
     </Loop>
 
-    <Return value={$ctx.allocate} />
+    <Return value={$ctx.allocate.count} />
 </Module>

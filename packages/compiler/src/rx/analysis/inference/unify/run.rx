@@ -14,18 +14,12 @@
         setter={[$store.unification.effect]}
     />
 
-    <Call module="push" in={$in.omit(["stack"])} />
+    <Call module="push" in={$in.candidate.frame} />
+
+    <Call fn="open_cursor" in={$in} />
 
     <Loop on={$in.count != 0 && $in.diagnostic == null}>
-        <Call
-            module="advance"
-            in={{
-                ...$in,
-                count: 1,
-                positions: [0],
-                diagnostic: null
-            }}
-        />
+        <Call module="advance" />
     </Loop>
 
     <Return value={$ctx.advance.diagnostic} />

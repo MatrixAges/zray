@@ -4,16 +4,16 @@
 
     <Args in={Worker.Publication} out={u32} />
 
-    <Call fn="../../rows.requireAllocation" in={$in.fragment.valid} />
-    <Call fn="extensions" in={$in.fragment.extra} />
+    <Call fn="../../rows.requireAllocation" in={$in[1].valid} />
+    <Call fn="extensions" in={$in[1].extra} />
 
     <Call
         fn="../../rows.appendExpressionRows"
         in={[
-            $in.writer,
+            $in[0].writer,
             {
                 expression: {
-                    source: $in.fragment.expressions,
+                    source: $in[1].expressions,
                     ownership: AST.AstPayloadOwnership.BorrowingText,
                     details: {
                         extensions: $ctx.extensions
@@ -26,10 +26,10 @@
     <Call
         fn="../../rows.appendStatementRows"
         in={[
-            $in.writer,
+            $in[0].writer,
             {
                 statement: {
-                    source: $in.fragment.statements,
+                    source: $in[1].statements,
                     ownership: AST.AstPayloadOwnership.BorrowingText
                 }
             }
@@ -39,10 +39,10 @@
     <Call
         fn="../../rows.publishAstDeclarations"
         in={[
-            $in.writer,
+            $in[0].writer,
             {
                 declaration: {
-                    functions: $in.fragment.declarations
+                    functions: $in[1].declarations
                 }
             }
         ]}
@@ -51,15 +51,15 @@
     <Call
         fn="../../rows.publishAstAlias"
         in={[
-            $in.writer,
+            $in[0].writer,
             {
                 declaration: {
-                    constants: $in.fragment.alias.omit(["tags"]),
-                    replace_slot: $in.slot
+                    constants: $in[1].alias.omit(["tags"]),
+                    replace_slot: $in[0].slot
                 }
             }
         ]}
     />
 
-    <Return value={$in.fragment.root} />
+    <Return value={$in[1].root} />
 </Module>

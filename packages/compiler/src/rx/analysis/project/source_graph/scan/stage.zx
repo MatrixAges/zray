@@ -1,14 +1,20 @@
-import type { Output as Source } from "../source"
+import source from "../source"
 
-export type Input = Source
-
-export type Output = void
+import type { Output } from "../source"
+import type { State as Input } from "./model"
 
 export default function (in: Input, {
     $store
 }): Output {
+    const publication = source([
+        in.sources,
+        in.owner ?? 0
+    ])
+
     $store.dependencies.publication = {
-        ...in,
+        ...publication,
         targets: []
     }
+
+    return publication
 }

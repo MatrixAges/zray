@@ -1,0 +1,53 @@
+<Module>
+    <Type from="run_model" as="Run" />
+
+    <Args in={Run.Cursor} out={Run.Cursor} />
+
+    <Store from="continuation" as="continuation" />
+
+    <Call fn="commit" in={null} setter={[$store.continuation.step]} />
+
+    <Call
+        fn="read_facts"
+        in={[
+            $in,
+            $store.continuation.step
+        ]}
+    />
+
+    <Call module="decision" />
+
+    <If on={$ctx.decision.decision == Run.Decision.None}>
+        <Call
+            fn="advance"
+            in={[
+                $in,
+                null,
+                $ctx.decision
+            ]}
+        />
+
+        <Return value={$ctx.advance} />
+    </If>
+
+    <Call
+        fn="action"
+        in={[
+            $in.request,
+            $ctx.decision.decision
+        ]}
+    />
+
+    <Call fn="commit" setter={[$store.continuation.step]} />
+
+    <Call
+        fn="advance"
+        in={[
+            $in,
+            $store.continuation.step.root,
+            $ctx.decision
+        ]}
+    />
+
+    <Return value={$ctx.advance} />
+</Module>

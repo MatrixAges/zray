@@ -1,0 +1,17 @@
+import type { Plan } from "../../layers/model"
+import type { LayerCursor as Output } from "./model"
+
+export type Input = [bool, Plan, bool[]]
+
+export default function (in: Input): Output {
+    const [remembered, plan, hits] = in
+
+    return {
+        ...plan,
+        remembered,
+        hits,
+        layer: 0,
+        first: 0,
+        running: plan.ends.length != 0
+    }
+}

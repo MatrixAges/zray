@@ -46,8 +46,8 @@ fn run(types: *Types, arena: *zx.Arena, source: []const u8, syntax: @FieldType(D
         .member = if (origin == .external) origin.external.member else "",
     };
 
-    const aliases = @import("../../analysis/semantic/resolving/host/aliases.zig").borrow(types.aliases);
-    const alias_view = aliases.view(std.meta.Child(@FieldType(Declarations, "aliases")));
+    const aliases = zx.ir.Export.borrowNames(types.aliases);
+    const alias_view = @import("../../analysis/semantic/resolving/batch/host.zig").viewAliasRows(std.meta.Child(@FieldType(Declarations, "aliases")), &aliases);
 
     const declarations = Declarations{
         .bytes = source,

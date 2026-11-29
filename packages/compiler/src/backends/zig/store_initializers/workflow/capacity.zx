@@ -2,11 +2,18 @@ import capacityFor from "core/bytes/index/fixed_capacity"
 
 export type Input = u64
 
-export type Output = u64
+import { Status } from "./model"
+
+import type { Output } from "./model"
 
 export default function (in: Input): Output {
-    return match {
+    const capacity = match {
         in > 1 => capacityFor(in),
         _ => 0
+    }
+
+    return {
+        status: Status.Ready,
+        capacity
     }
 }

@@ -1,7 +1,7 @@
 const zx = @import("zx");
 const Types = @import("../analysis/types.zig");
 const Signature = @import("source_signature.zig");
-const Context = @import("../analysis/analyzer/host/context.zig");
+const Context = @import("../analysis/analyzer/host/root.zig").Context;
 const parser = @import("../frontend/parse.zig");
 const module_result = @import("../frontend/module_result.zig");
 

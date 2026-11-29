@@ -5,27 +5,13 @@
 
     <Call fn="run" in={$in} />
 
-    <If on={$ctx.run.next == null}>
-        <Return
-            value={{
-                ...$ctx.run,
-                count: $ctx.run.end - $ctx.run.first
-            }}
-        />
-    </If>
-
     <Call
         fn="count"
-        in={{
-            layout: $in.layout,
-            first: $ctx.run.next
-        }}
+        in={[
+            $in.layout,
+            $ctx.run
+        ]}
     />
 
-    <Return
-        value={{
-            ...$ctx.run,
-            count: $ctx.run.end - $ctx.run.first + $ctx.count
-        }}
-    />
+    <Return value={$ctx.count} />
 </Module>

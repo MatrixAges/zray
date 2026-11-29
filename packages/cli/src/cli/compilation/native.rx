@@ -2,56 +2,15 @@
     <Type from="index" as="IO" />
     <Type from="model" as="Compile" />
 
-    <Args in={Compile.NativeRequest} out={Compile.Outcome} />
+    <Args in={Compile.Request} out={Compile.Outcome} />
 
-    <Call module="cache/generation_location" in={$in.generation} />
-
-    <Call
-        fn="index.emitCompilationModules"
-        in={[
-            $in.compilation,
-            $in.source,
-            $ctx.generation_location
-        ]}
-    />
-
-    <If on={$ctx.emitCompilationModules.issue != null}>
-        <Call fn="output_issue" in={$ctx.emitCompilationModules.issue} />
+    <If on={$in.module_issue != null}>
+        <Call fn="output_issue" in={$in.module_issue} />
 
         <Return value={$ctx.output_issue} />
     </If>
 
-    <Call
-        module="cache/finish"
-        in={$in.omit([
-            "source",
-            "generation"
-        ])}
-    />
+    <Call module="cache/complete" in={$in} />
 
-    <Call
-        module="cache/report_generation"
-        in={{
-            compilation: $in.compilation,
-            show_stats: $in.settings.cache_stats
-        }}
-    />
-
-    <Call fn="index.resolveCompilationToolchain" in={$in.compilation} />
-
-    <If on={!$ctx.resolveCompilationToolchain}>
-        <Return
-            value={{
-                status: IO.Status.Failed
-            }}
-        />
-    </If>
-
-    <Call fn="index.buildCompilationModules" in={$in.compilation} />
-
-    <Return
-        value={{
-            status: $ctx.buildCompilationModules
-        }}
-    />
+    <Return value={$ctx.complete} />
 </Module>

@@ -4,29 +4,29 @@
     <Args in={Snapshot.ReadInput} out={Snapshot.Reading} />
 
     <Call
-        fn="index.classify"
-        in={[
-            $in.path,
-            null
-        ]}
+        fn="index.observe"
+        in={{
+            operation: Snapshot.Operation.Classify,
+            path: $in.path
+        }}
     />
 
     <If
-        on={$ctx.classify.kind == Snapshot.PathKind.Directory ||
-            $ctx.classify.kind == Snapshot.PathKind.File}
+        on={$ctx.observe.kind == Snapshot.PathKind.Directory ||
+            $ctx.observe.kind == Snapshot.PathKind.File}
     >
         <Call
-            fn="index.readObservationContent"
+            module="read_content"
             in={{
                 ...$in,
-                directory: $ctx.classify.kind == Snapshot.PathKind.Directory
+                directory: $ctx.observe.kind == Snapshot.PathKind.Directory
             }}
         />
 
-        <Return value={$ctx.readObservationContent} />
+        <Return value={$ctx.read_content} />
     </If>
 
-    <Call fn="probe_fact" in={$ctx.classify} />
+    <Call fn="probe_fact" in={$ctx.observe} />
 
     <Return value={$ctx.probe_fact} />
 </Module>

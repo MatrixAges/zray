@@ -11,22 +11,24 @@
 
     <Call
         fn="../source"
-        in={{
-            sources: $in.sources,
-            first: 0
-        }}
+        in={[
+            $in.sources,
+            0
+        ]}
     />
 
     <If on={$ctx.source != null}>
+        <Call
+            fn="cursor"
+            in={[
+                $in.sources,
+                0,
+                $ctx.source
+            ]}
+        />
+
         <Loop on={$in.admitted && $in.row < $in.sources.current_count}>
-            <Call
-                module="advance"
-                in={{
-                    sources: $in.sources,
-                    row: $ctx.source,
-                    admitted: true
-                }}
-            />
+            <Call module="advance" />
         </Loop>
 
         <Return value={$ctx.advance.admitted} />

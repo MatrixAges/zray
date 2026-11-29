@@ -1,45 +1,13 @@
 <Module>
-    <Type from="model" as="Execution" />
-    <Type from="../decision/model" as="Consumer" />
+    <Type from="run_model" as="Run" />
 
-    <Args in={Execution.Input} out={Execution.Output} />
+    <Args in={Run.Input} out={u32?} />
 
-    <If on={$in.phase == Execution.Phase.Initial}>
-        <Call
-            fn="../decision/gate"
-            in={[
-                $in.source,
-                $in.facts
-            ]}
-        />
+    <Call fn="begin" in={$in} />
 
-        <If on={$ctx.gate == Consumer.Gate.None}>
-            <Return
-                value={{
-                    decision: Execution.Decision.None,
-                    retry: false
-                }}
-            />
-        </If>
+    <Loop on={$in.running}>
+        <Call module="next" />
+    </Loop>
 
-        <If on={$ctx.gate == Consumer.Gate.Simd}>
-            <Return
-                value={{
-                    decision: Execution.Decision.Simd,
-                    retry: false
-                }}
-            />
-        </If>
-    </If>
-
-    <Call
-        module="apply"
-        in={{
-            ...$in.source,
-            ...$in.facts,
-            fallback_only: $in.phase == Execution.Phase.AfterLayout
-        }}
-    />
-
-    <Return value={$ctx.apply} />
+    <Return value={$ctx.next.root} />
 </Module>

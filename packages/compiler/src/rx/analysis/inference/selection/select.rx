@@ -4,18 +4,20 @@
 
     <Args in={Objects.Input} out={Projection.Diagnostic?} />
 
+    <Call
+        fn="advance_cursor"
+        in={[
+            $in,
+            0,
+            null
+        ]}
+    />
+
     <Loop
         on={$in.diagnostic == null &&
             $in.start < $in.request.view.selections.sources.length}
     >
-        <Call
-            module="advance"
-            in={{
-                request: $in,
-                start: 0,
-                diagnostic: null
-            }}
-        />
+        <Call module="advance" />
     </Loop>
 
     <Return value={$ctx.advance.diagnostic} />

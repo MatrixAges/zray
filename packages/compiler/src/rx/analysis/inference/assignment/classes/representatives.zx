@@ -2,20 +2,14 @@ import integers from "std:integer"
 
 import { Kind } from "../../unification/model"
 
-import type { Nodes, Payloads } from "../model"
+import type { Created as Output, Input as Request } from "./model"
 
-export type Input = {
-    parents: u32[],
-    payloads: Payloads,
-    nodes: Nodes
-}
-
-export type Output = u32?[]
+export type Input = [Request, u32[]]
 
 export default function (in: Input): Output {
-    const parents = in.parents
-    const initial = in.payloads.initial
-    const registered = in.payloads.registered
+    const [request, parents] = in
+    const { initial, registered } = request.payloads
+
     const absent: u32? = null
     const empty: u32?[] = []
 
@@ -27,7 +21,7 @@ export default function (in: Input): Output {
         return: items => items
     })
 
-    return loop({
+    const result = loop({
         position: 0,
         representatives
     }, {
@@ -41,8 +35,8 @@ export default function (in: Input): Output {
             const index = integers.widen(payload)
 
             if (
-                in.nodes.kinds[index] != Kind.Unknown ||
-                    in.nodes.allowed[index] != null
+                request.nodes.kinds[index] != Kind.Unknown ||
+                    request.nodes.allowed[index] != null
             ) {
                 const parent = parents[index]
 
@@ -53,4 +47,10 @@ export default function (in: Input): Output {
         },
         return: state => state.representatives
     })
+
+    return {
+        ...request.payloads,
+        groups: parents,
+        representatives: result
+    }
 }

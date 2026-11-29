@@ -1,40 +1,18 @@
 <Module>
     <Type from="model" as="Registration" />
+    <Type from="workflow" as="Request" />
 
-    <Args in={Registration.Input} out={Registration.Outcome} />
+    <Args in={Request.Single} out={Registration.Outcome} />
 
     <Call fn="endpoints" in={$in.endpoints} />
 
-    <If on={$ctx.endpoints.left == $ctx.endpoints.right}>
-        <Return
-            value={{
-                action: Registration.Action.Skip,
-                capacity: $in.buckets.length,
-                ...$ctx.endpoints,
-                slot: 0
-            }}
-        />
-    </If>
-
     <Call
-        fn="admit"
-        in={{
-            keys: $in.keys,
-            buckets: $in.buckets,
-            pair: $ctx.endpoints,
-            position: $in.position,
-            capacity: $in.capacity
-        }}
+        fn="single_plan"
+        in={[
+            $in,
+            $ctx.endpoints
+        ]}
     />
 
-    <Return
-        value={{
-            ...$ctx.admit.pick([
-                "action",
-                "capacity"
-            ]),
-            ...$ctx.endpoints,
-            slot: $ctx.admit.slot ?? 0
-        }}
-    />
+    <Return value={$ctx.single_plan} />
 </Module>

@@ -1,12 +1,12 @@
-import type { Cursor as Output } from "./model"
+import type { Cursor as Output, Request } from "./model"
 
-export type Input = [Output, u64]
+export type Input = [Request, u64]
 
 export default function (in: Input): Output {
-    const [cursor, position] = in
+    const [request, position] = in
 
     return {
-        ...cursor,
+        request,
         position
     }
 }

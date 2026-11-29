@@ -43,22 +43,9 @@ export type Catalog = {
     index_base: string
 }
 
-export type Entries = {
-    names: Column,
-    requirements: Column,
-    count: u64
-}
-
-export type Declarations = {
-    production: Entries,
-    development: Entries
-}
-
-export type ArchiveIdentity = {
+export type Dependency = {
     name: string,
-    version: string,
-    has_workspace: bool,
-    declarations: Declarations
+    requirement: string
 }
 
 export type Release = {
@@ -75,16 +62,10 @@ export type Edge = {
     development: bool
 }
 
-export type Advance = {
-    cursor: u64,
-    edges: Edge[],
-    release?: Release
-}
-
 export type Archive = {
     source: string,
     sha256: string,
-    declarations: Declarations
+    declarations: Dependency[]
 }
 
 export type Package = {
@@ -109,18 +90,7 @@ export type Previous = {
     source: string
 }
 
-export declare function prepareIndex(allocator, io, path: string?): Catalog throws
-
-export declare function advanceDependency(
-    allocator,
-    catalog: Catalog,
-    members: Members,
-    workspace: MemberDeclarations,
-    row: u64,
-    declarations: Declarations?,
-    cursor: u64,
-    remaining: u64
-): Advance throws
+export declare function parseRegistry(allocator, source: u8[], limit: u64): Registry throws
 
 export declare function fetchArchive(
     allocator,
@@ -132,13 +102,8 @@ export declare function fetchArchive(
     release: Release
 ): string throws
 
-export declare function readArchive(allocator, io, path: string): ArchiveIdentity throws
-
-export declare function publicationLock(
+export declare function sealLock(
     allocator,
-    io,
-    configuration: string,
-    previous: Previous?,
     packages: Package[],
     dependencies: Edge[][][]
-): string? throws
+): Previous throws

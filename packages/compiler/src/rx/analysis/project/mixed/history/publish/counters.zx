@@ -1,17 +1,8 @@
-export type Input = {
-    reused_before: u64,
-    count: u64,
-    verified_end: u64
-}
-
-export type Output = {
-    verified: u64,
-    reused: u64
-}
+import type { Counters as Output, Input } from "./model"
 
 export default function (in: Input): Output {
     return {
         verified: in.verified_end,
-        reused: in.reused_before + in.count
+        reused: in.reused_before + (in.end - in.first)
     }
 }

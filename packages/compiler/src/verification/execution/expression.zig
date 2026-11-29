@@ -23,6 +23,13 @@ const Host = struct {
         const operation = pending.store_0 orelse return;
         const request = operation.request.?;
         const evaluator = host.evaluator;
+
+        if (request.step == .Advance) {
+            evaluator.graph.steps = @intCast(request.steps.?);
+
+            return;
+        }
+
         const allocator = host.temporary;
         const exchange = try allocator.create(Exchange);
         const result = try allocator.create(Result);
@@ -88,6 +95,7 @@ const Host = struct {
                     .digest = key.digest,
                 }, Evaluation.fromView(request.value.?));
             },
+            .Advance => unreachable,
         }
 
         exchange.* = .{ .request = null, .result = result };
@@ -119,6 +127,7 @@ pub fn execute(evaluator: *Evaluator, id: ir.ExprId, target: ir.TypeId, span: zx
         .types = &evaluator.types.?,
         .id = @backingInt(id),
         .depth = depth,
+        .steps = evaluator.graph.steps,
         .environment = evaluator.environment,
         .layout = &layout,
     };
@@ -244,9 +253,6 @@ pub const Evaluator = struct {
         const row = @backingInt(id);
         const target: ir.TypeId = @fromBackingInt(table.types[row]);
         const span: zx.Span = .{ .start = @intCast(table.span_start[row]), .end = @intCast(table.span_end[row]) };
-
-        try self.graph.step(span);
-
         const result = try self.retainAt(target, span, try execute(self, id, target, span));
 
         try self.cache.put(self.scratch.allocator(), id, result);
@@ -295,23 +301,15 @@ pub const Graph = struct {
     const registration = @import("generated_bind_symbolic_definition");
     const selection = @import("generated_select_symbolic_value");
     const Self = @This();
-    const limits = @import("generated_verification_graph_constants").@"zx.constants";
     pub const Origin = struct { file_name: []const u8, span: zx.Span };
     pub const Definition = struct { name: []const u8, expression: []const u8, width: u16, origin: Origin };
     pub const Definitions = std.MultiArrayList(Definition);
-
     allocator: std.mem.Allocator,
     reporter: *zx.Reporter,
     definitions: Definitions = .empty,
     index: []u64 = &.{},
     calls: CallCache = .{},
     steps: usize = 0,
-    pub fn step(self: *Self, span: zx.Span) zx.Error!void {
-        if (self.steps >= limits.max_steps) return self.reporter.fail(.unsupported, span, limits.step_limit_message);
-
-        self.steps += 1;
-    }
-
     pub fn bind(self: *Self, expression: []const u8, width: u16, origin: Origin) zx.Error![]const u8 {
         const rows = self.definitions.slice();
 

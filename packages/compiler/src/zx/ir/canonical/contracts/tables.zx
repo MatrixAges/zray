@@ -7,17 +7,15 @@ import expressions from "../expressions/validation/validate"
 
 import type { Contracts } from "core/contract_table/model"
 
-export type Input = {
-    contracts: Contracts,
-    max_offset: u64
-}
+export type Input = [Contracts, u64]
 
 export type Output = bool
 
 export default function (in: Input): Output {
     const index_limit = integers.widen(max_u32)
 
-    const contracts = in.contracts
+    const [contracts, max_offset] = in
+
     const count = contracts.kinds.length
 
     const different_predicates = contracts.predicates.length != count
@@ -42,28 +40,28 @@ export default function (in: Input): Output {
     if (!offsets({
         starts: contracts.span_start,
         ends: contracts.span_end,
-        max_offset: in.max_offset
+        max_offset
     })) {
         return false
     }
 
     return loop({
         contracts,
-        max_offset: in.max_offset,
+        max_offset,
         index: 0,
         valid: true
     }, {
         while: current =>
             current.valid && current.index < current.contracts.kinds.length,
         next: current => {
-            current.valid = symbols({
-                symbols: current.contracts.symbols[current.index],
-                max_offset: current.max_offset
-            }) &&
-                expressions({
-                    table: current.contracts.expressions[current.index],
-                    max_offset: current.max_offset
-                })
+            current.valid = symbols([
+                current.contracts.symbols[current.index],
+                current.max_offset
+            ]) &&
+                expressions([
+                    current.contracts.expressions[current.index],
+                    current.max_offset
+                ])
             current.index += 1
         },
         return: state => state.valid

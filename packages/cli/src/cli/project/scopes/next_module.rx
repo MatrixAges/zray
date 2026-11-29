@@ -58,19 +58,22 @@
         </If>
 
         <Call
-            fn="index.publishNativeScopeModule"
-            in={[
-                $in.binding.window.frame,
-                $in.row,
-                $ctx.prepare_module,
-                $ctx.build.names,
-                $ctx.build.specifiers
-            ]}
+            fn="collect_module"
+            in={{
+                rows: $in.published,
+                next: {
+                    index: $in.row,
+                    prepared: $ctx.prepare_module,
+                    alias_names: $ctx.build.names,
+                    alias_specifiers: $ctx.build.specifiers
+                }
+            }}
         />
 
         <Return
             value={{
                 ...$in,
+                published: $ctx.collect_module,
                 row: $in.row + 1
             }}
         />

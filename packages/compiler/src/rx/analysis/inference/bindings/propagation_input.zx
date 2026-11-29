@@ -1,0 +1,22 @@
+import type { Input as Output } from "./model"
+import type { Cursor as Input } from "./workflow"
+
+export default function (in: Input): Output {
+    const { view, final } = in.request
+
+    return {
+        ...view.pick([
+            "topology",
+            "candidates",
+            "values"
+        ]),
+        collisions: {
+            ...view.collisions.pick([
+                "left",
+                "right"
+            ]),
+            final
+        },
+        start: in.start
+    }
+}

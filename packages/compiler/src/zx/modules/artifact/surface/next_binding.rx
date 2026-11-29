@@ -7,12 +7,14 @@
 
     <Call fn="bindings" in={$in} />
 
-    <Call fn="commit_binding" setter={[$store.rows.pending]} />
-
-    <Return
-        value={{
-            ...$in,
-            row: $ctx.commit_binding
-        }}
+    <Call
+        fn="commit_binding"
+        in={[
+            $in,
+            $ctx.bindings
+        ]}
+        setter={[$store.rows.pending]}
     />
+
+    <Return value={$ctx.commit_binding} />
 </Module>

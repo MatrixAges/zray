@@ -1,19 +1,24 @@
-import type { Range as Output, Request } from "./model"
+import type { Iteration as Output, Request } from "./model"
 
-export type Input = {
-    request: Request,
-    registered: bool
-}
+export type Input = [Request, bool]
 
 export default function (in: Input): Output {
-    const { request, registered } = in
+    const [request, registered] = in
+
+    const start = registered ? request.initial_count : 0
+
+    const limit = match {
+        registered => request.view.parents.length,
+        _ => request.initial_count
+    }
 
     return {
-        view: request.view,
-        start: registered ? request.initial_count : 0,
-        limit: match {
-            registered => request.view.parents.length,
-            _ => request.initial_count
-        }
+        range: {
+            view: request.view,
+            start,
+            limit
+        },
+        next: start,
+        values: []
     }
 }

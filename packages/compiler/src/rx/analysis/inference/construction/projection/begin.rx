@@ -7,15 +7,15 @@
     <Store from="../../object_closure/object" as="object" />
 
     <Call
-        module="../sources"
-        in={{
-            ...$in.scan,
-            keys: [],
-            first: 0
-        }}
+        fn="../scan_sources"
+        in={[
+            $in.scan,
+            [],
+            0
+        ]}
     />
 
-    <If on={$ctx.sources.row < $in.scan.names.length}>
+    <If on={$ctx.scan_sources.row < $in.scan.names.length}>
         <Call
             fn="../../object_closure/stage"
             in={{
@@ -29,9 +29,9 @@
         fn="cursor"
         in={[
             $in,
-            $ctx.sources,
-            $ctx.sources.row,
-            $ctx.sources.keys
+            $ctx.scan_sources,
+            $ctx.scan_sources.row,
+            $ctx.scan_sources.keys
         ]}
     />
 

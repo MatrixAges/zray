@@ -1,0 +1,43 @@
+<Module>
+    <Type from="../../manifest/input/model" as="Manifest" />
+
+    <Args in={Manifest.Observed} out={Manifest.Member} />
+
+    <If on={$in.registration != null}>
+        <Call
+            module="../../../observation/add"
+            in={{
+                registration: $in.registration,
+                path: $in.path,
+                directory_entries: false,
+                backend_input: false
+            }}
+        />
+    </If>
+
+    <Call fn="index.physicalPackagePath" in={$in.path} />
+
+    <If on={$ctx.physicalPackagePath != null}>
+        <Call
+            module="../../manifest/input/read"
+            in={{
+                registration: $in.registration,
+                logical: $in.path,
+                physical: $ctx.physicalPackagePath
+            }}
+        />
+
+        <Call
+            fn="../collection/member_result"
+            in={[
+                $ctx.read,
+                $in.path,
+                $ctx.physicalPackagePath
+            ]}
+        />
+
+        <Return value={$ctx.member_result} />
+    </If>
+
+    <Return value={{}} />
+</Module>

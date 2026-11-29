@@ -1,3 +1,4 @@
+import type { ContractKind } from "core/contract_table/model"
 import type { Control, StatementKind } from "core/control_table/model"
 import type { Input as Contracts } from "../../contracts/apply"
 import type { Layout } from "../../terms/layout"
@@ -9,6 +10,7 @@ export { StatementKind } from "core/control_table/model"
 
 export type Scope = {
     control: Control,
+    contract_kinds: ContractKind[],
     layout: Layout,
     expression_payloads: u32[],
     call_arguments: u32[]
@@ -23,13 +25,13 @@ export type Input = Path & {
     count: u64
 }
 
+export type Child = Path & {
+    row?: u32
+}
+
 export type Request = {
     block?: Input,
     contracts?: Contracts
-}
-
-export type Statement = Path & {
-    row: u64
 }
 
 export type Payload = Path & {
@@ -61,9 +63,11 @@ export type Guard = SymbolicPath & {
 }
 
 export type Result = SymbolicPath & {
+    kinds: ContractKind[],
     expression?: u32
 }
 
-export type Binding = Result & {
+export type Binding = SymbolicPath & {
+    expression?: u32,
     symbol?: u32
 }

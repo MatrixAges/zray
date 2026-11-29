@@ -1,11 +1,22 @@
-import type { Commit as Input } from "./resolve_model"
+import type { Initializer } from "../../../compiled/model"
+import type { Step as Output } from "./resolve_model"
 
-export type Output = u64
+export type Input = [Initializer, Output]
 
 export default function (in: Input, {
     $store
 }): Output {
-    $store.rows.pending = in
+    const [initializer, step] = in
 
-    return in.row + 1
+    $store.rows.pending = {
+        ...initializer,
+        first: step.first,
+        row: step.row,
+        end: step.end
+    }
+
+    return {
+        ...step,
+        row: step.row + 1
+    }
 }

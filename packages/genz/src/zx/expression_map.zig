@@ -359,3 +359,44 @@ pub const ReadCounter = struct {
         return if (result) |value| @intCast(value) else null;
     }
 };
+
+pub fn Observation(comptime Store: type) type {
+    return struct {
+        const Self = @This();
+        const State = std.meta.Child(Store);
+
+        state: State = .{
+            .operand = null,
+            .prior = 0,
+            .count = 0,
+            .keys = &.{},
+            .buckets = &.{},
+            .reads = &.{},
+        },
+        pub fn commit(self: *Self, lowering: *@import("lower.zig"), pending: Store) std.mem.Allocator.Error!Store {
+            const ir = zx.ir;
+
+            if (pending.operand) |operand| {
+                const expression: ir.ExprId = @fromBackingInt(operand.key);
+                const value: node.ExpressionId = @fromBackingInt(operand.reference);
+
+                if (operand.buffered) {
+                    const context = lowering.iteration_value.?;
+
+                    self.state.prior = try context.cache.observe(lowering.allocator, expression, value, null, &context.reads);
+                } else {
+                    self.state.prior = try lowering.cache.observe(lowering.allocator, expression, value, lowering.cache_reads, null);
+                }
+            } else {
+                const counter = &lowering.iteration_value.?.reads.state;
+
+                self.state.count = counter.index.count;
+                self.state.keys = counter.index.keys.items;
+                self.state.buckets = counter.index.buckets.items;
+                self.state.reads = counter.values.items;
+            }
+
+            return &self.state;
+        }
+    };
+}

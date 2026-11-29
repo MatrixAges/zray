@@ -2,12 +2,22 @@ import initialize from "../../../ast/context/initialize"
 import functions from "../../../ast/declarations/empty_functions"
 import fields from "../../../ast/fields/empty"
 
-import type { Input, State as Output } from "./model"
+import type { Input as Bases } from "../../../ast/context/model"
+import type { Input as Execute } from "./execute"
+import type { State as Output } from "./model"
+
+export type Input = [Execute, Bases, u32]
 
 export default function (in: Input): Output {
+    const [request, bases, declaration_base] = in
+
     return {
-        source: in,
-        context: initialize(in.bases),
+        source: {
+            ...request.omit(["writer"]),
+            bases,
+            declaration_base
+        },
+        context: initialize(bases),
         fields: fields({}),
         declarations: functions({}),
         extra: {

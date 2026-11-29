@@ -1,29 +1,24 @@
-import { Collision } from "./model"
+import { Action, Collision } from "./model"
 import pair from "./pair"
 
-import type { Pairs, Topology } from "./model"
+import type { Input, Output as Result } from "./model"
 
-export type Input = {
-    topology: Topology,
-    rows: Pairs
-}
-
-export type Output = u64?
+export type Output = Result?
 
 export default function (in: Input): Output {
     const position: u64? = null
 
-    return loop({
+    const conflict = loop({
         index: 0,
         position
     }, {
-        while: state => state.position == null && state.index < in.rows.left.length,
+        while: state => state.position == null && state.index < in.collisions.left.length,
         next: state => {
             const result = pair({
                 topology: in.topology,
-                left: in.rows.left[state.index],
-                right: in.rows.right[state.index],
-                final: in.rows.final
+                left: in.collisions.left[state.index],
+                right: in.collisions.right[state.index],
+                final: in.collisions.final
             })
 
             if (result == Collision.Conflict) {
@@ -34,4 +29,14 @@ export default function (in: Input): Output {
         },
         return: state => state.position
     })
+
+    if (conflict == null) {
+        return null
+    }
+
+    return {
+        action: Action.Conflict,
+        row: conflict,
+        value: 0
+    }
 }

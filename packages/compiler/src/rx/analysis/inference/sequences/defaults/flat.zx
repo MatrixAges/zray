@@ -3,22 +3,24 @@ import get from "core/integer/index/get"
 import canonical from "./canonical"
 import { Route } from "./model"
 
-import type { Input as Source, Output as Selection } from "./model"
-
-export type Input = {
-    source: Source,
-    pending: u64[],
-    keys: u32[],
-    buckets: u32[]
-}
+import type { CandidateInput as Input, Output as Selection } from "./model"
 
 export type Output = Selection
 
 export default function (in: Input): Output {
+    const [source, pending, stored] = in
+
+    if (pending.length == 0) {
+        return {
+            route: Route.Empty,
+            position: 0
+        }
+    }
+
     const index = {
-        count: in.keys.length,
-        keys: in.keys,
-        buckets: in.buckets
+        count: stored.keys.length,
+        keys: stored.keys,
+        buckets: stored.buckets
     }
 
     return loop({
@@ -26,14 +28,14 @@ export default function (in: Input): Output {
         position: 0,
         route: Route.Recursive
     }, {
-        while: state => state.next < in.pending.length && state.route == Route.Recursive,
+        while: state => state.next < pending.length && state.route == Route.Recursive,
         next: state => {
-            state.position = in.pending[state.next]
+            state.position = pending[state.next]
 
             const key = canonical({
-                parents: in.source.graph.parents,
-                classes: in.source.classes,
-                value: in.source.sequences.values[state.position]
+                parents: source.graph.parents,
+                classes: source.classes,
+                value: source.sequences.values[state.position]
             })
             const previous = get({
                 index,

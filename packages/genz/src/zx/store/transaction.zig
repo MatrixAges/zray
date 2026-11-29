@@ -13,13 +13,13 @@ pub fn active(self: *const Lower) bool {
     const Input = std.meta.Child(entry.Input);
 
     const input: Input = .{
-        .mode = @fromBackingInt(@backingInt(self.program.store_mode)),
-        .store_count = self.program.stores.count(),
+        @fromBackingInt(@backingInt(self.program.store_mode)),
+        self.program.stores.count(),
     };
 
     var memory = std.heap.FixedBufferAllocator.init(&.{});
 
-    return zx.columns.invoke(entry.executeValue, memory.allocator(), &input) catch unreachable;
+    return entry.executeIn(memory.allocator(), &input) catch unreachable;
 }
 
 pub fn declaration(self: *Lower, output: *@import("../../node/declarations.zig").Output) Lower.Error!void {

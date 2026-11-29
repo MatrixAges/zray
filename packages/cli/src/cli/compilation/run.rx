@@ -4,6 +4,12 @@
 
     <Args in={Compile.Request} out={Compile.Outcome} />
 
+    <If on={$in.stage != IO.Status.Initial}>
+        <Call module="resume" in={$in} />
+
+        <Return value={$ctx.resume} />
+    </If>
+
     <If on={$in.settings.linting}>
         <Return
             value={{
@@ -13,76 +19,28 @@
     </If>
 
     <If on={$in.settings.formatting}>
-        <Call module="format" in={$in} />
-
-        <Return value={$ctx.format} />
-    </If>
-
-    <Call
-        fn="index.resolveCompilationEntry"
-        in={[
-            $in.compilation,
-            $in.settings.library && !$in.watching
-        ]}
-    />
-
-    <Call fn="../workspace_files/index.fromText" />
-    <Call fn="../lint/is_rx" />
-
-    <If on={$ctx.is_rx && !$in.settings.library}>
-        <Return
-            value={{
-                status: IO.Status.RunRx
+        <Call
+            fn="is_configuration"
+            in={{
+                path: $in.input,
+                explicit: $in.explicit_config
             }}
         />
+
+        <If on={$ctx.is_configuration}>
+            <Return
+                value={{
+                    status: IO.Status.Configuration
+                }}
+            />
+        </If>
     </If>
 
-    <Call fn="index.loadCompilationProject" in={$in.compilation} />
-
-    <If on={$ctx.loadCompilationProject != null}>
-        <Call fn="stage_diagnostic" in={$ctx.loadCompilationProject} />
-
-        <Return
-            value={{
-                status: IO.Status.Failed,
-                diagnostic: $ctx.stage_diagnostic
-            }}
-        />
-    </If>
-
-    <Call fn="../lint/is_manifest" in={$ctx.fromText} />
-
-    <If on={$in.settings.verifying && $ctx.is_manifest}>
-        <Return
-            value={{
-                status: IO.Status.LibraryProof
-            }}
-        />
-    </If>
-
-    <If on={$in.settings.native && $in.settings.library}>
-        <Return
-            value={{
-                status: IO.Status.LibraryBuild
-            }}
-        />
-    </If>
-
-    <If on={$ctx.is_rx}>
-        <Return
-            value={{
-                status: IO.Status.RunRx
-            }}
-        />
-    </If>
-
-    <Call
-        module="application"
-        in={{
-            ...$in,
-            input: $ctx.resolveCompilationEntry
+    <Return
+        value={{
+            status: IO.Status.ResolveEntry,
+            track_library:
+                !$in.settings.formatting && $in.settings.library && !$in.watching
         }}
     />
-
-    <Return value={$ctx.application} />
 </Module>

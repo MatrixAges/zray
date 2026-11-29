@@ -3,21 +3,18 @@ import preview from "./preview"
 
 import type { Cursor } from "./preparation"
 
-export type Input = {
-    current: Cursor,
-    ready: bool
-}
+export type Input = [Cursor, bool]
 
 export type Output = Cursor
 
 export default function (in: Input): Output {
-    const { current, ready } = in
+    const [current, ready] = in
 
     const cursor = current.cursor + 1
-    const accepted = current.accepted + (ready ? 1 : 0)
+    const count = current.count + (ready ? 1 : 0)
     const last = ready ? current.positions[current.cursor] : current.last
 
-    if (cursor == current.positions.length && accepted < current.limit) {
+    if (cursor == current.positions.length && count < current.limit) {
         const more = preview({
             ...current.selection,
             start: current.scan,
@@ -29,7 +26,7 @@ export default function (in: Input): Output {
             cursor: 0,
             scan: more.next,
             positions: more.positions,
-            accepted,
+            count,
             last
         }
     }
@@ -37,7 +34,7 @@ export default function (in: Input): Output {
     return {
         ...current,
         cursor,
-        accepted,
+        count,
         last
     }
 }

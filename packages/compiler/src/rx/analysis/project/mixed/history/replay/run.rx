@@ -6,47 +6,39 @@
     <Call fn="../prefix/scan" in={$in.window} />
 
     <If on={$ctx.scan == $in.window.first}>
-        <Return
-            value={{
-                position: $ctx.scan,
-                ranges: []
-            }}
+        <Call
+            fn="finish"
+            in={[
+                $ctx.scan,
+                null,
+                null
+            ]}
         />
+
+        <Return value={$ctx.finish} />
     </If>
 
     <Call
         fn="columns"
-        in={{
-            column_count: $in.column_count,
-            boundaries: $in.window.history.boundaries,
-            first: $in.window.first,
-            end: $ctx.scan
-        }}
-    />
-
-    <Call
-        fn="extent"
-        in={{
-            boundaries: $in.window.history.boundaries,
-            position: $ctx.scan
-        }}
+        in={[
+            $in,
+            $ctx.scan
+        ]}
     />
 
     <Call
         module="../publish/prefix"
-        in={{
-            ...$in.publication,
-            first: $in.window.first,
-            end: $ctx.scan,
-            verified_end: $ctx.extent
-        }}
+        in={$ctx.columns.publication}
     />
 
-    <Return
-        value={{
-            position: $ctx.scan,
-            ranges: $ctx.columns,
-            publication: $ctx.prefix
-        }}
+    <Call
+        fn="finish"
+        in={[
+            $ctx.scan,
+            $ctx.columns,
+            $ctx.prefix
+        ]}
     />
+
+    <Return value={$ctx.finish} />
 </Module>

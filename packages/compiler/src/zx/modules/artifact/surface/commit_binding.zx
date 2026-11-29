@@ -1,11 +1,16 @@
-import type { Output as Input } from "./bindings"
+import type { Input as Output, Output as Binding } from "./bindings"
 
-export type Output = u64
+export type Input = [Output, Binding]
 
 export default function (in: Input, {
     $store
 }): Output {
-    $store.rows.pending = in
+    const [cursor, binding] = in
 
-    return in.row + 1
+    $store.rows.pending = binding
+
+    return {
+        ...cursor,
+        row: binding.row + 1
+    }
 }

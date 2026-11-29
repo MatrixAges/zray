@@ -1,0 +1,58 @@
+import memory from "memory"
+
+import { Kind } from "../../../package_rules/workspace/specifier"
+import { Status as Selection } from "../../../package_rules/workspace/target/model"
+import query from "../../../package_rules/workspace/target/query"
+import select from "../../../package_rules/workspace/target/select"
+import { Status } from "../model"
+
+import type { Members } from "installation_host"
+import type { Output as Specifier } from "../../../package_rules/workspace/specifier"
+
+export type Input = {
+    members: Members,
+    owner: u64,
+    installed_archive: bool,
+    spec: Specifier,
+    limit: u64
+}
+
+export type Output = {
+    status: Status,
+    target: u64
+}
+
+export default function (in: Input): Output {
+    if (in.installed_archive || in.spec.kind == Kind.Invalid) {
+        return {
+            status: Status.InvalidLockWorkspaceTarget,
+            target: 0
+        }
+    }
+
+    const target = query({
+        spec: in.spec,
+        owner: memory.readTextColumn(in.members.paths, in.owner)
+    })
+
+    const selected = select({
+        ...in.members,
+        ...target,
+        limit: in.limit
+    })
+
+    const status = match selected.status {
+        Selection.Found => Status.Installed,
+        Selection.InvalidVersion => Status.InvalidVersion,
+        Selection.InvalidRange => Status.InvalidRange,
+        Selection.Overflow => Status.Overflow,
+        Selection.InvalidLockWorkspacePath => Status.InvalidLockWorkspacePath,
+        Selection.LockVersionMismatch => Status.LockVersionMismatch,
+        _ => Status.InvalidLockWorkspaceTarget
+    }
+
+    return {
+        status,
+        target: selected.row
+    }
+}

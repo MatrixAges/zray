@@ -2,6 +2,7 @@ import { LowerTerm } from "lowering_host"
 import host from "lowering_host"
 
 import lowerCapture from "../../capture/lower"
+import dispatch from "../../value/call/expression"
 import { Expression } from "../../value/call/model"
 import emitDereference from "../read/emit_dereference"
 import conditional from "./conditional"
@@ -10,10 +11,11 @@ import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
 import type { CaptureExpressions } from "../../capture/lower"
-import type { DispatchResult } from "../../value/call/model"
+import type { Dispatch } from "../../value/call/model"
 import type { ConditionalExpressions } from "./model"
 
-export type Input = DispatchResult & {
+export type Input = {
+    dispatch: Dispatch,
     frame: Lowering,
     writer: AstWriter,
     expressions: ConditionalExpressions & CaptureExpressions,
@@ -24,9 +26,10 @@ export type Input = DispatchResult & {
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { frame, writer, expressions, id, probe } = in
+    const { frame, writer, expressions, id } = in
+    const { route, probe } = dispatch(in.dispatch)
 
-    switch (in.route) {
+    switch (route) {
         case Expression.Value: return host.lowerExpression(
             frame,
             id,

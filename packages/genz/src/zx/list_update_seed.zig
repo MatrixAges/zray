@@ -3,7 +3,7 @@ const ir = @import("zx").ir;
 const node = @import("../node.zig");
 const Lower = @import("lower.zig");
 const aggregate = @import("aggregate.zig");
-const intrinsics = @import("intrinsics.zig");
+const intrinsics = @import("intrinsics/seed.zig");
 
 /// Writes one element: in place when the plan proves the target unique, into a copy otherwise, which keeps the header of
 /// a headered target.
@@ -12,7 +12,7 @@ pub fn lower(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     var body: std.ArrayList(node.Statement) = .empty;
     const type_id = self.program.expression(update.target).type_id;
     const selected = @import("state_value/list.zig").selected(self, type_id);
-    const plan = @import("list_update.zig").bufferPlan(self, id, update.target, selected);
+    const plan = bufferPlan(self, id, update.target, selected);
     const lists = @import("state_value/list.zig");
     const source_value = try aggregate.bind(self, &body, try self.expr(update.target));
     const source = try @import("state_value/list.zig").items(self, type_id, source_value);
@@ -78,4 +78,81 @@ pub fn lower(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     } else buffer;
 
     return aggregate.finish(self, &body, result);
+}
+
+const BufferPlan = struct { deferred: bool, in_place: bool, transfer: bool, grow: bool };
+
+fn bufferPlan(self: *const Lower, id: ir.ExprId, target: ir.ExprId, represented: bool) BufferPlan {
+    const flags = self.plan.get(id);
+    const deferred = represented and self.deferred_lists;
+
+    if (flags.in_place and !deferred) return .{ .deferred = false, .in_place = true, .transfer = false, .grow = false };
+
+    const transfer = @import("state_value/ownership.zig").eligible(self, target, 0);
+    // A dynamic literal has its own writable buffer even when carried lists defer their first copy.
+    const fresh = transfer and freshBuffer(self, target);
+
+    return .{
+        .deferred = deferred and !fresh,
+        .in_place = flags.in_place or fresh,
+        .transfer = represented and transfer,
+        .grow = flags.grow and !fresh,
+    };
+}
+
+fn freshBuffer(self: *const Lower, target: ir.ExprId) bool {
+    if (self.iteration_value != null or self.loop_fields != null) return false;
+
+    var id = target;
+
+    while (!self.cache.contains(id)) {
+        const row = self.program.expression(id);
+
+        switch (row.value) {
+            .list => |items| return items.len != 0 and !staticList(self, row.type_id, items),
+            .field => |field| {
+                if (self.cache.contains(field.target)) return false;
+
+                const source = self.program.expression(field.target).value;
+
+                if (source != .object) return false;
+
+                for (0..source.object.fields.len) |index| {
+                    const member = source.object.fields.at(index);
+
+                    if (member.index != field.index) continue;
+
+                    id = member.value;
+
+                    break;
+                } else return false;
+            },
+            .tuple_field => |field| {
+                if (self.cache.contains(field.target)) return false;
+
+                const source = self.program.expression(field.target).value;
+
+                if (source != .tuple) return false;
+
+                id = source.tuple[field.index];
+            },
+            else => return false,
+        }
+    }
+
+    return false;
+}
+
+fn staticList(self: *const Lower, type_id: ir.TypeId, items: []const ir.ExprId) bool {
+    switch (self.program.typeOf(self.program.typeOf(type_id).list)) {
+        .scalar, .enumeration, .error_set => {},
+        else => return false,
+    }
+
+    for (items) |item| switch (self.program.expression(item).value) {
+        .integer, .negative_integer, .float, .string, .boolean, .unit, .enum_value, .error_value => {},
+        else => return false,
+    };
+
+    return true;
 }

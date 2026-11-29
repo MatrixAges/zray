@@ -2,7 +2,7 @@
     <Type from="../constraints/collection/model" as="Collection" />
     <Type from="../constraints/collection/effect" as="CollectionEffect" />
 
-    <Args in={Collection.Defaults} out={void} />
+    <Args in={Collection.Cursor} out={void} />
 
     <Store from="../constraints/collection/collection" as="collection" />
 
@@ -18,24 +18,13 @@
 
     <Call
         fn="index_references"
-        in={{
-            parents: $ctx.read_parents,
-            unused: $in.unused,
-            default_known: $in.default_known,
-            columns: $in.default_columns
-        }}
+        in={[
+            $in,
+            $ctx.read_parents
+        ]}
     />
 
     <Loop on={$in.next < $in.columns.inputs.length}>
-        <Call
-            module="advance"
-            in={{
-                parents: $ctx.read_parents,
-                columns: $in.default_columns,
-                marked: $ctx.index_references.marked,
-                protected: $ctx.index_references.protected,
-                next: 0
-            }}
-        />
+        <Call module="advance" />
     </Loop>
 </Module>

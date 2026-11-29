@@ -106,7 +106,7 @@ pub const Evaluation = struct {
     }
     pub fn unpack(self: *Self, id: ir.ExprId, input: node.ExpressionId) Lower.Error!node.ExpressionId {
         const lowering = self.lowering;
-            var body: Statements = if (generated) lowering.builder.statementSequence(lowering.workspace) else .empty;
+        var body: Statements = if (generated) lowering.builder.statementSequence(lowering.workspace) else .empty;
 
         defer if (generated) body.deinit();
 
@@ -114,6 +114,85 @@ pub const Evaluation = struct {
         const type_id: ir.TypeId = @fromBackingInt(lowering.program.expressions.types[@backingInt(id)]);
 
         return aggregate.finish(lowering, &body, try @import("conversion.zig").convert(self, type_id, value, false));
+    }
+};
+
+pub const Literals = struct {
+    const entry = @import("generated_iteration_literals");
+
+    pub fn lowerList(context: *Self, id: ir.TypeId, items: []const ir.ExprId) Lower.Error!node.ExpressionId {
+        const self = context.lowering;
+        const element = try @import("types.zig").get(context, self.program.typeOf(id).list);
+
+        return emit(context, id, .List, null, @backingInt(element), items, null, &.{});
+    }
+    pub fn lowerAggregate(context: *Self, id: ir.ExprId) Lower.Error!node.ExpressionId {
+        const self = context.lowering;
+        const expression = self.program.expression(id);
+        const layout = try @import("types.zig").get(context, expression.type_id);
+
+        if (expression.value == .tuple) {
+            return emit(context, expression.type_id, .Tuple, @backingInt(layout), 0, expression.value.tuple, null, &.{});
+        }
+
+        const object = expression.value.object;
+        var arena = std.heap.ArenaAllocator.init(self.workspace);
+        var buffer: [1024]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+
+        defer arena.deinit();
+
+        const saved = try context.cache.snapshot(scratch.allocator(), object.evaluation);
+
+        defer context.cache.restore(self.allocator, object.evaluation, saved);
+
+        const fields = object.fields.values[0..object.fields.len];
+
+        return emit(context, expression.type_id, .Object, @backingInt(layout), 0, object.evaluation, fields, object.fields.indices);
+    }
+
+    const Input = std.meta.Child(entry.Input);
+    const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
+
+    const Publisher = struct {
+        lowering: *Lower,
+        store_0: *Store,
+        observation: @import("../expression_map.zig").Observation(Store) = .{},
+        pub fn commit(self: *@This(), pending: anytype) Lower.Error!void {
+            const operand = pending.store_0 orelse return;
+
+            self.store_0.* = try self.observation.commit(self.lowering, operand);
+        }
+    };
+    fn emit(context: *Self, id: ir.TypeId, mode: @FieldType(Input, "mode"), layout: ?u32, element: u32, operands: []const ir.ExprId, fields: ?[]const u32, indices: []const u32) Lower.Error!node.ExpressionId {
+        const self = context.lowering;
+        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
+
+        const input: Input = .{
+            .frame = @ptrCast(self),
+            .writer = @ptrCast(self),
+            .mode = mode,
+            .types = &types,
+            .type_id = @backingInt(id),
+            .layout = layout,
+            .element = element,
+            .operands = @ptrCast(operands),
+            .fields = fields,
+            .field_indices = indices,
+        };
+
+        var arena = std.heap.ArenaAllocator.init(self.workspace);
+        var buffer: [std.heap.page_size_min]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+
+        defer arena.deinit();
+
+        var state: Store = undefined;
+        var publisher: Publisher = .{ .lowering = self, .store_0 = &state };
+        state = &publisher.observation.state;
+        const result = entry.executeIn(scratch.allocator(), &input, &publisher) catch |err| return @import("../construction/publication.zig").failure(err);
+
+        return @fromBackingInt(result);
     }
 };
 

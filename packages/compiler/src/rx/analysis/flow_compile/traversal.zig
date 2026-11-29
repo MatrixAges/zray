@@ -1,5 +1,6 @@
 const std = @import("std");
 const frontend = @import("frontend");
+const rx = @import("rx");
 const zx = @import("zx");
 const Compiler = @import("../flow_compile.zig");
 const Flow = @import("../program.zig").Flow;
@@ -9,6 +10,14 @@ const traversal = @import("../project/flow.zig");
 const Cursor = traversal.Cursor;
 const Region = traversal.Region;
 const inline_frames = 4;
+
+pub const SelectionData = struct {
+    type_id: zx.ir.TypeId,
+    enum_members: ?usize,
+    labels: []const ?*const zx.ir.Program,
+    sources: []const Prepared.Case,
+    attribute: rx.ast.Attribute,
+};
 
 const Body = struct {
     first: u32,
@@ -263,7 +272,7 @@ pub const Host = struct {
         const compiler = self.compiler;
         const current = self.frame();
         const selected = &current.payload.Selection;
-        const exhaustive = try self.checkSelection();
+        const exhaustive = try @import("../project/flow/traversal/seed.zig").checkSelection(self);
 
         compiler.compiled.steps.set(current.destination, .{
             .kind = .Selection,
@@ -274,17 +283,35 @@ pub const Host = struct {
         });
     }
 
-    pub fn checkSelection(self: *Host) Compiler.Error!bool {
+    pub fn selectionData(self: *Host) SelectionData {
         const compiler = self.compiler;
         const current = self.frame();
         const selected = &current.payload.Selection;
         const plan = &compiler.plan.selections[selected.item];
-        const labels = compiler.compiled.cases.items(.value)[current.body.first..][0..current.body.count];
-        const checked = try @import("../selection.zig").check(compiler.allocator, compiler.types, selected.subject, plan.subject.*, labels, plan.cases);
+        const type_id = selected.subject.output_type;
+        const target = compiler.types.get(type_id);
 
-        if (checked == .exhaustive) return checked.exhaustive;
+        return .{
+            .type_id = type_id,
+            .enum_members = if (target == .enumeration) target.enumeration.members.len else null,
+            .labels = compiler.compiled.cases.items(.value)[current.body.first..][0..current.body.count],
+            .sources = plan.cases,
+            .attribute = plan.subject.*,
+        };
+    }
+    pub fn rejectSelection(self: *Host, row: ?u64, name_error: bool, message: []const u8) error{InvalidFlow} {
+        const data = self.selectionData();
+        const attribute = if (row) |index| data.sources[@intCast(index)].label.attribute().? else data.attribute;
+        const location = attribute.value_location;
 
-        compiler.issue = checked.diagnostic;
+        self.compiler.issue = .{
+            .location = location,
+            .issue = .{
+                .code = if (name_error) .name else .type_mismatch,
+                .span = .{ .start = location.offset, .end = location.offset },
+                .message = message,
+            },
+        };
 
         return error.InvalidFlow;
     }

@@ -15,6 +15,15 @@ const references = @import("genz").zx.references;
 const Cache = @import("cache.zig");
 pub const Error = modules.Error || error{InvalidLibrary} || error{InvalidModule};
 
+pub const IoRequirement = enum(u8) {
+    unknown = 0,
+    disabled = 1,
+    enabled = 2,
+    fn fromOptional(value: ?bool) IoRequirement {
+        return if (value) |enabled| if (enabled) .enabled else .disabled else .unknown;
+    }
+};
+
 pub const PublicModule = struct {
     name: []const u8,
     file: modules.File,
@@ -23,7 +32,7 @@ pub const PublicModule = struct {
     allocator_entry: bool = false,
     pending_entry: bool = false,
     constant_only: bool = false,
-    requires_io: ?bool = null,
+    io_requirement: IoRequirement = .unknown,
     requires_process: bool = false,
 };
 
@@ -353,7 +362,7 @@ fn publishEntry(frame: *const Entries, index: usize, first: usize, end: usize) s
         .state_entry = analysis.hasStateEntry(program.*),
         .allocator_entry = analysis.hasAllocatorEntry(),
         .pending_entry = program.stores.count() > 0,
-        .requires_io = analysis.entry_flags.io,
+        .io_requirement = .fromOptional(analysis.entry_flags.io),
         .requires_process = analysis.entry_flags.process,
         .file = .{ .name = identity.module, .source = &.{}, .imports = imports },
     };
@@ -493,7 +502,7 @@ pub const InitializerPublication = struct {
     fn initializerProgram(library: *const Library, function: zx.ir.FunctionId) zx.ir.Program {
         var program = library.program;
 
-        @import("../../library/entry_view.zig").apply(&program, function, true);
+        model.applyEntry(&program, function, true);
 
         program.exports = &.{};
 

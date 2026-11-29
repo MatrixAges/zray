@@ -10,10 +10,7 @@ export enum Kind {
     Thread
 }
 
-export type Input = {
-    serial: u64,
-    kind: Kind
-}
+export type Input = [u64, Kind]
 
 export type Output = {
     serial: u64,
@@ -21,7 +18,9 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const prefix = match in.kind {
+    const [serial, kind] = in
+
+    const prefix = match kind {
         Kind.Allocator => allocator_prefix,
         Kind.Type => type_prefix,
         Kind.Input => input_prefix,
@@ -30,7 +29,7 @@ export default function (in: Input): Output {
     }
 
     return fresh({
-        serial: in.serial,
+        serial,
         prefix
     })
 }

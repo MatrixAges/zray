@@ -1,0 +1,29 @@
+<Module>
+    <Type from="locate_model" as="Manifest" />
+
+    <Args in={[string, string]} out={Manifest.Location?} />
+
+    <Call fn="index.physicalPackagePath" in={$in[1]} />
+
+    <If on={$ctx.physicalPackagePath != null}>
+        <Call
+            fn="../../../standard/path/relative_from"
+            in={[
+                $in[0],
+                $ctx.physicalPackagePath
+            ]}
+        />
+
+        <Call
+            fn="location"
+            in={[
+                $ctx.physicalPackagePath,
+                $ctx.relative_from
+            ]}
+        />
+
+        <Return value={$ctx.location} />
+    </If>
+
+    <Return value={null} />
+</Module>

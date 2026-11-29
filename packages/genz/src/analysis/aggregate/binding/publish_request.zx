@@ -1,0 +1,19 @@
+import type { Guard, Plan } from "./model"
+import type { BlockBody, Publication as Output, Target } from "./publication"
+
+export type Input = [Target, Plan, u8[], BlockBody?, Guard?, bool]
+
+export default function (in: Input): Output {
+    const [target, plan, name, body, guard, uses_allocator] = in
+
+    return {
+        ...target,
+        plan: {
+            ...plan,
+            name
+        },
+        body,
+        guard,
+        uses_allocator
+    }
+}

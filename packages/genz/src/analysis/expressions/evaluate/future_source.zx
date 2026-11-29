@@ -1,0 +1,37 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Input as Regular } from "./regular"
+
+export { lowerExpression } from "lowering_host"
+
+export type Input = Regular.Pick("frame", "writer", "id", "kind", "expressions")
+
+export type Output = Regular.Pick("frame", "writer") & {
+    child: u32,
+    cancel: bool,
+    inline_task: bool
+}
+
+export default function (in: Input): Output {
+    const { expressions } = in
+
+    const row = integers.widen(in.id)
+    const payload = integers.widen(expressions.payloads[row])
+    const cancelling = in.kind == ExpressionKind.CancelTask
+
+    const child = match in.kind {
+        ExpressionKind.CancelTask => expressions.cancellations[payload],
+        _ => expressions.awaits[payload]
+    }
+
+    return {
+        ...in.pick([
+            "frame",
+            "writer"
+        ]),
+        child,
+        cancel: cancelling,
+        inline_task: expressions.kinds[integers.widen(child)] == ExpressionKind.Task
+    }
+}

@@ -7,8 +7,8 @@ import lowerCapture from "../../capture/lower"
 import read from "../read/evaluate"
 import { ReadAction } from "../read/model"
 import readReference from "../read/reference"
+import requireRow from "../require_row"
 import conditional from "./conditional"
-import future from "./future"
 import operator from "./operator"
 import store from "./store"
 
@@ -58,27 +58,6 @@ export default function (in: Input): Output {
             }),
             uses_context: true,
             uses_io: false
-        }
-    }
-
-    if (kind == ExpressionKind.AwaitTask || kind == ExpressionKind.CancelTask) {
-        const canceling = kind == ExpressionKind.CancelTask
-
-        const child = match {
-            canceling => expressions.cancellations[payload],
-            _ => expressions.awaits[payload]
-        }
-
-        return {
-            expression: future({
-                frame,
-                writer,
-                kinds: expressions.kinds,
-                child,
-                cancel: canceling
-            }),
-            uses_context: false,
-            uses_io: true
         }
     }
 
@@ -181,7 +160,6 @@ export default function (in: Input): Output {
             ...read_base,
             action: ReadAction.Length
         }),
-        ExpressionKind.Task => host.launchTask(frame, id, null, false).expression,
         ExpressionKind.Unary => operator({
             frame,
             writer,
@@ -216,7 +194,7 @@ export default function (in: Input): Output {
         ExpressionKind.ListUpdate =>
             host.lowerTerm(frame, id, LowerTerm.Update),
         ExpressionKind.Call => host.lowerTerm(frame, id, LowerTerm.Call),
-        _ => host.invalidLowering()
+        _ => requireRow(null)
     }
 
     return {

@@ -1,15 +1,36 @@
-import type { GatewayAnalysis } from "rx_execution_host"
+import type { GatewayRoutes, GatewayService } from "rx_execution_host"
 
 export type AnalysisInput = {
-    analysis: GatewayAnalysis,
-    has_library: bool,
     root: string,
-    entry: string
+    entry: string,
+    has_library: bool,
+    phase: AnalysisPhase,
+    routes?: GatewayRoutes,
+    valid: bool
+}
+
+export enum AnalysisPhase {
+    Start,
+    Documents,
+    Services
 }
 
 export enum AnalysisOutcome {
+    Collect,
+    AnalyzeServices,
     Valid,
     Invalid,
     SourceRequired,
     OutsideProject
+}
+
+export type Paths = {
+    root: string,
+    owner: string
+}
+
+export type AnalysisStep = {
+    outcome: AnalysisOutcome,
+    paths?: Paths,
+    services?: GatewayService[]
 }

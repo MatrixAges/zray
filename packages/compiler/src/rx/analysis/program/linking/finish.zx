@@ -1,0 +1,23 @@
+import type { Output } from "./model"
+import type { Output as Rows } from "./rows"
+
+export type Input = [Rows?, u32[], u64]
+
+export default function (in: Input): Output {
+    const [rows, bindings, base] = in
+
+    if (rows == null) {
+        return {
+            rows: [],
+            bindings,
+            count: 0
+        }
+    }
+
+    return {
+        returned: rows.returned,
+        rows: rows.items,
+        bindings,
+        count: rows.next_id - base
+    }
+}

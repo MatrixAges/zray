@@ -1,0 +1,13 @@
+import type { Input as Output } from "../../../analysis/semantic/types/validation/shape"
+import type { Shared as Input } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        ...in.pick([
+            "maximum_count",
+            "scalar_count",
+            "table"
+        ]),
+        trusted: in.table.kinds.length == 0
+    }
+}

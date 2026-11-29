@@ -1,0 +1,14 @@
+import type { Path } from "../block/effect/model"
+import type { Parameters as Output } from "./model"
+
+export type Input = [Output, Path]
+
+export default function (in: Input): Output {
+    const [cursor, path] = in
+
+    return {
+        ...cursor,
+        ...path,
+        row: cursor.row + 1
+    }
+}

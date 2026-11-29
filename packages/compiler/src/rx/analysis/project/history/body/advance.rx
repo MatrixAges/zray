@@ -11,35 +11,42 @@
 
     <Call
         fn="header"
-        in={{
-            sources: $in.sources,
-            row: $in.row,
-            opening: $ctx.read_opening
-        }}
+        in={[
+            $in.sources,
+            $in.row,
+            $ctx.read_opening
+        ]}
     />
 
     <If on={!$ctx.header}>
-        <Return
-            value={{
-                ...$in,
-                admitted: false
-            }}
+        <Call
+            fn="cursor"
+            in={[
+                $in.sources,
+                $in.row,
+                null
+            ]}
         />
+
+        <Return value={$ctx.cursor} />
     </If>
 
     <Call
         fn="../source"
-        in={{
-            sources: $in.sources,
-            first: $in.row + 1
-        }}
+        in={[
+            $in.sources,
+            $in.row + 1
+        ]}
     />
 
-    <Return
-        value={{
-            sources: $in.sources,
-            row: $ctx.source ?? $in.row,
-            admitted: $ctx.source != null
-        }}
+    <Call
+        fn="cursor"
+        in={[
+            $in.sources,
+            $in.row,
+            $ctx.source
+        ]}
     />
+
+    <Return value={$ctx.cursor} />
 </Module>

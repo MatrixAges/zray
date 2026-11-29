@@ -31,13 +31,11 @@
 
         <Call
             fn="advance_operand"
-            in={{
-                cursor: $in,
-                operand: {
-                    value: $ctx.publishCollectionElement.root,
-                    span: $ctx.collectAstSpans
-                }
-            }}
+            in={[
+                $in,
+                $ctx.publishCollectionElement.root,
+                $ctx.collectAstSpans
+            ]}
         />
 
         <Return value={$ctx.advance_operand} />
@@ -45,10 +43,11 @@
 
     <Call
         fn="advance_operand"
-        in={{
-            cursor: $in,
-            operand: null
-        }}
+        in={[
+            $in,
+            null,
+            0
+        ]}
     />
 
     <Return value={$ctx.advance_operand} />

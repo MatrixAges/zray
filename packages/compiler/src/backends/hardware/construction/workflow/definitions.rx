@@ -3,17 +3,10 @@
 
     <Args in={Hardware.Definitions} out={Hardware.Definitions?} />
 
+    <Call fn="open_definitions" in={$in} />
+
     <Loop on={$in.running}>
-        <Call
-            module="next_definition"
-            in={{
-                ...$in,
-                row: 0,
-                origin_file: null,
-                valid: true,
-                running: $in.rows.names.length != 0
-            }}
-        />
+        <Call module="next_definition" />
     </Loop>
 
     <If on={!$ctx.next_definition.valid}>

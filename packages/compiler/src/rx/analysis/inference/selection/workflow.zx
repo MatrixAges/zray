@@ -1,8 +1,13 @@
-import type { Rows } from "../object_closure/selection"
 import type { SpanSource } from "../projections/site"
+import type { Kind } from "../unification/model"
 import type { Input as Application } from "./application/model"
 
-export type Scan = Rows & {
+export type Scan = {
+    parents: u32[],
+    kinds: Kind[],
+    sources: u32[],
+    revision: u64,
+    constructions: u64,
     spans: SpanSource
 }
 

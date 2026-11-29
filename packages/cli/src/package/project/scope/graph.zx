@@ -1,0 +1,65 @@
+import surface from "./surface"
+
+import type { ManifestData } from "package_workspace_host"
+import type { Result } from "../../graph/model"
+import type { Graph as Output, Surface } from "./model"
+
+export type Input = {
+    root: string,
+    paths: string[],
+    manifests: ManifestData[],
+    resolved: Result
+}
+
+export default function (in: Input): Output {
+    const { resolved, root } = in
+
+    const installed = resolved.installed
+
+    if (installed == null) {
+        return {
+            manifests: in.manifests,
+            surfaces: in.manifests.map((manifest, index) => surface({
+                manifest,
+                root,
+                path: in.paths[index]
+            }))[0],
+            workspace: resolved.workspace
+        }
+    }
+
+    const manifests: ManifestData[] = []
+    const surfaces: Surface[] = []
+
+    return loop({
+        index: 0,
+        manifests,
+        surfaces
+    }, {
+        while: state => state.index < installed.length,
+        next: state => {
+            const row = installed[state.index]
+            const member = row.member
+            const manifest = match {
+                member != null => in.manifests[member],
+                _ => row.manifest
+            }
+
+            if (manifest != null) {
+                state.manifests = state.manifests.push(manifest)[0]
+                state.surfaces = state.surfaces.push(surface({
+                    manifest,
+                    root,
+                    path: row.path
+                }))[0]
+            }
+
+            state.index += 1
+        },
+        return: state => ({
+            manifests: state.manifests,
+            surfaces: state.surfaces,
+            locked: resolved.origins
+        })
+    })
+}

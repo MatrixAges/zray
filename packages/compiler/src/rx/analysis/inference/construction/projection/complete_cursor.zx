@@ -1,0 +1,13 @@
+import type { Cursor as Output } from "./model"
+
+export type Input = [Output, string[]]
+
+export default function (in: Input): Output {
+    const [cursor, keys] = in
+
+    return {
+        ...cursor,
+        row: cursor.row + 1,
+        keys
+    }
+}

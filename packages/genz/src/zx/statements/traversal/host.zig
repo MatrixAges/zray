@@ -15,37 +15,57 @@ fn Store(comptime field: []const u8) type {
     return std.meta.Child(@FieldType(execute.zx_pending, field));
 }
 
+fn storeSlot(comptime field: []const u8) []const u8 {
+    inline for (@typeInfo(execute.zx_pending).@"struct".field_names) |slot| {
+        if (@hasField(std.meta.Child(Store(slot)), field)) return slot;
+    }
+
+    unreachable;
+}
+
+const locals_slot = storeSlot("open");
+const effects_slot = storeSlot("uses_context");
+const selection_slot = storeSlot("reference");
+const continuation_slot = storeSlot("attempt");
+const launch_slot = storeSlot("task");
+const Launch = @import("../../tasks/worker.zig").Launch(Store(launch_slot));
+const Continuation = @import("../../iteration_consumer.zig").Continuation(Store(continuation_slot));
+
 const StoreHost = struct {
     lowering: *Lower,
     selections: []Binding,
     selection_count: usize = 0,
     scopes: []Registered,
     scope_count: usize = 0,
-    locals_view: std.meta.Child(Store("store_0")) = undefined,
-    store_0: *Store("store_0"),
-    store_1: *Store("store_1"),
-    store_2: *Store("store_2"),
+    locals_view: std.meta.Child(Store(locals_slot)) = undefined,
+    continuation: Continuation = .{},
+    launch: Launch = .{},
+    store_0: *Store("store_0") = undefined,
+    store_1: *Store("store_1") = undefined,
+    store_2: *Store("store_2") = undefined,
+    store_3: *Store("store_3") = undefined,
+    store_4: *Store("store_4") = undefined,
     pub fn commit(self: *StoreHost, pending: anytype) Lower.Error!void {
-        if (pending.store_0) |next| {
+        if (@field(pending, locals_slot)) |next| {
             if (next.open) {
                 try self.openScope(next);
             } else {
                 self.scope_count -= 1;
 
                 self.scopes[self.scope_count].release(self.lowering);
-
-                self.store_0.* = next;
+                @field(self, locals_slot).* = next;
             }
         }
 
-        if (pending.store_1) |next| {
+        if (@field(pending, effects_slot)) |next| {
             self.lowering.uses_context = self.lowering.uses_context or next.uses_context;
             self.lowering.uses_parallel = self.lowering.uses_parallel or next.uses_parallel;
             self.lowering.uses_allocator = self.lowering.uses_allocator or next.uses_parallel;
-            self.store_1.* = next;
+
+            @field(self, effects_slot).* = next;
         }
 
-        if (pending.store_2) |next| {
+        if (@field(pending, selection_slot)) |next| {
             if (next.reference) |value| {
                 self.selections[self.selection_count] = try self.lowering.cache.bind(
                     self.lowering.allocator,
@@ -58,10 +78,18 @@ const StoreHost = struct {
                 self.popSelection();
             }
 
-            self.store_2.* = next;
+            @field(self, selection_slot).* = next;
+        }
+
+        if (@field(pending, continuation_slot)) |next| {
+            @field(self, continuation_slot).* = try self.continuation.commit(self.lowering, next);
+        }
+
+        if (@field(pending, launch_slot)) |next| {
+            @field(self, launch_slot).* = try self.launch.commit(self.lowering, next);
         }
     }
-    fn openScope(self: *StoreHost, next: Store("store_0")) Lower.Error!void {
+    fn openScope(self: *StoreHost, next: Store(locals_slot)) Lower.Error!void {
         const lowering = self.lowering;
 
         const registered: Registered = if (next.count != 0)
@@ -82,7 +110,8 @@ const StoreHost = struct {
         self.locals_view = next.*;
         self.locals_view.keys = stack.keys.items;
         self.locals_view.buckets = stack.buckets.items;
-        self.store_0.* = &self.locals_view;
+
+        @field(self, locals_slot).* = &self.locals_view;
     }
 
     fn popSelection(self: *StoreHost) void {
@@ -114,19 +143,26 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
 
     const selections = try scratch.alloc(Binding, @intCast(plan.selection_depth));
     const scopes = try scratch.alloc(Registered, @intCast(plan.depth));
-    var locals: Store("store_0") = &.{ .open = false, .first = 0, .count = 0, .keys = &.{}, .buckets = &.{} };
-    var effects: Store("store_1") = &.{ .uses_context = false, .uses_parallel = false };
-    var selection: Store("store_2") = &.{ .subject = 0, .reference = null };
+    var locals: Store(locals_slot) = &.{ .open = false, .first = 0, .count = 0, .keys = &.{}, .buckets = &.{} };
+    var effects: Store(effects_slot) = &.{ .uses_context = false, .uses_parallel = false };
+    var selection: Store(selection_slot) = &.{ .subject = 0, .reference = null };
 
     var host: StoreHost = .{
         .lowering = self,
         .selections = selections,
         .scopes = scopes,
-        .store_0 = &locals,
-        .store_1 = &effects,
-        .store_2 = &selection,
     };
 
+    var consumer: Store(continuation_slot) = &host.continuation.state;
+
+    @field(host, locals_slot) = &locals;
+    @field(host, effects_slot) = &effects;
+    @field(host, selection_slot) = &selection;
+
+    var launch: Store(launch_slot) = &host.launch.state;
+
+    @field(host, continuation_slot) = &consumer;
+    @field(host, launch_slot) = &launch;
     errdefer while (host.selection_count != 0) host.popSelection();
 
     const Execution = std.meta.Child(execute.Input);
@@ -147,6 +183,7 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
         .writer = @ptrCast(self),
         .control = &control,
         .expressions = &expressions,
+        .consumer_expressions = zx.columns.pointer(@FieldType(Context, "consumer_expressions"), @as(*const ir.ExpressionTable, &self.program.expressions)),
         .captures = self.program.expressions.captures,
         .types = &types,
         .store_values = &store_values,

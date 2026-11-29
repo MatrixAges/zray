@@ -8,10 +8,10 @@ import type { ReadColumn, TextColumn } from "memory"
 import type {
     Admission,
     LoadedInterface,
-    NativeScopeLoad,
     Resolved,
     ScopeWindow
 } from "native_scope_host"
+import type { Published, PublishedModule } from "./model"
 import type { Modules } from "./rules/admission/model"
 import type { Registry } from "./rules/naming/model"
 
@@ -25,12 +25,36 @@ export type Workspace = {
     aliases: AliasRows
 }
 
+export enum Phase {
+    Next,
+    Open,
+    Artifact,
+    Interfaces,
+    Read,
+    Bind,
+    FinishDeclarations,
+    Done
+}
+
 export type Input = {
-    frame: NativeScopeLoad,
+    phase: Phase,
+    waiting: bool,
     count: u64,
     row: u64,
     status: Admission,
-    workspace: Workspace
+    workspace: Workspace,
+    window?: ScopeWindow,
+    interface_row: u64,
+    interfaces: LoadedInterface[],
+    source?: LoadedInterface,
+    path?: string,
+    declarations?: DeclarationsPlan,
+    binding?: Binding
+}
+
+export type DeclarationsPlan = Published & {
+    bindings: Resolved[],
+    names: string[]
 }
 
 export type Binding = {
@@ -51,7 +75,13 @@ export type Traversal = {
     sources: ModuleSources,
     row: u64,
     status: Admission,
-    aliases: AliasRows
+    aliases: AliasRows,
+    published: PublishedModule[]
+}
+
+export type TraversalResult = {
+    status: Admission,
+    published: PublishedModule[]
 }
 
 export type InterfacePaths = {

@@ -12,10 +12,7 @@ export type Fields = {
     layout: Layout
 }
 
-export type Input = {
-    fields: Fields,
-    row: u64
-}
+export type Input = [Fields, u64]
 
 export type Output = {
     first?: u8[],
@@ -23,7 +20,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { fields, row } = in
+    const [fields, row] = in
     const { layout, width, pointers } = fields
 
     const address = memory.borrowU8Range(pointers, row * width, width)

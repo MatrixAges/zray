@@ -5,26 +5,13 @@
 
     <Call module="run" in={$in.request} />
 
-    <If on={$ctx.run != null}>
-        <Call
-            fn="publish_ast"
-            in={{
-                ...$in.pick([
-                    "frame",
-                    "writer"
-                ]),
-                output: $ctx.run
-            }}
-        />
-
-        <Return value={$ctx.publish_ast} />
-    </If>
-
-    <Return
-        value={{
-            root: 0,
-            start: 0,
-            count: 0
-        }}
+    <Call
+        fn="publish_ast"
+        in={[
+            $in,
+            $ctx.run
+        ]}
     />
+
+    <Return value={$ctx.publish_ast} />
 </Module>

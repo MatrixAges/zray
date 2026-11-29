@@ -2,11 +2,9 @@
     <Type from="index" as="IO" />
     <Type from="model" as="Execution" />
 
-    <Args in={Execution.Request} out={Execution.EntryOutcome} />
+    <Args in={Execution.Exchange} out={Execution.EntryOutcome} />
 
-    <Call fn="index.emitRxApplicationText" in={$in.application} />
-
-    <If on={$ctx.emitRxApplicationText == null}>
+    <If on={$in.text == null}>
         <Return
             value={{
                 status: IO.Status.Failed
@@ -18,7 +16,7 @@
                 <Return
                     value={{
                         status: IO.Status.Success,
-                        stdout: $ctx.emitRxApplicationText.source
+                        stdout: $in.text.source
                     }}
                 />
 
@@ -27,8 +25,8 @@
                         module="../../workspace_files/write_program_text"
                         in={{
                             path: $in.settings.output,
-                            source: $ctx.emitRxApplicationText.source,
-                            abi: $ctx.emitRxApplicationText.abi,
+                            source: $in.text.source,
+                            abi: $in.text.abi,
                             abi_base: $in.settings.output
                         }}
                     />

@@ -1,31 +1,55 @@
 const std = @import("std");
 const pkgs = @import("pkgs");
 const memory = @import("zx").memory;
+const native_install = @import("cli_abi").layouts.@"zig:installation_host";
 const arguments = @import("cli_source").package_install;
 pub const Options = std.meta.Child(arguments.Output);
 pub const usage = "zxc pkg install [pkg.yaml] [--index index.json] [--offline] [--frozen-lockfile]\n";
 const rule = @import("cli_source").workflow;
-const Store0 = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-const Store1 = std.meta.Child(@FieldType(rule.zx_pending, "store_1"));
+const Pending = rule.zx_pending;
+
+fn Store(comptime field: []const u8) type {
+    return std.meta.Child(@FieldType(Pending, field));
+}
 
 const StoreHost = struct {
-    store_0: *Store0,
-    store_1: *Store1,
-    pub fn commit(self: *StoreHost, pending: anytype) error{}!void {
-        if (pending.store_0) |next| self.store_0.* = next;
-        if (pending.store_1) |next| self.store_1.* = next;
+    store_0: *Store("store_0"),
+    store_1: *Store("store_1"),
+    store_2: *Store("store_2"),
+    store_3: *Store("store_3"),
+    store_4: *Store("store_4"),
+    store_5: *Store("store_5"),
+    pub fn commit(self: *StoreHost, pending: Pending) error{}!void {
+        inline for (@typeInfo(Pending).@"struct".field_names) |field| {
+            if (@field(pending, field)) |next| @field(self, field).* = next;
+        }
+    }
+
+    fn checking(self: *const StoreHost) bool {
+        inline for (@typeInfo(Pending).@"struct".field_names) |field| {
+            const current = @field(self, field).*;
+
+            if (comptime @hasField(std.meta.Child(@TypeOf(current)), "checking")) return current.checking;
+        }
+
+        @compileError("Package publication review Store is missing");
     }
 };
 
 fn emptyStore(comptime State: type) std.meta.Child(State) {
-    if (comptime @hasField(std.meta.Child(State), "identities")) {
+    const T = std.meta.Child(State);
+
+    if (comptime @hasField(T, "identities")) {
         return .{
             .index = &.{ .keys = &.{}, .values = &.{}, .buckets = &.{} },
             .identities = &.{},
         };
     }
 
-    return .{ .packages = &.{}, .dependencies = &.{} };
+    if (comptime @hasField(T, "checking")) return .{ .checking = false };
+    if (comptime @hasField(T, "packages")) return .{ .packages = &.{}, .dependencies = &.{} };
+
+    return @import("workspace.zig").initialStore(State);
 }
 
 pub fn run(io: std.Io, allocator: std.mem.Allocator, args: []const []const u8, environment: *const std.process.Environ.Map, output: *std.Io.Writer, errors: *std.Io.Writer) !bool {
@@ -55,7 +79,6 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, args: []const []const u8, e
 }
 
 fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environment: *const std.process.Environ.Map) !usize {
-    const host = @import("install/host.zig");
     const root = try std.Io.Dir.cwd().realPathFileAlloc(io, std.fs.path.dirname(options.path) orelse ".", allocator);
     var workspace = try @import("workspace.zig").load(io, allocator, options.path);
 
@@ -64,56 +87,29 @@ fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
     if (workspace.diagnostic != null) return error.InvalidWorkspace;
 
     const cache = try @import("toolchain_cache").root(allocator, environment);
-    const previous = try @import("install/locked/storage.zig").loadLock(io, allocator, root);
-    const reuse = if (previous) |lock| pkgs.workspace.manifest.matchesWorkspace(lock.lock, workspace.packages) else false;
-    const packages: []const pkgs.Lock.Package = if (reuse) previous.?.lock.packages else &.{};
-    const locked_workspace = try allocator.alloc(?[]const u8, packages.len);
-    const local = try allocator.alloc(u8, packages.len);
-
-    for (locked_workspace, local, packages) |*path, *flag, package| {
-        path.* = if (package.source == .workspace) package.source.workspace else null;
-        flag.* = @intFromBool(path.* != null);
-    }
-
-    var sample: pkgs.Lock.Package = undefined;
-    sample.source = .{ .workspace = undefined };
-    const locked_paths = memory.borrowProjectedText(packages, &sample, &sample.source.workspace);
-    sample.source = .{ .archive = undefined };
-
-    const names = memory.borrowTextColumn("name", packages);
-    const versions = memory.borrowTextColumn("version", packages);
-    const sources = memory.borrowProjectedText(packages, &sample, &sample.source.archive.archive);
-    const digests = memory.borrowProjectedText(packages, &sample, &sample.source.archive.sha256);
-    const edge_names = memory.borrowListColumn([]const u8, "dependencies", "name", packages);
-    const requirements = memory.borrowListColumn([]const u8, "dependencies", "requirement", packages);
-    const kinds = memory.borrowListColumn(bool, "dependencies", "development", packages);
     const members = pkgs.workspace.Members.manifests(workspace.packages);
     const declarations = pkgs.workspace.manifest.Manifests.borrow(&.{"manifest"}, workspace.packages);
-    const Input = std.meta.Child(rule.Input);
-    const Existing = std.meta.Child(std.meta.Child(@FieldType(Input, "previous")));
+    var store_0: Store("store_0") = &emptyStore(Store("store_0"));
+    var store_1: Store("store_1") = &emptyStore(Store("store_1"));
+    var store_2: Store("store_2") = &emptyStore(Store("store_2"));
+    var store_3: Store("store_3") = &emptyStore(Store("store_3"));
+    var store_4: Store("store_4") = &emptyStore(Store("store_4"));
+    var store_5: Store("store_5") = &emptyStore(Store("store_5"));
 
-    const previous_view: Existing = .{
-        .source = if (reuse) previous.?.source else "",
-        .paths = @ptrCast(&locked_paths),
-        .local = local,
-        .declarations = &.{
-            .names = @ptrCast(&names),
-            .versions = @ptrCast(&versions),
-            .edge_names = @ptrCast(&edge_names),
-            .requirements = @ptrCast(&requirements),
-            .kinds = @ptrCast(&kinds),
-        },
+    var store: StoreHost = .{
+        .store_0 = &store_0,
+        .store_1 = &store_1,
+        .store_2 = &store_2,
+        .store_3 = &store_3,
+        .store_4 = &store_4,
+        .store_5 = &store_5,
     };
 
-    const initial_0 = emptyStore(Store0);
-    const initial_1 = emptyStore(Store1);
-    var store_0: Store0 = &initial_0;
-    var store_1: Store1 = &initial_1;
-    var store: StoreHost = .{ .store_0 = &store_0, .store_1 = &store_1 };
-
-    const result = try rule.executeIn(allocator, &.{
+    const result = rule.executeIn(allocator, &.{
         .configuration = options.path,
         .index = options.index,
+        .embedded_index = @import("bundle").index,
+        .limit = std.math.maxInt(usize),
         .fetch = &.{ .cache = cache, .offline = options.offline },
         .members = members.count,
         .member_views = &.{
@@ -129,34 +125,69 @@ fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
             .development_names = @ptrCast(&declarations.development_names),
             .development_requirements = @ptrCast(&declarations.development_requirements),
         },
-        .previous = if (reuse) &previous_view else null,
+        .manifests = &.{
+            .names = @ptrCast(&declarations.names),
+            .versions = @ptrCast(&declarations.versions),
+            .production_names = @ptrCast(&declarations.production_names),
+            .production_requirements = @ptrCast(&declarations.production_requirements),
+            .development_names = @ptrCast(&declarations.development_names),
+            .development_requirements = @ptrCast(&declarations.development_requirements),
+        },
         .maximum_edges = pkgs.Lock.maximum_dependencies,
         .maximum_packages = pkgs.Lock.maximum_packages,
-        .maximum_bytes = host.maximum_bytes,
         .root = root,
-        .has_lock = previous != null,
-        .locked_workspace = locked_workspace,
-        .locked_archives = &.{
-            .names = @ptrCast(&names),
-            .versions = @ptrCast(&versions),
-            .sources = @ptrCast(&sources),
-            .digests = @ptrCast(&digests),
-        },
         .frozen = options.frozen,
-    }, &store, io);
+    }, &store, io) catch |err| {
+        if (err != error.OutOfMemory and store.checking()) return error.WorkspaceChangedDuringInstall;
+
+        return err;
+    };
 
     return switch (result.status) {
         .Installed => @intCast(result.count.?),
-        .LockFileMissing => error.LockFileMissing,
-        .LockFileOutdated => error.LockFileOutdated,
-        .WorkspaceChangedDuringInstall => error.WorkspaceChangedDuringInstall,
-        .LockChangedDuringInstall => error.LockChangedDuringInstall,
-        .PackageInstallationTooLarge => error.PackageInstallationTooLarge,
-        .PackageArchiveIdentityMismatch => error.PackageArchiveIdentityMismatch,
-        .ArchiveContainsWorkspace => error.ArchiveContainsWorkspace,
-        .InvalidLockPackageCount => error.InvalidLockPackageCount,
         .InstalledManifestMissing => error.FileNotFound,
-        .InvalidInstalledManifest => error.InvalidInstalledManifest,
-        .InstalledManifestDoesNotMatchLock => error.InstalledManifestDoesNotMatchLock,
+        inline else => |failure| @field(anyerror, @tagName(failure)),
     };
+}
+
+pub fn fetchArchive(allocator: std.mem.Allocator, io: std.Io, base: []const u8, cache: []const u8, offline: bool, source: []const u8, release: *const native_install.Release) ![]const u8 {
+    return @import("package_store").prepare(io, allocator, .{
+        .version = release.version,
+        .archive = source,
+        .sha256 = release.sha256,
+    }, base, cache, offline);
+}
+
+pub fn parseRegistry(allocator: std.mem.Allocator, source: []const u8, limit: u64) !*const native_install.Registry {
+    const parsed = try pkgs.Index.parse(allocator, source);
+
+    return registryColumns(allocator, parsed.value, limit);
+}
+
+pub fn registryColumns(allocator: std.mem.Allocator, index: pkgs.Index, limit: u64) !*const native_install.Registry {
+    const packages = index.packages;
+
+    const storage = try allocator.create(struct {
+        names: memory.TextColumn,
+        versions: memory.ListColumn,
+        archives: memory.ListColumn,
+        digests: memory.ListColumn,
+        view: native_install.Registry,
+    });
+
+    storage.names = memory.borrowTextColumn("name", packages);
+    storage.versions = memory.borrowListColumn([]const u8, "versions", "version", packages);
+    storage.archives = memory.borrowListColumn([]const u8, "versions", "archive", packages);
+    storage.digests = memory.borrowListColumn([]const u8, "versions", "sha256", packages);
+
+    storage.view = .{
+        .names = @ptrCast(&storage.names),
+        .versions = @ptrCast(&storage.versions),
+        .archives = @ptrCast(&storage.archives),
+        .digests = @ptrCast(&storage.digests),
+        .count = packages.len,
+        .limit = limit,
+    };
+
+    return &storage.view;
 }

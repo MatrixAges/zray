@@ -1,0 +1,26 @@
+<Module>
+    <Type from="model" as="Driver" />
+
+    <Args in={Driver.Exchange} out={Driver.Exchange} />
+
+    <Store from="state" as="watch_state" />
+
+    <If on={$in.response.compilation != null}>
+        <Call module="report_turn" in={$in} />
+
+        <Return value={$ctx.report_turn} />
+    </If>
+
+    <Call
+        fn="record_diagnostic"
+        in={$in.response.message ?? ""}
+        setter={[$store.watch_state.diagnostics]}
+    />
+
+    <Return
+        value={{
+            ...$in,
+            phase: Driver.Phase.Commit
+        }}
+    />
+</Module>

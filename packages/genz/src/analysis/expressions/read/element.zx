@@ -1,5 +1,6 @@
-import { collectAstSpans, ElementAction, publishCollectionElement } from "ast_rows"
+import { ElementAction, publishCollectionElement } from "ast_rows"
 
+import collectAstSpans from "../../../ast/rows/collect_spans"
 import finishStored from "../../aggregate/execute/finish_stored"
 
 import type { AstWriter } from "ast_rows"
@@ -21,7 +22,7 @@ export default function (in: Input): Output {
         publishCollectionElement(writer, list_type, ElementAction.Read, value, null)
 
     const span =
-        collectAstSpans(
+        collectAstSpans([
             writer,
             [],
             [],
@@ -29,7 +30,7 @@ export default function (in: Input): Output {
             element.body,
             true,
             false
-        )
+        ])
 
     return finishStored([
         frame,

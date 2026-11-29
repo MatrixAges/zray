@@ -1,14 +1,14 @@
 import integers from "std:integer"
 
-import type { Input } from "./model"
+import type { Layout, Plan as Output, Range } from "./model"
 
-export type Output = u64
+export type Input = [Layout, Range]
 
 export default function (in: Input): Output {
-    const layout = in.layout
+    const [layout, range] = in
 
-    return loop({
-        next: in.first,
+    const remaining = loop({
+        next: range.next,
         count: 0
     }, {
         while: state => state.next != null,
@@ -24,4 +24,9 @@ export default function (in: Input): Output {
         },
         return: state => state.count
     })
+
+    return {
+        ...range,
+        count: range.end - range.first + remaining
+    }
 }

@@ -1,10 +1,10 @@
 const std = @import("std");
 const compiler = @import("compiler");
-const effects = @import("../../sources/effects.zig");
 const aliases = @import("aliases.zig");
 const Inputs = @import("watch_inputs").Inputs;
 const model = @import("../../../package/manifest/model.zig");
-const memory = @import("zx").memory;
+const zx = @import("zx");
+const memory = zx.memory;
 const abi = @import("cli_abi").layouts.@"zig:native_scope_host";
 const Self = @This();
 const name_workspace_slots = 32;
@@ -22,7 +22,6 @@ inputs: ?*Inputs,
 scopes: []compiler.project.PackageScope,
 manifests: []const model.Manifest,
 entry_root: []const u8,
-failure: effects.Failure = .{},
 modules: std.ArrayList(model.NativeModule) = .empty,
 declarations: std.ArrayList(model.NativeInterface) = .empty,
 interfaces: std.ArrayList(compiler.project.NativeInterface) = .empty,
@@ -32,6 +31,7 @@ library_paths: std.ArrayList([]const u8) = .empty,
 settings: std.ArrayList(NativeSettings) = .empty,
 current: usize = undefined,
 compiled: ?compiler.library.Result = null,
+published_compiled: ?compiler.library.Result = null,
 compiled_modules: aliases.Modules = undefined,
 compiled_view: aliases.Compiled = undefined,
 alias_declarations: aliases.Declarations = undefined,
@@ -60,10 +60,6 @@ interface_rows: std.meta.Child(@FieldType(Workspace, "interfaces")) = undefined,
 module_rows: Modules = undefined,
 owner: abi.ScopeOwner = undefined,
 window: abi.ScopeWindow = undefined,
-pub fn get(handle: *const anyopaque) *Self {
-    return effects.state(Self, handle);
-}
-
 pub fn config(self: *const Self) *const model.Manifest {
     return &self.manifests[self.current];
 }
@@ -73,16 +69,27 @@ pub fn scope(self: *const Self) *compiler.project.PackageScope {
 }
 
 pub fn close(self: *Self) void {
+    self.releaseNames();
+
+    if (self.compiled) |*binding| binding.deinit();
+    if (self.published_compiled) |*binding| binding.deinit();
+}
+
+pub fn finishScope(self: *Self) void {
+    self.releaseNames();
+
+    // Published alias rows borrow the compiled artifact until the next commit.
+    if (self.published_compiled) |*binding| binding.deinit();
+
+    self.published_compiled = self.compiled;
+    self.compiled = null;
+}
+
+fn releaseNames(self: *Self) void {
     if (self.names.len != 0) {
         self.name_memory.allocator().free(self.names);
 
         self.names = &.{};
-    }
-
-    if (self.compiled) |*binding| {
-        binding.deinit();
-
-        self.compiled = null;
     }
 }
 
@@ -104,6 +111,21 @@ pub fn take(self: *Self, config_value: model.Manifest) !Result {
 pub fn publish(self: *Self, value: Publication) std.mem.Allocator.Error!void {
     const allocator = self.allocator;
 
+    try self.modules.ensureUnusedCapacity(allocator, value.modules.len);
+
+    for (value.modules) |row| {
+        const index: usize = @intCast(row.index);
+        var module = self.config().native_modules[index];
+        const prepared = row.prepared;
+        module.name = self.names[index];
+        module.path = if (prepared.path) |path| try dupeText(allocator, path) else null;
+        module.dependencies = try ownStrings(allocator, prepared.dependencies);
+        module.include_paths = try ownStrings(allocator, prepared.includes);
+        module.abi_aliases = try ownAliases(allocator, row.alias_names, row.alias_specifiers, self.compiled != null, module.abi_aliases == null);
+
+        self.modules.appendAssumeCapacity(module);
+    }
+
     try self.library_paths.ensureUnusedCapacity(allocator, value.paths.len);
     for (value.paths) |path| self.library_paths.appendAssumeCapacity(try allocator.dupe(u8, path));
 
@@ -112,4 +134,216 @@ pub fn publish(self: *Self, value: Publication) std.mem.Allocator.Error!void {
     for (value.settings, self.names, settings) |item, name, *setting| {
         setting.* = .{ .name = name, .root = item.root, .include_paths = item.includes };
     }
+}
+
+fn ownStrings(allocator: std.mem.Allocator, strings: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
+    if (strings.len == 0) return &.{};
+
+    const owned = try allocator.alloc([]const u8, strings.len);
+
+    for (strings, owned) |text, *slot| slot.* = try dupeText(allocator, text);
+
+    return owned;
+}
+
+fn ownAliases(allocator: std.mem.Allocator, names: []const []const u8, specifiers: []const []const u8, compiled: bool, implicit_names: bool) std.mem.Allocator.Error![]const model.AbiAlias {
+    const copy_names = compiled and implicit_names;
+    const rows = try allocator.alloc(model.AbiAlias, names.len);
+    var initialized: usize = 0;
+
+    errdefer {
+        for (rows[0..initialized]) |row| {
+            if (copy_names) allocator.free(row.name);
+            if (compiled) allocator.free(row.specifier);
+        }
+
+        allocator.free(rows);
+    }
+
+    for (names, specifiers, rows) |name, specifier, *row| {
+        const stable_name = if (copy_names) try dupeText(allocator, name) else name;
+
+        errdefer if (copy_names) allocator.free(stable_name);
+
+        row.* = .{
+            .name = stable_name,
+            .specifier = if (compiled) try dupeText(allocator, specifier) else specifier,
+        };
+
+        initialized += 1;
+    }
+
+    return rows;
+}
+
+fn dupeText(allocator: std.mem.Allocator, value: []const u8) std.mem.Allocator.Error![]const u8 {
+    return if (value.len == 0) "" else allocator.dupe(u8, value);
+}
+
+pub fn openNativeScope(self: *Self, allocator: std.mem.Allocator, index: u64) std.mem.Allocator.Error!*const abi.ScopeWindow {
+    self.current = @intCast(index);
+
+    const manifest = self.config();
+    const root = self.scope().root;
+
+    self.externals_view = memory.borrowTextColumn("specifier", manifest.externals);
+    self.external_modules = memory.borrowNestedColumn([]const u8, &.{ "implementation", "module" }, manifest.externals);
+    self.external_rows = .{ .items = @ptrCast(&self.externals_view), .length = manifest.externals.len };
+    self.interface_specifiers = memory.borrowTextColumn("specifier", manifest.native_interfaces);
+    self.interface_paths = memory.borrowTextColumn("path", manifest.native_interfaces);
+    self.interface_modules = memory.borrowTextColumn("module", manifest.native_interfaces);
+
+    self.interface_rows = .{
+        .specifiers = @ptrCast(&self.interface_specifiers),
+        .paths = @ptrCast(&self.interface_paths),
+        .modules = @ptrCast(&self.interface_modules),
+    };
+
+    borrowModules(self, manifest.native_modules, manifest.include_paths);
+
+    self.alias_rows = .{
+        .source = &self.alias_declarations,
+        .configured = try aliases.configured(allocator, manifest.native_modules),
+    };
+
+    self.owner = .{ .owner = root, .entry_root = self.entry_root, .compiled = false };
+
+    self.window = .{
+        .scope = &self.owner,
+        .declarations = manifest.native_interfaces.len,
+        .externals = manifest.externals.len,
+        .modules = manifest.native_modules.len,
+        .artifact = manifest.library,
+        .library_paths = manifest.library_paths,
+    };
+
+    return &self.window;
+}
+
+pub fn openNativeScopeArtifact(self: *Self, path: []const u8) !void {
+    const root = self.scope().root;
+
+    self.compiled = try @import("../../library/inputs.zig").openArtifact(std.heap.page_allocator, .{
+        .io = self.io,
+        .path = path,
+        .scopes = self.scopes,
+        .inputs = self.inputs,
+    });
+
+    self.compiled_modules = zx.columns.columns(aliases.Modules, self.compiled.?.program.native_modules);
+    self.compiled_view = .{ .modules = &self.compiled_modules, .instance = root };
+    self.owner.compiled = true;
+}
+
+pub fn readNativeScopeInterface(self: *Self, allocator: std.mem.Allocator, row: u64, absolute: []const u8) !*const abi.LoadedInterface {
+    const declaration = &self.config().native_interfaces[@intCast(row)];
+    const path = try self.allocator.dupe(u8, absolute);
+
+    if (self.inputs) |observed| try observed.add(self.io, path);
+
+    const source = try @import("../../sources/text.zig").read(self.io, self.allocator, path, null);
+
+    if (self.inputs) |observed| try observed.record(self.io, path, source.bytes);
+
+    const loaded = try allocator.create(abi.LoadedInterface);
+
+    loaded.* = .{
+        .specifier = declaration.specifier,
+        .path = path,
+        .source = source.bytes,
+        .namespace = declaration.namespace,
+    };
+
+    return loaded;
+}
+
+fn borrowModules(self: *Self, modules: []const @import("../../../package/manifest/model.zig").NativeModule, default_includes: []const []const u8) void {
+    self.names_view = memory.borrowTextColumn("name", modules);
+    self.path_view = memory.borrowReadColumn(?[]const u8, "path", modules);
+    self.header_view = memory.borrowReadColumn(?[]const u8, "header", modules);
+    self.module_includes = memory.borrowReadColumn(?[]const []const u8, "include_paths", modules);
+    self.module_dependencies = memory.borrowReadColumn([]const []const u8, "dependencies", modules);
+
+    self.module_sources = .{
+        .paths = @ptrCast(&self.path_view),
+        .includes = @ptrCast(&self.module_includes),
+        .dependencies = @ptrCast(&self.module_dependencies),
+        .default_includes = default_includes,
+    };
+
+    self.module_rows = .{
+        .names = @ptrCast(&self.names_view),
+        .count = modules.len,
+        .paths = @ptrCast(&self.path_view),
+        .headers = @ptrCast(&self.header_view),
+    };
+}
+
+pub fn finishNativeScopeDeclarations(self: *Self, declarations: []const *const abi.PublishedDeclaration, externals: []const []const u8, bindings: []const *const abi.Resolved, names: []const []const u8) !void {
+    const owner = self.allocator;
+    const active = self.scope();
+
+    self.name_memory = std.heap.BufferFirstAllocator.init(std.mem.sliceAsBytes(&self.slots), owner);
+    self.names = if (names.len == 0) &.{} else try self.name_memory.allocator().alloc([]const u8, names.len);
+
+    for (names, self.names) |name, *owned| owned.* = try dupeText(owner, name);
+
+    self.native = try owner.alloc(compiler.project.NativeInterface, declarations.len);
+
+    for (self.native, declarations, bindings[0..declarations.len]) |*declaration, published, binding| {
+        const source = published.source;
+
+        declaration.* = .{
+            .specifier = source.specifier,
+            .identity = try dupeText(owner, published.identity),
+            .path = source.path,
+            .source = source.source,
+            .module = try ownedModule(self, binding),
+            .namespace = source.namespace,
+        };
+    }
+
+    self.legacy = try owner.dupe(compiler.project.External, self.config().externals);
+
+    for (self.legacy, externals, bindings[declarations.len..]) |*declaration, specifier, binding| {
+        declaration.identity = try dupeText(owner, specifier);
+        declaration.implementation.module = try ownedModule(self, binding);
+    }
+
+    if (self.compiled == null and self.config().native_modules.len != 0) {
+        self.alias_native.init(self.native);
+        self.alias_external.init(self.legacy);
+
+        self.alias_declarations = .{ .interfaces = &self.alias_native.view, .externals = &self.alias_external.view };
+    }
+
+    active.native_interfaces = self.native;
+    active.externals = self.legacy;
+
+    const exported = try self.declarations.addManyAsSlice(owner, declarations.len);
+
+    for (self.native, exported) |native, *published| {
+        published.* = .{
+            .specifier = native.identity.?,
+            .path = native.path,
+            .module = native.module,
+            .namespace = native.namespace,
+        };
+    }
+
+    const published_externals = try self.externals.addManyAsSlice(owner, externals.len);
+
+    for (self.legacy, published_externals) |item, *published| {
+        var copy = item;
+        copy.specifier = item.identity.?;
+        copy.identity = null;
+        published.* = copy;
+    }
+
+    try self.interfaces.appendSlice(owner, self.native);
+    try self.libraries.appendSlice(owner, self.config().libraries);
+}
+
+fn ownedModule(self: *const Self, binding: *const abi.Resolved) std.mem.Allocator.Error![]const u8 {
+    return if (binding.local_module) |row| self.names[@intCast(row)] else dupeText(self.allocator, binding.module);
 }

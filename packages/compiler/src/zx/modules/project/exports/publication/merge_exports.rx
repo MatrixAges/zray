@@ -23,10 +23,13 @@
         />
     </Task>
 
-    <Return
-        value={{
-            exports: $ctx.task.types,
-            constant_exports: $ctx.task.constants
-        }}
+    <Call
+        fn="merged_rows"
+        in={[
+            $ctx.task.types,
+            $ctx.task.constants
+        ]}
     />
+
+    <Return value={$ctx.merged_rows} />
 </Module>

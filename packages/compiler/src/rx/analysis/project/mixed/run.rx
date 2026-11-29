@@ -3,22 +3,10 @@
 
     <Args in={Windows.Input} out={void} />
 
+    <Call fn="windows/open" in={$in} />
+
     <Loop on={$in.position < $in.length}>
-        <Call
-            module="windows/advance"
-            in={{
-                batch_ends: $in.batch_ends,
-                rows: $in.rows,
-                length: $in.length,
-                retain: $in.retain,
-                position: 0,
-                limit: 0,
-                end: 0,
-                batch: 0,
-                prepared_positions: [],
-                prepared_cursor: 0
-            }}
-        />
+        <Call module="windows/advance" />
     </Loop>
 
     <Call module="publication/run" in={$in} />

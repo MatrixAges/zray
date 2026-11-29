@@ -2,7 +2,7 @@
     <Type from="../effect" as="Effect" />
     <Type from="../operation" as="Operation" />
 
-    <Args in={Effect.Row} out={void} />
+    <Args in={Effect.Input} out={void} />
 
     <Store from="../operations" as="operations" />
 
@@ -30,12 +30,14 @@
     </Task>
 
     <Call
-        module="coverage"
-        in={{
-            ...$in.omit(["lengths"]),
-            truth: $ctx.task.evaluate_flow_case_label
-        }}
+        fn="coverage_input"
+        in={[
+            $in,
+            $ctx.task.evaluate_flow_case_label
+        ]}
     />
+
+    <Call module="coverage" />
 
     <Task name="saved_facts" out={$ctx.scope_length}>
         <Call

@@ -2,16 +2,21 @@ import bytes from "std:bytes"
 
 import { maximum_source_bytes } from "../../const"
 
-export type Input = string
+import type { Input, Read } from "./model"
 
-export type Output = u8[]?
+export type Output = Read?
 
 export default function (in: Input): Output {
-    const source = bytes.fromText(in)
+    const source = bytes.fromText(in.expression)
 
     if (source.length > maximum_source_bytes) {
         return null
     }
 
-    return source
+    return {
+        ...in,
+        source,
+        offset: 0,
+        depth: 0
+    }
 }

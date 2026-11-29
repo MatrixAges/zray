@@ -22,7 +22,56 @@ pub const Result = struct {
     }
 };
 
-pub const InputResult = @import("expression_result.zig").Result;
+const NativeResult = Result;
+
+pub const ExpressionInput = struct {
+    const program = @import("module_result.zig").IndexedSyntax;
+    pub const indexed_enabled = @import("parser_options").generated_parser;
+    pub const View = if (indexed_enabled) program.View(@import("generated_expression").Output) else void;
+
+    pub const Indexed = if (indexed_enabled) struct {
+        arena: std.heap.ArenaAllocator,
+        syntax_arena: zx.Arena,
+        source: []const u8,
+        file_name: []const u8,
+        output: @import("generated_expression").Output,
+        order_words: ?[]const u64 = null,
+        pub fn prepareOrder(self: *@This()) std.mem.Allocator.Error!void {
+            if (self.order_words != null) return;
+
+            self.order_words = try program.retainOrder(self.arena.allocator(), self.output);
+        }
+        pub fn view(self: @This(), allocator: std.mem.Allocator) std.mem.Allocator.Error!View {
+            if (self.order_words) |words| return View.fromOrder(self.source, self.output, words);
+
+            return View.init(allocator, self.source, self.output);
+        }
+    } else void;
+
+    pub const Result = union(enum) {
+        native: NativeResult,
+        indexed: Indexed,
+        pub fn deinit(self: *@This()) void {
+            switch (self.*) {
+                .native => |*result| result.deinit(),
+                .indexed => |*result| if (indexed_enabled) {
+                    result.syntax_arena.deinit();
+                    result.arena.deinit();
+                } else unreachable,
+            }
+
+            self.* = undefined;
+        }
+        pub fn diagnostic(self: *const @This()) ?zx.Diagnostic {
+            return switch (self.*) {
+                .native => |result| if (result.value == .diagnostic) result.value.diagnostic else null,
+                .indexed => null,
+            };
+        }
+    };
+};
+
+pub const InputResult = ExpressionInput.Result;
 
 pub fn parse(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!Result {
     const result = try parseWithMode(false, true, allocator, source, file_name);
@@ -111,4 +160,26 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
     } } } };
 
     return .{ .native = .{ .arena = arena, .value = .{ .parsed = .{ .source = owned_source, .file_name = owned_name, .lexed = lexed, .expression = expression } } } };
+}
+
+pub fn parseInteger(allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!?u64 {
+    if (@import("parser_options").generated_parser) {
+        var storage: [0]u8 = undefined;
+        var fixed = std.heap.FixedBufferAllocator.init(&storage);
+        var arena = std.heap.ArenaAllocator.init(fixed.allocator());
+
+        defer arena.deinit();
+
+        return @import("generated_integer").execute(&arena, source) catch unreachable;
+    }
+
+    if (std.mem.indexOfScalar(u8, source, '_') == null) return std.fmt.parseInt(u64, source, 10) catch null;
+
+    var clean: std.ArrayList(u8) = .empty;
+
+    defer clean.deinit(allocator);
+
+    for (source) |byte| if (byte != '_') try clean.append(allocator, byte);
+
+    return std.fmt.parseInt(u64, clean.items, 10) catch null;
 }

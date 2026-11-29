@@ -1,20 +1,27 @@
 import memory from "memory"
 
-import type { Range, Restore as Input } from "./model"
+import type { Input as Publication } from "../publish/model"
+import type { Input as Replay, Range } from "./model"
 
-export type Output = Range[]
+export type Input = [Replay, u64]
+
+export type Output = {
+    ranges: Range[],
+    publication: Publication
+}
 
 export default function (in: Input): Output {
-    const { boundaries, column_count } = in
-    const { words, stride, functions_offset } = boundaries
+    const [replay, position] = in
+    const { column_count, window } = replay
+    const { words, stride, functions_offset } = window.history.boundaries
 
-    const first = in.first * stride
-    const end = in.end * stride
-    const ranges: Output = []
+    const first = window.first * stride
+    const end = position * stride
+    const initial: Range[] = []
 
-    return loop({
+    const ranges = loop({
         column: 0,
-        ranges
+        ranges: initial
     }, {
         while: state => state.column < column_count,
         next: state => {
@@ -35,4 +42,14 @@ export default function (in: Input): Output {
         },
         return: state => state.ranges
     })
+
+    return {
+        ranges,
+        publication: {
+            ...replay.publication,
+            first: window.first,
+            end: position,
+            verified_end: memory.readColumnIndex(words, end + functions_offset)
+        }
+    }
 }

@@ -64,7 +64,7 @@ pub fn run(derivation: *Derivation) Error!void {
                 .requests = &state.requests,
                 .scope = .init(backing),
             },
-            .inference = .{ .workspace = .init(backing), .closure = .{ .arena = .init(backing) } },
+            .inference = .{ .workspace = .init(backing), .closure = .init(backing) },
         };
 
         defer stages.deinit();

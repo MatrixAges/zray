@@ -1,7 +1,7 @@
 <Module>
     <Type from="dense_model" as="Dense" />
 
-    <Args in={Dense.Fragment} out={void} />
+    <Args in={Dense.RootedFragment} out={void} />
 
     <Store from="publication" as="publication" />
 
@@ -14,15 +14,16 @@
         setter={[$store.publication.commit]}
     />
 
+    <Call
+        fn="advance"
+        in={[
+            $in.statements,
+            0
+        ]}
+    />
+
     <Loop on={$in.running}>
-        <Call
-            module="statement_row"
-            in={{
-                statements: $in.statements,
-                row: 0,
-                running: $in.statements.length != 0
-            }}
-        />
+        <Call module="statement_row" />
     </Loop>
 
     <Call

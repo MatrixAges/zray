@@ -3,7 +3,7 @@ const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const std = @import("std");
 const aggregate = @import("../aggregate.zig");
-const intrinsic = @import("../intrinsics.zig");
+const intrinsic = @import("../intrinsics/seed.zig");
 
 pub fn equal(self: *Lower, type_id: ir.TypeId, left: node.ExpressionId, right: node.ExpressionId) Lower.Error!node.ExpressionId {
     var body: std.ArrayList(node.Statement) = .empty;

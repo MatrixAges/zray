@@ -3,25 +3,10 @@
 
     <Args in={Execution.Run} out={u64?} />
 
-    <Call
-        fn="init_state"
-        in={$in.plan.pick([
-            "depth",
-            "selection_depth"
-        ])}
-    />
+    <Call fn="init_state" in={$in} />
 
     <Loop on={$in.running}>
-        <Call
-            module="next_action"
-            in={{
-                ...$in,
-                state: $ctx.init_state,
-                index: 0,
-                child: 0,
-                running: $in.plan.actions.length != 0
-            }}
-        />
+        <Call module="next_action" />
     </Loop>
 
     <If on={$ctx.next_action.index == $in.plan.actions.length}>

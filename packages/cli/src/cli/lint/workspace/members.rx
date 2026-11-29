@@ -1,13 +1,14 @@
 <Module>
-    <Type from="model" as="Step" />
+    <Type from="model" as="Workspace" />
 
-    <Args in={Step.Members} out={Step.Members} />
+    <Args in={Workspace.Members} out={Workspace.Members} />
 
     <Call
         module="member"
-        in={$in.omit([
-            "valid",
-            "running"
+        in={$in.pick([
+            "plan",
+            "configuration",
+            "index"
         ])}
     />
 
@@ -15,8 +16,8 @@
         value={{
             ...$in,
             index: $in.index + 1,
-            valid: $ctx.member && $in.valid,
-            running: $in.index + 1 < $in.plan.members.length
+            valid: $in.valid && ($ctx.member.valid ?? true),
+            pending: $ctx.member.stage == Workspace.Stage.Done ? null : $ctx.member
         }}
     />
 </Module>

@@ -1,0 +1,26 @@
+import encoding from "std:encoding"
+
+import { pending_directory } from "../publication/staged/const"
+
+import type { Input as Location } from "../publication/staged/place"
+
+export type Input = Location.Omit("nonce") & {
+    random: u8[]
+}
+
+export type Output = {
+    location: Location,
+    parent: string
+}
+
+export default function (in: Input): Output {
+    return {
+        location: {
+            binary: in.binary,
+            assembly: in.assembly,
+            separator: in.separator,
+            nonce: encoding.encodeHex(in.random)
+        },
+        parent: pending_directory
+    }
+}

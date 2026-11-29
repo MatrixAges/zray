@@ -1,0 +1,29 @@
+import integers from "std:integer"
+
+import { task_route } from "../block/const"
+
+import type { Input as Launch } from "../../tasks/start/execute/request"
+import type { Input } from "./model"
+
+export type Output = Launch?
+
+export default function (in: Input): Output {
+    const { context, statement, route } = in
+
+    const bits = integers.widenByte(route)
+    const task = integers.andBits(bits, integers.widenByte(task_route)) != 0
+
+    if (!task) {
+        return null
+    }
+
+    const payload = integers.widen(context.control.statement_payloads[statement])
+    const symbol = integers.widen(context.control.constant_symbols[payload])
+
+    return {
+        writer: context.writer,
+        task: context.control.constant_values[payload],
+        name: context.names[symbol],
+        concurrent: false
+    }
+}

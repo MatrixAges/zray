@@ -6,7 +6,7 @@
 
     <Store from="../operations" as="operations" />
 
-    <If on={$in.returns != null}>
+    <If on={$in[0].returns != null}>
         <Call module="infer" in={$in} />
 
         <Else>
@@ -23,7 +23,7 @@
             </Task>
 
             <If on={$ctx.task.prepare_flow_task_output}>
-                <Call fn="../select_result" in={$in.results} />
+                <Call fn="../select_result" in={$in[0].results} />
 
                 <Call
                     fn="../stage"
@@ -42,7 +42,7 @@
                     fn="../stage"
                     in={{
                         step: Operation.Step.FinishTask,
-                        bindings: $in.saved_bindings
+                        bindings: $in[0].saved_bindings
                     }}
                     setter={[$store.operations.effect]}
                 />
@@ -54,11 +54,13 @@
 
             <Call
                 module="../write_step"
-                in={{
-                    index: $in.cursor.destination,
-                    kind: Operation.FlowKind.Task,
-                    output: $ctx.publish
-                }}
+                in={[
+                    $in[0].cursor.destination,
+                    Operation.FlowKind.Task,
+                    null,
+                    null,
+                    $ctx.publish
+                ]}
             />
         </Else>
     </If>

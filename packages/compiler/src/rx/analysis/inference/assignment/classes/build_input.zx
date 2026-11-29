@@ -1,0 +1,16 @@
+import type { Payloads } from "../model"
+import type { Input as Output } from "./model"
+import type { Input as Request } from "./request"
+
+export type Input = [Request, Payloads]
+
+export default function (in: Input): Output {
+    const [request, payloads] = in
+
+    return {
+        payloads,
+        nodes: request.nodes,
+        edges: request.rows.edges,
+        count: payloads.initial.length + payloads.registered.length
+    }
+}

@@ -1,9 +1,11 @@
-export type Input = [string?, string, u64]
+import { maximum_bytes } from "../const"
+
+export type Input = [string?, string]
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const [lock, mapping, maximum] = in
+    const [lock, mapping] = in
 
-    return (lock != null && lock.length > maximum) || mapping.length > maximum
+    return (lock != null && lock.length > maximum_bytes) || mapping.length > maximum_bytes
 }

@@ -3,14 +3,22 @@
 
     <Args in={Snapshot.Captured} out={Snapshot.ScanResult} />
 
-    <Call fn="index.observationTime" in={$in.consistent} />
+    <Call
+        fn="index.observe"
+        in={
+        {
+            operation: Snapshot.Operation.Clock,
+            enabled: $in.consistent
+        }
+        }
+    />
 
     <Call
         module="scan"
         in={{
             rows: $in.rows,
             consistent: $in.consistent,
-            started: $ctx.observationTime,
+            started: $ctx.observe.started,
             reuse_versions: true
         }}
     />

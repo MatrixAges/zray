@@ -59,7 +59,11 @@ inline fn snapshotWithCapture(comptime Origin: type, self: *const Lower, capture
 }
 
 pub fn publishAstRows(writer: *anyopaque, publication: *const Ast.AstPublication) Lower.Error![]const u8 {
-    if (publication.expression) |rows| {
+    if (publication.span) |range| {
+        const self = borrow(writer);
+
+        try blocks.appendSpans(self.allocator, self.builder.nodes, range);
+    } else if (publication.expression) |rows| {
         try appendExpressionRows(writer, rows.source, rows.forms, rows.ownership, rows.details);
     } else if (publication.statement) |rows| {
         try appendStatementRows(writer, rows.source, rows.variables, rows.ownership, rows.scopes);
@@ -146,18 +150,6 @@ fn appendAstFields(writer: *anyopaque, source: *const Ast.FieldRows, borrow_text
     } else {
         fields.append(self.allocator, target, source) catch |err| return failure(err);
     }
-}
-
-pub fn collectAstSpans(writer: *anyopaque, starts: []const u32, counts: []const u32, parts: []const u64, last: u64, at_tail: bool, declarations: bool) Lower.Error!u64 {
-    const self = borrow(writer);
-
-    if (declarations) {
-        const span = try blocks.joinDeclarations(self.allocator, self.builder.nodes, starts, counts);
-
-        return packSpan(.{ .start = span.start, .len = span.len });
-    }
-
-    return packSpan(try blocks.collectStatements(self.allocator, self.builder.nodes, starts, counts, parts, last, at_tail));
 }
 
 pub fn appendStatementRows(writer: *anyopaque, source: *const Ast.StatementRows, variables: ?*const Ast.StatementVariables, mode: Ast.AstPayloadOwnership, scopes: ?*const Ast.StatementScopeColumns) Lower.Error!void {

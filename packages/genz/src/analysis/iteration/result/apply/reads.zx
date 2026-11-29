@@ -1,9 +1,17 @@
-import type { Reads } from "./model"
-
-export type Input = Reads.Pick("plan")
-
-export type Output = u32[]
+import type { Input, ReadCursor as Output } from "./model"
 
 export default function (in: Input): Output {
-    return in.plan.reads ?? in.plan.projections
+    const ids = in.plan.reads ?? in.plan.projections
+
+    return {
+        ...in.pick([
+            "lower",
+            "consumer",
+            "state",
+            "buffered"
+        ]),
+        ids,
+        row: 0,
+        running: ids.length != 0
+    }
 }

@@ -80,37 +80,50 @@ export type Reading = {
     verified?: FileVersion
 }
 
-export type ContentRequest = {
-    path: string,
-    directory: bool,
-    directory_entries: bool,
+export enum Operation {
+    Classify,
+    Read,
+    Clock
+}
+
+export type ObservationRequest = {
+    operation: Operation,
+    path?: string,
+    directory?: bool,
+    enabled?: bool,
+    started?: Timestamp,
+    previous?: VersionRequest
+}
+
+export type DirectoryRows = {
+    names: string[],
+    tags: u8[],
+    directory_tag: u8
+}
+
+export type ObservationResult = Classification & {
+    reading?: Reading,
+    entries?: DirectoryRows,
     started?: Timestamp
 }
 
-export declare function classify(
+export type RegistrationRequest = {
+    path?: string,
+    directory_entries?: bool,
+    publication?: Publication
+}
+
+export declare function observe(
     allocator,
     io,
-    path: string,
-    previous: VersionRequest?
-): Classification throws { OutOfMemory }
+    request: ObservationRequest
+): ObservationResult throws { OutOfMemory }
 
-export declare function readObservationContent(
-    allocator,
-    io,
-    request: ContentRequest
-): Reading throws { OutOfMemory }
-
-export declare function openRegistration(
+export declare function registrationSlot(
     allocator,
     registration: Registration,
-    path: string,
-    directory_entries: bool
-): Slot throws { ObservationFailure }
-
-export declare function publishObservation(
-    registration: Registration,
-    next: Publication
-): void throws { ObservationFailure }
+    request: RegistrationRequest
+): Slot? throws { ObservationFailure }
 
 export declare function readBundle(
     allocator,
@@ -133,5 +146,3 @@ export declare function readTemplateFile(
     path: string,
     scope_root: string?
 ): u8[]? throws
-
-export declare function observationTime(allocator, io, enabled: bool): Timestamp? throws { OutOfMemory }

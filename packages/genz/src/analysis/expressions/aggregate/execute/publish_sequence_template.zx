@@ -9,16 +9,12 @@ import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { Output as Template } from "../../../templates/model"
 
-export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
-    output: Template
-}
+export type Input = [Lowering, AstWriter, Template]
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { frame, writer, output } = in
+    const [frame, writer, output] = in
 
     requireAllocation(output.valid)
 

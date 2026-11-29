@@ -9,14 +9,14 @@ import {
 import type { Build as Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const { module, text } = in.name
-    const { base } = in
+    const [base, identifiers, name] = in
+    const { module, text, request } = name
 
     if (module == null) {
         return {
             nodes: {
                 tags: [ExpressionsKind.Identifier],
-                offsets: [integers.narrow(in.identifiers)],
+                offsets: [integers.narrow(identifiers)],
                 identifier: [text],
                 string: [],
                 builtin_name: [],
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
                 field_name: []
             },
             root: base,
-            request: in.name.request
+            request
         }
     }
 
@@ -49,6 +49,6 @@ export default function (in: Input): Output {
             field_name: [text]
         },
         root: base + 2,
-        request: in.name.request
+        request
     }
 }

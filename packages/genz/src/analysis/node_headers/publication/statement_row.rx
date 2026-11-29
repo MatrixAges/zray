@@ -14,11 +14,13 @@
         setter={[$store.publication.commit]}
     />
 
-    <Return
-        value={{
-            ...$in,
-            row: $in.row + 1,
-            running: $in.row + 1 < $in.statements.length
-        }}
+    <Call
+        fn="advance"
+        in={[
+            $in.statements,
+            $in.row + 1
+        ]}
     />
+
+    <Return value={$ctx.advance} />
 </Module>

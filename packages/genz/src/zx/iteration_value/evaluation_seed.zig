@@ -40,11 +40,11 @@ pub fn lower(self: *Context, id: ir.ExprId) Lower.Error!?node.ExpressionId {
             return try lowering.field(try lowering.expr(field.target), try std.fmt.allocPrint(lowering.allocator, "{d}", .{field.index}));
         },
         .scope => |scope| return try @import("scope_seed.zig").lower(self, scope),
-        .index => |item| if (self.buffered(lowering.program.expression(item.target).type_id)) return try @import("../intrinsics.zig").index(lowering, try lowering.field(try lowering.expr(item.target), "items"), try lowering.expr(item.index)),
+        .index => |item| if (self.buffered(lowering.program.expression(item.target).type_id)) return try @import("../intrinsics/seed.zig").index(lowering, try lowering.field(try lowering.expr(item.target), "items"), try lowering.expr(item.index)),
         .length => |child| if (self.buffered(lowering.program.expression(child).type_id)) return try lowering.cast(try lowering.typeExpr(value.type_id), try lowering.field(try lowering.field(try lowering.expr(child), "items"), "len")),
         .list_update => |write| if (self.buffered(lowering.program.expression(write.target).type_id)) return try @import("mutation_seed.zig").update(self, id),
         .list_operation => |operation| if (self.buffered(lowering.program.expression(operation.target).type_id)) return try @import("mutation_seed.zig").operation(self, id),
-        .list => |items| if (self.buffered(value.type_id)) return try @import("list.zig").lower(self, value.type_id, items),
+        .list => |items| if (self.buffered(value.type_id)) return try @import("list_seed.zig").lower(self, value.type_id, items),
         .call => |call| {
             if (analysis.represented(lowering, lowering.program.expression(call.argument).type_id)) return try @import("invocation.zig").lower(self, id, value, lowering.value_functions[@backingInt(call.function)]);
         },
@@ -57,7 +57,7 @@ pub fn lower(self: *Context, id: ir.ExprId) Lower.Error!?node.ExpressionId {
         .none => try lowering.cast(try @import("types.zig").get(self, value.type_id), try lowering.builder.expression(.null_value)),
         .some => |child| try lowering.cast(try @import("types.zig").get(self, value.type_id), try lowering.expr(child)),
         .binary => try lowering.regular(id),
-        .object, .tuple => try @import("list.zig").Aggregate.lower(self, id),
+        .object, .tuple => try @import("aggregate_seed.zig").lower(self, id),
         .list_operation => try @import("../collections_seed.zig").lower(lowering, id, try @import("types.zig").get(self, value.type_id), false),
         .conditional => |conditional| try lowering.builder.expression(.{ .conditional = .{
             .condition = try lowering.expr(conditional.condition),

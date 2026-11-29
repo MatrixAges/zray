@@ -3,106 +3,43 @@
 
     <Args in={Snapshot.AddInput} out={Snapshot.Admission} />
 
-    <Call
-        fn="index.openRegistration"
-        in={[
-            $in.registration,
-            $in.path,
-            $in.directory_entries
-        ]}
-    />
-
-    <Call
-        fn="admit"
-        in={[
-            $ctx.openRegistration,
-            $in.directory_entries
-        ]}
-    />
-
-    <If on={$ctx.admit == Snapshot.Admission.Unchanged}>
-        <If on={$in.backend_input && $ctx.openRegistration.backend_preloaded}>
-            <Call
-                fn="index.publishObservation"
-                in={[
-                    $in.registration,
-                    {
-                        directory_entries: $ctx.openRegistration.directory_entries,
-                        consumed: $ctx.openRegistration.consumed,
-                        consistent: true,
-                        backend_preloaded: false
-                    }
-                ]}
-            />
-        </If>
-
-        <Return value={$ctx.admit} />
-    </If>
-
-    <If on={$ctx.openRegistration.reusable != null}>
+    <Task name="lookup" out={$ctx.registrationSlot}>
         <Call
-            fn="index.classify"
+            fn="index.registrationSlot"
             in={[
-                $ctx.openRegistration.path,
-                $ctx.openRegistration.reusable.request
+                $in.registration,
+                {
+                    path: $in.path,
+                    directory_entries: $in.directory_entries
+                }
             ]}
         />
+    </Task>
 
-        <If on={$ctx.classify.failure != null}>
-            <Call fn="probe_fact" in={$ctx.classify} />
+    <If on={$ctx.task.lookup != null}>
+        <Call
+            module="admission"
+            in={{
+                slot: $ctx.task.lookup,
+                directory_entries: $in.directory_entries,
+                backend_input: $in.backend_input
+            }}
+        />
 
+        <If on={$ctx.admission.publication != null}>
             <Call
-                fn="index.publishObservation"
+                fn="index.registrationSlot"
                 in={[
                     $in.registration,
                     {
-                        directory_entries: false,
-                        consumed: false,
-                        consistent: true,
-                        backend_preloaded: false,
-                        fact: $ctx.probe_fact.fact
+                        publication: $ctx.admission.publication
                     }
                 ]}
             />
-
-            <Return value={$ctx.admit} />
         </If>
 
-        <If on={$ctx.classify.unchanged}>
-            <Call
-                fn="index.publishObservation"
-                in={[
-                    $in.registration,
-                    {
-                        directory_entries: false,
-                        consumed: false,
-                        consistent: true,
-                        backend_preloaded: false,
-                        fact: $ctx.openRegistration.reusable.fact
-                    }
-                ]}
-            />
-
-            <Return value={$ctx.admit} />
-        </If>
+        <Return value={$ctx.admission.admission} />
     </If>
 
-    <Call
-        module="read_current"
-        in={{
-            slot: $ctx.openRegistration,
-            directory_entries: $in.directory_entries,
-            backend_input: $in.backend_input
-        }}
-    />
-
-    <Call
-        fn="index.publishObservation"
-        in={[
-            $in.registration,
-            $ctx.read_current
-        ]}
-    />
-
-    <Return value={$ctx.admit} />
+    <Return value={Snapshot.Admission.Unchanged} />
 </Module>

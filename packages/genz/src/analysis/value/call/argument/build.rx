@@ -4,15 +4,9 @@
 
     <Args in={Borrow.Publication} out={AST.StatementValue} />
 
-    <Call
-        fn="prepare"
-        in={$in.omit([
-            "writer",
-            "frame"
-        ])}
-    />
+    <Call fn="prepare" in={$in} />
 
-    <Call module="object" in={$in.pick(["object"])} />
+    <Call module="object" in={$in} />
 
     <Call fn="../../../aggregate/binding/reference" in={$ctx.prepare.binding} />
     <Call fn="rows.requireAllocation" in={$ctx.prepare.valid && $ctx.reference.valid} />
@@ -90,10 +84,13 @@
         ]}
     />
 
-    <Return
-        value={{
-            root: $ctx.result.root,
-            span: $ctx.publish_binding
-        }}
+    <Call
+        fn="../../../../ast/statements/published"
+        in={[
+            $ctx.result.root,
+            $ctx.publish_binding
+        ]}
     />
+
+    <Return value={$ctx.published} />
 </Module>

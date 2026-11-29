@@ -1,0 +1,22 @@
+<Module>
+    <Type from="model" as="Proof" />
+
+    <Args in={Proof.Walk} out={Proof.Walk} />
+
+    <Call
+        fn="work"
+        in={{
+            index: $in.index,
+            item: $in.exports[$in.index],
+            output_base: $in.output_base
+        }}
+    />
+
+    <Return
+        value={{
+            ...$in,
+            index: $in.index + 1,
+            work: $ctx.work
+        }}
+    />
+</Module>

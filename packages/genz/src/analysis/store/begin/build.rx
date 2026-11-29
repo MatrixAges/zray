@@ -6,14 +6,7 @@
 
     <Call
         fn="collect"
-        in={$in.pick([
-            "control",
-            "values",
-            "function_modes",
-            "first",
-            "count",
-            "index"
-        ])}
+        in={$in}
     />
 
     <If on={$ctx.collect.length == 0}>
@@ -24,10 +17,10 @@
 
     <Call
         fn="emit"
-        in={{
-            slots: $ctx.collect,
-            bases: $ctx.readAstOrigin
-        }}
+        in={[
+            $ctx.collect,
+            $ctx.readAstOrigin
+        ]}
     />
 
     <Call fn="../rows.requireAllocation" in={$ctx.emit.valid} />
@@ -62,10 +55,10 @@
 
     <Call
         fn="../../node_headers/block/span"
-        in={{
-            start: $ctx.emit.body,
-            count: 1
-        }}
+        in={[
+            $ctx.emit.body,
+            1
+        ]}
     />
 
     <Return value={$ctx.span} />

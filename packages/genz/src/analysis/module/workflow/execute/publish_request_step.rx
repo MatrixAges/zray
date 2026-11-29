@@ -5,20 +5,16 @@
 
     <Store from="emission" as="emission" />
 
+    <Call fn="next_step" in={$in} />
+
     <Call
         fn="submit"
-        in={{
-            step: $in.steps[$in.index],
-            comparison: 0
-        }}
+        in={[
+            $ctx.next_step.step,
+            0
+        ]}
         setter={[$store.emission.operation]}
     />
 
-    <Return
-        value={{
-            steps: $in.steps,
-            index: $in.index + 1,
-            running: $in.index + 1 < $in.steps.length
-        }}
-    />
+    <Return value={$ctx.next_step.next} />
 </Module>

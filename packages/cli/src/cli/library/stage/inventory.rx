@@ -1,0 +1,40 @@
+<Module>
+    <Type from="model" as="Stage" />
+
+    <Args in={Stage.Input} out={Stage.Input} />
+
+    <If on={$in.build_source != null}>
+        <Call
+            module="write_file"
+            in={{
+                directory: $in.resources.directory,
+                path: $in.files.build_path,
+                source: $in.build_source
+            }}
+        />
+
+        <Call
+            module="../inventory/collect"
+            in={{
+                directory: $in.resources.directory
+            }}
+        />
+
+        <If on={$ctx.collect.valid}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Stage.Phase.Inventory,
+                    inventory: $ctx.collect
+                }}
+            />
+        </If>
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Stage.Phase.Done
+        }}
+    />
+</Module>

@@ -1,14 +1,11 @@
 import relativeFrom from "../../../standard/path/relative_from"
 import resolvePathParts from "../../../standard/path/resolve"
 
-import type { AnalysisInput } from "./model"
+import type { AnalysisInput, Paths } from "./model"
 
 export type Input = AnalysisInput.Pick("root", "entry")
 
-export type Output = {
-    root: string,
-    owner: string
-}
+export type Output = Paths
 
 export default function (in: Input): Output {
     const root = resolvePathParts([in.root])

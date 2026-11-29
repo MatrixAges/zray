@@ -30,7 +30,7 @@ pub fn clear(self: *Lower, body: *std.ArrayList(node.Statement), id: ir.ExprId, 
             try clear(self, &present, id, child, payload, slot);
 
             try body.append(self.allocator, try self.builder.branch(
-                try @import("../../intrinsics.zig").binary(self, .not_equal, value, try self.builder.expression(.null_value)),
+                try @import("../../intrinsics/seed.zig").binary(self, .not_equal, value, try self.builder.expression(.null_value)),
                 present.items,
                 &.{},
             ));

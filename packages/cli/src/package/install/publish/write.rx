@@ -3,19 +3,15 @@
 
     <Args in={Installation.Publication} out={Installation.Result} />
 
-    <Store from="../fresh/lock" as="lock" />
-
     <Call
-        fn="../effects.publicationLock"
-        in={[
-            $in.configuration,
-            $in.previous,
-            $store.lock.build.packages,
-            $store.lock.build.dependencies
-        ]}
+        module="source"
+        in={$in.pick([
+            "configuration",
+            "previous"
+        ])}
     />
 
-    <If on={$ctx.publicationLock == null}>
+    <If on={$ctx.source == null}>
         <Return
             value={{
                 status: Installation.Status.WorkspaceChangedDuringInstall
@@ -25,7 +21,7 @@
 
     <Call
         fn="../../graph/installed/lock_digest"
-        in={$ctx.publicationLock ?? ""}
+        in={$ctx.source ?? ""}
     />
 
     <Call
@@ -39,9 +35,8 @@
     <Call
         fn="size"
         in={[
-            $ctx.publicationLock,
-            $ctx.mapping,
-            $in.maximum_bytes
+            $ctx.source,
+            $ctx.mapping
         ]}
     />
 
@@ -57,7 +52,7 @@
         fn="artifacts"
         in={{
             root: $in.root,
-            lock: $ctx.publicationLock ?? "",
+            lock: $ctx.source ?? "",
             mapping: $ctx.mapping,
             digest: $ctx.lock_digest
         }}
@@ -69,13 +64,9 @@
     />
 
     <If on={$in.previous != null}>
-        <Call
-            fn="../effects.readFile"
-            in={{
-                path: $ctx.artifacts.lock.path,
-                max_bytes: $in.maximum_bytes - 1
-            }}
-        />
+        <Call fn="lock_read" in={$ctx.artifacts.lock.path} />
+
+        <Call fn="../effects.readFile" />
 
         <Call
             fn="../effects.equals"

@@ -1,5 +1,11 @@
+import type { ExpressionsKind } from "ast_rows"
+import type { Contracts } from "core/contract_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Stores } from "core/store_table/model"
+import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
-import type { Input as Construction, Policy } from "../model"
+import type { Functions } from "../../model"
+import type { Input as Construction } from "../model"
 
 export { materializeType, StoredType } from "lowering_host"
 
@@ -9,8 +15,29 @@ export { Mode } from "../model"
 export type Input = {
     frame: Lowering,
     id: u32,
-    policy: Policy,
+    active: bool,
+    selected: bool,
+    borrow: Borrow,
     target?: u32
+}
+
+export type Borrow = {
+    types: Table,
+    functions: Functions.Pick(
+        "output_types",
+        "native_modules",
+        "expressions",
+        "stores",
+        "contracts"
+    ),
+    expressions: Expressions,
+    stores: Stores,
+    contracts: Contracts,
+    output_type: u32,
+    function_limit: u64,
+    value_kind: ExpressionsKind,
+    iteration: bool,
+    referenced: bool
 }
 
 export type Output = Construction.Pick("mode", "layout", "type_expr", "storage_layout")

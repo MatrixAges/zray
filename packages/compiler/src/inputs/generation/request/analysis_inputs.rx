@@ -5,20 +5,22 @@
     <Args in={Request.Analyze} out={Operation.Preparation} />
 
     <Call fn="template_rows" in={$in.catalog.sources} />
+    <Call fn="store_rows" in={$in.catalog.modules} />
 
     <Call
         fn="../../fingerprint/text"
-        in={{
-            first: $in.packages.specifiers,
-            second: $in.packages.entries,
-            count: $in.packages.count
-        }}
+        in={[
+            $in.packages.specifiers,
+            $in.packages.entries,
+            $in.packages.count
+        ]}
     />
 
     <Return
         value={{
             catalog: $in.catalog,
             template_rows: $ctx.template_rows,
+            store_rows: $ctx.store_rows,
             package_digest: $ctx.text
         }}
     />

@@ -1,33 +1,42 @@
-import type { Index } from "../../store/references/model"
-import type { Failure, Plan, Visit as Output } from "./workflow"
+import record from "./record"
 
-export type Input = {
-    cursor: Output,
-    next: u64,
-    edge?: u64,
-    plan?: Plan,
-    namespaces?: Index,
-    failure?: Failure
-}
+import type { Decision, Visit as Output } from "./workflow"
+
+export type Input = [Output, u64, u64?, Decision?]
 
 export default function (in: Input): Output {
-    const { cursor, edge, failure } = in
+    const [cursor, next, edge, decision] = in
 
-    if (failure != null) {
-        return {
-            ...cursor,
-            plan: {
-                ...cursor.plan,
-                failure
+    if (decision != null) {
+        const { failure, entry } = decision
+
+        if (failure != null) {
+            return {
+                ...cursor,
+                plan: {
+                    ...cursor.plan,
+                    failure
+                }
+            }
+        }
+
+        if (entry != null) {
+            return {
+                ...cursor,
+                plan: record({
+                    plan: cursor.plan,
+                    entry
+                }),
+                namespaces: decision.namespaces,
+                next,
+                edge: edge == null ? cursor.edge : edge + 1
             }
         }
     }
 
     return {
         ...cursor,
-        plan: in.plan ?? cursor.plan,
-        namespaces: in.namespaces ?? cursor.namespaces,
-        next: in.next,
+        next,
         edge: edge == null ? cursor.edge : edge + 1
     }
 }

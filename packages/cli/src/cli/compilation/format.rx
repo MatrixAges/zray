@@ -5,33 +5,9 @@
     <Args in={Compile.Request} out={Compile.Outcome} />
 
     <Call
-        fn="is_configuration"
-        in={{
-            path: $in.input,
-            explicit: $in.explicit_config
-        }}
-    />
-
-    <If on={$ctx.is_configuration}>
-        <Return
-            value={{
-                status: IO.Status.Configuration
-            }}
-        />
-    </If>
-
-    <Call
-        fn="index.resolveCompilationEntry"
-        in={[
-            $in.compilation,
-            false
-        ]}
-    />
-
-    <Call
         fn="../lint/index.readInput"
         in={[
-            $ctx.resolveCompilationEntry,
+            $in.input,
             16 * 1024 * 1024,
             false
         ]}
@@ -41,7 +17,7 @@
         <Call
             fn="stage_diagnostic"
             in={{
-                path: $ctx.resolveCompilationEntry,
+                path: $in.input,
                 message: $ctx.readInput.error_name
             }}
         />
@@ -59,7 +35,7 @@
                 fn="../lint/index.formatSource"
                 in={[
                     $ctx.readInput.bytes,
-                    $ctx.resolveCompilationEntry
+                    $in.input
                 ]}
             />
 
@@ -67,7 +43,7 @@
                 <Call
                     fn="../lint/source/issue_text"
                     in={{
-                        path: $ctx.resolveCompilationEntry,
+                        path: $in.input,
                         issue: $ctx.formatSource.issue
                     }}
                 />
@@ -83,11 +59,12 @@
                     <Call
                         module="output"
                         in={{
-                            ...$in,
+                            settings: $in.settings,
+                            formatting_notice: $in.formatting_notice,
                             text: {
                                 source: $ctx.formatSource.source,
                                 abi: "",
-                                input_path: $ctx.resolveCompilationEntry,
+                                input_path: $in.input,
                                 original: $ctx.readInput.bytes
                             }
                         }}

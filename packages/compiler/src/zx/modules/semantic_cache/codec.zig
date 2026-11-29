@@ -28,7 +28,7 @@ pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, conte
         const shape = layout.executeValue(empty.allocator(), compiler_digest.len) catch unreachable;
         const payload_start: usize = @intCast(shape.payload_start);
 
-        try @import("../../artifact_codec/json_writer.zig").writeInto(out, value, payload_start);
+        try @import("../../artifact_codec/json.zig").writeInto(out, value, payload_start);
 
         const encoded = out.writer.buffered();
 
@@ -50,7 +50,7 @@ pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, conte
         const compiler_hex = std.fmt.bytesToHex(compiler_digest, .lower);
         const header_size = marker.len + compiler_hex.len + 1 + compiler_hex.len + 1;
 
-        try @import("../../artifact_codec/json_writer.zig").writeInto(out, value, header_size);
+        try @import("../../artifact_codec/json.zig").writeInto(out, value, header_size);
 
         const encoded = out.writer.buffered();
         var digest: [32]u8 = undefined;
@@ -97,7 +97,7 @@ pub fn decodeForPath(allocator: std.mem.Allocator, bytes: []const u8, compiler_d
     errdefer arena.deinit();
 
     const memory = arena.allocator();
-    const scanner = @import("../../artifact_codec/json_scanner.zig");
+    const scanner = @import("../../artifact_codec/json.zig");
 
     if (!payload.current_ir) {
         const version = scanner.parse(struct { ir_version: u32 }, memory, payload.bytes, maximum_depth, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
@@ -151,7 +151,7 @@ fn decodeSeed(allocator: std.mem.Allocator, bytes: []const u8, compiler_digest: 
 }
 
 fn validateSeed(allocator: std.mem.Allocator, module: *const Artifact.Module) Error!void {
-    if (!module.functions.validStructure() or !module.native_modules.validStructure() or !module.stores.validStructure() or !@import("../../ir/type_rules.zig").validate(module.types)) return error.InvalidCache;
+    if (!module.functions.validStructure() or !module.native_modules.validStructure() or !module.stores.validStructure() or !@import("../../ir/validate.zig").validateTypes(module.types)) return error.InvalidCache;
 
     const constants = @import("../../analysis/constants/input.zig").nativeValid;
 

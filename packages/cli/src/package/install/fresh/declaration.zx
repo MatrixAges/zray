@@ -1,0 +1,43 @@
+import memory from "memory"
+
+import type { DeclarationInput } from "./model"
+
+export type Input = DeclarationInput & {
+    cursor: u64,
+    production: u64
+}
+
+export type Output = {
+    name: string,
+    requirement: string,
+    development: bool
+}
+
+export default function (in: Input): Output {
+    const { archive, workspace, owner, cursor, production } = in
+
+    if (archive != null) {
+        return {
+            ...archive[cursor],
+            development: false
+        }
+    }
+
+    if (cursor < production) {
+        return {
+            name: memory.readListText(workspace.production_names, owner, cursor),
+            requirement:
+                memory.readListText(workspace.production_requirements, owner, cursor),
+            development: false
+        }
+    }
+
+    const row = cursor - production
+
+    return {
+        name: memory.readListText(workspace.development_names, owner, row),
+        requirement:
+            memory.readListText(workspace.development_requirements, owner, row),
+        development: true
+    }
+}

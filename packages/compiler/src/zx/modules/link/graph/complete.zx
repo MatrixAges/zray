@@ -1,0 +1,36 @@
+import memory from "memory"
+
+import type { Index } from "core/bytes/index/model"
+import type { Graph } from "../../../../rx/dependency_graph/model"
+import type { Output as Walk } from "../../../../rx/dependency_graph/walk"
+import type { Output, Status } from "./model"
+
+export type Input = [Status, u8[][], Index, Graph, u64?, Walk?]
+
+export default function (in: Input): Output {
+    const [status, paths, index, graph, entry, walk] = in
+
+    if (walk == null) {
+        return {
+            status,
+            registration: [],
+            entry: null,
+            dependencies: [],
+            paths,
+            buckets: index.buckets,
+            offsets: graph.offsets,
+            targets: graph.targets
+        }
+    }
+
+    return {
+        status,
+        registration: memory.borrowU64Range(walk.order, 0, walk.count),
+        entry,
+        dependencies: memory.borrowU64Range(walk.order, 0, walk.count - 1),
+        paths,
+        buckets: index.buckets,
+        offsets: graph.offsets,
+        targets: graph.targets
+    }
+}

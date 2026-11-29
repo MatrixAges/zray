@@ -64,13 +64,13 @@ pub fn lowerTerm(frame: *anyopaque, id: u32, operation: evaluate.Api.LowerTerm) 
         .Object => try aggregate.object(self, expression, row.value.object),
         .ValueObject => try aggregate.objectValue(self, expression),
         .ValueSequence => try @import("../../aggregate/sequence.zig").lower(self, expression, row, row.value.tuple, true),
-        .BufferedList => try @import("../../iteration_value/list.zig").lower(self.iteration_value.?, row.type_id, row.value.list),
-        .BufferedAggregate => try @import("../../iteration_value/list.zig").Aggregate.lower(self.iteration_value.?, expression),
+        .BufferedList => try @import("../../iteration_value/root.zig").Literals.lowerList(self.iteration_value.?, row.type_id, row.value.list),
+        .BufferedAggregate => try @import("../../iteration_value/root.zig").Literals.lowerAggregate(self.iteration_value.?, expression),
         .Collection => try collections.run(self, expression, null, false),
         .CollectionLayout => try collections.run(self, expression, try self.layoutExpr(row.type_id), false),
         .BufferedCollection => try collections.run(self, expression, try mode_types.get(self.iteration_value.?, row.type_id), false),
         .RemovedCollection => try collections.run(self, expression, null, true),
-        .Update => try @import("../../list_update.zig").lower(self, expression),
+        .Update => try @import("../../collections/branch.zig").lowerUpdate(self, expression),
         .Transform => try @import("../../transform.zig").lower(self, expression, row.value.transform),
         .Scope => try scope.lower(self, row.value.scope),
         .ValueScope => try scope.lowerValue(self, row.value.scope),
@@ -78,12 +78,8 @@ pub fn lowerTerm(frame: *anyopaque, id: u32, operation: evaluate.Api.LowerTerm) 
         .Iteration => try iteration.lower(self, expression, row.value.iteration),
         .ValueIteration => try iteration.lowerValue(self, expression, row.value.iteration),
         .DiscardIteration => try iteration.discard(self, expression),
-        .Call => try @import("../../regular_call/root.zig").lower(self, row.value.call),
+        .Call => try @import("../../invocation/execute.zig").planned(self, row.value.call),
         .ValueCall => try value_call.invocation(self, row.value.call),
         .BufferedCall, .BufferedValueCall => try @import("../../iteration_value/invocation.zig").lower(self.iteration_value.?, expression, row, operation == .BufferedValueCall),
     });
-}
-
-pub fn invalidLowering() u32 {
-    unreachable;
 }

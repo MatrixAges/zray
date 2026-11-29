@@ -1,39 +1,11 @@
 <Module>
-    <Type from="model" as="State" />
+    <Type from="model" as="Discovery" />
 
-    <Args in={State.RootInput} out={void} />
+    <Args in={Discovery.Exchange} out={Discovery.Exchange} />
 
-    <Store from="seen" as="seen" />
-
-    <Call
-        fn="index.registerRoot"
-        in={[
-            $in.discovery,
-            $in.path,
-            $in.source,
-            $in.recorded
-        ]}
-    />
-
-    <Call
-        fn="record_seen"
-        in={{
-            state: $store.seen.state,
-            path: $in.path
-        }}
-        setter={[$store.seen.state]}
-    />
-
-    <Loop on={$in.running}>
-        <Call
-            module="walk"
-            in={{
-                discovery: $in.discovery,
-                known: $in.known,
-                root: $in.root,
-                index: $ctx.registerRoot,
-                running: true
-            }}
-        />
+    <Loop on={!$in.waiting && $in.phase != Discovery.Phase.Done}>
+        <Call module="step" in={$in} />
     </Loop>
+
+    <Return value={$ctx.step} />
 </Module>

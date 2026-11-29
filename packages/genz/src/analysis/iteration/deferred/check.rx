@@ -16,14 +16,15 @@
         on={$ctx.range.first == $ctx.range.end ||
             (!$in.classify && !$in.inline_lists)}
     >
-        <Return
-            value={{
-                ...$ctx.range,
-                delayed: false,
-                emit: $ctx.range.first != $ctx.range.end,
-                skipped: []
-            }}
+        <Call
+            fn="unclassified"
+            in={[
+                $ctx.range.first,
+                $ctx.range.end
+            ]}
         />
+
+        <Return value={$ctx.unclassified} />
     </If>
 
     <If on={$in.classify}>

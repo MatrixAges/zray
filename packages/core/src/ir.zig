@@ -39,7 +39,23 @@ pub const MatchRow = @FieldType(@FieldType(ExpressionRow, "value"), "match_expr"
 pub const SymbolTable = @import("symbol_table/root.zig");
 pub const SymbolStorage = @import("symbol_table/storage.zig");
 pub const Symbol = struct { name: []const u8, type_id: TypeId, span: Span, ownership: Ownership = .copy };
-pub const Export = struct { name: []const u8, type_id: TypeId };
+
+pub const Export = struct {
+    name: []const u8,
+    type_id: TypeId,
+    const memory = @import("memory");
+
+    pub const NameRows = []const memory.NamedId;
+
+    pub fn borrowNames(exports: []const Export) NameRows {
+        return memory.borrowNamedRows("type_id", exports);
+    }
+
+    pub fn viewNames(comptime View: type, rows: *const NameRows) View {
+        return .{ .rows = @ptrCast(rows), .length = rows.len };
+    }
+};
+
 pub const ConstantValue = @import("memory").Scalar;
 
 pub const Constant = struct {

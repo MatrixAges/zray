@@ -1,4 +1,4 @@
-import type { TextColumn } from "memory"
+import type { ReadColumn, TextColumn } from "memory"
 import type { Cycle } from "../model"
 import type { Ranges as SourceRanges } from "../source"
 
@@ -34,8 +34,14 @@ export type RootPaths = Registration.Pick("ranges", "root") & {
 
 export type Input = Registration & RootPaths.Omit("index") & {
     setup?: Setup,
+    selection?: Selection,
     retain_parses: bool,
     retain_dependencies: bool
+}
+
+export type Selection = {
+    records: ReadColumn,
+    width: u64
 }
 
 export type Setup = Index & {
@@ -76,5 +82,6 @@ export type Graph = {
     count: u64,
     batch_ends: u64[],
     dependencies?: Dependencies,
+    selected?: u8[][],
     retain_parses: bool
 }

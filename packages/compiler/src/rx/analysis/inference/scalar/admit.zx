@@ -1,27 +1,40 @@
 import contains from "./contains"
 import { Issue, Shape } from "./model"
 
-export type Input = {
-    allowed: u64,
-    shape: Shape,
-    scalar: u32
-}
+import type { Current, Output } from "./restriction"
 
-export type Output = Issue
+export type Input = [Current, u64?]
 
 export default function (in: Input): Output {
-    if (in.shape == Shape.Scalar) {
-        const accepted = contains({
-            allowed: in.allowed,
-            scalar: in.scalar
-        })
+    const [target, intersection] = in
 
-        return accepted ? Issue.None : Issue.Operator
+    const allowed = intersection ?? 0
+
+    if (allowed == 0) {
+        return {
+            root: target.root,
+            allowed,
+            issue: Issue.Empty,
+            changed: false
+        }
     }
 
-    return match in.shape {
-        Shape.Open => Issue.None,
-        Shape.Concrete => Issue.Operator,
-        _ => Issue.Structure
+    const accepted = target.shape == Shape.Scalar && contains({
+        allowed,
+        scalar: target.scalar
+    })
+
+    const issue = match {
+        accepted => Issue.None,
+        target.shape == Shape.Open => Issue.None,
+        target.shape == Shape.Structure => Issue.Structure,
+        _ => Issue.Operator
+    }
+
+    return {
+        root: target.root,
+        allowed,
+        issue,
+        changed: target.previous != intersection
     }
 }

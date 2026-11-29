@@ -1,4 +1,7 @@
+import type { ListColumn } from "memory"
 import type { Action } from "./body/model"
+
+export type { ListColumn } from "memory"
 
 export enum Step {
     Prefetch,
@@ -20,7 +23,9 @@ export enum Step {
     PublishFunction,
     Observations,
     Exports,
-    Retain
+    Retain,
+    ReadObservations,
+    RestoreObservations
 }
 
 export type Selection = {
@@ -40,7 +45,8 @@ export type Command = {
     visible?: u64,
     function?: u32,
     entry?: u32,
-    message?: string
+    message?: string,
+    shared?: bool
 }
 
 export type Effect = Command & {
@@ -52,5 +58,6 @@ export type Effect = Command & {
     entry_function?: u32,
     entry_natives: u32?[],
     entry_rx: bool,
-    entry_members: bool
+    entry_members: bool,
+    observed_functions?: ListColumn
 }

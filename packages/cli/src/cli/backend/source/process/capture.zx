@@ -1,19 +1,15 @@
-import { readChunk } from "backend_process"
+import { Capture } from "backend_process"
 
-import { output_limit, reserve_bytes } from "./const"
+import { output_limit } from "./const"
 
-import type { Pipes as Input } from "backend_process"
+export type Input = u64?
 
-export type Output = bool
+export type Output = Capture
 
 export default function (in: Input): Output {
-    return loop({
-        length: readChunk(in, reserve_bytes)
-    }, {
-        while: state => state.length != null && state.length <= output_limit,
-        next: state => {
-            state.length = readChunk(in, reserve_bytes)
-        },
-        return: state => state.length == null
-    })
+    if (in == null) {
+        return Capture.Done
+    }
+
+    return in <= output_limit ? Capture.More : Capture.Limit
 }

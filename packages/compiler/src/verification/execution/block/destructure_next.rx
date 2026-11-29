@@ -1,33 +1,13 @@
 <Module>
     <Type from="destructure" as="Destructure" />
-    <Type from="effect/model" as="Operation" />
 
     <Args in={Destructure.Output} out={Destructure.Output} />
 
-    <If on={$in.symbols[$in.first + $in.field] != null}>
-        <Call
-            fn="../expression/field"
-            in={{
-                value: $in.value,
-                layout: $in.layout,
-                index: $in.field
-            }}
-        />
+    <Call fn="destructure_step" in={$in} />
 
-        <Call
-            module="effect/run"
-            in={{
-                step: Operation.Step.Bind,
-                row: $in.symbols[$in.first + $in.field],
-                value: $ctx.field
-            }}
-        />
+    <If on={$ctx.destructure_step.binding != null}>
+        <Call module="effect/run" in={$ctx.destructure_step.binding} />
     </If>
 
-    <Return
-        value={{
-            ...$in,
-            field: $in.field + 1
-        }}
-    />
+    <Return value={$ctx.destructure_step.cursor} />
 </Module>

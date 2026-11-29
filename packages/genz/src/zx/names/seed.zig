@@ -13,11 +13,11 @@ pub fn create(allocator: std.mem.Allocator, program: ir.Program, origins: anytyp
 pub fn createWith(allocator: std.mem.Allocator, program: ir.Program, origins: anytype, known: ?Capabilities) Error!Names {
     const type_names = try typeNamesIn(allocator, program, origins);
     const functions = try allocator.alloc([]const u8, program.functions.count());
-    const io_functions = if (known) |facts| facts.io else try @import("../io.zig").functions(allocator, program);
+    const io_functions = if (known) |facts| facts.io else try @import("../entry_flags/seed.zig").Io.functions(allocator, program);
 
     defer if (known == null) allocator.free(io_functions);
 
-    const process_functions = if (known) |facts| facts.process else try @import("../io.zig").Capabilities.functions(allocator, program, .process);
+    const process_functions = if (known) |facts| facts.process else try @import("../entry_flags/seed.zig").Io.Capabilities.functions(allocator, program, .process);
 
     defer if (known == null) allocator.free(process_functions);
 

@@ -1,7 +1,8 @@
 <Module>
     <Type from="../model" as="Lint" />
+    <Type from="model" as="Semantic" />
 
-    <Args in={Lint.SemanticLoaded} out={Lint.SemanticPass} />
+    <Args in={Lint.SemanticLoaded} out={Semantic.Step} />
 
     <Call fn="entry_kind" in={$in.project.entry} />
 
@@ -17,7 +18,6 @@
         <Call
             module="../special/run"
             in={{
-                check: $in.host,
                 path: $ctx.resolve,
                 root: $in.project.root,
                 store: $ctx.entry_kind == Lint.Entry.Store,
@@ -39,55 +39,16 @@
     <If on={!$ctx.export_override.valid}>
         <Return
             value={{
+                stage: Semantic.Stage.Done,
                 outcome: Lint.SemanticOutcome.MissingPublicModules
-            }}
-        />
-    </If>
-
-    <Call
-        fn="../index.analyzeSemanticLibrary"
-        in={[
-            $in.host,
-            $ctx.export_override.entry
-        ]}
-    />
-
-    <If on={$ctx.analyzeSemanticLibrary != null}>
-        <Call
-            module="../reachable/run"
-            in={{
-                items: $ctx.analyzeSemanticLibrary,
-                maximum_lines: $in.maximum_lines
-            }}
-        />
-
-        <If on={$ctx.run != null}>
-            <Return
-                value={{
-                    outcome: Lint.SemanticOutcome.Invalid,
-                    failure: $ctx.run
-                }}
-            />
-        </If>
-
-        <Call
-            fn="../index.linkSemanticLibrary"
-            in={[
-                $in.host,
-                false
-            ]}
-        />
-
-        <Return
-            value={{
-                outcome: Lint.SemanticOutcome.Valid
             }}
         />
     </If>
 
     <Return
         value={{
-            outcome: Lint.SemanticOutcome.Invalid
+            stage: Semantic.Stage.AnalyzeLibrary,
+            entry: $ctx.export_override.entry
         }}
     />
 </Module>

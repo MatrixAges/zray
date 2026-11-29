@@ -1,53 +1,35 @@
 <Module>
-    <Type from="index" as="Discovery" />
-    <Type from="model" as="Import" />
+    <Type from="model" as="Discovery" />
+    <Type from="index" as="IO" />
 
-    <Args in={Import.Header} out={Import.Header} />
+    <Args in={Discovery.Exchange} out={Discovery.Exchange} />
 
     <Store from="seen" as="seen" />
 
-    <Call
-        fn="index.resolveImport"
-        in={[
-            $in.discovery,
-            $in.imports[$in.index],
-            $in.owner
-        ]}
-    />
+    <If on={$in.resolved != null && $in.resolved.target != IO.Target.Deferred}>
+        <If on={$in.resolved.compiled != null}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Discovery.Phase.AdmitCompiled,
+                    waiting: true
+                }}
+            />
+        </If>
 
-    <If on={$ctx.resolveImport.target != Discovery.Target.Deferred}>
-        <If on={$ctx.resolveImport.compiled != null}>
+        <Call fn="../path/is_rx" in={$in.resolved.path} />
+
+        <If on={$ctx.is_rx}>
             <Call
-                fn="index.admitCompiledImport"
-                in={[
-                    $in.discovery,
-                    $ctx.resolveImport.compiled
-                ]}
+                fn="mark_rx"
+                in={$store.seen.state}
+                setter={[$store.seen.state]}
             />
 
             <Else>
-                <Call fn="../path/is_rx" in={$ctx.resolveImport.path} />
+                <Call module="load_source" in={$in} />
 
-                <If on={$ctx.is_rx}>
-                    <Call
-                        fn="mark_rx"
-                        in={$store.seen.state}
-                        setter={[$store.seen.state]}
-                    />
-
-                    <Else>
-                        <Call
-                            module="load_source"
-                            in={{
-                                discovery: $in.discovery,
-                                known: $in.known,
-                                owner: $in.owner,
-                                reference: $in.imports[$in.index],
-                                resolved: $ctx.resolveImport
-                            }}
-                        />
-                    </Else>
-                </If>
+                <Return value={$ctx.load_source} />
             </Else>
         </If>
     </If>
@@ -55,8 +37,8 @@
     <Return
         value={{
             ...$in,
-            index: $in.index + 1,
-            running: $in.index + 1 < $in.imports.length
+            phase: Discovery.Phase.AdvanceImport,
+            index: $in.index + 1
         }}
     />
 </Module>

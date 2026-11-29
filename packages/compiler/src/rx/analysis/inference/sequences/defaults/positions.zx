@@ -2,39 +2,29 @@ import integers from "std:integer"
 
 import intern from "./intern"
 
-import type { Input as Source } from "./model"
-
-export type Input = {
-    source: Source,
-    pending: u64[],
-    keys: u32[],
-    buckets: u32[]
-}
-
-export type Output = {
-    candidates: u32[],
-    elements: u32[]
-}
+import type { CandidateInput as Input, Positions as Output } from "./model"
 
 export default function (in: Input): Output {
+    const [source, pending, stored] = in
+
     const candidates: u32[] = []
     const elements: u32[] = []
 
     return loop({
-        keys: in.keys,
-        buckets: in.buckets,
+        keys: stored.keys,
+        buckets: stored.buckets,
         candidates,
         elements,
         next: 0,
         element: 0,
         open: false
     }, {
-        while: state => state.next < in.pending.length,
+        while: state => state.next < pending.length,
         next: state => {
-            const position = in.pending[state.next]
-            const parents = in.source.graph.parents
-            const classes = in.source.classes
-            const children = in.source.sequences.elements[position]
+            const position = pending[state.next]
+            const parents = source.graph.parents
+            const classes = source.classes
+            const children = source.sequences.elements[position]
 
             if (state.open && state.element == children.length) {
                 state.next += 1
@@ -42,7 +32,7 @@ export default function (in: Input): Output {
             } else {
                 const value = match {
                     state.open => children[state.element],
-                    _ => in.source.sequences.values[position]
+                    _ => source.sequences.values[position]
                 }
                 const entry = intern({
                     parents,

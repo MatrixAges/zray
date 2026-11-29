@@ -2,59 +2,140 @@
     <Type from="../index" as="IO" />
     <Type from="../model" as="Execution" />
 
-    <Args in={Execution.Request} out={Execution.EntryOutcome} />
+    <Args in={Execution.Exchange} out={Execution.Step} />
 
-    <Call fn="admit" in={$in.settings} />
+    <Switch on={$in.phase}>
+        <Case value={Execution.Phase.GatewayStart}>
+            <Call fn="admit" in={$in.settings} />
 
-    <If on={!$ctx.admit.valid}>
-        <Return
-            value={{
-                status: IO.Status.Failed,
-                diagnostic: $ctx.admit.diagnostic
-            }}
-        />
-    </If>
+            <If on={!$ctx.admit.valid}>
+                <Return
+                    value={{
+                        phase: Execution.Phase.Done,
+                        outcome: {
+                            status: IO.Status.Failed,
+                            diagnostic: $ctx.admit.diagnostic
+                        }
+                    }}
+                />
+            </If>
 
-    <Call fn="../index.loadGatewayBuild" in={$in.application} />
-
-    <If on={!$ctx.loadGatewayBuild}>
-        <Return
-            value={{
-                status: IO.Status.Failed
-            }}
-        />
-    </If>
-
-    <Call fn="../index.linkGatewayBuild" in={$in.application} />
-    <Call fn="../index.bindGatewayBuildRoutes" in={$in.application} />
-    <Call fn="../index.openRxApplicationCache" in={$in.application} />
-
-    <If on={$ctx.linkGatewayBuild}>
-        <Call fn="../index.collectGatewayBuildSources" in={$in.application} />
-        <Call fn="../index.emitGatewayBuildServices" in={$in.application} />
-
-        <If on={!$ctx.emitGatewayBuildServices}>
             <Return
                 value={{
-                    status: IO.Status.Failed
+                    phase: Execution.Phase.GatewayLoad
                 }}
             />
-        </If>
+        </Case>
 
-        <Call fn="../index.assembleGatewayBuild" in={$in.application} />
+        <Case value={Execution.Phase.GatewayLoad}>
+            <If on={!$in.valid}>
+                <Return
+                    value={{
+                        phase: Execution.Phase.Done,
+                        outcome: {
+                            status: IO.Status.Failed
+                        }
+                    }}
+                />
+            </If>
 
-        <Else>
-            <Call fn="../index.assembleEmptyGatewayBuild" in={$in.application} />
-        </Else>
-    </If>
+            <Return
+                value={{
+                    phase: Execution.Phase.GatewayLink
+                }}
+            />
+        </Case>
 
-    <Call fn="../index.attachGatewayRunner" in={$in.application} />
+        <Case value={Execution.Phase.GatewayLink}>
+            <Return
+                value={{
+                    phase: Execution.Phase.GatewayBind
+                }}
+            />
+        </Case>
 
-    <Call module="../native_backend" in={$in.application} />
+        <Case value={Execution.Phase.GatewayBind}>
+            <Return
+                value={{
+                    phase: Execution.Phase.GatewayCache
+                }}
+            />
+        </Case>
+
+        <Case value={Execution.Phase.GatewayCache}>
+            <If on={$in.linked}>
+                <Return
+                    value={{
+                        phase: Execution.Phase.GatewaySources
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    phase: Execution.Phase.GatewayEmpty
+                }}
+            />
+        </Case>
+
+        <Case value={Execution.Phase.GatewaySources}>
+            <Return
+                value={{
+                    phase: Execution.Phase.GatewayServices
+                }}
+            />
+        </Case>
+
+        <Case value={Execution.Phase.GatewayServices}>
+            <If on={!$in.valid}>
+                <Return
+                    value={{
+                        phase: Execution.Phase.Done,
+                        outcome: {
+                            status: IO.Status.Failed
+                        }
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    phase: Execution.Phase.GatewayAssemble
+                }}
+            />
+        </Case>
+
+        <Case value={Execution.Phase.GatewayAssemble}>
+            <Return
+                value={{
+                    phase: Execution.Phase.GatewayRunner
+                }}
+            />
+        </Case>
+
+        <Case value={Execution.Phase.GatewayEmpty}>
+            <Return
+                value={{
+                    phase: Execution.Phase.GatewayRunner
+                }}
+            />
+        </Case>
+
+        <Case value={Execution.Phase.GatewayRunner}>
+            <Return
+                value={{
+                    phase: Execution.Phase.ReportCache
+                }}
+            />
+        </Case>
+    </Switch>
 
     <Return
         value={{
-            status: $ctx.native_backend
+            phase: Execution.Phase.Done,
+            outcome: {
+                status: IO.Status.Failed
+            }
         }}
     />
 </Module>

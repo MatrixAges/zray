@@ -22,8 +22,8 @@ destination: Destination,
 selection: Selection,
 selection_rows: memory.ReadFields(selection_fields),
 input: Input,
-pub fn init(self: *Self, allocator: std.mem.Allocator, graph: *const model.Graph, instance: []const u8, artifact: []const u8, destination: load.Destination, seed: bool, selected: ?[]const model.PublicReference, export_buckets: ?[]u64) void {
-    self.graph.init(allocator, graph);
+pub fn init(self: *Self, graph: *const model.Graph, instance: []const u8, artifact: []const u8, destination: load.Destination, seed: bool, selected: ?[]const model.PublicReference, export_buckets: ?[]u64) void {
+    self.graph.init(graph);
 
     const origins = destination.origins.items.view();
 
@@ -59,8 +59,8 @@ pub const GraphView = struct {
             initializer_rows: memory.ReadFields(initializer_fields),
             initializers: std.meta.Child(@FieldType(GraphShape, "initializers")),
             input: GraphShape,
-            pub fn init(self: *@This(), allocator: std.mem.Allocator, graph: *const model.Graph) void {
-                self.program.init(allocator, &graph.program, .{});
+            pub fn init(self: *@This(), graph: *const model.Graph) void {
+                self.program.init(&graph.program, .{});
 
                 self.origins = Origins.Table.borrow(@TypeOf(self.origins), graph.nominal_types);
 
@@ -145,7 +145,7 @@ pub const Validation = struct {
         const ValidationInput = std.meta.Child(rule.Input);
         var graph: View(std.meta.Child(@FieldType(ValidationInput, "graph"))) = undefined;
 
-        graph.init(temporary, &library);
+        graph.init(&library);
 
         const buckets: []u64 = if (names) |value| value.storage else &.{};
         const input: ValidationInput = .{ .graph = &graph.input, .index_capacity = buckets.len };
@@ -170,7 +170,7 @@ pub const Validation = struct {
         const ValidationInput = std.meta.Child(rule.Input);
         var graph: View(std.meta.Child(@FieldType(ValidationInput, "graph"))) = undefined;
 
-        graph.init(temporary, &library);
+        graph.init(&library);
 
         const StoreState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
 

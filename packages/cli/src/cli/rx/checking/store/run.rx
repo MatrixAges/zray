@@ -1,43 +1,71 @@
 <Module>
     <Type from="model" as="Store" />
 
-    <Args in={Store.Input} out={bool} />
+    <Args in={Store.Input} out={Store.Step} />
 
     <Store from="seen" as="seen" />
 
-    <If on={$in.root_count != 0}>
-        <Loop on={$in.running}>
-            <Call
-                module="load_root"
-                in={{
-                    check: $in.check,
-                    root_count: $in.root_count,
-                    index: 0,
-                    running: true
+    <Switch on={$in.phase}>
+        <Case value={Store.Phase.Graph}>
+            <If on={$in.valid}>
+                <Return
+                    value={{
+                        phase: Store.Phase.Signatures
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Store.Phase.Signatures}>
+            <If on={$in.valid}>
+                <Return
+                    value={{
+                        phase: Store.Phase.Registry
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Store.Phase.Registry}>
+            <Return
+                value={{
+                    phase: Store.Phase.Done,
+                    valid: $in.valid
                 }}
             />
-        </Loop>
-    </If>
+        </Case>
 
-    <Call
-        fn="../index.buildStoreCheckGraph"
-        in={[
-            $in.check,
-            $store.seen.visited.imports
-        ]}
+        <Case value={Store.Phase.Start}>
+            <Call
+                module="roots"
+                in={$in.pick([
+                    "root_count",
+                    "index",
+                    "paths"
+                ])}
+            />
+
+            <Return value={$ctx.roots} />
+        </Case>
+
+        <Case value={Store.Phase.ReadRoot}>
+            <Call
+                module="roots"
+                in={$in.pick([
+                    "root_count",
+                    "index",
+                    "paths"
+                ])}
+            />
+
+            <Return value={$ctx.roots} />
+        </Case>
+    </Switch>
+
+    <Return
+        value={{
+            phase: Store.Phase.Done,
+            valid: false
+        }}
     />
-
-    <If on={!$ctx.buildStoreCheckGraph}>
-        <Return value={false} />
-    </If>
-
-    <Call fn="../index.analyzeStoreCheckSignatures" in={$in.check} />
-
-    <If on={!$ctx.analyzeStoreCheckSignatures}>
-        <Return value={false} />
-    </If>
-
-    <Call fn="../index.checkStoreRegistry" in={$in.check} />
-
-    <Return value={$ctx.checkStoreRegistry} />
 </Module>

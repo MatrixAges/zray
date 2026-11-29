@@ -1,0 +1,34 @@
+import { CacheAccess } from "compilation_host"
+
+import type { Update as Input } from "./model"
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const access = in.event.access
+
+    if (access == null) {
+        return
+    }
+
+    const native = in.event.native
+
+    $store.effects.counts = match access {
+        CacheAccess.Discarded => ({
+            ...in.counts,
+            discarded: in.counts.discarded + 1
+        }),
+        CacheAccess.Loaded => ({
+            ...in.counts,
+            loaded: in.counts.loaded + (native ? 0 : 1),
+            native_loaded: in.counts.native_loaded + (native ? 1 : 0)
+        }),
+        _ => ({
+            ...in.counts,
+            written: in.counts.written + (native ? 0 : 1),
+            native_written: in.counts.native_written + (native ? 1 : 0)
+        })
+    }
+}

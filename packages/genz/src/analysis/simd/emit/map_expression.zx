@@ -1,0 +1,36 @@
+import build from "../expression/emit/build"
+
+import type { State } from "./model"
+
+export type Input = [State, bool]
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const [state, vector] = in
+    const { source, values } = state
+
+    const literals = vector ? source.vector_literals : source.tail_literals
+    const vector_type: u32? = vector ? values.vector_type : null
+
+    const mapped = build({
+        source: {
+            nodes: source.nodes,
+            literals,
+            element: values.element,
+            vector_type,
+            base: source.expression_base
+        },
+        table: state.expressions
+    })
+
+    return {
+        ...state,
+        expressions: mapped.table,
+        valid: state.valid && mapped.valid,
+        values: {
+            ...values,
+            mapped: mapped.root
+        }
+    }
+}

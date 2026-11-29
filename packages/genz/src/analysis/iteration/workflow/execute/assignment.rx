@@ -1,6 +1,5 @@
 <Module>
     <Type from="emission_model" as="Loop" />
-    <Type from="../../step/model" as="Step" />
     <Type from="spans" as="Statements" />
 
     <Args in={Loop.Assignment} out={Loop.Assigned} />
@@ -39,26 +38,23 @@
     <Call fn="index.readAstOrigin" in={$in.writer} />
 
     <Call
-        module="../../assignment/build"
-        in={{
-            frame: $in.frame,
-            writer: $in.writer,
-            facts: $in.assignment_facts,
-            active: $in.schedule.assignment == Step.Assignment.State &&
-                $in.state_active,
-            type_id: $in.type_id,
-            target: $in.state,
-            value: $ctx.assignment_value,
-            mark: $in.update.mark,
-            base: $ctx.readAstOrigin.expression_base,
-            serial: $ctx.readAstOrigin.serial
-        }}
+        fn="assignment_input"
+        in={[
+            $in,
+            $ctx.assignment_value,
+            $ctx.readAstOrigin
+        ]}
     />
 
-    <Return
-        value={{
-            prefix: $ctx.collectAstSpans,
-            count: $ctx.build
-        }}
+    <Call module="../../assignment/build" />
+
+    <Call
+        fn="assigned"
+        in={[
+            $ctx.collectAstSpans,
+            $ctx.build
+        ]}
     />
+
+    <Return value={$ctx.assigned} />
 </Module>

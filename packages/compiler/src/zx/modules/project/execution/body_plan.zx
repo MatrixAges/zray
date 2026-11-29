@@ -1,13 +1,32 @@
-import type { Effect as Input, PlanFacts } from "./body_effect"
+import type { Input as Reserve } from "../../artifact/materializing/publication/reserve"
+import type { Request } from "../publication/model"
+import type { Effect } from "./body_effect"
+import type { BodyOptions } from "./model"
 
-export type Output = PlanFacts
+export type Input = [Effect, BodyOptions]
+
+export type Output = {
+    request: Request,
+    reserve: Reserve
+}
 
 export default function (in: Input): Output {
-    return in.pick([
-        "type_only",
-        "restored",
-        "restored_function",
-        "linked_count",
-        "calls"
-    ])
+    const [effect, options] = in
+
+    return {
+        request: {
+            ...options,
+            ...effect.pick([
+                "type_only",
+                "restored",
+                "restored_function",
+                "linked_count",
+                "calls"
+            ])
+        },
+        reserve: {
+            current: effect.linked_count,
+            count: 1
+        }
+    }
 }

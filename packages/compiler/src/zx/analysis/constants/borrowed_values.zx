@@ -4,10 +4,13 @@ import {
     scalar_enumeration,
     scalar_float,
     scalar_integer,
+    scalar_string,
     scalar_negative_integer
 } from "core/constant/const"
 import memory from "memory"
+import { readBorrowedRowText } from "memory/columns"
 
+import payloadWord from "../../../core/constant/payload_word"
 import valueKind from "../../../core/constant/value_kind"
 
 import type { Literal, Values } from "core/constant/model"
@@ -38,26 +41,40 @@ export default function (in: Input): Output {
             const source = in.values
             const tag = memory.readScalarKind(source, row)
             const integer = tag == scalar_integer || tag == scalar_negative_integer
-            const boolean =
-                tag == scalar_boolean && memory.readScalarWord(source, row) != 0
+            const enumerated = tag == scalar_enumeration
+            const logical = tag == scalar_boolean
+            const word = match {
+                integer || enumerated || logical => payloadWord({
+                    payload: memory.borrowScalarPayload(source, row),
+                    kind: tag
+                }),
+                _ => 0
+            }
+            const boolean = logical && word != 0
 
             const literal: Literal = {
                 type_id,
                 kind: valueKind(tag),
-                integer: match {
-                    integer => memory.readScalarWord(source, row),
-                    _ => 0,
-                },
+                integer: integer ? word : 0,
                 negative: tag == scalar_negative_integer,
                 floating: match {
                     tag == scalar_float => memory.readScalarFloat(source, row),
                     _ => 0.0,
                 },
-                text: memory.readScalarText(source, row) ?? "",
+                text: match {
+                    tag == scalar_string =>
+                        readBorrowedRowText(
+                            memory.borrowScalarPayload(
+                                source,
+                                row
+                            ),
+                            0
+                        ),
+                    _ => ""
+                },
                 boolean,
                 enumeration: match {
-                    tag == scalar_enumeration =>
-                        integers.narrow(memory.readScalarWord(source, row)),
+                    enumerated => integers.narrow(word),
                     _ => 0,
                 }
             }

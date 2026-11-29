@@ -1,5 +1,4 @@
-import { collectAstSpans } from "ast_rows"
-
+import collectAstSpans from "../../../../ast/rows/collect_spans"
 import finishStored from "../../../aggregate/execute/finish_stored"
 
 import type { Guard as BlockGuard } from "../../../aggregate/binding/model"
@@ -18,7 +17,15 @@ export default function (in: Input): Output {
 
     if (outer != null) {
         const span =
-            collectAstSpans(writer, [], [], outer.parts, outer.last, true, false)
+            collectAstSpans([
+                writer,
+                [],
+                [],
+                outer.parts,
+                outer.last,
+                true,
+                false
+            ])
 
         const guard: BlockGuard? = match {
             first != null && fallback != null => {
@@ -42,7 +49,15 @@ export default function (in: Input): Output {
         return value
     }
 
-    const span = collectAstSpans(writer, [], [], [guard_info.body], 0, true, false)
+    const span = collectAstSpans([
+        writer,
+        [],
+        [],
+        [guard_info.body],
+        0,
+        true,
+        false
+    ])
 
     return finishStored([
         frame,

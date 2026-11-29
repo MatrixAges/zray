@@ -3,8 +3,6 @@
 
     <Args in={Digest.Step} out={Digest.Step} />
 
-    <Store from="entries" as="state" />
-
     <Call
         fn="admit_entry"
         in={{
@@ -19,11 +17,18 @@
         <Call
             fn="append_entry"
             in={{
-                collected: $store.state.collected,
+                collected: $in.collected,
                 name: $in.names[$in.index],
                 tag: $in.tags[$in.index]
             }}
-            setter={[$store.state.collected]}
+        />
+
+        <Return
+            value={{
+                ...$in,
+                index: $in.index + 1,
+                collected: $ctx.append_entry
+            }}
         />
     </If>
 

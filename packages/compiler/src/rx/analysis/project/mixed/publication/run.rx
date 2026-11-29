@@ -7,14 +7,7 @@
     <Store from="../operation" as="mixed" />
 
     <Call module="materialize" in={$in.has_exports} />
-
-    <Call
-        fn="../stage"
-        in={{
-            step: Operation.Step.Observations
-        }}
-        setter={[$store.mixed.effect]}
-    />
+    <Call module="observations/run" in={{}} />
 
     <If on={$in.has_exports}>
         <Call

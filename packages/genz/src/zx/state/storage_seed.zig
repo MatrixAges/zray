@@ -2,7 +2,6 @@ const std = @import("std");
 const node = @import("../../node.zig");
 const Builder = @import("../../builder.zig");
 const Object = @import("../state.zig").Object;
-const policy = @import("storage.zig");
 
 pub fn lower(builder: Builder, declarations: *std.ArrayList(node.Declaration), objects: []const Object) std.mem.Allocator.Error!void {
     const allocator = builder.allocator;
@@ -17,7 +16,7 @@ pub fn lower(builder: Builder, declarations: *std.ArrayList(node.Declaration), o
         try declarations.append(allocator, .{ .constant = .{ .name = try std.fmt.allocPrint(allocator, "initial_{d}", .{index}), .value = try builder.builtin(.import, &.{try builder.string(object.module_name)}) } });
     }
 
-    const enabled = policy.reclaimable(objects);
+    const enabled = reclaimable(objects);
 
     try declarations.append(allocator, .{ .constant = .{ .name = "can_release_retired", .value = try builder.expression(.{ .boolean = enabled }), .exported = true } });
     if (enabled) try declarations.append(allocator, .{ .field = .{ .name = "release_disabled", .value = try builder.expression(.{ .primitive = .bool }), .default_value = try builder.expression(.{ .boolean = false }) } });
@@ -26,7 +25,7 @@ pub fn lower(builder: Builder, declarations: *std.ArrayList(node.Declaration), o
     const region = try builder.expression(.{ .optional_type = try builder.expression(.{ .pointer = try builder.identifier("Region") }) });
     const nil = try builder.expression(.null_value);
 
-    if (policy.writable(objects)) try declarations.append(allocator, .{ .field = .{ .name = "retained", .value = region, .default_value = nil } });
+    if (writable(objects)) try declarations.append(allocator, .{ .field = .{ .name = "retained", .value = region, .default_value = nil } });
 
     for (objects, 0..) |object, index| {
         if (enabled and object.writable) try declarations.append(allocator, .{ .field = .{ .name = try std.fmt.allocPrint(allocator, "owner_{d}", .{index}), .value = region, .default_value = nil } });
@@ -37,4 +36,16 @@ pub fn lower(builder: Builder, declarations: *std.ArrayList(node.Declaration), o
         try declarations.append(allocator, .{ .field = .{ .name = try std.fmt.allocPrint(allocator, "value_{d}", .{index}), .value = output, .default_value = undefined_value } });
         try declarations.append(allocator, .{ .field = .{ .name = try std.fmt.allocPrint(allocator, "store_{d}", .{index}), .value = try builder.expression(.{ .pointer = output }), .default_value = undefined_value } });
     }
+}
+
+pub fn writable(objects: []const Object) bool {
+    for (objects) |object| if (object.writable) return true;
+
+    return false;
+}
+
+pub fn reclaimable(objects: []const Object) bool {
+    for (objects) |object| if (object.writable and !object.independent) return false;
+
+    return writable(objects);
 }

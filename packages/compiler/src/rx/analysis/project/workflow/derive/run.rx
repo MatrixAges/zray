@@ -80,15 +80,17 @@
 
     <Call fn="columns.columnLength" in={$in.shortcuts} />
 
+    <Call
+        fn="deferred_cursor"
+        in={[
+            $in.shortcuts,
+            $ctx.columnLength,
+            0
+        ]}
+    />
+
     <Loop on={$in.row < $in.count}>
-        <Call
-            module="complete"
-            in={{
-                shortcuts: $in.shortcuts,
-                count: $ctx.columnLength,
-                row: 0
-            }}
-        />
+        <Call module="complete" />
     </Loop>
 
     <Call

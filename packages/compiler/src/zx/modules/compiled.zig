@@ -149,7 +149,7 @@ pub const CallWorkspace = struct {
 
         if (comptime !generated) try origins.seed(types.view(), context.nominal_types);
 
-        return .{ .types = types, .origins = origins, .natives = try @import("native_context.zig").storage(allocator, context.native_modules) };
+        return .{ .types = types, .origins = origins, .natives = try @import("native.zig").Context.storage(allocator, context.native_modules) };
     }
     pub fn link(self: *CallWorkspace, allocator: std.mem.Allocator, library: Library, functions: *ir.FunctionStorage, scratch: loader.CallScratch) !void {
         const destination: loader.Destination = .{ .types = &self.types, .origins = &self.origins, .functions = functions, .native_modules = &self.natives };

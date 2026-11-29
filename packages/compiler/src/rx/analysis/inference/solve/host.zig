@@ -4,7 +4,6 @@ const Graph = @import("../types.zig");
 const Bindings = @import("../bindings.zig");
 const generated = @import("rx_options").generated_graph;
 const NonNull = @import("../non_null.zig");
-const ObjectClosure = @import("../object_closure/replay.zig").Readiness.Closure;
 const Projections = Projection.ProjectionFrame;
 const Known = @import("../known.zig");
 const Objects = @import("../object_closure/replay.zig");
@@ -15,7 +14,7 @@ pub const Frame = struct {
     input: if (generated) Input else void = undefined,
     resolution: if (generated) Resolution.Cursor else void = if (generated) .{} else {},
     workspace: std.heap.ArenaAllocator,
-    closure: if (generated) ObjectClosure else void,
+    closure: if (generated) std.heap.ArenaAllocator else void,
     scope: *zx.memory.ArenaScope = undefined,
     objects: if (generated) Objects else void = if (generated) .{} else {},
     assignments: if (generated) Assignments.ViewFrame else void = undefined,
@@ -41,7 +40,7 @@ pub const Frame = struct {
 
     pub fn release(self: *Frame) void {
         _ = self.workspace.reset(.free_all);
-        _ = self.closure.arena.reset(.free_all);
+        _ = self.closure.reset(.free_all);
     }
     pub fn deinit(self: *Frame, scope: *zx.memory.ArenaScope) void {
         if (comptime generated) {
@@ -51,7 +50,7 @@ pub const Frame = struct {
 
         self.workspace.deinit();
 
-        if (comptime generated) self.closure.arena.deinit();
+        if (comptime generated) self.closure.deinit();
     }
 
     pub fn replay(self: *Frame, effect: anytype, reply: anytype) zx.Error!void {

@@ -8,10 +8,10 @@ import discard from "./discard"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const transactional = transaction({
-        mode: in.source.store_mode,
-        store_count: in.source.store_count
-    })
+    const transactional = transaction([
+        in.source.store_mode,
+        in.source.store_count
+    ])
 
     const context_unused = (
         - in.source.store_count > 0

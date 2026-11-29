@@ -6,28 +6,12 @@
     <Call module="operation" in={$in} />
 
     <Call
-        fn="../../../ast/body/block"
-        in={{
-            state: $ctx.operation.pick([
-                "context",
-                "body"
-            ]),
-            value: $ctx.operation.root
-        }}
+        fn="finish"
+        in={[
+            $ctx.operation,
+            $in.mode
+        ]}
     />
 
-    <Return
-        value={{
-            ...$ctx.block.state.pick([
-                "expressions",
-                "forms",
-                "statements",
-                "serial",
-                "valid"
-            ]),
-            fields: $ctx.operation.fields,
-            root: $ctx.block.id,
-            uses_allocator: $in.mode != Mutation.Mode.Pop
-        }}
-    />
+    <Return value={$ctx.finish} />
 </Module>

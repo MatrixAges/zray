@@ -1,0 +1,79 @@
+<Module>
+    <Type from="publication" as="Publication" />
+
+    <Args in={Publication.Input} out={u32} />
+
+    <Call
+        module="emit"
+        in={$in.omit([
+            "frame",
+            "writer"
+        ])}
+    />
+
+    <Call fn="publication.requireAllocation" in={$ctx.emit.valid} />
+
+    <Call
+        fn="block_input"
+        in={{
+            bases: $in.bases,
+            literal: $ctx.emit
+        }}
+    />
+
+    <Call fn="../../aggregate/binding/plan" />
+
+    <Call fn="publication.requireAllocation" in={$ctx.plan.valid} />
+
+    <Call
+        fn="publication.appendExpressionRows"
+        in={[
+            $in.writer,
+            {
+                expression: {
+                    source: $ctx.emit.expressions,
+                    forms: $ctx.emit.forms,
+                    ownership: Publication.AstPayloadOwnership.BorrowingText
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="publication.appendAstFields"
+        in={[
+            $in.writer,
+            {
+                field: {
+                    source: $ctx.emit.fields,
+                    borrow_text: true
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="../../aggregate/binding/rows.retainLoweringText"
+        in={[
+            $in.frame,
+            $ctx.plan.name
+        ]}
+    />
+
+    <Call
+        fn="publish_request"
+        in={[
+            $in.pick([
+                "frame",
+                "writer"
+            ]),
+            $ctx.plan,
+            $ctx.emit,
+            $ctx.retainLoweringText
+        ]}
+    />
+
+    <Call module="../../aggregate/binding/publish" />
+
+    <Return value={$ctx.publish} />
+</Module>

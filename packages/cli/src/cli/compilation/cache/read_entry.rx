@@ -3,39 +3,33 @@
 
     <Args in={Cache.ReadWalk} out={Cache.ReadWalk} />
 
-    <Call
-        fn="../index.loadDiskSemanticSource"
-        in={[
-            $in.compilation,
-            $in.index
-        ]}
-    />
-
-    <If on={$ctx.loadDiskSemanticSource.error_name != null}>
+    <If on={!$in.loaded}>
         <Return
             value={{
                 ...$in,
-                error_name: $ctx.loadDiskSemanticSource.error_name
+                pending: {
+                    operation: Cache.Operation.Source,
+                    index: $in.index
+                }
             }}
         />
     </If>
 
-    <Loop on={$in.error_name == null && $in.index < $in.keys.length}>
-        <Call
-            module="read_native"
-            in={{
-                compilation: $in.compilation,
-                keys: $ctx.loadDiskSemanticSource.native_keys,
-                index: 0
-            }}
-        />
+    <Loop on={$in.key_index < $in.keys.length && $in.pending == null}>
+        <Call module="read_native" in={$in} />
     </Loop>
+
+    <If on={$ctx.read_native.pending != null}>
+        <Return value={$ctx.read_native} />
+    </If>
 
     <Return
         value={{
             ...$in,
             index: $in.index + 1,
-            error_name: $ctx.read_native.error_name
+            key_index: 0,
+            loaded: false,
+            keys: []
         }}
     />
 </Module>

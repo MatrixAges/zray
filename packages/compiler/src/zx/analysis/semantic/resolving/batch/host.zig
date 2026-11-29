@@ -44,22 +44,19 @@ pub fn resolve(arena: *std.heap.ArenaAllocator, request: Request, text: []const 
 
     const base = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "base")), request.target.view());
     const resolved = if (request.resolved) |names| names.view(Cache) else Cache{ .names = &.{}, .ids = &.{} };
-    const rows = @import("../host/aliases.zig").borrow(request.aliases);
-    const aliases = rows.view(Aliases);
+    const rows = ir.Export.borrowNames(request.aliases);
+    const aliases = viewAliasRows(Aliases, &rows);
 
     const grouping: ?Group = if (request.grouping) |group| materialize: {
         const temporary = arena.allocator();
-        const RowView = @import("../host/aliases.zig").Rows;
-        const views = try temporary.alloc(RowView, group.imports.count);
-        const group_aliases = try temporary.alloc(*const Aliases, views.len);
-        const records = try temporary.alloc(Aliases, views.len);
+        const group_aliases = try temporary.alloc(*const Aliases, group.imports.count);
+        const records = try temporary.alloc(Aliases, group_aliases.len);
 
-        for (views, group_aliases, records, 0..) |*view, *alias, *record, index| {
+        for (group_aliases, records, 0..) |*alias, *record, index| {
             const offset = group.imports.offset + index * group.imports.stride;
-            const items = std.mem.bytesToValue([]const zx.memory.NamedId, group.imports.bytes[offset..][0..@sizeOf([]const zx.memory.NamedId)]);
-
-            view.* = .{ .items = items };
-            record.* = view.view(Aliases);
+            const bytes = group.imports.bytes[@intCast(offset)..][0..@sizeOf(ir.Export.NameRows)];
+            const row_view: *const ir.Export.NameRows = @ptrCast(@alignCast(bytes.ptr));
+            record.* = viewAliasRows(Aliases, row_view);
             alias.* = record;
         }
 
@@ -99,4 +96,13 @@ pub fn resolve(arena: *std.heap.ArenaAllocator, request: Request, text: []const 
     }
 
     return null;
+}
+
+pub fn viewAliasRows(comptime View: type, rows: *const ir.Export.NameRows) View {
+    return .{
+        .rows = if (rows.len == 0) null else @ptrCast(rows),
+        .row_count = rows.len,
+        .names = &.{},
+        .ids = &.{},
+    };
 }

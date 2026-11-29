@@ -1,10 +1,8 @@
-import {
-    AstPayloadOwnership,
-    collectAstSpans
-} from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 import { publishAstRows } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import collectAstSpans from "../../../ast/rows/collect_spans"
 import readAstOrigin from "../../../ast/rows/origin"
 import publishBasic from "../../../ast/statements/publish_basic"
 import finishStored from "../../aggregate/execute/finish_stored"
@@ -15,19 +13,12 @@ import cancelResult from "../../tasks/future/cancel_result"
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 
-export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
-    started: u64,
-    value?: u32,
-    name?: u8[],
-    cancel: bool
-}
+export type Input = [Lowering, AstWriter, u64, u32?, u8[]?, bool]
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { frame, writer, started, value, name, cancel: canceling } = in
+    const [frame, writer, started, value, name, canceling] = in
 
     const current = readAstOrigin(writer)
 
@@ -77,11 +68,18 @@ export default function (in: Input): Output {
         }
     ])
 
-    const span = collectAstSpans(writer, [], [], [
-        started,
-        completed
-    ], 0, true,
-        false)
+    const span = collectAstSpans([
+        writer,
+        [],
+        [],
+        [
+            started,
+            completed
+        ],
+        0,
+        true,
+        false
+    ])
 
     return finishStored([
         frame,

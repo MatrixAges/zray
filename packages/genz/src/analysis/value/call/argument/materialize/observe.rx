@@ -3,20 +3,10 @@
 
     <Args in={Argument.Object} out={Argument.Observed} />
 
+    <Call fn="open_observation" in={$in} />
+
     <Loop on={$in.running}>
-        <Call
-            module="observe_next"
-            in={{
-                source: $in,
-                index: 0,
-                running: $in.evaluation.length != 0,
-                observed: {
-                    evaluated: [],
-                    counts: [],
-                    parts: []
-                }
-            }}
-        />
+        <Call module="observe_next" />
     </Loop>
 
     <Return value={$ctx.observe_next.observed} />

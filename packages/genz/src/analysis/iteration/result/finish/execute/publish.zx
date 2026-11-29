@@ -1,22 +1,25 @@
-import { collectAstSpans } from "ast_rows"
-
+import collectAstSpans from "../../../../../ast/rows/collect_spans"
 import finishStored from "../../../../aggregate/execute/finish_stored"
 
 import type { StatementSpan } from "ast_rows"
-import type { Publication as Input } from "./model"
+import type { Snapshot } from "../../../workflow/execute/spans"
+import type { Input as Request, Value } from "./model"
+
+export type Input = [Request, Value, Snapshot]
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { frame, writer, body, value } = in
+    const [request, value, body] = in
+    const { frame, writer } = request
 
     const prefix: StatementSpan[] = [
-        in.renewals,
-        in.declarations,
-        in.frame_span
+        request.renewals,
+        request.declarations,
+        request.frame_span
     ]
 
-    const span = collectAstSpans(
+    const span = collectAstSpans([
         writer,
         [],
         [],
@@ -24,7 +27,7 @@ export default function (in: Input): Output {
         body.last,
         true,
         false
-    )
+    ])
 
     return finishStored([
         frame,

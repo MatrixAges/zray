@@ -4,19 +4,11 @@ import representative from "../forest/borrowed_root"
 import query from "./query"
 import { Action } from "./query"
 
-import type { Kind } from "../unification/model"
+import type { Scan } from "../selection/workflow"
 import type { Cache } from "./cache"
 import type { Output as Plan } from "./query"
 
-export type Rows = {
-    parents: u32[],
-    kinds: Kind[],
-    sources: u32[],
-    revision: u64,
-    constructions: u64
-}
-
-export type Input = [Rows, Cache, u64, bool]
+export type Input = [Scan, Cache, u64, bool]
 
 export type Output = {
     row: u64,
@@ -47,15 +39,17 @@ export default function (in: Input): Output {
                 parents: rows.parents,
                 value: rows.sources[state.row]
             })
-            const plan = query({
-                root,
-                kind: rows.kinds[integers.widen(root)],
-                revision: rows.revision,
-                constructions: rows.constructions,
-                selections: rows.sources.length,
-                cache: cache,
-                spread: false
-            })
+            const plan = query([
+                {
+                    root,
+                    kind: rows.kinds[integers.widen(root)],
+                    revision: rows.revision,
+                    constructions: rows.constructions,
+                    selections: rows.sources.length,
+                    spread: false
+                },
+                cache
+            ])
 
             if (plan.action == Action.Reject && !final) {
                 state.row += 1

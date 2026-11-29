@@ -3,16 +3,15 @@
 
     <Args in={Workspace.Cursor} out={Workspace.Cursor} />
 
+    <Store from="state" as="search" />
+
     <Call module="step" in={$in} />
 
-    <If
-        on={$ctx.step != Workspace.Progress.Advance &&
-            $ctx.step != Workspace.Progress.Retained}
-    >
+    <If on={$ctx.step.selected != null || $ctx.step.diagnostic != null}>
         <Return
             value={{
                 ...$in,
-                progress: $ctx.step,
+                ...$ctx.step,
                 running: false
             }}
         />
@@ -24,9 +23,22 @@
         <Return
             value={{
                 ...$in,
-                directory: $ctx.parent,
-                progress: $ctx.step,
-                has_nearest: $in.has_nearest || $ctx.step == Workspace.Progress.Retained
+                directory: $ctx.parent
+            }}
+        />
+    </If>
+
+    <Call fn="current" in={$store.search.state} />
+
+    <If on={$ctx.current != null}>
+        <Return
+            value={{
+                ...$in,
+                selected: {
+                    path: $ctx.current.path,
+                    known: $ctx.current
+                },
+                running: false
             }}
         />
     </If>
@@ -34,8 +46,6 @@
     <Return
         value={{
             ...$in,
-            progress: $ctx.step,
-            has_nearest: $in.has_nearest || $ctx.step == Workspace.Progress.Retained,
             running: false
         }}
     />

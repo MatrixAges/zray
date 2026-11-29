@@ -1,0 +1,31 @@
+export enum Runner {
+    Supplied,
+    Generate,
+    MissingSignature
+}
+
+export type Input = {
+    override?: string,
+    bundled?: string,
+    has_signature: bool
+}
+
+export type Output = {
+    runner: Runner,
+    source?: string
+}
+
+export default function (in: Input): Output {
+    const source = in.override != null ? in.override : in.bundled
+
+    if (source != null) {
+        return {
+            runner: Runner.Supplied,
+            source
+        }
+    }
+
+    return {
+        runner: in.has_signature ? Runner.Generate : Runner.MissingSignature
+    }
+}

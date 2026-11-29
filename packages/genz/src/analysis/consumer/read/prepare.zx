@@ -1,4 +1,4 @@
-import { invalidLowering } from "lowering_host"
+import columns from "memory/columns"
 
 import lowerType from "../../types/type_expression"
 
@@ -7,9 +7,7 @@ import type { Prepare as Input, Runnable as Output } from "./model"
 export default function (in: Input): Output {
     const { frame, writer, table, plan, state } = in
 
-    if (!plan.valid) {
-        const invalid = invalidLowering()
-    }
+    columns.requireColumnBounds(plan.valid)
 
     const type_id = plan.length_type
 

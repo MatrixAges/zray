@@ -49,16 +49,21 @@
         />
     </Task>
 
+    <Call
+        fn="checked_operation"
+        in={[
+            $in,
+            $ctx.operation,
+            $ctx.apply,
+            $ctx.task.operands
+        ]}
+    />
+
     <Switch on={$ctx.family}>
         <Case value={Scalar.Family.Arithmetic}>
             <Call
                 fn="overflow"
-                in={{
-                    ...$in,
-                    value: $ctx.apply,
-                    name: $ctx.operation,
-                    safe: $ctx.task.operands
-                }}
+                in={$ctx.checked_operation}
             />
 
             <Call
@@ -80,12 +85,7 @@
         <Case value={Scalar.Family.Division}>
             <Call
                 fn="divide"
-                in={{
-                    ...$in,
-                    value: $ctx.apply,
-                    name: $ctx.operation,
-                    safe: $ctx.task.operands
-                }}
+                in={$ctx.checked_operation}
             />
 
             <Return

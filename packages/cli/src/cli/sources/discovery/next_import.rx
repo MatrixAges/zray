@@ -1,0 +1,23 @@
+<Module>
+    <Type from="model" as="Discovery" />
+
+    <Args in={Discovery.Exchange} out={Discovery.Exchange} />
+
+    <If on={$in.index < $in.imports.length}>
+        <Return
+            value={{
+                ...$in,
+                phase: Discovery.Phase.ResolveImport,
+                waiting: true
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Discovery.Phase.WalkSource,
+            row: $in.row + 1
+        }}
+    />
+</Module>

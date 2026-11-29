@@ -1,0 +1,16 @@
+import { Status as DownloadStatus } from "../download/model"
+import { Status as CacheStatus } from "./model"
+
+export type Input = DownloadStatus
+
+export type Output = CacheStatus?
+
+export default function (in: Input): Output {
+    return match in {
+        DownloadStatus.PackageArchiveTooLarge => CacheStatus.PackageArchiveTooLarge,
+        DownloadStatus.PackageDownloadFailed => CacheStatus.PackageDownloadFailed,
+        DownloadStatus.UnsupportedPackageContentEncoding =>
+            CacheStatus.UnsupportedPackageContentEncoding,
+        _ => null
+    }
+}

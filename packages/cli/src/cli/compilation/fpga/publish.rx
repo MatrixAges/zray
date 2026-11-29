@@ -1,0 +1,29 @@
+<Module>
+    <Type from="model" as="Fpga" />
+
+    <Args in={Fpga.PublishInput} out={string?} />
+
+    <If on={$in.verilog != null && $in.manifest != null && $in.publication != null}>
+        <Task name="verilog">
+            <Call
+                module="../../workspace_files/write_artifact"
+                in={{
+                    path: $in.output,
+                    source: $in.verilog
+                }}
+            />
+        </Task>
+
+        <Call
+            module="../../workspace_files/write_artifact"
+            in={{
+                path: $in.publication.path,
+                source: $in.manifest
+            }}
+        />
+
+        <Return value={$in.publication.notice} />
+    </If>
+
+    <Return value={null} />
+</Module>

@@ -7,11 +7,13 @@
 
     <Store from="../object_closure/object" as="object" />
 
+    <Call fn="../object_closure/read_cache" in={$store.object.effect} />
+
     <Call
         fn="../object_closure/selection"
         in={[
-            $in.request.view.selections.omit(["spans"]),
-            $in.request.view.readiness.cache,
+            $in.request.view.selections,
+            $ctx.read_cache,
             $in.start,
             $in.request.final
         ]}
@@ -21,8 +23,9 @@
         <Call
             fn="advance_cursor"
             in={[
-                $in,
-                $ctx.selection.row
+                $in.request,
+                $ctx.selection.row,
+                $in.diagnostic
             ]}
         />
 
@@ -45,8 +48,9 @@
         <Call
             fn="advance_cursor"
             in={[
-                $in,
-                $ctx.selection.row
+                $in.request,
+                $ctx.selection.row,
+                $in.diagnostic
             ]}
         />
 
@@ -96,8 +100,9 @@
             <Call
                 fn="advance_cursor"
                 in={[
-                    $in,
-                    $ctx.selection.row + 1
+                    $in.request,
+                    $ctx.selection.row + 1,
+                    $in.diagnostic
                 ]}
             />
 
@@ -134,8 +139,9 @@
     <Call
         fn="advance_cursor"
         in={[
-            $in,
-            $ctx.selection.row + 1
+            $in.request,
+            $ctx.selection.row + 1,
+            $in.diagnostic
         ]}
     />
 

@@ -2,7 +2,7 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const intrinsic = @import("../intrinsics.zig");
+const intrinsic = @import("../intrinsics/seed.zig");
 
 pub fn lower(self: *Lower, items: []const ir.ExprId, values: []const node.ExpressionId) Lower.Error!node.ExpressionId {
     if (items.len == 0) return self.builder.string("");

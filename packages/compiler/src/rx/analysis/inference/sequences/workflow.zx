@@ -1,7 +1,7 @@
 import type { Diagnostic, SpanSource } from "../projections/site"
 import type { ReplayInput } from "./model"
 
-export type Replay = ReplayInput.Omit("start") & {
+export type Replay = ReplayInput & {
     spans: SpanSource
 }
 
@@ -9,16 +9,4 @@ export type Cursor = {
     request: Replay,
     row: u64,
     diagnostic?: Diagnostic
-}
-
-export type List = {
-    row: u64,
-    argument: u32,
-    declared: bool
-}
-
-export type Failure = {
-    spans: SpanSource,
-    row: u64,
-    length: bool
 }

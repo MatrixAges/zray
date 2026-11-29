@@ -29,38 +29,25 @@
 
     <If on={$in.request.cursor.first < $ctx.advance.position}>
         <Call
-            module="calls/run"
-            in={{
-                items: $in.request.items,
-                lengths: $in.request.lengths,
-                cursor: $in.request.cursor,
-                results: $in.request.results,
-                row: $in.request.cursor.first,
-                end: $ctx.advance.position
-            }}
+            fn="calls/batch"
+            in={[
+                $in.request,
+                $ctx.advance.position
+            ]}
         />
+
+        <Call module="calls/run" />
     </If>
 
     <Call
-        module="apply"
-        in={{
-            lengths: $in.request.lengths,
-            labels: $in.request.labels,
-            fallback: $in.request.fallback,
-            inference: $in.request.returns != null,
-            cursor: $in.request.cursor,
-            returns: $in.request.returns,
-            results: $in.request.results,
-            saved_bindings: $in.request.cursor.saved_bindings,
-            saved_facts: $in.request.cursor.saved_facts,
-            case_remaining: $in.request.cursor.case_remaining,
-            case_stopped: $in.request.cursor.case_stopped,
-            end: $in.request.cursor.end,
-            action: $ctx.advance.action,
-            item: $ctx.advance.item,
-            position: $ctx.advance.position
-        }}
+        fn="apply_input"
+        in={[
+            $in.request,
+            $ctx.advance
+        ]}
     />
+
+    <Call module="apply" />
 
     <If on={$ctx.advance.pop}>
         <Call
@@ -72,10 +59,13 @@
         />
     </If>
 
-    <Return
-        value={{
-            request: $in.request,
-            running: $ctx.advance.action != Model.Action.Done
-        }}
+    <Call
+        fn="iteration"
+        in={[
+            $in.request,
+            $ctx.advance.action != Model.Action.Done
+        ]}
     />
+
+    <Return value={$ctx.iteration} />
 </Module>

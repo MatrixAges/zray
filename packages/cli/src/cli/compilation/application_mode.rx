@@ -1,0 +1,31 @@
+<Module>
+    <Type from="index" as="IO" />
+    <Type from="model" as="Compile" />
+
+    <Args in={Compile.Request} out={Compile.Outcome} />
+
+    <If on={$in.settings.verifying || $in.settings.fpga}>
+        <Return
+            value={{
+                status: IO.Status.Analyze
+            }}
+        />
+    </If>
+
+    <If on={$in.settings.native && $in.dependencies != null}>
+        <Call module="cache/generation_location" in={$in.dependencies.generation} />
+
+        <Return
+            value={{
+                status: IO.Status.EmitModules,
+                generation_path: $ctx.generation_location
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            status: IO.Status.EmitText
+        }}
+    />
+</Module>

@@ -3,17 +3,12 @@ import memory from "memory"
 import readByte from "../../../../core/column_view/byte"
 import readU32 from "../../../../core/column_view/u32"
 
-import type { DefaultSignature, Signature } from "./model"
+import type { Output, Signature } from "./model"
 
-export type Input = {
-    signature: Signature,
-    row: u64
-}
-
-export type Output = DefaultSignature
+export type Input = [Signature, u64]
 
 export default function (in: Input): Output {
-    const { signature, row } = in
+    const [signature, row] = in
 
     const kind = readByte({
         column: signature.kinds,

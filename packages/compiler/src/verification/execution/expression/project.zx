@@ -1,8 +1,8 @@
 import integers from "std:integer"
 
-import type { Payload } from "./model"
+import type { Columns } from "./model"
 
-export type Input = Payload.Pick("columns", "payload")
+export type Input = [Columns, u64]
 
 export type Output = {
     expression: u32,
@@ -10,7 +10,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { columns, payload } = in
+    const [columns, payload] = in
 
     return {
         expression: columns.projection_targets[payload],

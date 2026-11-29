@@ -5,9 +5,7 @@ import payload from "../../optional/payload"
 import { Action as PayloadAction } from "../../optional/payload"
 import candidate from "./merge_candidate"
 
-import type { State as Known } from "core/integer/map/model"
-import type { Graph } from "../../optional/model"
-import type { ClassLookup } from "../model"
+import type { Cursor, Iteration as Input } from "./workflow"
 
 export enum Action {
     Scan,
@@ -16,32 +14,13 @@ export enum Action {
     Depth
 }
 
-export type View = {
-    graph: Graph,
-    allowed: u16?[],
-    parents: u32[],
-    known: Known
-}
-
-export type Cursor = {
-    next: u64,
-    other?: u32,
-    value: u32,
-    remaining: u64
-}
-
-export type Input = Cursor & {
-    view: View,
-    classes: ClassLookup
-}
-
 export type Output = Cursor & {
     action: Action,
     root: u32
 }
 
 export default function (in: Input): Output {
-    const { view, classes } = in
+    const { view, classes } = in.request
     const { graph, allowed, parents, known } = view
 
     const initial: Output = {

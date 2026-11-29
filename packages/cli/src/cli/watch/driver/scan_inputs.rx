@@ -1,0 +1,22 @@
+<Module>
+    <Type from="model" as="Driver" />
+
+    <Args in={Driver.Exchange} out={Driver.Exchange} />
+
+    <If on={$in.response.snapshot != null}>
+        <Call module="../observation/poll" in={$in.response.snapshot} />
+
+        <Return
+            value={{
+                ...$in,
+                phase: Driver.Phase.PollScan,
+                request: {
+                    operation: Driver.Operation.ApplyScan,
+                    scan: $ctx.poll
+                }
+            }}
+        />
+    </If>
+
+    <Return value={$in} />
+</Module>

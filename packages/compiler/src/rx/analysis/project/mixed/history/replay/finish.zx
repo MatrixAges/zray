@@ -1,0 +1,17 @@
+import type { Output as Publication } from "../publish/model"
+import type { Output as Columns } from "./columns"
+import type { Output, Range } from "./model"
+
+export type Input = [u64, Columns?, Publication?]
+
+export default function (in: Input): Output {
+    const [position, columns, publication] = in
+
+    const empty: Range[] = []
+
+    return {
+        position,
+        ranges: columns == null ? empty : columns.ranges,
+        publication
+    }
+}

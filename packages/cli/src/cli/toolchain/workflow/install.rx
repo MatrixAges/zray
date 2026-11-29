@@ -1,0 +1,45 @@
+<Module>
+    <Type from="model" as="Toolchain" />
+
+    <Args in={Toolchain.Locked} out={Toolchain.Locked} />
+
+    <If on={!$in.opened}>
+        <Return
+            value={{
+                ...$in,
+                phase: Toolchain.CachePhase.Done,
+                status: Toolchain.Status.IncompleteToolchainCache
+            }}
+        />
+    </If>
+
+    <Call
+        fn="ready"
+        in={{
+            ...$in.cache.pick([
+                "expected_marker",
+                "override",
+                "windows"
+            ]),
+            directory: $in.cache.paths.staging
+        }}
+    />
+
+    <If on={$ctx.ready == Toolchain.Status.Ready}>
+        <Call
+            fn="index.rename"
+            in={{
+                from: $in.cache.paths.staging,
+                to: $in.cache.paths.root
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Toolchain.CachePhase.Done,
+            status: $ctx.ready
+        }}
+    />
+</Module>

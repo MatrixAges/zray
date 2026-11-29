@@ -1,37 +1,45 @@
 <Module>
     <Type from="../model" as="Driver" />
 
-    <Args in={Driver.Watch} out={bool} />
+    <Args in={Driver.Exchange} out={Driver.Exchange} />
 
-    <Call fn="../index.interrupted" in={$in} />
-
-    <If on={$ctx.interrupted}>
-        <Return value={false} />
-    </If>
-
-    <Call fn="../index.flush" in={$in} />
-
-    <Call module="restart" in={$in} />
-
-    <If on={$ctx.restart != null}>
-        <Call
-            fn="../notice"
-            in={{
-                kind: Driver.Notice.ApplicationStart,
-                detail: $ctx.restart
+    <If on={!$in.settings.run_application}>
+        <Return
+            value={{
+                ...$in,
+                phase: Driver.Phase.Flush
             }}
         />
+    </If>
 
-        <Call
-            fn="../index.writeWatchMessage"
-            in={[
-                $in,
-                $ctx.notice,
-                false,
-                null
-            ]}
+    <If on={$in.phase == Driver.Phase.Built}>
+        <Return
+            value={{
+                ...$in,
+                phase: Driver.Phase.RestartInterrupt,
+                request: {
+                    operation: Driver.Operation.Interrupted
+                }
+            }}
         />
     </If>
 
-    <Return value={true} />
+    <If on={$in.response.checked == true}>
+        <Return
+            value={{
+                ...$in,
+                phase: Driver.Phase.Done
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Driver.Phase.RestartFlush,
+            request: {
+                operation: Driver.Operation.Flush
+            }
+        }}
+    />
 </Module>

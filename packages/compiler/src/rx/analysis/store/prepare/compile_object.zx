@@ -1,0 +1,19 @@
+import { Step } from "./effect"
+
+import type { Objects as Input } from "./model"
+
+export type Output = Input
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.definition.effect = {
+        step: Step.CompileObject,
+        row: in.row
+    }
+
+    return {
+        ...in,
+        row: in.row + 1
+    }
+}

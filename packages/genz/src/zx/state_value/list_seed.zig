@@ -31,18 +31,18 @@ pub fn tag(self: *Lower, storage: Storage) Lower.Error!node.ExpressionId {
 pub fn headered(self: *Lower, value: node.ExpressionId) Lower.Error!node.ExpressionId {
     const storage = try self.field(value, "storage");
 
-    return @import("../intrinsics.zig").binary(self, .greater_equal, try self.builtin(.intFromEnum, &.{storage}), try self.builder.integer(@backingInt(Storage.shared)));
+    return @import("../intrinsics/seed.zig").binary(self, .greater_equal, try self.builtin(.intFromEnum, &.{storage}), try self.builder.integer(@backingInt(Storage.shared)));
 }
 
 pub fn exclusive(self: *Lower, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-    return @import("../intrinsics.zig").binary(self, .equal, try self.field(value, "storage"), try tag(self, .exclusive));
+    return @import("../intrinsics/seed.zig").binary(self, .equal, try self.field(value, "storage"), try tag(self, .exclusive));
 }
 
 pub fn writable(self: *Lower, value: node.ExpressionId) Lower.Error!node.ExpressionId {
     const storage = try self.builtin(.intFromEnum, &.{try self.field(value, "storage")});
     const permission = try self.builtin(.rem, &.{ storage, try self.builder.integer(@backingInt(Storage.shared)) });
 
-    return @import("../intrinsics.zig").binary(self, .not_equal, permission, try self.builder.integer(@backingInt(Storage.plain)));
+    return @import("../intrinsics/seed.zig").binary(self, .not_equal, permission, try self.builder.integer(@backingInt(Storage.plain)));
 }
 
 pub fn weakened(self: *Lower, value: node.ExpressionId) Lower.Error!node.ExpressionId {

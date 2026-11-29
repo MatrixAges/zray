@@ -6,19 +6,19 @@
     <If on={$in.source.target != null}>
         <Call
             module="../../../functions/requests/reference/build"
-            in={{
-                target: $in.source.target,
-                base: $in.context.source.expression_base,
-                identifiers: 0
-            }}
+            in={[
+                $in.source.target,
+                $in.context.source.expression_base,
+                0
+            ]}
         />
 
         <Call
             fn="link"
-            in={{
-                state: $in,
-                reference: $ctx.build
-            }}
+            in={[
+                $in,
+                $ctx.build
+            ]}
         />
 
         <Call module="invocation" />
@@ -28,10 +28,10 @@
 
     <Call
         fn="unary"
-        in={{
-            state: $in,
-            address: false
-        }}
+        in={[
+            $in,
+            false
+        ]}
     />
 
     <Return value={$ctx.unary} />

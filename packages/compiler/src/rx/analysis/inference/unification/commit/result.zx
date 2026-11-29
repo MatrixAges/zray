@@ -1,0 +1,14 @@
+import type { Outcome } from "../../scalar/publication/model"
+import type { Output } from "./model"
+
+export type Input = [u8?, Outcome?]
+
+export default function (in: Input): Output {
+    const [fallback, restriction] = in
+
+    return {
+        fallback,
+        allowed: restriction == null ? null : restriction.allowed,
+        message: restriction == null ? null : restriction.message
+    }
+}

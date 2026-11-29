@@ -15,22 +15,24 @@
             }}
         />
 
-        <Return
-            value={{
-                ...$in,
-                row: $ctx.run.first,
-                end: $ctx.run.end,
-                next: $ctx.run.next
-            }}
+        <Call
+            fn="advance"
+            in={[
+                $in,
+                $ctx.run,
+                null
+            ]}
         />
+
+        <Return value={$ctx.advance} />
     </If>
 
     <Call
         fn="attributes"
-        in={$in.pick([
-            "fields",
-            "row"
-        ])}
+        in={[
+            $in.fields,
+            $in.row
+        ]}
     />
 
     <Call
@@ -55,12 +57,16 @@
             setter={[$store.initializer.effect]}
         />
 
-        <Return
-            value={{
-                ...$in,
-                valid: false
-            }}
+        <Call
+            fn="advance"
+            in={[
+                $in,
+                null,
+                null
+            ]}
         />
+
+        <Return value={$ctx.advance} />
     </If>
 
     <Call
@@ -82,12 +88,14 @@
         setter={[$store.initializer.effect]}
     />
 
-    <Return
-        value={{
-            ...$in,
-            row: $in.row + 1,
-            position: $in.position + 1,
-            invalid_link: $ctx.link
-        }}
+    <Call
+        fn="advance"
+        in={[
+            $in,
+            null,
+            $ctx.link
+        ]}
     />
+
+    <Return value={$ctx.advance} />
 </Module>

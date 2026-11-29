@@ -7,12 +7,12 @@
 
     <Store from="unification" as="unification" />
 
-    <If on={$in.step == Application.Step.MergeKnown}>
+    <If on={$in[1].step == Application.Step.MergeKnown}>
         <Call
             fn="stage"
             in={{
                 step: Unification.Step.Intern,
-                type_id: $in.right
+                type_id: $in[1].right
             }}
             setter={[$store.unification.effect]}
         />
@@ -30,12 +30,12 @@
         <Call module="prepare" />
     </If>
 
-    <If on={$in.step == Application.Step.Merge}>
+    <If on={$in[1].step == Application.Step.Merge}>
         <Call
             fn="child_request"
             in={[
                 $in,
-                $in.right
+                $in[1].right
             ]}
         />
 

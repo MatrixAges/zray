@@ -3,13 +3,13 @@
 
     <Args in={Body.Admission} out={Body.Action} />
 
-    <Switch on={$in.source}>
+    <Switch on={$in[0]}>
         <Case value={Body.Source.ZX}>
-            <If on={$in.signature == 0}>
+            <If on={$in[1] == 0}>
                 <Return value={Body.Action.MissingSignature} />
             </If>
 
-            <If on={$in.signature < 0}>
+            <If on={$in[1] < 0}>
                 <Return value={Body.Action.Skip} />
             </If>
 

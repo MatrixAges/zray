@@ -5,6 +5,7 @@ import host from "lowering_host"
 import borrowedField from "../../../../aggregate/execute/borrowed_field"
 import publishOperand from "../../../../aggregate/execute/publish_operand"
 import { Route } from "../../../../aggregate/layout/fields"
+import requireRow from "../../../require_row"
 
 import type { AstWriter, StatementSpan } from "ast_rows"
 import type { Lowering } from "lowering_host"
@@ -61,7 +62,7 @@ export default function (in: Input): Output {
                 state.values = state.values.push(value)[0]
             } else if (route == Route.Borrowed) {
                 const name = field_names[integers.widen(field_indices[state.index])]
-                const seed = projection_seed ?? host.invalidLowering()
+                const seed = requireRow(projection_seed)
 
                 const borrowed = borrowedField({
                     frame,

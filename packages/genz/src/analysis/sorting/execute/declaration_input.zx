@@ -1,0 +1,20 @@
+import type { AstWriter } from "ast_rows"
+import type { ExecuteOutput as Functions } from "../functions/model"
+import type { Declaration as Output } from "./model"
+
+export type Input = [AstWriter, u64, u8[], u32, Functions]
+
+export default function (in: Input): Output {
+    const [writer, slot, name, comparator, functions] = in
+
+    return {
+        writer,
+        slot,
+        name,
+        comparator,
+        ...functions.pick([
+            "ordering",
+            "sort"
+        ])
+    }
+}

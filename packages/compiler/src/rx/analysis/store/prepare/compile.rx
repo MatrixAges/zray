@@ -1,24 +1,11 @@
 <Module>
     <Type from="model" as="Definition" />
-    <Type from="effect" as="Effect" />
 
     <Args in={Definition.Objects} out={Definition.Objects} />
 
     <Store from="definition" as="definition" />
 
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.CompileObject,
-            row: $in.row
-        }}
-        setter={[$store.definition.effect]}
-    />
+    <Call fn="compile_object" in={$in} setter={[$store.definition.effect]} />
 
-    <Return
-        value={{
-            ...$in,
-            row: $in.row + 1
-        }}
-    />
+    <Return value={$ctx.compile_object} />
 </Module>

@@ -3,31 +3,11 @@
 
     <Args in={Hardware.Input} out={Hardware.Output?} />
 
-    <Call
-        fn="reserve"
-        in={$in.pick([
-            "inputs",
-            "definitions"
-        ])}
-    />
+    <Call fn="reserve" in={$in} />
+    <Call fn="open_inputs" in={$in} />
 
     <Loop on={$in.valid && $in.row < $in.inputs}>
-        <Call
-            module="next_input"
-            in={{
-                ...$in.pick([
-                    "inputs",
-                    "input_types",
-                    "input_names",
-                    "input_paths",
-                    "types"
-                ]),
-                row: 0,
-                valid: true,
-                ports: [],
-                nodes: []
-            }}
-        />
+        <Call module="next_input" />
     </Loop>
 
     <If on={!$ctx.next_input.valid}>

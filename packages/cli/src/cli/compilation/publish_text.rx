@@ -1,0 +1,25 @@
+<Module>
+    <Type from="index" as="IO" />
+    <Type from="model" as="Compile" />
+
+    <Args in={Compile.Request} out={Compile.Outcome} />
+
+    <If on={$in.text != null}>
+        <Call
+            module="output"
+            in={{
+                settings: $in.settings,
+                formatting_notice: $in.formatting_notice,
+                text: $in.text.text
+            }}
+        />
+
+        <Return value={$ctx.output} />
+    </If>
+
+    <Return
+        value={{
+            status: IO.Status.Failed
+        }}
+    />
+</Module>

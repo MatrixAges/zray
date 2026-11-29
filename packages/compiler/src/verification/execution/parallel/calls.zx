@@ -1,13 +1,17 @@
-import type { Calls as Output, Parameters as Input } from "./model"
+import type { Calls as Output, Parameters } from "./model"
+
+export type Input = [Parameters, u64]
 
 export default function (in: Input): Output {
+    const [parameters, first] = in
+
     return {
-        rows: in.scope.control.parallel_values,
-        next: in.row,
-        end: in.end,
-        launch: in.path,
-        path: in.path,
-        violations: in.violations,
+        rows: parameters.scope.control.parallel_values,
+        next: first,
+        end: parameters.end,
+        launch: parameters.path,
+        path: parameters.path,
+        violations: parameters.violations,
         values: []
     }
 }

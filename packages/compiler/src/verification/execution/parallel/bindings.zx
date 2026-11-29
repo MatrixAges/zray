@@ -1,0 +1,14 @@
+import type { Bindings as Output, Calls, Parameters } from "./model"
+
+export type Input = [Parameters, Calls]
+
+export default function (in: Input): Output {
+    const [parameters, calls] = in
+
+    return {
+        symbols: parameters.scope.control.parallel_symbols,
+        first: parameters.row,
+        values: calls.values,
+        index: 0
+    }
+}

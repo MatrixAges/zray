@@ -1291,7 +1291,7 @@ const Expressions = struct {
 
         if (floating) return analyzer.reporter.fail(.type_mismatch, span, "floating-point literals cannot be implicitly converted to integers");
 
-        const value = (try @import("integer.zig").parse(analyzer.allocator, text)) orelse return analyzer.reporter.fail(.type_mismatch, span, "integer literal is outside the supported range");
+        const value = (try @import("../frontend/parse_expression.zig").parseInteger(analyzer.allocator, text)) orelse return analyzer.reporter.fail(.type_mismatch, span, "integer literal is outside the supported range");
         const scalar = analyzer.types.items.view().at(@backingInt(type_id)).scalar;
 
         const maximum: u64 = switch (scalar) {

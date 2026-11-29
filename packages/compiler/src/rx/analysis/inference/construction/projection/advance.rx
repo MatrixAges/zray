@@ -18,18 +18,7 @@
         setter={[$store.object.effect]}
     />
 
-    <Call
-        module="readiness"
-        in={{
-
-            readiness: $in.request.readiness,
-            ...$in.pick([
-                "row",
-                "root",
-                "action"
-            ])
-        }}
-    />
+    <Call module="readiness" in={$in} />
 
     <Call
         fn="../../object_closure/stage"
@@ -53,34 +42,32 @@
 
     <If on={$in.row + 1 == $in.request.scan.names.length}>
         <Call
-            fn="cursor"
+            fn="complete_cursor"
             in={[
-                $in.request,
-                $in.omit(["request"]),
-                $in.row + 1,
+                $in,
                 $ctx.collect_keys
             ]}
         />
 
-        <Return value={$ctx.cursor} />
+        <Return value={$ctx.complete_cursor} />
     </If>
 
     <Call
-        module="../sources"
-        in={{
-            ...$in.request.scan,
-            keys: $ctx.collect_keys,
-            first: $in.row + 1
-        }}
+        fn="../scan_sources"
+        in={[
+            $in.request.scan,
+            $ctx.collect_keys,
+            $in.row + 1
+        ]}
     />
 
     <Call
         fn="cursor"
         in={[
             $in.request,
-            $ctx.sources,
-            $ctx.sources.row,
-            $ctx.sources.keys
+            $ctx.scan_sources,
+            $ctx.scan_sources.row,
+            $ctx.scan_sources.keys
         ]}
     />
 

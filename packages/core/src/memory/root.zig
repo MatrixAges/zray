@@ -27,9 +27,8 @@ const reference_rows = @import("reference_rows.zig");
 pub const borrowReferenceColumn = reference_rows.Column.borrow;
 pub const borrowReferenceColumnAs = reference_rows.Column.borrowAs;
 pub const readReferencedBytes = reference_rows.Column.readBytes;
-pub const ReferenceRows = reference_rows.Rows;
-pub const borrowReferenceRows = reference_rows.borrow;
-pub const selectReferenceRow = reference_rows.select;
+pub const ReferenceColumn = reference_rows.Column;
+pub const borrowReferenceRows = reference_rows.borrowRows;
 pub const readBorrowedRowText = reference_rows.borrowedText;
 pub const readBorrowedRowOptionalText = reference_rows.borrowedOptionalText;
 pub const sameBorrowedBytes = reference_rows.sameBorrowedBytes;
@@ -64,7 +63,6 @@ pub const readOptionalTextListColumn = rows.readOptionalTextList;
 pub const readIndirectTextColumn = rows.readIndirectText;
 pub const readColumnU8 = rows.readColumnU8;
 pub const readColumnBool = rows.readColumnBool;
-pub const readColumnOptionalBool = rows.readColumnOptionalBool;
 pub const readColumnU32 = rows.readColumnU32;
 pub const readColumnU64 = rows.readColumnU64;
 pub const readColumnIndex = rows.readColumnIndex;
@@ -100,12 +98,10 @@ pub inline fn rowCapacityLimit() u64 {
     return std.math.maxInt(usize);
 }
 
-const scalar_column = @import("scalar.zig");
-pub const Scalar = scalar_column.Value;
-pub const readScalarKind = scalar_column.readKind;
-pub const readScalarWord = scalar_column.readWord;
-pub const readScalarFloat = scalar_column.readFloat;
-pub const readScalarText = scalar_column.readText;
+pub const Scalar = rows.Scalar;
+pub const readScalarKind = rows.readScalarKind;
+pub const borrowScalarPayload = rows.borrowScalarPayload;
+pub const readScalarFloat = rows.readScalarFloat;
 pub const borrowTextRange = borrowU8Range;
 
 pub inline fn borrowU8Range(source: []const u8, first: u64, count: u64) error{IndexOutOfBounds}![]const u8 {

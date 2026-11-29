@@ -1,17 +1,17 @@
 import { missing_message } from "./const"
 
-import type { Diagnostic } from "./workflow"
+import type { Diagnostic, DiagnosticSource } from "../solve/replay_effect"
 
-export type Input = Diagnostic.Omit("message") & {
-    message?: string
-}
+export type Input = [DiagnosticSource, u64, string?]
 
 export type Output = Diagnostic
 
 export default function (in: Input): Output {
+    const [source, row, message] = in
+
     return {
-        source: in.source,
-        row: in.row,
-        message: in.message ?? missing_message
+        source,
+        row,
+        message: message ?? missing_message
     }
 }

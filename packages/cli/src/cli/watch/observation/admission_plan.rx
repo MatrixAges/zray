@@ -1,0 +1,94 @@
+<Module>
+    <Type from="model" as="Snapshot" />
+
+    <Args in={Snapshot.AdmissionInput} out={Snapshot.AdmissionDecision} />
+
+    <Call
+        fn="admit"
+        in={[
+            $in.slot,
+            $in.directory_entries
+        ]}
+    />
+
+    <If on={$ctx.admit == Snapshot.Admission.Unchanged}>
+        <If on={$in.backend_input && $in.slot.backend_preloaded}>
+            <Return
+                value={{
+                    admission: $ctx.admit,
+                    publication: {
+                        directory_entries: $in.slot.directory_entries,
+                        consumed: $in.slot.consumed,
+                        consistent: true,
+                        backend_preloaded: false
+                    }
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                admission: $ctx.admit
+            }}
+        />
+    </If>
+
+    <If on={$in.slot.reusable != null}>
+        <Call
+            fn="index.observe"
+            in={{
+                operation: Snapshot.Operation.Classify,
+                path: $in.slot.path,
+                previous: $in.slot.reusable.request
+            }}
+        />
+
+        <If on={$ctx.observe.failure != null}>
+            <Call fn="probe_fact" in={$ctx.observe} />
+
+            <Return
+                value={{
+                    admission: $ctx.admit,
+                    publication: {
+                        directory_entries: false,
+                        consumed: false,
+                        consistent: true,
+                        backend_preloaded: false,
+                        fact: $ctx.probe_fact.fact
+                    }
+                }}
+            />
+        </If>
+
+        <If on={$ctx.observe.unchanged}>
+            <Return
+                value={{
+                    admission: $ctx.admit,
+                    publication: {
+                        directory_entries: false,
+                        consumed: false,
+                        consistent: true,
+                        backend_preloaded: false,
+                        fact: $in.slot.reusable.fact
+                    }
+                }}
+            />
+        </If>
+    </If>
+
+    <Call
+        module="read_current"
+        in={$in.pick([
+            "slot",
+            "directory_entries",
+            "backend_input"
+        ])}
+    />
+
+    <Return
+        value={{
+            admission: $ctx.admit,
+            publication: $ctx.read_current
+        }}
+    />
+</Module>

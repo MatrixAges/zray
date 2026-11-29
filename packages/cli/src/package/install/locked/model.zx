@@ -1,0 +1,28 @@
+import type { Previous } from "installation_host"
+import type { TextColumn } from "memory"
+import type { Origins } from "package_graph_host"
+import type { Manifests } from "../../../package_rules/workspace/manifest/model"
+import type { LockedArchives } from "../model"
+
+export type Input = {
+    root: string,
+    manifests: Manifests,
+    paths: TextColumn,
+    count: u64
+}
+
+export type Reusable = {
+    previous: Previous,
+    locked_workspace: string?[],
+    locked_archives: LockedArchives
+}
+
+export type Output = {
+    has_lock: bool,
+    reuse?: Reusable
+}
+
+export type Projection = {
+    origins: Origins,
+    source: string
+}

@@ -25,13 +25,12 @@
 
     <Call
         module="source"
-        in={{
-
-            part: $in.request.parts[$ctx.replay.row],
-            target: $ctx.target,
-            source: $ctx.replay.source,
-            register_type: $ctx.replay.register_type
-        }}
+        in={[
+            $in.request.parts[$ctx.replay.row],
+            $ctx.target,
+            $ctx.replay.source,
+            $ctx.replay.register_type
+        ]}
     />
 
     <Switch on={$ctx.replay.effect}>
@@ -60,16 +59,15 @@
 
         <Case value={Application.Effect.Require}>
             <Call
-                module="required"
-                in={{
-
-                    part: $in.request.parts[$ctx.replay.row],
-                    name: $in.request.names[$ctx.replay.row],
-                    target: $ctx.target,
-                    route: $in.request.routes[$ctx.replay.row],
-                    shape: $in.request.shape
-                }}
+                fn="required_input"
+                in={[
+                    $in.request,
+                    $ctx.replay.row,
+                    $ctx.target
+                ]}
             />
+
+            <Call module="required" />
         </Case>
     </Switch>
 

@@ -1,0 +1,39 @@
+<Module>
+    <Type from="../../operation" as="Operation" />
+
+    <Args in={{}} out={void} />
+
+    <Store from="../../operation" as="mixed" />
+
+    <Call
+        fn="../../stage"
+        in={{
+            step: Operation.Step.ReadObservations
+        }}
+        setter={[$store.mixed.effect]}
+    />
+
+    <Call fn="read" in={$store.mixed.effect} />
+
+    <If on={$ctx.read.observed_functions != null}>
+        <Call
+            fn="start"
+            in={[
+                $ctx.read.observed_functions,
+                $ctx.read.count
+            ]}
+        />
+
+        <Loop on={$in.first < $in.count}>
+            <Call module="next" />
+        </Loop>
+    </If>
+
+    <Call
+        fn="../../stage"
+        in={{
+            step: Operation.Step.Observations
+        }}
+        setter={[$store.mixed.effect]}
+    />
+</Module>

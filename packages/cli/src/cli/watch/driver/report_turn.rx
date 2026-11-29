@@ -1,0 +1,58 @@
+<Module>
+    <Type from="model" as="Driver" />
+
+    <Args in={Driver.Exchange} out={Driver.Exchange} />
+
+    <Store from="state" as="watch_state" />
+
+    <If on={$in.response.compilation != null}>
+        <If on={$in.response.compilation.backend_paths != null}>
+            <Call
+                fn="record_backend"
+                in={{
+                    snapshots: $store.watch_state.snapshots,
+                    paths: $in.response.compilation.backend_paths
+                }}
+                setter={[$store.watch_state.snapshots]}
+            />
+        </If>
+
+        <Call
+            fn="diagnostic_key"
+            in={{
+                diagnostic: $in.response.compilation.diagnostic,
+                normalize: $in.response.compilation.status ==
+                    Driver.Status.BackendFailed,
+                windows: $in.settings.windows,
+                previous: $store.watch_state.diagnostics
+            }}
+        />
+
+        <If on={$ctx.diagnostic_key != null}>
+            <Return
+                value={{
+                    ...$in,
+                    status: $in.response.compilation.status,
+                    has_published_snapshot:
+                        $in.response.compilation.has_published_snapshot,
+                    request: {
+                        operation: Driver.Operation.Write,
+                        message: $in.response.compilation.diagnostic,
+                        key: $ctx.diagnostic_key
+                    }
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                ...$in,
+                phase: Driver.Phase.Commit,
+                status: $in.response.compilation.status,
+                has_published_snapshot: $in.response.compilation.has_published_snapshot
+            }}
+        />
+    </If>
+
+    <Return value={$in} />
+</Module>

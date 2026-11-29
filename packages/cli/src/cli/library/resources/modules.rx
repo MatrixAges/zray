@@ -7,7 +7,7 @@
         fn="native_module"
         in={{
             modules: $in.modules,
-            index: $in.index
+            index: $in.cursor.index
         }}
     />
 
@@ -37,17 +37,30 @@
         }}
     />
 
+    <If on={$ctx.native_module.has_bundle && $in.cursor.response == null}>
+        <Return
+            value={{
+                ...$in,
+                cursor: {
+                    ...$in.cursor,
+                    pending: {
+                        index: $in.cursor.index,
+                        root: $ctx.root,
+                        includes: $ctx.includes
+                    }
+                }
+            }}
+        />
+    </If>
+
     <Call
         module="module"
         in={{
-            resources: $in.resources,
             directory: $in.directory,
-            index: $in.index,
-            root: $ctx.root,
             name: $ctx.native_module.name,
             includes: $ctx.includes,
-            external_includes: $in.external_includes,
-            has_bundle: $ctx.native_module.has_bundle,
+            bundle: $in.cursor.response,
+            external_includes: $in.cursor.external_includes,
             header: $ctx.native_module.header
         }}
     />
@@ -55,21 +68,33 @@
     <Call
         fn="unbundled"
         in={{
-            rows: $in.unbundled,
-            index: $in.index,
+            rows: $in.cursor.unbundled,
+            index: $in.cursor.index,
             includes: $ctx.includes,
             c_imports: $ctx.native_module.header != null,
             bundled: $ctx.native_module.has_bundle
         }}
     />
 
+    <Call
+        fn="publish_bundle"
+        in={{
+            items: $in.cursor.bundled,
+            response: $in.cursor.response,
+            index: $in.cursor.index,
+            record_paths: $ctx.native_module.header != null
+        }}
+    />
+
     <Return
         value={{
             ...$in,
-            external_includes: $ctx.module,
-            unbundled: $ctx.unbundled,
-            index: $in.index + 1,
-            running: $in.index + 1 < $in.count
+            cursor: {
+                external_includes: $ctx.module,
+                unbundled: $ctx.unbundled,
+                bundled: $ctx.publish_bundle,
+                index: $in.cursor.index + 1
+            }
         }}
     />
 </Module>

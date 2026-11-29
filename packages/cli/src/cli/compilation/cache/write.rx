@@ -1,47 +1,33 @@
 <Module>
     <Type from="model" as="Cache" />
 
-    <Args in={Cache.Input} out={string?} />
+    <Args in={Cache.Input} out={Cache.Next} />
 
-    <If on={$in.read_count != null}>
+    <Store from="counts" as="effects" />
+
+    <If on={$in.event != null}>
         <Call
-            fn="read_entries"
+            fn="record_access"
             in={{
-                compilation: $in.compilation,
-                count: $in.read_count
+                counts: $store.effects.counts,
+                event: $in.event
             }}
+            setter={[$store.effects.counts]}
         />
-
-        <Loop on={$in.error_name == null && $in.index < $in.count}>
-            <Call module="read_entry" />
-        </Loop>
-
-        <Return value={$ctx.read_entry.error_name} />
     </If>
 
-    <Task name="source" out={$ctx.write_batch}>
-        <Call
-            module="write_batch"
-            in={{
-                compilation: $in.compilation,
-                is_native: false,
-                dirty: $in.source_dirty
+    <Call module="plan" in={$in} />
+
+    <If on={$ctx.plan.effect.operation == Cache.Operation.Done}>
+        <Call fn="counter_view" in={$store.effects.counts} />
+
+        <Return
+            value={{
+                ...$ctx.plan,
+                counts: $ctx.counter_view
             }}
         />
-    </Task>
-
-    <If on={$ctx.task.source != null}>
-        <Return value={$ctx.task.source} />
     </If>
 
-    <Call
-        module="write_batch"
-        in={{
-            compilation: $in.compilation,
-            is_native: true,
-            dirty: $in.native_dirty
-        }}
-    />
-
-    <Return value={$ctx.write_batch} />
+    <Return value={$ctx.plan} />
 </Module>

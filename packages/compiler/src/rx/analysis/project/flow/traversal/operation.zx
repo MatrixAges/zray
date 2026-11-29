@@ -1,4 +1,7 @@
+import type { Input as Selection } from "../../../selection/model"
 import type { Input as LoopPredicate } from "./calls/loop_predicate"
+
+export type { Input as Selection } from "../../../selection/model"
 
 export enum FlowKind {
     Call,
@@ -48,7 +51,8 @@ export enum Step {
     MergeBindings,
     CheckSelection,
     FinishCase,
-    Pop
+    Pop,
+    RejectSelection
 }
 
 export type Command = {
@@ -67,12 +71,15 @@ export type Command = {
     parallel?: bool,
     coverage?: Coverage,
     facts?: u64,
-    value?: u32
+    value?: u32,
+    message?: string,
+    name_error?: bool
 }
 
 export type Operation = Command & {
     flag: bool,
     result_id?: u32,
     truth?: bool,
-    loop_predicate?: LoopPredicate
+    loop_predicate?: LoopPredicate,
+    selection?: Selection
 }

@@ -1,0 +1,54 @@
+import { Status as ReceiptStatus } from "../../store/receipt/model"
+import { Status } from "../graph/model"
+
+import type { Result } from "../graph/model"
+
+export type Input = {
+    path: string,
+    result: Result
+}
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const { path, result } = in
+
+    if (result.diagnostic != null) {
+        return result.diagnostic
+    }
+
+    const receipt = result.receipt
+
+    if (receipt != null) {
+        const receipt_name = match receipt {
+            ReceiptStatus.InvalidPackageReceipt => "InvalidPackageReceipt",
+            ReceiptStatus.InvalidPackageArchivePath => "InvalidPackageArchivePath",
+            ReceiptStatus.CorruptPackageStore => "CorruptPackageStore",
+            ReceiptStatus.TooManyPackageEntries => "TooManyPackageEntries",
+            _ => ""
+        }
+
+        if (receipt_name != "") {
+            return `${path}: ${receipt_name}`
+        }
+    }
+
+    const error_name = match result.status {
+        Status.PackagesNotInstalled => "PackagesNotInstalled",
+        Status.LockFileOutdated => "LockFileOutdated",
+        Status.InvalidPackageInstallation => "InvalidPackageInstallation",
+        Status.InstalledManifestDoesNotMatchLock => "InstalledManifestDoesNotMatchLock",
+        Status.InvalidInstalledManifest => "InvalidInstalledManifest",
+        Status.InstalledManifestMissing => "FileNotFound",
+        Status.InvalidPackageGraph => "InvalidPackageGraph",
+        Status.InvalidVersion => "InvalidVersion",
+        Status.Overflow => "Overflow",
+        _ => ""
+    }
+
+    if (error_name == "") {
+        return null
+    }
+
+    return `${path}: ${error_name}`
+}

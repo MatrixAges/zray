@@ -1,0 +1,23 @@
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { Source } from "../decision/model"
+import type { Phase } from "./model"
+
+export { Decision, Phase } from "./model"
+
+export type Input = {
+    types: Table,
+    table: Expressions,
+    symbol: u32,
+    value: u32,
+    result: u32,
+    layout: bool
+}
+
+export type Cursor = {
+    source: Source,
+    request: Input,
+    root?: u32,
+    phase: Phase,
+    running: bool
+}

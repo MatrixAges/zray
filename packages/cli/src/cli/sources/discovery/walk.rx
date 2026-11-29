@@ -1,7 +1,7 @@
 <Module>
-    <Type from="model" as="State" />
+    <Type from="model" as="Discovery" />
 
-    <Args in={State.Walk} out={State.Walk} />
+    <Args in={Discovery.Exchange} out={Discovery.Exchange} />
 
     <Store from="seen" as="seen" />
 
@@ -9,33 +9,15 @@
         fn="has_row"
         in={{
             paths: $store.seen.state.paths,
-            row: $in.index
-        }}
-    />
-
-    <If on={!$ctx.has_row}>
-        <Return
-            value={{
-                ...$in,
-                running: false
-            }}
-        />
-    </If>
-
-    <Call
-        module="source"
-        in={{
-            discovery: $in.discovery,
-            known: $in.known,
-            root: $in.root,
-            row: $in.index
+            row: $in.row
         }}
     />
 
     <Return
         value={{
             ...$in,
-            index: $in.index + 1
+            phase: $ctx.has_row ? Discovery.Phase.PrepareSource : Discovery.Phase.Done,
+            waiting: $ctx.has_row
         }}
     />
 </Module>

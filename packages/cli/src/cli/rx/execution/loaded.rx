@@ -3,33 +3,53 @@
     <Type from="model" as="Execution" />
     <Type from="../collection/index" as="Collection" />
 
-    <Args in={Execution.Loaded} out={Execution.EntryOutcome} />
+    <Args in={Execution.Exchange} out={Execution.Step} />
 
-    <Call fn="../collection/kind" in={$in.entry} />
+    <If on={$in.loaded != null}>
+        <If on={$in.loaded.entry != null}>
+            <Call fn="../collection/kind" in={$in.loaded.entry} />
 
-    <If on={$ctx.kind == Collection.Kind.Gateway}>
-        <Call module="gateway/build" in={$in.omit(["entry"])} />
+            <If on={$ctx.kind == Collection.Kind.Gateway}>
+                <Return
+                    value={{
+                        phase: Execution.Phase.GatewayStart
+                    }}
+                />
+            </If>
 
-        <Return value={$ctx.build} />
-    </If>
+            <Return
+                value={{
+                    phase: Execution.Phase.Analyze
+                }}
+            />
+        </If>
 
-    <Call fn="index.analyzeRxApplication" in={$in.application} />
-
-    <If on={$ctx.analyzeRxApplication != null}>
         <Call
-            module="analyzed"
+            fn="load_diagnostic"
             in={{
-                ...$in.omit(["entry"]),
-                stores: $ctx.analyzeRxApplication
+                path: $in.input_path,
+                message: $in.loaded.diagnostic,
+                error_name: $in.loaded.error_name
             }}
         />
 
-        <Return value={$ctx.analyzed} />
+        <Return
+            value={{
+                phase: Execution.Phase.Done,
+                outcome: {
+                    status: IO.Status.Failed,
+                    diagnostic: $ctx.load_diagnostic
+                }
+            }}
+        />
     </If>
 
     <Return
         value={{
-            status: IO.Status.Failed
+            phase: Execution.Phase.Done,
+            outcome: {
+                status: IO.Status.Failed
+            }
         }}
     />
 </Module>

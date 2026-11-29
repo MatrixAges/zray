@@ -1,0 +1,18 @@
+import type { ScheduleWalk as Input, Step as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { index, plan } = in
+
+    return {
+        ...in.pick([
+            "context",
+            "state",
+            "child"
+        ]),
+        action: plan.actions[index],
+        first: plan.offsets[index],
+        count: plan.counts[index],
+        scope: plan.scopes[index],
+        placement: plan.placements[index]
+    }
+}

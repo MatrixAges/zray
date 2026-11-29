@@ -1,0 +1,54 @@
+<Module>
+    <Type from="model" as="Manifest" />
+
+    <Args in={string[]} out={Manifest.Output} />
+
+    <Call fn="options" in={$in} />
+
+    <If on={$ctx.options.identity != null}>
+        <Call fn="../write/identity" in={$ctx.options.identity} />
+
+        <Call
+            fn="../write/visibility"
+            in={{
+                private: $ctx.options.private,
+                has_exports: false
+            }}
+        />
+
+        <Call
+            fn="../write/text.join"
+            in={[
+                "",
+                [
+                    $ctx.identity,
+                    $ctx.visibility
+                ]
+            ]}
+        />
+
+        <Call fn="../input/index.parsePackageManifest" />
+
+        <If on={$ctx.parsePackageManifest.diagnostic != null}>
+            <Return
+                value={{
+                    valid: true,
+                    diagnostic: $ctx.parsePackageManifest.diagnostic.message
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                valid: true,
+                body: $ctx.join
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            valid: false
+        }}
+    />
+</Module>

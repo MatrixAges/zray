@@ -5,31 +5,20 @@
 
     <Store from="entries" as="entries" />
 
+    <Call fn="open_level" in={$in} />
+
     <Loop on={$in.row < $in.step.parents.length}>
-        <Call
-            module="scan_parent"
-            in={{
-                step: $in,
-                row: 0,
-                children: [],
-                files: []
-            }}
-        />
+        <Call module="scan_parent" />
     </Loop>
 
     <Call
         fn="append_entries"
-        in={{
-            collected: $store.entries.collected,
-            level: $ctx.scan_parent
-        }}
+        in={[
+            $store.entries.collected,
+            $ctx.scan_parent
+        ]}
         setter={[$store.entries.collected]}
     />
 
-    <Return
-        value={{
-            scan: $in.scan,
-            parents: $ctx.scan_parent.children
-        }}
-    />
+    <Return value={$ctx.append_entries} />
 </Module>

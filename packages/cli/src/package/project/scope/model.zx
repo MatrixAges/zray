@@ -1,5 +1,32 @@
-import type { ListColumn } from "memory"
-import type { SurfaceExport } from "package_workspace_host"
+import type { Origins } from "package_graph_host"
+import type { ManifestData } from "package_workspace_host"
+import type { WorkspaceEdges } from "../../graph/model"
+
+export type SurfaceExport = {
+    specifier: string,
+    source: string,
+    module?: string
+}
+
+export type Surface = {
+    root: string,
+    path: string,
+    exports: SurfaceExport[],
+    entry?: string,
+    library?: string
+}
+
+export type Graph = {
+    manifests: ManifestData[],
+    surfaces: Surface[],
+    workspace?: WorkspaceEdges,
+    locked?: Origins
+}
+
+export type Edge = {
+    name: string,
+    target: u64
+}
 
 export type PublishedSurface = {
     root: string,
@@ -9,7 +36,7 @@ export type PublishedSurface = {
 
 export type Routes = {
     owner: u64,
-    targets: ListColumn,
+    graph: Graph,
     surfaces: PublishedSurface[]
 }
 
@@ -20,8 +47,7 @@ export type Entry = {
 }
 
 export type Input = Routes & {
-    name: string,
-    aliases: ListColumn
+    name: string
 }
 
 export type Measurement = {

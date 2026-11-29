@@ -3,34 +3,20 @@
 
     <Args in={Records.Write} out={u8[]?} />
 
-    <Call
-        fn="write_rows"
-        in={{
-            count: $in.count,
-            paths: $in.paths,
-            versions: $in.versions
-        }}
-    />
+    <Call fn="write_rows" in={$in} />
 
     <If on={$ctx.write_rows == null}>
         <Return value={null} />
     </If>
 
-    <Call
-        fn="write_header"
-        in={{
-            context: $in.context,
-            digest: $in.digest,
-            count: $in.count
-        }}
-    />
+    <Call fn="write_header" in={$in} />
 
     <Call
         fn="join"
-        in={{
-            header: $ctx.write_header,
-            rows: $ctx.write_rows
-        }}
+        in={[
+            $ctx.write_header,
+            $ctx.write_rows
+        ]}
     />
 
     <Return value={$ctx.join} />

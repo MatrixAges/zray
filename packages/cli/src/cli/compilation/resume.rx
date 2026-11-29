@@ -1,0 +1,111 @@
+<Module>
+    <Type from="index" as="IO" />
+    <Type from="model" as="Compile" />
+
+    <Args in={Compile.Request} out={Compile.Outcome} />
+
+    <Switch on={$in.stage}>
+        <Case value={IO.Status.ResolveEntry}>
+            <Call module="entry" in={$in} />
+
+            <Return value={$ctx.entry} />
+        </Case>
+
+        <Case value={IO.Status.LoadProject}>
+            <Call module="project" in={$in} />
+
+            <Return value={$ctx.project} />
+        </Case>
+
+        <Case value={IO.Status.ReadDependencies}>
+            <Call module="dependencies" in={$in} />
+
+            <Return value={$ctx.dependencies} />
+        </Case>
+
+        <Case value={IO.Status.LoadCache}>
+            <Call module="cache/load" in={$in} />
+
+            <Return value={$ctx.load} />
+        </Case>
+
+        <Case value={IO.Status.Analyze}>
+            <Call module="query" in={$in} />
+
+            <Return value={$ctx.query} />
+        </Case>
+
+        <Case value={IO.Status.Verify}>
+            <Call module="query" in={$in} />
+
+            <Return value={$ctx.query} />
+        </Case>
+
+        <Case value={IO.Status.Fpga}>
+            <Call module="query" in={$in} />
+
+            <Return value={$ctx.query} />
+        </Case>
+
+        <Case value={IO.Status.EmitText}>
+            <Call module="text" in={$in} />
+
+            <Return value={$ctx.text} />
+        </Case>
+
+        <Case value={IO.Status.EmitModules}>
+            <Call module="native" in={$in} />
+
+            <Return value={$ctx.native} />
+        </Case>
+
+        <Case value={IO.Status.SaveCache}>
+            <Call module="cache/finish" in={$in} />
+
+            <Return value={$ctx.finish} />
+        </Case>
+
+        <Case value={IO.Status.GenerationReport}>
+            <Call module="cache/report_generation" in={$in} />
+
+            <Return value={$ctx.report_generation} />
+        </Case>
+
+        <Case value={IO.Status.ResolveToolchain}>
+            <If on={$in.toolchain_error != null}>
+                <Call
+                    fn="toolchain_diagnostic"
+                    in={{
+                        error_name: $in.toolchain_error,
+                        zig_version: $in.zig_version
+                    }}
+                />
+
+                <Return
+                    value={{
+                        status: IO.Status.Failed,
+                        diagnostic: $ctx.toolchain_diagnostic
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    status: IO.Status.BuildModules
+                }}
+            />
+        </Case>
+
+        <Case value={IO.Status.PublishText}>
+            <Call module="publish_text" in={$in} />
+
+            <Return value={$ctx.publish_text} />
+        </Case>
+    </Switch>
+
+    <Return
+        value={{
+            status: IO.Status.Failed
+        }}
+    />
+</Module>

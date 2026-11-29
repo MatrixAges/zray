@@ -1,0 +1,18 @@
+import plan from "../../aggregate/binding/plan"
+
+import type { Plan as Output } from "../../aggregate/binding/model"
+import type { Input as Scope } from "./model"
+
+export type Input = [Scope, u64]
+
+export default function (in: Input): Output {
+    const [scope, body_count] = in
+
+    return plan({
+        value: scope.result,
+        expression_base: scope.expression_base,
+        statement_base: scope.statement_base,
+        serial: scope.serial,
+        body_count
+    })
+}

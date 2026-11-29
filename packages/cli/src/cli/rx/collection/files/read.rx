@@ -1,117 +1,108 @@
 <Module>
+    <Type from="../workflow" as="Collection" />
     <Type from="../index" as="IO" />
-    <Type from="../model" as="Collection" />
+    <Type from="../model" as="State" />
 
-    <Args in={Collection.File} out={Collection.ReadResult} />
+    <Args in={Collection.Input} out={Collection.Input} />
 
     <Store from="../physical" as="physical" />
 
-    <Call
-        fn="../index.resolveCollectionPhysicalPath"
-        in={[
-            $in.collection,
-            $in.absolute
-        ]}
-    />
+    <If on={$in.physical != null && $in.selected != null && $in.kind != null}>
+        <If on={$in.physical.availability != IO.Availability.Ready}>
+            <Call
+                module="unavailable"
+                in={{
+                    kind: $in.kind,
+                    first: $in.index == 0,
+                    availability: $in.physical.availability,
+                    problem: $in.physical.problem
+                }}
+            />
 
-    <If on={$ctx.resolveCollectionPhysicalPath.availability != IO.Availability.Ready}>
-        <Call
-            module="unavailable"
-            in={{
-                kind: $in.kind,
-                first: $in.first,
-                availability: $ctx.resolveCollectionPhysicalPath.availability,
-                problem: $ctx.resolveCollectionPhysicalPath.problem
-            }}
-        />
+            <Call
+                fn="../complete"
+                in={{
+                    walk: $in,
+                    visit: $ctx.unavailable
+                }}
+            />
 
-        <Call fn="absence" />
+            <Return value={$ctx.complete} />
+        </If>
 
-        <Return value={$ctx.absence} />
-    </If>
+        <Call fn="escape_diagnostic" in={$in.physical.relative} />
 
-    <Call fn="escape_diagnostic" in={$ctx.resolveCollectionPhysicalPath.relative} />
+        <If on={$ctx.escape_diagnostic != null}>
+            <Call
+                fn="../complete"
+                in={{
+                    walk: $in,
+                    visit: {
+                        readiness: State.Readiness.Invalid,
+                        problem: $ctx.escape_diagnostic
+                    }
+                }}
+            />
 
-    <If on={$ctx.escape_diagnostic != null}>
-        <Call
-            fn="absence"
-            in={{
-                readiness: Collection.Readiness.Invalid,
-                problem: $ctx.escape_diagnostic
-            }}
-        />
-
-        <Return value={$ctx.absence} />
-    </If>
-
-    <Call
-        fn="register_physical"
-        in={{
-            seen: $store.physical.seen,
-            real: $ctx.resolveCollectionPhysicalPath.real,
-            path: $in.relative
-        }}
-        setter={[$store.physical.seen]}
-    />
-
-    <If on={$ctx.register_physical.status == Collection.PhysicalRegistration.SamePath}>
-        <Call
-            fn="absence"
-            in={{
-                readiness: Collection.Readiness.Skipped
-            }}
-        />
-
-        <Return value={$ctx.absence} />
-    </If>
-
-    <If
-        on={$ctx.register_physical.status ==
-            Collection.PhysicalRegistration.AliasConflict}
-    >
-        <Call fn="alias_message" in={$ctx.register_physical.previous} />
+            <Return value={$ctx.complete} />
+        </If>
 
         <Call
-            fn="absence"
+            fn="register_physical"
             in={{
-                readiness: Collection.Readiness.Invalid,
-                problem: $ctx.alias_message
+                seen: $store.physical.seen,
+                real: $in.physical.real,
+                path: $in.selected.relative
             }}
+            setter={[$store.physical.seen]}
         />
 
-        <Return value={$ctx.absence} />
-    </If>
+        <If on={$ctx.register_physical.status == State.PhysicalRegistration.SamePath}>
+            <Call
+                fn="../complete"
+                in={{
+                    walk: $in,
+                    visit: {
+                        readiness: State.Readiness.Skipped
+                    }
+                }}
+            />
 
-    <Call
-        fn="../index.readCollectionFile"
-        in={[
-            $in.collection,
-            $in.absolute,
-            $in.retained
-        ]}
-    />
+            <Return value={$ctx.complete} />
+        </If>
 
-    <If on={$ctx.readCollectionFile.availability != IO.Availability.Ready}>
-        <Call
-            module="unavailable"
-            in={{
-                kind: $in.kind,
-                first: $in.first,
-                availability: $ctx.readCollectionFile.availability,
-                problem: $ctx.readCollectionFile.problem
+        <If
+            on={$ctx.register_physical.status == State.PhysicalRegistration.AliasConflict}
+        >
+            <Call fn="alias_message" in={$ctx.register_physical.previous} />
+
+            <Call
+                fn="../complete"
+                in={{
+                    walk: $in,
+                    visit: {
+                        readiness: State.Readiness.Invalid,
+                        problem: $ctx.alias_message
+                    }
+                }}
+            />
+
+            <Return value={$ctx.complete} />
+        </If>
+
+        <Return
+            value={{
+                ...$in,
+                phase: Collection.Phase.Read,
+                waiting: true
             }}
         />
-
-        <Call fn="absence" />
-
-        <Return value={$ctx.absence} />
     </If>
 
     <Return
         value={{
-            readiness: Collection.Readiness.Ready,
-            source: $ctx.readCollectionFile.source,
-            fresh: $ctx.readCollectionFile.fresh
+            ...$in,
+            phase: Collection.Phase.Done
         }}
     />
 </Module>

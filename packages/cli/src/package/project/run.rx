@@ -3,30 +3,38 @@
 
     <Args in={Project.Input} out={Project.Outcome} />
 
-    <Call module="configuration" in={$in} />
+    <Call
+        module="../workspace/discover/run"
+        in={$in.pick([
+            "entry",
+            "registration",
+            "config_path"
+        ])}
+    />
 
-    <If on={$ctx.configuration != null}>
+    <If on={$ctx.run.selected != null}>
         <Call
-            fn="index.loadProjectGraph"
-            in={[
-                $in.project,
-                $ctx.configuration
-            ]}
+            module="resolve_graph"
+            in={{
+                ...$ctx.run.selected,
+                registration: $in.registration,
+                limit: $in.limit
+            }}
         />
 
-        <If on={$ctx.loadProjectGraph != null}>
+        <If on={$ctx.resolve_graph.graph != null}>
             <Call
-                module="scope/bind/run"
+                module="scope/bind/bindings"
                 in={{
-                    graph: $ctx.loadProjectGraph
+                    graph: $ctx.resolve_graph.graph
                 }}
             />
 
-            <If on={$ctx.run.diagnostic != null}>
+            <If on={$ctx.bindings.diagnostic != null}>
                 <Return
                     value={{
                         outside_package: false,
-                        diagnostic: $ctx.run.diagnostic
+                        diagnostic: $ctx.bindings.diagnostic
                     }}
                 />
             </If>
@@ -42,7 +50,7 @@
             <Call
                 fn="scope/owning"
                 in={{
-                    roots: $ctx.run.roots,
+                    roots: $ctx.bindings.roots,
                     path: $ctx.resolvePublicationPath,
                     windows: $in.windows
                 }}
@@ -51,27 +59,34 @@
             <If on={$ctx.owning != null}>
                 <Return
                     value={{
-                        owner: $ctx.owning,
+                        owner: $ctx.owning.index,
                         entry: $ctx.resolvePublicationPath,
-                        bindings: $ctx.run,
+                        bindings: $ctx.bindings,
+                        manifests: $ctx.resolve_graph.graph.manifests,
                         outside_package: false
                     }}
                 />
-
-                <Else>
-                    <Return
-                        value={{
-                            outside_package: true
-                        }}
-                    />
-                </Else>
             </If>
+
+            <Return
+                value={{
+                    outside_package: true
+                }}
+            />
         </If>
+
+        <Return
+            value={{
+                outside_package: false,
+                diagnostic: $ctx.resolve_graph.diagnostic
+            }}
+        />
     </If>
 
     <Return
         value={{
-            outside_package: false
+            outside_package: false,
+            diagnostic: $ctx.run.diagnostic
         }}
     />
 </Module>

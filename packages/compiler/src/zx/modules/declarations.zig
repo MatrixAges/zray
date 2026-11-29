@@ -13,7 +13,7 @@ pub fn parse(allocator: std.mem.Allocator, source: []const u8, reporter: *zx.Rep
     var functions: std.ArrayList(Function) = .empty;
 
     while (parser.current().kind != .eof) {
-        const declaration = try @import("../frontend/parser_declarations.zig").Declaration.parse(&parser);
+        const declaration = try Parser.Declarations.Rule.parse(&parser);
 
         if (declaration == .hit) {
             if (functions.items.len != 0) return reporter.fail(.contract, declaration.hit.span, "interface types must precede function declarations");

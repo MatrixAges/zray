@@ -1,11 +1,7 @@
-import type { AppendInput as Input } from "./model"
+import type { AppendInput as Input, Collected as Output } from "./model"
 
-export type Output = void
-
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.state.collected = {
+export default function (in: Input): Output {
+    return {
         names: in.collected.names.push(in.name)[0],
         tags: in.collected.tags.push(in.tag)[0]
     }

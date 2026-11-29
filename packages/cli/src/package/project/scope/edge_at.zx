@@ -1,0 +1,40 @@
+import memory from "memory"
+import columns from "memory/columns"
+
+import type { Edge as Output, Routes } from "./model"
+
+export type Input = {
+    routes: Routes,
+    index: u64
+}
+
+export default function (in: Input): Output {
+    const { graph, owner } = in.routes
+
+    const workspace = graph.workspace
+
+    if (workspace != null) {
+        const edge = workspace.edges[workspace.offsets[owner] + in.index]
+
+        return {
+            name: edge.name,
+            target: edge.target
+        }
+    }
+
+    const locked = graph.locked
+
+    if (locked != null) {
+        return {
+            name: memory.readListText(locked.locked.edge_names, owner, in.index),
+            target: memory.readListIndex(locked.targets, owner, in.index)
+        }
+    }
+
+    columns.requireColumnBounds(false)
+
+    return {
+        name: "",
+        target: 0
+    }
+}

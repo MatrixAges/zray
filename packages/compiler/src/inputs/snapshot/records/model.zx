@@ -28,14 +28,9 @@ export type Reading = {
     now: Time
 }
 
-export type Header = Reading.Pick("context") & {
-    payload: u8[],
-    count: u64
-}
+export type Header = [u8[], string, u64]
 
-export type Scan = Reading.Pick("observed", "now") & {
-    payload: u8[]
-}
+export type Scan = [u8[], Observation[], Time]
 
 export type Check = {
     fields: u8[],

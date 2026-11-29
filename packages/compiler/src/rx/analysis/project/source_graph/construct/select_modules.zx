@@ -1,0 +1,46 @@
+import memory from "memory"
+
+import type { Ranges, Selection } from "./model"
+
+export type Input = {
+    selection?: Selection,
+    ranges: Ranges,
+    order: u64[]
+}
+
+export type Output = u8[][]?
+
+export default function (in: Input): Output {
+    const selection = in.selection
+
+    if (selection == null) {
+        return null
+    }
+
+    const first = in.ranges.zx_count
+    const end = in.ranges.rx_end
+    const records: u8[][] = []
+
+    return loop({
+        position: 0,
+        records
+    }, {
+        while: state => state.position < in.order.length,
+        next: state => {
+            const row = in.order[state.position]
+
+            if (row >= first && row < end) {
+                const record = memory.readFixedBytes(
+                    selection.records,
+                    row - first,
+                    selection.width
+                )
+
+                state.records = state.records.push(record)[0]
+            }
+
+            state.position += 1
+        },
+        return: state => state.records
+    })
+}

@@ -1,20 +1,18 @@
 import { astExpressionCount, astFieldCount } from "../../../ast/rows/counts"
 
-import type { AstWriter } from "ast_rows"
-import type { Input as Source } from "./model"
+import type { Execution, Input as Source, PrepareCursor } from "./model"
 
-export type Input = {
-    writer: AstWriter,
-    source: Source
-}
+export type Input = [Execution, PrepareCursor]
 
 export type Output = Source
 
 export default function (in: Input): Output {
-    const { writer, source } = in
+    const [request, cursor] = in
+    const { writer, source } = request
 
     return {
         ...source,
+        members: cursor.members,
         bases: {
             ...source.bases,
             expression_base: astExpressionCount(writer),

@@ -1,0 +1,39 @@
+import encoding from "std:encoding"
+
+import resolve from "../../standard/path/resolve"
+import arguments from "./arguments"
+import name from "./name"
+
+export type Input = {
+    basename: string,
+    directory: string,
+    windows: bool,
+    nonce: u8[],
+    tail: string[]
+}
+
+export type Output = {
+    path: string,
+    argv: string[]
+}
+
+export default function (in: Input): Output {
+    const filename = name({
+        basename: in.basename,
+        nonce: encoding.encodeHex(in.nonce),
+        windows: in.windows
+    })
+
+    const path = resolve([
+        in.directory,
+        filename
+    ])
+
+    return {
+        path,
+        argv: arguments({
+            path,
+            tail: in.tail
+        })
+    }
+}

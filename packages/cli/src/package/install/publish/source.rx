@@ -1,0 +1,37 @@
+<Module>
+    <Type from="../model" as="Installation" />
+
+    <Args in={Installation.Publication.Pick("configuration", "previous")} out={string?} />
+
+    <Store from="../fresh/lock" as="lock" />
+
+    <If on={$in.previous != null}>
+        <Call
+            module="revalidate"
+            in={[
+                $in.configuration,
+                $in.previous
+            ]}
+        />
+
+        <Return value={$ctx.revalidate} />
+    </If>
+
+    <Call
+        fn="../effects.sealLock"
+        in={[
+            $store.lock.build.packages,
+            $store.lock.build.dependencies
+        ]}
+    />
+
+    <Call
+        module="revalidate"
+        in={[
+            $in.configuration,
+            $ctx.sealLock
+        ]}
+    />
+
+    <Return value={$ctx.revalidate} />
+</Module>

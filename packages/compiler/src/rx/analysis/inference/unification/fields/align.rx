@@ -3,20 +3,14 @@
 
     <Args in={Fields.Scan} out={Fields.Output} />
 
-    <Call
-        fn="register"
-        in={{
-            names: $in.existing,
-            capacity: $in.capacity
-        }}
-    />
+    <Call fn="register" in={$in} />
 
     <Call
         fn="positions"
-        in={{
-            ...$in.omit(["capacity"]),
-            buckets: $ctx.register
-        }}
+        in={[
+            $in,
+            $ctx.register
+        ]}
     />
 
     <Return value={$ctx.positions} />

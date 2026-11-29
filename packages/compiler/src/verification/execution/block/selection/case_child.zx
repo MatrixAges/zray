@@ -1,0 +1,18 @@
+import type { Child as Output } from "../model"
+import type { Cases } from "./model"
+
+export type Input = [Cases, string, bool]
+
+export default function (in: Input): Output {
+    const [cursor, path, fallback] = in
+    const { scope, row, violations } = cursor
+
+    const next: u32? = fallback ? cursor.fallback : scope.control.case_bodies[row]
+
+    return {
+        scope,
+        row: next,
+        path,
+        violations
+    }
+}

@@ -3,13 +3,10 @@ import memory from "memory"
 import { missing_entry, missing_root } from "./const"
 import locate from "./entry"
 
-import type { RootIssue, RootPaths as Input } from "./model"
+import type { Input as Request, Output, RootIssue } from "./model"
+import type { Output as Registration } from "./register"
 
-export type Output = {
-    additional: u64,
-    roots: u64[],
-    issue?: RootIssue
-}
+export type Input = [Request, Registration]
 
 export type Explicit = {
     row: u64,
@@ -18,29 +15,37 @@ export type Explicit = {
 }
 
 export default function (in: Input): Output {
-    const { ranges } = in
+    const [paths, registration] = in
 
-    const lookup = in.pick([
-        "index",
-        "root"
-    ])
+    if (registration.issue != null) {
+        return {
+            path_issue: registration.issue
+        }
+    }
+
+    const index = registration.omit(["issue"])
+
+    const { ranges, root } = paths
+
+    const lookup = {
+        index,
+        root
+    }
 
     const entry = locate({
         ...lookup,
-        path: in.entry,
+        path: paths.entry,
         missing: missing_entry
     })
 
     if (entry.issue != null) {
         return {
-            additional: 0,
-            roots: [],
-            issue: entry.issue
+            root_issue: entry.issue
         }
     }
 
-    const rx_count = in.include_rx ? ranges.rx_end - ranges.zx_count : 0
-    const additional = rx_count + in.explicit_count
+    const rx_count = paths.include_rx ? ranges.rx_end - ranges.zx_count : 0
+    const additional = rx_count + paths.explicit_count
     const store_count = ranges.end - ranges.rx_end
 
     const initial: u64[] = []
@@ -64,9 +69,9 @@ export default function (in: Input): Output {
     }
 
     const with_explicit = loop(explicit, {
-        while: state => state.issue == null && state.row < in.explicit_count,
+        while: state => state.issue == null && state.row < paths.explicit_count,
         next: state => {
-            const path = memory.readTextColumn(in.explicit, state.row)
+            const path = memory.readTextColumn(paths.explicit, state.row)
             const root = locate({
                 ...lookup,
                 path,
@@ -84,9 +89,7 @@ export default function (in: Input): Output {
 
     if (with_explicit.issue != null) {
         return {
-            additional,
-            roots: with_explicit.roots,
-            issue: with_explicit.issue
+            root_issue: with_explicit.issue
         }
     }
 
@@ -103,7 +106,10 @@ export default function (in: Input): Output {
     })
 
     return {
-        additional,
-        roots
+        setup: {
+            ...index,
+            additional,
+            roots
+        }
     }
 }

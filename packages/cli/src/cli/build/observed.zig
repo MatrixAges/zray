@@ -42,6 +42,19 @@ pub const Cache = struct {
     }
 };
 
+pub const Translation = struct {
+    arena: std.heap.ArenaAllocator,
+    cache: Cache,
+    responses: std.ArrayList(Response) = .empty,
+    pending: ?Response = null,
+    pub fn deinit(self: *Translation) void {
+        if (self.pending) |*pending| pending.deinit();
+        for (self.responses.items) |*response| response.deinit();
+
+        self.arena.deinit();
+    }
+};
+
 response: Response,
 input_paths: []const []const u8,
 new_inputs: bool,
@@ -126,7 +139,6 @@ pub fn resolveBatches(io: std.Io, response: *Response, translations: []const Res
 }
 
 pub fn publish(self: *const Self, io: std.Io, allocator: std.mem.Allocator, inputs: *Inputs, options: Options, bindings: ?*const NodeBindings) !bool {
-    const host_publication = @import("publication_host");
     const observation = @import("watch_inputs").observation;
     var retained = false;
     var snapshot = try inputs.observed(if (inputs.retain_versions) inputs.arena.child_allocator else allocator);
@@ -148,7 +160,7 @@ pub fn publish(self: *const Self, io: std.Io, allocator: std.mem.Allocator, inpu
     } else undefined;
 
     const scratch = arena.allocator();
-    const paths = try host_publication.output.collectPaths(scratch, inputs);
+    const paths = try Inputs.collectPaths(scratch, inputs);
 
     const result = try Entry.executeIn(scratch, &.{
         .binary_source = self.binary,

@@ -372,7 +372,7 @@ pub const store_initializers = struct {
 
         var storage: Storage = undefined;
 
-        storage.init(arena.allocator(), program, .{});
+        storage.init(program, .{});
 
         return entry.execute(&arena, &storage.input) catch |err| switch (err) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,

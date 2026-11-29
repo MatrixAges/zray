@@ -1,18 +1,21 @@
-import type { Columns } from "../../../ast/expressions/model"
+import type { Output as Build } from "./model"
 
-export type Input = {
-    expressions: Columns,
-    slot: u64,
-    name: u8[]
-}
+export type Input = [Build, u8[]]
 
-export type Output = Columns
+export type Output = Build.Pick("expressions", "variables")
 
 export default function (in: Input): Output {
-    const { expressions, slot, name } = in
+    const [build, name] = in
+    const { expressions, variables } = build
 
     return {
-        ...expressions,
-        identifier: expressions.identifier.with(slot, name)
+        expressions: {
+            ...expressions,
+            identifier: expressions.identifier.with(build.name_slot, name)
+        },
+        variables: {
+            ...variables,
+            variable_name: [name]
+        }
     }
 }

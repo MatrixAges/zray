@@ -1,0 +1,14 @@
+import type { Request as Input, Scan as Output } from "./workflow"
+
+export default function (in: Input): Output {
+    return {
+        ...in.pick([
+            "control",
+            "scopes",
+            "events",
+            "row",
+            "offset"
+        ]),
+        call_ids: in.shape.steps.firsts
+    }
+}

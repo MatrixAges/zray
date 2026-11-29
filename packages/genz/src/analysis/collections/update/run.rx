@@ -3,7 +3,16 @@
 
     <Args in={Update.Input} out={u32} />
 
-    <Call module="evaluate" in={$in} />
+    <Call
+        fn="buffer"
+        in={{
+            ...$in.buffer,
+            target: $in.target,
+            represented: $in.represented
+        }}
+    />
+
+    <Call module="evaluate" in={$in.omit(["buffer"])} />
 
     <Call
         fn="prepare_input"
@@ -12,13 +21,10 @@
                 "ast",
                 "represented",
                 "source_type",
-                "deferred",
-                "in_place",
-                "transfer",
-                "grow",
                 "exact",
                 "shared"
             ]),
+            ...$ctx.buffer,
             evaluated: $ctx.evaluate
         }}
     />

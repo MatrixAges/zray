@@ -13,10 +13,10 @@
 
     <Call
         fn="../body/symbols"
-        in={$in.pick([
-            "symbols",
-            "max_offset"
-        ])}
+        in={[
+            $in.symbols,
+            $in.max_offset
+        ]}
     />
 
     <If on={!$ctx.symbols}>
@@ -26,10 +26,10 @@
     <Task name="expressions" out={$ctx.validate}>
         <Call
             fn="../expressions/validation/validate"
-            in={{
-                table: $in.expressions,
-                max_offset: $in.max_offset
-            }}
+            in={[
+                $in.expressions,
+                $in.max_offset
+            ]}
         />
     </Task>
 
@@ -39,10 +39,10 @@
 
     <Call
         fn="../contracts/tables"
-        in={$in.pick([
-            "contracts",
-            "max_offset"
-        ])}
+        in={[
+            $in.contracts,
+            $in.max_offset
+        ]}
     />
 
     <Return value={$ctx.tables} />

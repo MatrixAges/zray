@@ -1,7 +1,7 @@
 const std = @import("std");
 const ir = @import("zx").ir;
 const projection = @import("function.zig").Projection;
-const Initializer = @import("../../modules/source_store_initializer.zig");
+const Initializer = @import("../../modules/project.zig").SourceStoreInitializer;
 const empty_contracts: ir.ContractTable = .{};
 
 pub fn matches(left: *const ir.Function, right: *const ir.Function, left_version: u32, right_version: u32, mapping: ?[]const ir.TypeId) bool {

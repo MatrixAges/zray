@@ -41,6 +41,15 @@ pub fn bind(self: *Lower, output: *std.ArrayList(node.Statement), name: []const 
     try output.append(self.allocator, .{ .defer_scope = try self.builder.statements(&.{.{ .discard_error = cleanup }}) });
 }
 
+pub fn bindBlock(self: *Lower, name: []const u8, id: ir.ExprId, concurrent: bool) Lower.Error!node.Block {
+    var storage: [2]node.Statement = undefined;
+    var output = std.ArrayList(node.Statement).initBuffer(&storage);
+
+    try bind(self, &output, name, id, concurrent);
+
+    return self.builder.statements(output.items);
+}
+
 pub fn wait(self: *Lower, child: ir.ExprId) Lower.Error!node.ExpressionId {
     self.uses_io = true;
 

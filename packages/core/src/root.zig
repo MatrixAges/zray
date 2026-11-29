@@ -8,12 +8,31 @@ pub const memory = @import("memory");
 pub const error_effects = @import("error_effects.zig");
 pub const parallel = @import("parallel.zig");
 pub const Arena = memory.ScratchArena;
-pub const bytes = @import("bytes.zig");
+
+pub const bytes = struct {
+    const fast = @import("bytes_backend");
+    pub const equal = fast.equal;
+    pub const hash = fast.hash;
+
+    /// Keys maps by byte strings hashed and compared through `hash` and `equal`.
+    pub const Context = struct {
+        pub fn hash(_: Context, key: []const u8) u64 {
+            return bytes.hash(0, key);
+        }
+        pub fn eql(_: Context, left: []const u8, right: []const u8) bool {
+            return equal(left, right);
+        }
+    };
+    pub fn Map(comptime Value: type) type {
+        return std.HashMapUnmanaged([]const u8, Value, Context, std.hash_map.default_max_load_percentage);
+    }
+};
+
 pub const Sha256 = @import("sha256_backend").Sha256;
 pub const Refinement = @import("refinement.zig");
-pub const Diagnostic = @import("diagnostic.zig").Diagnostic;
-pub const Reporter = @import("diagnostic.zig").Reporter;
-pub const Error = @import("diagnostic.zig").Error;
+pub const Diagnostic = source.Diagnostic;
+pub const Reporter = source.Reporter;
+pub const Error = source.Error;
 pub const Span = source.Span;
 pub const language_version = "0.1.0";
 pub const ir_version: u32 = 37;

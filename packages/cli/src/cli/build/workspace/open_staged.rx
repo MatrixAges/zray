@@ -1,0 +1,33 @@
+<Module>
+    <Type from="staged_nonce" as="Request" />
+    <Type from="../publication/staged/place" as="Paths" />
+
+    <Args in={Request.Input} out={Paths.Output} />
+
+    <Call fn="staged_nonce" in={$in} />
+    <Call fn="../publication/staged/place" in={$ctx.staged_nonce.location} />
+
+    <If on={$ctx.place != null}>
+        <Task name="parent">
+            <Call
+                fn="index.mkdir"
+                in={{
+                    path: $ctx.staged_nonce.parent,
+                    recursive: true
+                }}
+            />
+        </Task>
+
+        <Call
+            fn="index.mkdir"
+            in={{
+                path: $ctx.place.directory,
+                recursive: false
+            }}
+        />
+
+        <Return value={$ctx.place} />
+    </If>
+
+    <Return value={null} />
+</Module>

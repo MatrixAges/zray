@@ -1,0 +1,13 @@
+import type { Cursor as Output } from "./model"
+
+export type Input = [Output, u64]
+
+export default function (in: Input): Output {
+    const [cursor, unused] = in
+
+    return {
+        request: cursor.request,
+        row: cursor.row + 1,
+        unused: cursor.unused + unused
+    }
+}

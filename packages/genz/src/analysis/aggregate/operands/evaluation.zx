@@ -1,0 +1,30 @@
+import type { AstWriter } from "ast_rows"
+import type { Lowering } from "lowering_host"
+import type { Bindings } from "../../iteration/literals/model"
+
+export type Source = {
+    frame: Lowering,
+    writer: AstWriter,
+    operands: u32[],
+    buffered: bool,
+    observe: bool
+}
+
+export type Cursor = Source & {
+    row: u64,
+    running: bool,
+    bindings: Bindings,
+    prior: u64[]
+}
+
+export type Operand = {
+    key: u32,
+    name: u8[],
+    value: u32,
+    reference: u32
+}
+
+export type Result = {
+    bindings: Bindings,
+    prior: u64[]
+}

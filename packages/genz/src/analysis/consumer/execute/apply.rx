@@ -1,12 +1,11 @@
 <Module>
     <Type from="model" as="Execution" />
     <Type from="../decision/model" as="Consumer" />
-    <Type from="../../iteration/result/model" as="Result" />
 
     <Args in={Execution.Apply} out={Execution.Output} />
 
     <If on={!$in.fallback_only}>
-        <Call fn="../decision/branch" in={$in.omit(["fallback_only"])} />
+        <Call fn="../decision/branch" in={$in.facts} />
 
         <If on={$ctx.branch == Consumer.Branch.None}>
             <Return
@@ -20,11 +19,11 @@
         <If on={$ctx.branch == Consumer.Branch.Scalar}>
             <Call
                 fn="../projection"
-                in={$in.pick([
-                    "table",
-                    "symbol",
-                    "result"
-                ])}
+                in={[
+                    $in.facts.table,
+                    $in.facts.symbol,
+                    $in.facts.result
+                ]}
             />
 
             <If on={$ctx.projection}>
@@ -44,20 +43,9 @@
             />
         </If>
 
-        <Call
-            module="../../iteration/result/analyze"
-            in={{
-                ...$in.pick([
-                    "types",
-                    "table",
-                    "symbol",
-                    "result",
-                    "capture"
-                ]),
-                cached: $in.cache,
-                mode: Result.Mode.Eligible
-            }}
-        />
+        <Call fn="layout_input" in={$in} />
+
+        <Call module="../../iteration/result/analyze" />
 
         <If on={$ctx.analyze.valid}>
             <Return
@@ -71,21 +59,21 @@
 
     <Call
         fn="../decision/fallback"
-        in={$in.pick([
-            "types",
-            "table",
-            "result"
-        ])}
+        in={[
+            $in.facts.types,
+            $in.facts.table,
+            $in.facts.result
+        ]}
     />
 
     <If on={$ctx.fallback}>
         <Call
             fn="../projection"
-            in={$in.pick([
-                "table",
-                "symbol",
-                "result"
-            ])}
+            in={[
+                $in.facts.table,
+                $in.facts.symbol,
+                $in.facts.result
+            ]}
         />
 
         <If on={$ctx.projection}>

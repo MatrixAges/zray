@@ -1,0 +1,22 @@
+import record from "../../../node_headers/block/sequence/record"
+
+import type { Branch } from "./model"
+
+export type Input = [Branch, u8[], u64]
+
+export type Output = Branch
+
+export default function (in: Input): Output {
+    const [branch, name, span] = in
+
+    return {
+        ...branch,
+        futures: branch.futures.push(name)[0],
+        sequence: record([
+            branch.sequence,
+            span
+        ]),
+        row: branch.row + 1,
+        running: branch.row + 1 < branch.tasks.length
+    }
+}

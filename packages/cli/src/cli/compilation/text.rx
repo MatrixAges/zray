@@ -1,0 +1,24 @@
+<Module>
+    <Type from="index" as="IO" />
+    <Type from="model" as="Compile" />
+
+    <Args in={Compile.Request} out={Compile.Outcome} />
+
+    <If on={$in.text != null}>
+        <If on={$in.text.issue != null}>
+            <Call fn="output_issue" in={$in.text.issue} />
+
+            <Return value={$ctx.output_issue} />
+        </If>
+
+        <Call module="cache/complete" in={$in} />
+
+        <Return value={$ctx.complete} />
+    </If>
+
+    <Return
+        value={{
+            status: IO.Status.Failed
+        }}
+    />
+</Module>

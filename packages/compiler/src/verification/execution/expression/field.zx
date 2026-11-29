@@ -4,14 +4,10 @@ import columns from "memory/columns"
 import type { Layout } from "../../terms/layout"
 import type { Value as Output } from "./effect/model"
 
-export type Input = {
-    value: Output,
-    layout: Layout,
-    index: u64
-}
+export type Input = [Output, Layout, u64]
 
 export default function (in: Input): Output {
-    const { layout, value, index } = in
+    const [value, layout, index] = in
 
     const row = memory.borrowU8Range(value.fields, index * layout.width, layout.width)
 

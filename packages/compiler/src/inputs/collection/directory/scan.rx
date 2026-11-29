@@ -12,14 +12,10 @@
         setter={[$store.entries.collected]}
     />
 
+    <Call fn="open_scan" in={$in} />
+
     <Loop on={$in.parents.length != 0}>
-        <Call
-            module="scan_level"
-            in={{
-                scan: $in,
-                parents: $in.initial
-            }}
-        />
+        <Call module="scan_level" />
     </Loop>
 
     <Call fn="read_entries" in={$store.entries.collected} />

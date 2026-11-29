@@ -25,19 +25,13 @@
 
         <Call
             fn="digest"
-            in={{
-                row: $ctx.readColumnIndex,
-                cache: $in
-            }}
+            in={[
+                $ctx.readColumnIndex,
+                $in
+            ]}
         />
 
-        <Return
-            value={{
-                row: $ctx.readColumnIndex,
-                digest: $ctx.digest,
-                uncacheable: $in.missing_origin
-            }}
-        />
+        <Return value={$ctx.digest} />
     </If>
 
     <Return

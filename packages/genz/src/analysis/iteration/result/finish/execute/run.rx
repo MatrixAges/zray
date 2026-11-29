@@ -9,16 +9,10 @@
 
     <Call
         fn="prepare"
-        in={{
-            ...$in.pick([
-                "consumer",
-                "frame",
-                "writer",
-                "state",
-                "type_id"
-            ]),
-            ...$ctx.plan
-        }}
+        in={[
+            $in,
+            $ctx.plan
+        ]}
     />
 
     <If on={$ctx.prepare.parts.length != 0 || $ctx.prepare.last != 0}>
@@ -36,34 +30,22 @@
 
     <Call
         fn="complete"
-        in={{
-            ...$in.pick([
-                "writer",
-                "changed_name",
-                "type_id",
-                "state",
-                "initial"
-            ]),
-            completion: $ctx.plan.completion,
-            prepared: $ctx.prepare
-        }}
+        in={[
+            $in,
+            $ctx.plan.completion,
+            $ctx.prepare
+        ]}
     />
 
     <Call module="../../../workflow/execute/snapshot" in={$in.target} />
 
     <Call
         fn="publish"
-        in={{
-            ...$in.pick([
-                "frame",
-                "writer",
-                "renewals",
-                "declarations",
-                "frame_span"
-            ]),
-            value: $ctx.complete,
-            body: $ctx.snapshot
-        }}
+        in={[
+            $in,
+            $ctx.complete,
+            $ctx.snapshot
+        ]}
     />
 
     <Return value={$ctx.publish} />

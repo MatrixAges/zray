@@ -1,0 +1,47 @@
+import allocate from "./allocate"
+import edges from "./edges"
+import retention from "./retention"
+import seed from "./seed"
+
+import type { Advance as Output, Input } from "./model"
+
+export default function (in: Input): Output {
+    const { expressions } = in
+
+    const initial = seed(in.pick([
+        "native_modules",
+        "held"
+    ]))
+
+    const { indices, queued, count } = initial
+
+    const counts = edges({
+        expressions,
+        queued,
+        first: [],
+        items: [],
+        fill: false
+    })
+
+    const storage = allocate({
+        first: counts.first,
+        count: expressions.length
+    })
+
+    const graph = edges({
+        ...storage,
+        expressions,
+        queued,
+        fill: true
+    })
+
+    return {
+        ...graph,
+        indices,
+        queued: retention({
+            expressions,
+            queued
+        }),
+        count
+    }
+}

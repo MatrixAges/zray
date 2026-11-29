@@ -1,33 +1,14 @@
 <Module>
     <Type from="model" as="Analysis" />
-    <Type from="index" as="Host" />
 
-    <Args in={Analysis.EntryInput} out={Host.Inference} />
+    <Args in={Analysis.Entry} out={Analysis.Step} />
 
-    <Call module="discover" in={$in} />
+    <Call fn="../../sources/path/is_rx" in={$in.path} />
 
-    <If on={$ctx.discover}>
-        <Call
-            fn="index.inferLibraryRx"
-            in={[
-                $in.analysis,
-                $in.index,
-                $in.entry.name,
-                $in.entry.path
-            ]}
-        />
-
-        <Return value={$ctx.inferLibraryRx} />
-    </If>
-
-    <Call
-        fn="index.inferLibraryZx"
-        in={[
-            $in.analysis,
-            $in.index,
-            $in.entry.name
-        ]}
+    <Return
+        value={{
+            phase: $ctx.is_rx ? Analysis.Phase.InferRx : Analysis.Phase.Discover,
+            entry: $in
+        }}
     />
-
-    <Return value={$ctx.inferLibraryZx} />
 </Module>

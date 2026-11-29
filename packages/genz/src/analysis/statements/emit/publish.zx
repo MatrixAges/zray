@@ -1,5 +1,4 @@
-import { collectAstSpans } from "ast_rows"
-
+import collectAstSpans from "../../../ast/rows/collect_spans"
 import unpackSpan from "../../tasks/worker/execute/reference"
 import commit from "../traversal/commit"
 
@@ -14,11 +13,18 @@ export default function (in: Input): Output {
     const prefix = unpackSpan(prefix_span)
 
     const combined = match {
-        prefix.count != 0 => collectAstSpans(writer, [], [], [
-            prefix_span,
-            emitted
-        ], 0, true,
-            false),
+        prefix.count != 0 => collectAstSpans([
+            writer,
+            [],
+            [],
+            [
+                prefix_span,
+                emitted
+            ],
+            0,
+            true,
+            false
+        ]),
         _ => emitted
     }
 

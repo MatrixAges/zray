@@ -1,0 +1,35 @@
+import type { FunctionSources, KnownSources, LoadedRoot } from "rx_preparation_host"
+
+export enum Phase {
+    Start,
+    Documents,
+    ModulePaths,
+    ValidateModule,
+    Types,
+    Roots,
+    LoadRoot,
+    DiscoveredPaths,
+    ValidateDiscovered,
+    Libraries,
+    Infer,
+    Done
+}
+
+export type Input = {
+    phase: Phase,
+    waiting: bool,
+    root: string,
+    scoped: bool,
+    paths?: string[],
+    physical_root: string,
+    functions?: FunctionSources,
+    index: u64,
+    checked: u64,
+    seen: string[],
+    discovered?: LoadedRoot,
+    path?: string,
+    bytes?: u8[],
+    known?: KnownSources,
+    valid: bool,
+    evidence?: string[]
+}

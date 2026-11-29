@@ -1,0 +1,87 @@
+import memory from "memory"
+
+import { Kind } from "../../../package_rules/workspace/specifier"
+import specifier from "../../../package_rules/workspace/specifier"
+import { Status } from "../model"
+import declaration from "./declaration"
+import localTarget from "./local_target"
+
+import type { Edge } from "installation_host"
+import type { Pending, Scan as Output, ScanInput as Input } from "./model"
+
+export default function (in: Input): Output {
+    const { archive, workspace, owner } = in
+
+    const edges: Edge[] = []
+    const pending: Pending? = null
+
+    const production = match {
+        archive == null => memory.listLength(workspace.production_names, owner),
+        _ => 0
+    }
+
+    const total = match {
+        archive != null => archive.length,
+        _ => production + memory.listLength(workspace.development_names, owner)
+    }
+
+    return loop({
+        cursor: in.cursor,
+        status: Status.Installed,
+        edges,
+        pending
+    }, {
+        while: state => {
+            return state.cursor < total && state.status == Status.Installed &&
+                state.pending == null
+        },
+        next: state => {
+            if (state.cursor == in.remaining) {
+                state.status = Status.TooManyLockDependencies
+            } else {
+                const row = declaration({
+                    archive,
+                    workspace,
+                    owner,
+                    cursor: state.cursor,
+                    production
+                })
+
+                const spec = specifier(row.pick([
+                    "name",
+                    "requirement"
+                ]))
+
+                if (spec.kind == Kind.External) {
+                    state.edges = state.edges.push({
+                        ...row,
+                        target: 0
+                    })[0]
+                    state.pending = {
+                        name: row.name,
+                        range: row.requirement
+                    }
+                } else {
+                    const target = localTarget({
+                        members: in.members,
+                        owner,
+                        spec,
+                        installed_archive: archive != null,
+                        limit: in.limit
+                    })
+
+                    state.status = target.status
+
+                    if (target.status == Status.Installed) {
+                        state.edges = state.edges.push({
+                            ...row,
+                            target: target.target
+                        })[0]
+                    }
+
+                    state.cursor += 1
+                }
+            }
+        }
+    })
+}

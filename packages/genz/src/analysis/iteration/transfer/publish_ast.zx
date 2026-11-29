@@ -7,7 +7,7 @@ import publishSpan from "../../../ast/statements/publish_span"
 import type { Publication as Output, PublishAst as Input } from "./execute_model"
 
 export default function (in: Input): Output {
-    const { writer, output } = in
+    const [writer, output] = in
 
     requireAllocation(output.valid)
 
@@ -42,6 +42,11 @@ export default function (in: Input): Output {
     return {
         root: output.root,
         cached: output.record.value,
-        span
+        transfer: {
+            ...output.record,
+            span,
+            serial: output.serial,
+            uses_allocator: true
+        }
     }
 }

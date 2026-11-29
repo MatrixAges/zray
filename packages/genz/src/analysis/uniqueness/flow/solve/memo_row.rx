@@ -6,14 +6,7 @@
 
     <Store from="execution" as="flow" />
 
-    <Call
-        fn="layers"
-        in={$in.pick([
-            "order",
-            "hits",
-            "position"
-        ])}
-    />
+    <Call fn="layers" in={$in} />
 
     <If on={$ctx.layers.keep}>
         <Call
@@ -37,11 +30,5 @@
         </Else>
     </If>
 
-    <Return
-        value={{
-            ...$in,
-            position: $in.position + 1,
-            running: $in.position + 1 < $in.end
-        }}
-    />
+    <Return value={$ctx.layers.next} />
 </Module>

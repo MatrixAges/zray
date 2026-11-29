@@ -1,0 +1,82 @@
+import { AstPayloadOwnership, publishAstRows } from "ast_rows"
+import host from "lowering_host"
+import { requireAllocation } from "memory"
+
+import { astExpressionCount } from "../../../ast/rows/counts"
+import astOrigin from "../../../ast/rows/origin"
+import { Role } from "../../expressions/fresh_name"
+import reserve from "../../expressions/fresh_name"
+import identifier from "../binding/identifier_rows"
+import boundReference from "../binding/reference"
+
+import type { Cursor as Input, Operand } from "./evaluation"
+
+export type Output = Operand
+
+export default function (in: Input): Output {
+    const { frame, writer } = in
+
+    const key = in.operands[in.row]
+
+    const reserved: u8[]? = match {
+        in.buffered => null,
+        _ => reserve([
+            frame,
+            writer,
+            Role.Operand
+        ])
+    }
+
+    const value = host.lowerExpression(frame, key, false, null, null, null)
+
+    if (reserved != null) {
+        const reference = astExpressionCount(writer)
+
+        const published = publishAstRows(
+            writer,
+            {
+                expression: {
+                    source: identifier(reserved),
+                    ownership: AstPayloadOwnership.Borrowed
+                }
+            }
+        )
+
+        return {
+            key,
+            name: reserved,
+            value,
+            reference
+        }
+    }
+
+    const current = astOrigin(writer)
+
+    const ref = boundReference(current.pick([
+        "expression_base",
+        "serial"
+    ]))
+
+    requireAllocation(ref.valid)
+
+    const name = host.retainLoweringText(frame, ref.name)
+
+    const published = publishAstRows(
+        writer,
+        {
+            expression: {
+                source: identifier(name),
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    )
+
+    host.finishGeneratedAst(frame, ref.serial, false)
+
+    return {
+        key,
+        name,
+        value,
+        reference: ref.root
+    }
+}

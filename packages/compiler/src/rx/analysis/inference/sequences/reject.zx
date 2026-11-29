@@ -1,17 +1,18 @@
 import { invalid_sequence, tuple_length } from "./const"
 
-import type { Diagnostic } from "../projections/site"
-import type { Failure } from "./workflow"
+import type { Diagnostic, SpanSource } from "../projections/site"
 
-export type Input = Failure
+export type Input = [SpanSource, u64, bool]
 
 export type Output = Diagnostic
 
 export default function (in: Input): Output {
+    const [spans, row, length] = in
+
     return {
-        spans: in.spans,
-        row: in.row,
-        message: in.length ? tuple_length : invalid_sequence,
+        spans,
+        row,
+        message: length ? tuple_length : invalid_sequence,
         unsupported: false
     }
 }

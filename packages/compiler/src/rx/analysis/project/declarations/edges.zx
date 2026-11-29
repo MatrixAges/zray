@@ -2,17 +2,14 @@ import memory from "memory"
 
 import next from "../source_graph/references/next"
 
-import type { Input as Reference } from "../source_graph/references/next"
+import type { Visit } from "./workflow"
 
-export type Input = {
-    reference?: Reference,
-    first: u64
-}
+export type Input = Visit.Pick("references", "edge")
 
 export type Output = u64?
 
 export default function (in: Input): Output {
-    const { reference, first } = in
+    const { references: reference, edge: first } = in
 
     if (reference == null) {
         return null

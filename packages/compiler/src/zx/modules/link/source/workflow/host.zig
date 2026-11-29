@@ -84,7 +84,7 @@ pub fn merge(comptime form: source.Form, program: *const ir.Program, origins: Or
     const temporary = arena.allocator();
     var checked: ValidationView = undefined;
 
-    if (complete) checked.init(temporary, program, .{});
+    if (complete) checked.init(program, .{});
 
     const suffix = if (complete) null else extension.type_suffix;
     const source_first = if (suffix != null) extension.types else 0;

@@ -2,22 +2,75 @@
     <Type from="index" as="IO" />
     <Type from="model" as="Execution" />
 
-    <Args in={Execution.Build} out={IO.Status} />
+    <Args in={Execution.Exchange} out={Execution.Step} />
 
-    <Call fn="index.openRxApplicationCache" in={$in.application} />
-    <Call fn="index.emitRxApplicationModules" in={$in.application} />
+    <Switch on={$in.phase}>
+        <Case value={Execution.Phase.Cache}>
+            <Return
+                value={{
+                    phase: Execution.Phase.Modules
+                }}
+            />
+        </Case>
 
-    <If on={!$ctx.emitRxApplicationModules}>
-        <Return value={IO.Status.Failed} />
-    </If>
+        <Case value={Execution.Phase.Modules}>
+            <If on={!$in.valid}>
+                <Return
+                    value={{
+                        phase: Execution.Phase.Done,
+                        outcome: {
+                            status: IO.Status.Failed
+                        }
+                    }}
+                />
+            </If>
 
-    <If on={$in.stores > 0}>
-        <Call fn="index.collectRxInitializers" in={$in.application} />
-        <Call fn="index.emitRxInitializers" in={$in.application} />
-        <Call fn="index.emitRxState" in={$in.application} />
-    </If>
+            <If on={$in.stores != null && $in.stores > 0}>
+                <Return
+                    value={{
+                        phase: Execution.Phase.CollectInitializers
+                    }}
+                />
+            </If>
 
-    <Call module="native_backend" in={$in.application} />
+            <Return
+                value={{
+                    phase: Execution.Phase.ReportCache
+                }}
+            />
+        </Case>
 
-    <Return value={$ctx.native_backend} />
+        <Case value={Execution.Phase.CollectInitializers}>
+            <Return
+                value={{
+                    phase: Execution.Phase.EmitInitializers
+                }}
+            />
+        </Case>
+
+        <Case value={Execution.Phase.EmitInitializers}>
+            <Return
+                value={{
+                    phase: Execution.Phase.EmitState
+                }}
+            />
+        </Case>
+
+        <Case value={Execution.Phase.EmitState}>
+            <Return
+                value={{
+                    phase: Execution.Phase.ReportCache
+                }}
+            />
+        </Case>
+    </Switch>
+
+    <Return
+        value={{
+            phase: Execution.Phase.Done,
+            outcome: {
+                status: IO.Status.Failed
+            }
+        }}
+    />
 </Module>

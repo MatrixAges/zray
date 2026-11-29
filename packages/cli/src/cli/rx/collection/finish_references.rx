@@ -1,0 +1,31 @@
+<Module>
+    <Type from="workflow" as="Collection" />
+
+    <Args in={Collection.Input} out={Collection.Input} />
+
+    <Store from="work" as="work" />
+
+    <If on={$in.references != null}>
+        <If on={$in.references.length != 0}>
+            <Call
+                fn="enqueue"
+                in={{
+                    work: $store.work.pending,
+                    paths: $in.references
+                }}
+                setter={[$store.work.pending]}
+            />
+        </If>
+
+        <Call module="finish_document" in={$in} />
+
+        <Return value={$ctx.finish_document} />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Collection.Phase.Done
+        }}
+    />
+</Module>

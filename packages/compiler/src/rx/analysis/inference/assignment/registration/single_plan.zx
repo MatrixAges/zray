@@ -1,0 +1,37 @@
+import admit from "./admit"
+import { Action } from "./model"
+
+import type { Outcome as Output, Pair } from "./model"
+import type { Single as Request } from "./workflow"
+
+export type Input = [Request, Pair]
+
+export default function (in: Input): Output {
+    const [request, pair] = in
+
+    if (pair.left == pair.right) {
+        return {
+            ...pair,
+            action: Action.Skip,
+            capacity: request.storage.buckets.length,
+            slot: 0
+        }
+    }
+
+    const decision = admit({
+        ...request.storage.pick([
+            "keys",
+            "buckets",
+            "capacity"
+        ]),
+        position: request.position,
+        pair
+    })
+
+    return {
+        ...pair,
+        action: decision.action,
+        capacity: decision.capacity,
+        slot: decision.slot ?? 0
+    }
+}

@@ -1,64 +1,127 @@
 <Module>
     <Type from="model" as="Driver" />
 
-    <Args in={Driver.Poll} out={Driver.Poll} />
+    <Args in={Driver.Exchange} out={Driver.Exchange} />
 
-    <Call fn="delay_interval" in={false} />
+    <Switch on={$in.phase}>
+        <Case value={Driver.Phase.Wait}>
+            <If on={$in.status == Driver.Status.Retry}>
+                <Call fn="delay_interval" in={true} />
 
-    <Call fn="index.delay" />
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Driver.Phase.RetryDelay,
+                        request: {
+                            operation: Driver.Operation.Delay,
+                            milliseconds: $ctx.delay_interval
+                        }
+                    }}
+                />
+            </If>
 
-    <Call fn="index.interrupted" in={$in.watch} />
+            <Call fn="start_poll" in={$in.status} />
 
-    <If on={$ctx.interrupted}>
-        <Return
-            value={{
-                ...$in,
-                running: false,
-                canceled: true
-            }}
-        />
-    </If>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Driver.Phase.PollNext,
+                    poll: $ctx.start_poll
+                }}
+            />
+        </Case>
 
-    <Call module="application/poll" in={$in.watch} />
+        <Case value={Driver.Phase.PollNext}>
+            <If on={$in.poll != null && $in.poll.running}>
+                <Call fn="delay_interval" in={false} />
 
-    <Call
-        fn="index.scanInputs"
-        in={[
-            $in.watch,
-            $in.snapshot
-        ]}
-    />
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Driver.Phase.PollDelay,
+                        request: {
+                            operation: Driver.Operation.Delay,
+                            milliseconds: $ctx.delay_interval
+                        }
+                    }}
+                />
+            </If>
 
-    <Call
-        fn="next_poll"
-        in={{
-            poll: $in,
-            result: $ctx.scanInputs
-        }}
-    />
+            <Return
+                value={{
+                    ...$in,
+                    phase: Driver.Phase.Compile
+                }}
+            />
+        </Case>
 
-    <If
-        on={$ctx.next_poll.scan_error != $in.scan_error &&
-            $ctx.next_poll.scan_error != null}
-    >
-        <Call
-            fn="notice"
-            in={{
-                kind: Driver.Notice.ScanError,
-                detail: $ctx.next_poll.scan_error
-            }}
-        />
+        <Case value={Driver.Phase.PollDelay}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Driver.Phase.PollInterrupt,
+                    request: {
+                        operation: Driver.Operation.Interrupted
+                    }
+                }}
+            />
+        </Case>
 
-        <Call
-            fn="index.writeWatchMessage"
-            in={[
-                $in.watch,
-                $ctx.notice,
-                true,
-                null
-            ]}
-        />
-    </If>
+        <Case value={Driver.Phase.PollInterrupt}>
+            <If on={$in.response.checked == true}>
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Driver.Phase.Done,
+                        canceled: true
+                    }}
+                />
+            </If>
 
-    <Return value={$ctx.next_poll} />
+            <Return
+                value={{
+                    ...$in,
+                    phase: Driver.Phase.PollApplication,
+                    request: {
+                        operation: Driver.Operation.ApplicationFinished
+                    }
+                }}
+            />
+        </Case>
+
+        <Case value={Driver.Phase.PollApplication}>
+            <Call module="application/poll" in={$in} />
+
+            <Return value={$ctx.poll} />
+        </Case>
+
+        <Case value={Driver.Phase.PollReportExit}>
+            <Call module="application/poll" in={$in} />
+
+            <Return value={$ctx.poll} />
+        </Case>
+
+        <Case value={Driver.Phase.PollReadSnapshot}>
+            <Call module="scan_inputs" in={$in} />
+
+            <Return value={$ctx.scan_inputs} />
+        </Case>
+
+        <Case value={Driver.Phase.PollScan}>
+            <Call module="after_scan" in={$in} />
+
+            <Return value={$ctx.after_scan} />
+        </Case>
+
+        <Case value={Driver.Phase.PollNotice}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Driver.Phase.PollNext
+                }}
+            />
+        </Case>
+    </Switch>
+
+    <Return value={$in} />
 </Module>

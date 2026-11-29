@@ -1,20 +1,13 @@
 import contains from "../../../../zx/analysis/semantic/resolving/contains"
 import candidate from "./candidate"
+import candidates from "./candidates"
 import { implicit_input_name } from "./const"
 
-import type { Query } from "./model"
+import type { LookupResult as Output, Query } from "./model"
 
 export type Input = Query & {
     facts: string[],
     identifier: bool
-}
-
-export type Output = {
-    next: u64,
-    first?: u32,
-    second?: u32,
-    implicit_input: bool,
-    refined: bool
 }
 
 export default function (in: Input): Output {
@@ -51,12 +44,34 @@ export default function (in: Input): Output {
         return: state => state
     })
 
+    const implicit_input = in.identifier && name == implicit_input_name
+
+    const refined = contains({
+        names: in.facts,
+        name
+    })
+
+    const { first, second } = matches
+
+    if (second == null) {
+        return {
+            value: first,
+            implicit_input,
+            refined
+        }
+    }
+
     return {
-        ...matches,
-        implicit_input: in.identifier && name == implicit_input_name,
-        refined: contains({
-            names: in.facts,
-            name
-        })
+        value: null,
+        candidates: candidates({
+            topology,
+            active,
+            name,
+            first: first ?? 0,
+            second,
+            start: matches.next
+        }),
+        implicit_input,
+        refined
     }
 }

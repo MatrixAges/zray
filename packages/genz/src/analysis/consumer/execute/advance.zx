@@ -1,0 +1,26 @@
+import { Decision, Phase } from "./model"
+
+import type { Output as Choice } from "./model"
+import type { Cursor as Output } from "./run_model"
+
+export type Input = [Output, u32?, Choice]
+
+export default function (in: Input): Output {
+    const [cursor, root, choice] = in
+
+    if (choice.decision == Decision.None) {
+        return {
+            ...cursor,
+            running: false
+        }
+    }
+
+    const simd = choice.decision == Decision.Simd
+
+    return {
+        ...cursor,
+        root,
+        phase: simd ? Phase.AfterSimd : Phase.AfterLayout,
+        running: root == null && (simd || choice.retry)
+    }
+}

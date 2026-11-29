@@ -1,11 +1,6 @@
-import type {
-    Input as ConfigurationInput,
-    Result as ConfigurationResult
-}
-from "../configuration/model"
+import type { Input as ConfigurationInput } from "../configuration/model"
 import type {
     Layout,
-    SemanticLint,
     SemanticProject,
     SourceIssue
 } from "./index"
@@ -75,37 +70,12 @@ export type SourceOptions = {
     maximum_lines?: u64
 }
 
-export type SemanticInput = SourceOptions & {
-    host: SemanticLint,
-    configuration: ConfigurationInput
-}
-
 export type SemanticConfiguration = {
     manifest: bool,
     request: ConfigurationInput
 }
 
-export type SemanticPass = {
-    outcome: SemanticOutcome,
-    failure?: ReachableFailure
-}
-
-export type SemanticResult = SemanticPass & {
-    configuration?: ConfigurationResult
-}
-
 export type SemanticLoaded = SourceOptions & {
-    host: SemanticLint,
     manifest: bool,
     project: SemanticProject
-}
-
-export type WorkspaceInput = {
-    host: SemanticLint,
-    configuration: ConfigurationInput
-}
-
-export type WorkspaceResult = {
-    status: WorkspaceOutcome,
-    diagnostic?: string
 }

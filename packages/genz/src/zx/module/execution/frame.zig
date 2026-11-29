@@ -149,3 +149,29 @@ fn Delivery(comptime State: type) type {
         }
     };
 }
+
+pub fn lower(self: *Lower) Lower.Error!Stored {
+    const type_only = self.program.type_only;
+    const local = self.function_modules == null;
+    var frame = init(self);
+
+    defer frame.deinit();
+
+    const local_functions = if (local and !type_only) self.program.functions.count() else 0;
+    var queue: RequestsFrame = .{ .queue = try Requests.init(self.allocator, local_functions) };
+
+    frame.requests = &queue;
+
+    frame.install();
+
+    if (generated) {
+        const entry = @import("generated_lower_entry_declarations");
+        const input: std.meta.Child(entry.Input) = .{ .type_only = type_only, .local = local };
+
+        return frame.execute(entry, &input);
+    }
+
+    try @import("../seed.zig").emitDeclarations(&frame, type_only, local);
+
+    return frame.finishSeed(type_only);
+}

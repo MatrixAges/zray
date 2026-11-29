@@ -1,0 +1,17 @@
+import expression from "./expression"
+import fields from "./fields"
+
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const rows = fields(in.selection)
+
+    return {
+        fields: rows,
+        expression: expression({
+            type_expr: in.type_expr,
+            first: in.first,
+            count: rows.name.length
+        })
+    }
+}

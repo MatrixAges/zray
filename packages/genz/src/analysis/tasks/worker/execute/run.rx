@@ -151,19 +151,19 @@
     <Call fn="index.joinedRange" />
 
     <Call
-        module="finish"
-        in={{
-            writer: $in.writer,
-            name: $ctx.reserve_slot,
-            slot: $ctx.auxiliaryDeclarationCount,
-            value: $ctx.lowerExpression,
-            output_type: $ctx.lowerType,
-            errors: $in.errors,
-            parameters_first: $ctx.prepare.first,
-            parameters_count: $ctx.prepare.count,
-            body_first: $ctx.joinedRange.start
-        }}
+        fn="finish_input"
+        in={[
+            $in,
+            $ctx.reserve_slot,
+            $ctx.auxiliaryDeclarationCount,
+            $ctx.lowerExpression,
+            $ctx.lowerType,
+            $ctx.prepare,
+            $ctx.joinedRange
+        ]}
     />
+
+    <Call module="finish" />
 
     <Return value={$ctx.finish} />
 </Module>

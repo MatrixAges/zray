@@ -2,19 +2,17 @@ import integers from "std:integer"
 
 import { Status } from "./model"
 
-import type { State } from "./model"
+import type { Request, State } from "./model"
 
-export type Input = {
-    kinds: u8[],
-    scalar_count: u64
-}
+export type Input = Request
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const mapping: u64[] = in.kinds.map(item => 0)[0]
-    const order: u32[] = in.kinds.map(item => integers.narrow(0))[0]
-    const origins: u64[] = in.kinds.map(item => 0)[0]
+    const kinds = in.table.kinds
+    const mapping: u64[] = kinds.map(item => 0)[0]
+    const order: u32[] = kinds.map(item => integers.narrow(0))[0]
+    const origins: u64[] = kinds.map(item => 0)[0]
 
     const initialized = loop({
         mapping,

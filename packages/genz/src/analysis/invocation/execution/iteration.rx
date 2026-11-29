@@ -28,12 +28,10 @@
 
     <Call
         fn="set_argument"
-        in={{
-            operand: $in.operand,
-            operand_type: $in.operand_type,
-            value: $ctx.publish_operand.root,
-            span: $ctx.publish_operand.span
-        }}
+        in={[
+            $in,
+            $ctx.publish_operand
+        ]}
         setter={[$store.argument.binding]}
     />
 
@@ -51,16 +49,11 @@
 
         <Call
             fn="convert"
-            in={{
-                ...$in.pick([
-                    "frame",
-                    "writer",
-                    "result_type"
-                ]),
-                value: $ctx.lowerTerm,
-                parts: $store.argument.binding.parts,
-                last: $store.argument.binding.last
-            }}
+            in={[
+                $in,
+                $ctx.lowerTerm,
+                $store.argument.binding
+            ]}
         />
 
         <Return value={$ctx.convert} />
@@ -82,16 +75,11 @@
 
     <Call
         fn="convert"
-        in={{
-            ...$in.pick([
-                "frame",
-                "writer",
-                "result_type"
-            ]),
-            value: $ctx.lowerRegular,
-            parts: $store.argument.binding.parts,
-            last: $store.argument.binding.last
-        }}
+        in={[
+            $in,
+            $ctx.lowerRegular,
+            $store.argument.binding
+        ]}
     />
 
     <Return value={$ctx.convert} />

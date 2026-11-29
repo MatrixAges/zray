@@ -66,7 +66,7 @@ fn appendValues(self: *Self, mapping_allocator: std.mem.Allocator, temporary: st
     const checked = !analyzed or @import("../../ir/validate.zig").internal;
 
     if (comptime !@import("parser_options").generated_parser) {
-        if ((first == 0 or checked) and !@import("../../ir/type_rules.zig").validate(values)) return error.InvalidModule;
+        if ((first == 0 or checked) and !@import("../../ir/validate.zig").validateTypes(values)) return error.InvalidModule;
 
         var prepared = try @import("../../analysis/semantic/seed_preflight.zig").prepare(mapping_allocator, temporary, values, nominal_types, self.items.view(), first, !analyzed);
 

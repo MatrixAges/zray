@@ -3,13 +3,10 @@ import { Mode } from "../../fields/view"
 import type { Output as Projection } from "../model"
 import type { Input as Selection, Request as Output } from "./model"
 
-export type Input = {
-    selection: Selection,
-    projection: Projection
-}
+export type Input = [Selection, Projection]
 
 export default function (in: Input): Output {
-    const { projection, selection } = in
+    const [selection, projection] = in
 
     return {
         ...selection.source,

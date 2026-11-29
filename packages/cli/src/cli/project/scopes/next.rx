@@ -3,13 +3,84 @@
 
     <Args in={Scopes.Input} out={Scopes.Input} />
 
-    <Call module="scope" in={$in} />
+    <Switch on={$in.phase}>
+        <Case value={Scopes.Phase.Next}>
+            <If on={$in.row < $in.count}>
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Scopes.Phase.Open,
+                        waiting: true,
+                        window: null,
+                        path: null,
+                        declarations: null,
+                        binding: null,
+                        interfaces: [],
+                        interface_row: 0
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Scopes.Phase.Open}>
+            <Call module="scope" in={$in} />
+
+            <Return value={$ctx.scope} />
+        </Case>
+
+        <Case value={Scopes.Phase.Artifact}>
+            <Call module="scope" in={$in} />
+
+            <Return value={$ctx.scope} />
+        </Case>
+
+        <Case value={Scopes.Phase.Interfaces}>
+            <Loop on={$in.phase == Scopes.Phase.Interfaces}>
+                <Call module="read" in={$in} />
+            </Loop>
+
+            <Return value={$ctx.read} />
+        </Case>
+
+        <Case value={Scopes.Phase.Read}>
+            <If on={$in.source != null}>
+                <Call
+                    fn="append_interface"
+                    in={{
+                        loaded: $in.interfaces,
+                        source: $in.source
+                    }}
+                />
+
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Scopes.Phase.Interfaces,
+                        interfaces: $ctx.append_interface,
+                        interface_row: $in.interface_row + 1,
+                        source: null
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Scopes.Phase.Bind}>
+            <Call module="bind_scope" in={$in} />
+
+            <Return value={$ctx.bind_scope} />
+        </Case>
+
+        <Case value={Scopes.Phase.FinishDeclarations}>
+            <Call module="publish_scope" in={$in} />
+
+            <Return value={$ctx.publish_scope} />
+        </Case>
+    </Switch>
 
     <Return
         value={{
             ...$in,
-            row: $in.row + 1,
-            status: $ctx.scope
+            phase: Scopes.Phase.Done
         }}
     />
 </Module>

@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const Parsed = @import("../frontend/parse.zig").Parsed;
-const HostContext = @import("analyzer/host/context.zig");
+const HostContext = @import("analyzer/host/root.zig").Context;
 const Input = @import("../modules/module_input.zig");
 const ModuleResult = @import("../frontend/module_result.zig");
 const Origins = @import("../modules/nominal_origins.zig");
@@ -94,13 +94,13 @@ fn analyzeInputIn(allocator: std.mem.Allocator, input: anytype, file_name: []con
 
         if (resolved == null and header.importCount() > 0) return .{ .value = .{ .diagnostic = .{ .code = .module, .span = header.importAt(0).span, .message = "modules with imports require the project analysis entry point" } } };
 
-        if (!trusted and context.types.count() != 0 and !@import("../ir/type_rules.zig").validate(context.types)) return .{ .value = .{ .diagnostic = .{
+        if (!trusted and context.types.count() != 0 and !@import("../ir/validate.zig").validateTypes(context.types)) return .{ .value = .{ .diagnostic = .{
             .code = .contract,
             .span = .{ .start = 0, .end = 0 },
             .message = "invalid shared type table",
         } } };
 
-        if (!trusted and !@import("../modules/native_context.zig").valid(context.types, context.native_modules)) return .{ .value = .{ .diagnostic = .{
+        if (!trusted and !@import("../modules/native.zig").Context.valid(context.types, context.native_modules)) return .{ .value = .{ .diagnostic = .{
             .code = .contract,
             .span = .{ .start = 0, .end = 0 },
             .message = "invalid shared native module table",
@@ -171,8 +171,7 @@ fn analyzeInputIn(allocator: std.mem.Allocator, input: anytype, file_name: []con
 fn finishSeed(allocator: std.mem.Allocator, program: *zx.ir.Program, declared: bool, context: Context, resolved: ?*const Resolved.Input, origins: Origins.Table, reporter: *zx.Reporter) std.mem.Allocator.Error!ResolvedResult {
     const functions = if (resolved) |bindings| bindings.functions else zx.ir.FunctionTable{};
     const recursive = try function_body.completeSeed(allocator, program, functions, declared);
-
-    program.native_modules = if (resolved != null) context.native_modules else try @import("../modules/native_context.zig").copy(allocator, context.native_modules);
+    program.native_modules = if (resolved != null) context.native_modules else try @import("../modules/native.zig").Context.copy(allocator, context.native_modules);
 
     program.output_ownership = @import("../ownership/check.zig").analyze(allocator, program.*, reporter) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
@@ -225,7 +224,7 @@ fn finishSeed(allocator: std.mem.Allocator, program: *zx.ir.Program, declared: b
 
 const EntryPublication = struct {
     const ir = zx.ir;
-    const native_context = @import("../modules/native_context.zig");
+    const native_context = @import("../modules/native.zig").Context;
     const checks = @import("../ir/validate.zig");
     const Initializer = @import("../modules/compiled.zig").StoreInitializer;
     const rule = @import("generated_analysis_finish_entry");
@@ -254,7 +253,7 @@ const EntryPublication = struct {
             }
 
             if (next.forwarded) |body| {
-                try @import("../modules/entry_body/host.zig").applyForward(self.allocator, self.program, body);
+                try @import("../modules/function_body.zig").applyForward(self.allocator, self.program, body);
             }
 
             self.store_0.* = next;

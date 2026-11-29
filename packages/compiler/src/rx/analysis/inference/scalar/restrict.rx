@@ -1,6 +1,5 @@
 <Module>
     <Type from="restriction" as="Restriction" />
-    <Type from="model" as="Scalar" />
 
     <Args in={Restriction.Input} out={Restriction.Output} />
 
@@ -14,32 +13,13 @@
         }}
     />
 
-    <If on={($ctx.intersect ?? 0) == 0}>
-        <Return
-            value={{
-                root: $ctx.target.root,
-                allowed: 0,
-                issue: Scalar.Issue.Empty,
-                changed: false
-            }}
-        />
-    </If>
-
     <Call
         fn="admit"
-        in={{
-            allowed: $ctx.intersect ?? 0,
-            shape: $ctx.target.shape,
-            scalar: $ctx.target.scalar
-        }}
+        in={[
+            $ctx.target,
+            $ctx.intersect
+        ]}
     />
 
-    <Return
-        value={{
-            root: $ctx.target.root,
-            allowed: $ctx.intersect ?? 0,
-            issue: $ctx.admit,
-            changed: $ctx.target.previous != $ctx.intersect
-        }}
-    />
+    <Return value={$ctx.admit} />
 </Module>

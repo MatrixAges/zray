@@ -1,6 +1,6 @@
 import integers from "std:integer"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
-import host from "lowering_host"
+import columns from "memory/columns"
 
 import readAstOrigin from "../../../../ast/rows/origin"
 import lowerType from "../../../types/type_expression"
@@ -35,9 +35,9 @@ export default function (in: Input): Output {
     if (kind != ExpressionKind.ListUpdate) {
         const operation = expressions.collection_kinds[payload]
 
-        if (operation != CollectionKind.Push && operation != CollectionKind.Pop) {
-            const invalid = host.invalidLowering()
-        }
+        columns.requireColumnBounds(
+            operation == CollectionKind.Push || operation == CollectionKind.Pop
+        )
     }
 
     const mode = match kind {

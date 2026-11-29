@@ -6,15 +6,14 @@
 
     <If on={$in.cursor.stores != null}>
         <Call
-            module="../../store/references/prepare"
-            in={{
-                stores: $in.cursor.stores,
-                owner: $in.cursor.targets.owners[$in.edge ?? 0],
-                alias: $in.hit.second,
-                layout: $in.cursor.tree.layout,
-                index: $in.cursor.namespaces
-            }}
+            fn="store_request"
+            in={[
+                $in,
+                $in.cursor.stores
+            ]}
         />
+
+        <Call module="../../store/references/prepare" />
 
         <If on={$ctx.prepare.message != null}>
             <Call
@@ -50,14 +49,14 @@
 
     <If on={$in.cursor.signatures != null}>
         <Call
-            module="../type_imports/select"
-            in={{
-                targets: $in.cursor.targets,
-                signatures: $in.cursor.signatures,
-                edge: $in.edge ?? 0,
-                has_alias: $in.hit.second != null
-            }}
+            fn="signature_request"
+            in={[
+                $in,
+                $in.cursor.signatures
+            ]}
         />
+
+        <Call module="../type_imports/select" />
 
         <If on={$ctx.select.message != null}>
             <Return

@@ -1,0 +1,39 @@
+import { Status as Registry } from "../../../package_rules/registry/model"
+import { Status } from "../model"
+
+import type { SelectedRelease } from "../../../package_rules/registry/model"
+import type { Advance as Output, Scan } from "./model"
+
+export type Input = {
+    scan: Scan,
+    name: string,
+    selected: SelectedRelease
+}
+
+export default function (in: Input): Output {
+    const { scan, name, selected } = in
+
+    const value = selected.value
+
+    if (value != null && selected.status == Registry.Valid) {
+        return {
+            ...scan.omit(["pending"]),
+            release: {
+                ...value,
+                name
+            }
+        }
+    }
+
+    const status = match selected.status {
+        Registry.Valid => Status.PackageVersionNotFound,
+        Registry.InvalidRange => Status.InvalidRange,
+        Registry.Overflow => Status.Overflow,
+        _ => Status.InvalidVersion
+    }
+
+    return {
+        ...scan.omit(["pending"]),
+        status
+    }
+}

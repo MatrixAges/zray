@@ -1,0 +1,35 @@
+<Module>
+    <Type from="receipt_model" as="Receipt" />
+    <Type from="model" as="Extract" />
+
+    <Args in={Receipt.Input} out={Receipt.Output} />
+
+    <Call module="unpack" in={$in.omit(["digest"])} />
+
+    <If
+        on={$ctx.unpack.validation != null || $ctx.unpack.status != Extract.Status.Valid}
+    >
+        <Return
+            value={{
+                validation: $ctx.unpack.validation,
+                status: $ctx.unpack.status,
+                body: []
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../../../store/cache/render_receipt"
+        in={{
+            files: $ctx.unpack.files,
+            digest: $in.digest
+        }}
+    />
+
+    <Return
+        value={{
+            status: $ctx.unpack.status,
+            body: $ctx.render_receipt
+        }}
+    />
+</Module>

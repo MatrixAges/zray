@@ -1,0 +1,28 @@
+import type { Receipt } from "./attempt"
+import type { Input as Output } from "./model"
+import type { Cursor } from "./run_model"
+
+export type Input = [Cursor, Receipt]
+
+export default function (in: Input): Output {
+    const [cursor, receipt] = in
+
+    return {
+        ...cursor.pick([
+            "source",
+            "phase"
+        ]),
+        facts: {
+            cache: receipt.pick([
+                "count",
+                "metadata",
+                "keys",
+                "values"
+            ]),
+            ...receipt.pick([
+                "transaction",
+                "capture"
+            ])
+        }
+    }
+}

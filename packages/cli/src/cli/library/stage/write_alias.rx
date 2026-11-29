@@ -1,0 +1,21 @@
+<Module>
+    <Type from="model" as="Model" />
+
+    <Args in={Model.AliasWrite} out={Model.AliasWrite} />
+
+    <Call
+        module="write_file"
+        in={{
+            directory: $in.directory,
+            path: $in.views[$in.index].path,
+            source: $in.views[$in.index].source
+        }}
+    />
+
+    <Return
+        value={{
+            ...$in,
+            index: $in.index + 1
+        }}
+    />
+</Module>

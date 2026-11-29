@@ -88,7 +88,7 @@ pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: D
     var state_value: std.meta.Child(StoreState) = .{ .preparing = false };
     var state_ptr: StoreState = &state_value;
 
-    input.init(temporary, &graph, library.instance, library.artifact, destination, options.seed, options.selected, options.export_buckets);
+    input.init(&graph, library.instance, library.artifact, destination, options.seed, options.selected, options.export_buckets);
     installation.init(&allocator, &input, &library, destination, options.call_scratch, options.initializer_tail);
 
     var host: StoreHost = .{ .store_0 = &state_ptr, .installation = &installation, .storage = destination.functions };

@@ -1,0 +1,45 @@
+import { FactKind } from "./model"
+
+import type { Slot } from "snapshot_host"
+import type { AdmissionDecision, Publication } from "./model"
+
+export type Input = {
+    decision: AdmissionDecision,
+    slot: Slot
+}
+
+export type Output = AdmissionDecision
+
+export default function (in: Input): Output {
+    const publication = in.decision.publication
+
+    if (publication == null) {
+        return {
+            ...in.decision,
+            publication: {
+                directory_entries: in.slot.directory_entries,
+                consumed: in.slot.consumed,
+                consistent: true,
+                backend_preloaded: true
+            }
+        }
+    }
+
+    if (publication.failure != null) {
+        return in.decision
+    }
+
+    if (publication.fact != null && publication.fact.kind == FactKind.Failed) {
+        return in.decision
+    }
+
+    const marked: Publication = {
+        ...publication,
+        backend_preloaded: true
+    }
+
+    return {
+        ...in.decision,
+        publication: marked
+    }
+}

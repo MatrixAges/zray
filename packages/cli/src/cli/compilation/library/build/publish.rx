@@ -1,0 +1,18 @@
+<Module>
+    <Type from="../../../publication/library/model" as="Publication" />
+    <Type from="publication" as="Plan" />
+
+    <Args in={Publication.Input} out={Plan.Output} />
+
+    <Call module="../../../publication/library/publish" in={$in} />
+
+    <Return
+        value={{
+            status: $ctx.publish.status,
+            retire: $ctx.publish.status == Publication.StatusCode.Retirement,
+            retain:
+                $ctx.publish.status == Publication.StatusCode.Published && $in.versioned,
+            scan: $ctx.publish.scan
+        }}
+    />
+</Module>

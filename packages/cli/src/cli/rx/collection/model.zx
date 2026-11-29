@@ -1,17 +1,9 @@
 import type {
     Availability,
-    Collection,
-    CollectionDocument,
     GatewayRoutes,
     Kind
 } from "rx_collection_host"
 import type { Index } from "../../core/bytes/index/model"
-
-export type Request = {
-    collection: Collection,
-    entry: string,
-    root: string
-}
 
 export enum Readiness {
     Ready,
@@ -27,11 +19,6 @@ export type VisitResult = {
 export type Issue = {
     path: string,
     message: string
-}
-
-export type Result = {
-    records?: Records,
-    issue?: Issue
 }
 
 export type SeenPhysical = {
@@ -61,46 +48,11 @@ export type ServicesInput = {
     routes: GatewayRoutes
 }
 
-export type Visit = File & {
-    row: u64,
-    root: string
-}
-
-export type XmlDocument = {
-    collection: Collection,
-    root: string,
-    document: CollectionDocument
-}
-
-export type File = {
-    collection: Collection,
-    kind: Kind,
-    absolute: string,
-    relative: string,
-    first: bool,
-    retained: bool
-}
-
-export type ReadResult = VisitResult & {
-    source: u8[],
-    fresh: bool
-}
-
 export type Unavailable = {
     kind: Kind,
     first: bool,
     availability: Availability,
     problem: string
-}
-
-export type Walk = {
-    collection: Collection,
-    root: string,
-    entry: string,
-    index: u64,
-    valid: bool,
-    running: bool,
-    issue?: Issue
 }
 
 export type ServiceWalk = ServicesInput & {

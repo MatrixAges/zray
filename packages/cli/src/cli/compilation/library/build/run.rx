@@ -1,0 +1,134 @@
+<Module>
+    <Type from="model" as="Library" />
+    <Type from="../../index" as="Compile" />
+
+    <Args in={Library.Input} out={Library.Step} />
+
+    <Switch on={$in.stage}>
+        <Case value={Library.Stage.Start}>
+            <If on={!$in.has_exports && $in.fallback_entry == null}>
+                <Return
+                    value={{
+                        stage: Library.Stage.Done,
+                        status: Compile.BuildStatus.MissingEntry
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    stage: Library.Stage.Analyze,
+                    entry: $in.has_exports ? null : $in.fallback_entry
+                }}
+            />
+        </Case>
+
+        <Case value={Library.Stage.Analyze}>
+            <If on={$in.accepted}>
+                <Return
+                    value={{
+                        stage: Library.Stage.Link
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Library.Stage.Link}>
+            <Return
+                value={{
+                    stage: Library.Stage.CollectSources
+                }}
+            />
+        </Case>
+
+        <Case value={Library.Stage.CollectSources}>
+            <Return
+                value={{
+                    stage: Library.Stage.OpenGeneration
+                }}
+            />
+        </Case>
+
+        <Case value={Library.Stage.OpenGeneration}>
+            <Return
+                value={{
+                    stage: Library.Stage.Emit
+                }}
+            />
+        </Case>
+
+        <Case value={Library.Stage.Emit}>
+            <If on={$in.accepted}>
+                <Return
+                    value={{
+                        stage: Library.Stage.ReportGeneration
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Library.Stage.ReportGeneration}>
+            <Return
+                value={{
+                    stage: Library.Stage.ResolveToolchain
+                }}
+            />
+        </Case>
+
+        <Case value={Library.Stage.ResolveToolchain}>
+            <Return
+                value={{
+                    stage: Library.Stage.ResolveProject
+                }}
+            />
+        </Case>
+
+        <Case value={Library.Stage.ResolveProject}>
+            <Return
+                value={{
+                    stage: Library.Stage.OpenStaging
+                }}
+            />
+        </Case>
+
+        <Case value={Library.Stage.OpenStaging}>
+            <Return
+                value={{
+                    stage: Library.Stage.StageFiles
+                }}
+            />
+        </Case>
+
+        <Case value={Library.Stage.StageFiles}>
+            <Return
+                value={{
+                    stage: Library.Stage.Publish
+                }}
+            />
+        </Case>
+
+        <Case value={Library.Stage.Publish}>
+            <Call
+                fn="publication_status"
+                in={{
+                    published: $in.accepted,
+                    watching: $in.watching
+                }}
+            />
+
+            <Return
+                value={{
+                    stage: Library.Stage.Done,
+                    status: $ctx.publication_status
+                }}
+            />
+        </Case>
+    </Switch>
+
+    <Return
+        value={{
+            stage: Library.Stage.Done,
+            status: Compile.BuildStatus.Failed
+        }}
+    />
+</Module>

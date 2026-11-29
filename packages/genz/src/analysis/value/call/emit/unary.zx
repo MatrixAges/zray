@@ -4,18 +4,20 @@ import dereference from "../../../../ast/context/dereference"
 import type { Unary as Input, Work as Output } from "./model"
 
 export default function (in: Input): Output {
+    const [state, address_value] = in
+
     const source = {
-        state: in.state.context,
-        value: in.state.root
+        state: state.context,
+        value: state.root
     }
 
-    const result = match in.address {
+    const result = match address_value {
         true => address(source),
         _ => dereference(source)
     }
 
     return {
-        ...in.state,
+        ...state,
         context: result.state,
         root: result.id
     }

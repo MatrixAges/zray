@@ -6,15 +6,10 @@
 
     <Store from="collection" as="collection" />
 
+    <Call fn="open_cursor" in={$in} />
+
     <Loop on={$in.row < $in.request.modules}>
-        <Call
-            module="row"
-            in={{
-                request: $in,
-                row: 0,
-                unused: 0
-            }}
-        />
+        <Call module="row" />
     </Loop>
 
     <Call
@@ -26,12 +21,6 @@
     />
 
     <If on={$ctx.row.unused != 0}>
-        <Call
-            module="../../input_defaults/apply"
-            in={{
-                ...$in,
-                unused: $ctx.row.unused
-            }}
-        />
+        <Call module="../../input_defaults/apply" in={$ctx.row} />
     </If>
 </Module>

@@ -1,5 +1,7 @@
 import host from "lowering_host"
 
+import requireRow from "../../expressions/require_row"
+
 import type { Lowering } from "lowering_host"
 
 export type Input = {
@@ -12,7 +14,7 @@ export type Output = u32
 export default function (in: Input): Output {
     return host.lowerExpression(
         in.lower,
-        in.initial ?? host.invalidLowering(),
+        requireRow(in.initial),
         false,
         null,
         null,

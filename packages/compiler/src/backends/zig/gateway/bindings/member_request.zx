@@ -1,11 +1,15 @@
 import memory from "memory"
 
+import { io_enabled, io_unknown } from "./const"
+
 import type { Service as Output, Traversal as Input } from "./model"
 
 export default function (in: Input): Output {
     const members = in.state.source.members
 
     const { position } = in
+
+    const io = memory.readColumnU8(members.io_requirement, position)
 
     return {
         state: in.state,
@@ -14,11 +18,10 @@ export default function (in: Input): Output {
             name: memory.readTextColumn(members.names, position),
             function_id:
                 memory.readColumnOptionalU32(members.functions, position),
-            requires_io:
-                memory.readColumnOptionalBool(
-                    members.requires_io,
-                    position
-                ),
+            requires_io: match io {
+                io_unknown => null,
+                _ => io == io_enabled
+            },
             requires_process:
                 memory.readColumnBool(
                     members.requires_process,

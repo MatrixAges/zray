@@ -1,0 +1,18 @@
+import edges from "./edges"
+
+import type { Found, Selection as Output, Visit } from "./workflow"
+
+export type Input = [Visit, Found]
+
+export default function (in: Input): Output {
+    const [cursor, hit] = in
+
+    return {
+        cursor,
+        hit,
+        edge: edges(cursor.pick([
+            "references",
+            "edge"
+        ]))
+    }
+}

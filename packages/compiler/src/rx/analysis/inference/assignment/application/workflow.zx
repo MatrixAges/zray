@@ -1,5 +1,20 @@
+import type { State as Known } from "core/integer/map/model"
+import type { Graph } from "../../optional/model"
 import type { ClassLookup } from "../model"
-import type { Cursor, View } from "./merge"
+
+export type View = {
+    graph: Graph,
+    allowed: u16?[],
+    parents: u32[],
+    known: Known
+}
+
+export type Cursor = {
+    next: u64,
+    other?: u32,
+    value: u32,
+    remaining: u64
+}
 
 export type Request = {
     view: View,

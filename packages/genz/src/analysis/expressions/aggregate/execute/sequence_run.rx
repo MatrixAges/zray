@@ -52,19 +52,10 @@
     <If on={$ctx.sequence.result == Sequence.Result.Template}>
         <Call
             module="sequence_template"
-            in={{
-                ...$ctx.sequence_source.pick([
-                    "frame",
-                    "writer",
-                    "types",
-                    "expression_types",
-                    "expression_kinds",
-                    "items",
-                    "first_item",
-                    "item_count"
-                ]),
-                values: $ctx.sequence.expressions
-            }}
+            in={[
+                $ctx.sequence_source,
+                $ctx.sequence.expressions
+            ]}
         />
 
         <Call

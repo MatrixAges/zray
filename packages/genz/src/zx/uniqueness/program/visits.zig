@@ -1,5 +1,5 @@
 const std = @import("std");
-const Context = @import("host.zig").Context;
+const Context = @import("../root.zig").Context;
 const Ahead = @import("../ahead.zig");
 const Function = @import("../function.zig");
 const Memo = @import("../memo.zig");
@@ -196,7 +196,7 @@ pub const AdoptPlan = struct {
 const DemandVisit = struct {
     const updates = @import("../summaries.zig").Updates;
     const zx = @import("zx");
-    const Growth = @import("../growth.zig");
+    const Growth = @import("../row_output.zig").Growth;
     const Summaries = @import("../summaries.zig");
     const Level = @import("../level.zig").Level;
     const retention = @import("../row_output.zig").Retain;

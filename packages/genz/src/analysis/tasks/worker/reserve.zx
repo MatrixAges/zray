@@ -10,10 +10,7 @@ import { worker_prefix } from "./const"
 import type { ExpressionRows } from "ast_rows"
 import type { Columns as Declarations } from "../../../ast/declarations/model"
 
-export type Input = {
-    index: u64,
-    expression_base: u32
-}
+export type Input = [u64, u32]
 
 export type Output = {
     expressions: ExpressionRows,
@@ -22,15 +19,17 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const [index, expression_base] = in
+
     const name = integer({
         output: bytes.fromText(worker_prefix),
-        value: in.index
+        value: index
     })
 
     const value = header({
         tags: [],
         offsets: [],
-        base: in.expression_base,
+        base: expression_base,
         kind: ExpressionsKind.UndefinedValue,
         offset: 0
     })

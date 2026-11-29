@@ -1,28 +1,36 @@
 import record from "../../../../condition/coverage"
 
-import type { CaseCoverage } from "../effect"
+import type { Coverage as Request, Lookahead } from "../effect"
 import type { Coverage } from "../operation"
 
-export type Input = CaseCoverage.Pick("case_remaining", "case_stopped") & {
-    truth?: bool
-}
+export type Input = [Request, Lookahead?]
 
 export type Output = Coverage
 
 export default function (in: Input): Output {
-    if (in.case_stopped) {
+    const [request, lookahead] = in
+
+    if (lookahead != null) {
         return {
-            truth: in.truth
+            truth: lookahead.remaining,
+            stopped: true,
+            remaining: lookahead.remaining
+        }
+    }
+
+    if (request.case_stopped) {
+        return {
+            truth: request.truth
         }
     }
 
     const next = record({
-        remaining: in.case_remaining,
-        label: in.truth
+        remaining: request.case_remaining,
+        label: request.truth
     })
 
     return {
-        truth: in.truth,
+        truth: request.truth,
         stopped: next.stopped,
         remaining: next.remaining
     }

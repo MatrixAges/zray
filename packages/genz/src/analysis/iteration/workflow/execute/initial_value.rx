@@ -33,13 +33,16 @@
     </If>
 
     <If on={!$in.initial_plan.local}>
-        <Return
-            value={{
-                name: $in.loop_state.name,
-                value: $ctx.initial_operand,
-                guard_info: null
-            }}
+        <Call
+            fn="initial_result"
+            in={[
+                $in.loop_state.name,
+                $ctx.initial_operand,
+                null
+            ]}
         />
+
+        <Return value={$ctx.initial_result} />
     </If>
 
     <Call
@@ -64,13 +67,16 @@
     />
 
     <If on={$in.initial_plan.guard == Initial.Guard.None}>
-        <Return
-            value={{
-                name: $in.loop_state.name,
-                value: $ctx.operand.root,
-                guard_info: null
-            }}
+        <Call
+            fn="initial_result"
+            in={[
+                $in.loop_state.name,
+                $ctx.operand.root,
+                null
+            ]}
         />
+
+        <Return value={$ctx.initial_result} />
     </If>
 
     <Call module="snapshot" in={Statements.Target.Body} />
@@ -124,17 +130,20 @@
             setter={[$store.loop_state.initial_scope]}
         />
 
-        <Return
-            value={{
-                name: $in.loop_state.name,
-                value: $ctx.operand.root,
-                guard_info: {
-                    body: $ctx.collectAstSpans,
-                    condition: $ctx.lowerExpression,
-                    fallback: $ctx.projectIterationResult
-                }
-            }}
+        <Call
+            fn="initial_result"
+            in={[
+                $in.loop_state.name,
+                $ctx.operand.root,
+                [
+                    $ctx.collectAstSpans,
+                    $ctx.lowerExpression,
+                    $ctx.projectIterationResult
+                ]
+            ]}
         />
+
+        <Return value={$ctx.initial_result} />
     </If>
 
     <Call fn="../../../collections/workflow/emit_unit" in={$in.writer} />
@@ -145,15 +154,18 @@
         setter={[$store.loop_state.initial_scope]}
     />
 
-    <Return
-        value={{
-            name: $in.loop_state.name,
-            value: $ctx.operand.root,
-            guard_info: {
-                body: $ctx.collectAstSpans,
-                condition: $ctx.lowerExpression,
-                fallback: $ctx.emit_unit
-            }
-        }}
+    <Call
+        fn="initial_result"
+        in={[
+            $in.loop_state.name,
+            $ctx.operand.root,
+            [
+                $ctx.collectAstSpans,
+                $ctx.lowerExpression,
+                $ctx.emit_unit
+            ]
+        ]}
     />
+
+    <Return value={$ctx.initial_result} />
 </Module>

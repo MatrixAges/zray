@@ -23,7 +23,7 @@ pub fn read(self: *Context, selected: Consumer, id: ir.ExprId, state: node.Expre
             const target = try read(self, selected, item.target, state);
             const items = if (self.buffered(lowering.program.expression(item.target).type_id)) try lowering.field(target, "items") else target;
 
-            break :blk @import("../intrinsics.zig").index(lowering, items, try lowering.expr(item.index));
+            break :blk @import("../intrinsics/seed.zig").index(lowering, items, try lowering.expr(item.index));
         },
         .length => |child| blk: {
             const target = try read(self, selected, child, state);
@@ -45,7 +45,7 @@ pub fn redirect(self: *Context, type_id: ir.TypeId, source: node.ExpressionId) L
         if (previous.type_id != type_id) continue;
 
         items = try lowering.builder.expression(.{ .conditional = .{
-            .condition = try @import("../intrinsics.zig").binary(lowering, .logical_and, previous.ready, try @import("../intrinsics.zig").binary(lowering, .equal, owner, previous.owner)),
+            .condition = try @import("../intrinsics/seed.zig").binary(lowering, .logical_and, previous.ready, try @import("../intrinsics/seed.zig").binary(lowering, .equal, owner, previous.owner)),
             .yes = previous.value,
             .no = items,
         } });

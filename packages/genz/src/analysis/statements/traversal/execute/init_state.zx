@@ -1,13 +1,6 @@
 import type { StatementCases } from "lowering_host"
 import type { Write } from "../commit"
-import type { State } from "./model"
-
-export type Input = {
-    depth: u64,
-    selection_depth: u64
-}
-
-export type Output = State
+import type { Run as Input, ScheduleWalk as Output, State } from "./model"
 
 export default function (in: Input): Output {
     const empty_writes: Write[] = []
@@ -39,7 +32,7 @@ export default function (in: Input): Output {
         scope_yes_counts: empty_u32,
         scope_routes: empty_routes
     }, {
-        while: state => state.index < in.depth,
+        while: state => state.index < in.plan.depth,
         next: state => {
             state.scope_writes = state.scope_writes.push(empty_writes)[0]
             state.scope_counts = state.scope_counts.push(zero_u32)[0]
@@ -66,7 +59,7 @@ export default function (in: Input): Output {
         selection_references: empty_u32,
         selection_cases: empty_cases
     }, {
-        while: state => state.index < in.selection_depth,
+        while: state => state.index < in.plan.selection_depth,
         next: state => {
             state.selection_payloads = state.selection_payloads.push(zero_u32)[0]
             state.selection_subjects = state.selection_subjects.push(zero_u32)[0]
@@ -84,7 +77,7 @@ export default function (in: Input): Output {
         return: state => state
     })
 
-    return {
+    const state: State = {
         scope_writes: scopes.scope_writes,
         scope_firsts: scopes.scope_firsts,
         scope_counts: scopes.scope_counts,
@@ -102,5 +95,13 @@ export default function (in: Input): Output {
         selection_values: selections.selection_values,
         selection_references: selections.selection_references,
         selection_cases: selections.selection_cases
+    }
+
+    return {
+        ...in,
+        state,
+        index: 0,
+        child: 0,
+        running: in.plan.actions.length != 0
     }
 }

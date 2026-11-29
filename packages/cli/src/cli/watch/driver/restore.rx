@@ -1,17 +1,11 @@
 <Module>
     <Type from="model" as="Driver" />
 
-    <Args in={Driver.RestoreInput} out={void} />
+    <Args in={Driver.Exchange} out={Driver.Exchange} />
 
-    <Loop on={$in.running}>
-        <Call
-            module="reobserve_step"
-            in={{
-                watch: $in.watch,
-                entries: $in.observed,
-                index: 0,
-                running: $in.observed.length != 0
-            }}
-        />
+    <Loop on={$in.phase != Driver.Phase.Capture && $in.request == null}>
+        <Call module="reobserve_step" in={$in} />
     </Loop>
+
+    <Return value={$ctx.reobserve_step} />
 </Module>

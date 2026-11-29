@@ -2,186 +2,55 @@
     <Type from="workflow" as="Scopes" />
     <Type from="index" as="Host" />
 
-    <Args in={Scopes.Input} out={Host.Admission} />
+    <Args in={Scopes.Input} out={Scopes.Input} />
 
-    <Store from="publication" as="session" />
-
-    <Call
-        fn="index.openNativeScope"
-        in={[
-            $in.frame,
-            $in.row
-        ]}
-    />
-
-    <Call
-        fn="../library/consumption/native_artifact"
-        in={{
-            path: $ctx.openNativeScope.artifact,
-            modules: $ctx.openNativeScope.modules,
-            interfaces: $ctx.openNativeScope.declarations,
-            externals: $ctx.openNativeScope.externals
-        }}
-    />
-
-    <If on={$ctx.native_artifact != null}>
+    <If on={$in.phase == Scopes.Phase.Open && $in.window != null}>
         <Call
-            fn="index.resolvePath"
-            in={[
-                $ctx.openNativeScope.scope.owner,
-                $ctx.native_artifact
-            ]}
+            fn="../library/consumption/native_artifact"
+            in={{
+                path: $in.window.artifact,
+                modules: $in.window.modules,
+                interfaces: $in.window.declarations,
+                externals: $in.window.externals
+            }}
         />
 
-        <Call
-            fn="index.openNativeScopeArtifact"
-            in={[
-                $in.frame,
-                $ctx.resolvePath
-            ]}
-        />
+        <If on={$ctx.native_artifact != null}>
+            <Call
+                fn="index.resolvePath"
+                in={[
+                    $in.window.scope.owner,
+                    $ctx.native_artifact
+                ]}
+            />
+
+            <Return
+                value={{
+                    ...$in,
+                    phase: Scopes.Phase.Artifact,
+                    waiting: true,
+                    path: $ctx.resolvePath
+                }}
+            />
+        </If>
     </If>
 
     <Call fn="index.checkExternals" in={$in.workspace.externals} />
 
     <If on={$ctx.checkExternals != Host.Admission.Valid}>
-        <Return value={$ctx.checkExternals} />
-    </If>
-
-    <Loop on={$in.status == Host.Admission.Valid && $in.row < $in.window.declarations}>
-        <Call
-            module="read"
-            in={{
-                window: $ctx.openNativeScope,
-                interfaces: $in.workspace.interfaces,
-                loaded: [],
-                row: 0,
-                status: Host.Admission.Valid
+        <Return
+            value={{
+                ...$in,
+                phase: Scopes.Phase.Done,
+                status: $ctx.checkExternals
             }}
         />
-    </Loop>
-
-    <If on={$ctx.read.status != Host.Admission.Valid}>
-        <Return value={$ctx.read.status} />
     </If>
 
-    <Call fn="index.checkModules" in={$in.workspace.modules} />
-
-    <If on={$ctx.checkModules.status != Host.Admission.Valid}>
-        <Return value={$ctx.checkModules.status} />
-    </If>
-
-    <Call
-        fn="resolve_names"
-        in={{
-            window: $ctx.openNativeScope,
-            local: {
-                items: $in.workspace.modules.names,
-                length: $in.workspace.modules.count
-            }
+    <Return
+        value={{
+            ...$in,
+            phase: Scopes.Phase.Interfaces
         }}
     />
-
-    <Loop
-        on={$in.status == Host.Admission.Valid &&
-            $in.index < $in.binding.window.declarations + $in.binding.window.externals}
-    >
-        <Call
-            module="bind_row"
-            in={{
-                ...$in.workspace.pick([
-                    "externals",
-                    "external_modules",
-                    "interfaces"
-                ]),
-                binding: {
-                    window: $ctx.openNativeScope,
-                    library: $in.workspace.library,
-                    registry: {
-                        index: {
-                            names: $in.workspace.modules.names,
-                            buckets: {
-                                values: $ctx.checkModules.buckets
-                            },
-                            capacity: $ctx.checkModules.buckets.length
-                        },
-                        names: $ctx.resolve_names
-                    }
-                },
-                index: 0,
-                status: Host.Admission.Valid,
-                resolved: []
-            }}
-        />
-    </Loop>
-
-    <If on={$ctx.bind_row.status != Host.Admission.Valid}>
-        <Return value={$ctx.bind_row.status} />
-    </If>
-
-    <Call
-        module="publish"
-        in={{
-            declarations: $ctx.read.loaded,
-            resolved: $ctx.bind_row.resolved
-        }}
-    />
-
-    <Call
-        fn="index.finishNativeScopeDeclarations"
-        in={[
-            $in.frame,
-            $ctx.publish.declarations,
-            $ctx.publish.externals,
-            $ctx.bind_row.resolved,
-            $ctx.resolve_names
-        ]}
-    />
-
-    <Call
-        fn="paths"
-        in={{
-            root: $ctx.openNativeScope.scope.owner,
-            source: $ctx.openNativeScope.library_paths
-        }}
-    />
-
-    <If on={$ctx.openNativeScope.modules != 0}>
-        <Call
-            module="modules"
-            in={{
-                binding: $ctx.bind_row.binding,
-                sources: $in.workspace.sources,
-                row: 0,
-                status: Host.Admission.Valid,
-                aliases: $in.workspace.aliases
-            }}
-        />
-
-        <If on={$ctx.modules != Host.Admission.Valid}>
-            <Return value={$ctx.modules} />
-        </If>
-    </If>
-
-    <Call
-        fn="settings"
-        in={{
-            names: $ctx.resolve_names,
-            root: $ctx.openNativeScope.scope.owner,
-            includes: $in.workspace.sources.default_includes
-        }}
-    />
-
-    <Call
-        fn="record_results"
-        in={{
-            paths: $ctx.paths,
-            settings: $ctx.settings
-        }}
-        setter={[$store.session.result]}
-    />
-
-    <Call fn="index.closeNativeScope" in={$in.frame} />
-
-    <Return value={Host.Admission.Valid} />
 </Module>

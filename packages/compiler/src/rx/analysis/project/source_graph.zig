@@ -201,6 +201,11 @@ const Construction = struct {
             const rx_paths = memory.borrowTextColumn("path", opts.modules);
             const stores = memory.borrowTextColumn("path", opts.stores);
 
+            const records = if (opts.selection != null)
+                memory.borrowNestedColumn(rx.ModuleSource, &.{}, opts.modules)
+            else
+                undefined;
+
             @memset(self.modules.items(.dependencies), &.{});
             @memset(self.modules.items(.compiled_dependency), false);
 
@@ -218,6 +223,7 @@ const Construction = struct {
                 .entry = opts.entry,
                 .include_rx = opts.include_rx_modules,
                 .setup = null,
+                .selection = if (opts.selection != null) &.{ .records = @ptrCast(&records), .width = @sizeOf(rx.ModuleSource) } else null,
                 .retain_parses = opts.prefetched != null,
                 .retain_dependencies = opts.retain_source_dependencies,
             };
@@ -263,7 +269,18 @@ const Construction = struct {
             else
                 null;
 
-            return self.finish(@intCast(result.entry), additional_roots, schedule, dependencies, result.retain_parses);
+            const finished = try self.finish(@intCast(result.entry), additional_roots, schedule, dependencies, result.retain_parses);
+
+            if (opts.selection) |selection| {
+                const records_to_publish = result.selected.?;
+                const selected = try selection.allocator.alloc(rx.ModuleSource, records_to_publish.len);
+
+                for (records_to_publish, selected) |record, *slot| @memcpy(std.mem.asBytes(slot), record);
+
+                selection.output.* = selected;
+            }
+
+            return finished;
         }
         fn indices(self: *Build, values: []const u64, comptime copy: bool) Allocator.Error![]const usize {
             if (native_width) return if (copy) self.allocator.dupe(usize, @ptrCast(values)) else @as([]const usize, @ptrCast(values));
@@ -409,7 +426,22 @@ const Construction = struct {
                 .targets = self.adjacency.targets,
             } else null;
 
-            return self.finish(entry, try self.indices(self.roots[1..][0..additional_count], false), schedule, dependencies, self.opts.prefetched != null);
+            const finished = try self.finish(entry, try self.indices(self.roots[1..][0..additional_count], false), schedule, dependencies, self.opts.prefetched != null);
+
+            if (self.opts.selection) |selection| {
+                const backing = self.scanner.collector.backing;
+                const rows = try orderedRows(backing, &finished.graph, .rx);
+
+                defer backing.free(rows);
+
+                const selected = try selection.allocator.alloc(rx.ModuleSource, rows.len);
+
+                for (rows, selected) |row, *slot| slot.* = self.opts.modules[@intCast(row)];
+
+                selection.output.* = selected;
+            }
+
+            return finished;
         }
     };
 

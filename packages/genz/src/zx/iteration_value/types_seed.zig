@@ -14,7 +14,7 @@ pub fn get(self: *Context, id: ir.TypeId) Lower.Error!node.ExpressionId {
             if (!self.buffered(id)) return try lowering.typeExpr(id);
 
             const element_type = try get(self, child);
-            const owner = try @import("../intrinsics.zig").standard(lowering, &.{"ArrayList"}, &.{element_type}, false);
+            const owner = try @import("../intrinsics/seed.zig").standard(lowering, &.{"ArrayList"}, &.{element_type}, false);
 
             break :blk try lowering.builder.expression(.{ .struct_type = try lowering.allocator.dupe(node.Field, &.{
                 .{ .name = "owner", .value = try lowering.builder.expression(.{ .pointer = owner }) },

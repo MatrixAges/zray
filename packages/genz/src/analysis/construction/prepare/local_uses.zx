@@ -1,0 +1,109 @@
+import integers from "std:integer"
+
+import contains from "./contains_retained"
+import publishes from "./publishes"
+
+import type { Borrow } from "./model"
+
+export type Input = Borrow.Pick(
+    "types",
+    "functions",
+    "expressions",
+    "stores",
+    "output_type",
+    "function_limit"
+) & {
+    target: u32
+}
+
+export type Output = bool
+
+export default function localUses(in: Input): Output {
+    const { expressions, functions, stores, target, types } = in
+
+    if (
+        expressions.task_bodies.length != 0 || expressions.parallel_first.length != 0
+    ) {
+        return false
+    }
+
+    if (contains({
+        types,
+        parent: in.output_type,
+        root: target
+    })) {
+        return false
+    }
+
+    const stored = loop({
+        row: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.row < stores.types.length,
+        next: state => {
+            state.found = stores.writable[state.row] && contains({
+                types,
+                parent: stores.types[state.row],
+                root: target
+            })
+            state.row += 1
+        },
+        return: state => state.found
+    })
+
+    const escapes = stored ||
+        publishes({
+            types,
+            expression_types: expressions.types,
+            operands: expressions.collection_arguments,
+            target
+        }) ||
+        publishes({
+            types,
+            expression_types: expressions.types,
+            operands: expressions.update_values,
+            target
+        })
+
+    if (escapes) {
+        return false
+    }
+
+    return loop({
+        row: 0,
+        safe: true
+    }, {
+        while: state => state.safe && state.row < expressions.call_functions.length,
+        next: state => {
+            const argument = integers.widen(expressions.call_arguments[state.row])
+
+            if (contains({
+                types,
+                parent: expressions.types[argument],
+                root: target
+            })) {
+                const callee = integers.widen(expressions.call_functions[state.row])
+
+                const foreign = callee >= in.function_limit ||
+                    functions.native_modules[callee] != null
+
+                if (foreign || functions.contracts[callee].kinds.length != 0) {
+                    state.safe = false
+                } else {
+                    state.safe = localUses({
+                        types,
+                        functions,
+                        target,
+                        expressions: functions.expressions[callee],
+                        stores: functions.stores[callee],
+                        output_type: functions.output_types[callee],
+                        function_limit: callee
+                    })
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.safe
+    })
+}

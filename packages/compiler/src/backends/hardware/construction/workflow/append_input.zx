@@ -5,15 +5,19 @@ import memory from "memory"
 import type { Node } from "hardware_graph_host"
 import type { InputPort, InputWalk } from "./model"
 
-export type Input = {
-    walk: InputWalk,
-    port: InputPort
-}
+export type Input = [InputWalk, InputPort?]
 
 export type Output = InputWalk
 
 export default function (in: Input): Output {
-    const { walk, port } = in
+    const [walk, port] = in
+
+    if (port == null) {
+        return {
+            ...walk,
+            valid: false
+        }
+    }
 
     const node: Node = {
         kind: Kind.Input,

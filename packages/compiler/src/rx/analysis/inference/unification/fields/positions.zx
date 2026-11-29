@@ -1,14 +1,13 @@
 import find from "../find_field"
 import probe from "./probe"
 
-import type { Input as Fields, Output } from "./model"
+import type { Output, Scan } from "./model"
 
-export type Input = Fields & {
-    buckets: u64[]
-}
+export type Input = [Scan, u64[]]
 
 export default function (in: Input): Output {
-    const { existing, buckets } = in
+    const [scan, buckets] = in
+    const { existing, incoming, closed } = scan
 
     const positions: u64[] = []
 
@@ -18,9 +17,9 @@ export default function (in: Input): Output {
         missing: false,
         positions
     }, {
-        while: state => state.scanned < in.incoming.length && !state.missing,
+        while: state => state.scanned < incoming.length && !state.missing,
         next: state => {
-            const name = in.incoming[state.scanned]
+            const name = incoming[state.scanned]
 
             const position = match {
                 buckets.length == 0 => find({
@@ -34,7 +33,7 @@ export default function (in: Input): Output {
                 }).position
             }
 
-            if (position == null && in.closed) {
+            if (position == null && closed) {
                 state.missing = true
             } else {
                 state.positions =

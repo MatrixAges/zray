@@ -10,7 +10,7 @@
             "zig_archive_base",
             "zig_archive_path"
         )}
-        out={Toolchain.Status}
+        out={Toolchain.ArchiveResult}
     />
 
     <If on={$in.zig_archive != null}>
@@ -51,5 +51,9 @@
         <Return value={$ctx.unpack_zig} />
     </If>
 
-    <Return value={Toolchain.Status.ZxcZigRequired} />
+    <Return
+        value={{
+            status: Toolchain.Status.ZxcZigRequired
+        }}
+    />
 </Module>

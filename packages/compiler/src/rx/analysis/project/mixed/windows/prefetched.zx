@@ -1,0 +1,17 @@
+import type { Effect } from "../operation"
+import type { Cursor as Output } from "../windows"
+import type { Output as Batch } from "./batch_end"
+
+export type Input = [Output, Batch, Effect]
+
+export default function (in: Input): Output {
+    const [cursor, batch, effect] = in
+
+    return {
+        ...cursor,
+        ...batch,
+        limit: cursor.position + effect.count,
+        prepared_positions: effect.positions,
+        prepared_cursor: 0
+    }
+}

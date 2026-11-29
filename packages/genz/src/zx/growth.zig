@@ -204,3 +204,43 @@ pub const Delivery = struct {
         return .{ .root = @fromBackingInt(published.root), .block = block };
     }
 };
+
+const Flags = @import("uniqueness/root.zig").Flags;
+const generated_analysis = @import("genz_options").generated_analysis;
+const GrowthMode = if (generated_analysis) @typeInfo(@typeInfo(@TypeOf(@import("generated_expression_growth").executeValue)).@"fn".return_type.?).error_union.payload else enum { Keep, Normalize, Renew };
+const mode_count = 1 << @bitSizeOf(Flags);
+
+pub inline fn finish(self: *Lower, id: ir.ExprId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
+    return switch (selectGrowth(self.plan.get(id))) {
+        .Keep => value,
+        .Normalize => normalize(self, id, value),
+        .Renew => renewValue(self, id, value),
+    };
+}
+
+inline fn selectGrowth(flags: Flags) GrowthMode {
+    if (!generated_analysis) {
+        if (flags.normalize) return .Normalize;
+        if (flags.renew) return .Renew;
+
+        return .Keep;
+    }
+
+    const policies = comptime growthModes();
+
+    return policies[@as(u8, @bitCast(flags))];
+}
+
+fn growthModes() [mode_count]GrowthMode {
+    @setEvalBranchQuota(20_000);
+
+    const entry = @import("generated_expression_growth");
+    var result: [mode_count]GrowthMode = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+
+    for (&result, 0..) |*mode, flags| {
+        mode.* = entry.executeValue(fixed.allocator(), flags) catch unreachable;
+    }
+
+    return result;
+}

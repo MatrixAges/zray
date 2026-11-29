@@ -1,13 +1,13 @@
 <Module>
-    <Type from="workflow" as="Sequences" />
+    <Type from="model" as="Sequences" />
     <Type from="../projections/site" as="Projection" />
     <Type from="../projections/effect" as="ProjectionEffect" />
 
-    <Args in={Sequences.List} out={u32} />
+    <Args in={Sequences.ReplayOutput} out={u32} />
 
     <Store from="../projections/publication" as="projection" />
 
-    <If on={$in.declared}>
+    <If on={$in.plan.declared}>
         <Call
             fn="../projections/site"
             in={[
@@ -21,7 +21,7 @@
             in={{
                 projection_step: ProjectionEffect.Step.RegisterType,
                 site: $ctx.site,
-                left: $in.argument
+                left: $in.plan.argument
             }}
             setter={[$store.projection.effect]}
         />
@@ -31,5 +31,5 @@
         <Return value={$ctx.read_id} />
     </If>
 
-    <Return value={$in.argument} />
+    <Return value={$in.plan.argument} />
 </Module>

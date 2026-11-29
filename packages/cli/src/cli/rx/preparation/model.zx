@@ -1,41 +1,4 @@
-import type { TextColumn } from "memory"
-import type {
-    FunctionSources,
-    KnownIndex,
-    ModuleReference,
-    Preparation,
-    References
-} from "rx_preparation_host"
-
-export type TypePass = {
-    project_root: string,
-    references: References,
-    module_count: u64,
-    scoped: bool,
-    initial_paths: string[]
-}
-
-export type TypeWalkStart =
-    TypePass.Omit("initial_paths")
-
-export type TypeModuleState = {
-    project_root: string,
-    references: References,
-    scoped: bool,
-    diagnostic: string
-}
-
-export type TypeReference = TypeModuleState & {
-    reference: ModuleReference
-}
-
-export type TypeRead = {
-    project_root: string,
-    references: References,
-    reference: ModuleReference,
-    scoped: bool,
-    path: string
-}
+import type { KnownIndex } from "rx_preparation_host"
 
 export type Visited = {
     paths: string[]
@@ -50,35 +13,9 @@ export type AdmitPathInput = {
     path: string
 }
 
-export type CompiledPass = {
-    references: References,
-    module_count: u64
-}
-
-export type Range = {
-    preparation: Preparation,
-    count: u64
-}
-
-export type Request = {
-    preparation: Preparation,
-    scoped: bool
-}
-
-export type ProjectRequest = Request & {
-    root: string,
-    evidence_paths: TextColumn
-}
-
 export type Evidence = {
     root: string,
-    paths: TextColumn,
-    count: u64
-}
-
-export type SourcePass = Request & {
-    root: string,
-    functions: FunctionSources
+    paths: string[]
 }
 
 export type Registered = {
@@ -90,74 +27,4 @@ export type RegistrationWalk = {
     root: string,
     paths: string[],
     index: u64
-}
-
-export type Root = Request & {
-    functions: FunctionSources,
-    seen: string[],
-    index: u64
-}
-
-export type CompiledModuleState = {
-    references: References,
-    diagnostic: string
-}
-
-export type CompiledReference = CompiledModuleState & {
-    reference: ModuleReference
-}
-
-export type RootWalk = Root & Range & {
-    running: bool
-}
-
-export type Cursor = {
-    outside_project?: bool,
-    count: u64,
-    index: u64,
-    valid: bool,
-    running: bool,
-    issue?: ReferenceIssue
-}
-
-export type ReferenceIssue = {
-    reference: ModuleReference,
-    message: string
-}
-
-export type PassResult = {
-    outside_project?: bool,
-    valid: bool,
-    issue?: ReferenceIssue
-}
-
-export type CompiledWalk = CompiledModuleState & Cursor
-
-export type TypeWalk = TypeModuleState & Cursor
-
-export type CompiledRefWalk = CompiledModuleState & {
-    items: ModuleReference[],
-    index: u64,
-    valid: bool,
-    running: bool,
-    issue?: ReferenceIssue
-}
-
-export type TypeRefWalk = TypeModuleState & {
-    outside_project?: bool,
-    items: ModuleReference[],
-    index: u64,
-    valid: bool,
-    running: bool,
-    issue?: ReferenceIssue
-}
-
-export type SourcePathWalk = {
-    preparation: Preparation,
-    paths: string[],
-    index: u64
-}
-
-export type ModulePathWalk = SourcePathWalk & {
-    root: string
 }

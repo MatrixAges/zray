@@ -3,11 +3,11 @@ import {
     scalar_integer,
     scalar_negative_integer,
     scalar_float,
-    scalar_string,
     scalar_enumeration
 } from "core/constant/const"
 import memory from "memory"
 
+import payloadWord from "../../../../core/constant/payload_word"
 import valueKind from "../../../../core/constant/value_kind"
 import literal from "./literal"
 
@@ -26,23 +26,28 @@ export default function (in: Input): Output {
 
     const kind = memory.readScalarKind(values, row)
     const integer = kind == scalar_integer || kind == scalar_negative_integer
+    const enumerated = kind == scalar_enumeration
+
+    const word = match {
+        integer || enumerated => payloadWord({
+            payload: memory.borrowScalarPayload(values, row),
+            kind
+        }),
+        _ => 0
+    }
 
     return literal({
         types,
         type_id,
         kind: valueKind(kind),
-        integer: match {
-            integer => memory.readScalarWord(values, row),
-            _ => 0,
-        },
+        integer: integer ? word : 0,
         negative: kind == scalar_negative_integer,
         floating: match {
             kind == scalar_float => memory.readScalarFloat(values, row),
             _ => 0.0,
         },
         enumeration: match {
-            kind == scalar_enumeration =>
-                integers.narrow(memory.readScalarWord(values, row)),
+            enumerated => integers.narrow(word),
             _ => 0,
         }
     })

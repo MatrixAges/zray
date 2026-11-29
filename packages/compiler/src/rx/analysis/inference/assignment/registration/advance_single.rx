@@ -7,31 +7,23 @@
 
     <Store from="publication" as="publication" />
 
-    <Call
-        module="register"
-        in={{
-            endpoints: $in.request.endpoints,
-            keys: $in.request.storage.keys,
-            buckets: $in.request.storage.buckets,
-            position: $in.request.position,
-            capacity: $in.request.storage.capacity
-        }}
-    />
+    <Call module="register" in={$in.request} />
 
     <Switch on={$ctx.register.action}>
         <Case value={Actions.Action.Commit}>
             <Call
+                fn="append_effect"
+                in={[
+                    $ctx.register.left,
+                    $ctx.register.right,
+                    $ctx.register.key,
+                    $ctx.register.slot,
+                    0
+                ]}
+            />
+
+            <Call
                 fn="stage"
-                in={{
-                    registration_step: Effect.Step.Append,
-                    row: {
-                        left: $ctx.register.left,
-                        right: $ctx.register.right,
-                        key: $ctx.register.key,
-                        slot: $ctx.register.slot,
-                        span_index: 0
-                    }
-                }}
                 setter={[$store.publication.effect]}
             />
         </Case>
@@ -60,11 +52,11 @@
             <If on={$ctx.register.capacity > $in.request.storage.buckets.length}>
                 <Call
                     fn="rebuild"
-                    in={{
-                        keys: $in.request.storage.keys,
-                        count: $in.request.position,
-                        capacity: $ctx.register.capacity
-                    }}
+                    in={[
+                        $in.request.storage,
+                        $in.request.position,
+                        $ctx.register.capacity
+                    ]}
                 />
 
                 <Call
@@ -79,10 +71,13 @@
         </Case>
     </Switch>
 
-    <Return
-        value={{
-            ...$in,
-            retry: $ctx.register.action == Actions.Action.Reserve
-        }}
+    <Call
+        fn="single_cursor"
+        in={[
+            $in.request,
+            $ctx.register.action == Actions.Action.Reserve
+        ]}
     />
+
+    <Return value={$ctx.single_cursor} />
 </Module>

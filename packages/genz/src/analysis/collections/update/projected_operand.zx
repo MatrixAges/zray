@@ -1,0 +1,62 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+import lookup from "core/integer/map/lookup"
+
+import type { FreshSource } from "./workflow"
+
+export type Input = [FreshSource, ExpressionKind, u64]
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const [source, kind, payload] = in
+
+    if (kind != ExpressionKind.Field && kind != ExpressionKind.TupleField) {
+        return null
+    }
+
+    const { table } = source
+
+    const target = table.projection_targets[payload]
+    const index = table.projection_indices[payload]
+    const row = integers.widen(target)
+
+    if (lookup({
+        ...source.cache.omit(["values"]),
+        key: target
+    }) != null) {
+        return null
+    }
+
+    const target_kind = table.kinds[row]
+    const target_payload = integers.widen(table.payloads[row])
+
+    if (kind == ExpressionKind.TupleField && target_kind == ExpressionKind.Tuple) {
+        const first = integers.widen(table.sequence_first[target_payload])
+
+        return table.sequence_items[first + integers.widen(index)]
+    }
+
+    if (kind != ExpressionKind.Field || target_kind != ExpressionKind.Object) {
+        return null
+    }
+
+    const first = integers.widen(table.object_first[target_payload])
+    const end = first + integers.widen(table.object_count[target_payload])
+    const result: u32? = null
+
+    return loop({
+        row: first,
+        result
+    }, {
+        while: state => state.result == null && state.row < end,
+        next: state => {
+            if (table.object_field_indices[state.row] == index) {
+                state.result = table.object_field_values[state.row]
+            }
+
+            state.row += 1
+        },
+        return: state => state.result
+    })
+}

@@ -1,13 +1,16 @@
 import contains from "./contains"
 import { Reach, Route } from "./model"
 
-import type { Reachability, Output as Selection } from "./model"
+import type { Edges, Output as Selection, Positions } from "./model"
 
-export type Input = Reachability
+export type Input = [Positions, Edges, u64[]]
 
 export type Output = Selection
 
 export default function (in: Input): Output {
+    const [positions, edges, pending] = in
+    const { candidates, elements } = positions
+
     return loop({
         position: 0,
         element: 0,
@@ -15,13 +18,13 @@ export default function (in: Input): Output {
         route: Route.Empty
     }, {
         while: state =>
-            state.position < in.candidates.length && state.route == Route.Empty,
+            state.position < candidates.length && state.route == Route.Empty,
         next: state => {
-            if (state.element == in.elements.length) {
+            if (state.element == elements.length) {
                 if (!state.nested) {
                     state.route = Route.Select
                 } else {
-                    if (state.position + 1 == in.candidates.length) {
+                    if (state.position + 1 == candidates.length) {
                         state.route = Route.Recursive
                     } else {
                         state.position += 1
@@ -31,9 +34,9 @@ export default function (in: Input): Output {
                 }
             } else {
                 const reach = contains({
-                    edges: in.edges,
-                    source: in.elements[state.element],
-                    target: in.candidates[state.position],
+                    edges,
+                    source: elements[state.element],
+                    target: candidates[state.position],
                     depth: 0
                 })
 
@@ -50,7 +53,7 @@ export default function (in: Input): Output {
         },
         return: state => ({
             route: state.route,
-            position: state.position
+            position: pending[state.position]
         })
     })
 }

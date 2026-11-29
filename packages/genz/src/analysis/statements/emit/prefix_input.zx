@@ -1,0 +1,21 @@
+import type { Input as Output } from "../../store/begin/execute"
+import type { Input } from "./model"
+
+export default function (in: Input): Output {
+    const { context } = in
+
+    return {
+        writer: context.writer,
+        control: context.control.pick([
+            "statement_kinds",
+            "statement_payloads",
+            "evaluations",
+            "constant_values"
+        ]),
+        values: context.store_values,
+        function_modes: context.function_modes,
+        first: in.scope_first,
+        count: in.scope_count,
+        index: in.index
+    }
+}

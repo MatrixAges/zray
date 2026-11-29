@@ -1,0 +1,20 @@
+import type { Walk as Input } from "./model"
+import type { Step } from "./operation"
+
+export type Output = {
+    step: Step,
+    next: Input
+}
+
+export default function (in: Input): Output {
+    const index = in.index + 1
+
+    return {
+        step: in.steps[in.index],
+        next: {
+            steps: in.steps,
+            index,
+            running: index < in.steps.length
+        }
+    }
+}

@@ -1,0 +1,93 @@
+<Module>
+    <Type from="resolve_graph_model" as="Project" />
+
+    <Args in={Project.Input} out={Project.Output} />
+
+    <Store from="../workspace/discover/state" as="search" />
+
+    <Call
+        fn="../workspace/discover/workspace_path"
+        in={{
+            workspace_path: $in.path
+        }}
+        setter={[$store.search.state]}
+    />
+
+    <Call module="configuration" in={$in.omit(["limit"])} />
+
+    <If on={$ctx.configuration.snapshot != null}>
+        <Call fn="members" in={$ctx.configuration.snapshot} />
+
+        <Call
+            fn="index.projectMemberColumns"
+            in={[
+                $ctx.members.paths,
+                $ctx.members.manifests
+            ]}
+        />
+
+        <Call
+            fn="external_dependency"
+            in={{
+                columns: $ctx.projectMemberColumns,
+                count: $ctx.members.paths.length
+            }}
+        />
+
+        <Call
+            module="../graph/load"
+            in={{
+                ...$ctx.external_dependency,
+                declarations: $ctx.projectMemberColumns.declarations,
+                registration: $in.registration,
+                member_paths: $ctx.projectMemberColumns.paths,
+                member_count: $ctx.members.paths.length,
+                root: $ctx.configuration.snapshot.root,
+                limit: $in.limit
+            }}
+        />
+
+        <Call
+            fn="graph_diagnostic"
+            in={{
+                path: $in.path,
+                result: $ctx.load
+            }}
+        />
+
+        <If on={$ctx.graph_diagnostic != null}>
+            <Return
+                value={{
+                    diagnostic: $ctx.graph_diagnostic
+                }}
+            />
+        </If>
+
+        <Call
+            fn="scope/graph"
+            in={{
+                ...$ctx.members,
+                root: $ctx.configuration.snapshot.root,
+                resolved: $ctx.load
+            }}
+        />
+
+        <Call
+            fn="../workspace/discover/workspace_path"
+            in={{}}
+            setter={[$store.search.state]}
+        />
+
+        <Return
+            value={{
+                graph: $ctx.graph
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            diagnostic: $ctx.configuration.diagnostic
+        }}
+    />
+</Module>

@@ -1,0 +1,63 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+import lookup from "core/integer/map/lookup"
+
+import staticList from "../../static_list/candidate"
+import projected from "./projected_operand"
+
+import type { FreshSource as Input } from "./workflow"
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { table, types } = in
+
+    const cache = in.cache.omit(["values"])
+
+    return loop({
+        id: in.target,
+        searching: true,
+        fresh: false
+    }, {
+        while: state => state.searching,
+        next: state => {
+            if (lookup({
+                ...cache,
+                key: state.id
+            }) != null) {
+                state.searching = false
+            } else {
+                const row = integers.widen(state.id)
+                const payload = integers.widen(table.payloads[row])
+                const kind = table.kinds[row]
+
+                if (kind == ExpressionKind.List) {
+                    const count = integers.widen(table.sequence_count[payload])
+
+                    state.fresh = count != 0 && !staticList({
+                        types,
+                        kinds: table.kinds,
+                        type_id: table.types[row],
+                        items: table.sequence_items,
+                        first_item: integers.widen(table.sequence_first[payload]),
+                        item_count: count
+                    })
+                    state.searching = false
+                } else {
+                    const member = projected([
+                        in,
+                        kind,
+                        payload
+                    ])
+
+                    if (member == null) {
+                        state.searching = false
+                    } else {
+                        state.id = member
+                    }
+                }
+            }
+        },
+        return: state => state.fresh
+    })
+}

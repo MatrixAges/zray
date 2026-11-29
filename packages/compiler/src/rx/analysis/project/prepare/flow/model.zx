@@ -26,12 +26,6 @@ export enum Route {
     If
 }
 
-export type Input = {
-    index: Index,
-    remaining: u64,
-    rows: Rows
-}
-
 export type Codes = {
     call: u8,
     result: u8,
@@ -72,10 +66,14 @@ export type Output = Layout & {
     implicit_header?: Header
 }
 
-export type Body = Input.Omit("remaining") & {
+export type Body = {
+    index: Index,
+    rows: Rows,
     tree: Tree,
     labels: Labels
 }
+
+export type Next = [Body, u64]
 
 export type Run = {
     invocation: Invocation,

@@ -1,0 +1,67 @@
+<Module>
+    <Type from="../model" as="Installation" />
+    <Type from="model" as="Fresh" />
+    <Type from="../../../package_rules/install/archive/verify" as="Identity" />
+
+    <Args in={Fresh.CachedArchive} out={Installation.ArchiveOutcome} />
+
+    <Store from="archive_cache" as="cache" />
+    <Store from="lock" as="lock" />
+
+    <Call
+        fn="../../../package_rules/install/archive/verify"
+        in={{
+            name: $in.manifest.name,
+            version: $in.manifest.version,
+            has_workspace: $in.manifest.workspace != null,
+            expected_name: $in.release.name,
+            expected_version: $in.release.version
+        }}
+    />
+
+    <If on={$ctx.verify == Identity.Status.PackageArchiveIdentityMismatch}>
+        <Return
+            value={{
+                status: Installation.Status.PackageArchiveIdentityMismatch
+            }}
+        />
+    </If>
+
+    <If on={$ctx.verify == Identity.Status.ArchiveContainsWorkspace}>
+        <Return
+            value={{
+                status: Installation.Status.ArchiveContainsWorkspace
+            }}
+        />
+    </If>
+
+    <Call
+        fn="record_archive"
+        in={{
+            build: $store.lock.build,
+            manifest: $in.manifest,
+            source: $in.source,
+            digest: $in.release.sha256
+        }}
+        setter={[$store.lock.build]}
+    />
+
+    <Call fn="../effects.realpath" in={$in.directory} />
+
+    <Call
+        fn="remember_archive"
+        in={{
+            entries: $store.cache.entries,
+            release: $in.release
+        }}
+        setter={[$store.cache.entries]}
+    />
+
+    <Return
+        value={{
+            status: Installation.Status.Installed,
+            target: $ctx.record_archive,
+            path: $ctx.realpath
+        }}
+    />
+</Module>

@@ -1,42 +1,87 @@
 <Module>
-    <Type from="model" as="Update" />
+    <Type from="../../expressions/aggregate/execute/object/model" as="Object" />
 
-    <Args in={Update.Expression} out={Update.Output} />
+    <Args in={Object.Input} out={u32} />
 
-    <Call fn="initialize" in={$in.source} />
+    <Store from="context" as="context" />
 
-    <If on={$in.boxed != null}>
-        <Call
-            fn="overlay"
-            in={{
-                state: $ctx.initialize,
-                layout: $in.layout,
-                initial: $in.initial,
-                boxed: $in.boxed
-            }}
-        />
+    <Call
+        module="../../aggregate/operands/evaluate"
+        in={{
+            frame: $in.frame,
+            writer: $in.writer,
+            operands: $in.evaluation,
+            buffered: false,
+            observe: true
+        }}
+    />
 
-        <Return value={$ctx.overlay} />
+    <Call
+        fn="../../expressions/aggregate/execute/object/operands"
+        in={{
+            writer: $in.writer,
+            evaluated: $ctx.evaluate
+        }}
+    />
+
+    <Call fn="capture" in={{}} setter={[$store.context.facts]} />
+
+    <Call
+        fn="match_input"
+        in={{
+            environment: $store.context.facts.matching,
+            id: $in.id
+        }}
+    />
+
+    <If on={$ctx.match_input != null}>
+        <Call module="../match/candidate" in={$ctx.match_input} />
+
+        <If on={$ctx.candidate != null}>
+            <Call
+                module="update"
+                in={{
+                    ...$in.pick([
+                        "frame",
+                        "writer",
+                        "fields",
+                        "field_indices",
+                        "field_names",
+                        "selected",
+                        "expression_types"
+                    ]),
+                    change: $ctx.candidate,
+                    types: $ctx.match_input.types
+                }}
+            />
+
+            <Call
+                fn="../../expressions/aggregate/execute/object"
+                in={{
+                    ...$in,
+                    observed: $ctx.operands,
+                    updated: $ctx.update
+                }}
+            />
+
+            <Return value={$ctx.object} />
+        </If>
+
+        <Else>
+            <Call fn="../../expressions/require_row" in={null} />
+
+            <Return value={$ctx.require_row} />
+        </Else>
     </If>
 
     <Call
-        fn="variable"
+        fn="../../expressions/aggregate/execute/object"
         in={{
-            state: $ctx.initialize,
-            layout: $in.layout,
-            initial: $in.initial
+            ...$in,
+            observed: $ctx.operands,
+            updated: null
         }}
     />
 
-    <Call module="updates" />
-
-    <Call
-        fn="finish"
-        in={{
-            state: $ctx.updates,
-            label: $in.label
-        }}
-    />
-
-    <Return value={$ctx.finish} />
+    <Return value={$ctx.object} />
 </Module>

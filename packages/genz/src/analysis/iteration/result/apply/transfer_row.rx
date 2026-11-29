@@ -4,6 +4,9 @@
     <Args in={Flow.TransferCursor} out={Flow.TransferCursor} />
 
     <Store from="../../../expressions/cache/publication" as="cache" />
+    <Store from="../../transfer/history/publication" as="history" />
+
+    <Call fn="transfer_operand" in={$in} />
 
     <Call
         fn="model.projectIterationResult"
@@ -12,61 +15,70 @@
             true,
             $in.consumer,
             $in.state,
-            $in.plan.transfers[$in.row]
+            $ctx.transfer_operand.id
         ]}
     />
 
-    <If on={$in.plan.reuse[$in.row]}>
+    <If on={$ctx.transfer_operand.cached != null}>
         <Call
             fn="../../../expressions/cache/publish"
             in={{
-                id: $in.plan.transfers[$in.row],
-                value: $in.slots[$in.plan.slots[$in.row]]
+                id: $ctx.transfer_operand.id,
+                value: $ctx.transfer_operand.cached
             }}
             setter={[$store.cache.entry]}
         />
 
-        <Return
-            value={{
-                ...$in,
-                row: $in.row + 1,
-                running: $in.row + 1 < $in.plan.transfers.length
-            }}
+        <Call
+            fn="advance_transfer"
+            in={[
+                $in,
+                null
+            ]}
         />
+
+        <Return value={$ctx.advance_transfer} />
     </If>
 
     <Call
-        fn="model.transferIterationResult"
+        fn="../../transfer/history/publish"
+        in={null}
+        setter={[$store.history.record]}
+    />
+
+    <Call
+        fn="transfer_request"
         in={[
-            $in.lower,
-            $in.plan.transfers[$in.row],
-            $ctx.projectIterationResult
+            $in,
+            $ctx.transfer_operand.id,
+            $ctx.projectIterationResult,
+            {
+                types: $store.history.record.types,
+                owners: $store.history.record.owners,
+                values: $store.history.record.values,
+                ready: $store.history.record.ready
+            }
         ]}
     />
+
+    <Call module="../../transfer/execute" />
 
     <Call
         fn="../../../expressions/cache/publish"
         in={{
-            id: $in.plan.transfers[$in.row],
-            value: $ctx.transferIterationResult.root
+            id: $ctx.transfer_operand.id,
+            value: $ctx.execute.root
         }}
         setter={[$store.cache.entry]}
     />
 
     <Call
-        fn="append_slot"
-        in={{
-            slots: $in.slots,
-            cached: $ctx.transferIterationResult.cached
-        }}
+        fn="advance_transfer"
+        in={[
+            $in,
+            $ctx.execute.cached
+        ]}
     />
 
-    <Return
-        value={{
-            ...$in,
-            slots: $ctx.append_slot,
-            row: $in.row + 1,
-            running: $in.row + 1 < $in.plan.transfers.length
-        }}
-    />
+    <Return value={$ctx.advance_transfer} />
 </Module>

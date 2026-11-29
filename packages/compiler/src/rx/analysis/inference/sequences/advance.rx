@@ -9,34 +9,26 @@
     <Store from="../projections/publication" as="projection" />
     <Store from="../solve/replay" as="replay" />
 
-    <Call
-        fn="replay"
-        in={{
-            ...$in.request.omit([
-                "spans"
-            ]),
-            start: $in.row
-        }}
-    />
+    <Call fn="replay" in={$in} />
 
     <Switch on={$ctx.replay.plan.route}>
         <Case value={Sequences.SequenceRoute.Wait}>
-            <Return
-                value={{
-                    ...$in,
-                    row: $in.request.values.length
-                }}
+            <Call
+                fn="cursor"
+                in={[
+                    $in.request,
+                    $in.request.values.length,
+                    $in.diagnostic
+                ]}
             />
+
+            <Return value={$ctx.cursor} />
         </Case>
 
         <Case value={Sequences.SequenceRoute.List}>
             <Call
                 module="list"
-                in={{
-                    row: $ctx.replay.row,
-                    argument: $ctx.replay.plan.argument,
-                    declared: $ctx.replay.plan.declared
-                }}
+                in={$ctx.replay}
             />
 
             <Call
@@ -85,19 +77,23 @@
         <Default>
             <Call
                 fn="reject"
-                in={{
-                    spans: $in.request.spans,
-                    row: $ctx.replay.row,
-                    length: $ctx.replay.plan.route == Sequences.SequenceRoute.Length
-                }}
+                in={[
+                    $in.request.spans,
+                    $ctx.replay.row,
+                    $ctx.replay.plan.route == Sequences.SequenceRoute.Length
+                ]}
             />
 
-            <Return
-                value={{
-                    ...$in,
-                    diagnostic: $ctx.reject
-                }}
+            <Call
+                fn="cursor"
+                in={[
+                    $in.request,
+                    $in.row,
+                    $ctx.reject
+                ]}
             />
+
+            <Return value={$ctx.cursor} />
         </Default>
     </Switch>
 
@@ -109,10 +105,14 @@
         setter={[$store.replay.effect]}
     />
 
-    <Return
-        value={{
-            ...$in,
-            row: $ctx.replay.row + 1
-        }}
+    <Call
+        fn="cursor"
+        in={[
+            $in.request,
+            $ctx.replay.row + 1,
+            $in.diagnostic
+        ]}
     />
+
+    <Return value={$ctx.cursor} />
 </Module>

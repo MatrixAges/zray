@@ -1,0 +1,72 @@
+<Module>
+    <Type from="model" as="Workspace" />
+    <Type from="../../manifest/input/model" as="Manifest" />
+    <Type from="member_route" as="Route" />
+
+    <Args
+        in={Workspace.Files & {
+            path: string,
+            known?: Workspace.Known
+        }}
+        out={Manifest.Member}
+    />
+
+    <Call
+        module="locate"
+        in={[
+            $in.root,
+            $in.path
+        ]}
+    />
+
+    <Call
+        fn="member_route"
+        in={[
+            $ctx.locate,
+            $in.known,
+            $in.path
+        ]}
+    />
+
+    <If on={$ctx.member_route.action == Route.Action.Missing}>
+        <Return value={{}} />
+    </If>
+
+    <If on={$ctx.member_route.action == Route.Action.Escaped}>
+        <Call fn="../../manifest/input/escaped" in={$in.path} />
+
+        <Return
+            value={{
+                diagnostic: $ctx.escaped
+            }}
+        />
+    </If>
+
+    <If on={$ctx.member_route.action == Route.Action.Known}>
+        <Return
+            value={{
+                data: $in.known
+            }}
+        />
+    </If>
+
+    <Call
+        module="../../manifest/input/read"
+        in={{
+            registration: $in.registration,
+            logical: $in.path,
+            physical: $ctx.member_route.physical
+        }}
+    />
+
+    <Call
+        fn="member_result"
+        in={[
+            $ctx.read,
+            $in.path,
+            $ctx.member_route.physical
+        ]}
+    />
+
+    <Return value={$ctx.member_result} />
+</Module>

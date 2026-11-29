@@ -1,8 +1,8 @@
 const std = @import("std");
 const Inputs = @import("../inputs.zig");
 const reader = @import("read.zig");
-const storage = @import("storage.zig");
-const Error = storage.Error;
+const layouts = @import("cli_abi").layouts.@"zig:snapshot_host";
+const Error = error{ObservationFailure};
 const source = @import("cli_source");
 
 const Target = struct {
@@ -13,12 +13,12 @@ const Target = struct {
 pub const Context = struct {
     inputs: *Inputs,
     target: Target = undefined,
-    slot: storage.Slot = undefined,
-    version_request: storage.VersionRequest = undefined,
-    reusable: storage.Prior = undefined,
+    slot: layouts.Slot = undefined,
+    version_request: layouts.VersionRequest = undefined,
+    reusable: layouts.Prior = undefined,
     failure: ?anyerror = null,
     fn get(handle: *const anyopaque) *Context {
-        return storage.context(Context, handle);
+        return @as(*const *Context, @ptrCast(@alignCast(handle))).*;
     }
     fn fail(self: *Context, err: anyerror) Error {
         self.failure = err;
@@ -30,22 +30,42 @@ pub const Context = struct {
 pub const Addition = struct { entry: *Inputs.Observation, inserted: bool };
 
 pub fn add(inputs: *Inputs, io: std.Io, path: []const u8, directory_entries: bool) !Addition {
+    return addObservation(inputs, io, path, directory_entries, false);
+}
+
+pub fn preload(inputs: *Inputs, io: std.Io, path: []const u8) !void {
+    _ = addObservation(inputs, io, path, false, true) catch |err| {
+        if (err == error.OutOfMemory) return err;
+
+        const entry = inputs.entries.getPtr(path) orelse return;
+
+        entry.backend_preloaded = true;
+
+        return;
+    };
+}
+
+fn addObservation(inputs: *Inputs, io: std.Io, path: []const u8, directory_entries: bool, mark_preloaded: bool) !Addition {
     var context: Context = .{ .inputs = inputs };
-    const handle = &context;
     var arena = std.heap.ArenaAllocator.init(inputs.arena.child_allocator);
     var space: [512]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&space, arena.allocator());
 
     defer arena.deinit();
 
-    const admission = source.add.executeIn(scratch.allocator(), &.{
-        .registration = @ptrCast(&handle),
-        .path = path,
+    const allocator = scratch.allocator();
+    const slot = try openRegistration(allocator, &context, path, directory_entries);
+
+    const decision = try source.plan_observation_admission.executeIn(allocator, &.{
+        .slot = slot,
         .directory_entries = directory_entries,
         .backend_input = false,
-    }, io) catch |err| return if (err == error.ObservationFailure) context.failure.? else err;
+        .preload = mark_preloaded,
+    }, io);
 
-    return .{ .entry = context.target.value.?, .inserted = admission == .New };
+    if (decision.publication) |next| try publish(inputs, &context.target, next);
+
+    return .{ .entry = context.target.value.?, .inserted = decision.admission == .New };
 }
 
 pub fn record(inputs: *Inputs, io: std.Io, path: []const u8, bytes: []const u8) !void {
@@ -96,11 +116,20 @@ fn lookup(inputs: *Inputs, path: []const u8) !Target {
     return .{ .path = normalized, .value = null };
 }
 
-pub fn openRegistration(allocator: std.mem.Allocator, handle: *const anyopaque, path: []const u8, directory_entries: bool) Error!*const storage.Slot {
+pub fn registrationSlot(allocator: std.mem.Allocator, handle: *const anyopaque, request: *const layouts.RegistrationRequest) Error!?*const layouts.Slot {
     const self = Context.get(handle);
 
-    self.target = lookup(self.inputs, path) catch |err| return self.fail(err);
+    if (request.publication) |next| {
+        publish(self.inputs, &self.target, next) catch |err| return self.fail(err);
 
+        return null;
+    }
+
+    return openRegistration(allocator, self, request.path.?, request.directory_entries orelse false) catch |err| self.fail(err);
+}
+
+fn openRegistration(allocator: std.mem.Allocator, self: *Context, path: []const u8, directory_entries: bool) !*const layouts.Slot {
+    self.target = try lookup(self.inputs, path);
     const value = self.target.value;
     const existing = value != null;
 
@@ -111,13 +140,13 @@ pub fn openRegistration(allocator: std.mem.Allocator, handle: *const anyopaque, 
         .backend_preloaded = existing and value.?.backend_preloaded,
         .consistent = self.inputs.consistent,
         .prior = if (value) |entry| &entry.fact else null,
-        .reusable = if (!existing and !directory_entries) previous(self, allocator, self.target.path) catch |err| return self.fail(err) else null,
+        .reusable = if (!existing and !directory_entries) try previous(self, allocator, self.target.path) else null,
     };
 
     return &self.slot;
 }
 
-fn previous(self: *Context, allocator: std.mem.Allocator, path: []const u8) !?*const storage.Prior {
+fn previous(self: *Context, allocator: std.mem.Allocator, path: []const u8) !?*const layouts.Prior {
     const snapshot = self.inputs.previous orelse return null;
     const entry = (try snapshot.find(allocator, path)) orelse return null;
     const verified = entry.verified orelse return null;
@@ -127,13 +156,7 @@ fn previous(self: *Context, allocator: std.mem.Allocator, path: []const u8) !?*c
     return &self.reusable;
 }
 
-pub fn publishObservation(handle: *const anyopaque, next: *const storage.Publication) Error!void {
-    const self = Context.get(handle);
-
-    publish(self.inputs, &self.target, next) catch |err| return self.fail(err);
-}
-
-fn publish(inputs: *Inputs, target: *Target, next: *const storage.Publication) !void {
+fn publish(inputs: *Inputs, target: *Target, next: *const layouts.Publication) !void {
     if (next.failure) |failure| return reader.failure(failure);
 
     const fact = next.fact orelse {
@@ -143,7 +166,7 @@ fn publish(inputs: *Inputs, target: *Target, next: *const storage.Publication) !
     };
 
     const allocator = inputs.arena.allocator();
-    const retained = try storage.retainFact(allocator, target.path, fact.*);
+    const retained = try Inputs.retainFact(allocator, target.path, fact.*);
     const value = target.value orelse (try inputs.entries.getOrPut(allocator, target.path)).value_ptr;
 
     value.* = .{

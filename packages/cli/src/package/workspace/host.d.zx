@@ -1,55 +1,3 @@
-export type Project = opaque
-
-export enum Probe {
-    Missing,
-    Invalid,
-    Package,
-    Workspace
-}
-
-export type MemberSearch = {
-    paths: string[],
-    target: string
-}
-
-export type SurfaceExport = {
-    specifier: string,
-    source: string,
-    module?: string
-}
-
-export type Surface = {
-    root: string,
-    path: string,
-    exports: SurfaceExport[],
-    entry?: string,
-    library?: string
-}
-
-export type ScopeTextColumn = {
-    bytes: u8[],
-    count: u64,
-    offset: u64,
-    stride: u64
-}
-
-export type ScopeListColumn = {
-    bytes: u8[],
-    count: u64,
-    list_offset: u64,
-    list_stride: u64,
-    offset: u64,
-    stride: u64
-}
-
-export type ScopeGraph = {
-    count: u64,
-    names: ScopeTextColumn,
-    targets: ScopeListColumn,
-    aliases: ScopeListColumn,
-    surfaces: Surface[]
-}
-
 export type YamlExport = {
     path: string,
     source: string,
@@ -131,38 +79,52 @@ export type ParsedManifest = {
     diagnostic?: ManifestIssue
 }
 
-export type ManifestLocation = {
-    physical: string,
-    within: bool
+export type ScopeTextColumn = {
+    bytes: u8[],
+    count: u64,
+    offset: u64,
+    stride: u64
+}
+
+export type ScopeListColumn = {
+    bytes: u8[],
+    count: u64,
+    list_offset: u64,
+    list_stride: u64,
+    offset: u64,
+    stride: u64
+}
+
+export type MemberColumns = {
+    names: ScopeTextColumn,
+    versions: ScopeTextColumn,
+    production_names: ScopeListColumn,
+    production_requirements: ScopeListColumn,
+    development_names: ScopeListColumn,
+    development_requirements: ScopeListColumn
+}
+
+export type ProjectMembers = {
+    paths: ScopeTextColumn,
+    declarations: MemberColumns
 }
 
 export declare function listWorkspaceDirectories(allocator, io, path: string): string[] throws
 
-export declare function locateMember(
-    allocator,
-    io,
-    root: string,
-    path: string
-): ManifestLocation? throws
+export declare function physicalPackagePath(allocator, io, path: string): string? throws
 
 export declare function readPackageFile(allocator, io, path: string, limit: u64): string? throws
 
 export declare function parsePackageManifest(allocator, bytes: string): ParsedManifest throws
 
-export declare function readCandidate(search: Project, path: string, keep_previous: bool): Probe
-    throws { SourceLoadFailure }
-export declare function loadAncestor(search: Project, directory: string): MemberSearch?
-    throws { SourceLoadFailure }
+export declare function projectMemberColumns(
+    allocator,
+    paths: string[],
+    manifests: ManifestData[]
+): ProjectMembers throws { OutOfMemory }
 
 export declare function hasPackageManifest(io, path: string): bool throws {
     AccessDenied, BadPathName, Canceled, FileBusy, FileNotFound, InputOutput,
     NameTooLong, NetworkNotFound, NoDevice, NotDir, PermissionDenied, ReadOnlyFileSystem,
     SymLinkLoop, SystemResources, Unexpected
-}
-
-export declare function findProjectConfiguration(project: Project): string? throws {
-    SourceLoadFailure
-}
-export declare function loadProjectGraph(project: Project, path: string): ScopeGraph? throws {
-    SourceLoadFailure
 }

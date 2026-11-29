@@ -2,41 +2,78 @@
     <Type from="index" as="IO" />
     <Type from="model" as="Execution" />
 
-    <Args in={Execution.Request} out={Execution.EntryOutcome} />
+    <Args in={Execution.Exchange} out={Execution.Step} />
 
-    <Call fn="admit" in={$in.settings.library} />
-
-    <If on={$ctx.admit != null}>
-        <Return value={$ctx.admit} />
-    </If>
-
-    <Call fn="index.loadRxApplication" in={$in.application} />
-
-    <If on={$ctx.loadRxApplication.entry != null}>
-        <Call
-            module="loaded"
-            in={{
-                ...$in,
-                entry: $ctx.loadRxApplication.entry
+    <If on={$in.phase == Execution.Phase.Verify || $in.phase == Execution.Phase.Fpga}>
+        <Return
+            value={{
+                phase: Execution.Phase.Done,
+                outcome: {
+                    status: $in.valid ? IO.Status.Success : IO.Status.Failed
+                }
             }}
         />
-
-        <Return value={$ctx.loaded} />
     </If>
 
-    <Call
-        fn="load_diagnostic"
-        in={{
-            path: $in.input_path,
-            message: $ctx.loadRxApplication.diagnostic,
-            error_name: $ctx.loadRxApplication.error_name
-        }}
-    />
+    <Switch on={$in.phase}>
+        <Case value={Execution.Phase.Start}>
+            <Call fn="admit" in={$in.settings.library} />
 
-    <Return
-        value={{
-            status: IO.Status.Failed,
-            diagnostic: $ctx.load_diagnostic
-        }}
-    />
+            <If on={$ctx.admit != null}>
+                <Return
+                    value={{
+                        phase: Execution.Phase.Done,
+                        outcome: $ctx.admit
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    phase: Execution.Phase.Load
+                }}
+            />
+        </Case>
+
+        <Case value={Execution.Phase.Load}>
+            <Call module="loaded" in={$in} />
+
+            <Return value={$ctx.loaded} />
+        </Case>
+
+        <Case value={Execution.Phase.Analyze}>
+            <Call module="analyzed" in={$in} />
+
+            <Return value={$ctx.analyzed} />
+        </Case>
+
+        <Case value={Execution.Phase.Text}>
+            <Call module="text" in={$in} />
+
+            <Return
+                value={{
+                    phase: Execution.Phase.Done,
+                    outcome: $ctx.text
+                }}
+            />
+        </Case>
+    </Switch>
+
+    <Call fn="phase_group" in={$in.phase} />
+
+    <If on={$ctx.phase_group == Execution.PhaseGroup.ApplicationBuild}>
+        <Call module="build" in={$in} />
+
+        <Return value={$ctx.build} />
+    </If>
+
+    <If on={$ctx.phase_group == Execution.PhaseGroup.Backend}>
+        <Call module="native_backend" in={$in} />
+
+        <Return value={$ctx.native_backend} />
+    </If>
+
+    <Call module="gateway/build" in={$in} />
+
+    <Return value={$ctx.build} />
 </Module>

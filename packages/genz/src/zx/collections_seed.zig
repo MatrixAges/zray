@@ -4,7 +4,7 @@ const ir = zx.ir;
 const node = @import("../node.zig");
 const Lower = @import("lower.zig");
 const aggregate = @import("aggregate.zig");
-const intrinsic = @import("intrinsics.zig");
+const intrinsic = @import("intrinsics/seed.zig");
 const growth = @import("growth.zig");
 const Operation = @FieldType(@FieldType(ir.ExpressionRow, "value"), "list_operation");
 

@@ -1,5 +1,4 @@
-import type { View } from "../../application/merge"
-import type { Cursor } from "../payloads"
+import type { View } from "../../application/workflow"
 
 export type Request = {
     view: View,
@@ -10,6 +9,13 @@ export type Range = {
     view: View,
     start: u64,
     limit: u64
+}
+
+export type Cursor = {
+    next: u64,
+    source?: u32,
+    remaining?: u64,
+    values: u32[]
 }
 
 export type Iteration = Cursor & {

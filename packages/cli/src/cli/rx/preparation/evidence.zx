@@ -1,5 +1,3 @@
-import { readTextColumn } from "memory"
-
 import resolvePathParts from "../../standard/path/resolve"
 
 import type { Evidence as Input } from "./model"
@@ -13,12 +11,11 @@ export default function (in: Input): Output {
         row: 0,
         paths
     }, {
-        while: state => state.row < in.count,
+        while: state => state.row < in.paths.length,
         next: state => {
-            const relative = readTextColumn(in.paths, state.row)
             const path = resolvePathParts([
                 in.root,
-                relative
+                in.paths[state.row]
             ])
 
             state.paths = state.paths.push(path)[0]

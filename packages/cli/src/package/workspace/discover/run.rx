@@ -1,31 +1,53 @@
 <Module>
     <Type from="model" as="Workspace" />
 
-    <Args in={Workspace.SearchInput} out={Workspace.Progress} />
+    <Args in={Workspace.SearchInput} out={Workspace.Outcome} />
 
-    <Loop on={$in.running}>
-        <Call
-            module="search"
-            in={{
-                ...$in,
-                has_nearest: false,
-                progress: Workspace.Progress.Advance,
-                running: true
+    <If on={$in.config_path != null}>
+        <Return
+            value={{
+                selected: {
+                    path: $in.config_path
+                }
             }}
         />
-    </Loop>
-
-    <If on={$ctx.search.progress == Workspace.Progress.Retained}>
-        <Return value={Workspace.Progress.Current} />
     </If>
 
-    <If on={$ctx.search.progress == Workspace.Progress.Advance}>
-        <If on={$ctx.search.has_nearest}>
-            <Return value={Workspace.Progress.Nearest} />
-        </If>
-
-        <Return value={Workspace.Progress.Advance} />
+    <If on={$in.registration != null}>
+        <Call
+            module="../../../observation/add"
+            in={{
+                registration: $in.registration,
+                path: $in.entry,
+                directory_entries: false,
+                backend_input: false
+            }}
+        />
     </If>
 
-    <Return value={$ctx.search.progress} />
+    <Call fn="index.realpath" in={$in.entry} />
+
+    <Call fn="../paths/parent" />
+
+    <If on={$ctx.parent != null}>
+        <Loop on={$in.running}>
+            <Call
+                module="search"
+                in={{
+                    directory: $ctx.parent,
+                    registration: $in.registration,
+                    running: true
+                }}
+            />
+        </Loop>
+
+        <Return
+            value={{
+                selected: $ctx.search.selected,
+                diagnostic: $ctx.search.diagnostic
+            }}
+        />
+    </If>
+
+    <Return value={{}} />
 </Module>

@@ -7,18 +7,7 @@
 
     <Store from="publication" as="publication" />
 
-    <Call
-        fn="register"
-        in={{
-            table: $in.request.view.table,
-            members: $in.request.members,
-            types: $in.request.types,
-            next: $in.next,
-            end: $in.end,
-            type_id: $in.type_id,
-            remaining: $in.remaining
-        }}
-    />
+    <Call fn="register" in={$in} />
 
     <Switch on={$ctx.register.action}>
         <Case value={Registry.Action.Commit}>
@@ -31,29 +20,6 @@
                     type_id: $ctx.register.type_id
                 }}
                 setter={[$store.publication.effect]}
-            />
-
-            <Call
-                fn="step"
-                in={{
-                    members: $in.request.members,
-                    types: $in.request.types,
-                    next: $ctx.register.next,
-                    type_id: $ctx.register.type_id,
-                    remaining: $ctx.register.remaining
-                }}
-            />
-
-            <Return
-                value={{
-                    request: $in.request,
-                    next: $ctx.step.next,
-                    end: $ctx.register.end + 1,
-                    type_id: $ctx.step.type_id,
-                    remaining: $ctx.step.remaining,
-                    value: $ctx.register.value,
-                    running: $ctx.step.running
-                }}
             />
         </Case>
 
@@ -80,10 +46,10 @@
         <Case value={Registry.Action.Reserve}>
             <Call
                 fn="rehash"
-                in={{
-                    previous: $in.request.view.table,
-                    capacity: $ctx.register.capacity
-                }}
+                in={[
+                    $in.request.view.table,
+                    $ctx.register.capacity
+                ]}
             />
 
             <Call
@@ -97,15 +63,13 @@
         </Case>
     </Switch>
 
-    <Return
-        value={{
-            request: $in.request,
-            next: $ctx.register.next,
-            end: $ctx.register.end,
-            type_id: $ctx.register.type_id,
-            remaining: $ctx.register.remaining,
-            value: $ctx.register.value,
-            running: $ctx.register.action == Registry.Action.Reserve
-        }}
+    <Call
+        fn="resume"
+        in={[
+            $in.request,
+            $ctx.register
+        ]}
     />
+
+    <Return value={$ctx.resume} />
 </Module>

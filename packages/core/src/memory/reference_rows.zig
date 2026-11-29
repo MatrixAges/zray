@@ -2,29 +2,12 @@ const std = @import("std");
 const IndexError = error{IndexOutOfBounds};
 const Pointers = []const [*]const u8;
 
-pub const Rows = struct {
-    bytes: []const u8,
-    count: u64,
-    row_size: u64,
-};
-
-pub fn borrow(items: anytype) Rows {
+pub fn borrowRows(items: anytype) Column {
     const Pointer = @typeInfo(std.meta.Elem(@TypeOf(items))).pointer;
 
     comptime if (Pointer.size != .one or Pointer.attrs.@"allowzero") @compileError("Expected non-null row pointers");
 
-    return .{
-        .bytes = pointerBytes(items),
-        .count = items.len,
-        .row_size = @sizeOf(Pointer.child),
-    };
-}
-
-pub inline fn select(source: *const anyopaque, row: u64) IndexError![]const u8 {
-    const view: *const Rows = @ptrCast(@alignCast(source));
-    const item = try rowPointer(view.bytes, row);
-
-    return item[0 .. std.math.cast(usize, view.row_size) orelse return error.IndexOutOfBounds];
+    return .{ .items = pointerBytes(items), .offset = 0, .size = @sizeOf(Pointer.child) };
 }
 
 pub inline fn borrowedText(row: []const u8, offset: u64) IndexError![]const u8 {

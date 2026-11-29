@@ -5,15 +5,16 @@
 
     <Call fn="../initializer_prefix" in={$in.prefix} />
 
+    <Call
+        fn="open_scan"
+        in={[
+            $in,
+            $ctx.initializer_prefix
+        ]}
+    />
+
     <Loop on={$in.row < $in.end}>
-        <Call
-            module="next"
-            in={{
-                ...$in.omit(["prefix"]),
-                first: $ctx.initializer_prefix,
-                row: $ctx.initializer_prefix
-            }}
-        />
+        <Call module="next" />
     </Loop>
 
     <Return value={$ctx.initializer_prefix} />

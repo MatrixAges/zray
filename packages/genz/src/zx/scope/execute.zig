@@ -5,25 +5,59 @@ const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const Iteration = @import("../iteration_value/root.zig");
 const reuse = @import("reuse.zig");
-const evaluation = @import("../expressions/evaluate.zig");
 const entry = @import("generated_lower_scope_bindings");
 const Error = Lower.Error;
 const inline_span_count = 32;
 const inline_preparation_words = 4;
 const recursive_scratch_bytes = 1024;
 
+fn Store(comptime slot: []const u8) type {
+    return std.meta.Child(@FieldType(entry.zx_pending, slot));
+}
+
+fn storeSlot(comptime field: []const u8) []const u8 {
+    inline for (@typeInfo(entry.zx_pending).@"struct".field_names) |slot| {
+        if (@hasField(std.meta.Child(Store(slot)), field)) return slot;
+    }
+
+    unreachable;
+}
+
+const continuation_slot = storeSlot("attempt");
+const launch_slot = storeSlot("task");
+const Continuation = @import("../iteration_consumer.zig").Continuation(Store(continuation_slot));
+const Launch = @import("../tasks/worker.zig").Launch(Store(launch_slot));
+
+fn ReadStore(comptime slot: []const u8) type {
+    return if (std.mem.eql(u8, slot, continuation_slot) or std.mem.eql(u8, slot, launch_slot)) *Store(slot) else void;
+}
+
 const Host = struct {
     lowering: *Lower,
-    pub fn commit(self: Host, pending: anytype) Error!void {
-        const reused = pending.store_0 orelse return;
-        self.lowering.used[reused.id] = true;
+    continuation: Continuation = .{},
+    launch: Launch = .{},
+    store_0: ReadStore("store_0") = undefined,
+    store_1: ReadStore("store_1") = undefined,
+    store_2: ReadStore("store_2") = undefined,
+    pub fn commit(self: *@This(), pending: anytype) Error!void {
+        inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |slot| {
+            if (@field(pending, slot)) |next| {
+                if (comptime std.mem.eql(u8, slot, continuation_slot)) {
+                    @field(self, slot).* = try self.continuation.commit(self.lowering, next);
+                } else if (comptime std.mem.eql(u8, slot, launch_slot)) {
+                    @field(self, slot).* = try self.launch.commit(self.lowering, next);
+                } else {
+                    self.lowering.used[next.id] = true;
+                }
+            }
+        }
     }
 };
 
 fn run(lowering: *Lower, temporary: std.mem.Allocator, scope: ir.ScopeRow, layout: bool, aliases: ?*const reuse, comptime iteration_mode: bool) Error!node.ExpressionId {
     const Input = std.meta.Child(entry.Input);
     const Selection = std.meta.Child(@FieldType(Input, "selection"));
-    const expressions = &lowering.program.expressions;
+    const expressions: *const ir.ExpressionTable = &lowering.program.expressions;
     const stack = lowering.stack_symbols.current();
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), lowering.program.types);
 
@@ -41,6 +75,7 @@ fn run(lowering: *Lower, temporary: std.mem.Allocator, scope: ir.ScopeRow, layou
     };
 
     const input: Input = .{
+        .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), expressions),
         .frame = @ptrCast(lowering),
         .writer = @ptrCast(lowering),
         .result = @backingInt(scope.result),
@@ -57,7 +92,14 @@ fn run(lowering: *Lower, temporary: std.mem.Allocator, scope: ir.ScopeRow, layou
         } else null,
     };
 
-    const output = entry.executeIn(temporary, &input, Host{ .lowering = lowering }) catch |err| return @import("../construction/publication.zig").failure(err);
+    var host: Host = .{ .lowering = lowering };
+    var state: Store(continuation_slot) = &host.continuation.state;
+    var launch: Store(launch_slot) = &host.launch.state;
+
+    @field(host, continuation_slot) = &state;
+    @field(host, launch_slot) = &launch;
+
+    const output = entry.executeIn(temporary, &input, &host) catch |err| return @import("../construction/publication.zig").failure(err);
 
     return @fromBackingInt(output);
 }
@@ -113,11 +155,4 @@ fn locals(self: *Iteration, temporary: std.mem.Allocator, symbols: []const ?u32)
     const entered = @as([*]const ir.SymbolId, @ptrCast(keys.ptr))[0..keys.len];
 
     return self.symbols.addMany(lowering.allocator, entered);
-}
-
-pub fn consumeScopeResult(handle: *anyopaque, symbol: u32, value: u32, result: u32, layout: bool) Error!?u32 {
-    const lowering = evaluation.borrow(handle);
-    const consumed = try @import("../iteration_consumer.zig").lower(lowering, @fromBackingInt(symbol), @fromBackingInt(value), @fromBackingInt(result), layout);
-
-    return if (consumed) |id| @backingInt(id) else null;
 }

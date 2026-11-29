@@ -1,4 +1,9 @@
-import type { LoadedInterface, PublishedDeclaration, Resolved } from "native_scope_host"
+import type {
+    LoadedInterface,
+    PreparedModule,
+    PublishedDeclaration,
+    Resolved
+} from "native_scope_host"
 
 export type DeclarationBinding = {
     specifier: string,
@@ -29,5 +34,13 @@ export type Settings = {
 
 export type Results = {
     paths: string[],
-    settings: PublishedSetting[]
+    settings: PublishedSetting[],
+    modules: PublishedModule[]
+}
+
+export type PublishedModule = {
+    index: u64,
+    prepared: PreparedModule,
+    alias_names: string[],
+    alias_specifiers: string[]
 }

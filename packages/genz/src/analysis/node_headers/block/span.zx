@@ -2,13 +2,12 @@ import integers from "std:integer"
 
 import { word_radix } from "./const"
 
-export type Input = {
-    start: u32,
-    count: u64
-}
+export type Input = [u32, u64]
 
 export type Output = u64
 
 export default function (in: Input): Output {
-    return integers.widen(in.start) * word_radix + in.count
+    const [start, count] = in
+
+    return integers.widen(start) * word_radix + count
 }

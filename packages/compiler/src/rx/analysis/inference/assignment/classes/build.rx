@@ -1,31 +1,17 @@
 <Module>
     <Type from="model" as="AssignmentClasses" />
-    <Type from="../model" as="Assignment" />
 
-    <Args in={AssignmentClasses.Input} out={Assignment.ClassLookup} />
+    <Args in={AssignmentClasses.Input} out={AssignmentClasses.Created} />
 
-    <Call
-        fn="join"
-        in={{
-            payloads: $in.payloads.initial,
-            count: $in.count,
-            edges: $in.edges
-        }}
-    />
+    <Call fn="join" in={$in} />
 
     <Call
         fn="representatives"
-        in={{
-            parents: $ctx.join,
-            payloads: $in.payloads,
-            nodes: $in.nodes
-        }}
+        in={[
+            $in,
+            $ctx.join
+        ]}
     />
 
-    <Return
-        value={{
-            groups: $ctx.join,
-            representatives: $ctx.representatives
-        }}
-    />
+    <Return value={$ctx.representatives} />
 </Module>

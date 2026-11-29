@@ -1,7 +1,3 @@
-export type Compilation = opaque
-
-export type FpgaProgram = opaque
-
 export type FpgaManifest = {
     format_version: u32,
     source_ir_version: u32,
@@ -23,7 +19,22 @@ export enum Status {
     Configuration,
     RunRx,
     LibraryProof,
-    LibraryBuild
+    LibraryBuild,
+    Analyze,
+    Verify,
+    Fpga,
+    ResolveEntry,
+    LoadProject,
+    ReadDependencies,
+    LoadCache,
+    EmitText,
+    EmitModules,
+    SaveCache,
+    GenerationReport,
+    ResolveToolchain,
+    BuildModules,
+    PublishText,
+    Initial
 }
 
 export type StageFailure = {
@@ -57,8 +68,15 @@ export type SemanticCacheStats = {
     native_written: u64
 }
 
+export enum CacheAccess {
+    Loaded,
+    Discarded,
+    Saved
+}
+
 export type SemanticCacheRead = {
     native_keys: string[],
+    access?: CacheAccess,
     error_name?: string
 }
 
@@ -110,81 +128,3 @@ export enum BuildStatus {
     Changed,
     MissingEntry
 }
-
-export declare function resolveCompilationEntry(check: Compilation, track_library: bool): string throws { SourceLoadFailure }
-export declare function loadCompilationProject(allocator, check: Compilation): StageFailure? throws { SourceLoadFailure, OutOfMemory }
-export declare function readCompilationDependencies(
-    allocator,
-    check: Compilation,
-    source: u8[],
-    cache: bool,
-    generate: bool
-): CompilationDependencies throws { SourceLoadFailure, OutOfMemory }
-
-export declare function writeCompilationDiagnostic(check: Compilation, message: string): void throws { SourceLoadFailure }
-export declare function dirtyDiskSemanticEntries(allocator, check: Compilation): SemanticCacheDirty
-    throws { OutOfMemory }
-export declare function semanticDiskCacheStats(allocator, check: Compilation): SemanticCacheStats
-    throws { OutOfMemory }
-export declare function analyzeCompilation(check: Compilation, cache: bool): string? throws { SourceLoadFailure }
-export declare function verifyCompilationProgram(check: Compilation): bool throws { SourceLoadFailure }
-export declare function generateCompilationFpga(check: Compilation): bool throws { SourceLoadFailure }
-export declare function openCompilationGeneration(check: Compilation): void throws { SourceLoadFailure }
-export declare function emitCompilationText(
-    allocator,
-    check: Compilation,
-    source: u8[]
-): TextEmission throws { SourceLoadFailure, OutOfMemory }
-export declare function emitCompilationModules(
-    allocator,
-    check: Compilation,
-    source: u8[],
-    cache_directory: string?
-): ModuleEmission throws { SourceLoadFailure, OutOfMemory }
-export declare function finishCompilationGeneration(
-    allocator,
-    check: Compilation,
-    show_stats: bool
-): GenerationStats? throws { OutOfMemory }
-export declare function reportCompilationGeneration(check: Compilation): void throws { SourceLoadFailure }
-export declare function resolveCompilationToolchain(check: Compilation): bool throws { SourceLoadFailure }
-export declare function buildCompilationModules(check: Compilation): Status throws { SourceLoadFailure }
-
-export declare function loadDiskSemanticSource(
-    allocator,
-    check: Compilation,
-    index: u64
-): SemanticCacheRead throws { OutOfMemory }
-export declare function loadDiskSemanticNative(check: Compilation, key: string): string?
-    throws { OutOfMemory }
-export declare function saveDiskSemanticEntry(
-    check: Compilation,
-    is_native: bool,
-    index: u64
-): string? throws { OutOfMemory }
-
-export declare function verifyFpgaProgram(check: FpgaProgram): bool throws { SourceLoadFailure }
-export declare function lowerFpgaProgram(check: FpgaProgram): bool throws { SourceLoadFailure }
-export declare function renderFpgaProgram(allocator, check: FpgaProgram, clocked: bool): string
-    throws { SourceLoadFailure }
-export declare function encodeFpgaManifest(
-    allocator,
-    check: FpgaProgram,
-    metadata: FpgaManifest
-): string throws { OutOfMemory }
-
-export declare function analyzeLibraryBuild(build: Compilation, entry: string?): bool throws { SourceLoadFailure }
-export declare function linkLibraryBuild(build: Compilation): void throws { SourceLoadFailure }
-export declare function collectBuildSources(build: Compilation): void throws { SourceLoadFailure }
-export declare function generateLibraryBundle(build: Compilation): bool throws { SourceLoadFailure }
-export declare function resolveLibraryToolchain(build: Compilation): void throws { SourceLoadFailure }
-export declare function resolveLibraryNativeProject(build: Compilation): void throws { SourceLoadFailure }
-export declare function createLibraryStaging(build: Compilation): void throws { SourceLoadFailure }
-export declare function stageLibraryBuild(build: Compilation): void throws { SourceLoadFailure }
-export declare function publishLibraryBuild(build: Compilation): bool throws { SourceLoadFailure }
-
-export declare function verifyPublicExport(
-    check: Compilation,
-    index: u64,
-    output: string?
-): bool throws { SourceLoadFailure }

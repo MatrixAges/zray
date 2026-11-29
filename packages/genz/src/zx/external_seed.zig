@@ -78,7 +78,7 @@ fn castErasedResult(self: *Lower, result: node.ExpressionId) Lower.Error!node.Ex
     const info = try self.builtin(.typeInfo, &.{actual});
     const child = try self.field(try self.field(info, "pointer"), "child");
     const erased = try self.builder.identifier("anyopaque");
-    const condition = try @import("intrinsics.zig").binary(self, .equal, child, erased);
+    const condition = try @import("intrinsics/seed.zig").binary(self, .equal, child, erased);
     const cast = try self.builtin(.ptrCast, &.{result});
 
     return self.builder.expression(.{ .conditional = .{ .condition = condition, .yes = cast, .no = result } });
@@ -88,11 +88,11 @@ pub fn prototype(self: *Lower, function: *const ir.Signature, index: usize) Lowe
     const implementation = function.external.?;
     const parameters = try self.allocator.alloc(node.Field, 2 + @as(usize, @intFromBool(implementation.io_argument)) + @as(usize, @intFromBool(implementation.process_argument)));
 
-    parameters[0] = .{ .name = "allocator", .value = try @import("intrinsics.zig").standardField(self, &.{ "mem", "Allocator" }) };
+    parameters[0] = .{ .name = "allocator", .value = try @import("intrinsics/seed.zig").standardField(self, &.{ "mem", "Allocator" }) };
     parameters[1] = .{ .name = "in", .value = try self.typeExpr(function.input_type) };
 
-    if (implementation.io_argument) parameters[2] = .{ .name = "io", .value = try @import("intrinsics.zig").standardField(self, &.{"Io"}) };
-    if (implementation.process_argument) parameters[parameters.len - 1] = .{ .name = "process", .value = try @import("intrinsics.zig").standardField(self, &.{ "process", "Init", "Minimal" }) };
+    if (implementation.io_argument) parameters[2] = .{ .name = "io", .value = try @import("intrinsics/seed.zig").standardField(self, &.{"Io"}) };
+    if (implementation.process_argument) parameters[parameters.len - 1] = .{ .name = "process", .value = try @import("intrinsics/seed.zig").standardField(self, &.{ "process", "Init", "Minimal" }) };
 
     return .{ .name = try std.fmt.allocPrint(self.allocator, "function_{d}", .{index}), .parameters = parameters, .body = .{}, .return_type = try self.builder.expression(.{ .error_union = .{ .payload = try self.typeExpr(function.output_type), .errors = if (implementation.fallible) implementation.errors else &.{} } }) };
 }

@@ -7,6 +7,7 @@ import { Route } from "../../iteration/evaluation/model"
 import read from "../read/evaluate"
 import { ReadAction } from "../read/model"
 import readReference from "../read/reference"
+import requireRow from "../require_row"
 import conditional from "./conditional"
 import unpack from "./unpack"
 
@@ -74,8 +75,8 @@ export default function (in: Input): Output {
     ])
 
     const expression = match in.route {
-        Route.Argument => in.argument ?? host.invalidLowering(),
-        Route.Cached => in.value ?? host.invalidLowering(),
+        Route.Argument => requireRow(in.argument),
+        Route.Cached => requireRow(in.value),
         Route.Fallback => host.lowerExpression(
             frame,
             id,
@@ -208,7 +209,7 @@ export default function (in: Input): Output {
             value: false
         }),
         Route.Match => host.lowerTerm(frame, id, LowerTerm.Match),
-        _ => host.invalidLowering()
+        _ => requireRow(null)
     }
 
     return {

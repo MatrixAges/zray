@@ -146,6 +146,20 @@ pub fn tail(allocator: std.mem.Allocator, storage: *Storage, starts: []const u32
 }
 
 fn collectSource(comptime Span: type, allocator: std.mem.Allocator, rows: anytype, starts: []const u32, counts: []const u32, parts: []const u64, last: u64, at_tail: bool) std.mem.Allocator.Error!Span {
+    return build(Span, allocator, rows, starts, counts, parts, last, at_tail, null);
+}
+
+pub fn appendSpans(allocator: std.mem.Allocator, storage: *Storage, request: anytype) std.mem.Allocator.Error!void {
+    const count: u64 = request.count;
+
+    if (request.declarations) {
+        _ = try build(Declarations, allocator, &storage.declaration_rows, request.starts, request.counts, request.parts, request.last, false, count);
+    } else {
+        _ = try build(node.Block, allocator, &storage.statements, request.starts, request.counts, request.parts, request.last, false, count);
+    }
+}
+
+fn build(comptime Span: type, allocator: std.mem.Allocator, rows: anytype, starts: []const u32, counts: []const u32, parts: []const u64, last: u64, at_tail: bool, append_count: ?u64) std.mem.Allocator.Error!Span {
     std.debug.assert(starts.len == counts.len);
 
     const entry = @import("generated_node_block_build");
@@ -163,6 +177,7 @@ fn collectSource(comptime Span: type, allocator: std.mem.Allocator, rows: anytyp
         .last = last,
         .end = rows.tags.items.len,
         .at_tail = at_tail,
+        .append_count = append_count,
         .source_tags = std.mem.sliceAsBytes(rows.tags.items),
         .source_offsets = rows.offsets.items,
     };

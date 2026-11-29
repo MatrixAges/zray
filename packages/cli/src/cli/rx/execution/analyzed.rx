@@ -2,61 +2,46 @@
     <Type from="index" as="IO" />
     <Type from="model" as="Execution" />
 
-    <Args in={Execution.Analyzed} out={Execution.EntryOutcome} />
+    <Args in={Execution.Exchange} out={Execution.Step} />
 
-    <If on={$in.settings.verifying}>
-        <Call fn="index.verifyRxApplication" in={$in.application} />
-
-        <If on={$ctx.verifyRxApplication}>
-            <Return
-                value={{
-                    status: IO.Status.Success
-                }}
-            />
-        </If>
-
+    <If on={$in.stores == null}>
         <Return
             value={{
-                status: IO.Status.Failed
+                phase: Execution.Phase.Done,
+                outcome: {
+                    status: IO.Status.Failed
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.settings.verifying}>
+        <Return
+            value={{
+                phase: Execution.Phase.Verify
             }}
         />
     </If>
 
     <If on={$in.settings.fpga}>
-        <Call fn="index.generateRxFpga" in={$in.application} />
-
-        <If on={$ctx.generateRxFpga}>
-            <Return
-                value={{
-                    status: IO.Status.Success
-                }}
-            />
-        </If>
-
         <Return
             value={{
-                status: IO.Status.Failed
+                phase: Execution.Phase.Fpga
             }}
         />
     </If>
 
     <If on={$in.settings.native}>
-        <Call
-            module="build"
-            in={{
-                application: $in.application,
-                stores: $in.stores
-            }}
-        />
-
         <Return
             value={{
-                status: $ctx.build
+                phase: Execution.Phase.Cache
             }}
         />
     </If>
 
-    <Call module="text" in={$in.omit(["stores"])} />
-
-    <Return value={$ctx.text} />
+    <Return
+        value={{
+            phase: Execution.Phase.Text
+        }}
+    />
 </Module>

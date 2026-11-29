@@ -1,12 +1,30 @@
 const std = @import("std");
 const zx = @import("zx");
-const Context = @import("context.zig");
 const model = Abi;
 const ir = zx.ir;
 const NominalOrigins = @import("../../../modules/nominal_origins.zig");
-const AliasRows = @import("../../semantic/resolving/host/aliases.zig");
+const type_batch = @import("../../semantic/resolving/batch/host.zig");
 const ConstantRows = @import("../../constants/columns.zig").Rows;
 const FunctionImport = @import("../../../modules/function_import.zig");
+
+pub const Context = struct {
+    allocator: std.mem.Allocator,
+    reporter: *zx.Reporter,
+    mode: enum { standalone, resolved, project },
+    body_scratch: ?*zx.Arena = null,
+    base_types: zx.ir.TypeTable,
+    base_origins: NominalOrigins.Table,
+    native_modules: zx.ir.NativeModuleTable = .{},
+    types: *zx.ir.TypeStorage,
+    origins: *NominalOrigins,
+    origin: NominalOrigins.Origin,
+    aliases: []const zx.ir.Export = &.{},
+    constant_imports: []const zx.ir.Constant = &.{},
+    functions: zx.ir.FunctionTable = .{},
+    function_imports: []const FunctionImport = &.{},
+    store_bindings: []const @import("../../analyze.zig").StoreBinding = &.{},
+    store_type_count: usize = 0,
+};
 
 const store_columns = .{
     .handles = "handle",
@@ -47,7 +65,7 @@ pub fn analyzeNative(analyzer: *Context, source: []const u8, program: zx.ast.Pro
 
 fn run(analyzer: *Context, arena: *zx.Arena, source: []const u8, syntax: @FieldType(model.Input, "syntax"), native: @FieldType(model.Input, "native"), file_name: []const u8) zx.Error!zx.ir.Program {
     const prepared = PreparedInput.init(analyzer);
-    const aliases = prepared.aliases.view(model.Aliases);
+    const aliases = type_batch.viewAliasRows(model.Aliases, &prepared.aliases);
     const constants = prepared.constants.view(model.Constants);
     const columns = prepared.imports.bind(model.ImportColumns);
     const imports: model.FunctionImports = .{ .columns = &columns, .locals = &.{}, .count = columns.count };
@@ -76,7 +94,7 @@ fn run(analyzer: *Context, arena: *zx.Arena, source: []const u8, syntax: @FieldT
 const PreparedInput = struct {
     const Self = @This();
     types: model.Types,
-    aliases: AliasRows.Rows,
+    aliases: ir.Export.NameRows,
     constants: ConstantRows,
     origins: model.Origins,
     origin: model.Origin,
@@ -90,7 +108,7 @@ const PreparedInput = struct {
 
         return .{
             .types = ir.TypeTable.borrow(model.Types, analyzer.base_types),
-            .aliases = AliasRows.borrow(analyzer.aliases),
+            .aliases = ir.Export.borrowNames(analyzer.aliases),
             .constants = ConstantRows.borrow(analyzer.constant_imports),
             .origins = NominalOrigins.Table.borrow(model.Origins, analyzer.base_origins),
             .origin = .{

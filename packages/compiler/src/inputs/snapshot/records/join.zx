@@ -1,16 +1,18 @@
 import bytes from "std:bytes"
 
-import type { Parts as Input } from "./write_shape"
+export type Input = [u8[], u8[]?]
 
 export type Output = u8[]?
 
 export default function (in: Input): Output {
-    if (in.rows == null) {
+    const [header, rows] = in
+
+    if (rows == null) {
         return null
     }
 
     return bytes.join(bytes.fromText(""), [
-        in.header,
-        in.rows
+        header,
+        rows
     ])
 }

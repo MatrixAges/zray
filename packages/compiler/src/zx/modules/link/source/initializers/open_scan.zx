@@ -1,0 +1,13 @@
+import type { Input as Request, Step as Output } from "./resolve_model"
+
+export type Input = [Request, u64]
+
+export default function (in: Input): Output {
+    const [request, first] = in
+
+    return {
+        ...request.omit(["prefix"]),
+        first,
+        row: first
+    }
+}

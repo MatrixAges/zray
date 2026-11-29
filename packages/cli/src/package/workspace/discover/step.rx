@@ -1,56 +1,69 @@
 <Module>
-    <Type from="index" as="IO" />
     <Type from="decision" as="Choice" />
     <Type from="model" as="Workspace" />
 
-    <Args in={Workspace.Cursor} out={Workspace.Progress} />
+    <Args in={Workspace.Cursor} out={Workspace.Outcome} />
+
+    <Store from="state" as="search" />
 
     <Call fn="../paths/manifest" in={$in.directory} />
 
     <Call
-        fn="index.readCandidate"
-        in={[
-            $in.search,
-            $ctx.manifest,
-            $in.progress == Workspace.Progress.Retained
-        ]}
-    />
-
-    <If on={$ctx.readCandidate == IO.Probe.Invalid}>
-        <Return value={Workspace.Progress.Stop} />
-    </If>
-
-    <If on={$ctx.readCandidate == IO.Probe.Missing}>
-        <Return value={Workspace.Progress.Advance} />
-    </If>
-
-    <Call
-        fn="decision"
+        module="candidate"
         in={{
-            has_nearest: $in.has_nearest,
-            has_workspace: $ctx.readCandidate == IO.Probe.Workspace
+            registration: $in.registration,
+            path: $ctx.manifest
         }}
     />
 
-    <If on={$ctx.decision == Choice.Decision.Remember}>
-        <Return value={Workspace.Progress.Retained} />
-    </If>
+    <If on={$ctx.candidate.data != null}>
+        <Call fn="current" in={$store.search.state} />
 
-    <If on={$ctx.decision == Choice.Decision.Select}>
-        <Return value={Workspace.Progress.Current} />
-    </If>
-
-    <If on={$ctx.decision == Choice.Decision.Inspect}>
         <Call
-            module="ancestor"
-            in={$in.pick([
-                "search",
-                "directory"
-            ])}
+            fn="decision"
+            in={{
+                has_nearest: $ctx.current != null,
+                has_workspace: $ctx.candidate.data.manifest.workspace != null
+            }}
         />
 
-        <Return value={$ctx.ancestor} />
+        <If on={$ctx.decision == Choice.Decision.Remember}>
+            <Call
+                fn="remember"
+                in={$ctx.candidate.data}
+                setter={[$store.search.state]}
+            />
+        </If>
+
+        <If on={$ctx.decision == Choice.Decision.Select}>
+            <Return
+                value={{
+                    selected: {
+                        path: $ctx.candidate.data.path,
+                        known: $ctx.candidate.data
+                    }
+                }}
+            />
+        </If>
+
+        <If on={$ctx.decision == Choice.Decision.Inspect && $ctx.current != null}>
+            <Call
+                module="ancestor"
+                in={{
+                    root: $in.directory,
+                    registration: $in.registration,
+                    nearest: $ctx.current,
+                    candidate: $ctx.candidate.data
+                }}
+            />
+
+            <Return value={$ctx.ancestor} />
+        </If>
     </If>
 
-    <Return value={Workspace.Progress.Advance} />
+    <Return
+        value={{
+            diagnostic: $ctx.candidate.diagnostic
+        }}
+    />
 </Module>

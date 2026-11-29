@@ -1,6 +1,5 @@
 <Module>
     <Type from="model" as="Selection" />
-    <Type from="../effect/model" as="Operation" />
     <Type from="../../../predicate/model" as="Predicate" />
 
     <Args in={Selection.Cases} out={Selection.Cases} />
@@ -8,13 +7,15 @@
     <Call fn="label" in={$in} />
 
     <If on={$ctx.label == null}>
-        <Return
-            value={{
-                ...$in,
-                row: $in.row + 1,
-                fallback: $in.scope.control.case_bodies[$in.row]
-            }}
+        <Call
+            fn="advance"
+            in={[
+                $in,
+                null
+            ]}
         />
+
+        <Return value={$ctx.advance} />
     </If>
 
     <Call module="../evaluate" in={$ctx.label} />
@@ -41,23 +42,22 @@
     </Task>
 
     <Call
-        module="../effect/run"
-        in={{
-            step: Operation.Step.Child,
-            row: $in.scope.control.case_bodies[$in.row],
-            path: {
-                path: $ctx.task.guard,
-                violations: $in.violations
-            }
-        }}
+        fn="case_child"
+        in={[
+            $in,
+            $ctx.task.guard,
+            false
+        ]}
     />
+
+    <Call module="../child" />
 
     <Task name="continued" out={$ctx.boolean}>
         <Call
             fn="../../../scalar/disjunction"
             in={{
                 left: $in.continuation,
-                right: $ctx.run.path.path
+                right: $ctx.child.path
             }}
         />
 
@@ -76,13 +76,17 @@
         <Call module="../boolean" />
     </Task>
 
-    <Return
-        value={{
-            ...$in,
-            row: $in.row + 1,
-            violations: $ctx.run.path.violations,
-            continuation: $ctx.task.continued,
-            unmatched: $ctx.task.unmatched
-        }}
+    <Call
+        fn="advance"
+        in={[
+            $in,
+            [
+                $ctx.child,
+                $ctx.task.continued,
+                $ctx.task.unmatched
+            ]
+        ]}
     />
+
+    <Return value={$ctx.advance} />
 </Module>

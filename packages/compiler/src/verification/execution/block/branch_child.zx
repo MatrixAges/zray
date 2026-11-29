@@ -1,0 +1,17 @@
+import type { Child as Output, Payload } from "./model"
+
+export type Input = [Payload, bool, string, string[]]
+
+export default function (in: Input): Output {
+    const [branch, positive, path, violations] = in
+    const { scope, payload } = branch
+
+    const rows = positive ? scope.control.branch_yes : scope.control.branch_no
+
+    return {
+        scope,
+        row: rows[payload],
+        path,
+        violations
+    }
+}

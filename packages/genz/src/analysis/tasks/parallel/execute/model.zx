@@ -1,6 +1,7 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { Input as RegularInput } from "../../../expressions/evaluate/regular"
+import type { Sequence } from "../../../node_headers/block/sequence/model"
 
 export { ExpressionKind } from "core/expression_table/kinds"
 
@@ -23,3 +24,13 @@ export type Input = Source & {
 export type Branches = Input.Pick("frame", "writer", "tasks")
 
 export type Output = u32
+
+export type StartedBranches = {
+    futures: u8[][],
+    sequence: Sequence
+}
+
+export type Branch = Branches & StartedBranches & {
+    row: u64,
+    running: bool
+}

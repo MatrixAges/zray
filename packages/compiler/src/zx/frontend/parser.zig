@@ -886,7 +886,7 @@ const GrammarProgram = struct {
             if (type_reexport or std.mem.eql(u8, kind, "{") or std.mem.eql(u8, kind, "*")) {
                 try imports.append(parser.allocator, try importDeclaration(parser));
             } else if (std.mem.eql(u8, kind, "type") or std.mem.eql(u8, kind, "enum")) {
-                try declarations.append(parser.allocator, try grammar.run(@import("parser_declarations.zig").Declaration, parser, "expected a type or enum declaration"));
+                try declarations.append(parser.allocator, try grammar.run(Declarations.Rule, parser, "expected a type or enum declaration"));
             } else if (std.mem.eql(u8, kind, "const")) {
                 try constants.append(parser.allocator, try exportedConstant(parser));
             } else break;
@@ -1343,5 +1343,26 @@ pub const Template = struct {
         try parts.append(parser.allocator, .{ .text = parser.source[text_start .. token.span.end - 1] });
 
         return parts.toOwnedSlice(parser.allocator);
+    }
+};
+
+pub const Declarations = struct {
+    const Parser = Self;
+    const grammar = @import("../frontend.zig").grammar;
+    const Name = grammar.reference(ast.Name, Parser.name);
+    const Type = grammar.reference(*const ast.Type, Parser.typeNode);
+    const TypeDecl = grammar.sequence(.{ grammar.token("export"), grammar.token("type"), Name, grammar.required(grammar.token("="), "expected ="), Type, grammar.reference(void, Parser.endStatement) });
+    const EnumDecl = grammar.sequence(.{ grammar.token("export"), grammar.token("enum"), Name, grammar.required(grammar.token("{"), "expected {"), grammar.separated(Name, ",", "}"), grammar.required(grammar.token("}"), "expected }") });
+    pub const Rule = grammar.choice(.{ grammar.map(TypeDecl, ast.Declaration, typeDeclaration), grammar.map(EnumDecl, ast.Declaration, enumDeclaration) });
+
+    fn typeDeclaration(parser: *Parser, values: TypeDecl.Value) zx.Error!ast.Declaration {
+        return .{ .name = values[2], .value = values[4], .span = parser.range(values[0].span.start) };
+    }
+    fn enumDeclaration(parser: *Parser, values: EnumDecl.Value) zx.Error!ast.Declaration {
+        const value = try parser.allocator.create(ast.Type);
+
+        value.* = .{ .enumeration = values[4] };
+
+        return .{ .name = values[2], .value = value, .span = parser.range(values[0].span.start) };
     }
 };

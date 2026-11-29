@@ -1,22 +1,13 @@
-import type { Operand, OperandCursor } from "./model"
+import type { OperandCursor } from "./model"
 
-export type Input = {
-    cursor: OperandCursor,
-    operand?: Operand
-}
+export type Input = [OperandCursor, u32?, u64]
 
 export type Output = OperandCursor
 
 export default function (in: Input): Output {
-    const { cursor, operand } = in
+    const [cursor, operand, span] = in
 
-    const value = match {
-        operand != null => operand.value,
-        _ => cursor.raw[cursor.row]
-    }
-
-    const span: u64 = operand != null ? operand.span : 0
-
+    const value = operand ?? cursor.raw[cursor.row]
     const row = cursor.row + 1
 
     return {

@@ -23,20 +23,16 @@
         setter={[$store.initializer.effect]}
     />
 
+    <Call
+        fn="fields/open_scan"
+        in={[
+            $in,
+            $ctx.plan
+        ]}
+    />
+
     <Loop on={$in.valid && ($in.row < $in.end || $in.next != null)}>
-        <Call
-            module="fields/step"
-            in={{
-                layout: $in.layout,
-                fields: $in.fields,
-                row: $ctx.plan.first,
-                end: $ctx.plan.end,
-                next: $ctx.plan.next,
-                position: 0,
-                invalid_link: false,
-                valid: true
-            }}
-        />
+        <Call module="fields/step" />
     </Loop>
 
     <If on={$ctx.step.valid}>

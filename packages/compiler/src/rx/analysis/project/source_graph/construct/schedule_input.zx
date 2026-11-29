@@ -1,0 +1,15 @@
+import type { Input as Output } from "../model"
+import type { Output as Visits } from "../scan/model"
+
+export type Input = [Visits, u64[]]
+
+export default function (in: Input): Output {
+    const [visited, roots] = in
+
+    return {
+        offsets: visited.starts,
+        ends: visited.ends,
+        targets: visited.targets,
+        roots
+    }
+}

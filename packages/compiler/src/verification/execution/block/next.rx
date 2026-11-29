@@ -3,21 +3,14 @@
 
     <Args in={Block.Traversal} out={Block.Traversal} />
 
-    <Call
-        module="step"
-        in={$in.omit([
-            "end",
-            "running",
-            "unsupported"
-        ])}
-    />
+    <Call module="step" in={$in} />
 
     <Call
         fn="advance"
-        in={{
-            current: $in,
-            next: $ctx.step
-        }}
+        in={[
+            $in,
+            $ctx.step
+        ]}
     />
 
     <Return value={$ctx.advance} />

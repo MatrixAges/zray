@@ -1,17 +1,29 @@
 <Module>
     <Type from="../model" as="Driver" />
 
-    <Args in={Driver.Watch} out={void} />
+    <Args in={Driver.Exchange} out={Driver.Exchange} />
 
-    <Call fn="../index.applicationFinished" in={$in} />
-
-    <If on={$ctx.applicationFinished}>
-        <Call
-            fn="../index.stopApplication"
-            in={[
-                $in,
-                true
-            ]}
+    <If on={$in.phase == Driver.Phase.PollApplication && $in.response.checked == true}>
+        <Return
+            value={{
+                ...$in,
+                phase: Driver.Phase.PollReportExit,
+                request: {
+                    operation: Driver.Operation.StopApplication,
+                    report_exit: true
+                }
+            }}
         />
     </If>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Driver.Phase.PollReadSnapshot,
+            request: {
+                operation: Driver.Operation.ReadSnapshot,
+                snapshot: $in.poll == null ? null : $in.poll.snapshot
+            }
+        }}
+    />
 </Module>

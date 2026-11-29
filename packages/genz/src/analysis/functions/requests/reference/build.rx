@@ -3,17 +3,15 @@
 
     <Args in={Reference.Input} out={Reference.Output} />
 
-    <Call fn="select_name" in={$in.target} />
+    <Call fn="select_name" in={$in[0]} />
 
     <Call
         fn="nodes"
-        in={{
-            ...$in.pick([
-                "base",
-                "identifiers"
-            ]),
-            name: $ctx.select_name
-        }}
+        in={[
+            $in[1],
+            $in[2],
+            $ctx.select_name
+        ]}
     />
 
     <Return value={$ctx.nodes} />

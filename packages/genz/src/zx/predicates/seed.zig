@@ -3,7 +3,7 @@ const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const aggregate = @import("../aggregate.zig");
-const intrinsic = @import("../intrinsics.zig");
+const intrinsic = @import("../intrinsics/seed.zig");
 
 pub fn lower(self: *Lower, value: ir.Transform) Lower.Error!node.ExpressionId {
     var body: std.ArrayList(node.Statement) = .empty;

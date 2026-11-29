@@ -9,27 +9,13 @@
         <Return value={null} />
     </If>
 
-    <Call
-        fn="../layout/header"
-        in={{
-            inputs: $in.circuit.graph.inputs,
-            outputs: $in.circuit.graph.outputs,
-            safe: $in.circuit.graph.safe,
-            clocked: $in.clocked
-        }}
-    />
+    <Call fn="layout_input" in={$in} />
+
+    <Call fn="../layout/header" />
 
     <Call fn="nodes" in={$in.circuit} />
 
-    <Call
-        module="../layout/finish"
-        in={{
-            inputs: $in.circuit.graph.inputs,
-            outputs: $in.circuit.graph.outputs,
-            safe: $in.circuit.graph.safe,
-            clocked: $in.clocked
-        }}
-    />
+    <Call module="../layout/finish" in={$ctx.layout_input} />
 
     <Call
         fn="../layout/join"

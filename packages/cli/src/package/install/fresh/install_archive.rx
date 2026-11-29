@@ -1,11 +1,7 @@
 <Module>
     <Type from="../model" as="Installation" />
-    <Type from="../../../package_rules/install/archive/verify" as="Identity" />
 
     <Args in={Installation.ArchiveSource} out={Installation.ArchiveOutcome} />
-
-    <Store from="archive_cache" as="cache" />
-    <Store from="lock" as="lock" />
 
     <Call
         fn="../effects.fetchArchive"
@@ -19,60 +15,46 @@
     />
 
     <Call fn="../../workspace/paths/manifest" />
-    <Call fn="../effects.readArchive" />
 
     <Call
-        fn="../../../package_rules/install/archive/verify"
+        fn="../../manifest/input/read_request"
         in={{
-            ...$ctx.readArchive.omit(["declarations"]),
-            expected_name: $in.release.name,
-            expected_version: $in.release.version
+            path: $ctx.manifest
         }}
     />
 
-    <If on={$ctx.verify == Identity.Status.PackageArchiveIdentityMismatch}>
-        <Return
-            value={{
-                status: Installation.Status.PackageArchiveIdentityMismatch
-            }}
-        />
-    </If>
+    <Call fn="../../manifest/input/index.readPackageFile" />
 
-    <If on={$ctx.verify == Identity.Status.ArchiveContainsWorkspace}>
+    <If on={$ctx.readPackageFile == null}>
         <Return
             value={{
-                status: Installation.Status.ArchiveContainsWorkspace
+                status: Installation.Status.InstalledManifestMissing
             }}
         />
     </If>
 
     <Call
-        fn="record_archive"
-        in={{
-            build: $store.lock.build,
-            manifest: $ctx.readArchive,
-            source: $in.source,
-            digest: $in.release.sha256
-        }}
-        setter={[$store.lock.build]}
+        fn="../../manifest/input/index.parsePackageManifest"
+        in={$ctx.readPackageFile ?? ""}
     />
 
-    <Call fn="../effects.realpath" in={$ctx.fetchArchive} />
+    <If on={$ctx.parsePackageManifest.data != null}>
+        <Call
+            module="accept_archive"
+            in={{
+                source: $in.source,
+                release: $in.release,
+                directory: $ctx.fetchArchive,
+                manifest: $ctx.parsePackageManifest.data
+            }}
+        />
 
-    <Call
-        fn="remember_archive"
-        in={{
-            entries: $store.cache.entries,
-            release: $in.release
-        }}
-        setter={[$store.cache.entries]}
-    />
+        <Return value={$ctx.accept_archive} />
+    </If>
 
     <Return
         value={{
-            status: Installation.Status.Installed,
-            target: $ctx.record_archive,
-            path: $ctx.realpath
+            status: Installation.Status.InvalidInstalledManifest
         }}
     />
 </Module>

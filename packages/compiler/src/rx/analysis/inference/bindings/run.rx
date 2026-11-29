@@ -3,17 +3,10 @@
 
     <Args in={Bindings.Replay} out={Bindings.Diagnostic?} />
 
+    <Call fn="open_cursor" in={$in} />
+
     <Loop on={$in.running}>
-        <Call
-            module="advance"
-            in={{
-                request: $in,
-                start: 0,
-                running:
-                    $in.view.values.length != 0 || $in.view.collisions.left.length != 0,
-                diagnostic: null
-            }}
-        />
+        <Call module="advance" />
     </Loop>
 
     <Return value={$ctx.advance.diagnostic} />

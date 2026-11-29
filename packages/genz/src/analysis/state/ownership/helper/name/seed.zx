@@ -1,12 +1,19 @@
 import bytes from "std:bytes"
 
+import stateName from "../../../../types/state/name"
 import { helper_separator } from "../../const"
 
-export type Input = string
+import type { Input } from "./model"
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
+    const name = stateName({
+        names: in.names,
+        index: in.index,
+        key: in.key
+    })
+
     const separator: u8[] = [
         helper_separator
     ]
@@ -14,7 +21,7 @@ export default function (in: Input): Output {
     return bytes.join(
         bytes.fromText(""),
         [
-            bytes.fromText(in),
+            bytes.fromText(name),
             separator
         ]
     )

@@ -1,7 +1,6 @@
 <Module>
     <Type from="model" as="Argument" />
     <Type from="../route" as="Route" />
-    <Type from="index" as="AST" />
 
     <Args in={Argument.Input} out={Argument.Output} />
 
@@ -9,24 +8,9 @@
 
     <Switch on={$ctx.route}>
         <Case value={Route.Output.Object}>
-            <Call
-                fn="index.lowerBorrowedOperand"
-                in={[
-                    $in.writer,
-                    $in.id,
-                    AST.BorrowedOperandMode.Object,
-                    null,
-                    null
-                ]}
-            />
+            <Call fn="object_operand" in={$in} />
 
-            <Return
-                value={$ctx.lowerBorrowedOperand.pick([
-                    "root",
-                    "parts",
-                    "last"
-                ])}
-            />
+            <Return value={$ctx.object_operand} />
         </Case>
 
         <Case value={Route.Output.Tuple}>
@@ -42,13 +26,15 @@
 
             <Call module="../build" in={$ctx.prepare_tuple.publication} />
 
-            <Return
-                value={{
-                    root: $ctx.build.root,
-                    parts: $ctx.prepare_tuple.parts,
-                    last: $ctx.build.span
-                }}
+            <Call
+                fn="tuple_result"
+                in={[
+                    $ctx.build,
+                    $ctx.prepare_tuple.parts
+                ]}
             />
+
+            <Return value={$ctx.tuple_result} />
         </Case>
 
         <Case value={Route.Output.Call}>

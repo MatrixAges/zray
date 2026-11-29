@@ -1,28 +1,46 @@
 import bytes from "std:bytes"
+import memory from "memory"
 
 import contains from "../../../compiler_rules/project/target/scope/contains"
 
+import type { TextColumn } from "memory"
+
 export type Input = {
     roots: string[],
+    roots_column?: TextColumn,
     path: string,
     windows: bool
 }
 
-export type Output = u64?
+export type Owner = {
+    index: u64,
+    root: string
+}
+
+export type Output = Owner?
 
 export default function (in: Input): Output {
     const path = bytes.fromText(in.path)
     const index: u64? = null
+    const column = in.roots_column
+
+    const count = match {
+        column != null => column.count,
+        _ => in.roots.length
+    }
 
     return loop({
         row: 0,
         index,
-        width: 0
+        root: ""
     }, {
-        while: state => state.row < in.roots.length,
+        while: state => state.row < count,
         next: state => {
-            const root = in.roots[state.row]
-            const preferred = state.index == null || root.length > state.width
+            const root = match {
+                column != null => memory.readTextColumn(column, state.row),
+                _ => in.roots[state.row]
+            }
+            const preferred = state.index == null || root.length > state.root.length
 
             if (preferred && contains({
                 path,
@@ -30,11 +48,21 @@ export default function (in: Input): Output {
                 windows: in.windows
             })) {
                 state.index = state.row
-                state.width = root.length
+                state.root = root
             }
 
             state.row += 1
         },
-        return: state => state.index
+        return: state => {
+            const row = state.index
+
+            return match {
+                row != null => {
+                    index: row,
+                    root: state.root
+                },
+                _ => null
+            }
+        }
     })
 }

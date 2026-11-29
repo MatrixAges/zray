@@ -13,16 +13,7 @@ pub const stamp_width = settings.stamp_width;
 pub const Stamp = [stamp_width]u8;
 
 pub fn stamp(digest: *const InputDigest) Stamp {
-    if (comptime !generated) return std.fmt.bytesToHex(digest.*, .lower);
-
-    var buffer: [256]u8 = undefined;
-    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-    const rule = @import("generated_generation_stamp");
-    const text = rule.executeValue(scratch.allocator(), digest) catch unreachable;
-
-    std.debug.assert(text.len == stamp_width);
-
-    return text[0..stamp_width].*;
+    return std.fmt.bytesToHex(digest.*, .lower);
 }
 
 pub fn entries(allocator: std.mem.Allocator, source: anytype, roots: [][]const u8, exports: anytype) void {
@@ -99,7 +90,6 @@ pub fn report(allocator: std.mem.Allocator, counts: Counts, durations: Durations
 }
 
 pub const Fingerprint = struct {
-    const memory = if (generated) @import("zx").memory else void;
     pub const Digest = [zx.Sha256.digest_length]u8;
     pub const Hash = struct {
         state: std.Io.Writer.Hashing(zx.Sha256),
@@ -142,26 +132,8 @@ pub const Fingerprint = struct {
 
         for (interfaces) |interface| field(&hash.state.hasher, interface.source);
     }
-    pub fn packages(allocator: std.mem.Allocator, records: anytype) std.mem.Allocator.Error!Digest {
-        if (comptime generated) {
-            const rule = @import("generated_input_text_fingerprint");
-            const source = memory.borrowReadFields(.{ .first = "specifier", .second = "entry" }, records);
-            var arena = std.heap.ArenaAllocator.init(allocator);
 
-            defer arena.deinit();
-
-            const Input = if (@typeInfo(rule.Input) == .pointer) std.meta.Child(rule.Input) else rule.Input;
-
-            const digest = rule.executeIn(arena.allocator(), &source.bind(Input)) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => unreachable,
-            };
-
-            std.debug.assert(digest.len == @sizeOf(Digest));
-
-            return digest[0..@sizeOf(Digest)].*;
-        }
-
+    pub fn packages(_: std.mem.Allocator, records: anytype) std.mem.Allocator.Error!Digest {
         var buffer: [1024]u8 = undefined;
         var hash = Hash.init(&buffer);
 
@@ -172,6 +144,7 @@ pub const Fingerprint = struct {
 
         return hash.finish();
     }
+
     pub fn seedOutput(digest: *const Digest, partitions: u32, sources: anytype, templates: anytype, cache: anytype) Digest {
         var buffer: [1024]u8 = undefined;
         var hash = Hash.init(&buffer);
@@ -191,23 +164,6 @@ pub const Fingerprint = struct {
         return hash.finish();
     }
     pub fn snapshot(generator: *const Digest, partitions: u32, directory: []const u8, manifest: []const u8) Digest {
-        if (comptime generated) {
-            const rule = @import("generated_input_snapshot_fingerprint");
-            var buffer: [512]u8 = undefined;
-            var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-
-            const digest = rule.executeIn(scratch.allocator(), &.{
-                .generator = generator,
-                .partitions = partitions,
-                .directory = directory,
-                .manifest = manifest,
-            }) catch unreachable;
-
-            std.debug.assert(digest.len == @sizeOf(Digest));
-
-            return digest[0..@sizeOf(Digest)].*;
-        }
-
         var buffer: [1024]u8 = undefined;
         var hash = Hash.init(&buffer);
 
@@ -218,6 +174,7 @@ pub const Fingerprint = struct {
 
         return hash.finish();
     }
+
     fn field(hash: *zx.Sha256, bytes: []const u8) void {
         integer(u64, hash, bytes.len);
         hash.update(bytes);

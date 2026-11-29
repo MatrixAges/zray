@@ -1,26 +1,20 @@
 <Module>
-    <Type from="model" as="Model" />
+    <Type from="model" as="Cache" />
 
-    <Args in={Model.WriteWalk} out={Model.WriteWalk} />
+    <Args in={Cache.WriteWalk} out={Cache.WriteWalk} />
 
     <If on={$in.dirty[$in.index]}>
-        <Call
-            fn="../index.saveDiskSemanticEntry"
-            in={[
-                $in.compilation,
-                $in.is_native,
-                $in.index
-            ]}
+        <Return
+            value={{
+                ...$in,
+                index: $in.index + 1,
+                pending: {
+                    operation: Cache.Operation.Save,
+                    is_native: $in.is_native,
+                    index: $in.index
+                }
+            }}
         />
-
-        <If on={$ctx.saveDiskSemanticEntry != null}>
-            <Return
-                value={{
-                    ...$in,
-                    error_name: $ctx.saveDiskSemanticEntry
-                }}
-            />
-        </If>
     </If>
 
     <Return

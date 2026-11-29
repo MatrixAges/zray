@@ -3,13 +3,9 @@
 
     <Args in={NonNull.Replay} out={void} />
 
+    <Call fn="open_cursor" in={$in} />
+
     <Loop on={$in.next < $in.request.view.sources.length}>
-        <Call
-            module="advance"
-            in={{
-                request: $in,
-                next: 0
-            }}
-        />
+        <Call module="advance" />
     </Loop>
 </Module>

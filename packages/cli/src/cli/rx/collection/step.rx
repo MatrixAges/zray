@@ -1,0 +1,131 @@
+<Module>
+    <Type from="workflow" as="Collection" />
+    <Type from="index" as="IO" />
+
+    <Args in={Collection.Input} out={Collection.Input} />
+
+    <Store from="work" as="work" />
+
+    <Switch on={$in.phase}>
+        <Case value={Collection.Phase.Start}>
+            <Call fn="kind" in={$in.entry} />
+
+            <Call
+                fn="files/entry_path"
+                in={{
+                    path: $in.entry,
+                    kind: $ctx.kind
+                }}
+            />
+
+            <If on={$ctx.entry_path != null}>
+                <Call
+                    fn="index.resolvePathParts"
+                    in={[
+                        $in.root,
+                        $ctx.entry_path
+                    ]}
+                />
+
+                <Call
+                    fn="enqueue"
+                    in={{
+                        work: $store.work.pending,
+                        paths: [$ctx.resolvePathParts]
+                    }}
+                    setter={[$store.work.pending]}
+                />
+
+                <Return
+                    value={{
+                        ...$in,
+                        entry: $ctx.entry_path,
+                        phase: Collection.Phase.Next
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    ...$in,
+                    phase: Collection.Phase.Done,
+                    issue: {
+                        path: $in.entry,
+                        message: "invalid RX entry path"
+                    }
+                }}
+            />
+        </Case>
+
+        <Case value={Collection.Phase.Next}>
+            <Call module="walk" in={$in} />
+
+            <Return value={$ctx.walk} />
+        </Case>
+
+        <Case value={Collection.Phase.ChoosePath}>
+            <If on={$in.selected != null}>
+                <Call fn="kind" in={$in.selected.relative} />
+
+                <Return
+                    value={{
+                        ...$in,
+                        kind: $ctx.kind,
+                        retained: $ctx.kind == IO.Kind.Module || $ctx.kind == IO.Kind.Zx,
+                        phase: Collection.Phase.ResolvePhysical,
+                        waiting: true
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Collection.Phase.ResolvePhysical}>
+            <Call module="files/read" in={$in} />
+
+            <Return value={$ctx.read} />
+        </Case>
+
+        <Case value={Collection.Phase.Read}>
+            <Call module="visit" in={$in} />
+
+            <Return value={$ctx.visit} />
+        </Case>
+
+        <Case value={Collection.Phase.ParseXml}>
+            <Call module="documents/xml" in={$in} />
+
+            <Return value={$ctx.xml} />
+        </Case>
+
+        <Case value={Collection.Phase.ValidateXml}>
+            <Call module="documents/xml" in={$in} />
+
+            <Return value={$ctx.xml} />
+        </Case>
+
+        <Case value={Collection.Phase.Gateway}>
+            <Call module="documents/xml" in={$in} />
+
+            <Return value={$ctx.xml} />
+        </Case>
+
+        <Case value={Collection.Phase.ZxReferences}>
+            <Call module="finish_references" in={$in} />
+
+            <Return value={$ctx.finish_references} />
+        </Case>
+
+        <Case value={Collection.Phase.XmlReferences}>
+            <Call module="finish_references" in={$in} />
+
+            <Return value={$ctx.finish_references} />
+        </Case>
+    </Switch>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Collection.Phase.Done
+        }}
+    />
+</Module>

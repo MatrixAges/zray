@@ -1,46 +1,156 @@
 <Module>
-    <Type from="../index" as="IO" />
-    <Type from="../function/model" as="Function" />
+    <Type from="model" as="Check" />
 
-    <Args in={IO.ProjectCheck} out={Function.Result} />
+    <Args in={Check.Exchange} out={Check.Step} />
 
-    <Call fn="../index.loadCheckProject" in={$in} />
+    <Switch on={$in.phase}>
+        <Case value={Check.Phase.Start}>
+            <Return
+                value={{
+                    phase: Check.Phase.Load
+                }}
+            />
+        </Case>
 
-    <If on={!$ctx.loadCheckProject}>
-        <Return
-            value={{
-                valid: false
-            }}
-        />
-    </If>
+        <Case value={Check.Phase.Load}>
+            <If on={$in.valid}>
+                <Return
+                    value={{
+                        phase: Check.Phase.Documents
+                    }}
+                />
+            </If>
+        </Case>
 
-    <Call fn="../index.collectCheckDocuments" in={$in} />
+        <Case value={Check.Phase.Documents}>
+            <If on={$in.valid}>
+                <Return
+                    value={{
+                        phase: Check.Phase.Types
+                    }}
+                />
+            </If>
+        </Case>
 
-    <If on={!$ctx.collectCheckDocuments}>
-        <Return
-            value={{
-                valid: false
-            }}
-        />
-    </If>
+        <Case value={Check.Phase.Types}>
+            <If on={$in.check != null}>
+                <Call fn="empty_calls" in={$in.check.source_count} />
 
-    <Call fn="../index.collectCheckTypes" in={$in} />
+                <If on={$in.check.gateway && $in.check.roots.length == 0}>
+                    <Return
+                        value={{
+                            phase: Check.Phase.Store,
+                            buckets: $ctx.empty_calls
+                        }}
+                    />
+                </If>
 
-    <If on={$ctx.collectCheckTypes != null}>
-        <Call
-            module="check_types"
-            in={{
-                ...$ctx.collectCheckTypes,
-                check: $in
-            }}
-        />
+                <Return
+                    value={{
+                        phase: Check.Phase.Graph,
+                        entry: $in.check.gateway ? $in.check.roots[0] : $in.check.owner,
+                        buckets: $ctx.empty_calls
+                    }}
+                />
+            </If>
+        </Case>
 
-        <Return value={$ctx.check_types} />
-    </If>
+        <Case value={Check.Phase.Graph}>
+            <If on={$in.valid}>
+                <Call module="graph" in={$in} />
+
+                <Return value={$ctx.graph} />
+            </If>
+        </Case>
+
+        <Case value={Check.Phase.CallRow}>
+            <Call module="graph" in={$in} />
+
+            <Return value={$ctx.graph} />
+        </Case>
+
+        <Case value={Check.Phase.Store}>
+            <If on={$in.valid}>
+                <Call module="check_types" in={$in} />
+
+                <Return value={$ctx.check_types} />
+            </If>
+        </Case>
+
+        <Case value={Check.Phase.PrepareFunction}>
+            <Return
+                value={{
+                    phase: Check.Phase.FunctionProject
+                }}
+            />
+        </Case>
+
+        <Case value={Check.Phase.FunctionProject}>
+            <If on={$in.root != null}>
+                <Return
+                    value={{
+                        phase: Check.Phase.FunctionSources
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Check.Phase.FunctionSources}>
+            <Call module="../function/run" in={$in} />
+
+            <Return value={$ctx.run} />
+        </Case>
+
+        <Case value={Check.Phase.FunctionSignatures}>
+            <Call module="../function/run" in={$in} />
+
+            <Return value={$ctx.run} />
+        </Case>
+
+        <Case value={Check.Phase.FunctionAnalyze}>
+            <If on={$in.valid}>
+                <Return
+                    value={{
+                        phase: Check.Phase.NextFunction
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Check.Phase.NextFunction}>
+            <Call module="check_types" in={$in} />
+
+            <Return value={$ctx.check_types} />
+        </Case>
+
+        <Case value={Check.Phase.Compiled}>
+            <If on={$in.valid}>
+                <Return
+                    value={{
+                        phase: Check.Phase.Paths
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Check.Phase.Paths}>
+            <Return
+                value={{
+                    phase: Check.Phase.Done,
+                    result: {
+                        valid: $in.valid
+                    }
+                }}
+            />
+        </Case>
+    </Switch>
 
     <Return
         value={{
-            valid: false
+            phase: Check.Phase.Done,
+            result: {
+                valid: false
+            }
         }}
     />
 </Module>

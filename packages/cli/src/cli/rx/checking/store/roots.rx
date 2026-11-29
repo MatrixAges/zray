@@ -1,0 +1,22 @@
+<Module>
+    <Type from="model" as="Store" />
+
+    <Args in={Store.RootStep} out={Store.Step} />
+
+    <Store from="seen" as="seen" />
+
+    <Loop on={$in.paths != null && $in.index < $in.root_count}>
+        <Call module="load_root" in={$in} />
+    </Loop>
+
+    <Call
+        fn="next_root"
+        in={{
+            root_count: $in.root_count,
+            index: $ctx.load_root.index,
+            visited: $store.seen.visited
+        }}
+    />
+
+    <Return value={$ctx.next_root} />
+</Module>

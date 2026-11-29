@@ -1,36 +1,38 @@
 <Module>
     <Type from="model" as="Workspace" />
 
-    <Args in={Workspace.Member} out={bool} />
+    <Args in={Workspace.Member} out={Workspace.Step} />
 
     <Call fn="member_plan" in={$in} />
 
     <If on={$ctx.member_plan.semantic}>
-        <Call
-            fn="../index.lintMemberSemantics"
-            in={[
-                $in.check,
-                $ctx.member_plan.path,
-                $in.plan.root_manifest
-            ]}
+        <Return
+            value={{
+                stage: Workspace.Stage.CheckMember,
+                path: $ctx.member_plan.path
+            }}
         />
-
-        <Return value={$ctx.lintMemberSemantics} />
     </If>
 
-    <Call
-        module="../../configuration/run"
-        in={$ctx.member_plan.configuration}
-    />
+    <Call module="../../configuration/run" in={$ctx.member_plan.configuration} />
 
-    <Call
-        fn="../index.reportLintMemberConfiguration"
-        in={[
-            $in.check,
-            $ctx.member_plan.path,
-            $ctx.run
-        ]}
-    />
+    <If
+        on={$ctx.run.error_name != null || $ctx.run.diagnostic != null ||
+            $ctx.run.output != null}
+    >
+        <Return
+            value={{
+                stage: Workspace.Stage.ReportMember,
+                path: $ctx.member_plan.path,
+                configuration: $ctx.run
+            }}
+        />
+    </If>
 
-    <Return value={$ctx.reportLintMemberConfiguration} />
+    <Return
+        value={{
+            stage: Workspace.Stage.Done,
+            valid: $ctx.run.valid
+        }}
+    />
 </Module>

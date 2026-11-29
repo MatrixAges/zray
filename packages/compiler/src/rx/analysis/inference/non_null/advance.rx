@@ -7,20 +7,7 @@
 
     <Store from="../solve/replay" as="replay" />
 
-    <Call
-        fn="scan"
-        in={{
-            ...$in.request.view.pick([
-                "graph",
-                "parents",
-                "sources",
-                "values",
-                "known"
-            ]),
-            infer_source: $in.request.infer_source,
-            next: $in.next
-        }}
-    />
+    <Call fn="scan" in={$in} />
 
     <Switch on={$ctx.scan.action}>
         <Case value={Scan.Action.Infer}>
@@ -74,12 +61,7 @@
         </Case>
 
         <Case value={Scan.Action.Wait}>
-            <Return
-                value={{
-                    ...$in,
-                    next: $in.request.view.sources.length
-                }}
-            />
+            <Return value={$ctx.scan.cursor} />
         </Case>
 
         <Default>
@@ -104,10 +86,5 @@
         setter={[$store.replay.effect]}
     />
 
-    <Return
-        value={{
-            ...$in,
-            next: $ctx.scan.next
-        }}
-    />
+    <Return value={$ctx.scan.cursor} />
 </Module>

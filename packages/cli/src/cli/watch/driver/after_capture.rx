@@ -1,0 +1,44 @@
+<Module>
+    <Type from="model" as="Driver" />
+
+    <Args in={Driver.Exchange} out={Driver.Exchange} />
+
+    <Store from="state" as="watch_state" />
+
+    <Call
+        fn="record_snapshot"
+        in={{
+            snapshots: $store.watch_state.snapshots,
+            observed: $in.response.observed
+        }}
+        setter={[$store.watch_state.snapshots]}
+    />
+
+    <If on={$in.status == Driver.Status.Success}>
+        <Call
+            fn="notice"
+            in={{
+                kind: Driver.Notice.Built,
+                detail: $in.settings.output_path
+            }}
+        />
+
+        <Return
+            value={{
+                ...$in,
+                phase: Driver.Phase.Built,
+                request: {
+                    operation: Driver.Operation.Write,
+                    message: $ctx.notice
+                }
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Driver.Phase.Flush
+        }}
+    />
+</Module>

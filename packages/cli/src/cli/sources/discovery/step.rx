@@ -1,0 +1,132 @@
+<Module>
+    <Type from="model" as="Discovery" />
+
+    <Args in={Discovery.Exchange} out={Discovery.Exchange} />
+
+    <Store from="seen" as="seen" />
+
+    <Switch on={$in.phase}>
+        <Case value={Discovery.Phase.Start}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Discovery.Phase.RegisterRoot,
+                    waiting: true
+                }}
+            />
+        </Case>
+
+        <Case value={Discovery.Phase.RegisterRoot}>
+            <Call
+                fn="record_seen"
+                in={{
+                    state: $store.seen.state,
+                    path: $in.root_path
+                }}
+                setter={[$store.seen.state]}
+            />
+
+            <Return
+                value={{
+                    ...$in,
+                    phase: Discovery.Phase.WalkSource
+                }}
+            />
+        </Case>
+
+        <Case value={Discovery.Phase.WalkSource}>
+            <Loop on={$in.phase == Discovery.Phase.WalkSource}>
+                <Call module="walk" in={$in} />
+            </Loop>
+
+            <Return value={$ctx.walk} />
+        </Case>
+
+        <Case value={Discovery.Phase.PrepareSource}>
+            <Call
+                fn="../../standard/path/resolve"
+                in={[
+                    $in.root,
+                    $in.owner
+                ]}
+            />
+
+            <Return
+                value={{
+                    ...$in,
+                    phase: Discovery.Phase.OpenHeader,
+                    waiting: true,
+                    owner: $ctx.resolve,
+                    index: 0,
+                    imports: [],
+                    resolved: null,
+                    path: null,
+                    bytes: null
+                }}
+            />
+        </Case>
+
+        <Case value={Discovery.Phase.OpenHeader}>
+            <Call module="source" in={$in} />
+
+            <Return value={$ctx.source} />
+        </Case>
+
+        <Case value={Discovery.Phase.AdvanceImport}>
+            <Call module="source" in={$in} />
+
+            <Return value={$ctx.source} />
+        </Case>
+
+        <Case value={Discovery.Phase.ResolveImport}>
+            <Call module="load_import" in={$in} />
+
+            <Return value={$ctx.load_import} />
+        </Case>
+
+        <Case value={Discovery.Phase.SelectFile}>
+            <Call module="register_text" in={$in} />
+
+            <Return value={$ctx.register_text} />
+        </Case>
+
+        <Case value={Discovery.Phase.ReadText}>
+            <If on={$in.valid && $in.path != null}>
+                <Call
+                    fn="record_seen"
+                    in={{
+                        state: $store.seen.state,
+                        path: $in.path
+                    }}
+                    setter={[$store.seen.state]}
+                />
+            </If>
+
+            <Return
+                value={{
+                    ...$in,
+                    phase: Discovery.Phase.AdvanceImport,
+                    index: $in.index + 1,
+                    bytes: null
+                }}
+            />
+        </Case>
+
+        <Case value={Discovery.Phase.AdmitCompiled}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Discovery.Phase.AdvanceImport,
+                    index: $in.index + 1
+                }}
+            />
+        </Case>
+    </Switch>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Discovery.Phase.Done
+        }}
+    />
+</Module>

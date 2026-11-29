@@ -1,17 +1,63 @@
 <Module>
     <Type from="index" as="IO" />
+    <Type from="model" as="Execution" />
 
-    <Args in={IO.RxApplication} out={IO.Status} />
+    <Args in={Execution.Exchange} out={Execution.Step} />
 
-    <Call fn="index.reportRxApplicationCache" in={$in} />
-    <Call fn="index.resolveRxToolchain" in={$in} />
+    <Switch on={$in.phase}>
+        <Case value={Execution.Phase.ReportCache}>
+            <Return
+                value={{
+                    phase: Execution.Phase.Toolchain
+                }}
+            />
+        </Case>
 
-    <If on={!$ctx.resolveRxToolchain}>
-        <Return value={IO.Status.Failed} />
-    </If>
+        <Case value={Execution.Phase.Toolchain}>
+            <If on={!$in.valid}>
+                <Return
+                    value={{
+                        phase: Execution.Phase.Done,
+                        outcome: {
+                            status: IO.Status.Failed
+                        }
+                    }}
+                />
+            </If>
 
-    <Call fn="index.resolveRxNativeProject" in={$in} />
-    <Call fn="index.runRxBackend" in={$in} />
+            <Return
+                value={{
+                    phase: Execution.Phase.ResolveNative
+                }}
+            />
+        </Case>
 
-    <Return value={$ctx.runRxBackend} />
+        <Case value={Execution.Phase.ResolveNative}>
+            <Return
+                value={{
+                    phase: Execution.Phase.Backend
+                }}
+            />
+        </Case>
+
+        <Case value={Execution.Phase.Backend}>
+            <Return
+                value={{
+                    phase: Execution.Phase.Done,
+                    outcome: {
+                        status: $in.backend_status
+                    }
+                }}
+            />
+        </Case>
+    </Switch>
+
+    <Return
+        value={{
+            phase: Execution.Phase.Done,
+            outcome: {
+                status: IO.Status.Failed
+            }
+        }}
+    />
 </Module>

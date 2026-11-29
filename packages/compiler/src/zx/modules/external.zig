@@ -7,7 +7,7 @@ const Types = @import("../analysis/types.zig");
 pub const Result = struct { types: ir.TypeTable, function: ir.Function };
 
 pub fn load(allocator: std.mem.Allocator, entry: External, module: ir.NativeModuleId, span: zx.Span, existing: *ir.TypeStorage, shared: Types.Shared, reporter: *zx.Reporter) zx.Error!Result {
-    const signature = try @import("signature.zig").resolve(allocator, entry, span, existing, shared, reporter);
+    const signature = try Signature.resolve(allocator, entry, span, existing, shared, reporter);
     const input_type = signature.input_type;
     const output_type = signature.output_type;
     const implementation = entry.implementation;
@@ -61,3 +61,62 @@ pub fn load(allocator: std.mem.Allocator, entry: External, module: ir.NativeModu
         },
     } };
 }
+
+const Signature = struct {
+    const resolution = @import("../analysis/types/resolve.zig");
+    const Ports = struct { types: zx.ir.TypeTable, input_type: zx.ir.TypeId, output_type: zx.ir.TypeId };
+
+    fn resolve(allocator: std.mem.Allocator, entry: External, span: zx.Span, existing: *zx.ir.TypeStorage, shared: Types.Shared, reporter: *zx.Reporter) zx.Error!Ports {
+        if (@import("parser_options").generated_parser) {
+            var scratch = std.heap.ArenaAllocator.init(allocator);
+
+            defer scratch.deinit();
+
+            const output = @import("generated_parser").execute(&scratch, &.{
+                .source = entry.signature,
+                .omit_tokens = true,
+                .omit_comments = true,
+            }) catch |err| switch (err) {
+                error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+                else => return invalid(reporter, span),
+            };
+
+            if (output.diagnostic != null or output.body != null or output.imports.len != 0 or output.constants.len != 0) return invalid(reporter, span);
+
+            const View = @import("type_views").Indexed(@TypeOf(output));
+
+            const view = View{
+                .source = entry.signature,
+                .storage = output,
+            };
+
+            return analyze(allocator, view, span, existing, shared, reporter);
+        }
+
+        var parsed = try @import("../frontend/parse.zig").parse(allocator, entry.signature, entry.specifier);
+
+        defer parsed.deinit();
+
+        if (parsed.value == .diagnostic or parsed.value.parsed.ast.body != null or parsed.value.parsed.ast.imports.len != 0 or parsed.value.parsed.ast.constants.len != 0) return invalid(reporter, span);
+
+        const view = @import("type_views").Native{ .items = parsed.value.parsed.ast.declarations };
+
+        return analyze(allocator, view, span, existing, shared, reporter);
+    }
+    fn analyze(allocator: std.mem.Allocator, view: anytype, span: zx.Span, existing: *zx.ir.TypeStorage, shared: Types.Shared, reporter: *zx.Reporter) zx.Error!Ports {
+        var types = Types{ .allocator = allocator, .reporter = reporter, .declarations = &.{}, .shared = shared };
+        types.items = existing.*;
+        existing.* = .{};
+        defer existing.* = types.items;
+
+        try resolution.initialize(&types, view);
+
+        const input_type = try resolution.named(&types, view, .{ .text = "Input", .span = span });
+        const output_type = try resolution.named(&types, view, .{ .text = "Output", .span = span });
+
+        return .{ .types = types.items.view(), .input_type = input_type, .output_type = output_type };
+    }
+    fn invalid(reporter: *zx.Reporter, span: zx.Span) zx.Error {
+        return reporter.fail(.module, span, "a reviewed external signature must be a self-contained pure type module");
+    }
+};

@@ -5,7 +5,7 @@ const Binding = @import("../function_import.zig");
 const Nodes = @import("nodes.zig");
 const remap = @import("nodes/remap.zig");
 const Error = @import("../artifact.zig").Error;
-const names = @import("../../ir/canonical/validation/names/view.zig");
+const names = ir.Export;
 const constants = @import("generated_artifact_surface_constants");
 const memory = zx.memory;
 const constant_value = @import("../../analysis/constants/input.zig");
@@ -82,7 +82,7 @@ pub fn Publication(comptime Input: type) type {
 
     return struct {
         const Self = @This();
-        export_rows: names.Rows,
+        export_rows: names.NameRows,
         export_source: Exports,
         export_target: []ir.Export,
         export_count: usize,
@@ -93,8 +93,8 @@ pub fn Publication(comptime Input: type) type {
         mapping: std.meta.Child(@FieldType(Input, "types")),
         input: Input,
         pub fn init(self: *Self, export_rows: []const ir.Export, constant_rows: []const ir.Constant, types: Nodes.TypeMap) void {
-            self.export_rows = names.borrow(export_rows);
-            self.export_source = names.view(Exports, &self.export_rows);
+            self.export_rows = names.borrowNames(export_rows);
+            self.export_source = names.viewNames(Exports, &self.export_rows);
             self.export_target = &.{};
             self.export_count = export_rows.len;
             self.written = 0;

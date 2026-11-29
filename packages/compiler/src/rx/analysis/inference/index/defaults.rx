@@ -15,40 +15,40 @@
         }}
     />
 
-    <If on={$ctx.scan == null}>
-        <Return value={false} />
-    </If>
-
     <Call
-        fn="../projections/site"
+        fn="default_index"
         in={[
-            $in.spans,
-            $ctx.scan ?? 0
+            $in,
+            $ctx.scan
         ]}
     />
 
-    <Call
-        fn="../projections/stage"
-        in={{
-            projection_step: ProjectionEffect.Step.RequireList,
-            site: $ctx.site,
-            left: $in.targets[$ctx.scan ?? 0]
-        }}
-        setter={[$store.projection.effect]}
-    />
+    <If on={$ctx.default_index != null}>
+        <Call
+            fn="../projections/stage"
+            in={{
+                projection_step: ProjectionEffect.Step.RequireList,
+                site: $ctx.default_index.site,
+                left: $ctx.default_index.target
+            }}
+            setter={[$store.projection.effect]}
+        />
 
-    <Call fn="../projections/read_id" in={$store.projection.effect} />
+        <Call fn="../projections/read_id" in={$store.projection.effect} />
 
-    <Call
-        fn="../projections/stage"
-        in={{
-            projection_step: ProjectionEffect.Step.Merge,
-            site: $ctx.site,
-            left: $ctx.read_id,
-            right: $in.values[$ctx.scan ?? 0]
-        }}
-        setter={[$store.projection.effect]}
-    />
+        <Call
+            fn="../projections/stage"
+            in={{
+                projection_step: ProjectionEffect.Step.Merge,
+                site: $ctx.default_index.site,
+                left: $ctx.read_id,
+                right: $ctx.default_index.value
+            }}
+            setter={[$store.projection.effect]}
+        />
 
-    <Return value={true} />
+        <Return value={true} />
+    </If>
+
+    <Return value={false} />
 </Module>

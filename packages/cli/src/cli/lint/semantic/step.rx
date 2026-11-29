@@ -1,0 +1,104 @@
+<Module>
+    <Type from="model" as="Semantic" />
+    <Type from="../model" as="Lint" />
+
+    <Args in={Semantic.Input} out={Semantic.Step} />
+
+    <Switch on={$in.stage}>
+        <Case value={Semantic.Stage.Start}>
+            <Call module="prepare" in={$in} />
+
+            <Return value={$ctx.prepare} />
+        </Case>
+
+        <Case value={Semantic.Stage.Load}>
+            <If on={$in.project != null}>
+                <Call
+                    module="loaded"
+                    in={{
+                        project: $in.project,
+                        manifest: $in.manifest,
+                        maximum_lines: $in.maximum_lines
+                    }}
+                />
+
+                <Return value={$ctx.loaded} />
+            </If>
+        </Case>
+
+        <Case value={Semantic.Stage.AnalyzeLibrary}>
+            <Call
+                module="analysis"
+                in={{
+                    valid: $in.valid,
+                    items: $in.items,
+                    gateway: false,
+                    maximum_lines: $in.maximum_lines
+                }}
+            />
+
+            <Return value={$ctx.analysis} />
+        </Case>
+
+        <Case value={Semantic.Stage.AnalyzeGateway}>
+            <Call
+                module="analysis"
+                in={{
+                    valid: $in.valid,
+                    items: $in.items,
+                    gateway: true,
+                    maximum_lines: $in.maximum_lines
+                }}
+            />
+
+            <Return value={$ctx.analysis} />
+        </Case>
+
+        <Case value={Semantic.Stage.CollectStore}>
+            <If on={$in.valid}>
+                <Return
+                    value={{
+                        stage: Semantic.Stage.CollectTypes
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Semantic.Stage.CollectTypes}>
+            <If on={$in.valid}>
+                <Return
+                    value={{
+                        stage: Semantic.Stage.CheckTypes
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Semantic.Stage.CheckTypes}>
+            <If on={$in.valid}>
+                <Return
+                    value={{
+                        stage: Semantic.Stage.Done,
+                        outcome: Lint.SemanticOutcome.Valid
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Semantic.Stage.Link}>
+            <Return
+                value={{
+                    stage: Semantic.Stage.Done,
+                    outcome: Lint.SemanticOutcome.Valid
+                }}
+            />
+        </Case>
+    </Switch>
+
+    <Return
+        value={{
+            stage: Semantic.Stage.Done,
+            outcome: Lint.SemanticOutcome.Invalid
+        }}
+    />
+</Module>

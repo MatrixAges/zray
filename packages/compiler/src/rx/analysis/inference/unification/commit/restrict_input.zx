@@ -1,0 +1,16 @@
+import type { Input as Output } from "../../scalar/restriction"
+import type { Input as Commit } from "./model"
+
+export type Input = [Commit, u64]
+
+export default function (in: Input): Output {
+    const [commit, requested] = in
+
+    return {
+        target: {
+            graph: commit.graph,
+            node: commit.parent
+        },
+        requested
+    }
+}

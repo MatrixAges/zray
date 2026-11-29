@@ -1,11 +1,112 @@
 import { SnapshotSlot, Status } from "watch_host"
 
-import type { ScanResult, Watch } from "watch_host"
+import type { CompilationTurn, ScanResult } from "watch_host"
+import type { Captured, ScanResult as SnapshotScan } from "../observation/model"
 import type { Entry as ObservedEntry } from "./observation"
 
 export { SnapshotSlot, Status } from "watch_host"
 
-export type { ScanResult, Watch } from "watch_host"
+export type { CompilationTurn, ScanResult } from "watch_host"
+
+export enum Phase {
+    Start,
+    Cycle,
+    CycleInterrupt,
+    Wait,
+    RetryDelay,
+    PollNext,
+    PollDelay,
+    PollInterrupt,
+    PollApplication,
+    PollReportExit,
+    PollReadSnapshot,
+    PollScan,
+    PollNotice,
+    Compile,
+    Diagnostic,
+    Commit,
+    Restore,
+    Capture,
+    Built,
+    RestartInterrupt,
+    RestartFlush,
+    PlanApplication,
+    PrepareApplication,
+    StopApplication,
+    StartApplication,
+    ApplicationNotice,
+    Flush,
+    Release,
+    Done
+}
+
+export enum Operation {
+    Write,
+    Interrupted,
+    Delay,
+    Compile,
+    ReadSnapshot,
+    ApplyScan,
+    Reobserve,
+    Capture,
+    ApplicationFinished,
+    Nonce,
+    PrepareApplication,
+    StopApplication,
+    StartApplication,
+    Flush,
+    Release
+}
+
+export type Settings = {
+    cache: bool,
+    run_application: bool,
+    windows: bool,
+    input_path: string,
+    output_path: string,
+    output_basename: string,
+    output_directory: string,
+    run_args: string[]
+}
+
+export type Request = {
+    operation: Operation,
+    message?: string,
+    flush?: bool,
+    key?: string,
+    milliseconds?: u64,
+    previous?: SnapshotSlot,
+    backend_paths?: string[],
+    snapshot?: SnapshotSlot,
+    published?: bool,
+    scan?: SnapshotScan,
+    observation?: ObservedEntry,
+    report_exit?: bool,
+    launch_path?: string,
+    argv?: string[]
+}
+
+export type Response = {
+    checked?: bool,
+    message?: string,
+    compilation?: CompilationTurn,
+    observed?: ObservedEntry[],
+    scan?: ScanResult,
+    snapshot?: Captured,
+    nonce?: u8[]
+}
+
+export type Exchange = {
+    settings: Settings,
+    phase: Phase,
+    status: Status,
+    canceled: bool,
+    request?: Request,
+    response: Response,
+    poll?: Poll,
+    has_published_snapshot: bool,
+    restore_index: u64
+}
 
 export type SnapshotStore = {
     has_success: bool,
@@ -24,41 +125,12 @@ export type RecordSnapshotInput = {
     observed?: ObservedEntry[]
 }
 
-export type ReobserveStep = {
-    watch: Watch,
-    entries: ObservedEntry[],
-    index: u64,
-    running: bool
-}
-
-export type RestoreInput = {
-    watch: Watch,
-    observed: ObservedEntry[]
-}
-
-export type WatchInput = {
-    watch: Watch,
-    cache: bool,
-    run_application: bool,
-    windows: bool,
-    input_path: string,
-    output_path: string
-}
-
-export type Cycle = WatchInput & {
-    running: bool,
-    canceled: bool,
-    status: Status
-}
-
 export type Poll = {
-    watch: Watch,
     snapshot: SnapshotSlot,
     retry_backend: bool,
     running: bool,
     scans: u64,
     changed: bool,
-    canceled: bool,
     scan_error?: string
 }
 
@@ -74,23 +146,11 @@ export type DiagnosticKey = {
     windows: bool
 }
 
-export type BuildResult = {
-    watch: Watch,
-    status: Status,
-    has_published_snapshot: bool
-}
-
 export enum Notice {
     Watching,
     Built,
     ScanError,
     ApplicationStart
-}
-
-export enum WaitOutcome {
-    Idle,
-    Changed,
-    Canceled
 }
 
 export type PollResult = {

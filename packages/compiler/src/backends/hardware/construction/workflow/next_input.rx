@@ -5,29 +5,16 @@
 
     <Call
         fn="inputs"
-        in={$in.pick([
-            "input_types",
-            "types",
-            "row"
-        ])}
+        in={$in}
     />
 
-    <If on={$ctx.inputs != null}>
-        <Call
-            fn="append_input"
-            in={{
-                walk: $in,
-                port: $ctx.inputs
-            }}
-        />
-
-        <Return value={$ctx.append_input} />
-    </If>
-
-    <Return
-        value={{
-            ...$in,
-            valid: false
-        }}
+    <Call
+        fn="append_input"
+        in={[
+            $in,
+            $ctx.inputs
+        ]}
     />
+
+    <Return value={$ctx.append_input} />
 </Module>

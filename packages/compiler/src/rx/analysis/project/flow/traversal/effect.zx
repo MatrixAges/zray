@@ -24,19 +24,7 @@ export type CaseCoverage = Input.Pick(
     "case_stopped"
 )
 
-export type Row = CaseCoverage & Input.Pick("lengths", "inference")
-
-export type CaseClose = Input.Pick("lengths", "saved_bindings", "saved_facts")
-
-export type BranchClose = CaseClose & Input.Pick("cursor", "returns")
-
-export type TaskClose = CaseClose.Omit("saved_facts") & Request.Pick(
-    "cursor",
-    "returns",
-    "results",
-) & {
-    parallel: bool
-}
+export type TaskClose = [Input, bool]
 
 export type Lookahead = CaseCoverage.Pick("labels", "fallback", "end", "position") & {
     stopped: bool,

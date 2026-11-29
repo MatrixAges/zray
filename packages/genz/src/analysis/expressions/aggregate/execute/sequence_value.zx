@@ -1,5 +1,6 @@
 import { StateValueMode, convertStateValue } from "ast_rows"
-import { invalidLowering } from "lowering_host"
+
+import requireRow from "../../require_row"
 
 import type { AstWriter } from "ast_rows"
 
@@ -14,7 +15,7 @@ export type Output = u32
 
 export default function (in: Input): Output {
     const mode = in.list ? StateValueMode.ListWrap : StateValueMode.Construct
-    const value = in.value ?? invalidLowering()
+    const value = requireRow(in.value)
 
     return convertStateValue(in.writer, in.type_id, value, mode, false, null).root
 }

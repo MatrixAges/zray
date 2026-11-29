@@ -1,44 +1,35 @@
 <Module>
-    <Type from="model" as="Graph" />
+    <Type from="model" as="Check" />
 
-    <Args in={Graph.Graph} out={Graph.CallIndex} />
+    <Args in={Check.Exchange} out={Check.Step} />
 
-    <Call fn="empty_calls" in={$in.source_count} />
-
-    <If on={$in.gateway && $in.roots.length == 0}>
-        <Return
-            value={{
-                valid: true,
-                buckets: $ctx.empty_calls
-            }}
-        />
-    </If>
-
-    <Call
-        fn="../index.buildCheckGraph"
-        in={[
-            $in.check,
-            $in.gateway ? $in.roots[0] : $in.owner,
-            $in.roots
-        ]}
-    />
-
-    <If on={$ctx.buildCheckGraph}>
-        <Loop on={$in.index < $in.roots.length}>
+    <If on={$in.check != null}>
+        <Loop on={$in.calls != null && $in.index < $in.roots.length}>
             <Call
                 module="index_module"
                 in={{
-                    check: $in.check,
-                    roots: $in.roots,
-                    index: 0,
-                    buckets: $ctx.empty_calls
+                    roots: $in.check.roots,
+                    index: $in.index,
+                    buckets: $in.buckets,
+                    calls: $in.calls
                 }}
             />
         </Loop>
 
+        <If on={$ctx.index_module.index < $in.check.roots.length}>
+            <Return
+                value={{
+                    phase: Check.Phase.CallRow,
+                    index: $ctx.index_module.index,
+                    buckets: $ctx.index_module.buckets
+                }}
+            />
+        </If>
+
         <Return
             value={{
-                valid: true,
+                phase: Check.Phase.Store,
+                index: 0,
                 buckets: $ctx.index_module.buckets
             }}
         />
@@ -46,8 +37,10 @@
 
     <Return
         value={{
-            valid: false,
-            buckets: []
+            phase: Check.Phase.Done,
+            result: {
+                valid: false
+            }
         }}
     />
 </Module>

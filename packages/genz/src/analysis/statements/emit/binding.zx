@@ -3,13 +3,12 @@ import { BorrowedOperandMode, lowerBorrowedOperand } from "ast_rows"
 import { ExpressionAccess } from "lowering_host"
 import host from "lowering_host"
 
-import { task_route, value_route } from "../block/const"
+import { value_route } from "../block/const"
 
 import type { Input as Binding } from "../../binding/execute/model"
 import type { Input } from "./model"
 
 export type Output = {
-    task_span?: u64,
     publication?: Binding
 }
 
@@ -17,21 +16,9 @@ export default function (in: Input): Output {
     const { context, statement, route } = in
 
     const bits = integers.widenByte(route)
-    const task = integers.andBits(bits, integers.widenByte(task_route)) != 0
     const payload = integers.widen(context.control.statement_payloads[statement])
     const symbol = context.control.constant_symbols[payload]
     const value = context.control.constant_values[payload]
-
-    if (task) {
-        return {
-            task_span: host.launchTask(
-                context.frame,
-                value,
-                context.names[integers.widen(symbol)],
-                false
-            ).span
-        }
-    }
 
     const prepared = lowerBorrowedOperand(
         context.writer,

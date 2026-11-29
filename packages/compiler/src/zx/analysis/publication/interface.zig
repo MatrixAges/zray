@@ -34,11 +34,11 @@ pub fn exportRows(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator
 pub fn constants(allocator: std.mem.Allocator, scope: anytype, first: u64) std.mem.Allocator.Error![]const zx.ir.Constant {
     const entry = @import("generated_analysis_publish_constants");
     const Input = std.meta.Child(entry.Input);
-    const Scope = @typeInfo(@FieldType(Input, "constant_scope")).optional.child;
+    const Scope = @typeInfo(@FieldType(Input, "0")).optional.child;
 
     const request: Input = .{
-        .constant_scope = if (scope) |scope_rows| zx.columns.pointer(Scope, scope_rows) else null,
-        .constant_first = first,
+        if (scope) |scope_rows| zx.columns.pointer(Scope, scope_rows) else null,
+        first,
     };
 
     const output = entry.executeIn(allocator, &request) catch |err| switch (@as(anyerror, err)) {

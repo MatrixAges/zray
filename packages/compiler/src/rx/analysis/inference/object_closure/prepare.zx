@@ -6,22 +6,18 @@ import {
     sizes_slot
 } from "./const"
 
-import type { Input as Rules, Update } from "./model"
-
-export type Input = Update.Pick("cache", "spread") & {
-    constructions: u64
-}
+import type { Input as Rules, Update as Input } from "./model"
 
 export type Output = Rules
 
 export default function (in: Input): Output {
-    const { cache, spread, constructions } = in
+    const { cache, layout, spread } = in
 
     return {
         known: cache.marks[known_slot],
         sizes: cache.edges[sizes_slot],
         dependents: cache.edges[dependents_slot],
-        constructions,
+        constructions: layout.columns.construction_results.length,
         spread,
         results: cache.edges[results_slot],
         offsets: cache.edges[offsets_slot]

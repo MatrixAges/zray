@@ -1,44 +1,14 @@
 <Module>
-    <Type from="model" as="State" />
+    <Type from="model" as="Discovery" />
 
-    <Args in={State.SourceRow} out={void} />
+    <Args in={Discovery.Exchange} out={Discovery.Exchange} />
 
-    <Call
-        fn="index.prepareSource"
-        in={[
-            $in.discovery,
-            $in.row
-        ]}
-    />
-
-    <Call
-        fn="../../standard/path/resolve"
-        in={[
-            $in.root,
-            $ctx.prepareSource
-        ]}
-    />
-
-    <Call
-        fn="index.openHeader"
-        in={[
-            $in.discovery,
-            $in.row,
-            $ctx.resolve
-        ]}
-    />
-
-    <Loop on={$in.running}>
-        <Call
-            module="load_import"
-            in={{
-                discovery: $in.discovery,
-                known: $in.known,
-                owner: $ctx.resolve,
-                imports: $ctx.openHeader,
-                index: 0,
-                running: $ctx.openHeader.length != 0
-            }}
-        />
+    <Loop
+        on={$in.phase == Discovery.Phase.OpenHeader ||
+            $in.phase == Discovery.Phase.AdvanceImport}
+    >
+        <Call module="next_import" in={$in} />
     </Loop>
+
+    <Return value={$ctx.next_import} />
 </Module>

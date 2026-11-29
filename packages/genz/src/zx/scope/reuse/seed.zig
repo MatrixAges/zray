@@ -4,7 +4,7 @@ const node = @import("../../../node.zig");
 const Lower = @import("../../lower.zig");
 const reads = @import("../reads/seed.zig");
 const Self = @This();
-const Change = @import("../../object_update/matching.zig").Change;
+const Change = @import("../../object_update/seed.zig").Change;
 
 scope: ir.ScopeRow,
 changes: []?Change,

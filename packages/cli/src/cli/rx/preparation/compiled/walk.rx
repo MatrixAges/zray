@@ -1,19 +1,11 @@
 <Module>
-    <Type from="../model" as="Preparation" />
+    <Type from="../scan" as="Scan" />
 
-    <Args in={Preparation.CompiledPass} out={Preparation.PassResult} />
+    <Args in={Scan.Input} out={Scan.Input} />
 
-    <Call fn="cursor" in={$in} />
-
-    <Loop on={$in.running}>
-        <Call module="walk_module" />
+    <Loop on={!$in.waiting && $in.phase != Scan.Phase.Done}>
+        <Call module="../scan_step" in={$in} />
     </Loop>
 
-    <Return
-        value={$ctx.walk_module.pick([
-            "valid",
-            "issue",
-            "outside_project"
-        ])}
-    />
+    <Return value={$ctx.scan_step} />
 </Module>

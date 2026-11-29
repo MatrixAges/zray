@@ -14,10 +14,10 @@
         <If on={$ctx.invoke.legacy_deref}>
             <Call
                 fn="unary"
-                in={{
-                    state: $ctx.invoke,
-                    address: false
-                }}
+                in={[
+                    $ctx.invoke,
+                    false
+                ]}
             />
 
             <Return value={$ctx.unary} />
@@ -33,10 +33,10 @@
     <If on={$ctx.invoke.result == Policy.Result.Dereference}>
         <Call
             fn="unary"
-            in={{
-                state: $ctx.invoke,
-                address: false
-            }}
+            in={[
+                $ctx.invoke,
+                false
+            ]}
         />
 
         <Return value={$ctx.unary} />
@@ -47,10 +47,10 @@
     <If on={$ctx.invoke.result == Policy.Result.Address}>
         <Call
             fn="unary"
-            in={{
-                state: $ctx.bind,
-                address: true
-            }}
+            in={[
+                $ctx.bind,
+                true
+            ]}
         />
 
         <Return value={$ctx.unary} />

@@ -1,0 +1,38 @@
+import { Status } from "../../../package_rules/registry/model"
+import quote from "../../manifest/write/json/quote"
+
+import type { SelectedRelease as Input } from "../../../package_rules/registry/model"
+
+export type Output = {
+    body?: string,
+    failure?: string
+}
+
+export default function (in: Input): Output {
+    if (in.status != Status.Valid) {
+        const failure = match in.status {
+            Status.InvalidRange => "InvalidRange",
+            Status.Overflow => "Overflow",
+            _ => "InvalidVersion"
+        }
+
+        return {
+            failure
+        }
+    }
+
+    const release = in.value
+
+    if (release == null) {
+        return {}
+    }
+
+    const version = quote(release.version)
+    const archive = quote(release.archive)
+    const sha256 = quote(release.sha256)
+
+    return {
+        body:
+            `{\n  "version": ${version},\n  "archive": ${archive},\n  "sha256": ${sha256}\n}`
+    }
+}

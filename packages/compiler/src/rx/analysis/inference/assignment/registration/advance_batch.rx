@@ -7,46 +7,36 @@
 
     <Store from="publication" as="publication" />
 
-    <Call
-        fn="series"
-        in={{
-            ...$in.request.omit([
-                "storage",
-                "position"
-            ]),
-            parents: $in.request.storage.parents,
-            keys: $in.request.storage.keys,
-            buckets: $in.request.storage.buckets,
-            position: $in.position,
-            capacity: $in.request.storage.capacity,
-            next: $in.next
-        }}
-    />
+    <Call fn="series" in={$in} />
 
     <Switch on={$ctx.series.action}>
         <Case value={Actions.Action.Commit}>
             <Call
+                fn="append_effect"
+                in={[
+                    $ctx.series.left,
+                    $ctx.series.right,
+                    $ctx.series.key,
+                    $ctx.series.slot,
+                    $ctx.series.next
+                ]}
+            />
+
+            <Call
                 fn="stage"
-                in={{
-                    registration_step: Effect.Step.Append,
-                    row: {
-                        left: $ctx.series.left,
-                        right: $ctx.series.right,
-                        key: $ctx.series.key,
-                        slot: $ctx.series.slot,
-                        span_index: $ctx.series.next
-                    }
-                }}
                 setter={[$store.publication.effect]}
             />
 
-            <Return
-                value={{
-                    request: $in.request,
-                    next: $ctx.series.next + 1,
-                    position: $ctx.series.position + 1
-                }}
+            <Call
+                fn="batch_cursor"
+                in={[
+                    $in.request,
+                    $ctx.series.next + 1,
+                    $ctx.series.position + 1
+                ]}
             />
+
+            <Return value={$ctx.batch_cursor} />
         </Case>
 
         <Case value={Actions.Action.Overflow}>
@@ -73,11 +63,11 @@
             <If on={$ctx.series.capacity > $in.request.storage.buckets.length}>
                 <Call
                     fn="rebuild"
-                    in={{
-                        keys: $in.request.storage.keys,
-                        count: $ctx.series.position,
-                        capacity: $ctx.series.capacity
-                    }}
+                    in={[
+                        $in.request.storage,
+                        $ctx.series.position,
+                        $ctx.series.capacity
+                    ]}
                 />
 
                 <Call
@@ -104,11 +94,14 @@
         </Case>
     </Switch>
 
-    <Return
-        value={{
-            request: $in.request,
-            next: $ctx.series.next,
-            position: $ctx.series.position
-        }}
+    <Call
+        fn="batch_cursor"
+        in={[
+            $in.request,
+            $ctx.series.next,
+            $ctx.series.position
+        ]}
     />
+
+    <Return value={$ctx.batch_cursor} />
 </Module>

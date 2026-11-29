@@ -4,6 +4,16 @@
 
     <Args in={u32?} out={Expression.Value} />
 
+    <If on={$in == null}>
+        <Return
+            value={{
+                text: null,
+                fields: [],
+                safe: "true"
+            }}
+        />
+    </If>
+
     <Call
         module="effect/run"
         in={{

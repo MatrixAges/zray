@@ -1,5 +1,3 @@
-export type Discovery = opaque
-
 export type TemplateFile = {
     path: string,
     source: u8[]
@@ -75,36 +73,6 @@ export type KnownSources = {
     index: KnownIndex,
     rows: u8[][]
 }
-
-export declare function registerRoot(
-    discovery: Discovery,
-    path: string,
-    source: u8[],
-    recorded: bool
-): u64 throws { SourceLoadFailure }
-export declare function prepareSource(discovery: Discovery, row: u64): string
-    throws { SourceLoadFailure }
-export declare function openHeader(allocator, discovery: Discovery, row: u64, owner: string): HeaderImport[]
-    throws { SourceLoadFailure }
-export declare function resolveImport(
-    discovery: Discovery,
-    reference: HeaderImport,
-    owner: string
-): ResolvedImport throws { SourceLoadFailure }
-export declare function admitCompiledImport(discovery: Discovery, target: CompiledImport): void
-    throws { SourceLoadFailure }
-export declare function selectImportFile(
-    discovery: Discovery,
-    owner: string,
-    path: string,
-    reference: HeaderImport
-): string?
-    throws { SourceLoadFailure }
-export declare function loadImportText(
-    discovery: Discovery,
-    path: string,
-    known: u8[]?
-): bool throws { SourceLoadFailure }
 
 export declare function expandSourceTemplate(
     allocator,

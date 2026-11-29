@@ -1,0 +1,27 @@
+import type { Cache as Output } from "../cache"
+import type { Snapshot } from "../layout/model"
+
+export type Input = [u64, Snapshot]
+
+export default function (in: Input): Output {
+    const [revision, snapshot] = in
+
+    return {
+        revision,
+        index: [
+            snapshot.keys,
+            snapshot.buckets
+        ],
+        edges: [
+            snapshot.sizes,
+            snapshot.results,
+            snapshot.offsets,
+            snapshot.dependents
+        ],
+        marks: [
+            snapshot.known,
+            [],
+            []
+        ]
+    }
+}

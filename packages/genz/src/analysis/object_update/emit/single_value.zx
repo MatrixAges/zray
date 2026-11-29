@@ -1,0 +1,15 @@
+import { lowerExpression } from "lowering_host"
+
+import type { Input as Update } from "./update_model"
+
+export type Input = Update.Pick("frame", "change", "selected")
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    if (!in.selected || in.change.positions.length != 0) {
+        return 0
+    }
+
+    return lowerExpression(in.frame, in.change.field_value, false, null, null, null)
+}

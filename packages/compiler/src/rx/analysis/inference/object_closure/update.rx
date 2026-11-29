@@ -6,34 +6,39 @@
     <If on={$in.rebuild}>
         <Call module="layout/snapshot" in={$in.layout} />
 
+        <Call
+            fn="cache/rebuild"
+            in={[
+                $in.revision,
+                $ctx.snapshot
+            ]}
+        />
+
         <Return
             value={{
-                revision: $in.revision,
-                snapshot: $ctx.snapshot,
+                cache: $ctx.rebuild,
                 ready: false
             }}
         />
     </If>
 
-    <Call
-        fn="prepare"
-        in={{
-            ...$in.pick([
-                "cache",
-                "spread"
-            ]),
-            constructions: $in.layout.columns.construction_results.length
-        }}
-    />
+    <Call fn="prepare" in={$in} />
 
     <Call module="prove" />
 
+    <Call
+        fn="cache/propagate"
+        in={[
+            $in.cache,
+            $ctx.prove,
+            $in.spread,
+            $in.shared
+        ]}
+    />
+
     <Return
         value={{
-            revision: null,
-            snapshot: null,
-            spread_marks: $in.spread || $in.shared ? $ctx.prove : null,
-            selection_marks: !$in.spread || $in.shared ? $ctx.prove : null,
+            cache: $ctx.propagate,
             ready: $ctx.prove[$in.position]
         }}
     />

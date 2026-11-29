@@ -1,0 +1,14 @@
+import type { Coverage as Input, Lookahead as Output } from "../effect"
+
+export default function (in: Input): Output {
+    return {
+        ...in.pick([
+            "labels",
+            "fallback",
+            "end"
+        ]),
+        position: in.position + 1,
+        stopped: in.case_stopped,
+        remaining: in.case_remaining
+    }
+}

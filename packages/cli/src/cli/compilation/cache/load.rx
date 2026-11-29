@@ -1,52 +1,39 @@
 <Module>
-    <Type from="../index" as="IO" />
     <Type from="../model" as="Compile" />
 
-    <Args in={Compile.CacheLoad} out={void} />
+    <Args in={Compile.Request} out={Compile.Outcome} />
 
-    <If on={$in.settings.cache}>
-        <If on={$in.has_compiled_libraries}>
-            <If on={$in.settings.cache_stats}>
-                <Call fn="cache_notice" in={true} />
+    <Call module="../application_mode" in={$in} />
 
-                <Call
-                    fn="../index.writeCompilationDiagnostic"
-                    in={[
-                        $in.compilation,
-                        $ctx.cache_notice
-                    ]}
-                />
-            </If>
+    <If on={$in.settings.cache && $in.cache_error != null}>
+        <Call
+            fn="io_notice"
+            in={{
+                reading: true,
+                error_name: $in.cache_error
+            }}
+        />
 
-            <Else>
-                <Call
-                    module="write"
-                    in={{
-                        compilation: $in.compilation,
-                        read_count: $in.source_count,
-                        source_dirty: [],
-                        native_dirty: []
-                    }}
-                />
+        <Return
+            value={{
+                ...$ctx.application_mode,
+                notice: $ctx.io_notice
+            }}
+        />
+    </If>
 
-                <If on={$ctx.write != null}>
-                    <Call
-                        fn="io_notice"
-                        in={{
-                            reading: true,
-                            error_name: $ctx.write
-                        }}
-                    />
+    <If on={$in.settings.cache && $in.settings.cache_stats && $in.dependencies != null}>
+        <If on={$in.dependencies.has_compiled_libraries}>
+            <Call fn="cache_notice" in={true} />
 
-                    <Call
-                        fn="../index.writeCompilationDiagnostic"
-                        in={[
-                            $in.compilation,
-                            $ctx.io_notice
-                        ]}
-                    />
-                </If>
-            </Else>
+            <Return
+                value={{
+                    ...$ctx.application_mode,
+                    notice: $ctx.cache_notice
+                }}
+            />
         </If>
     </If>
+
+    <Return value={$ctx.application_mode} />
 </Module>

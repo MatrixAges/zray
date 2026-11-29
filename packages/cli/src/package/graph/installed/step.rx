@@ -3,6 +3,14 @@
 
     <Args in={Project.InstalledWalk} out={Project.InstalledWalk} />
 
+    <Call
+        fn="origin_value"
+        in={{
+            origins: $in.origins,
+            index: $in.index
+        }}
+    />
+
     <If on={$in.origins.local[$in.index] == 0}>
         <Call
             module="archive"
@@ -11,7 +19,7 @@
                 registration: $in.registration,
                 index: $in.index,
                 path: $in.mapping.paths[$in.index],
-                digest: $in.origins.values[$in.index]
+                digest: $ctx.origin_value
             }}
         />
 
@@ -45,7 +53,7 @@
             member_paths: $in.member_paths,
             member_count: $in.member_count,
             root: $in.root,
-            relative: $in.origins.values[$in.index],
+            relative: $ctx.origin_value,
             ordinal: $in.ordinal
         }}
     />

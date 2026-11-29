@@ -1,0 +1,36 @@
+<Module>
+    <Type from="model" as="Parallel" />
+    <Type from="../../../expressions/fresh_name" as="Names" />
+
+    <Args in={Parallel.Branch} out={Parallel.Branch} />
+
+    <Call
+        fn="../../../expressions/fresh_name"
+        in={[
+            $in.frame,
+            $in.writer,
+            Names.Role.Future
+        ]}
+    />
+
+    <Call
+        module="../../start/execute/run"
+        in={{
+            writer: $in.writer,
+            task: $in.tasks[$in.row],
+            name: $ctx.fresh_name,
+            concurrent: true
+        }}
+    />
+
+    <Call
+        fn="record_branch"
+        in={[
+            $in,
+            $ctx.fresh_name,
+            $ctx.run.span
+        ]}
+    />
+
+    <Return value={$ctx.record_branch} />
+</Module>

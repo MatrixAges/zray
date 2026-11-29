@@ -1,0 +1,29 @@
+import type { Emit, Finish as Output } from "./emission_model"
+import type { FieldRequest } from "./spans"
+
+export type Input =
+    [Emit, u32, FieldRequest.Pick("changed_name", "seed"), u64, u64, u64]
+
+export default function (in: Input): Output {
+    const [source, state, storage, growth, declaration_span, frame_span] = in
+
+    return {
+        ...source.pick([
+            "frame",
+            "writer",
+            "consumer",
+            "discard",
+            "type_id",
+            "guard_info",
+            "initial_plan",
+            "projected",
+            "initial_value",
+            "update"
+        ]),
+        state,
+        ...storage,
+        renewal_span: source.projected ? growth : 0,
+        declaration_span,
+        frame_span
+    }
+}

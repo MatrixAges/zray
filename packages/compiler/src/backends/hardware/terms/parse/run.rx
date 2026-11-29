@@ -3,33 +3,22 @@
 
     <Args in={Term.Input} out={Term.Term?} />
 
-    <Call fn="begin" in={$in.expression} />
+    <Call fn="begin" in={$in} />
 
     <If on={$ctx.begin != null}>
-        <Call
-            fn="walk"
-            in={{
-                graph: $in.graph,
-                variables: $in.variables,
-                expression: $in.expression,
-                origin: $in.origin,
-                source: $ctx.begin,
-                offset: 0,
-                depth: 0
-            }}
-        />
+        <Call fn="walk" in={$ctx.begin} />
 
         <If on={$ctx.walk != null}>
             <Call
-                fn="finish"
-                in={{
-                    source: $ctx.begin,
-                    offset: $ctx.walk.offset,
-                    closing: false
-                }}
+                fn="../boundary"
+                in={[
+                    $ctx.begin.source,
+                    $ctx.walk.offset,
+                    false
+                ]}
             />
 
-            <If on={$ctx.finish == null}>
+            <If on={$ctx.boundary == null}>
                 <Return value={null} />
             </If>
 

@@ -5,6 +5,7 @@ const Lower = @import("lower.zig");
 const object_fields = ObjectFields;
 const operands = Operands;
 const File = @This();
+const Object = @FieldType(@FieldType(ir.ExpressionRow, "value"), "object");
 
 pub fn object(self: *Lower, id: ir.ExprId, value: @FieldType(@FieldType(ir.ExpressionRow, "value"), "object")) Lower.Error!node.ExpressionId {
     return objectMode(self, id, value, false);
@@ -26,7 +27,7 @@ fn objectMode(self: *Lower, id: ir.ExprId, value: @FieldType(@FieldType(ir.Expre
 
     defer self.cache.restore(self.allocator, value.evaluation, saved);
 
-    if (operands.generated) return @import("aggregate/object_execution.zig").lower(self, temporary, id, value, layout);
+    if (operands.generated) return lowerGeneratedObject(self, temporary, id, value, layout);
 
     var body: std.ArrayList(node.Statement) = .empty;
     const length = value.evaluation.len;
@@ -97,6 +98,82 @@ fn objectMode(self: *Lower, id: ir.ExprId, value: @FieldType(@FieldType(ir.Expre
     });
 
     return finish(self, &body, if (plan.construct) try self.construct(type_id, result) else result);
+}
+
+fn lowerGeneratedObject(self: *Lower, temporary: std.mem.Allocator, id: ir.ExprId, source: Object, layout_only: bool) Lower.Error!node.ExpressionId {
+    const entry = @import("generated_object_update_expression");
+    const type_id = self.program.expression(id).type_id;
+    const field_indices = source.fields.indices[0..source.fields.len];
+    const Host = ObjectHost(entry);
+    var host: Host = .{ .lowering = self };
+    var observed: Host.ObservationStore = &host.observer.state;
+    var facts: Host.FactsStore = &.{ .matching = null };
+
+    @field(host, Host.observation_slot) = &observed;
+    @field(host, Host.facts_slot) = &facts;
+
+    const input: std.meta.Child(entry.Input) = .{
+        .frame = @ptrCast(self),
+        .writer = @ptrCast(self),
+        .expression_types = self.program.expressions.types,
+        .id = @backingInt(id),
+        .type_id = @backingInt(type_id),
+        .layout_only = layout_only,
+        .state_active = self.state_active,
+        .selected = self.state_plan.selected[@backingInt(type_id)],
+        .loop_states = if (self.loop_fields) |context| context.states else null,
+        .borrowed = if (self.loop_fields) |context| context.borrowed else null,
+        .projection_seed = if (self.loop_fields) |context| @backingInt(context.seed) else null,
+        .projection_layout = if (self.loop_fields) |context| @backingInt(context.layout) else null,
+        .evaluation = @ptrCast(source.evaluation),
+        .field_indices = field_indices,
+        .fields = source.fields.values[0..source.fields.len],
+        .field_names = self.program.typeOf(type_id).object.names,
+        .cache_reads = self.cache_reads,
+    };
+
+    return @fromBackingInt(entry.executeIn(temporary, &input, &host) catch |err| return @import("construction/publication.zig").failure(err));
+}
+
+fn ObjectHost(comptime entry: type) type {
+    return struct {
+        const Self = @This();
+        const observation_slot = slot("prior");
+        const facts_slot = slot("matching");
+        const ObservationStore = Store(observation_slot);
+        const FactsStore = Store(facts_slot);
+        lowering: *Lower,
+        store_0: *Store("store_0") = undefined,
+        store_1: *Store("store_1") = undefined,
+        observer: @import("expression_map.zig").Observation(ObservationStore) = .{},
+        snapshot: @import("scope/reuse.zig").Matching = undefined,
+        matching: std.meta.Child(@typeInfo(@FieldType(std.meta.Child(FactsStore), "matching")).optional.child) = undefined,
+        facts: std.meta.Child(FactsStore) = undefined,
+        fn Store(comptime field: []const u8) type {
+            return std.meta.Child(@FieldType(entry.zx_pending, field));
+        }
+        fn slot(comptime field: []const u8) []const u8 {
+            inline for (@typeInfo(entry.zx_pending).@"struct".field_names) |name| {
+                if (@hasField(std.meta.Child(Store(name)), field)) return name;
+            }
+
+            unreachable;
+        }
+        pub fn commit(self: *Self, pending: anytype) Lower.Error!void {
+            if (@field(pending, observation_slot)) |next| {
+                @field(self, observation_slot).* = try self.observer.commit(self.lowering, next);
+            }
+
+            if (@field(pending, facts_slot) != null) {
+                const snapshot = self.snapshot.view(self.lowering);
+
+                self.matching = @import("zx").columns.view(@TypeOf(self.matching), snapshot);
+                self.facts = .{ .matching = &self.matching };
+
+                @field(self, facts_slot).* = &self.facts;
+            }
+        }
+    };
 }
 
 pub fn bind(self: *Lower, body: anytype, expression: node.ExpressionId) Lower.Error!node.ExpressionId {

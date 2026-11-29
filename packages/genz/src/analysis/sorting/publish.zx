@@ -9,11 +9,7 @@ import { word_radix } from "../node_headers/block/const"
 import type { ExpressionExtensions, ExpressionRows } from "ast_rows"
 import type { Columns as Declarations } from "../../ast/declarations/model"
 
-export type Input = {
-    name: u8[],
-    expression_base: u32,
-    declarations: u64
-}
+export type Input = [u8[], u32, u64]
 
 export type Output = {
     expressions: ExpressionRows,
@@ -23,6 +19,8 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const [name, expression_base, span] = in
+
     const value = namespace({
         table: {
             tags: [],
@@ -30,15 +28,15 @@ export default function (in: Input): Output {
             namespace_type_start: [],
             namespace_type_len: []
         },
-        base: in.expression_base,
-        start: integers.narrow(in.declarations / word_radix),
-        count: integers.narrow(in.declarations % word_radix)
+        base: expression_base,
+        start: integers.narrow(span / word_radix),
+        count: integers.narrow(span % word_radix)
     })
 
     const declarations = constants({
         base: 0,
         values: [{
-            name: in.name,
+            name,
             type_expr: null,
             value: value.id,
             exported: false

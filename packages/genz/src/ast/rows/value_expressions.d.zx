@@ -61,11 +61,21 @@ export type DeclarationPublication = {
     replace_slot?: u64
 }
 
+export type SpanPublication = {
+    starts: u32[],
+    counts: u32[],
+    parts: u64[],
+    last: u64,
+    count: u64,
+    declarations: bool
+}
+
 export type AstPublication = {
     expression?: ExpressionPublication,
     statement?: StatementPublication,
     field?: FieldPublication,
-    declaration?: DeclarationPublication
+    declaration?: DeclarationPublication,
+    span?: SpanPublication
 }
 
 export declare function readAstPosition(

@@ -1,72 +1,22 @@
 <Module>
-    <Type from="../model" as="Lint" />
+    <Type from="model" as="Semantic" />
 
-    <Args in={Lint.SemanticInput} out={Lint.SemanticResult} />
+    <Args in={Semantic.Input} out={Semantic.Step} />
 
-    <Call fn="../is_manifest" in={$in.configuration.input_path} />
+    <Store from="deferred" as="deferred" />
 
-    <Call
-        module="configuration"
-        in={{
-            manifest: $ctx.is_manifest,
-            request: $in.configuration
-        }}
-    />
+    <Call module="step" in={$in} />
 
-    <If on={$ctx.configuration != null}>
-        <If on={!$ctx.configuration.valid}>
-            <Return
-                value={{
-                    outcome: Lint.SemanticOutcome.Invalid,
-                    configuration: $ctx.configuration
-                }}
-            />
-        </If>
-
-        <Else>
-            <Call fn="../is_source" in={$in.configuration.input_path} />
-
-            <If on={!$ctx.is_source}>
-                <Return
-                    value={{
-                        outcome: Lint.SemanticOutcome.InvalidInput
-                    }}
-                />
-            </If>
-        </Else>
-    </If>
-
-    <Call
-        fn="../index.loadSemanticProject"
-        in={[
-            $in.host,
-            $ctx.is_manifest
-        ]}
-    />
-
-    <If on={$ctx.loadSemanticProject != null}>
-        <Call
-            module="loaded"
-            in={{
-                host: $in.host,
-                maximum_lines: $in.maximum_lines,
-                manifest: $ctx.is_manifest,
-                project: $ctx.loadSemanticProject
-            }}
-        />
+    <If on={$ctx.step.stage == Semantic.Stage.Done}>
+        <Call fn="deferred_result" in={$store.deferred.configuration} />
 
         <Return
             value={{
-                ...$ctx.loaded,
-                configuration: $ctx.configuration
+                ...$ctx.step,
+                configuration: $ctx.deferred_result
             }}
         />
     </If>
 
-    <Return
-        value={{
-            outcome: Lint.SemanticOutcome.Invalid,
-            configuration: $ctx.configuration
-        }}
-    />
+    <Return value={$ctx.step} />
 </Module>

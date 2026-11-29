@@ -15,7 +15,7 @@ pub fn lower(self: *Lower) Lower.Error!node.Block {
         const value = try predicate.expr(contract.predicate);
         const failure = try self.builder.expression(.{ .unary = .{ .operator = .not, .operand = value } });
 
-        try @import("../intrinsics.zig").failIf(self, &statements, failure, "PreconditionFailed");
+        try @import("../intrinsics/seed.zig").failIf(self, &statements, failure, "PreconditionFailed");
 
         self.used[0] = self.used[0] or predicate.used[0];
         self.uses_allocator = self.uses_allocator or predicate.uses_allocator;

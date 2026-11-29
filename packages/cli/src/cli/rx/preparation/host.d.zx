@@ -1,7 +1,3 @@
-export type Preparation = opaque
-
-export type References = opaque
-
 export enum Role {
     TypeImport,
     ModuleCall,
@@ -57,35 +53,3 @@ export type LoadedRoot = {
     paths: string[],
     seen: string[]
 }
-
-export declare function selectPreparationModule(references: References, index: u64): ModuleReference[] throws {
-    SourceLoadFailure
-}
-export declare function resolvePreparationTarget(
-    allocator,
-    references: References,
-    reference: ModuleReference,
-    at_attribute: bool
-): ResolvedTarget throws { SourceLoadFailure, OutOfMemory }
-export declare function prepareCompiledReference(references: References, target: CompiledTarget): bool throws { SourceLoadFailure }
-
-export declare function validateTypeSourceFile(references: References, path: string): void throws { SourceLoadFailure }
-export declare function readPreparedTypeSource(references: References, reference: ModuleReference, path: string): bool throws {
-    SourceLoadFailure
-}
-
-export declare function loadPreparationDocuments(preparation: Preparation): bool throws { SourceLoadFailure }
-export declare function preparePhysicalRoot(preparation: Preparation): string[] throws { SourceLoadFailure }
-export declare function validatePreparedPath(preparation: Preparation, path: string): void throws { SourceLoadFailure }
-export declare function collectPreparationTypes(preparation: Preparation): FunctionSources? throws { SourceLoadFailure }
-export declare function loadPreparationRoot(
-    preparation: Preparation,
-    path: string,
-    source: u8[],
-    known: KnownSources,
-    scoped: bool
-): LoadedRoot throws {
-    SourceLoadFailure
-}
-export declare function collectPreparationLibraries(preparation: Preparation): bool throws { SourceLoadFailure }
-export declare function inferPreparedProject(preparation: Preparation): u64? throws { SourceLoadFailure }

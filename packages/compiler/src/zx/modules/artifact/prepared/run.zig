@@ -6,7 +6,7 @@ const Origins = @import("../../nominal_origins.zig");
 const Error = @import("../../artifact.zig").Error;
 const borrow = @import("zx").columns;
 const generated = @import("generated_artifact_extract");
-const names = @import("../../../ir/canonical/validation/names/view.zig");
+const names = ir.Export;
 const Binding = @import("../../function_import.zig");
 const Input = std.meta.Child(@FieldType(std.meta.Child(generated.Input), "preparation"));
 const Source = std.meta.Child(@FieldType(Input, "source"));
@@ -102,8 +102,8 @@ fn RecordView(comptime Target: type) type {
     const Ports = std.meta.Child(@FieldType(Target, "function_imports"));
 
     return struct {
-        export_rows: names.Rows,
-        import_rows: names.Rows,
+        export_rows: names.NameRows,
+        import_rows: names.NameRows,
         exports: Aliases,
         imports: Aliases,
         dependency_columns: Record.Columns,
@@ -122,10 +122,10 @@ fn RecordView(comptime Target: type) type {
             self.function_exports = self.export_ports.view(Ports);
             self.dependency_columns = .borrow(record.imports);
             self.dependencies = self.dependency_columns.view(Dependencies);
-            self.export_rows = names.borrow(record.exports);
-            self.import_rows = names.borrow(record.type_imports);
-            self.exports = names.view(Aliases, &self.export_rows);
-            self.imports = names.view(Aliases, &self.import_rows);
+            self.export_rows = names.borrowNames(record.exports);
+            self.import_rows = names.borrowNames(record.type_imports);
+            self.exports = names.viewNames(Aliases, &self.export_rows);
+            self.imports = names.viewNames(Aliases, &self.import_rows);
             self.constants = constantRows(record.constant_exports, ColumnsView);
             self.constant_imports = constantRows(record.constant_imports, ColumnsView);
 

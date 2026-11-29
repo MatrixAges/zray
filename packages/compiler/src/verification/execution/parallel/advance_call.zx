@@ -1,0 +1,16 @@
+import type { Value } from "../expression/effect/model"
+import type { Calls as Output } from "./model"
+
+export type Input = [Output, string, string[], Value[]]
+
+export default function (in: Input): Output {
+    const [cursor, path, violations, values] = in
+
+    return {
+        ...cursor,
+        path,
+        violations,
+        values,
+        next: cursor.next + 1
+    }
+}

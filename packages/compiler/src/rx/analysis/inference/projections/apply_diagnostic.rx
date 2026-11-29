@@ -8,13 +8,18 @@
 
     <If on={$in != null}>
         <Call
+            fn="site"
+            in={[
+                $in.spans,
+                $in.row
+            ]}
+        />
+
+        <Call
             fn="stage"
             in={{
                 projection_step: ProjectionEffect.Step.Reject,
-                site: $in.pick([
-                    "spans",
-                    "row"
-                ]),
+                site: $ctx.site,
                 message: $in.message,
                 unsupported: $in.unsupported
             }}

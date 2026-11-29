@@ -4,8 +4,7 @@ import representative from "../forest/borrowed_root"
 import { Kind } from "../unification/model"
 import observe from "./observe"
 
-import type { State as Known } from "core/integer/map/model"
-import type { Graph } from "../optional/model"
+import type { Cursor as Input } from "./model"
 
 export enum Action {
     Wait,
@@ -14,58 +13,52 @@ export enum Action {
     Infer
 }
 
-export type Input = {
-    graph: Graph,
-    parents: u32[],
-    sources: u32[],
-    values: u32[],
-    known: Known,
-    infer_source: bool,
-    next: u64
-}
-
 export type Output = {
     next: u64,
     value: u32,
-    action: Action
+    action: Action,
+    cursor: Input
 }
 
 export default function (in: Input): Output {
+    const { request } = in
+    const { view, infer_source } = request
+
     const value: u32 = 0
 
-    return loop({
+    const result = loop({
         next: in.next,
         value,
         action: Action.Wait
     }, {
         while: state =>
-            state.action == Action.Wait && state.next < in.sources.length,
+            state.action == Action.Wait && state.next < view.sources.length,
         next: state => {
             const index = state.next
-            const source = in.sources[index]
+            const source = view.sources[index]
             const node = representative({
-                parents: in.parents,
+                parents: view.parents,
                 value: source
             })
-            const kind = in.graph.kinds[integers.widen(node)]
+            const kind = view.graph.kinds[integers.widen(node)]
 
             if (kind == Kind.Unknown) {
-                if (in.infer_source) {
+                if (infer_source) {
                     const target = representative({
-                        parents: in.parents,
-                        value: in.values[index]
+                        parents: view.parents,
+                        value: view.values[index]
                     })
 
                     if (
-                        in.graph.kinds[integers.widen(target)] != Kind.Unknown
+                        view.graph.kinds[integers.widen(target)] != Kind.Unknown
                     ) {
                         state.action = Action.Infer
                     }
                 }
             } else {
                 const value = observe({
-                    graph: in.graph,
-                    known: in.known,
+                    graph: view.graph,
+                    known: view.known,
                     source,
                     node,
                     kind
@@ -76,11 +69,11 @@ export default function (in: Input): Output {
                     state.action = Action.Register
                 } else {
                     const left = representative({
-                        parents: in.parents,
-                        value: in.values[index]
+                        parents: view.parents,
+                        value: view.values[index]
                     })
                     const right = representative({
-                        parents: in.parents,
+                        parents: view.parents,
                         value: value.node
                     })
 
@@ -95,4 +88,12 @@ export default function (in: Input): Output {
         },
         return: state => state
     })
+
+    return {
+        ...result,
+        cursor: {
+            request,
+            next: result.action == Action.Wait ? view.sources.length : result.next
+        }
+    }
 }

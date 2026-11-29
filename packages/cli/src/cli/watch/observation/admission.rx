@@ -1,0 +1,21 @@
+<Module>
+    <Type from="model" as="Snapshot" />
+
+    <Args in={Snapshot.AdmissionInput} out={Snapshot.AdmissionDecision} />
+
+    <Call module="admission_plan" in={$in} />
+
+    <If on={$in.preload == true}>
+        <Call
+            fn="mark_preloaded"
+            in={{
+                decision: $ctx.admission_plan,
+                slot: $in.slot
+            }}
+        />
+
+        <Return value={$ctx.mark_preloaded} />
+    </If>
+
+    <Return value={$ctx.admission_plan} />
+</Module>

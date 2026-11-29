@@ -3,16 +3,10 @@
 
     <Args in={Parallel.Invocations} out={Parallel.Records} />
 
+    <Call fn="open_branches" in={$in} />
+
     <Loop on={$in.running}>
-        <Call
-            module="branch"
-            in={{
-                source: $in,
-                records: [],
-                index: 0,
-                running: $in.arguments.length != 0
-            }}
-        />
+        <Call module="branch" />
     </Loop>
 
     <Return value={$ctx.branch.records} />

@@ -8,20 +8,24 @@
 
     <Call
         fn="is_default"
-        in={$in.pick([
-            "labels",
-            "position",
-            "fallback"
-        ])}
+        in={[
+            $in.labels,
+            $in.position,
+            $in.fallback
+        ]}
     />
 
     <If on={$ctx.is_default}>
-        <Return
-            value={{
-                ...$in,
-                position: $in.position + 1
-            }}
+        <Call
+            fn="advance_lookahead"
+            in={[
+                $in,
+                true,
+                null
+            ]}
         />
+
+        <Return value={$ctx.advance_lookahead} />
     </If>
 
     <Call
@@ -36,19 +40,13 @@
     <Call fn="../read_truth" in={$store.operations.effect} />
 
     <Call
-        fn="../../../../condition/coverage"
-        in={{
-            remaining: $in.remaining,
-            label: $ctx.read_truth
-        }}
+        fn="advance_lookahead"
+        in={[
+            $in,
+            false,
+            $ctx.read_truth
+        ]}
     />
 
-    <Return
-        value={{
-            ...$in,
-            position: $in.position + 1,
-            stopped: $ctx.coverage.stopped,
-            remaining: $ctx.coverage.remaining
-        }}
-    />
+    <Return value={$ctx.advance_lookahead} />
 </Module>

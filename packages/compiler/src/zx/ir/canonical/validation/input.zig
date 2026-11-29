@@ -4,7 +4,7 @@ const ir = zx.ir;
 const borrow = zx.columns;
 const Verified = @import("../../validate.zig").Verified;
 const Rows = @import("../../../analysis/constants/columns.zig").Rows;
-const names = @import("names/view.zig");
+const names = ir.Export;
 
 pub fn Storage(comptime Input: type) type {
     const Context = std.meta.Child(@FieldType(Input, "context"));
@@ -21,13 +21,12 @@ pub fn Storage(comptime Input: type) type {
         body: Body,
         context: Context,
         unit: Unit,
-        export_rows: names.Rows,
+        export_rows: names.NameRows,
         exports: std.meta.Child(@FieldType(Input, "exports")),
         constant_rows: Rows,
         constants: std.meta.Child(@typeInfo(@FieldType(Input, "constant_exports")).optional.child),
         input: Input,
-        pub fn init(self: *Self, temporary: std.mem.Allocator, program: *const ir.Program, verified: Verified) void {
-            _ = temporary;
+        pub fn init(self: *Self, program: *const ir.Program, verified: Verified) void {
             self.table = ir.TypeTable.borrow(@TypeOf(self.table), program.types);
             self.functions = borrow.columns(@TypeOf(self.functions), program.functions);
 
@@ -67,8 +66,8 @@ pub fn Storage(comptime Input: type) type {
                 .type_only = program.type_only,
             };
 
-            self.export_rows = names.borrow(program.exports);
-            self.exports = names.view(@TypeOf(self.exports), &self.export_rows);
+            self.export_rows = names.borrowNames(program.exports);
+            self.exports = names.viewNames(@TypeOf(self.exports), &self.export_rows);
 
             if (program.constant_exports.len != 0) {
                 self.constant_rows = Rows.borrow(program.constant_exports);

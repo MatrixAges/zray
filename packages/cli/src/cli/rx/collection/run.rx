@@ -1,76 +1,15 @@
 <Module>
-    <Type from="model" as="Collection" />
+    <Type from="workflow" as="Collection" />
 
-    <Args in={Collection.Request} out={Collection.Result} />
+    <Args in={Collection.Input} out={Collection.Input} />
 
     <Store from="physical" as="physical" />
     <Store from="records" as="records" />
     <Store from="work" as="work" />
 
-    <Call fn="kind" in={$in.entry} />
+    <Loop on={!$in.waiting && $in.phase != Collection.Phase.Done}>
+        <Call module="step" in={$in} />
+    </Loop>
 
-    <Call
-        fn="files/entry_path"
-        in={{
-            path: $in.entry,
-            kind: $ctx.kind
-        }}
-    />
-
-    <If on={$ctx.entry_path != null}>
-        <Call
-            fn="index.resolvePathParts"
-            in={[
-                $in.root,
-                $ctx.entry_path
-            ]}
-        />
-
-        <Call
-            fn="enqueue"
-            in={{
-                work: $store.work.pending,
-                paths: [$ctx.resolvePathParts]
-            }}
-            setter={[$store.work.pending]}
-        />
-
-        <Loop on={$in.running}>
-            <Call
-                module="walk"
-                in={{
-                    collection: $in.collection,
-                    root: $in.root,
-                    entry: $ctx.entry_path,
-                    index: 0,
-                    valid: true,
-                    running: true
-                }}
-            />
-        </Loop>
-
-        <Call
-            fn="selected_records"
-            in={{
-                valid: $ctx.walk.valid,
-                records: $store.records.selected
-            }}
-        />
-
-        <Return
-            value={{
-                records: $ctx.selected_records,
-                issue: $ctx.walk.issue
-            }}
-        />
-    </If>
-
-    <Return
-        value={{
-            issue: {
-                path: $in.entry,
-                message: "invalid RX entry path"
-            }
-        }}
-    />
+    <Return value={$ctx.step} />
 </Module>

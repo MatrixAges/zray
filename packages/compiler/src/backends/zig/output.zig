@@ -61,7 +61,6 @@ fn failure(err: anyerror) std.mem.Allocator.Error {
 pub const tree = struct {
     const genz = @import("genz");
     const partition = @import("partition.zig");
-    const planning = @import("partition/build.zig");
     const Bundle = @import("library.zig").Bundle;
     const File = partition.File;
 
@@ -166,7 +165,7 @@ pub const tree = struct {
         }
         fn place(self: *Frame) !void {
             const slots = self.tree.sections;
-            self.functions = try planning.plan(self.io, self.allocator, self.workspace, self.scratch, self.functions, self.original, self.tree.files[slots.support..slots.signatures], self.partitions);
+            self.functions = try partition.planFiles(self.io, self.allocator, self.workspace, self.scratch, self.functions, self.original, self.tree.files[slots.support..slots.signatures], self.partitions);
         }
     };
 };

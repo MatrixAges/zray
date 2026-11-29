@@ -1,0 +1,31 @@
+import enqueue from "../enqueue"
+import init from "../frontier/init"
+import select from "./select"
+
+import type { Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const initial = init(in.end)
+
+    const frontier = enqueue([
+        initial.seen,
+        initial.queue,
+        0,
+        in.roots,
+        0
+    ])
+
+    return select([
+        in.pick([
+            "zx_count",
+            "rx_end"
+        ]),
+        initial.pick([
+            "starts",
+            "ends"
+        ]),
+        frontier,
+        0,
+        0
+    ])
+}

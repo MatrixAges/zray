@@ -3,44 +3,15 @@
 
     <Args in={Gateway.Input} out={Gateway.Output?} />
 
-    <If on={$in.has_library && $in.exports != $in.public_modules}>
-        <Return value={null} />
-    </If>
+    <Call fn="reserve" in={$in} />
 
     <Call
-        fn="reserve"
-        in={$in.pick([
-            "modules",
-            "public_modules"
-        ])}
+        fn="steps"
+        in={[
+            $ctx.reserve,
+            $in.has_library
+        ]}
     />
 
-    <If on={$in.has_library}>
-        <Return
-            value={{
-                capacity: $ctx.reserve,
-                steps: [
-                    Gateway.Step.BindState,
-                    Gateway.Step.ReserveFiles,
-                    Gateway.Step.AppendModules,
-                    Gateway.Step.AppendFacades,
-                    Gateway.Step.PublishContract,
-                    Gateway.Step.PublishState,
-                    Gateway.Step.PublishApplication
-                ]
-            }}
-        />
-    </If>
-
-    <Return
-        value={{
-            capacity: $ctx.reserve,
-            steps: [
-                Gateway.Step.ReserveFiles,
-                Gateway.Step.PublishContract,
-                Gateway.Step.PublishState,
-                Gateway.Step.PublishApplication
-            ]
-        }}
-    />
+    <Return value={$ctx.steps} />
 </Module>

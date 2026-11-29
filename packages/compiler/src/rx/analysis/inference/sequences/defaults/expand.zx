@@ -3,14 +3,9 @@ import integers from "std:integer"
 import { Kind } from "../../unification/model"
 import intern from "./intern"
 
-import type { Classes, Graph } from "./model"
+import type { Index, Input as Source } from "./model"
 
-export type Input = {
-    graph: Graph,
-    classes: Classes,
-    keys: u32[],
-    buckets: u32[]
-}
+export type Input = [Source, Index]
 
 export type Output = {
     keys: u32[],
@@ -20,12 +15,14 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const [source, index] = in
+
     const offsets: u64[] = []
     const children: u32[] = []
 
     const expanded = loop({
-        keys: in.keys,
-        buckets: in.buckets,
+        keys: index.keys,
+        buckets: index.buckets,
         offsets,
         children,
         node: 0,
@@ -35,9 +32,9 @@ export default function (in: Input): Output {
         while: state => state.node < state.keys.length,
         next: state => {
             const root = integers.widen(state.keys[state.node])
-            const kind = in.graph.kinds[root]
+            const kind = source.graph.kinds[root]
             const unary = kind == Kind.List || kind == Kind.Optional
-            const members = in.graph.members[root]
+            const members = source.graph.members[root]
             const count = match kind {
                 Kind.Known => 0,
                 Kind.List => 1,
@@ -51,12 +48,12 @@ export default function (in: Input): Output {
                     state.open = false
                 } else {
                     const value = match {
-                        unary => in.graph.arguments[root],
+                        unary => source.graph.arguments[root],
                         _ => members[state.child]
                     }
                     const entry = intern({
-                        parents: in.graph.parents,
-                        classes: in.classes,
+                        parents: source.graph.parents,
+                        classes: source.classes,
                         keys: state.keys,
                         buckets: state.buckets,
                         value

@@ -2,19 +2,19 @@ import { ascii_close_paren } from "core/ascii/const"
 
 import skip from "./skip"
 
-import type { Cursor } from "./model"
-
-export type Input = Cursor & {
-    closing: bool
-}
+export type Input = [u8[], u64, bool]
 
 export type Output = u64?
 
 export default function (in: Input): Output {
-    const at = skip(in.omit(["closing"]))
-    const source = in.source
+    const [source, offset, closing] = in
 
-    if (!in.closing) {
+    const at = skip({
+        source,
+        offset
+    })
+
+    if (!closing) {
         return at == source.length ? at : null
     }
 

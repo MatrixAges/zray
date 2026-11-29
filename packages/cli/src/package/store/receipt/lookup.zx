@@ -1,6 +1,8 @@
 import bytes from "std:bytes"
+import integers from "std:integer"
 import string from "std:string"
 
+import get from "../../core/bytes/index/get"
 import { backslash, slash } from "../const"
 
 import type { LookupInput as Input } from "./model"
@@ -9,15 +11,11 @@ export type Output = u64?
 
 export default function (in: Input): Output {
     const normalized = string.replaceAll(in.path, backslash, slash)
-    const wanted = bytes.fromText(normalized)
 
-    return loop(0, {
-        while: index =>
-            index < in.entries.length &&
-            !bytes.equals(bytes.fromText(in.entries[index].path), wanted),
-        next: index => {
-            index += 1
-        },
-        return: index => index < in.entries.length ? index : null
+    const row = get({
+        index: in.paths,
+        key: bytes.fromText(normalized)
     })
+
+    return row == null ? null : integers.widen(row)
 }

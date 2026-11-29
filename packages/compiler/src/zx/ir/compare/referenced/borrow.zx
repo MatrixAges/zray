@@ -1,6 +1,6 @@
 import { readBorrowedRowList } from "memory/columns"
 
-import type { ReferenceRows } from "memory/columns"
+import type { ReferenceColumn } from "memory/columns"
 
 export type Input = {
     row: u8[],
@@ -9,16 +9,14 @@ export type Input = {
     pointer_size: u64
 }
 
-export type Output = ReferenceRows
+export type Output = ReferenceColumn
 
 export default function (in: Input): Output {
     const { row, offset, row_size, pointer_size } = in
 
-    const bytes = readBorrowedRowList(row, offset, pointer_size)
-
     return {
-        bytes,
-        row_size,
-        count: bytes.length / pointer_size
+        items: readBorrowedRowList(row, offset, pointer_size),
+        offset: 0,
+        size: row_size
     }
 }

@@ -7,10 +7,10 @@
 
     <Call
         fn="submit"
-        in={{
-            step: Workflow.Step.Suffix,
-            comparison: 0
-        }}
+        in={[
+            Workflow.Step.Suffix,
+            0
+        ]}
         setter={[$store.emission.operation]}
     />
 
@@ -19,22 +19,23 @@
     <If on={$ctx.receipt.uses_parallel}>
         <Call
             fn="submit"
-            in={{
-                step: Workflow.Step.ParallelAllocator,
-                comparison: 0
-            }}
+            in={[
+                Workflow.Step.ParallelAllocator,
+                0
+            ]}
             setter={[$store.emission.operation]}
         />
     </If>
 
+    <Call
+        fn="comparison_cursor"
+        in={[
+            $ctx.receipt.comparisons,
+            0
+        ]}
+    />
+
     <Loop on={$in.running}>
-        <Call
-            module="comparison"
-            in={{
-                count: $ctx.receipt.comparisons,
-                index: 0,
-                running: $ctx.receipt.comparisons != 0
-            }}
-        />
+        <Call module="comparison" />
     </Loop>
 </Module>

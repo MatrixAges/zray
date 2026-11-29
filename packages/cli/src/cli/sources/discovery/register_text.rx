@@ -1,45 +1,44 @@
 <Module>
     <Type from="model" as="Discovery" />
 
-    <Args in={Discovery.ImportText} out={void} />
+    <Args in={Discovery.Exchange} out={Discovery.Exchange} />
 
     <Store from="seen" as="seen" />
 
-    <Call
-        fn="has_seen"
-        in={{
-            paths: $store.seen.state.paths,
-            path: $in.path
-        }}
-    />
-
-    <If on={!$ctx.has_seen}>
+    <If on={$in.path != null}>
         <Call
-            fn="find_known"
-            in={$in.pick([
-                "known",
-                "path"
-            ])}
+            fn="has_seen"
+            in={{
+                paths: $store.seen.state.paths,
+                path: $in.path
+            }}
         />
 
-        <Call
-            fn="index.loadImportText"
-            in={[
-                $in.discovery,
-                $in.path,
-                $ctx.find_known
-            ]}
-        />
-
-        <If on={$ctx.loadImportText}>
+        <If on={!$ctx.has_seen}>
             <Call
-                fn="record_seen"
+                fn="find_known"
                 in={{
-                    state: $store.seen.state,
+                    known: $in.known,
                     path: $in.path
                 }}
-                setter={[$store.seen.state]}
+            />
+
+            <Return
+                value={{
+                    ...$in,
+                    phase: Discovery.Phase.ReadText,
+                    waiting: true,
+                    bytes: $ctx.find_known
+                }}
             />
         </If>
     </If>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Discovery.Phase.AdvanceImport,
+            index: $in.index + 1
+        }}
+    />
 </Module>

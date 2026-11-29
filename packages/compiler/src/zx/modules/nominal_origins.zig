@@ -25,9 +25,30 @@ pub fn same(left: Origin, right: Origin) bool {
 }
 
 pub fn seed(self: *Self, types: ir.TypeTable, values: Table) (std.mem.Allocator.Error || error{InvalidNominalTypes})!void {
-    if (!try @import("../analysis/semantic/origins.zig").valid(types, values)) return error.InvalidNominalTypes;
+    if (!try valid(types, values)) return error.InvalidNominalTypes;
 
     try self.copyValidated(types, values);
+}
+
+pub fn valid(types: ir.TypeTable, values: Table) std.mem.Allocator.Error!bool {
+    if (!@import("parser_options").generated_parser) return @import("../analysis/semantic/seed_origins.zig").valid(types, values);
+
+    const rule = @import("generated_origin_validation");
+    const Input = std.meta.Child(rule.Input);
+    const TypeColumns = std.meta.Child(@FieldType(Input, "table"));
+    const Bindings = @typeInfo(@FieldType(Input, "origins")).pointer.child;
+    const table = ir.TypeTable.borrow(TypeColumns, types);
+    const bindings = Table.borrow(Bindings, values);
+    const input: Input = .{ .table = &table, .origins = &bindings, .names = values.names };
+    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+    var arena = std.heap.ArenaAllocator.init(fixed.allocator());
+
+    defer arena.deinit();
+
+    return rule.execute(&arena, &input) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
 }
 
 /// Seeds from a trusted shared table that outlives this one, borrowing its origin strings.

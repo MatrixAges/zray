@@ -6,15 +6,15 @@ import {
     returns
 } from "../../../../dependency_graph/flow/const"
 
-import type { Event as Output, Input as Request } from "./model"
-
-export type Input = Request.Pick("index", "remaining")
+import type { Event as Output, Next as Input } from "./model"
 
 export default function (in: Input): Output {
-    const index = in.index
+    const [body, remaining] = in
+
+    const index = body.index
 
     return loop({
-        remaining: in.remaining,
+        remaining,
         slot: 0,
         flags: 0,
         phase: 0,

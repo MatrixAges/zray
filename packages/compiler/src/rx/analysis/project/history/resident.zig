@@ -17,31 +17,13 @@ pub const Publication = struct {
     edits: ?[]const u64,
 };
 
-/// Returns the length of the prefix ending in the latest exact match.
+/// Returns the latest matching prefix for the initial generator.
 pub fn exact(epochs: anytype, fingerprint: *const [32]u8) usize {
-    if (epochs.len == 0) return 0;
+    var count = epochs.len;
 
-    if (comptime !generated) {
-        var count = epochs.len;
+    while (count != 0 and !zx.bytes.equal(&epochs[count - 1].fingerprint, fingerprint)) count -= 1;
 
-        while (count != 0 and !zx.bytes.equal(&epochs[count - 1].fingerprint, fingerprint)) count -= 1;
-
-        return count;
-    }
-
-    const rule = @import("generated_rx_history_exact");
-    const fingerprints = memory.borrowReadColumn([32]u8, "fingerprint", epochs);
-
-    const input: std.meta.Child(rule.Input) = .{
-        .count = epochs.len,
-        .fingerprints = @ptrCast(&fingerprints),
-        .current = fingerprint,
-    };
-
-    var buffer: [512]u8 = undefined;
-    var empty = std.heap.FixedBufferAllocator.init(&buffer);
-
-    return @intCast(rule.executeIn(empty.allocator(), &input) catch unreachable);
+    return count;
 }
 
 pub fn select(epochs: anytype, frame: *const [32]u8, shape: *const [32]u8, digests: []const Digest, sources: []const Source) Selection {

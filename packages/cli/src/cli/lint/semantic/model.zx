@@ -1,0 +1,49 @@
+import type { LintItem, SemanticProject } from "lint_workflow_host"
+import type {
+    Input as ConfigurationInput,
+    Result as ConfigurationResult
+} from "../../configuration/model"
+import type { ReachableFailure, SemanticOutcome, SourceOptions } from "../model"
+
+export enum Stage {
+    Start,
+    Load,
+    AnalyzeLibrary,
+    CollectStore,
+    CollectTypes,
+    CheckTypes,
+    AnalyzeGateway,
+    Link,
+    Done
+}
+
+export type Deferred = {
+    result?: ConfigurationResult
+}
+
+export type Input = SourceOptions & {
+    stage: Stage,
+    configuration: ConfigurationInput,
+    manifest: bool,
+    valid: bool,
+    project?: SemanticProject,
+    items?: LintItem[]
+}
+
+export type Step = {
+    stage: Stage,
+    outcome?: SemanticOutcome,
+    failure?: ReachableFailure,
+    configuration?: ConfigurationResult,
+    manifest?: bool,
+    path?: string,
+    root?: string,
+    entry?: string,
+    gateway?: bool
+}
+
+export type Analysis = SourceOptions & {
+    valid: bool,
+    gateway: bool,
+    items?: LintItem[]
+}

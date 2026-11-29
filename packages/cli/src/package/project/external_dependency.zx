@@ -1,0 +1,46 @@
+import memory from "memory"
+
+import findExternal from "../../package_rules/workspace/manifest/external"
+
+import type { ProjectMembers } from "package_workspace_host"
+
+export type Input = {
+    columns: ProjectMembers,
+    count: u64
+}
+
+export type Output = {
+    external: bool,
+    missing_path: string,
+    missing_name: string
+}
+
+export default function (in: Input): Output {
+    const { columns, count } = in
+    const { declarations } = columns
+
+    const found = findExternal({
+        production: declarations.production_requirements,
+        development: declarations.development_requirements,
+        count
+    })
+
+    if (!found.found) {
+        return {
+            external: false,
+            missing_path: "",
+            missing_name: ""
+        }
+    }
+
+    const names = match found.development {
+        true => declarations.development_names,
+        _ => declarations.production_names
+    }
+
+    return {
+        external: true,
+        missing_path: memory.readTextColumn(columns.paths, found.row),
+        missing_name: memory.readListText(names, found.row, found.edge)
+    }
+}

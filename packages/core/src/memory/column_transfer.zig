@@ -12,7 +12,7 @@ pub const Column = struct {
     grow: *const fn (*anyopaque, std.mem.Allocator, usize) bool,
     pub fn describe(self: *const Column, comptime View: type) View {
         return .{
-            .target = @ptrCast(self),
+            .target = std.mem.asBytes(self),
             .layout = switch (self.kind) {
                 .value => .Contiguous,
                 .strided, .repeated => .Projected,
@@ -180,13 +180,13 @@ pub fn publish(columns: []const Column, count: usize) void {
     for (columns) |column| column.storage.items.len += count;
 }
 
-pub fn reserveOne(resource: *const anyopaque, target: *const anyopaque, count: u64) std.mem.Allocator.Error!u64 {
+pub fn reserveOne(resource: *const anyopaque, target: Bytes, count: u64) std.mem.Allocator.Error!u64 {
     const length = std.math.cast(usize, count) orelse return error.OutOfMemory;
 
     return columnFrom(target).reserve(borrowAllocator(resource), length);
 }
 
-pub inline fn copyRange(target: *const anyopaque, offset: u64, row: u64, count: u64) void {
+pub inline fn copyRange(target: Bytes, offset: u64, row: u64, count: u64) void {
     const column = columnFrom(target);
     const first: usize = @intCast(offset);
     const start: usize = @intCast(row);
@@ -195,7 +195,7 @@ pub inline fn copyRange(target: *const anyopaque, offset: u64, row: u64, count: 
     column.copyAt(first, start, length);
 }
 
-pub fn retainItem(resource: *const anyopaque, target: *const anyopaque, from: u64, to: u64, texts: ?[]const Bytes) bool {
+pub fn retainItem(resource: *const anyopaque, target: Bytes, from: u64, to: u64, texts: ?[]const Bytes) bool {
     const column = columnFrom(target);
     const row = column.storage.items.len + @as(usize, @intCast(to));
     const allocator = borrowAllocator(resource);
@@ -221,7 +221,7 @@ pub fn retainItem(resource: *const anyopaque, target: *const anyopaque, from: u6
     return true;
 }
 
-pub fn releaseItem(resource: *const anyopaque, target: *const anyopaque, row: u64) void {
+pub fn releaseItem(resource: *const anyopaque, target: Bytes, row: u64) void {
     const column = columnFrom(target);
 
     switch (column.kind) {
@@ -235,8 +235,8 @@ pub fn releaseItem(resource: *const anyopaque, target: *const anyopaque, row: u6
     }
 }
 
-fn columnFrom(target: *const anyopaque) *const Column {
-    return @ptrCast(@alignCast(target));
+fn columnFrom(target: Bytes) *const Column {
+    return @ptrCast(@alignCast(target.ptr));
 }
 
 fn Payload(comptime kind_value: Kind) type {

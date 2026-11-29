@@ -1,7 +1,7 @@
 const std = @import("std");
 const node = @import("../node.zig");
 const Lower = @import("lower.zig");
-const standardField = @import("intrinsics.zig").standardField;
+const standardField = @import("intrinsics/seed.zig").standardField;
 
 pub fn lower(self: *Lower, with_io: bool) Lower.Error!node.ExpressionId {
     var fields: std.ArrayList(node.Field) = .empty;

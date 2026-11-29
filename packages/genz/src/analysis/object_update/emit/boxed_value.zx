@@ -1,0 +1,58 @@
+import integers from "std:integer"
+import { convertStateValue, StateValueMode } from "ast_rows"
+import { lowerExpression } from "lowering_host"
+
+import bind from "../../aggregate/execute/publish_operand"
+
+import type { Input as Update } from "./update_model"
+
+export type Input = Update.Pick("frame", "writer", "expression_types") & {
+    expression: u32
+}
+
+export type Output = {
+    value: u32,
+    spans: u64[]
+}
+
+export default function (in: Input): Output {
+    const { frame, writer, expression } = in
+
+    const value = lowerExpression(frame, expression, false, null, null, null)
+
+    const binding = bind({
+        frame,
+        writer,
+        value
+    })
+
+    const rendered = convertStateValue(
+        writer,
+        in.expression_types[integers.widen(expression)],
+        binding.root,
+        StateValueMode.Pointer,
+        false,
+        null
+    )
+
+    const spans: u64[] = [binding.span]
+    const parts = spans.concat(rendered.parts)[0].push(rendered.last)[0]
+
+    if (rendered.root == binding.root) {
+        return {
+            value: binding.root,
+            spans: parts
+        }
+    }
+
+    const rebound = bind({
+        frame,
+        writer,
+        value: rendered.root
+    })
+
+    return {
+        value: rebound.root,
+        spans: parts.push(rebound.span)[0]
+    }
+}

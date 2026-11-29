@@ -6,14 +6,7 @@
 
     <Store from="../../../solve/replay" as="replay" />
 
-    <Call
-        fn="../materialize"
-        in={{
-            ...$in.request.views,
-            parents: $in.request.view.parents,
-            next: $in.next
-        }}
-    />
+    <Call fn="../materialize" in={$in} />
 
     <If on={$ctx.materialize.payload != null}>
         <Call
@@ -33,17 +26,12 @@
             fn="../../../solve/stage_replay"
             in={{
                 step: Effect.Step.MergeAssignmentClass,
-                row: $ctx.materialize.next - 1,
+                row: $ctx.materialize.cursor.next - 1,
                 right: $ctx.read_replay_id
             }}
             setter={[$store.replay.effect]}
         />
     </If>
 
-    <Return
-        value={{
-            request: $in.request,
-            next: $ctx.materialize.next
-        }}
-    />
+    <Return value={$ctx.materialize.cursor} />
 </Module>

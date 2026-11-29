@@ -1,17 +1,20 @@
-export type Input = {
-    operand: u32,
-    operand_type: u32,
-    value: u32,
-    span: u64
-}
+import type { Output as Binding } from "../../aggregate/execute/publish_operand"
+import type { Iteration } from "./model"
+
+export type Input = [Iteration, Binding]
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
+    const [request, binding] = in
+
     $store.argument.binding = {
-        ...in,
+        operand: request.operand,
+        operand_type: request.operand_type,
+        value: binding.root,
+        span: binding.span,
         read: false,
         parts: [],
         last: 0

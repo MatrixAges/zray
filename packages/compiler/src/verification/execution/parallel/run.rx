@@ -11,26 +11,26 @@
 
     <Call
         fn="calls"
-        in={{
-            ...$ctx.next_parameter,
-            row: $ctx.parameters.row
-        }}
+        in={[
+            $ctx.next_parameter,
+            $ctx.parameters.row
+        ]}
     />
 
     <Loop on={$in.next < $in.end}>
         <Call module="next_call" />
     </Loop>
 
+    <Call
+        fn="bindings"
+        in={[
+            $ctx.parameters,
+            $ctx.next_call
+        ]}
+    />
+
     <Loop on={$in.index < $in.values.length}>
-        <Call
-            module="next_binding"
-            in={{
-                symbols: $in.scope.control.parallel_symbols,
-                first: $ctx.parameters.row,
-                values: $ctx.next_call.values,
-                index: 0
-            }}
-        />
+        <Call module="next_binding" />
     </Loop>
 
     <Return

@@ -1,0 +1,31 @@
+import type { Input as End } from "../../../store/transaction/fallthrough"
+import type { Input as Begin } from "../../../store/transaction/initialize_input"
+import type { Input } from "./model"
+
+export type Output = {
+    initialize: Begin,
+    fallthrough: End
+}
+
+export default function (in: Input): Output {
+    const { transaction, writer, store_count } = in
+
+    return {
+        initialize: {
+            ...transaction.omit(["block"]),
+            writer,
+            store_count
+        },
+        fallthrough: {
+            transaction: [
+                transaction.mode,
+                store_count
+            ],
+            body: transaction.pick([
+                "control",
+                "block"
+            ]),
+            writer
+        }
+    }
+}

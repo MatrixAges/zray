@@ -6,31 +6,14 @@
     <Call fn="tail/prepare" in={$in} />
 
     <Call
-        fn="../expression/emit/build"
-        in={{
-            source: {
-                nodes: $ctx.prepare.source.nodes,
-                literals: $ctx.prepare.source.tail_literals,
-                element: $ctx.prepare.values.element,
-                vector_type: null,
-                base: $ctx.prepare.source.expression_base
-            },
-            table: $ctx.prepare.expressions
-        }}
+        fn="map_expression"
+        in={[
+            $ctx.prepare,
+            false
+        ]}
     />
 
-    <Call
-        fn="tail/finish"
-        in={{
-            ...$ctx.prepare,
-            expressions: $ctx.build.table,
-            valid: $ctx.prepare.valid && $ctx.build.valid,
-            values: {
-                ...$ctx.prepare.values,
-                mapped: $ctx.build.root
-            }
-        }}
-    />
+    <Call fn="tail/finish" />
 
     <Return value={$ctx.finish} />
 </Module>

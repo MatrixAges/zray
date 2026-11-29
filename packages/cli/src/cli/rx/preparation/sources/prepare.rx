@@ -1,31 +1,32 @@
 <Module>
-    <Type from="../model" as="Preparation" />
+    <Type from="../workflow" as="Preparation" />
 
-    <Args in={Preparation.SourcePass} out={void} />
+    <Args in={Preparation.Input} out={Preparation.Input} />
 
-    <Loop on={$in.index < $in.paths.length}>
-        <Call
-            module="register"
-            in={{
-                root: $in.root,
-                paths: $in.functions.paths,
-                index: 0
+    <If on={$in.functions != null}>
+        <Loop on={$in.index < $in.paths.length}>
+            <Call
+                module="register"
+                in={{
+                    root: $in.root,
+                    paths: $in.functions.paths,
+                    index: 0
+                }}
+            />
+        </Loop>
+
+        <Return
+            value={{
+                ...$in,
+                phase: Preparation.Phase.Roots
             }}
         />
-    </Loop>
+    </If>
 
-    <Loop on={$in.running}>
-        <Call
-            module="roots"
-            in={{
-                preparation: $in.preparation,
-                scoped: $in.scoped,
-                functions: $in.functions,
-                seen: [],
-                count: $in.functions.paths.length,
-                index: 0,
-                running: $in.functions.paths.length != 0
-            }}
-        />
-    </Loop>
+    <Return
+        value={{
+            ...$in,
+            phase: Preparation.Phase.Done
+        }}
+    />
 </Module>

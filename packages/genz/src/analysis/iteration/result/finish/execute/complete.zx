@@ -9,21 +9,17 @@ import { astExpressionCount } from "../../../../../ast/rows/counts"
 import identifierRows from "../../../../aggregate/binding/identifier_rows"
 import { Completion } from "../model"
 
+import type { StateConversion } from "ast_rows"
 import type { Guard } from "../../../../aggregate/binding/model"
-import type { Complete as Input, Value } from "./model"
+import type { Input as Request, Value } from "./model"
+
+export type Input = [Request, Completion, StateConversion]
 
 export type Output = Value
 
 export default function (in: Input): Output {
-    const {
-        writer,
-        changed_name,
-        type_id,
-        completion,
-        state,
-        initial,
-        prepared
-    } = in
+    const [request, completion, prepared] = in
+    const { writer, changed_name, type_id, state, initial } = request
 
     const needs_guard = match completion {
         Completion.Prepared => false,

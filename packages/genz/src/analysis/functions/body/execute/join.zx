@@ -1,11 +1,18 @@
-import { collectAstSpans } from "ast_rows"
-
+import collectAstSpans from "../../../../ast/rows/collect_spans"
 import unpackSpan from "../../../tasks/worker/execute/reference"
 
 import type { Block as Output, Sections as Input } from "./model"
 
 export default function (in: Input): Output {
-    const span = collectAstSpans(in.writer, [], [], in.spans, 0, false, false)
+    const span = collectAstSpans([
+        in.writer,
+        [],
+        [],
+        in.spans,
+        0,
+        false,
+        false
+    ])
 
     return unpackSpan(span)
 }

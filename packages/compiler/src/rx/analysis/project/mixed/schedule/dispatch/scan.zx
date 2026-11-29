@@ -3,9 +3,7 @@ import memory from "memory"
 import source from "../../../source_graph/source"
 import { Kind } from "../../../source_graph/source"
 
-import type { Scan, Selected } from "./model"
-
-export type Input = Scan
+import type { Input, Selected } from "./model"
 
 export type Output = Selected
 
@@ -25,10 +23,10 @@ export default function (in: Input): Output {
         while: state => state.position < end && !state.selected,
         next: state => {
             const index = memory.readColumnIndex(order, state.position)
-            const row = source({
+            const row = source([
                 sources,
-                owner: index
-            })
+                index
+            ])
             const signature = row.kind == Kind.ZX ? signatures[index] : 0
             const skip = row.kind == Kind.Store || signature < 0
 

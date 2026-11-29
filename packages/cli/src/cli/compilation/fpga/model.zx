@@ -1,19 +1,48 @@
-import type { FpgaManifest, FpgaProgram } from "compilation_host"
+import type { FpgaManifest } from "compilation_host"
 
 export type ProofInput = {
     local_required: bool,
     function_contracts: bool[]
 }
 
-export type Input = ProofInput & {
-    program: FpgaProgram,
+export enum Stage {
+    Start,
+    Verify,
+    Lower,
+    Render,
+    Encode,
+    Done
+}
+
+export type Settings = {
     output: string,
     clocked: bool,
     ir_version: u32
+}
+
+export type Input = Settings & ProofInput & {
+    stage: Stage,
+    accepted: bool,
+    verilog?: string,
+    publication?: Publication,
+    manifest_json?: string
+}
+
+export type Step = {
+    stage: Stage,
+    publication?: Publication,
+    notice?: string
 }
 
 export type Publication = {
     path: string,
     notice: string,
     manifest: FpgaManifest
+}
+
+export type PublishInput = {
+    output: string,
+    publication?: Publication,
+    verilog?: string,
+    manifest?: string
 }

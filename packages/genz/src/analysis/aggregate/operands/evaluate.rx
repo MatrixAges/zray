@@ -1,0 +1,18 @@
+<Module>
+    <Type from="evaluation" as="Operands" />
+
+    <Args in={Operands.Source} out={Operands.Result} />
+
+    <Call fn="open_cursor" in={$in} />
+
+    <Loop on={$in.running}>
+        <Call module="operand" />
+    </Loop>
+
+    <Return
+        value={$ctx.operand.pick([
+            "bindings",
+            "prior"
+        ])}
+    />
+</Module>

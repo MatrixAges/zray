@@ -1,0 +1,74 @@
+<Module>
+    <Type from="workflow" as="Scopes" />
+    <Type from="index" as="Host" />
+
+    <Args in={Scopes.Input} out={Scopes.Input} />
+
+    <Store from="publication" as="session" />
+
+    <If on={$in.window != null && $in.binding != null && $in.declarations != null}>
+        <Call
+            fn="paths"
+            in={{
+                root: $in.window.scope.owner,
+                source: $in.window.library_paths
+            }}
+        />
+
+        <Call
+            module="modules"
+            in={{
+                binding: $in.binding,
+                sources: $in.workspace.sources,
+                row: 0,
+                status: Host.Admission.Valid,
+                aliases: $in.workspace.aliases,
+                published: []
+            }}
+        />
+
+        <If on={$ctx.modules.status != Host.Admission.Valid}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Scopes.Phase.Done,
+                    status: $ctx.modules.status
+                }}
+            />
+        </If>
+
+        <Call
+            fn="settings"
+            in={{
+                names: $in.declarations.names,
+                root: $in.window.scope.owner,
+                includes: $in.workspace.sources.default_includes
+            }}
+        />
+
+        <Call
+            fn="record_results"
+            in={{
+                paths: $ctx.paths,
+                settings: $ctx.settings,
+                modules: $ctx.modules.published
+            }}
+            setter={[$store.session.result]}
+        />
+
+        <Return
+            value={{
+                ...$in,
+                phase: Scopes.Phase.Next,
+                row: $in.row + 1
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Scopes.Phase.Done
+        }}
+    />
+</Module>

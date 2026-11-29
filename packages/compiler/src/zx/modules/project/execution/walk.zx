@@ -1,0 +1,30 @@
+import { WalkAction } from "./model"
+
+import type { Next as Output, Walk as Input } from "./model"
+
+export default function (in: Input): Output {
+    const { child, completed, suspended, first } = in
+
+    return match {
+        child != null => {
+            action: WalkAction.Push,
+            row: child,
+            first
+        },
+        completed != null => {
+            action: WalkAction.Resume,
+            row: suspended,
+            first: suspended + 1
+        },
+        first < in.count => {
+            action: WalkAction.Visit,
+            row: first,
+            first: first + 1
+        },
+        _ => {
+            action: WalkAction.Close,
+            row: in.depth > 1 ? in.row : null,
+            first
+        }
+    }
+}

@@ -1,0 +1,44 @@
+import memory from "memory"
+
+import type { WorkspaceMember, WorkspacePlan } from "lint_workflow_host"
+import type { ListColumn, ReadColumn, TextColumn } from "memory"
+
+export type Input = {
+    root: string,
+    root_manifest: string,
+    members: u64,
+    paths: TextColumn,
+    entries: ReadColumn,
+    exports: ListColumn
+}
+
+export type Output = WorkspacePlan
+
+export default function (in: Input): Output {
+    const empty: WorkspaceMember[] = []
+
+    const members = loop({
+        index: 0,
+        items: empty
+    }, {
+        while: state => state.index < in.members,
+        next: state => {
+            const index = state.index
+            const row = {
+                path: memory.readTextColumn(in.paths, index),
+                entry: memory.readOptionalTextColumn(in.entries, index) != null,
+                has_exports: memory.listLength(in.exports, index) != 0
+            }
+
+            state.items = state.items.push(row)[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    return {
+        root: in.root,
+        root_manifest: in.root_manifest,
+        members
+    }
+}

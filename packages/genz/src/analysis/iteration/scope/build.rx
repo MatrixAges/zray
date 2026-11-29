@@ -6,16 +6,11 @@
     <Call fn="collect" in={$in.pick(["bindings"])} />
 
     <Call
-        fn="../../aggregate/binding/plan"
-        in={{
-            ...$in.pick([
-                "expression_base",
-                "statement_base",
-                "serial"
-            ]),
-            value: $in.result,
-            body_count: $ctx.collect.tags.length
-        }}
+        fn="plan"
+        in={[
+            $in,
+            $ctx.collect.tags.length
+        ]}
     />
 
     <Call fn="../../aggregate/binding/rows.requireAllocation" in={$ctx.plan.valid} />
@@ -29,21 +24,21 @@
     />
 
     <Call
-        module="../../aggregate/binding/publish"
-        in={{
-            ...$in.pick([
-                "writer",
-                "frame"
+        fn="../../aggregate/binding/publish_request"
+        in={[
+            $in.pick([
+                "frame",
+                "writer"
             ]),
-            plan: {
-                ...$ctx.plan,
-                name: $ctx.retainLoweringText
-            },
-            body: $ctx.collect,
-            guard: null,
-            uses_allocator: false
-        }}
+            $ctx.plan,
+            $ctx.retainLoweringText,
+            $ctx.collect,
+            null,
+            false
+        ]}
     />
+
+    <Call module="../../aggregate/binding/publish" />
 
     <Return value={$ctx.publish} />
 </Module>

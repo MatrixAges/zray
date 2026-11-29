@@ -3,14 +3,16 @@
 
     <Args in={Digest.Collect} out={u8[]} />
 
-    <Store from="entries" as="state" />
-
     <Loop on={$in.index < $in.names.length}>
         <Call
             module="collect_step"
             in={{
                 ...$in,
-                index: 0
+                index: 0,
+                collected: {
+                    names: [],
+                    tags: []
+                }
             }}
         />
     </Loop>
@@ -18,7 +20,7 @@
     <Call
         fn="build_payload"
         in={{
-            collected: $store.state.collected,
+            collected: $ctx.collect_step.collected,
             all_entries: $in.all_entries
         }}
     />

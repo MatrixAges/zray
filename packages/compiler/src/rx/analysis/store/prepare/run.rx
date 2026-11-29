@@ -32,16 +32,10 @@
         setter={[$store.definition.effect]}
     />
 
-    <Call fn="read_count" in={$store.definition.effect} />
+    <Call fn="open_objects" in={$store.definition.effect} />
 
     <Loop on={$in.row < $in.count}>
-        <Call
-            module="compile"
-            in={{
-                count: $ctx.read_count,
-                row: 0
-            }}
-        />
+        <Call module="compile" />
     </Loop>
 
     <Call

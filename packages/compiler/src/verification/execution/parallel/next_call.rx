@@ -32,13 +32,15 @@
 
     <Call module="../block/boolean" />
 
-    <Return
-        value={{
-            ...$in,
-            next: $in.next + 1,
-            path: $ctx.boolean,
-            violations: $ctx.violation,
-            values: $ctx.collect
-        }}
+    <Call
+        fn="advance_call"
+        in={[
+            $in,
+            $ctx.boolean,
+            $ctx.violation,
+            $ctx.collect
+        ]}
     />
+
+    <Return value={$ctx.advance_call} />
 </Module>

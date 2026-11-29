@@ -11,18 +11,12 @@
         ]}
     />
 
-    <Call
-        fn="body"
-        in={{
-            head: $ctx.receiveHead,
-            maximum_archive: $in.maximum_archive
-        }}
-    />
+    <Call fn="body" />
 
-    <If on={$ctx.body != Download.Status.Ready}>
+    <If on={$ctx.body.status != Download.Status.Ready}>
         <Return
             value={{
-                status: $ctx.body
+                status: $ctx.body.status
             }}
         />
     </If>
@@ -31,7 +25,7 @@
         fn="index.readBody"
         in={[
             $in.reader,
-            $in.maximum_archive
+            $ctx.body.limit
         ]}
     />
 

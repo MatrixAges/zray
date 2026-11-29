@@ -1,9 +1,9 @@
-import type { ArchiveIdentity } from "installation_host"
+import type { ManifestData } from "package_workspace_host"
 import type { Build, Package } from "./lock"
 
 export type Input = {
     build: Build,
-    manifest: ArchiveIdentity,
+    manifest: ManifestData,
     source: string,
     digest: string
 }
@@ -21,7 +21,7 @@ export default function (in: Input, {
         archive: {
             source,
             sha256: digest,
-            declarations: manifest.declarations
+            declarations: manifest.dependencies
         }
     }
 

@@ -4,17 +4,16 @@ import owner from "./owner"
 
 import type { Context } from "./model"
 
-export type Input = {
-    context: Context,
-    first: u64
-}
+export type Input = [Context, u64]
 
 export type Output = bool
 
 export default function (in: Input): Output {
+    const [context, first] = in
+
     return loop({
-        context: in.context,
-        index: in.first,
+        context,
+        index: first,
         valid: true
     }, {
         while: current =>

@@ -1,0 +1,42 @@
+<Module>
+    <Type from="model" as="Semantic" />
+    <Type from="../model" as="Lint" />
+
+    <Args in={Semantic.Analysis} out={Semantic.Step} />
+
+    <If on={!$in.valid}>
+        <Return
+            value={{
+                stage: Semantic.Stage.Done,
+                outcome: Lint.SemanticOutcome.Invalid
+            }}
+        />
+    </If>
+
+    <If on={$in.items != null}>
+        <Call
+            module="../reachable/run"
+            in={{
+                items: $in.items,
+                maximum_lines: $in.maximum_lines
+            }}
+        />
+
+        <If on={$ctx.run != null}>
+            <Return
+                value={{
+                    stage: Semantic.Stage.Done,
+                    outcome: Lint.SemanticOutcome.Invalid,
+                    failure: $ctx.run
+                }}
+            />
+        </If>
+    </If>
+
+    <Return
+        value={{
+            stage: Semantic.Stage.Link,
+            gateway: $in.gateway
+        }}
+    />
+</Module>

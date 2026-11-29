@@ -9,13 +9,16 @@ export type Unit = Span & {
     type_id: u32
 }
 
-export type Input = Span
+export type Input = [u64, u64]
 
 export type Output = Unit
 
 export default function (in: Input): Output {
+    const [start, end] = in
+
     return {
-        ...in,
+        start,
+        end,
         kind: ExpressionKind.Unit,
         payload: 0,
         type_id: scalar_void

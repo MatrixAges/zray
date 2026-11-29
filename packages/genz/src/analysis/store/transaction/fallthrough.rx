@@ -18,12 +18,7 @@
 
     <Call fn="../rows.readAstOrigin" in={$in.writer} />
 
-    <Call
-        fn="commit"
-        in={{
-            ...$ctx.readAstOrigin
-        }}
-    />
+    <Call fn="commit" />
 
     <Call fn="../rows.requireAllocation" in={$ctx.commit.valid} />
 
@@ -55,10 +50,10 @@
 
     <Call
         fn="../../node_headers/block/span"
-        in={{
-            start: $ctx.readAstOrigin.statement_base,
-            count: $ctx.commit.statements.tags.length
-        }}
+        in={[
+            $ctx.readAstOrigin.statement_base,
+            $ctx.commit.statements.tags.length
+        ]}
     />
 
     <Return value={$ctx.span} />

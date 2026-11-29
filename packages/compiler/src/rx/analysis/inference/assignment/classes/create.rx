@@ -4,28 +4,19 @@
 
     <Args in={Classes.Input} out={AssignmentClasses.Created} />
 
-    <Call
-        module="payload/run"
-        in={{
-            view: $in.view,
-            initial_count: $in.nodes.kinds.length
-        }}
-    />
+    <Call fn="payload_request" in={$in} />
+
+    <Call module="payload/run" />
 
     <Call
-        module="build"
-        in={{
-            payloads: $ctx.run,
-            nodes: $in.nodes,
-            edges: $in.rows.edges,
-            count: $ctx.run.initial.length + $ctx.run.registered.length
-        }}
+        fn="build_input"
+        in={[
+            $in,
+            $ctx.run
+        ]}
     />
 
-    <Return
-        value={{
-            ...$ctx.run,
-            ...$ctx.build
-        }}
-    />
+    <Call module="build" />
+
+    <Return value={$ctx.build} />
 </Module>

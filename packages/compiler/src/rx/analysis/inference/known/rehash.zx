@@ -4,10 +4,7 @@ import find from "core/integer/map/find"
 
 import type { State as Table } from "core/integer/map/model"
 
-export type Input = {
-    previous: Table,
-    capacity: u64
-}
+export type Input = [Table, u64]
 
 export type Output = {
     metadata: u8[],
@@ -16,6 +13,8 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const [previous, capacity] = in
+
     const empty_bytes: u8[] = []
     const empty_u32s: u32[] = []
 
@@ -25,7 +24,7 @@ export default function (in: Input): Output {
         keys: empty_u32s,
         values: empty_u32s
     }, {
-        while: state => state.index < in.capacity,
+        while: state => state.index < capacity,
         next: state => {
             state.metadata = state.metadata.push(free)[0]
             state.keys = state.keys.push(0)[0]
@@ -38,8 +37,6 @@ export default function (in: Input): Output {
             "values"
         ])
     })
-
-    const { previous } = in
 
     return loop({
         index: 0,

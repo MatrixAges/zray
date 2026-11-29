@@ -1,0 +1,25 @@
+import { Phase } from "./model"
+
+import type { Step, Visited } from "./model"
+
+export type Input = {
+    root_count: u64,
+    index: u64,
+    visited: Visited
+}
+
+export type Output = Step
+
+export default function (in: Input): Output {
+    if (in.index < in.root_count) {
+        return {
+            phase: Phase.ReadRoot,
+            index: in.index
+        }
+    }
+
+    return {
+        phase: Phase.Graph,
+        imports: in.visited.imports
+    }
+}

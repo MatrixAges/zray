@@ -5,43 +5,10 @@
 
     <Store from="dependencies" as="dependencies" />
 
-    <Call fn="../frontier/init" in={$in.end} />
-
-    <Call
-        fn="../enqueue"
-        in={{
-            seen: $ctx.init.seen,
-            queue: $ctx.init.queue,
-            end: 0,
-            targets: $in.roots,
-            first: 0
-        }}
-    />
-
-    <Call
-        fn="../frontier/select"
-        in={{
-            queue: $ctx.enqueue.queue,
-            cursor: 0,
-            end: $ctx.enqueue.end
-        }}
-    />
+    <Call fn="open_scan" in={$in} />
 
     <Loop on={$in.owner != null}>
-        <Call
-            module="advance"
-            in={{
-                sources: $in.pick([
-                    "zx_count",
-                    "rx_end"
-                ]),
-                starts: $ctx.init.starts,
-                ends: $ctx.init.ends,
-                ...$ctx.enqueue,
-                ...$ctx.select,
-                edge_end: 0
-            }}
-        />
+        <Call module="advance" />
     </Loop>
 
     <Call fn="targets" in={$store.dependencies.publication} />

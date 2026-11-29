@@ -1,0 +1,32 @@
+import type { AstOrigin } from "ast_rows"
+import type { TransformKind } from "core/expression_table/kinds"
+import type { Input as Output } from "../../predicates/model"
+
+export type Input = [AstOrigin, TransformKind, u32, u32, u8[], u8[], u64, u64]
+
+export default function (in: Input): Output {
+    const [
+        origin,
+        kind,
+        source,
+        callback,
+        label,
+        capture,
+        outer_count,
+        element_count
+    ] = in
+
+    return {
+        ...origin.pick([
+            "expression_base",
+            "statement_base"
+        ]),
+        kind,
+        source,
+        callback,
+        label,
+        capture,
+        outer_count,
+        element_count
+    }
+}

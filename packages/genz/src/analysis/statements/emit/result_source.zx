@@ -1,0 +1,44 @@
+import integers from "std:integer"
+
+import { fuse_route } from "../block/const"
+
+import type { Input } from "./model"
+
+export type Candidate = {
+    symbol: u32,
+    value: u32,
+    result: u32
+}
+
+export type Output = {
+    source?: u32,
+    candidate?: Candidate
+}
+
+export default function (in: Input): Output {
+    const { context, statement, route } = in
+    const { control } = context
+
+    const payload = integers.widen(control.statement_payloads[statement])
+    const source = control.results[payload]
+    const bits = integers.widenByte(route)
+    const fuse = integers.andBits(bits, integers.widenByte(fuse_route)) != 0
+
+    if (source == null || !fuse) {
+        return {
+            source,
+            candidate: null
+        }
+    }
+
+    const previous = integers.widen(control.statement_payloads[statement - 1])
+
+    return {
+        source,
+        candidate: {
+            symbol: control.constant_symbols[previous],
+            value: control.constant_values[previous],
+            result: source
+        }
+    }
+}

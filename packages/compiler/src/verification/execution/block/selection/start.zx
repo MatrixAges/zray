@@ -2,15 +2,14 @@ import integers from "std:integer"
 
 import { smt_false, smt_true } from "../../../scalar/const"
 
-import type { Payload } from "../model"
+import type { Outcome as Guard, Payload } from "../model"
 import type { Cases as Output } from "./model"
 
-export type Input = Payload & {
-    subject: string
-}
+export type Input = [Payload, Guard, string?]
 
 export default function (in: Input): Output {
-    const { scope, payload, subject, path, violations } = in
+    const [request, guard, subject] = in
+    const { scope, payload } = request
 
     const first = integers.widen(scope.control.selection_first[payload])
     const count = integers.widen(scope.control.selection_count[payload])
@@ -19,10 +18,10 @@ export default function (in: Input): Output {
         scope,
         row: first,
         end: first + count,
-        subject,
-        path,
+        subject: subject ?? "",
+        path: guard.path,
         unmatched: smt_true,
         continuation: smt_false,
-        violations
+        violations: guard.violations
     }
 }

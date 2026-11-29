@@ -10,13 +10,7 @@
     <Call fn="is_parallel" in={$in.route} />
 
     <If on={$ctx.is_parallel}>
-        <Call
-            fn="parallel_calls"
-            in={$in.pick([
-                "context",
-                "statement"
-            ])}
-        />
+        <Call fn="parallel_calls" in={$in} />
 
         <Call
             fn="set_effects"
@@ -29,17 +23,7 @@
 
         <Call
             module="../../parallel/emit/execute/run"
-            in={{
-                ...$ctx.parallel_calls,
-                ...$in.context.pick([
-                    "frame",
-                    "writer",
-                    "function_inputs",
-                    "function_outputs",
-                    "used",
-                    "names"
-                ])
-            }}
+            in={$ctx.parallel_calls}
         />
 
         <Call
@@ -59,10 +43,10 @@
     <Call fn="is_binding" in={$in.route} />
 
     <If on={$ctx.is_binding}>
-        <Call fn="binding" in={$in} />
+        <Call fn="binding_task" in={$in} />
 
-        <If on={$ctx.binding.publication != null}>
-            <Call module="../../binding/execute/run" in={$ctx.binding.publication} />
+        <If on={$ctx.binding_task != null}>
+            <Call module="../../tasks/start/execute/run" in={$ctx.binding_task} />
 
             <Call
                 fn="publish"
@@ -70,7 +54,7 @@
                     $in.context.writer,
                     $in.index,
                     $ctx.prefix,
-                    $ctx.run,
+                    $ctx.run.span,
                     false
                 ]}
             />
@@ -78,14 +62,21 @@
             <Return value={$ctx.publish} />
         </If>
 
-        <If on={$ctx.binding.task_span != null}>
+        <Call fn="binding" in={$in} />
+
+        <If on={$ctx.binding.publication != null}>
+            <Call
+                module="../../binding/execute/write_binding"
+                in={$ctx.binding.publication}
+            />
+
             <Call
                 fn="publish"
                 in={[
                     $in.context.writer,
                     $in.index,
                     $ctx.prefix,
-                    $ctx.binding.task_span,
+                    $ctx.write_binding,
                     false
                 ]}
             />
@@ -94,6 +85,25 @@
         </If>
 
         <Return value={null} />
+    </If>
+
+    <Call fn="is_result" in={$in.route} />
+
+    <If on={$ctx.is_result}>
+        <Call module="result" in={$in} />
+
+        <Call
+            fn="publish"
+            in={[
+                $in.context.writer,
+                $in.index,
+                $ctx.prefix,
+                $ctx.result.span,
+                $ctx.result.consumed_previous
+            ]}
+        />
+
+        <Return value={$ctx.publish} />
     </If>
 
     <Call fn="body" in={$in} />

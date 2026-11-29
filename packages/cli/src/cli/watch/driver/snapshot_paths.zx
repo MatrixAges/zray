@@ -1,0 +1,27 @@
+import type { Observation } from "../observation/model"
+import type { Entry } from "./observation"
+
+export type Input = Observation[]
+
+export type Output = Entry[]
+
+export default function (in: Input): Output {
+    const empty: Entry[] = []
+
+    return loop({
+        index: 0,
+        paths: empty
+    }, {
+        while: state => state.index < in.length,
+        next: state => {
+            const row = in[state.index]
+
+            state.paths = state.paths.push({
+                directory: row.directory_entries,
+                path: row.path
+            })[0]
+            state.index += 1
+        },
+        return: state => state.paths
+    })
+}

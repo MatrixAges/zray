@@ -1,35 +1,44 @@
-import type { Stage, UnbundledModule } from "library_stage_host"
+import type { PreparedBundle, UnbundledModule } from "library_stage_host"
+import type { TextColumn } from "memory"
 import type { NativeModules, Setup } from "../../command/scope/model"
 
 export type Preparation = {
-    resources: Stage,
     directory: string,
     setup: Setup,
     modules: NativeModules,
     count: u64
 }
 
-export type Output = {
-    library_paths: string[],
+export type Cursor = {
     external_includes: string[],
-    unbundled: UnbundledModule[]
+    unbundled: UnbundledModule[],
+    bundled: PreparedBundle[],
+    index: u64,
+    pending?: BundleRequest,
+    response?: BundleResponse
 }
 
 export type Step = Preparation & {
-    external_includes: string[],
-    unbundled: UnbundledModule[],
+    cursor: Cursor
+}
+
+export type BundleRequest = {
     index: u64,
-    running: bool
+    root: string,
+    includes: string[]
+}
+
+export type BundleResponse = {
+    includes: string[],
+    paths: TextColumn,
+    count: u64
 }
 
 export type ModuleInput = {
-    resources: Stage,
     directory: string,
-    index: u64,
-    root: string,
     name: string,
     includes: string[],
     external_includes: string[],
-    has_bundle: bool,
+    bundle?: BundleResponse,
     header?: string
 }

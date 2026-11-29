@@ -1,39 +1,35 @@
 <Module>
-    <Type from="model" as="State" />
+    <Type from="model" as="Discovery" />
 
-    <Args in={State.SourceImport} out={void} />
+    <Args in={Discovery.Exchange} out={Discovery.Exchange} />
 
-    <If on={$in.resolved.file}>
-        <Call
-            fn="index.selectImportFile"
-            in={[
-                $in.discovery,
-                $in.owner,
-                $in.resolved.path,
-                $in.reference
-            ]}
-        />
-
-        <If on={$ctx.selectImportFile != null}>
-            <Call
-                module="register_text"
-                in={{
-                    discovery: $in.discovery,
-                    known: $in.known,
-                    path: $ctx.selectImportFile
+    <If on={$in.resolved != null}>
+        <If on={$in.resolved.file}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Discovery.Phase.SelectFile,
+                    waiting: true,
+                    path: $in.resolved.path
                 }}
             />
         </If>
 
-        <Else>
-            <Call
-                module="register_text"
-                in={{
-                    discovery: $in.discovery,
-                    known: $in.known,
-                    path: $in.resolved.path
-                }}
-            />
-        </Else>
+        <Call
+            module="register_text"
+            in={{
+                ...$in,
+                path: $in.resolved.path
+            }}
+        />
+
+        <Return value={$ctx.register_text} />
     </If>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Discovery.Phase.Done
+        }}
+    />
 </Module>

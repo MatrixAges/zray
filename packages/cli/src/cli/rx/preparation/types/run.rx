@@ -1,19 +1,11 @@
 <Module>
-    <Type from="../model" as="Preparation" />
+    <Type from="../scan" as="Scan" />
 
-    <Args in={Preparation.TypePass} out={Preparation.PassResult} />
+    <Args in={Scan.Input} out={Scan.Input} />
 
-    <Store from="seen" as="seen" />
+    <Loop on={!$in.waiting && $in.phase != Scan.Phase.Done}>
+        <Call module="../scan_step" in={$in} />
+    </Loop>
 
-    <Call
-        fn="seed_seen"
-        in={{
-            paths: $in.initial_paths
-        }}
-        setter={[$store.seen.visited]}
-    />
-
-    <Call module="walk" in={$in.omit(["initial_paths"])} />
-
-    <Return value={$ctx.walk} />
+    <Return value={$ctx.scan_step} />
 </Module>

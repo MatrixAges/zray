@@ -1,24 +1,24 @@
-import memory from "memory"
+import edgeAt from "../edge_at"
 
-import type { TextColumn } from "memory"
 import type { Input as Plan } from "../model"
 
 export type Input = {
     input: Plan,
-    names: TextColumn,
     edge: u64
 }
 
 export type Output = string
 
 export default function (in: Input): Output {
-    const { input, names, edge } = in
-    const { owner, targets, aliases, surfaces } = input
+    const { input } = in
 
-    const target = memory.readListIndex(targets, owner, edge)
-    const name = memory.readTextColumn(names, target)
-    const alias = memory.readListText(aliases, owner, edge)
-    const root = surfaces[owner].root
+    const edge = edgeAt({
+        routes: input.omit(["name"]),
+        index: in.edge
+    })
 
-    return `${root}/pkg.yaml: dependency ${alias}: target ${name} has no public modules`
+    const name = input.graph.manifests[edge.target].name
+    const root = input.surfaces[input.owner].root
+
+    return `${root}/pkg.yaml: dependency ${edge.name}: target ${name} has no public modules`
 }

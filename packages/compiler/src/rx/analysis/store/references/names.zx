@@ -1,28 +1,23 @@
 import memory from "memory"
 import columns from "memory/columns"
 
-import type { Prepare } from "./model"
-
-export type Input = Prepare.Omit("index")
-
-export type Output = {
-    explicit?: string,
-    fallback: string
-}
+import type { Declaration as Output, Prepare as Input } from "./model"
 
 export default function (in: Input): Output {
-    const { alias, layout, stores, owner } = in
+    const { alias, index, layout, stores, owner } = in
 
     const fallback = memory.readTextColumn(stores.names, owner - stores.first)
 
     if (alias == null) {
         return {
+            index,
             explicit: null,
             fallback
         }
     }
 
     return {
+        index,
         explicit: columns.readBorrowedRowText(alias, layout.attribute_value),
         fallback
     }

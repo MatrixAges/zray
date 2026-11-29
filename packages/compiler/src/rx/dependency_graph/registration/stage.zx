@@ -1,9 +1,15 @@
-import type { Effect as Input } from "./model"
+export type Input = [u64, u8[]?, string?]
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
-    $store.registration.effect = in
+    const [row, path, message] = in
+
+    $store.registration.effect = {
+        row,
+        path,
+        message
+    }
 }

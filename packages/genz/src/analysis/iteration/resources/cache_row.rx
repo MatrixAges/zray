@@ -7,18 +7,9 @@
 
     <Call
         fn="set_cache_entry"
-        in={{
-            type_id: $in.types[$in.row],
-            value: $in.values[$in.row]
-        }}
+        in={$in}
         setter={[$store.cache.entry]}
     />
 
-    <Return
-        value={{
-            ...$in,
-            row: $in.row + 1,
-            running: $in.row + 1 < $in.types.length
-        }}
-    />
+    <Return value={$ctx.set_cache_entry} />
 </Module>

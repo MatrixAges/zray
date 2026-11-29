@@ -1,0 +1,30 @@
+import type { Outcome as Child } from "../model"
+import type { Cases as Output } from "./model"
+
+export type Selected = [Child, string, string]
+
+export type Input = [Output, Selected?]
+
+export default function (in: Input): Output {
+    const [cursor, selected] = in
+
+    const row = cursor.row + 1
+
+    if (selected == null) {
+        return {
+            ...cursor,
+            row,
+            fallback: cursor.scope.control.case_bodies[cursor.row]
+        }
+    }
+
+    const [child, continuation, unmatched] = selected
+
+    return {
+        ...cursor,
+        row,
+        violations: child.violations,
+        continuation,
+        unmatched
+    }
+}

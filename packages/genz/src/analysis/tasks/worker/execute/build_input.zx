@@ -1,0 +1,18 @@
+import type { AstOrigin } from "ast_rows"
+import type { Input as Output } from "../finish_model"
+import type { Finish } from "./model"
+
+export type Input = [Finish, u32, AstOrigin]
+
+export default function (in: Input): Output {
+    const [request, declaration_base, bases] = in
+
+    return {
+        ...request.omit([
+            "writer",
+            "slot"
+        ]),
+        declaration_base,
+        bases
+    }
+}

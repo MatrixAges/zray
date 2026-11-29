@@ -1,5 +1,3 @@
-export type SemanticLint = opaque
-
 export type SemanticProject = {
     root: string,
     entry?: string,
@@ -9,11 +7,6 @@ export type SemanticProject = {
 export type LintItem = {
     path: string,
     source?: u8[]
-}
-
-export type LintGateway = {
-    valid: bool,
-    services?: LintItem[]
 }
 
 export enum Layout {
@@ -57,18 +50,6 @@ export type WorkspacePlan = {
     root: string,
     root_manifest: string,
     members: WorkspaceMember[]
-}
-
-export type WorkspaceLoad = {
-    plan?: WorkspacePlan,
-    diagnostic?: string
-}
-
-export type MemberConfiguration = {
-    valid: bool,
-    output?: u8[],
-    diagnostic?: string,
-    error_name?: string
 }
 
 export type XmlSpan = {
@@ -148,56 +129,6 @@ export declare function checkLintZx(allocator, source: u8[], path: string): Sour
     throws { OutOfMemory }
 export declare function formatSource(allocator, source: u8[], path: string): FormattedSource
     throws { OutOfMemory }
-
-export declare function loadSemanticProject(
-    allocator,
-    check: SemanticLint,
-    manifest: bool
-): SemanticProject? throws { SourceLoadFailure, OutOfMemory }
-export declare function analyzeSemanticLibrary(
-    check: SemanticLint,
-    export_override: string?
-): LintItem[]? throws { SourceLoadFailure }
-export declare function linkSemanticLibrary(check: SemanticLint, gateway: bool): void throws { SourceLoadFailure }
-
-export declare function collectLintStore(
-    check: SemanticLint,
-    root: string,
-    path: string,
-    entry: string
-): bool throws { SourceLoadFailure }
-export declare function collectLintStoreTypes(check: SemanticLint, path: string): bool throws { SourceLoadFailure }
-export declare function checkLintStoreTypes(check: SemanticLint, path: string): bool throws { SourceLoadFailure }
-export declare function analyzeLintGateway(
-    allocator,
-    check: SemanticLint,
-    path: string
-): LintGateway throws { SourceLoadFailure, OutOfMemory }
-
-export declare function discoverLintWorkspace(
-    allocator,
-    io,
-    check: SemanticLint,
-    path: string
-): string? throws { SourceLoadFailure, OutOfMemory }
-
-export declare function resolveLintWorkspace(
-    allocator,
-    io,
-    check: SemanticLint,
-    path: string
-): WorkspaceLoad throws { SourceLoadFailure, OutOfMemory }
-export declare function lintMemberSemantics(
-    check: SemanticLint,
-    path: string,
-    root_manifest: string
-): bool throws { SourceLoadFailure }
-
-export declare function reportLintMemberConfiguration(
-    check: SemanticLint,
-    path: string,
-    result: MemberConfiguration
-): bool throws { SourceLoadFailure }
 
 export declare function readInput(
     allocator,

@@ -1,0 +1,52 @@
+<Module>
+    <Type from="index" as="IO" />
+    <Type from="model" as="Compile" />
+
+    <Args in={Compile.Request} out={Compile.Outcome} />
+
+    <If on={$in.project_failure != null}>
+        <Call fn="stage_diagnostic" in={$in.project_failure} />
+
+        <Return
+            value={{
+                status: IO.Status.Failed,
+                diagnostic: $ctx.stage_diagnostic
+            }}
+        />
+    </If>
+
+    <Call fn="../workspace_files/index.fromText" in={$in.input} />
+
+    <Call fn="../lint/is_manifest" />
+
+    <If on={$in.settings.verifying && $ctx.is_manifest}>
+        <Return
+            value={{
+                status: IO.Status.LibraryProof
+            }}
+        />
+    </If>
+
+    <If on={$in.settings.native && $in.settings.library}>
+        <Return
+            value={{
+                status: IO.Status.LibraryBuild,
+                library_manifest: $ctx.is_manifest
+            }}
+        />
+    </If>
+
+    <Call fn="../lint/is_rx" in={$ctx.fromText} />
+
+    <If on={$ctx.is_rx}>
+        <Return
+            value={{
+                status: IO.Status.RunRx
+            }}
+        />
+    </If>
+
+    <Call module="application" in={$in} />
+
+    <Return value={$ctx.application} />
+</Module>

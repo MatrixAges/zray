@@ -1,0 +1,17 @@
+import type { Output as Registered } from "../../solve/read_assignment_payload"
+import type { Output as Merge } from "./merge"
+import type { Iteration as Output, Request } from "./workflow"
+
+export type Input = [Request, Merge, Registered?]
+
+export default function (in: Input): Output {
+    const [request, merged, registered] = in
+
+    return {
+        request,
+        next: merged.next,
+        other: registered == null ? null : merged.other,
+        value: registered == null ? 0 : registered.id,
+        remaining: registered == null ? 0 : registered.remaining
+    }
+}

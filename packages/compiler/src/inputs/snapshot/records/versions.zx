@@ -6,7 +6,7 @@ import { header_width, row_width } from "./const"
 
 import type { Document } from "../../fingerprint/model"
 import type { Snapshot } from "./model"
-import type { Version, WriteRows } from "./write_shape"
+import type { Version, Write } from "./write_shape"
 
 export type Input = {
     target: Snapshot,
@@ -20,7 +20,7 @@ export type Row = {
     position: u64
 }
 
-export type Output = WriteRows?
+export type Output = Write?
 
 export default function (in: Input): Output {
     const rows: Row[] = []
@@ -135,6 +135,8 @@ export default function (in: Input): Output {
     }
 
     return {
+        context: in.target.context,
+        digest: in.digest,
         count: collected.paths.length,
         paths: collected.paths,
         versions: collected.versions

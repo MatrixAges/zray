@@ -4,15 +4,17 @@
 
     <Args in={Sequences.Replay} out={Projection.Diagnostic?} />
 
+    <Call
+        fn="cursor"
+        in={[
+            $in,
+            0,
+            null
+        ]}
+    />
+
     <Loop on={$in.diagnostic == null && $in.row < $in.request.values.length}>
-        <Call
-            module="advance"
-            in={{
-                request: $in,
-                row: 0,
-                diagnostic: null
-            }}
-        />
+        <Call module="advance" />
     </Loop>
 
     <Return value={$ctx.advance.diagnostic} />

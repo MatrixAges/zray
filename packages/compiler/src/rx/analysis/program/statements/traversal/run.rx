@@ -33,17 +33,9 @@
     </If>
 
     <If on={$in.row < $in.events.length}>
-        <Call
-            module="step"
-            in={{
-                control: $in.control,
-                scopes: $in.scopes,
-                events: $in.events,
-                call_ids: $in.shape.steps.firsts,
-                row: $in.row,
-                offset: $in.offset
-            }}
-        />
+        <Call fn="scan_request" in={$in} />
+
+        <Call module="step" />
 
         <Call
             fn="next_output"

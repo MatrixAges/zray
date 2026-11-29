@@ -7,24 +7,22 @@
     <Call fn="../../../../ast/rows/uncaptured_origin" in={$in.writer} />
 
     <Call
-        module="../build"
-        in={{
-            ...$in.omit([
-                "writer",
-                "slot"
-            ]),
-            declaration_base: $ctx.astDeclarationCount,
-            bases: $ctx.uncaptured_origin
-        }}
+        fn="build_input"
+        in={[
+            $in,
+            $ctx.astDeclarationCount,
+            $ctx.uncaptured_origin
+        ]}
     />
+
+    <Call module="../build" />
 
     <Call
         module="publish"
-        in={{
-            writer: $in.writer,
-            slot: $in.slot,
-            fragment: $ctx.build
-        }}
+        in={[
+            $in,
+            $ctx.build
+        ]}
     />
 
     <Return value={$ctx.publish} />

@@ -4,9 +4,7 @@ import type { Layout } from "../../terms/layout"
 import type { Value } from "../expression/effect/model"
 import type { Payload } from "./model"
 
-export type Input = Payload.Pick("scope", "payload") & {
-    value: Value
-}
+export type Input = [Payload, Value]
 
 export type Output = {
     symbols: u32?[],
@@ -18,7 +16,8 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { scope, payload, value } = in
+    const [request, value] = in
+    const { scope, payload } = request
 
     const control = scope.control
 

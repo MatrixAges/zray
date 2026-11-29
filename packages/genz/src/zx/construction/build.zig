@@ -1,5 +1,6 @@
 const std = @import("std");
-const ir = @import("zx").ir;
+const zx = @import("zx");
+const ir = zx.ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const publication = @import("publication.zig");
@@ -11,15 +12,39 @@ pub fn lower(self: *Lower, id: ir.TypeId, value: node.ExpressionId, layout: ?nod
     const index = @backingInt(id);
     const selected = self.state_active and self.state_plan.selected[index];
     const target = if (layout) |item| @backingInt(item) else null;
+    const Borrow = std.meta.Child(@FieldType(Preparation, "borrow"));
+    const Functions = std.meta.Child(@FieldType(Borrow, "functions"));
+    const program: *const ir.Program = &self.program;
+    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Borrow, "types")), program.types);
+    const nodes = self.builder.nodes;
+
+    const functions: Functions = .{
+        .output_types = program.functions.output_types,
+        .native_modules = program.functions.native_modules,
+        .expressions = zx.columns.slice(@FieldType(Functions, "expressions"), program.functions.expressions),
+        .stores = zx.columns.slice(@FieldType(Functions, "stores"), program.functions.stores),
+        .contracts = zx.columns.slice(@FieldType(Functions, "contracts"), program.functions.contracts),
+    };
+
+    const borrow: Borrow = .{
+        .types = &types,
+        .functions = &functions,
+        .expressions = zx.columns.pointer(@FieldType(Borrow, "expressions"), &program.expressions),
+        .stores = zx.columns.pointer(@FieldType(Borrow, "stores"), &program.stores),
+        .contracts = zx.columns.pointer(@FieldType(Borrow, "contracts"), &program.contracts),
+        .output_type = @backingInt(program.output_type),
+        .function_limit = if (self.self_function) |function| @backingInt(function) else program.functions.count(),
+        .value_kind = zx.columns.view(@FieldType(Borrow, "value_kind"), nodes.expressions.tags.items[@backingInt(value)]),
+        .iteration = self.iteration_value != null or self.loop_fields != null,
+        .referenced = self.state_plan.referenced(id),
+    };
 
     const request: Preparation = .{
         .frame = @ptrCast(self),
         .id = index,
-        .policy = &.{
-            .active = self.state_active,
-            .selected = selected,
-            .borrowed = layout == null and @import("borrow.zig").proven(self, id, value, selected),
-        },
+        .active = self.state_active,
+        .selected = selected,
+        .borrow = &borrow,
         .target = target,
     };
 
