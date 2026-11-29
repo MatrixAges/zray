@@ -300,31 +300,12 @@ pub const Call = struct {
     }
 
     fn seedLoop(self: *Work, compiler: *Compiler) Compiler.Error!void {
-        const predicate = self.loop_condition orelse return;
+        if (self.loop_condition == null) return;
+
         const callee = self.invocation.callee;
 
         if (callee.input_type != callee.output_type or callee.input_type == frontend.types.scalarId(.void)) {
             return self.rejectLoop(compiler);
-        }
-
-        const text = std.mem.trim(u8, predicate.value, " \t\r\n");
-        const prefix = "$in.";
-
-        if (std.mem.startsWith(u8, text, prefix)) {
-            const name = text[prefix.len..];
-            const input_shape = compiler.types.get(callee.input_type);
-
-            if (std.zig.isValidId(name) and input_shape == .object) {
-                const boolean = @backingInt(frontend.types.scalarId(.bool));
-
-                for (input_shape.object.names, input_shape.object.types, 0..) |field, type_id, index| {
-                    if (type_id == boolean and std.mem.eql(u8, field, name)) {
-                        self.invocation.loop = .{ .field = @intCast(index) };
-
-                        return;
-                    }
-                }
-            }
         }
 
         return self.lowerLoop(compiler, null);
@@ -569,15 +550,11 @@ pub const ParallelTask = struct {
             const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
             const CaptureInput = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(Store), "capture")));
 
-            var snapshot: std.meta.Child(Store) = .{
+            var snapshot = @import("project.zig").execution.snapshot(std.meta.Child(Store), .{
                 .step = .CompileBody,
-                .row = null,
-                .visible = null,
                 .result_row = 0,
-                .capture = null,
-                .layout = null,
                 .id = 0,
-            };
+            });
 
             var store: Store = &snapshot;
 

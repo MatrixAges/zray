@@ -1,7 +1,7 @@
 import { linear_lookup_limit } from "./const"
 import { Mode } from "./model"
 
-import type { Counts as Input, Strategy as Output } from "./model"
+import type { StrategyInput as Input, Strategy as Output } from "./model"
 
 export default function (in: Input): Output {
     const { initializers, paths } = in
@@ -10,7 +10,7 @@ export default function (in: Input): Output {
         return {
             mode: Mode.Empty,
             indexed: 0,
-            marks: 0
+            keys: in.path_keys
         }
     }
 
@@ -18,7 +18,7 @@ export default function (in: Input): Output {
         return {
             mode: Mode.Scan,
             indexed: 0,
-            marks: 0
+            keys: in.path_keys
         }
     }
 
@@ -26,13 +26,13 @@ export default function (in: Input): Output {
         return {
             mode: Mode.Paths,
             indexed: paths,
-            marks: 0
+            keys: in.path_keys
         }
     }
 
     return {
         mode: Mode.Candidates,
         indexed: initializers,
-        marks: initializers
+        keys: in.candidate_keys
     }
 }

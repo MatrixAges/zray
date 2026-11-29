@@ -1,5 +1,4 @@
 import type { Entry } from "../inventory/read/model"
-import type { Status as ParseStatus } from "../inventory/read/status"
 
 export type Kept = {
     paths: string[]
@@ -62,8 +61,22 @@ export type Request = Plan.Omit("previous", "format_version", "native_only") & {
     bytes?: u8[]
 }
 
+export enum Failure {
+    DuplicateField,
+    InvalidNumber,
+    InvalidUtf8,
+    MissingField,
+    SyntaxError,
+    UnexpectedEndOfInput,
+    UnexpectedToken,
+    InvalidLibraryInventory,
+    LibraryResourceModified,
+    LibraryResourceOutsideOutput,
+    OutputOverlapsInput,
+    FileNotFound
+}
+
 export type Result = {
-    status: Status,
-    parse_status: ParseStatus,
+    failure?: Failure,
     paths: string[]
 }

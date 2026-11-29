@@ -176,40 +176,27 @@ pub fn allocateAbiTables(allocator: std.mem.Allocator, count: usize) Lower.Error
     values: []node.ExpressionId,
     layouts: []node.ExpressionId,
 } {
-    const values = try allocateTypeTable(@import("generated_lowering_workspace_abi"), allocator, count);
+    const columns = try workspaceColumns(@import("generated_lowering_workspace_abi"), allocator, count);
 
-    return .{
-        .values = values,
-        .layouts = try allocator.dupe(node.ExpressionId, values),
-    };
+    return .{ .values = adoptIds(columns.values), .layouts = adoptIds(columns.layouts) };
 }
 
 fn prepareShared(self: *Lower) Lower.Error!void {
-    const values = try allocateTypeTable(@import("generated_lowering_workspace_shared"), self.allocator, self.types.len);
-    const layouts = try self.allocator.dupe(node.ExpressionId, values);
-    const views = try self.allocator.dupe(node.ExpressionId, values);
+    const columns = try workspaceColumns(@import("generated_lowering_workspace_shared"), self.allocator, self.types.len);
 
-    @memcpy(self.abi_types, values);
-    @memcpy(self.abi_layouts, values);
+    @memcpy(self.abi_types, adoptIds(columns.values));
+    @memcpy(self.abi_layouts, self.abi_types);
 
-    self.state_types = values;
-    self.state_layouts = layouts;
-    self.view_types = views;
+    self.state_types = adoptIds(columns.values);
+    self.state_layouts = adoptIds(columns.layouts);
+    self.view_types = adoptIds(columns.views);
 }
 
-fn allocateTypeTable(comptime entry: type, allocator: std.mem.Allocator, count: usize) Lower.Error![]node.ExpressionId {
-    const Parameter = @typeInfo(@TypeOf(entry.executeState)).@"fn".param_types[1].?;
-    const indirect = @typeInfo(Parameter) == .pointer;
-    const Input = if (indirect) std.meta.Child(Parameter) else Parameter;
-    const input: Input = .{ .count = count };
+fn workspaceColumns(comptime entry: type, allocator: std.mem.Allocator, count: usize) Lower.Error!@typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload {
+    const input: std.meta.Child(entry.Input) = .{ .count = count };
 
-    const result = entry.executeState(allocator, if (indirect) &input else input) catch |err|
+    return @import("zx").columns.invoke(entry.executeValue, allocator, &input) catch |err|
         return @import("construction/publication.zig").failure(err);
-
-    // Nonempty results are newly allocated by the generated initializer.
-    std.debug.assert(result.items.len == 0 or result.storage == .exclusive);
-
-    return adoptIds(result.items);
 }
 
 fn abi(self: *Lower, index: usize) Lower.Error!void {

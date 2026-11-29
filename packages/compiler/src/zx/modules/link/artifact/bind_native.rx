@@ -1,15 +1,17 @@
 <Module>
-    <Type from="binding" as="Binding" />
     <Type from="../native/plan" as="Plan" />
 
-    <Args in={Binding.Native?} out={Plan.Selection} />
+    <Args in={Plan.Input} out={Plan.Selection} />
 
-    <If on={$in != null}>
+    <If on={$in.source.specifiers.length != 0}>
         <Call
             module="../native/link"
             in={{
-                plan: $in.plan,
-                publication: $in.publication
+                plan: $in,
+                publication: {
+                    source: $in.source,
+                    mapping: $in.types
+                }
             }}
         />
 

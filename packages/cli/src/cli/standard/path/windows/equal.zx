@@ -1,0 +1,45 @@
+import read from "./code_point"
+import uppercase from "./uppercase"
+
+export type Input = [string, string]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [left, right] = in
+
+    if (left == right) {
+        return true
+    }
+
+    return loop({
+        left: 0,
+        right: 0,
+        equal: true
+    }, {
+        while: state => {
+            const same = state.equal
+            const more = state.left < left.length && state.right < right.length
+
+            return same && more
+        },
+        next: state => {
+            const a = read([
+                left,
+                state.left
+            ])
+            const b = read([
+                right,
+                state.right
+            ])
+
+            state.equal = a.value == b.value ||
+                uppercase(a.value) == uppercase(b.value)
+            state.left = a.after
+            state.right = b.after
+        },
+        return: state => state.equal &&
+            state.left == left.length &&
+            state.right == right.length
+    })
+}

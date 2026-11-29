@@ -1,5 +1,6 @@
 <Module>
     <Type from="model" as="Shortcut" />
+    <Type from="../flow/traversal/model" as="Flow" />
 
     <Args in={Shortcut.Input} out={Shortcut.Output} />
 
@@ -11,7 +12,14 @@
         <Return
             value={{
                 takes_input: $ctx.route.takes_input,
-                steps: $ctx.route.steps,
+                kinds: [
+                    Flow.Kind.Call,
+                    Flow.Kind.Result
+                ],
+                items: [
+                    0,
+                    0
+                ],
                 result: $ctx.result
             }}
         />
@@ -20,7 +28,8 @@
     <Return
         value={{
             takes_input: $ctx.route.takes_input,
-            steps: $ctx.route.steps,
+            kinds: [Flow.Kind.Call],
+            items: [0],
             result: null
         }}
     />

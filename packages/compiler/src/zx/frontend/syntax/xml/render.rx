@@ -1,7 +1,7 @@
 <Module>
     <Type from="render_model" as="Xml" />
 
-    <Args in={Xml.Input} out={u8[][]?} />
+    <Args in={Xml.Input} out={u8[]?} />
 
     <Call fn="render_initial" in={$in} />
 
@@ -11,14 +11,14 @@
 
     <If on={$ctx.render_next.edits.length != 0}>
         <Call
-            fn="../../../../lint/source/edit_parts"
+            fn="../../../../lint/source/apply_edits"
             in={$ctx.render_next.pick([
                 "source",
                 "edits"
             ])}
         />
 
-        <Return value={$ctx.edit_parts} />
+        <Return value={$ctx.apply_edits} />
     </If>
 
     <Return value={null} />

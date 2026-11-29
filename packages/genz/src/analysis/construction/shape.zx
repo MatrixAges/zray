@@ -1,0 +1,22 @@
+import integers from "std:integer"
+import { kind_tuple } from "core/type_table/const"
+
+import type { Input as Preparation } from "./prepare/model"
+
+export type Input = Preparation.Pick("id", "borrow")
+
+export type Output = {
+    is_tuple: bool,
+    arity: u64
+}
+
+export default function (in: Input): Output {
+    const types = in.borrow.types
+    const index = integers.widen(in.id)
+    const is_tuple = types.kinds[index] == kind_tuple
+
+    return {
+        is_tuple,
+        arity: is_tuple ? integers.widen(types.second[index]) : 0
+    }
+}

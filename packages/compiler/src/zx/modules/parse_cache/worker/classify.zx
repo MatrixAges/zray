@@ -4,9 +4,9 @@ import readReferencedBytes from "core/column_view/referenced_bytes"
 import memory from "memory"
 import columns from "memory/columns"
 
-import hash from "../hash"
-import matches from "../matches"
+import content from "../content"
 
+import type { Cached } from "../model"
 import type { Scan, Work } from "./model"
 
 export type Input = Scan
@@ -44,37 +44,37 @@ export default function (in: Input): Output {
         )
     }
 
-    const fresh = text != null && matches({
-        bytes: source_bytes,
-        cached: bytes.fromText(text)
-    })
-
-    if (!fresh) {
-        const digest = hash(source_bytes)
-
-        const matches_digest = entry != 0 && matches({
-            bytes: digest,
-            cached: readReferencedBytes({
+    const cached: Cached? = match entry {
+        0 => null,
+        _ => {
+            text: text == null ? null : bytes.fromText(text),
+            digest: readReferencedBytes({
                 column: cache.digests,
                 index: entry - 1
-            })
-        })
+            }),
+            indexed: false
+        }
+    }
 
-        if (!matches_digest) {
-            const miss: Work = {
-                row,
-                miss: {
-                    path,
-                    source,
-                    digest
-                }
-            }
+    const digest = content({
+        source: source_bytes,
+        cached
+    })
 
-            return {
-                ...in,
-                row: row + 1,
-                work: in.work.push(miss)[0]
+    if (digest != null) {
+        const miss: Work = {
+            row,
+            miss: {
+                path,
+                source,
+                digest
             }
+        }
+
+        return {
+            ...in,
+            row: row + 1,
+            work: in.work.push(miss)[0]
         }
     }
 

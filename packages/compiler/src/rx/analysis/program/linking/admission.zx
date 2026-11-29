@@ -3,7 +3,10 @@ import { max_u32 } from "core/const"
 
 import type { Input as Plan } from "./model"
 
-export type Input = Plan
+export type Input = Plan.Omit("scope", "expressions") & {
+    symbol_count: u64,
+    expression_count: u64
+}
 
 export enum Output {
     Ready,
@@ -22,7 +25,7 @@ export default function (in: Input): Output {
         return Output.InvalidModule
     }
 
-    if (in.expressions.kinds.length > integer.widen(max_u32) - in.base) {
+    if (in.expression_count > integer.widen(max_u32) - in.base) {
         return Output.OutOfMemory
     }
 

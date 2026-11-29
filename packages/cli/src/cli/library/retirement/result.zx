@@ -1,17 +1,44 @@
 import { Status } from "../inventory/read/status"
+import { Failure, Status as PlanStatus } from "./model"
 
-import type { Kept, Result, Status as PlanStatus } from "./model"
+import type { Kept, Result as Output } from "./model"
 
-export type Input = [Kept, PlanStatus]
-
-export type Output = Result
+export type Input = {
+    parse: Status,
+    plan: PlanStatus,
+    kept: Kept
+}
 
 export default function (in: Input): Output {
-    const [kept, status] = in
+    const parse_failure: Failure? = match in.parse {
+        Status.DuplicateField => Failure.DuplicateField,
+        Status.InvalidNumber => Failure.InvalidNumber,
+        Status.InvalidUtf8 => Failure.InvalidUtf8,
+        Status.MissingField => Failure.MissingField,
+        Status.SyntaxError => Failure.SyntaxError,
+        Status.UnexpectedEndOfInput => Failure.UnexpectedEndOfInput,
+        Status.UnexpectedToken => Failure.UnexpectedToken,
+        _ => null
+    }
+
+    if (parse_failure != null) {
+        return {
+            failure: parse_failure,
+            paths: in.kept.paths
+        }
+    }
+
+    const failure: Failure? = match in.plan {
+        PlanStatus.InvalidInventory => Failure.InvalidLibraryInventory,
+        PlanStatus.Modified => Failure.LibraryResourceModified,
+        PlanStatus.OutsideOutput => Failure.LibraryResourceOutsideOutput,
+        PlanStatus.Overlap => Failure.OutputOverlapsInput,
+        PlanStatus.MissingParent => Failure.FileNotFound,
+        _ => null
+    }
 
     return {
-        status,
-        parse_status: Status.Ready,
-        paths: kept.paths
+        failure,
+        paths: in.kept.paths
     }
 }

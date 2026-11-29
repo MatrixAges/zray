@@ -120,14 +120,10 @@ pub fn resolve(allocator: std.mem.Allocator, from: []const u8, path: []const u8,
 }
 
 pub fn resolveScoped(memory: Memory, from: []const u8, path: []const u8, route: Route, options: anytype, scope: Scope, matched_package: ?registry.Match, reporter: *zx.Reporter, span: zx.Span) zx.Error!Target {
-    return (try resolveIn(false, memory, from, path, route, options, scope, matched_package, reporter, span)).target;
+    return (try resolveIndexed(memory, from, path, route, options, scope, matched_package, reporter, span)).target;
 }
 
 pub fn resolveIndexed(memory: Memory, from: []const u8, path: []const u8, route: Route, options: anytype, scope: Scope, matched_package: ?registry.Match, reporter: *zx.Reporter, span: zx.Span) zx.Error!Resolved {
-    return resolveIn(true, memory, from, path, route, options, scope, matched_package, reporter, span);
-}
-
-fn resolveIn(comptime keep_row: bool, memory: Memory, from: []const u8, path: []const u8, route: Route, options: anytype, scope: Scope, matched_package: ?registry.Match, reporter: *zx.Reporter, span: zx.Span) zx.Error!Resolved {
     if (route == .Invalid) return reporter.fail(.module, span, "invalid or unknown import specifier");
 
     try scope.checkOwner(reporter, span);
@@ -140,11 +136,7 @@ fn resolveIn(comptime keep_row: bool, memory: Memory, from: []const u8, path: []
             const root = scope.root(options.root_dir);
 
             if (comptime enabled) {
-                var result = try resolveFile(allocator, from, path, root, options.source_index, scope, allow_rx, true, reporter, span);
-
-                if (!keep_row) result.source_row = null;
-
-                return result;
+                return resolveFile(allocator, from, path, root, options.source_index, scope, allow_rx, true, reporter, span);
             }
 
             const file = try seedResolveFile(allocator, from, path, root, allow_rx, true, reporter, span);
@@ -155,10 +147,8 @@ fn resolveIn(comptime keep_row: bool, memory: Memory, from: []const u8, path: []
             const selected: SourceSelection = if (!file.fallback)
                 .{ .path = resolved }
 
-            else if (comptime keep_row)
-                try selectIndexed(allocator, resolved, options.source_index)
             else
-                .{ .path = try select(allocator, resolved, options.source_index) };
+                try selectIndexed(allocator, resolved, options.source_index);
 
             if (selected.path.ptr != resolved.ptr) allocator.free(resolved);
 

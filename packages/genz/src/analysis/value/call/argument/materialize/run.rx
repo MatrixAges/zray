@@ -3,9 +3,10 @@
     <Type from="../route" as="Route" />
     <Type from="../borrow/model" as="Borrow" />
 
-    <Args in={Argument.Input} out={Argument.Output} />
+    <Args in={Argument.Source} out={Argument.Output} />
 
-    <Call fn="../route" in={$in.route} />
+    <Call fn="source" in={$in} />
+    <Call fn="../route" in={$ctx.source.route} />
 
     <Switch on={$ctx.route}>
         <Case value={Route.Output.Object}>
@@ -13,7 +14,7 @@
                 module="../borrow/materialize"
                 in={{
                     mode: Borrow.Mode.Object,
-                    id: $in.id
+                    id: $ctx.source.id
                 }}
             />
 
@@ -25,7 +26,7 @@
         <Case value={Route.Output.Tuple}>
             <Call
                 module="prepare_tuple"
-                in={$in.pick([
+                in={$ctx.source.pick([
                     "lowering",
                     "writer",
                     "type_id",
@@ -49,7 +50,7 @@
         <Case value={Route.Output.Call}>
             <Call
                 module="call"
-                in={$in.pick([
+                in={$ctx.source.pick([
                     "writer",
                     "id",
                     "operand"
@@ -62,7 +63,7 @@
         <Case value={Route.Output.Existing}>
             <Call
                 fn="existing"
-                in={$in.pick([
+                in={$ctx.source.pick([
                     "lowering",
                     "writer",
                     "id",

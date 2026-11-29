@@ -355,12 +355,17 @@ pub fn publishLibrary(self: *State) !bool {
             .separator = request.separator,
         } }, &effects, io);
 
-        const retired = try retirementPaths(planned.retirement.?);
+        const retirement = planned.retirement.?;
+
+        if (retirement.failure) |failure| switch (failure) {
+            inline else => |reason| return @field(anyerror, @tagName(reason)),
+        };
+
         const staged = try std.Io.Dir.cwd().openDir(io, build.staging.?, .{ .iterate = true });
 
         defer staged.close(io);
 
-        request.staged = &.{ .directory = host.handleValue(staged), .retired = retired };
+        request.staged = &.{ .directory = host.handleValue(staged), .retired = retirement.paths };
         result = try publication.executeIn(allocator, &.{ .publication = &request, .review = null }, &effects, io);
     }
 
@@ -378,22 +383,6 @@ pub fn publishLibrary(self: *State) !bool {
         .MissingParent => error.FileNotFound,
         .Published => true,
         .Retirement => unreachable,
-    };
-}
-
-fn retirementPaths(result: anytype) ![]const []const u8 {
-    switch (result.parse_status) {
-        .Ready => {},
-        inline else => |failure| return @field(anyerror, @tagName(failure)),
-    }
-
-    return switch (result.status) {
-        .Ready => result.paths,
-        .InvalidInventory => error.InvalidLibraryInventory,
-        .Modified => error.LibraryResourceModified,
-        .OutsideOutput => error.LibraryResourceOutsideOutput,
-        .Overlap => error.OutputOverlapsInput,
-        .MissingParent => error.FileNotFound,
     };
 }
 

@@ -278,16 +278,15 @@ pub const references = struct {
     const Edge = @import("model.zig").Edge;
     const rule = @import("generated_rx_scan_source_graph");
     const Input = std.meta.Child(rule.Input);
-    const NativeImports = std.meta.Child(std.meta.Child(@FieldType(Input, "native_imports")));
+    const Imports = std.meta.Child(std.meta.Child(@FieldType(Input, "imports")));
+    const Layout = std.meta.Child(@FieldType(std.meta.Child(std.meta.Child(@FieldType(Input, "xml"))), "layout"));
     const ScanInput = std.meta.Child(@FieldType(Input, "scan"));
     const Registry = std.meta.Child(@typeInfo(@FieldType(ScanInput, "internal")).optional.child);
     const Registration = std.meta.Child(@typeInfo(@FieldType(ScanInput, "registration")).optional.child);
     const Table = std.meta.Child(@FieldType(Registration, "index"));
     const Scope = std.meta.Child(@typeInfo(@FieldType(Registration, "scope")).optional.child);
     const internal_fields = .{ .names = "module", .specifiers = "specifier", .identities = "identity" };
-    const Deliveries = rule.Output;
-    const Delivery = std.meta.Elem(Deliveries);
-    const Cursor = rx.dependency_reference.Tree.Cursor;
+    const Delivery = std.meta.Elem(rule.Output);
     const Entry = rx.dependency_reference.Entry;
     const missing_attribute: @FieldType(Entry, "attribute") = null;
     const Target = @FieldType(Entry, "target");
@@ -313,15 +312,6 @@ pub const references = struct {
         const registration = if (discovering) {} else RegistrationView.init(collector);
         var boundary: Scope = undefined;
         var roots: std.meta.Child(@FieldType(Scope, "roots")) = undefined;
-        const allocator = collector.temporary.allocator();
-        var cursor: Cursor = .{};
-
-        defer cursor.deinit(allocator);
-
-        if (indexed == null) cursor.reset(&module.node);
-
-        const Tree = std.meta.Child(std.meta.Child(@FieldType(Input, "cursor")));
-        const Layout = std.meta.Child(@FieldType(Tree, "layout"));
 
         try execute(collector, &.{
             .scan = &.{
@@ -350,9 +340,8 @@ pub const references = struct {
                 .attribute_width = @sizeOf(rx.ast.Attribute),
                 .count = entries.len,
             } else null,
-            .cursor = if (indexed == null) &cursor.borrow(Tree, &allocator) else null,
+            .root = if (indexed == null) std.mem.asBytes(&module.node) else null,
             .imports = null,
-            .native_imports = null,
         });
     }
 
@@ -393,32 +382,9 @@ pub const references = struct {
         }
     };
 
-    fn collectIndexedZx(collector: anytype, header: anytype) @TypeOf(collector.*).Error!void {
-        const imports = header.storage.imports;
-
+    fn scanZx(collector: anytype, text: []const u8, imports: anytype) @TypeOf(collector.*).Error!void {
         if (imports.len == 0) return;
 
-        const Imports = std.meta.Child(std.meta.Child(@FieldType(Input, "imports")));
-
-        return scanZx(collector, &.{
-            .source = header.source,
-            .rows = zx.columns.slice(@FieldType(Imports, "rows"), imports),
-        }, null);
-    }
-    pub fn collectNativeZx(collector: anytype, imports: []const zx.ast.Import) @TypeOf(collector.*).Error!void {
-        if (imports.len == 0) return;
-
-        const paths = zx.memory.borrowTextColumn("path", imports);
-        const offsets = zx.memory.borrowNestedColumn(usize, &.{ "span", "start" }, imports);
-
-        return scanZx(collector, null, &.{
-            .paths = @ptrCast(&paths),
-            .offsets = @ptrCast(&offsets),
-            .count = imports.len,
-        });
-    }
-
-    fn scanZx(collector: anytype, imports: @FieldType(Input, "imports"), native_imports: ?*const NativeImports) @TypeOf(collector.*).Error!void {
         const discovering = @TypeOf(collector) != *Self;
         const internal = internalColumns(if (discovering) &.{} else collector.options.internal_modules);
         const packages = zx.memory.borrowTextColumn("specifier", collector.dependencies());
@@ -433,9 +399,8 @@ pub const references = struct {
             },
             .xml = null,
             .indexed = null,
-            .cursor = null,
-            .imports = imports,
-            .native_imports = native_imports,
+            .root = null,
+            .imports = &.{ .source = text, .rows = zx.columns.slice(@FieldType(Imports, "rows"), imports) },
         });
     }
 
@@ -509,14 +474,14 @@ pub const references = struct {
     pub fn collectZx(collector: anytype, parsed: *const project.ParseCache.ModuleResult) @TypeOf(collector.*).Error!void {
         switch (parsed.*) {
             .native => |*native| {
-                const program = native.value.parsed.ast;
+                const module = &native.value.parsed;
 
-                if (comptime generated) return collectNativeZx(collector, program.imports);
+                if (comptime generated) return scanZx(collector, module.source, module.output.imports);
 
-                return @import("seed.zig").collectZxSeed(collector, zx.syntax.header.Native{ .program = program });
+                return @import("seed.zig").collectZxSeed(collector, module.header());
             },
             .indexed => |*indexed| if (project.ParseCache.indexed_enabled)
-                return collectIndexedZx(collector, indexed.header())
+                return scanZx(collector, indexed.source, indexed.output.imports)
             else
                 unreachable,
         }

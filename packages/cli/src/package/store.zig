@@ -369,17 +369,11 @@ pub const archive = struct {
 
         try checkExtraction(result);
 
-        const files = try owned.alloc(File, result.files.len);
+        const retain = @import("cli_source").own_archive_receipts;
+        const columns = @import("zx").columns;
+        const files = try retain.executeIn(owned, result.files);
 
-        for (result.files, files) |entry, *file| {
-            file.* = .{
-                .path = try owned.dupe(u8, entry.path),
-                .sha256 = try owned.dupe(u8, entry.sha256),
-                .executable = entry.executable,
-            };
-        }
-
-        return files;
+        return columns.bridge([]const File, owned, files);
     }
 };
 

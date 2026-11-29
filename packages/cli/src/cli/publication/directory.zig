@@ -22,10 +22,6 @@ fn fromHandle(value: u64) std.Io.Dir {
     } };
 }
 
-pub fn relativePathFrom(allocator: std.mem.Allocator, base: []const u8, target: []const u8) std.mem.Allocator.Error![]const u8 {
-    return std.fs.path.relativeAllocWindows(allocator, base, null, base, target);
-}
-
 pub fn copyPublishedFile(io: std.Io, source: []const u8, destination: []const u8, directory: ?u64) std.Io.Dir.CopyFileError!void {
     const root = if (directory) |handle| fromHandle(handle) else std.Io.Dir.cwd();
 

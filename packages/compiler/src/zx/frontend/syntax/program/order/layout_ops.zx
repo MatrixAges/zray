@@ -1,0 +1,48 @@
+import { OpKind } from "../../../../../lint/layout/model"
+import { Kind } from "./syntax_marks"
+
+import type { Op } from "../../../../../lint/layout/model"
+import type { Mark } from "./syntax_marks"
+
+export type Input = Mark[]
+
+export type Output = Op[]
+
+export default function (in: Input): Output {
+    const operations: Op[] = []
+
+    return loop({
+        row: 0,
+        operations
+    }, {
+        while: state => state.row < in.length,
+        next: state => {
+            const mark = in[state.row]
+
+            if (mark.kind != Kind.List || mark.count >= 2) {
+                const kind = match mark.kind {
+                    Kind.Import => OpKind.ExcludeRange,
+                    Kind.Boundary => OpKind.Boundary,
+                    Kind.Enumeration => OpKind.MultilineEnding,
+                    Kind.BlockOpen => OpKind.ExcludeStart,
+                    Kind.ObjectPattern => OpKind.ExcludeStart,
+                    Kind.BlockClose => OpKind.ExcludeEnding,
+                    Kind.MatchClose => OpKind.ExcludeEnding,
+                    Kind.Condition => OpKind.Condition,
+                    _ => OpKind.List
+                }
+
+                state.operations = state.operations.push({
+                    kind,
+                    start: mark.span.start,
+                    end: mark.span.end,
+                    count: mark.count,
+                    flag: mark.kind == Kind.BlockOpen || mark.kind == Kind.BlockClose
+                })[0]
+            }
+
+            state.row += 1
+        },
+        return: state => state.operations
+    })
+}

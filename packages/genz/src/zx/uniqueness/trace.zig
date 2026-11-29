@@ -31,7 +31,7 @@ pub fn deinit(self: *Self) void {
 /// `starts[index]..starts[index + 1]`.
 fn Visits(comptime Result: type) type {
     return struct {
-        starts: []u32,
+        starts: if (generated) []const u32 else []u32,
         entries: []VisitLog(Result).Entry,
     };
 }
@@ -322,7 +322,7 @@ const Publication = struct {
         inline for (kinds, 0..) |kind, index| {
             groups[index] = .{
                 .count = replay.identities.len,
-                .owners = @field(replay, kind).ownersSlice(),
+                .owners = @field(replay, kind).owners.items,
             };
         }
 
@@ -343,19 +343,19 @@ const Publication = struct {
             else => unreachable,
         };
 
-        trace.identities = std.mem.bytesAsSlice(Self.Digest, try allocator.dupe(u8, built.identities));
+        trace.identities = std.mem.bytesAsSlice(Self.Digest, @constCast(built.identities));
         trace.callees = .{ .starts = built.graph.starts, .edges = built.graph.edges };
 
         inline for (kinds) |kind| {
             const log = &@field(replay, kind);
             const Row = @TypeOf(log.*).Entry;
-            const src_entries = log.entriesSlice();
+            const src_entries = log.entries.items;
             const group = @field(built, kind);
             const entries = try allocator.alloc(Row, group.order.len);
 
             for (group.order, 0..) |src_idx, dst_idx| entries[dst_idx] = src_entries[src_idx];
 
-            @field(trace, kind) = .{ .starts = try allocator.dupe(u32, group.starts), .entries = entries };
+            @field(trace, kind) = .{ .starts = group.starts, .entries = entries };
         }
     }
 };
@@ -376,12 +376,6 @@ const Recording = struct {
             pub const Entry = struct { value: Value, state: []const u8 };
             pub const History = struct { selection: RecordedVisit, entries: []const Entry };
 
-            pub fn ownersSlice(self: *const @This()) []const u32 {
-                return self.owners.items;
-            }
-            pub fn entriesSlice(self: *const @This()) []const Entry {
-                return self.entries.items;
-            }
             pub fn append(self: *@This(), comptime kind: Memo.Kind, allocator: std.mem.Allocator, recording: std.mem.Allocator, owner: u32, value: Value, state: []const u8, history: ?*const History) std.mem.Allocator.Error!bool {
                 const active = if (history) |previous| previous.selection.changed else false;
                 var comparison: CompareRows(kind) = undefined;

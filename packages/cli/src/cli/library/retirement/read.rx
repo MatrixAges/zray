@@ -10,13 +10,18 @@
         <Call fn="../inventory/read/retirement" in={$in.bytes} />
 
         <If on={$ctx.retirement.status != Parse.Status.Ready}>
-            <Return
-                value={{
-                    parse_status: $ctx.retirement.status,
-                    status: Retirement.Status.InvalidInventory,
-                    paths: []
+            <Call
+                fn="result"
+                in={{
+                    parse: $ctx.retirement.status,
+                    plan: Retirement.Status.InvalidInventory,
+                    kept: {
+                        paths: []
+                    }
                 }}
             />
+
+            <Return value={$ctx.result} />
         </If>
 
         <Call
@@ -29,10 +34,11 @@
 
         <Call
             fn="result"
-            in={[
-                $store.kept.kept,
-                $ctx.plan
-            ]}
+            in={{
+                parse: Parse.Status.Ready,
+                plan: $ctx.plan,
+                kept: $store.kept.kept
+            }}
         />
 
         <Return value={$ctx.result} />
@@ -40,8 +46,6 @@
 
     <Return
         value={{
-            parse_status: Parse.Status.Ready,
-            status: Retirement.Status.Ready,
             paths: []
         }}
     />

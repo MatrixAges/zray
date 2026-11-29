@@ -8,15 +8,27 @@
         <Case value={Stage.Phase.Start}>
             <Call module="../../abi/run" in={$in.abi} />
 
-            <If on={$ctx.run.status != AbiPlan.Status.Valid}>
-                <Return
-                    value={{
-                        ...$in,
-                        phase: Stage.Phase.Done,
-                        rendered: $ctx.run
-                    }}
-                />
-            </If>
+            <Switch on={$ctx.run.status}>
+                <Case value={AbiPlan.Status.ConflictingAlias}>
+                    <Return
+                        value={{
+                            ...$in,
+                            phase: Stage.Phase.Done,
+                            failure: Stage.Failure.ConflictingNativeAbiAlias
+                        }}
+                    />
+                </Case>
+
+                <Case value={AbiPlan.Status.NameConflict}>
+                    <Return
+                        value={{
+                            ...$in,
+                            phase: Stage.Phase.Done,
+                            failure: Stage.Failure.NativeModuleNameConflict
+                        }}
+                    />
+                </Case>
+            </Switch>
 
             <Call
                 fn="../../command/scope/paths"
@@ -62,7 +74,7 @@
                     value={{
                         ...$in,
                         phase: Stage.Phase.Done,
-                        invalid_layout: true
+                        failure: Stage.Failure.ConflictingModuleName
                     }}
                 />
             </If>

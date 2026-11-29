@@ -5,6 +5,14 @@
 
     <Store from="snapshot" as="snapshot" />
 
+    <Call
+        fn="shape"
+        in={$in.preparation.pick([
+            "id",
+            "borrow"
+        ])}
+    />
+
     <Call module="prepare/run" in={$in.preparation} />
 
     <Call
@@ -28,9 +36,8 @@
                     "serial"
                 ]),
                 ast: $ctx.read_snapshot,
-                value: $in.value,
-                is_tuple: $in.is_tuple,
-                arity: $in.arity
+                ...$ctx.shape,
+                value: $in.value
             },
             target: $in.preparation.target,
             origin: $in.preparation.selected

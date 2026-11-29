@@ -17,7 +17,14 @@
         />
     </If>
 
-    <Call module="bind_native" in={$in.native} />
+    <Call
+        module="bind_native"
+        in={{
+            source: $in.admission.layout.native_modules,
+            base: $in.native_base,
+            types: $in.types
+        }}
+    />
 
     <If on={$ctx.bind_native.failure != null}>
         <Switch on={$ctx.bind_native.failure}>
@@ -98,8 +105,12 @@
     <Call
         fn="body/admission"
         in={{
-            ...$in.body,
-            source: $in.source == null ? null : $in.source.source,
+            ...$in.pick([
+                "entry",
+                "stores",
+                "path",
+                "source"
+            ]),
             first: $in.dependencies.walk.checks.linked.files.length
         }}
     />
@@ -122,7 +133,9 @@
             <Call
                 fn="body/request"
                 in={{
-                    ...$in.source,
+                    source: $in.source,
+                    types: $in.types,
+                    max_offset: $in.max_offset,
                     functions: $ctx.batch.ids,
                     natives: $ctx.bind_native.ids,
                     first: $in.dependencies.walk.checks.linked.files.length,

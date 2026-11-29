@@ -1,0 +1,25 @@
+import type { Table } from "core/type_table/model"
+import type { Request, Tuple } from "./model"
+
+export type Input = Request.Pick("tuple_expressions", "selected") & {
+    types: Table,
+    active: bool,
+    enabled: bool
+}
+
+export type Output = Tuple?
+
+export default function (in: Input): Output {
+    const expressions = in.tuple_expressions
+
+    if (!in.enabled || expressions == null) {
+        return null
+    }
+
+    return {
+        expressions,
+        types: in.types,
+        active: in.active,
+        selected: in.selected
+    }
+}

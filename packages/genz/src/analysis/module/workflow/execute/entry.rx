@@ -3,16 +3,73 @@
 
     <Args in={Workflow.Entry} out={void} />
 
+    <Call fn="../../../../ast/rows/origin" in={$in.writer} />
+
+    <Call fn="../../standard" />
+
+    <Call
+        module="../../exports/rows"
+        in={{
+            writer: $in.writer,
+            rows: $ctx.standard
+        }}
+    />
+
     <Task name="prefix">
         <Call fn="entry_prefix" in={$in.local} />
 
         <Call module="walk" />
     </Task>
 
-    <Call module="../../constants/run" in={$in.constants} />
+    <Call
+        module="../../exports/publish"
+        in={{
+            ...$in.exports,
+            ...$in.pick([
+                "writer",
+                "frame",
+                "io",
+                "process"
+            ])
+        }}
+    />
+
+    <Call
+        module="../../constants/run"
+        in={{
+            ...$in.pick([
+                "writer",
+                "frame"
+            ]),
+            rows: $in.constants,
+            types: $in.shape.types.pick([
+                "first",
+                "names"
+            ])
+        }}
+    />
 
     <If on={!$in.type_only}>
-        <Call module="../../../shape/publish" in={$in.shape} />
+        <Call
+            module="../../../shape/publish"
+            in={{
+                ...$in.shape,
+                writer: $in.writer
+            }}
+        />
+
+        <Call
+            module="../../exports/publish_contracts"
+            in={{
+                frame: $in.frame,
+                ...$in.shape.pick([
+                    "input",
+                    "output"
+                ]),
+                missing_input: $ctx.publish.input,
+                missing_output: $ctx.publish.output
+            }}
+        />
     </If>
 
     <Task name="body">

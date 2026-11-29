@@ -1,0 +1,42 @@
+import bytes from "std:bytes"
+import readU32 from "core/column_view/u32"
+import { StoredType, materializeType } from "lowering_host"
+import { readTextColumn } from "memory"
+
+import type { Input as Exports } from "./model"
+import type { Source } from "./source"
+
+export type Input = Source
+
+export type Output = Exports.Pick("names", "values")
+
+export default function (in: Input): Output {
+    const names: u8[][] = []
+    const values: u32[] = []
+
+    return loop({
+        names,
+        values,
+        row: 0
+    }, {
+        while: current => current.row < in.count,
+        next: current => {
+            const row = current.row
+            const type_id = readU32({
+                ...in.types,
+                row
+            })
+
+            const name = bytes.fromText(readTextColumn(in.names, row, false) ?? "")
+            const value = materializeType(in.frame, type_id, StoredType.Type)
+
+            current.names = current.names.push(name)[0]
+            current.values = current.values.push(value)[0]
+            current.row += 1
+        },
+        return: current => current.pick([
+            "names",
+            "values"
+        ])
+    })
+}

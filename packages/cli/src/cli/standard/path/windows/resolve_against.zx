@@ -1,0 +1,68 @@
+import bytes from "std:bytes"
+
+import driveWidth from "../drive_width"
+import resolve from "../resolve_platform"
+import root from "../root"
+import { Kind } from "../root_model"
+
+export type Input = [string, string]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [base, path] = in
+
+    const before = root([
+        base,
+        true
+    ])
+
+    const target = root([
+        path,
+        true
+    ])
+
+    if (target.kind == Kind.DriveRelative) {
+        const width = driveWidth(bytes.fromText(path))
+
+        const matches = bytes.startsWithTextIgnoreAsciiCase(
+            bytes.fromText(base),
+            target.prefix
+        )
+
+        const same_drive = before.kind == Kind.DriveAbsolute && width == 1 && matches
+
+        const current = match {
+            same_drive => base,
+            _ => `${target.prefix}\\`
+        }
+
+        return resolve([
+            [
+                current,
+                path
+            ],
+            true
+        ])
+    }
+
+    const rooted = target.kind == Kind.Rooted
+    const volume = before.kind == Kind.DriveAbsolute || before.kind == Kind.Unc
+
+    const inherits_volume = rooted && volume
+
+    if (target.kind == Kind.Relative || inherits_volume) {
+        return resolve([
+            [
+                base,
+                path
+            ],
+            true
+        ])
+    }
+
+    return resolve([
+        [path],
+        true
+    ])
+}

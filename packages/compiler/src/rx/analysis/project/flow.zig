@@ -76,30 +76,6 @@ pub const Builder = struct {
     tasks: std.ArrayList(Task) = .empty,
     groups: std.ArrayList(Unit) = .empty,
     selections: std.ArrayList(Selection) = .empty,
-    pub fn init(allocator: std.mem.Allocator, capacity: @FieldType(rx.IndexedFlow, "capacity")) std.mem.Allocator.Error!Builder {
-        const payloads = .{ "results", "tasks", "groups", "selections" };
-        var builder: Builder = .{};
-
-        errdefer {
-            builder.rows.deinit(allocator);
-            inline for (payloads) |field| @field(builder, field).deinit(allocator);
-        }
-
-        try builder.rows.setCapacity(allocator, capacity.steps);
-
-        builder.rows.len = capacity.steps;
-
-        inline for (payloads) |field| {
-            const list = &@field(builder, field);
-            const count = @field(capacity, field);
-
-            try list.ensureTotalCapacityPrecise(allocator, count);
-
-            list.items.len = count;
-        }
-
-        return builder;
-    }
     pub fn reserve(self: *Builder, allocator: std.mem.Allocator, capacity: usize) std.mem.Allocator.Error!u32 {
         const first = try index(self.rows.len);
         const count = try index(capacity);
@@ -232,7 +208,7 @@ pub fn retain(allocator: std.mem.Allocator, plan: anytype) std.mem.Allocator.Err
 
     return .{
         .root = rowUnit(plan),
-        .kinds = try allocator.dupe(Kind, @ptrCast(plan.kinds)),
+        .kinds = try allocator.dupe(Kind, plan.kinds),
         .items = try allocator.dupe(u32, plan.items),
         .results = results,
         .tasks = tasks,
@@ -263,7 +239,7 @@ pub const Shorthand = struct {
 
         return .{ .name = "Call", .location = node.location, .attributes = attributes };
     }
-    pub fn lower(allocator: std.mem.Allocator, node: rx.ast.Node, invocation_row: usize, input_type: zx.ir.TypeId, output_type: zx.ir.TypeId) std.mem.Allocator.Error!struct { node: rx.ast.Node, input: ?*const rx.ast.Attribute, flow: Plan } {
+    pub fn lower(allocator: std.mem.Allocator, node: rx.ast.Node, input_type: zx.ir.TypeId, output_type: zx.ir.TypeId) std.mem.Allocator.Error!struct { node: rx.ast.Node, input: ?*const rx.ast.Attribute, flow: Plan } {
         const attribute = &node.attributes[0];
         const route = try describe(allocator, node, input_type, output_type);
         var invocation = node;
@@ -275,34 +251,26 @@ pub const Shorthand = struct {
             invocation.attributes = attributes;
         }
 
-        const results: u32 = @intFromBool(route.result != null);
+        const results = if (route.result) |value|
+            try allocator.dupe(rx.ast.Attribute, &.{expression(attribute, "value", value)})
 
-        var flow = try Builder.init(allocator, .{
-            .steps = route.steps,
-            .calls = 1,
-            .results = results,
-            .tasks = 0,
-            .groups = 0,
-            .selections = 0,
-        });
+        else
+            &.{};
 
-        flow.rows.set(0, .{ .kind = .Call, .item = std.math.cast(u32, invocation_row) orelse return error.OutOfMemory });
-
-        if (route.result) |value| {
-            flow.rows.set(1, .{ .kind = .Result, .item = 0 });
-            flow.results.items[0] = expression(attribute, "value", value);
-        }
+        const root: Unit = .{ .count = @intCast(route.kinds.len) };
+        const kinds = zx.columns.slice([]const Kind, route.kinds);
 
         return .{
             .node = invocation,
             .input = if (route.takes_input) &invocation.attributes[1] else null,
-            .flow = flow.finish(.{ .count = route.steps }),
+            .flow = .{ .root = root, .kinds = kinds, .items = route.items, .results = results },
         };
     }
 
     const Route = if (generated) @typeInfo(@TypeOf(rule.executeValue(undefined, undefined))).error_union.payload else struct {
         takes_input: bool,
-        steps: u32,
+        kinds: []const Kind,
+        items: []const u32,
         result: ?[]const u8,
     };
     fn describe(allocator: std.mem.Allocator, node: rx.ast.Node, input_type: zx.ir.TypeId, output_type: zx.ir.TypeId) std.mem.Allocator.Error!Route {
@@ -319,8 +287,10 @@ pub const Shorthand = struct {
         const void_type = @import("frontend").types.scalarId(.void);
         const returns_value = output_type != void_type;
         const value = if (returns_value) try std.fmt.allocPrint(allocator, "$ctx.{s}", .{@import("../call.zig").result_name.resolve(node).name}) else null;
+        const kinds: []const Kind = if (returns_value) &.{ .Call, .Result } else &.{.Call};
+        const items: []const u32 = if (returns_value) &.{ 0, 0 } else &.{0};
 
-        return .{ .takes_input = input_type != void_type, .steps = if (returns_value) 2 else 1, .result = value };
+        return .{ .takes_input = input_type != void_type, .kinds = kinds, .items = items, .result = value };
     }
     fn expression(attribute: *const rx.ast.Attribute, name: []const u8, value: []const u8) rx.ast.Attribute {
         return .{

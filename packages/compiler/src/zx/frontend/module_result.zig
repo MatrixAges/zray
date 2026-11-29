@@ -256,28 +256,13 @@ pub const Layout = struct {
     fn program(allocator: std.mem.Allocator, source: []const u8, lexical: anytype, output: anytype) std.mem.Allocator.Error!Projection {
         var result = try Projection.init(allocator, source, lexical.tokens, lexical.comments);
         const layout = try IndexedSyntax.project(allocator, output, .program);
+        const ops = try allocator.alloc(std.meta.Elem(@TypeOf(result.ops.items)), layout.operations.len);
 
-        apply(&result, layout);
+        for (layout.operations, ops) |op, *target| target.* = zx.columns.view(@TypeOf(target.*), op);
+
+        result.ops = .fromOwnedSlice(ops);
 
         return result;
-    }
-
-    fn apply(result: *Projection, layout: IndexedSyntax.build.Output) void {
-        for (layout.marks) |mark| {
-            const span = zx.syntax.header.span(mark.span);
-
-            switch (mark.kind) {
-                .Import => result.excludeRange(span),
-                .Boundary => result.boundary(span.start),
-                .Enumeration => result.multilineEnding(span.end),
-                .BlockOpen => result.excludeStart(span.start, true),
-                .ObjectPattern => result.excludeStart(span.start, false),
-                .BlockClose => result.excludeEnding(span.end, true),
-                .MatchClose => result.excludeEnding(span.end, false),
-                .Condition => result.condition(span),
-                .List => result.list(span.start, @intCast(mark.count)),
-            }
-        }
     }
 };
 

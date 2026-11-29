@@ -5,7 +5,6 @@ const Graph = @import("../inference/types.zig");
 const Prepared = @import("prepare.zig");
 const SourceMap = @import("../module.zig").SourceMap;
 const Source = PortSource;
-const generated = @import("rx_options").generated_graph;
 
 pub const Ports = struct {
     owners: []const u64 = &.{},
@@ -54,19 +53,9 @@ pub fn resolve(temporary: std.mem.Allocator, graph: *Graph, modules: []const Pre
             return resolveDeclarations(graph, modules, source, source_map, view);
         },
         .indexed => |indexed| if (comptime @TypeOf(indexed) != void) {
-            const output = indexed.output;
+            if (!validIndexed(source, indexed.source, indexed.output)) return invalid(graph, source, source_map);
 
-            if (comptime generated) {
-                if (!validIndexed(source, indexed.source, output)) return invalid(graph, source, source_map);
-
-                return resolveIndexed(graph, modules, &source, source_map, indexed.source, output);
-            }
-
-            const view = frontend.type_views.Indexed(@TypeOf(output)){ .source = indexed.source, .storage = output };
-
-            if (!validSeed(source, view, output.imports.len, output.constants.len, output.contracts.len, output.body != null, output.has_store)) return invalid(graph, source, source_map);
-
-            return resolveDeclarations(graph, modules, source, source_map, view);
+            return resolveIndexed(graph, modules, &source, source_map, indexed.source, indexed.output);
         } else unreachable,
     }
 }
@@ -115,15 +104,7 @@ fn resolveIndexed(graph: *Graph, modules: []const Prepared.Module, source: *cons
     return .{ .owners = owners, .types = types };
 }
 
-fn resolveDeclarations(graph: *Graph, modules: []const Prepared.Module, source: Source, source_map: SourceMap, view: anytype) zx.Error!Ports {
-    const storage = if (comptime @hasField(@TypeOf(view), "storage")) .{ .types = view.storage.types, .type_order = view.storage.type_order } else .{};
-
-    const resolving = if (comptime @hasField(@TypeOf(view), "storage"))
-        frontend.type_views.Indexed(@TypeOf(storage)){ .source = view.source, .storage = storage }
-
-    else
-        frontend.type_views.Native{ .items = &.{} };
-
+fn resolveDeclarations(graph: *Graph, modules: []const Prepared.Module, source: Source, source_map: SourceMap, view: frontend.type_views.Native) zx.Error!Ports {
     const previous_reporter = graph.types.reporter;
     const previous_aliases = graph.types.aliases;
     var reporter: zx.Reporter = .{};
@@ -147,7 +128,7 @@ fn resolveDeclarations(graph: *Graph, modules: []const Prepared.Module, source: 
         for (types[start..group.end]) |*type_id| {
             const declaration = declarations.next().?;
 
-            type_id.* = graph.types.resolveView(resolving, declaration.value) catch |err| {
+            type_id.* = graph.types.resolveView(frontend.type_views.Native{ .items = &.{} }, declaration.value) catch |err| {
                 if (err == error.OutOfMemory) return error.OutOfMemory;
 
                 return fail(graph, source, source_map, reporter.diagnostic.?);

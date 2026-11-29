@@ -1119,7 +1119,7 @@ pub const Resolution = struct {
             .Reject => return reportFailure(frame, effect.node.?, effect.code.?, effect.message.?),
             .Prepare => prepareConstruction(frame, effect.node.?, effect.object.?),
             .RejectType => return frontend.reportTypeConstruction(&frame.graph.types, .{ .start = 0, .end = 0 }, effect.code.?, effect.message.?),
-            .Publish => try publishType(frame, effect),
+            .Publish => try publishType(frame.graph, effect.publication.?),
             .Finish => frame.close(),
         }
     }
@@ -1144,27 +1144,7 @@ pub const Resolution = struct {
         frame.payload = .{ .names = names };
         _ = frame.scratch.open(frame.scope, frame.graph.scratch);
     }
-    fn publishType(frame: *Cursor, effect: anytype) std.mem.Allocator.Error!void {
-        const graph = frame.graph;
-
-        const delta: zx.ir.TypeTable = .{
-            .kinds = &.{effect.kind.?},
-            .first = &.{effect.first.?},
-            .second = &.{effect.second.?},
-            .labels = &.{effect.label.?},
-            .children = effect.children.?,
-            .field_types = effect.field_types.?,
-            .field_names = effect.field_names.?,
-            .names = effect.names.?,
-        };
-
-        const empty = .{
-            .ids = @as([]const u32, &.{}),
-            .kinds = @as([]const u8, &.{}),
-            .owners = @as([]const []const u8, &.{}),
-            .members = @as([]const []const u8, &.{}),
-        };
-
+    fn publishType(graph: *Graph, plan: anytype) std.mem.Allocator.Error!void {
         var writer: Writer = undefined;
 
         writer.init(.{
@@ -1175,9 +1155,7 @@ pub const Resolution = struct {
             .text_mode = .Borrow,
         });
 
-        var pending = try writer.prepare(frame.scope.active, delta, empty);
-
-        pending.publish();
+        try writer.commit(plan);
     }
 };
 

@@ -1,4 +1,5 @@
 import type { AstWriter, StateConversion, StatementSpan } from "ast_rows"
+import type { ArgumentColumns as Arguments } from "core/expression_table/model"
 import type { Lowering } from "lowering_host"
 import type { Query } from "../../../../state/queries/model"
 import type { Input as Routing } from "../route"
@@ -14,6 +15,12 @@ export type Input = {
     state_active: bool,
     queries: Query[]
 }
+
+export type Source =
+    Input.Omit("route", "type_id", "operand", "items") &
+    Routing.Pick("cache", "value_functions", "constructed_outputs") & {
+        expressions: Arguments
+    }
 
 export type Call = Input.Pick("writer", "id", "operand")
 

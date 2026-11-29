@@ -132,7 +132,7 @@ pub const Prepared = struct {
             .count = @intCast(block.len),
         };
 
-        const request: Input = .{
+        var request: Input = .{
             .source = &source,
             .symbols = body.symbols.types,
             .counts = slots.counts,
@@ -140,74 +140,17 @@ pub const Prepared = struct {
             .held = summaries.held,
             .written = summaries.written,
             .effects = summaries.effects,
+            .retained = null,
         };
 
-        const built = generated.executeIn(scratch.allocator(), &request) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
+        request.retained = try execute(scratch.allocator(), &request);
+
+        return execute(owner, &request);
+    }
+    fn execute(allocator: std.mem.Allocator, request: generated.Input) Error!*const Facts {
+        return generated.executeIn(allocator, request) catch |err| switch (err) {
+            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
             else => unreachable,
-        };
-
-        return retainFacts(owner, built);
-    }
-    fn retainFacts(owner: std.mem.Allocator, built: *const Facts) std.mem.Allocator.Error!*const Facts {
-        const owned = try owner.create(Facts);
-
-        owned.* = try retainStruct(Facts, owner, built.*);
-
-        return owned;
-    }
-    fn retainStruct(comptime T: type, owner: std.mem.Allocator, value: T) std.mem.Allocator.Error!T {
-        var result: T = undefined;
-
-        inline for (@typeInfo(T).@"struct".field_names) |name| {
-            @field(result, name) = try retainValue(@FieldType(T, name), owner, @field(value, name));
-        }
-
-        return result;
-    }
-
-    fn retainValue(comptime T: type, owner: std.mem.Allocator, value: T) std.mem.Allocator.Error!T {
-        return switch (@typeInfo(T)) {
-            .pointer => |ptr| switch (ptr.size) {
-                .slice => {
-                    if (value.len == 0) return &.{};
-
-                    if (comptime containsPointers(ptr.child)) {
-                        const items = try owner.alloc(ptr.child, value.len);
-
-                        for (items, value) |*dst, item| dst.* = try retainValue(ptr.child, owner, item);
-
-                        return items;
-                    }
-
-                    return try owner.dupe(ptr.child, value);
-                },
-                .one => {
-                    const copy = try owner.create(ptr.child);
-                    copy.* = try retainValue(ptr.child, owner, value.*);
-
-                    return copy;
-                },
-                else => @compileError("unsupported pointer size"),
-            },
-            .optional => |opt| if (value) |inner| try retainValue(opt.child, owner, inner) else null,
-            .@"struct" => try retainStruct(T, owner, value),
-            else => value,
-        };
-    }
-
-    fn containsPointers(comptime T: type) bool {
-        return switch (@typeInfo(T)) {
-            .pointer => true,
-            .optional => |opt| containsPointers(opt.child),
-            .@"struct" => |st| blk: {
-                for (st.field_names) |name| {
-                    if (containsPointers(@FieldType(T, name))) break :blk true;
-                }
-
-                break :blk false;
-            },
-            else => false,
         };
     }
 };

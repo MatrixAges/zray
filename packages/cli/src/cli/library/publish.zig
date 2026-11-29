@@ -139,10 +139,8 @@ pub fn write(request: Request) ![]const []const u8 {
         },
         .ir_version = zx.ir_version,
         .initializers = try zx.columns.bridge(@FieldType(Input, "initializers"), request.allocator, bundle.store_initializers),
-        .invalid_dependency = false,
         .managed_paths = null,
-        .inventory_too_large = false,
-        .invalid_layout = false,
+        .failure = null,
     };
 
     while (true) {
@@ -172,14 +170,8 @@ pub fn write(request: Request) ![]const []const u8 {
                 input.phase = .Resources;
             },
             .Artifact => try writeStageArtifact(directory, request),
-            .Done => {
-                try bundle_abi.requireValid(input.rendered.?.status);
-
-                if (input.invalid_layout) return error.ConflictingModuleName;
-                if (input.invalid_dependency) return error.UnknownModuleDependency;
-                if (input.inventory_too_large) return error.StreamTooLong;
-
-                return input.managed_paths orelse error.InvalidLibraryInventory;
+            .Done => return switch (input.failure orelse return input.managed_paths.?) {
+                inline else => |failure| @field(anyerror, @tagName(failure)),
             },
             .Start => unreachable,
         }

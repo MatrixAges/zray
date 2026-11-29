@@ -1,29 +1,21 @@
 import encoding from "std:encoding"
-import memory from "memory"
 
 import { role_dependency } from "../references/const"
 import { Kind as DeliveryKind } from "../references/send"
 import classifyImport from "./classify"
 
-import type { Imports, NativeImports, Scan } from "../references/model"
+import type { Imports, Scan } from "../references/model"
 import type { ReferenceDelivery, Site } from "../references/send"
 
 export type Input = {
     scan: Scan,
-    imports?: Imports,
-    native?: NativeImports
+    imports: Imports
 }
 
 export type Output = ReferenceDelivery[]
 
 export default function (in: Input): Output {
-    const { scan, imports, native } = in
-
-    const count = match {
-        imports != null => imports.rows.length,
-        native != null => native.count,
-        _ => 0
-    }
+    const { scan, imports } = in
 
     const deliveries: ReferenceDelivery[] = []
 
@@ -32,28 +24,17 @@ export default function (in: Input): Output {
         done: false,
         deliveries
     }, {
-        while: state => state.index < count && !state.done,
+        while: state => state.index < imports.rows.length && !state.done,
         next: state => {
-            const index = state.index
-            const reference = match {
-                imports != null => encoding.sliceBytes(
-                    imports.source,
-                    imports.rows[index].path.start + 1,
-                    imports.rows[index].path.end - 1
-                ),
-                native != null =>
-                    (memory.readTextColumn(native.paths, index, false) ?? ""),
-                _ => ""
-            }
-
-            const offset = match {
-                imports != null => imports.rows[index].span.start,
-                native != null => memory.readColumnIndex(native.offsets, index),
-                _ => 0
-            }
+            const row = imports.rows[state.index]
+            const reference = encoding.sliceBytes(
+                imports.source,
+                row.path.start + 1,
+                row.path.end - 1
+            )
 
             const site: Site = {
-                offset,
+                offset: row.span.start,
                 approximate: scan.discover,
                 role: role_dependency
             }

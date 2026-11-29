@@ -2,22 +2,18 @@ import type { Output as Admission } from "./admission"
 import type { Output as Headers } from "./headers"
 import type { Input as Literals } from "./literals/model"
 import type { Input as Plan } from "./model"
+import type { Scope } from "./model"
 import type { Column, Source as Operands } from "./operands/workflow"
 import type { Columns, LiteralBases } from "./payload/model"
 import type { Output as SymbolRows } from "./symbols/model"
 import type { Source as Symbols } from "./symbols/suffix"
 
-export type Source = {
-    symbols: Symbols,
-    literals: Literals
-}
-
 export type Request = {
-    plan: Plan,
-    source: Source,
+    plan: Plan.Omit("scope", "expressions"),
+    scope: Scope.Omit("names", "types"),
+    source: Symbols,
     operands: Operands.Omit("symbols", "mapping"),
-    literal_bases: LiteralBases,
-    target_symbols: u64
+    literal_bases: LiteralBases
 }
 
 export type Initial = {

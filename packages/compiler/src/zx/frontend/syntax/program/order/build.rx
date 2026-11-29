@@ -17,8 +17,8 @@
         <Return
             value={{
                 words: [],
-                marks: [],
-                xml_parts: $ctx.render
+                operations: [],
+                xml_text: $ctx.render
             }}
         />
     </If>
@@ -32,10 +32,12 @@
             }}
         />
 
+        <Call fn="layout_ops" />
+
         <Return
             value={{
                 words: [],
-                marks: $ctx.formatting
+                operations: $ctx.layout_ops
             }}
         />
     </If>
@@ -49,7 +51,7 @@
         <Return
             value={{
                 words: $ctx.body,
-                marks: []
+                operations: []
             }}
         />
     </If>
@@ -57,7 +59,7 @@
     <Return
         value={{
             words: [],
-            marks: []
+            operations: []
         }}
     />
 </Module>

@@ -440,7 +440,6 @@ pub const main = [_]Entry{
     .{ .path = "genz/analysis/entry/public/state/call.zx", .name = "public_entry_call", .owner = .genz },
     .{ .path = "genz/analysis/entry/public/state/finish.zx", .name = "public_entry_finish", .owner = .genz },
     .{ .path = "genz/analysis/module/standard.zx", .name = "module_standard", .owner = .genz },
-    .{ .path = "genz/analysis/module/exports/build.rx", .name = "module_exports", .owner = .genz },
     .{ .path = "genz/analysis/module/contracts.zx", .name = "module_contracts", .owner = .genz },
     .{ .path = "genz/analysis/module/aliases.zx", .name = "module_aliases", .owner = .genz },
     .{ .path = "core/type_table/scalar.zx", .name = "scalar_type", .owner = .genz },

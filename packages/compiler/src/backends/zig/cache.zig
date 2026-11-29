@@ -407,53 +407,14 @@ const Record = struct {
     }
 };
 
-const RecordPublication = struct {
-    const rule = @import("generated_store_generation_cache_record");
-    const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-
-    record: Record,
-    previous: ?*const Entry,
-    queued: Unwritten,
-    store_0: *Store,
-    pub fn commit(self: *RecordPublication, pending: rule.zx_pending) std.mem.Allocator.Error!void {
-        const operation = pending.store_0 orelse return;
-        const cache = self.record.cache;
-
-        switch (operation.step) {
-            .Finish => cache.completeWrites(operation.finish),
-            .Release => {
-                const entry = self.previous.?;
-
-                cache.sourceAllocator(entry.owner).free(entry.source);
-            },
-            .Publish => {
-                const appended: ?usize = if (operation.append) |row| @intCast(row) else null;
-
-                try self.record.write(appended);
-
-                if (operation.retire) |row| {
-                    cache.unwritten.records.items[@intCast(row)].retired = true;
-                    cache.unwritten.has_retired = true;
-                }
-
-                if (appended != null) cache.unwritten.records.appendAssumeCapacity(self.queued);
-            },
-        }
-
-        self.store_0.* = operation;
-    }
-};
-
 fn store(self: *Self, name: []const u8, value: Entry, enqueue: bool) std.mem.Allocator.Error!void {
     const found = self.entries.position(name);
-    const previous = if (found.row) |row| &self.entries.values.items[row] else null;
+    const previous = if (found.row) |row| self.entries.values.items[row] else null;
     const binding: Record = .{ .cache = self, .name = name, .found = found, .value = value };
     const queued: Unwritten = .{ .key = value.key, .source = value.source, .owner = value.owner };
 
-    if (comptime generated_parser) {
-        if (self.storage != null and enqueue) try self.unwritten.records.ensureUnusedCapacity(self.allocator, 1);
-
-        const rule = RecordPublication.rule;
+    const plan = if (comptime generated_parser) generated: {
+        const rule = @import("generated_store_generation_cache_record");
         const Input = std.meta.Child(rule.Input);
         const Prior = std.meta.Child(@typeInfo(@FieldType(Input, "previous")).optional.child);
         const prior: Prior = if (previous) |entry| .{ .pending = entry.pending, .source = entry.source } else undefined;
@@ -470,37 +431,28 @@ fn store(self: *Self, name: []const u8, value: Entry, enqueue: bool) std.mem.All
         };
 
         var buffer: [2048]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, self.allocator);
-        var arena = std.heap.ArenaAllocator.init(scratch.allocator());
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        defer arena.deinit();
-
-        var operation: RecordPublication.Store = &.{ .step = .Publish, .finish = .Idle, .append = null, .retire = null };
-        var effects: RecordPublication = .{ .record = binding, .previous = previous, .queued = queued, .store_0 = &operation };
-
-        return rule.executeIn(arena.allocator(), &input, &effects) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+        break :generated (rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
-        };
-    }
+        }).*;
+    } else seed: {
+        const prior: ?Previous = if (previous) |entry| if (entry.pending) |row| .{ .pending = row, .source = entry.source } else null else null;
 
-    const prior: ?Previous = if (previous) |entry| if (entry.pending) |row| .{ .pending = row, .source = entry.source } else null else null;
-    const plan = replaceSeed(prior, self.unwritten.records.items, self.storage != null, enqueue);
+        break :seed replaceSeed(prior, self.unwritten.records.items, self.storage != null, enqueue);
+    };
 
     if (plan.append != null) try self.unwritten.records.ensureUnusedCapacity(self.allocator, 1);
+    if (comptime generated_parser) self.completeWrites(plan.finish) else self.finishWriting();
+    try binding.write(if (plan.append) |row| @intCast(row) else null);
 
-    self.finishWriting();
+    if (plan.retire) |row| {
+        self.unwritten.records.items[@intCast(row)].retired = true;
 
-    if (previous) |entry| {
-        if (plan.retire) |row| {
-            self.unwritten.records.items[row].retired = true;
-            self.unwritten.has_retired = true;
-        } else {
-            self.sourceAllocator(entry.owner).free(entry.source);
-        }
-    }
+        self.unwritten.has_retired = true;
+    } else if (previous) |entry| self.sourceAllocator(entry.owner).free(entry.source);
 
-    try binding.write(plan.append);
     if (plan.append != null) self.unwritten.records.appendAssumeCapacity(queued);
 }
 

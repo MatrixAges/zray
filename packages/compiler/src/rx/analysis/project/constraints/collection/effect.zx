@@ -1,10 +1,12 @@
+import type { Ports } from "./model"
+
 export enum Step {
     Open,
     Release,
     Forward,
     Infer,
     DefaultOutput,
-    PublishPort,
+    PublishPorts,
     OpenDefaults,
     DefaultInput
 }
@@ -19,9 +21,7 @@ export type Body = {
 export type Command = {
     collection_step: Step,
     row?: u64,
-    fixed?: bool,
-    binding_end?: u64,
-    task_end?: u64,
+    ports?: Ports,
     input?: u32
 }
 

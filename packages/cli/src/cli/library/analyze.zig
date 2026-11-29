@@ -413,12 +413,7 @@ fn loadCompiled(allocator: std.mem.Allocator, options: Options, selected: *const
 
     if (!selected.valid) return error.InvalidCompiledExport;
 
-    const exports = try owned.alloc(compiler.library.PublicReference, selected.references.len);
-
-    for (selected.references, exports) |item, *slot| {
-        slot.* = .{ .name = item.name, .module = item.module };
-    }
-
+    const exports = try zx.columns.bridge([]const compiler.library.PublicReference, owned, selected.references);
     const legacy_single = selected.legacy and try legacySingle(owned, options);
 
     const library = try compiler.library.load(allocator, .{

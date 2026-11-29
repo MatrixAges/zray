@@ -1,10 +1,9 @@
+import type { Modules } from "core/native_module_table/model"
 import type { Input as Dependencies } from "../dependencies/traversal/model"
-import type { Input as NativePlan } from "../native/plan"
-import type { Input as NativePublication } from "../native/publication/model"
 import type { Batch } from "../signature/model"
 import type { Input as Admission } from "./admission/model"
 import type { Preparation as Body } from "./body/model"
-import type { Input as PrepareBody, Output as PreparedBody } from "./body/request"
+import type { Source, Output as PreparedBody } from "./body/request"
 
 export enum Status {
     Ready,
@@ -13,20 +12,15 @@ export enum Status {
     Full
 }
 
-export type Native = {
-    plan: NativePlan,
-    publication: NativePublication
-}
-
-export type Input = {
+export type Input = Body.Pick("entry", "stores") & {
     admission: Admission,
-    native?: Native,
+    native_base: Modules,
+    types: u32[],
     signatures?: Batch
     dependencies: Dependencies.Omit("functions"),
-    body: Body.Pick("entry", "stores") & {
-        path: string
-    },
-    source?: PrepareBody.Omit("first", "append", "functions", "natives")
+    path: string,
+    source?: Source,
+    max_offset: u64
 }
 
 export type Output = {

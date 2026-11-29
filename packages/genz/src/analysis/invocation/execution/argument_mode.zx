@@ -1,0 +1,15 @@
+import { CallArgument as Mode } from "lowering_host"
+
+import { CallArgument } from "../model"
+
+export type Input = CallArgument
+
+export type Output = Mode
+
+export default function (in: Input): Output {
+    return match in {
+        CallArgument.Value => Mode.Value,
+        CallArgument.Borrow => Mode.Borrow,
+        _ => Mode.Stack
+    }
+}

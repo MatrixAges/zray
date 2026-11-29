@@ -1,0 +1,33 @@
+<Module>
+    <Type from="model" as="Call" />
+    <Type from="../regular/model" as="Regular" />
+
+    <Args in={Call.Selection} out={Call.Decision} />
+
+    <If on={$in.pointer == null}>
+        <Call
+            module="../regular/build"
+            in={{
+                ...$in.policy.omit(["types"]),
+                types: $in.policy.types.pick([
+                    "kinds",
+                    "first"
+                ])
+            }}
+        />
+
+        <Return
+            value={{
+                regular: $ctx.build,
+                pointer: $ctx.build.route == Regular.Route.Pointer
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            regular: null,
+            pointer: $in.pointer == true
+        }}
+    />
+</Module>

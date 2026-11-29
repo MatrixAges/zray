@@ -376,7 +376,7 @@ const Linker = struct {
     const entry = @import("generated_rx_inline_expression");
     const Request = std.meta.Child(entry.Input);
     const PlanInput = std.meta.Child(@FieldType(Request, "plan"));
-    const PublicationSource = std.meta.Child(@FieldType(Request, "source"));
+    const Publication = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(entry.Output), "publication")));
     const Error = Builder.Error;
 
     fn run(builder: *Builder, program: *const ir.Program, borrow_text: bool, allocator: std.mem.Allocator) Error!ir.ExprId {
@@ -386,17 +386,7 @@ const Linker = struct {
         const base = storage.count();
         const block = program.body.block();
         const control = block.control;
-        const symbol_end = @min(block.len, program.symbols.count());
-        const symbol_start = @min(symbol_end, 1);
         const Body = std.meta.Child(@FieldType(PlanInput, "body"));
-        const Expressions = std.meta.Child(@FieldType(PlanInput, "expressions"));
-        const text: std.meta.Child(@FieldType(LiteralRows, "strings")) = .{ .values = table.strings, .borrowed = borrow_text };
-        var literals: LiteralRows = undefined;
-
-        inline for (literal_names) |name| {
-            @field(literals, name) = if (comptime std.mem.eql(u8, name, "strings")) &text else @field(table, name);
-        }
-
         var operand_rows: operands.Frame = .{};
 
         operand_rows.initialize(storage, table);
@@ -414,38 +404,20 @@ const Linker = struct {
                     .constant_values = control.constant_values,
                     .results = control.results,
                 },
-                .expressions = &.{
-                    .kinds = zx.columns.slice(@FieldType(Expressions, "kinds"), table.kinds),
-                    .payloads = table.payloads,
-                    .references = table.references,
-                    .projection_indices = table.projection_indices,
-                    .projection_targets = table.projection_targets,
-                },
-                .scope = &.{
-                    .names = program.symbols.names[symbol_start..symbol_end],
-                    .types = program.symbols.types[symbol_start..symbol_end],
-                    .active = @ptrCast(builder.bindings.items),
-                    .target_names = target.names,
-                    .target_types = target.types,
-                },
                 .base = base,
-                .symbol_count = program.symbols.count(),
                 .function_count = program.functions.count(),
                 .store_count = program.stores.count(),
             },
+            .scope = &.{ .active = @ptrCast(builder.bindings.items), .target_names = target.names, .target_types = target.types },
             .source = &.{
-                .symbols = &.{
-                    .names = &.{ .values = program.symbols.names, .borrowed = borrow_text },
-                    .types = program.symbols.types,
-                    .span_start = program.symbols.span_start,
-                    .span_end = program.symbols.span_end,
-                    .copy_tag = @backingInt(ir.SymbolTable.Ownership.Copy),
-                },
-                .literals = &literals,
+                .names = &.{ .values = program.symbols.names, .borrowed = borrow_text },
+                .types = program.symbols.types,
+                .span_start = program.symbols.span_start,
+                .span_end = program.symbols.span_end,
+                .copy_tag = @backingInt(ir.SymbolTable.Ownership.Copy),
             },
             .operands = &operand_rows.input,
             .literal_bases = &bases,
-            .target_symbols = target.count(),
         };
 
         const planned = entry.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
@@ -526,7 +498,7 @@ const Linker = struct {
         }
     }
 
-    const LiteralRows = std.meta.Child(@FieldType(PublicationSource, "literals"));
+    const LiteralRows = std.meta.Child(@FieldType(Publication, "literals"));
     const LiteralBases = std.meta.Child(@FieldType(Request, "literal_bases"));
     const literal_names = @typeInfo(LiteralBases).@"struct".field_names;
 

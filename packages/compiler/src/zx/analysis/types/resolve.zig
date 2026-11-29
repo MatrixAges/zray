@@ -233,31 +233,15 @@ pub const NameCache = struct {
         try self.publish(allocator, &.{ .names = &.{name}, .ids = &.{@backingInt(id)} });
     }
     pub fn publish(self: *Self, allocator: std.mem.Allocator, cache: *const Cache) std.mem.Allocator.Error!void {
-        const first = self.columns.names.items.len;
-
-        if (cache.names.len != 0) {
-            const required = std.math.add(usize, first, cache.names.len) catch return error.OutOfMemory;
-
-            if (required > std.math.maxInt(u32)) return error.OutOfMemory;
-            try self.columns.names.ensureTotalCapacity(allocator, required);
-            try self.columns.ids.ensureTotalCapacity(allocator, required);
-
-            self.columns.names.appendSliceAssumeCapacity(cache.names);
-            self.columns.ids.appendSliceAssumeCapacity(cache.ids);
-        }
-
-        errdefer if (cache.names.len != 0) {
-            self.columns.names.shrinkRetainingCapacity(first);
-            self.columns.ids.shrinkRetainingCapacity(first);
-        };
+        if (cache.names.len == 0) return;
 
         const keys = memory.borrowTextSlice(self.columns.names.items);
 
         const input: Input = .{
             .cache = cache,
-            .keys = @ptrCast(&keys),
+            .keys = zx.columns.pointer(@FieldType(Input, "keys"), &keys),
             .buckets = self.buckets,
-            .first = first,
+            .first = self.columns.names.items.len,
         };
 
         var arena = std.heap.ArenaAllocator.init(allocator);
@@ -267,10 +251,13 @@ pub const NameCache = struct {
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
-        const updated = (publication.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        const updated: @typeInfo(publication.Output).optional.child = (publication.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
-        }) orelse return;
+        }) orelse &.{ .rebuilt = null, .changes = null };
+
+        try self.columns.names.ensureUnusedCapacity(allocator, cache.names.len);
+        try self.columns.ids.ensureUnusedCapacity(allocator, cache.ids.len);
 
         if (updated.rebuilt) |next| {
             const owned = try allocator.dupe(u32, next);
@@ -285,6 +272,9 @@ pub const NameCache = struct {
                 self.buckets[@intCast(slot)] = entry;
             }
         }
+
+        self.columns.names.appendSliceAssumeCapacity(cache.names);
+        self.columns.ids.appendSliceAssumeCapacity(cache.ids);
     }
 };
 

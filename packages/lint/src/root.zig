@@ -584,7 +584,7 @@ pub const layout = struct {
                 .source_text = text,
                 .raw_tokens = try borrowRows(RawSpan, temporary, projection.raw_tokens),
                 .raw_comments = try borrowRows(RawSpan, temporary, projection.raw_comments),
-                .ops = projection.ops.items,
+                .ops = try borrowRows(Op, temporary, projection.ops.items),
             },
             .source = text,
             .newline = newline,

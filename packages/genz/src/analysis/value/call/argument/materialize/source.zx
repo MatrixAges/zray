@@ -1,0 +1,36 @@
+import { arguments } from "core/expression_table/model"
+
+import type { Source as Input, Input as Output } from "./model"
+
+export default function (in: Input): Output {
+    const argument = arguments(in.pick([
+        "expressions",
+        "id"
+    ]))
+
+    return {
+        ...in.pick([
+            "lowering",
+            "writer",
+            "id",
+            "state_active",
+            "queries"
+        ]),
+        ...argument.pick([
+            "type_id",
+            "operand",
+            "items"
+        ]),
+        route: {
+            ...in.pick([
+                "cache",
+                "value_functions",
+                "constructed_outputs"
+            ]),
+            ...argument.pick([
+                "kind",
+                "callee"
+            ])
+        }
+    }
+}

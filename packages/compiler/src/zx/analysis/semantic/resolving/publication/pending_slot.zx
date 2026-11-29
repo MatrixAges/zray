@@ -1,7 +1,8 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
 import get from "core/integer/wide_index/get"
-import memory from "memory"
+
+import nameAt from "./name_at"
 
 import type { Index as Pending } from "core/integer/wide_index/model"
 import type { Index } from "./model"
@@ -9,6 +10,8 @@ import type { Index } from "./model"
 export type Input = Index & {
     pending: Pending,
     entries: u32[],
+    names: string[],
+    first: u64,
     name: string
 }
 
@@ -39,11 +42,12 @@ export default function (in: Input): Output {
                 0 => true,
                 _ =>
                     (
-                        memory.readTextColumn(
+                        nameAt({
                             keys,
-                            integers.widen(entry) - 1,
-                            false
-                        ) ?? ""
+                            names: in.names,
+                            first: in.first,
+                            row: integers.widen(entry) - 1
+                        })
                     ) == name
             }
 

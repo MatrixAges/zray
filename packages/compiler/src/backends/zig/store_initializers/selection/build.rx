@@ -4,23 +4,33 @@
     <Args in={Selection.Input} out={Selection.Output} />
 
     <Call
+        fn="strategy"
+        in={{
+            paths: $in.paths.length,
+            initializers: $in.candidates.count,
+            candidate_keys: $in.candidates.keys,
+            path_keys: $in.path_keys
+        }}
+    />
+
+    <Call
         fn="../index_slots"
         in={{
-            keys: $in.search.keys,
-            count: $in.indexed
+            keys: $ctx.strategy.keys,
+            count: $ctx.strategy.indexed
         }}
     />
 
     <Call
         fn="mark"
         in={{
-            paths: $in.search.paths,
+            paths: $in.paths,
             index: {
-                keys: $in.search.keys,
+                keys: $ctx.strategy.keys,
                 buckets: $ctx.index_slots
             },
-            count: $in.indexed,
-            active: $in.search.mode == Selection.Mode.Candidates
+            count: $ctx.strategy.indexed,
+            active: $ctx.strategy.mode == Selection.Mode.Candidates
         }}
     />
 
@@ -29,10 +39,10 @@
         in={{
             candidates: $in.candidates,
             search: {
-                paths: $in.search.paths,
-                mode: $in.search.mode,
+                paths: $in.paths,
+                mode: $ctx.strategy.mode,
                 index: {
-                    keys: $in.search.keys,
+                    keys: $ctx.strategy.keys,
                     buckets: $ctx.index_slots
                 },
                 marks: $ctx.mark

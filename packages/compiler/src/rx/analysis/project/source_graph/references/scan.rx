@@ -17,13 +17,16 @@
             <Return value={$ctx.indexed} />
         </If>
 
-        <If on={$in.cursor != null}>
+        <If on={$in.root != null}>
             <Call
                 fn="scan_tree"
                 in={{
                     scan: $in.scan,
                     xml: $in.xml,
-                    cursor: $in.cursor
+                    cursor: {
+                        layout: $in.xml.layout,
+                        pending: [$in.root]
+                    }
                 }}
             />
 
@@ -31,16 +34,17 @@
         </If>
 
         <Else>
-            <Call
-                fn="../imports/scan"
-                in={{
-                    scan: $in.scan,
-                    imports: $in.imports,
-                    native: $in.native_imports
-                }}
-            />
+            <If on={$in.imports != null}>
+                <Call
+                    fn="../imports/scan"
+                    in={{
+                        scan: $in.scan,
+                        imports: $in.imports
+                    }}
+                />
 
-            <Return value={$ctx.scan} />
+                <Return value={$ctx.scan} />
+            </If>
         </Else>
     </If>
 

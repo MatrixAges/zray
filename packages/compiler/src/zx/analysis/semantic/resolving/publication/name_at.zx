@@ -1,0 +1,21 @@
+import memory from "memory"
+
+import type { TextColumn } from "memory"
+
+export type Input = {
+    keys: TextColumn,
+    names: string[],
+    first: u64,
+    row: u64
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { keys, names, first, row } = in
+
+    return match {
+        row < first => memory.readTextColumn(keys, row, false) ?? "",
+        _ => names[row - first]
+    }
+}

@@ -1,12 +1,12 @@
 <Module>
-    <Type from="reachable" as="Reachability" />
     <Type from="edge/scan" as="Edges" />
     <Type from="selection_result" as="Selection" />
+    <Type from="selection_root" as="Root" />
 
     <Args
         in={{
             sources: Edges.Sources,
-            selection: Reachability.Selection?
+            selection: Root.Entry?
         }}
         out={Selection.Result}
     />
@@ -35,25 +35,35 @@
 
     <If on={$in.selection != null}>
         <Call
-            fn="reachable"
-            in={{
-                ...$ctx.collect.pick([
-                    "offsets",
-                    "targets"
-                ]),
-                ...$in.selection,
-                order: $ctx.validate.order,
-                count: $ctx.validate.count
-            }}
+            fn="selection_root"
+            in={[
+                $in.sources.registry,
+                $in.selection
+            ]}
         />
 
-        <Return
-            value={{
-                ...$ctx.validate,
-                ...$ctx.reachable,
-                reference: null
-            }}
-        />
+        <If on={$ctx.selection_root != null}>
+            <Call
+                fn="reachable"
+                in={{
+                    ...$ctx.collect.pick([
+                        "offsets",
+                        "targets"
+                    ]),
+                    root: $ctx.selection_root,
+                    order: $ctx.validate.order,
+                    count: $ctx.validate.count
+                }}
+            />
+
+            <Return
+                value={{
+                    ...$ctx.validate,
+                    ...$ctx.reachable,
+                    reference: null
+                }}
+            />
+        </If>
     </If>
 
     <Return

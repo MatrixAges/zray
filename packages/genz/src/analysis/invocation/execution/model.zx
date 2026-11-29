@@ -5,6 +5,7 @@ import type {
     StateValueMode,
     StatementValue
 } from "ast_rows"
+import type { Table } from "core/type_table/model"
 import type {
     CallArgument,
     Lowering
@@ -12,9 +13,13 @@ import type {
 import type {
     Input as LayoutTuple
 } from "../../expressions/aggregate/execute/layout_tuple"
+import type {
+    SequenceColumns
+} from "../../expressions/aggregate/execute/sequence_source"
 import type { Source as Reference } from "../../functions/requests/reference/model"
 import type { Input as StoreAdapter } from "../../store/adapter/execute"
 import type { Output as ValuePolicy } from "../../value/call/model"
+import type { Input as RegularPolicy, Output as RegularPlan } from "../regular/model"
 
 export { CallArgument, LowerTerm } from "lowering_host"
 
@@ -25,6 +30,8 @@ export type Target = {
     value?: ValuePolicy.Pick("legacy", "legacy_deref", "result")
 }
 
+export type Tuple = LayoutTuple.Pick("expressions", "types", "active", "selected")
+
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
@@ -34,13 +41,39 @@ export type Input = {
     input_type: u32,
     output_type: u32,
     argument: CallArgument,
-    tuple?: LayoutTuple.Pick("expressions", "types", "active", "selected"),
+    tuple?: Tuple,
     adapt?: StateValueMode,
     clip: bool,
     store?: StoreAdapter,
     convert?: StateValueMode,
     finish: bool,
     unwrap_empty: bool
+}
+
+export type Policy = RegularPolicy.Omit("types") & {
+    types: Table
+}
+
+export type Request = Input.Pick(
+    "frame",
+    "writer",
+    "operand",
+    "operand_type",
+    "store"
+) & {
+    policy: Policy,
+    reference: Reference,
+    tuple_expressions?: SequenceColumns,
+    selected: bool[],
+    borrowed: bool,
+    pointer?: bool
+}
+
+export type Selection = Request.Pick("policy", "pointer")
+
+export type Decision = {
+    regular?: RegularPlan,
+    pointer: bool
 }
 
 export type Output = StateConversion

@@ -64,12 +64,24 @@
         </Case>
 
         <Case value={Collection.Phase.ChoosePath}>
-            <If on={$in.selected != null}>
-                <Call fn="kind" in={$in.selected.relative} />
+            <If on={$in.chosen != null}>
+                <Call
+                    fn="index.relativeFrom"
+                    in={[
+                        $in.root,
+                        $in.chosen
+                    ]}
+                />
+
+                <Call fn="kind" />
 
                 <Return
                     value={{
                         ...$in,
+                        selected: {
+                            absolute: $in.chosen,
+                            relative: $ctx.relativeFrom
+                        },
                         kind: $ctx.kind,
                         retained: $ctx.kind == IO.Kind.Module || $ctx.kind == IO.Kind.Zx,
                         phase: Collection.Phase.ResolvePhysical,

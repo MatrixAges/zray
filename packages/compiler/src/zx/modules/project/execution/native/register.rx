@@ -13,12 +13,35 @@
     />
 
     <If on={$ctx.register.valid && !$ctx.register.existing && $ctx.register.id != null}>
+        <Call
+            fn="../../../native_context/copy_binding"
+            in={{
+                source: {
+                    ...$in.names,
+                    namespace: [],
+                    names: [],
+                    ids: []
+                }
+            }}
+        />
+
         <Call fn="invalidate" in={{}} />
 
         <Return
             value={{
                 ...$ctx.register,
-                append: $in.names,
+                append: {
+                    ...$ctx.copy_binding.pick([
+                        "specifier",
+                        "identity",
+                        "import_name"
+                    ]),
+                    type_namespace: $ctx.copy_binding.namespace,
+                    types: {
+                        names: $ctx.copy_binding.names,
+                        type_ids: $ctx.copy_binding.ids
+                    }
+                },
                 verified: $ctx.invalidate
             }}
         />

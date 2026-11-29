@@ -1,0 +1,51 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+export type Input = [string, u64]
+
+export type Output = {
+    value: u64,
+    after: u64
+}
+
+export default function (in: Input): Output {
+    const [text, start] = in
+
+    const data = bytes.fromText(text)
+
+    const first = integers.widenByte(data[start])
+
+    const width = match {
+        first < 128 => 1,
+        first < 224 => 2,
+        first < 240 => 3,
+        _ => 4
+    }
+
+    if (start + width > data.length) {
+        return {
+            value: first,
+            after: start + 1
+        }
+    }
+
+    const radix = match width {
+        1 => 128,
+        2 => 32,
+        3 => 16,
+        _ => 8
+    }
+
+    return loop({
+        value: first % radix,
+        after: start + 1
+    }, {
+        while: state => state.after < start + width,
+        next: state => {
+            const next = integers.widenByte(data[state.after]) % 64
+
+            state.value = state.value * 64 + next
+            state.after += 1
+        }
+    })
+}

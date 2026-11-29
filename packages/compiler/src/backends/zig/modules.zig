@@ -224,14 +224,7 @@ pub fn nativeModules(owned: std.mem.Allocator, program: @import("zx").ir.Program
         else => unreachable,
     };
 
-    return .{
-        .identities = result.identities,
-        .import_names = result.import_names,
-        .specifiers = result.specifiers,
-        .type_ids = result.type_ids,
-        .type_names = result.type_names,
-        .type_namespaces = result.type_namespaces,
-    };
+    return zx.columns.view(zx.ir.NativeModuleTable, result);
 }
 
 fn nativeModulesSeed(owned: std.mem.Allocator, modules: @import("zx").ir.NativeModuleTable) std.mem.Allocator.Error!@import("zx").ir.NativeModuleTable {

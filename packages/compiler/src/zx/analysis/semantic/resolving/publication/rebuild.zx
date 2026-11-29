@@ -1,13 +1,18 @@
 import integers from "std:integer"
-import probe from "core/bytes/index/borrowed/probe_slice"
-import memory from "memory"
+import emptyIndex from "core/integer/wide_index/empty"
+
+import nameAt from "./name_at"
+import probe from "./pending_slot"
 
 import type { Rebuild as Input } from "./model"
 
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    const { keys, count, capacity } = in
+    const { keys, names, first, capacity } = in
+
+    const count = first + names.length
+    const pending = emptyIndex({})
 
     const empty: u32[] = []
 
@@ -24,14 +29,25 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < count,
         next: state => {
-            const found = probe({
+            const name = nameAt({
                 keys,
+                names,
+                first,
+                row: state.row
+            })
+
+            const slot = probe({
+                keys,
+                names,
+                first,
                 buckets: state.buckets,
-                text: (memory.readTextColumn(keys, state.row, false) ?? "")
+                pending,
+                entries: [],
+                name
             })
 
             state.buckets = state.buckets.with(
-                found.slot,
+                slot,
                 integers.narrow(state.row + 1)
             )
             state.row += 1

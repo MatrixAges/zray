@@ -125,7 +125,7 @@ pub const Loader = struct {
             },
         };
 
-        const plan = try shorthand.lower(self.allocator, invocation, index, ports.input_type, ports.output_type);
+        const plan = try shorthand.lower(self.allocator, invocation, ports.input_type, ports.output_type);
 
         self.calls.items(.node)[index] = plan.node;
         self.calls.items(.input)[index] = plan.input;
@@ -480,27 +480,7 @@ const InvocationPreparation = struct {
         type_only: if (generated) memory.ReadColumn else void = undefined,
         members: MembersView = undefined,
         member_columns: if (generated) MemberColumns else void = undefined,
-        snapshot: Effect = if (generated) .{
-            .step = .ReadCall,
-            .begin = null,
-            .count = null,
-            .issue = null,
-            .call_issue = null,
-            .slots = null,
-            .edge = null,
-            .index = null,
-            .member = null,
-            .library_issue = null,
-            .verification = null,
-            .publication = null,
-            .previous = null,
-            .previous_type = null,
-            .name = null,
-            .flag = null,
-            .expression = null,
-            .getters = null,
-            .setter = null,
-        } else {},
+        snapshot: Effect = if (generated) @import("../project.zig").execution.snapshot(Effect, .{ .step = .ReadCall }) else {},
         store: StoreState = undefined,
         store_0: if (generated) *StoreState else void = undefined,
         pub fn commit(state: *Invocation, pending: anytype) Error!void {

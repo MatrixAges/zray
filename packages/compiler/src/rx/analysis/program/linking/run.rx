@@ -4,7 +4,14 @@
 
     <Args in={Linking.Request} out={Linking.Output} />
 
-    <Call fn="admission" in={$in.plan} />
+    <Call
+        fn="admission"
+        in={{
+            ...$in.plan,
+            symbol_count: $in.source.names.values.length,
+            expression_count: $in.operands.data.kinds.length
+        }}
+    />
 
     <If on={$ctx.admission != Admission.Output.Ready}>
         <Return
@@ -14,7 +21,29 @@
         />
     </If>
 
-    <Call module="plan" in={$in.plan} />
+    <Call
+        fn="scope"
+        in={[
+            $in.source,
+            $in.scope,
+            $in.plan.body.statement_kinds.length
+        ]}
+    />
+
+    <Call
+        module="plan"
+        in={{
+            ...$in.plan,
+            expressions: $in.operands.data.pick([
+                "kinds",
+                "payloads",
+                "references",
+                "projection_indices",
+                "projection_targets"
+            ]),
+            scope: $ctx.scope
+        }}
+    />
 
     <Call fn="initial_result" />
 
@@ -22,7 +51,7 @@
         <Call
             fn="symbols/suffix"
             in={[
-                $in.source.symbols,
+                $in.source,
                 $ctx.initial_result.initial.bindings.length + 1
             ]}
         />
@@ -33,8 +62,8 @@
             module="drive"
             in={{
                 columns: {
-                    kinds: $in.plan.expressions.kinds,
-                    payloads: $in.plan.expressions.payloads,
+                    kinds: $in.operands.data.kinds,
+                    payloads: $in.operands.data.payloads,
                     rows: $ctx.initial_result.initial.rows,
                     literals: $in.literal_bases,
                     base: $in.plan.base,
@@ -45,8 +74,8 @@
                     mapping: $ctx.initial_result.initial.rows,
                     symbols: {
                         bindings: $ctx.initial_result.initial.bindings,
-                        locals_base: $in.target_symbols,
-                        count: $in.plan.symbol_count
+                        locals_base: $in.scope.target_names.length,
+                        count: $in.source.names.values.length
                     }
                 },
                 first: $ctx.initial_result.initial.first
@@ -66,7 +95,20 @@
                 ...$ctx.initial_result,
                 publication: {
                     symbols: $ctx.publish,
-                    literals: $in.source.literals
+                    literals: {
+                        ...$in.operands.data.pick([
+                            "booleans",
+                            "enumerations",
+                            "errors",
+                            "floats",
+                            "integers",
+                            "negative_integers"
+                        ]),
+                        strings: {
+                            values: $in.operands.data.strings,
+                            borrowed: $in.source.names.borrowed
+                        }
+                    }
                 },
                 linked: $ctx.drive
             }}

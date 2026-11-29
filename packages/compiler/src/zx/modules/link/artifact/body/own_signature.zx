@@ -1,0 +1,34 @@
+import strings from "std:string"
+
+import copyExternal from "../../../artifact/materializing/copy_external"
+
+import type { FunctionRow } from "memory/columns"
+import type { BodyColumns } from "../../signature/publication/model"
+
+export type Input = {
+    signature: FunctionRow,
+    empty: BodyColumns
+}
+
+export type Output = FunctionRow
+
+export default function (in: Input): Output {
+    const { signature, empty } = in
+
+    const native = copyExternal({
+        members: signature.native_members,
+        errors: signature.native_errors,
+        export_name: signature.native_exports,
+        parameters: signature.native_inputs
+    })
+
+    return {
+        ...signature,
+        ...empty,
+        files: strings.copy(signature.files),
+        native_members: native.members,
+        native_errors: native.errors,
+        native_exports: native.export_name,
+        native_inputs: native.parameters
+    }
+}

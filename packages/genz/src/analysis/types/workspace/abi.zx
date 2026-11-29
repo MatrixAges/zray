@@ -2,20 +2,28 @@ export type Input = {
     count: u64
 }
 
-export type Output = u32[]
+export type Output = {
+    values: u32[],
+    layouts: u32[]
+}
 
 export default function (in: Input): Output {
     const empty: u32[] = []
 
     return loop({
         index: 0,
-        items: empty
+        values: empty,
+        layouts: empty
     }, {
         while: state => state.index < in.count,
         next: state => {
-            state.items = state.items.push(0)[0]
+            state.values = state.values.push(0)[0]
+            state.layouts = state.layouts.push(0)[0]
             state.index += 1
         },
-        return: state => state.items
+        return: state => ({
+            values: state.values,
+            layouts: state.layouts
+        })
     })
 }

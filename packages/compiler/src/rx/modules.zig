@@ -248,7 +248,8 @@ const DependencyGraph = struct {
         const rule = @import("generated_graph_selection");
         const Request = std.meta.Child(rule.Input);
         const Input = std.meta.Child(@FieldType(Request, "sources"));
-        const memory = @import("zx").memory;
+        const zx = @import("zx");
+        const memory = zx.memory;
         const layout = comptime @import("root.zig").astLayout(std.meta.Child(@FieldType(Input, "layout")));
         const nodes = memory.borrowReadColumn(dsl.ast.Node, "node", sources);
         const packages = memory.borrowListPath([]const u8, &.{"packages"}, &.{"specifier"}, sources);
@@ -263,7 +264,8 @@ const DependencyGraph = struct {
         }
 
         const Reference = References.Entry;
-        const entry = if (selection) |request| requestedEntry(registry, sources, request.path) else null;
+        const Entry = std.meta.Child(@typeInfo(@FieldType(Request, "selection")).optional.child);
+        const spellings = zx.columns.view(std.meta.Child(@FieldType(Entry, "spellings")), memory.borrowTextColumn("path", sources));
 
         const result = rule.executeValue(temporary, &.{
             .sources = &.{
@@ -280,7 +282,7 @@ const DependencyGraph = struct {
                 .registry = &.{ .keys = registry.keys, .buckets = @ptrCast(&registry.buckets), .capacity = registry.buckets.len },
                 .layout = &layout,
             },
-            .selection = if (entry) |root| &.{ .root = root } else null,
+            .selection = if (selection) |request| &.{ .path = request.path, .spellings = &spellings } else null,
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
@@ -293,7 +295,7 @@ const DependencyGraph = struct {
         const native_width = @sizeOf(usize) == @sizeOf(u64) and @alignOf(u64) >= @alignOf(usize);
         const order = try copyOrder(allocator, result.order, native_width);
 
-        if (entry != null) {
+        if (result.marks.len != 0) {
             selection.?.marks = try allocator.dupe(u32, result.marks);
             selection.?.count = @intCast(result.reachable_count);
         }
@@ -333,12 +335,6 @@ const DependencyGraph = struct {
             .attribute = attribute.name,
             .message = message,
         });
-    }
-
-    fn requestedEntry(registry: *const ModuleSet.Registry, sources: []const ModuleSet.Source, path: []const u8) ?usize {
-        const entry = registry.get(path) orelse return null;
-
-        return if (std.mem.eql(u8, sources[entry].path, path)) entry else null;
     }
 };
 

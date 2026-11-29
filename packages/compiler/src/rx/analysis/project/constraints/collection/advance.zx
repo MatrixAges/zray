@@ -1,13 +1,21 @@
+import type { Body } from "./effect"
 import type { Cursor as Output } from "./model"
+import type { Output as Publication } from "./publish"
 
-export type Input = [Output, u64]
+export type Input = [Output, Body, Publication]
 
 export default function (in: Input): Output {
-    const [cursor, unused] = in
+    const [cursor, body, publication] = in
+    const { fixed, binding_ends, task_ends } = cursor.ports
 
     return {
         request: cursor.request,
         row: cursor.row + 1,
-        unused: cursor.unused + unused
+        unused: cursor.unused + publication.unused,
+        ports: {
+            fixed: fixed.push(publication.fixed)[0],
+            binding_ends: binding_ends.push(body.binding_end)[0],
+            task_ends: task_ends.push(body.task_end)[0]
+        }
     }
 }

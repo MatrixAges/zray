@@ -117,7 +117,6 @@ fn Delivery(comptime State: type) type {
                 .Standard => try emission.emitModuleStandard(frame),
                 .Imports => try emission.emitModuleImports(frame),
                 .Types => try emission.emitModuleTypes(frame),
-                .Exports => try emission.emitModuleExports(frame),
                 .Declarations => {
                     const batch = operation.declarations.?;
                     const owner = frame.lowering.allocator;
@@ -130,7 +129,6 @@ fn Delivery(comptime State: type) type {
 
                     receipt.declarations = null;
                 },
-                .Aliases => try emission.emitModuleAliases(frame),
                 .Store => try emission.emitModuleStore(frame),
                 .Entry => try emission.emitModuleEntry(frame),
                 .ValueEntry => try emission.emitModuleValueEntry(frame),
@@ -181,36 +179,23 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
     if (generated) {
         const entry = @import("generated_lower_entry_declarations");
         const Input = std.meta.Child(entry.Input);
-        const Constants = std.meta.Child(@FieldType(Input, "constants"));
-        const Rows = std.meta.Child(@FieldType(Constants, "rows"));
-        const exports = self.program.constant_exports;
-        const names = zx.memory.borrowTextColumn("name", exports);
-        const types = zx.memory.borrowReadColumn(ir.TypeId, "type_id", exports);
-        const values = zx.memory.borrowReadColumn(ir.ConstantValue, "value", exports);
+        const constants = zx.memory.borrowReadFields(.{ .names = "name", .types = "type_id", .values = "value" }, self.program.constant_exports);
+        const exports = zx.memory.borrowReadFields(.{ .names = "name", .types = "type_id" }, self.program.exports);
         const Shape = std.meta.Child(@FieldType(Input, "shape"));
         const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Shape, "types")), self.program.types);
-
-        const rows: Rows = .{
-            .names = zx.columns.pointer(@FieldType(Rows, "names"), &names),
-            .types = zx.columns.pointer(@FieldType(Rows, "types"), &types),
-            .values = zx.columns.pointer(@FieldType(Rows, "values"), &values),
-            .count = exports.len,
-        };
-
         const ast_writer = @import("../../construction/publication.zig").Writer.init(self);
         const writer = ast_writer.bind();
 
         const input: Input = .{
             .type_only = type_only,
             .local = local,
-            .constants = &.{
-                .writer = @ptrCast(&writer),
-                .frame = @ptrCast(self),
-                .rows = &rows,
-                .types = &.{ .first = self.program.types.first, .names = self.program.types.names },
-            },
+            .writer = @ptrCast(&writer),
+            .frame = @ptrCast(self),
+            .constants = &constants.bind(std.meta.Child(@FieldType(Input, "constants"))),
+            .exports = &exports.bind(std.meta.Child(@FieldType(Input, "exports"))),
+            .io = self.entry_flags.io,
+            .process = self.entry_flags.process,
             .shape = &.{
-                .writer = @ptrCast(&writer),
                 .types = &table,
                 .input = @backingInt(self.program.input_type),
                 .output = @backingInt(self.program.output_type),

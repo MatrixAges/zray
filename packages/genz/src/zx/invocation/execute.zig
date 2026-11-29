@@ -9,95 +9,22 @@ const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
 const Operation = @FieldType(@FieldType(ir.ExpressionRow, "value"), "call");
 const entry = @import("generated_lower_invocation");
 const Input = std.meta.Child(entry.Input);
-const regular_planner = @import("generated_lower_planned_call");
-const Regular = @typeInfo(@typeInfo(@TypeOf(regular_planner.executeValue)).@"fn".return_type.?).error_union.payload;
-const value_planner = @import("generated_value_call_plan");
 const Error = Lower.Error;
-const Target = std.meta.Child(@FieldType(Input, "target"));
-const Reference = @FieldType(Target, "reference");
+const PlanInput = std.meta.Child(@FieldType(Input, "policy"));
 const requests = @import("../functions/requests.zig");
-const Store = std.meta.Child(std.meta.Child(@FieldType(Input, "store")));
-const Tuple = std.meta.Child(std.meta.Child(@FieldType(Input, "tuple")));
 
-fn regular(lowering: *Lower, operation: Operation, plan: Regular) Error!node.ExpressionId {
-    const function_id = @backingInt(operation.function);
-    const function = requests.referenceSource(lowering, operation.function, .regular);
-
-    const target: Target = .{
-        .reference = zx.columns.pointer(Reference, &function),
-        .io = plan.io,
-        .process = plan.process,
-        .value = null,
-    };
-
-    const ast_writer = publication.Writer.init(lowering);
-    const writer = ast_writer.bind();
-
-    const store: Store = if (plan.stores) .{
-        .writer = @ptrCast(&writer),
-        .frame = @ptrCast(lowering),
-        .mapping = operation.stores,
-        .readable = lowering.program.functions.stores[function_id].readable,
-        .store_count = lowering.program.stores.count(),
-        .pending_name = lowering.pending_name,
-    } else undefined;
-
-    const tuple_expressions = if (plan.tuple)
-        zx.columns.borrow(std.meta.Child(@FieldType(Tuple, "expressions")), @as(*const ir.ExpressionTable, &lowering.program.expressions))
-
-    else
-        undefined;
-
-    const tuple_types = if (plan.tuple)
-        ir.TypeTable.borrow(std.meta.Child(@FieldType(Tuple, "types")), lowering.program.types)
-
-    else
-        undefined;
-
-    const tuple: Tuple = .{
-        .expressions = &tuple_expressions,
-        .types = &tuple_types,
-        .active = lowering.state_active,
-        .selected = lowering.state_plan.selected,
-    };
-
-    const input: Input = .{
-        .frame = @ptrCast(lowering),
-        .writer = @ptrCast(&writer),
-        .target = &target,
-        .operand = @backingInt(operation.argument),
-        .operand_type = @backingInt(lowering.program.expression(operation.argument).type_id),
-        .input_type = lowering.program.functions.input_types[function_id],
-        .output_type = lowering.program.functions.output_types[function_id],
-        .argument = zx.columns.view(@FieldType(Input, "argument"), plan.argument),
-        .tuple = if (plan.tuple) &tuple else null,
-        .adapt = zx.columns.view(@FieldType(Input, "adapt"), plan.adapt),
-        .clip = false,
-        .store = if (plan.stores) &store else null,
-        .convert = zx.columns.view(@FieldType(Input, "convert"), plan.convert),
-        .finish = true,
-        .unwrap_empty = true,
-    };
-
-    var scratch = std.heap.ArenaAllocator.init(lowering.workspace);
-    var buffer: [512]u8 = undefined;
-    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-    defer scratch.deinit();
-
-    const output = try run(lowering, memory.allocator(), &input);
-
-    return @fromBackingInt(output.expression);
+pub fn planned(self: *Lower, invocation: Operation) Error!node.ExpressionId {
+    return value(self, null, invocation, null);
 }
 
-pub fn value(lowering: *Lower, body: ?*Sequence, operation: Operation, pointer: bool) Error!node.ExpressionId {
+pub fn value(lowering: *Lower, body: ?*Sequence, operation: Operation, pointer: ?bool) Error!node.ExpressionId {
     var scratch = std.heap.ArenaAllocator.init(lowering.workspace);
     var buffer: [512]u8 = undefined;
     var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
 
     defer scratch.deinit();
 
-    const output = try runValue(lowering, memory.allocator(), operation, body != null, pointer);
+    const output = try execute(lowering, memory.allocator(), operation, body != null, pointer);
 
     if (body) |sequence| {
         for (output.parts) |span| try sequence.append(publication.unpackSpan(span));
@@ -108,73 +35,18 @@ pub fn value(lowering: *Lower, body: ?*Sequence, operation: Operation, pointer: 
 }
 
 pub fn borrowed(allocator: std.mem.Allocator, lowering: *Lower, operation: Operation) Error!Ast.StateConversion {
-    const output = try runValue(lowering, allocator, operation, true, false);
+    const output = try execute(lowering, allocator, operation, true, false);
 
     return .{ .root = output.expression, .parts = output.parts, .last = output.last };
 }
 
-fn runValue(lowering: *Lower, allocator: std.mem.Allocator, operation: Operation, borrowed_argument: bool, pointer: bool) Error!entry.Output {
-    const plan = valuePlan(lowering, operation, borrowed_argument, pointer);
-    const function_id = @backingInt(operation.function);
-    const function = requests.referenceSource(lowering, operation.function, if (plan.variant == .Regular) .regular else .value);
-
-    const target: Target = .{
-        .reference = zx.columns.pointer(Reference, &function),
-        .io = false,
-        .process = false,
-        .value = &.{
-            .result = @fromBackingInt(@backingInt(plan.result)),
-            .legacy = plan.legacy,
-            .legacy_deref = plan.legacy_deref,
-        },
-    };
-
-    const ast_writer = publication.Writer.init(lowering);
-    const writer = ast_writer.bind();
-
-    const input: Input = .{
-        .frame = @ptrCast(lowering),
-        .writer = @ptrCast(&writer),
-        .target = &target,
-        .operand = @backingInt(operation.argument),
-        .operand_type = @backingInt(lowering.program.expression(operation.argument).type_id),
-        .input_type = lowering.program.functions.input_types[function_id],
-        .output_type = lowering.program.functions.output_types[function_id],
-        .argument = zx.columns.view(@FieldType(Input, "argument"), plan.argument),
-        .tuple = null,
-        .adapt = zx.columns.view(@FieldType(Input, "adapt"), plan.adapt),
-        .clip = plan.clip,
-        .store = null,
-        .convert = zx.columns.view(@FieldType(Input, "convert"), plan.convert),
-        .finish = !borrowed_argument,
-        .unwrap_empty = false,
-    };
-
-    return run(lowering, allocator, &input);
-}
-
-fn run(lowering: *Lower, allocator: std.mem.Allocator, input: entry.Input) Error!entry.Output {
-    const Operand = requests.Publisher.Operand;
-    var publisher: requests.Publisher = .{ .lowering = lowering, .allocator = allocator };
-    var operand: Operand.State = &publisher.operand.record;
-
-    @field(publisher, Operand.slot) = &operand;
-
-    const output = entry.executeIn(allocator, input, &publisher) catch |err| return publication.failure(err);
-
-    lowering.uses_context = lowering.uses_context or output.uses_context;
-
-    return output;
-}
-
-pub fn planned(self: *Lower, invocation: Operation) Error!node.ExpressionId {
-    const PlanInput = std.meta.Child(regular_planner.Input);
-    const Types = std.meta.Child(@FieldType(PlanInput, "types"));
+fn execute(self: *Lower, allocator: std.mem.Allocator, invocation: Operation, borrowed_argument: bool, pointer: ?bool) Error!entry.Output {
     const index = @backingInt(invocation.function);
     const functions = &self.program.functions;
     const input_type = functions.input_types[index];
     const output_type = functions.output_types[index];
-    const types: Types = .{ .kinds = self.program.types.kinds, .first = self.program.types.first };
+    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(PlanInput, "types")), self.program.types);
+    const argument = @backingInt(invocation.argument);
     const cache = argumentCache(self, std.meta.Child(@FieldType(PlanInput, "cache")), invocation.argument);
 
     const source: PlanInput = .{
@@ -184,7 +56,7 @@ pub fn planned(self: *Lower, invocation: Operation) Error!node.ExpressionId {
         .output = output_type,
         .input_query = zx.columns.view(@FieldType(PlanInput, "input_query"), self.state_plan.queries[input_type]),
         .output_query = zx.columns.view(@FieldType(PlanInput, "output_query"), self.state_plan.queries[output_type]),
-        .argument_kind = zx.columns.view(@FieldType(PlanInput, "argument_kind"), self.program.expressions.kinds[@backingInt(invocation.argument)]),
+        .argument_kind = zx.columns.view(@FieldType(PlanInput, "argument_kind"), self.program.expressions.kinds[argument]),
         .expand_tuple = functions.native_modules[index] != null and functions.native_tuples[index],
         .active = self.state_active,
         .allows_allocation = self.allows_allocation,
@@ -199,49 +71,44 @@ pub fn planned(self: *Lower, invocation: Operation) Error!node.ExpressionId {
         .stores = invocation.stores.len,
     };
 
-    var scratch = std.heap.ArenaAllocator.init(self.workspace);
-    var buffer: [512]u8 = undefined;
-    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+    const ast_writer = publication.Writer.init(self);
+    const writer = ast_writer.bind();
+    const reference = requests.referenceSource(self, invocation.function, .regular);
+    const ExpressionView = std.meta.Child(std.meta.Child(@FieldType(Input, "tuple_expressions")));
+    const tuple = if (pointer == null and source.expand_tuple) zx.columns.borrow(ExpressionView, @as(*const ir.ExpressionTable, &self.program.expressions)) else undefined;
 
-    defer scratch.deinit();
-
-    const decision = regular_planner.executeValue(memory.allocator(), &source) catch |err| return switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-        else => unreachable,
-    };
-
-    return switch (decision.route) {
-        .Value => Value.invocation(self, invocation),
-        .Pointer => Value.pointerInvocation(self, invocation),
-        .Regular, .RegularRepresented => regular(self, invocation, decision),
-    };
-}
-
-fn valuePlan(self: *const Lower, call: Operation, borrowed_argument: bool, pointer: bool) @typeInfo(@typeInfo(@TypeOf(value_planner.executeValue)).@"fn".return_type.?).error_union.payload {
-    const PlanInput = std.meta.Child(value_planner.Input);
-    const index = @backingInt(call.function);
-    const input_type = self.program.functions.input_types[index];
-    const output_type = self.program.functions.output_types[index];
-    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(PlanInput, "types")), self.program.types);
-    const cached = argumentCache(self, std.meta.Child(@FieldType(PlanInput, "cache")), call.argument);
-
-    const input: PlanInput = .{
-        .types = &types,
-        .cache = &cached,
-        .input = input_type,
-        .output = output_type,
-        .input_query = zx.columns.view(@FieldType(PlanInput, "input_query"), self.state_plan.queries[input_type]),
-        .output_query = zx.columns.view(@FieldType(PlanInput, "output_query"), self.state_plan.queries[output_type]),
-        .argument_kind = zx.columns.view(@FieldType(PlanInput, "argument_kind"), self.program.expressions.kinds[@backingInt(call.argument)]),
-        .active = self.state_active,
-        .allows_allocation = self.allows_allocation,
+    const input: Input = .{
+        .frame = @ptrCast(self),
+        .writer = @ptrCast(&writer),
+        .reference = zx.columns.pointer(@FieldType(Input, "reference"), &reference),
+        .operand = argument,
+        .operand_type = self.program.expressions.types[argument],
+        .policy = &source,
+        .tuple_expressions = if (pointer == null and source.expand_tuple) &tuple else null,
+        .selected = self.state_plan.selected,
         .borrowed = borrowed_argument,
         .pointer = pointer,
+        .store = if (pointer == null and invocation.stores.len != 0) &.{
+            .writer = @ptrCast(&writer),
+            .frame = @ptrCast(self),
+            .mapping = invocation.stores,
+            .readable = functions.stores[index].readable,
+            .store_count = self.program.stores.count(),
+            .pending_name = self.pending_name,
+        } else null,
     };
 
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+    const Operand = requests.Publisher.Operand;
+    var publisher: requests.Publisher = .{ .lowering = self, .allocator = allocator };
+    var operand: Operand.State = &publisher.operand.record;
 
-    return zx.columns.invoke(value_planner.executeValue, fixed.allocator(), &input) catch @panic("invalid value call policy");
+    @field(publisher, Operand.slot) = &operand;
+
+    const output = entry.executeIn(allocator, &input, &publisher) catch |err| return publication.failure(err);
+
+    self.uses_context = self.uses_context or output.uses_context;
+
+    return output;
 }
 
 fn argumentCache(self: *const Lower, comptime CacheView: type, id: ir.ExprId) CacheView {
@@ -397,47 +264,19 @@ pub const BorrowedArgument = struct {
     fn lowerArgument(allocator: std.mem.Allocator, self: *Lower, id: u32) Error!StateConversion {
         const routine = @import("generated_materialize_borrowed_argument");
         const Materialization = std.meta.Child(routine.Input);
-        const Routing = std.meta.Child(@FieldType(Materialization, "route"));
-        const row = id;
-        const expressions = &self.program.expressions;
-        const callee = expressions.callee(row);
-
-        const cache: std.meta.Child(@FieldType(Routing, "cache")) = .{
-            .count = self.cache.state.count,
-            .metadata = self.cache.state.metadata.items,
-            .keys = self.cache.state.keys.items,
-            .key = row,
-        };
-
-        const route: Routing = .{
-            .cache = &cache,
-            .kind = zx.columns.view(@FieldType(Routing, "kind"), expressions.kinds[row]),
-            .callee = if (callee) |function| @backingInt(function) else null,
-            .value_functions = self.value_functions,
-            .constructed_outputs = self.constructed_outputs,
-        };
-
-        const operand: ?u32 = if (expressions.kinds[row] == .Call)
-            @backingInt(self.program.expression(@fromBackingInt(id)).value.call.argument)
-        else
-            null;
-
-        const items: []const u32 = if (expressions.kinds[row] == .Tuple)
-            @ptrCast(self.program.expression(@fromBackingInt(id)).value.tuple)
-        else
-            &.{};
-
+        const expressions = zx.columns.borrow(std.meta.Child(@FieldType(Materialization, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions));
+        const cache = argumentCache(self, std.meta.Child(@FieldType(Materialization, "cache")), @fromBackingInt(id));
         const ast_writer = publication.Writer.init(self);
         const writer = ast_writer.bind();
 
         const input: Materialization = .{
             .lowering = @ptrCast(self),
             .writer = @ptrCast(&writer),
-            .route = &route,
-            .id = row,
-            .type_id = expressions.types[row],
-            .operand = operand,
-            .items = items,
+            .expressions = &expressions,
+            .cache = &cache,
+            .value_functions = self.value_functions,
+            .constructed_outputs = self.constructed_outputs,
+            .id = id,
             .state_active = self.state_active,
             .queries = zx.columns.slice(@FieldType(Materialization, "queries"), self.state_plan.queries),
         };

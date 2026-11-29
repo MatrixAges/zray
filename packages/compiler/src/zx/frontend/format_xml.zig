@@ -169,9 +169,7 @@ fn attributes(allocator: std.mem.Allocator, source: []const u8, node: anytype) s
         else => unreachable,
     };
 
-    const parts = planned.xml_parts orelse return null;
-
-    return try std.mem.concat(allocator, u8, parts);
+    return planned.xml_text;
 }
 
 const Attribute = lint.rx.NodeView.Attribute;

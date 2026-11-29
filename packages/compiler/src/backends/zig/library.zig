@@ -1049,23 +1049,16 @@ pub const store_initializers = struct {
 
     fn selectInitializers(scratch: std.mem.Allocator, application: *const zx.ir.Program, initializers: []const frontend.project.compiled.StoreInitializer, owned: usize, borrowed: usize, files: usize) (std.mem.Allocator.Error || error{InvalidInitializer})!SelectionResult {
         const selection = @import("generated_store_initializer_selection");
-        const strategy = @import("generated_store_selection_strategy");
         const paths = application.stores.paths;
-        const counts: std.meta.Child(strategy.Input) = .{ .paths = paths.len, .initializers = initializers.len };
-        const size = zx.columns.invoke(strategy.executeValue, scratch, &counts) catch unreachable;
         const path_keys = memory.borrowTextSlice(paths);
         const keys = memory.borrowTextColumn("identity", initializers);
         const functions = memory.borrowReadColumn(zx.ir.FunctionId, "function", initializers);
 
         const input: std.meta.Child(selection.Input) = .{
             .sources = &.{ .owned = owned, .borrowed = borrowed, .files = files, .maximum = std.math.maxInt(usize) },
-            .indexed = size.indexed,
+            .paths = paths,
+            .path_keys = zx.columns.pointer(@FieldType(std.meta.Child(selection.Input), "path_keys"), &path_keys),
             .candidates = &.{ .keys = @ptrCast(&keys), .count = initializers.len, .functions = @ptrCast(&functions), .function_count = application.functions.count(), .native_modules = application.functions.native_modules },
-            .search = &.{
-                .keys = @ptrCast(if (size.mode == .Candidates) &keys else &path_keys),
-                .paths = paths,
-                .mode = size.mode,
-            },
         };
 
         const result = selection.executeIn(scratch, &input) catch |err| switch (@as(anyerror, err)) {
@@ -1082,22 +1075,6 @@ pub const store_initializers = struct {
     fn validateInitializer(workspace: std.mem.Allocator, program: *const zx.ir.Program) std.mem.Allocator.Error!bool {
         const entry = @import("generated_store_initializer_validation");
         const Storage = frontend.ir_validation_input.Storage(std.meta.Child(entry.Input));
-        var fixed = std.heap.FixedBufferAllocator.init(&.{});
-        const eligible = @import("generated_store_initializer_eligible");
-
-        const header = .{
-            .type_only = program.type_only,
-            .function_count = @as(u64, program.functions.count()),
-            .native_count = @as(u64, program.native_modules.count()),
-            .forbid_native = false,
-            .store_count = @as(u64, program.stores.count()),
-            .contract_count = @as(u64, program.contracts.count()),
-        };
-
-        const allowed = zx.columns.invoke(eligible.executeValue, fixed.allocator(), &header) catch unreachable;
-
-        if (!allowed) return false;
-
         var arena = std.heap.ArenaAllocator.init(workspace);
 
         defer arena.deinit();

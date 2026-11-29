@@ -1,0 +1,108 @@
+import strings from "std:string"
+
+import append from "../append"
+import root from "../root"
+import { Kind } from "../root_model"
+import equal from "./equal"
+import resolveAgainst from "./resolve_against"
+import sameVolume from "./same_volume"
+
+export type Input = [string, string]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [base, target] = in
+
+    const from = resolveAgainst([
+        base,
+        base
+    ])
+
+    const to = resolveAgainst([
+        base,
+        target
+    ])
+
+    const from_root = root([
+        from,
+        true
+    ])
+
+    const to_root = root([
+        to,
+        true
+    ])
+
+    if (from_root.kind != to_root.kind) {
+        return to
+    }
+
+    const device_root =
+        to_root.kind == Kind.Device && (to.length == 3 || from.length == 3)
+
+    if (device_root || !sameVolume([
+        from_root,
+        to_root
+    ])) {
+        return to
+    }
+
+    const left = match {
+        from == "." => [from],
+        _ => append([
+            [],
+            {
+                path: from,
+                root: from_root
+            },
+            true,
+            false
+        ])
+    }
+
+    const right = match {
+        to == "." => [to],
+        _ => append([
+            [],
+            {
+                path: to,
+                root: to_root
+            },
+            true,
+            false
+        ])
+    }
+
+    const common = loop(0, {
+        while: index => {
+            const shared = index < left.length && index < right.length
+
+            return shared && equal([
+                left[index],
+                right[index]
+            ])
+        },
+        next: index => {
+            index += 1
+        }
+    })
+
+    const empty: string[] = []
+
+    const parents = loop({
+        items: empty,
+        index: common
+    }, {
+        while: state => state.index < left.length,
+        next: state => {
+            state.items = state.items.push("..")[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    const remainder = right.splice(0, common, [])[0]
+
+    return strings.join("\\", parents.concat(remainder)[0])
+}

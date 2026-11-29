@@ -1,0 +1,38 @@
+<Module>
+    <Type from="source" as="Exports" />
+    <Type from="../contracts" as="Contracts" />
+
+    <Args in={Exports.Source} out={Contracts.Output} />
+
+    <Call fn="resolve" in={$in} />
+    <Call fn="../../../ast/rows/origin" in={$in.writer} />
+
+    <Call
+        module="build"
+        in={{
+            ...$ctx.resolve,
+            ...$in.pick([
+                "io",
+                "process"
+            ]),
+            bases: $ctx.origin
+        }}
+    />
+
+    <Call
+        module="rows"
+        in={{
+            writer: $in.writer,
+            rows: $ctx.build
+        }}
+    />
+
+    <Call
+        fn="../contracts"
+        in={{
+            names: $ctx.resolve.names
+        }}
+    />
+
+    <Return value={$ctx.contracts} />
+</Module>

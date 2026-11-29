@@ -1,0 +1,33 @@
+import type { AstWriter } from "ast_rows"
+import type { Lowering } from "lowering_host"
+import type { ReadColumn, TextColumn } from "memory"
+import type { Output as Emitted } from "../model"
+
+export type Rows = {
+    names: TextColumn,
+    types: ReadColumn,
+    count: u64
+}
+
+export type Source = Rows & {
+    writer: AstWriter,
+    frame: Lowering,
+    io: bool,
+    process: bool
+}
+
+export type Publication = {
+    writer: AstWriter,
+    rows: Emitted
+}
+
+export type Contract = {
+    frame: Lowering,
+    input: u32,
+    output: u32,
+    missing_input: bool,
+    missing_output: bool
+}
+
+export { publishAstRows } from "ast_rows"
+export { requireAllocation } from "memory"

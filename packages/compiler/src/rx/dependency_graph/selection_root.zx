@@ -1,0 +1,37 @@
+import bytes from "std:bytes"
+import probe from "core/bytes/index/slot"
+import memory from "memory"
+
+import type { Table } from "core/bytes/index/slot"
+import type { TextColumn } from "memory"
+
+export type Entry = {
+    path: string,
+    spellings: TextColumn
+}
+
+export type Input = [Table, Entry]
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const [table, entry] = in
+
+    if (table.capacity == 0) {
+        return null
+    }
+
+    const found = probe({
+        ...table,
+        key: bytes.fromText(entry.path)
+    })
+
+    if (found.entry == 0) {
+        return null
+    }
+
+    const row = found.entry - 1
+    const spelling = memory.readTextColumn(entry.spellings, row, false)
+
+    return spelling == entry.path ? row : null
+}

@@ -2,6 +2,11 @@
     <Type from="model" as="Resolve" />
     <Type from="effect" as="Resolution" />
 
+    <Type
+        from="../../../../zx/analysis/semantic/merging/publication/model"
+        as="Publication"
+    />
+
     <Args in={Resolve.Request} out={u32} />
 
     <Store from="resolution" as="resolution" />
@@ -55,17 +60,34 @@
 
     <If on={$ctx.construct_type.row != null}>
         <Call
+            module="../../../../zx/analysis/semantic/merging/publication/write"
+            in={{
+                delta: {
+                    kinds: [$ctx.construct_type.row.layout.kind],
+                    first: [$ctx.construct_type.row.layout.first],
+                    second: [$ctx.construct_type.row.layout.second],
+                    labels: [$ctx.construct_type.row.label],
+                    children: $ctx.construct_type.row.children,
+                    field_names: $ctx.construct_type.row.fields.names,
+                    field_types: $ctx.construct_type.row.fields.types,
+                    names: $ctx.construct_type.row.names
+                },
+                origins: {
+                    ids: [],
+                    kinds: [],
+                    owners: [],
+                    members: []
+                },
+                base_labels: $in.resolver.tables.base.labels,
+                text_mode: Publication.TextMode.Borrow
+            }}
+        />
+
+        <Call
             fn="stage"
             in={{
                 resolve_step: Resolution.Step.Publish,
-                kind: $ctx.construct_type.row.layout.kind,
-                first: $ctx.construct_type.row.layout.first,
-                second: $ctx.construct_type.row.layout.second,
-                label: $ctx.construct_type.row.label,
-                children: $ctx.construct_type.row.children,
-                field_names: $ctx.construct_type.row.fields.names,
-                field_types: $ctx.construct_type.row.fields.types,
-                names: $ctx.construct_type.row.names
+                publication: $ctx.write
             }}
             setter={[$store.resolution.effect]}
         />

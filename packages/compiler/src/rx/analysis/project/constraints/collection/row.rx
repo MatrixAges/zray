@@ -34,22 +34,11 @@
     />
 
     <Call
-        fn="stage"
-        in={{
-            collection_step: CollectionEffect.Step.PublishPort,
-            row: $in.row,
-            fixed: $ctx.publish.fixed,
-            binding_end: $ctx.infer.binding_end,
-            task_end: $ctx.infer.task_end
-        }}
-        setter={[$store.collection.effect]}
-    />
-
-    <Call
         fn="advance"
         in={[
             $in,
-            $ctx.publish.unused
+            $ctx.infer,
+            $ctx.publish
         ]}
     />
 

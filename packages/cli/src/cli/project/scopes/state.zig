@@ -8,6 +8,7 @@ const abi = @import("cli_abi").layouts.@"zig:native_scope_host";
 const Self = @This();
 const name_workspace_slots = 32;
 const Entry = @import("cli_source").native_scope_load;
+const own_module = @import("cli_source").native_scope_own_module;
 const Request = std.meta.Child(Entry.Input);
 pub const Publication = std.meta.Child(@FieldType(Entry.zx_pending, "store_1"));
 const Workspace = std.meta.Child(@FieldType(Request, "workspace"));
@@ -129,12 +130,17 @@ pub fn publish(self: *Self, value: Publication) std.mem.Allocator.Error!void {
     for (value.modules) |row| {
         const index: usize = @intCast(row.index);
         var module = self.config().native_modules[index];
-        const prepared = row.prepared;
+
+        const prepared = zx.columns.invoke(own_module.executeIn, allocator, row) catch |err| switch (err) {
+            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+            error.IndexOutOfBounds => unreachable,
+        };
+
         module.name = self.names[index];
-        module.path = if (prepared.path) |path| try dupeText(allocator, path) else null;
-        module.dependencies = try ownStrings(allocator, prepared.dependencies);
-        module.include_paths = try ownStrings(allocator, prepared.includes);
-        module.abi_aliases = try ownAliases(allocator, row.alias_names, row.alias_specifiers, self.compiled != null, module.abi_aliases == null);
+        module.path = prepared.path;
+        module.dependencies = prepared.dependencies;
+        module.include_paths = prepared.includes;
+        module.abi_aliases = try zx.columns.bridge([]const model.AbiAlias, allocator, prepared.aliases);
 
         self.modules.appendAssumeCapacity(module);
     }
@@ -147,46 +153,6 @@ pub fn publish(self: *Self, value: Publication) std.mem.Allocator.Error!void {
     for (value.settings, self.names, settings) |item, name, *setting| {
         setting.* = .{ .name = name, .root = item.root, .include_paths = item.includes };
     }
-}
-
-fn ownStrings(allocator: std.mem.Allocator, strings: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
-    if (strings.len == 0) return &.{};
-
-    const owned = try allocator.alloc([]const u8, strings.len);
-
-    for (strings, owned) |text, *slot| slot.* = try dupeText(allocator, text);
-
-    return owned;
-}
-
-fn ownAliases(allocator: std.mem.Allocator, names: []const []const u8, specifiers: []const []const u8, compiled: bool, implicit_names: bool) std.mem.Allocator.Error![]const model.AbiAlias {
-    const copy_names = compiled and implicit_names;
-    const rows = try allocator.alloc(model.AbiAlias, names.len);
-    var initialized: usize = 0;
-
-    errdefer {
-        for (rows[0..initialized]) |row| {
-            if (copy_names) allocator.free(row.name);
-            if (compiled) allocator.free(row.specifier);
-        }
-
-        allocator.free(rows);
-    }
-
-    for (names, specifiers, rows) |name, specifier, *row| {
-        const stable_name = if (copy_names) try dupeText(allocator, name) else name;
-
-        errdefer if (copy_names) allocator.free(stable_name);
-
-        row.* = .{
-            .name = stable_name,
-            .specifier = if (compiled) try dupeText(allocator, specifier) else specifier,
-        };
-
-        initialized += 1;
-    }
-
-    return rows;
 }
 
 fn dupeText(allocator: std.mem.Allocator, value: []const u8) std.mem.Allocator.Error![]const u8 {

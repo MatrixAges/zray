@@ -1,0 +1,120 @@
+<Module>
+    <Type from="model" as="Call" />
+    <Type from="../regular/model" as="Regular" />
+
+    <Args in={Call.Request} out={Call.Input} />
+
+    <Call
+        module="select"
+        in={$in.pick([
+            "policy",
+            "pointer"
+        ])}
+    />
+
+    <If on={$ctx.select.regular != null}>
+        <If
+            on={$ctx.select.regular.route == Regular.Route.Regular ||
+                $ctx.select.regular.route == Regular.Route.RegularRepresented}
+        >
+            <Call fn="argument_mode" in={$ctx.select.regular.argument} />
+
+            <Call
+                fn="tuple"
+                in={{
+                    ...$in.pick([
+                        "tuple_expressions",
+                        "selected"
+                    ]),
+                    ...$in.policy.pick([
+                        "types",
+                        "active"
+                    ]),
+                    enabled: $ctx.select.regular.tuple
+                }}
+            />
+
+            <Return
+                value={{
+                    ...$in.pick([
+                        "frame",
+                        "writer",
+                        "operand",
+                        "operand_type"
+                    ]),
+                    input_type: $in.policy.input,
+                    output_type: $in.policy.output,
+                    target: {
+                        reference: $in.reference,
+                        io: $ctx.select.regular.io,
+                        process: $ctx.select.regular.process,
+                        value: null
+                    },
+                    argument: $ctx.argument_mode,
+                    tuple: $ctx.tuple,
+                    adapt: $ctx.select.regular.adapt,
+                    clip: false,
+                    store: $in.store,
+                    convert: $ctx.select.regular.convert,
+                    finish: true,
+                    unwrap_empty: true
+                }}
+            />
+        </If>
+    </If>
+
+    <Call
+        module="../../value/call/build"
+        in={{
+            ...$in.policy.pick([
+                "types",
+                "cache",
+                "input",
+                "output",
+                "input_query",
+                "output_query",
+                "argument_kind",
+                "active",
+                "allows_allocation"
+            ]),
+            borrowed: $in.borrowed,
+            pointer: $ctx.select.pointer
+        }}
+    />
+
+    <Call fn="argument_mode" in={$ctx.build.argument} />
+
+    <Return
+        value={{
+            ...$in.pick([
+                "frame",
+                "writer",
+                "operand",
+                "operand_type"
+            ]),
+            input_type: $in.policy.input,
+            output_type: $in.policy.output,
+            target: {
+                reference: {
+                    ...$in.reference,
+                    variant: $ctx.build.variant
+                },
+                io: false,
+                process: false,
+                value: $ctx.build.pick([
+                    "result",
+                    "legacy",
+                    "legacy_deref"
+                ])
+            },
+            argument: $ctx.argument_mode,
+            tuple: null,
+            adapt: $ctx.build.adapt,
+            clip: $ctx.build.clip,
+            store: null,
+            convert: $ctx.build.convert,
+            finish: !$in.borrowed,
+            unwrap_empty: false
+        }}
+    />
+</Module>

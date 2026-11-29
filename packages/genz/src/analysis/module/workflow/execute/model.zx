@@ -1,6 +1,8 @@
-import type { ModuleFunctionForm } from "lowering_host"
+import type { AstWriter } from "ast_rows"
+import type { Rows } from "core/constant/rows"
+import type { ModuleFunctionForm, Lowering } from "lowering_host"
 import type { Source as Shape } from "../../../shape/model"
-import type { Source as Constants } from "../../constants/model"
+import type { Rows as Exports } from "../../exports/source"
 import type { Step } from "./operation"
 
 export { Step } from "./operation"
@@ -8,8 +10,13 @@ export { Step } from "./operation"
 export type Entry = {
     type_only: bool,
     local: bool,
-    constants: Constants,
-    shape: Shape
+    io: bool,
+    process: bool,
+    constants: Rows,
+    exports: Exports,
+    writer: AstWriter,
+    frame: Lowering,
+    shape: Shape.Omit("writer")
 }
 
 export type Function = {

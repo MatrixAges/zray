@@ -1,6 +1,6 @@
 const std = @import("std");
 const c = @import("yaml");
-const External = @import("compiler").project.External;
+const abi_columns = @import("zx").columns;
 const model = @import("manifest/model.zig");
 const rule = @import("cli_source").manifest_decode;
 const Nodes = @FieldType(std.meta.Child(rule.Input), "document");
@@ -31,10 +31,13 @@ pub fn parse(allocator: std.mem.Allocator, source: []const u8) !Result {
 }
 
 pub fn parseInto(allocator: std.mem.Allocator, source: []const u8) !Value {
-    return parseIntoAs(model.Manifest, allocator, source);
+    return switch (try parseDocument(allocator, source)) {
+        .data => |data| .{ .data = try materialize(allocator, data, false) },
+        .diagnostic => |issue| .{ .diagnostic = issue },
+    };
 }
 
-fn parseIntoAs(comptime Data: type, allocator: std.mem.Allocator, source: []const u8) !Parsed(Data) {
+fn parseDocument(allocator: std.mem.Allocator, source: []const u8) !Parsed(*const abi.ManifestData) {
     var parser: c.yaml_parser_t = undefined;
 
     if (c.yaml_parser_initialize(&parser) == 0) return error.OutOfMemory;
@@ -60,10 +63,14 @@ fn parseIntoAs(comptime Data: type, allocator: std.mem.Allocator, source: []cons
         const temporary = scratch.allocator();
         const nodes = try borrowNodes(temporary, &document);
 
-        break :decoded try readNodes(Data, allocator, temporary, nodes);
+        break :decoded try rule.executeIn(allocator, &.{
+            .document = nodes,
+            .node = nodes[0],
+            .version_limit = std.math.maxInt(usize),
+        });
     };
 
-    if (decoded == .diagnostic) return decoded;
+    if (decoded.diagnostic) |issue| return .{ .diagnostic = .{ .line = @intCast(issue.line), .column = @intCast(issue.column), .message = issue.message } };
 
     var next: c.yaml_document_t = undefined;
 
@@ -75,7 +82,7 @@ fn parseIntoAs(comptime Data: type, allocator: std.mem.Allocator, source: []cons
         return .{ .diagnostic = .{ .line = next.start_mark.line + 1, .column = next.start_mark.column + 1, .message = "pkg.yaml must contain exactly one document" } };
     }
 
-    return decoded;
+    return .{ .data = try abi_columns.bridge(*const abi.ManifestData, allocator, decoded.data.?) };
 }
 
 fn failure(allocator: std.mem.Allocator, parser: c.yaml_parser_t) !model.Diagnostic {
@@ -135,113 +142,22 @@ fn items(input: *const c.yaml_node_t) ?[]const u32 {
     return if (length == 0) &.{} else @as([*]const u32, @ptrCast(range.start))[0..length];
 }
 
-fn readNodes(comptime Data: type, allocator: std.mem.Allocator, temporary: std.mem.Allocator, nodes: Nodes) !Parsed(Data) {
-    const decoded = try rule.executeIn(temporary, &.{
-        .document = nodes,
-        .node = nodes[0],
-        .version_limit = std.math.maxInt(usize),
-    });
-
-    if (decoded.diagnostic) |issue| return .{ .diagnostic = try adapt(model.Diagnostic, allocator, issue, true) };
-
-    const source = decoded.data.?;
-
-    if (comptime Data == model.Manifest) {
-        var manifest = try adaptStruct(Data, allocator, source.*, true, "workspace");
-
-        manifest.workspace = if (source.workspace) |paths| .{
-            .packages = try adapt([]const []const u8, allocator, paths, true),
-        } else null;
-
-        return .{ .data = manifest };
-    }
-
-    return .{ .data = try adapt(Data, allocator, source, true) };
-}
-
-fn adaptStruct(comptime Target: type, allocator: std.mem.Allocator, value: anytype, copy_text: bool, comptime omit: []const u8) std.mem.Allocator.Error!Target {
-    @setEvalBranchQuota(100_000);
-
-    var result: Target = undefined;
-
-    inline for (@typeInfo(Target).@"struct".field_names) |name| {
-        if (comptime !std.mem.eql(u8, name, omit)) {
-            @field(result, name) = try adapt(@FieldType(Target, name), allocator, @field(value, name), copy_text);
-        }
-    }
-
-    return result;
-}
-
-fn adapt(comptime Target: type, allocator: std.mem.Allocator, value: anytype, copy_text: bool) std.mem.Allocator.Error!Target {
-    if (comptime Target == []const u8) {
-        return if (copy_text and value.len != 0) allocator.dupe(u8, value) else value;
-    }
-
-    const info = @typeInfo(Target);
-    const source = @typeInfo(@TypeOf(value));
-
-    return switch (info) {
-        .optional => |optional| if (value) |present| try adapt(optional.child, allocator, present, copy_text) else null,
-        .pointer => |pointer| switch (pointer.size) {
-            .one => result: {
-                const result = try allocator.create(pointer.child);
-
-                result.* = try adapt(pointer.child, allocator, value, copy_text);
-
-                break :result result;
-            },
-            .slice => result: {
-                if (comptime @TypeOf(value) == Target) {
-                    if (!copy_text) break :result value;
-                }
-
-                if (value.len == 0) break :result &.{};
-
-                const result = try allocator.alloc(pointer.child, value.len);
-
-                for (result, value) |*row, item| row.* = try adapt(pointer.child, allocator, item, copy_text);
-
-                break :result result;
-            },
-            else => unreachable,
-        },
-        .@"struct" => result: {
-            const row = if (source == .pointer) value.* else value;
-
-            if (comptime Target == External and !@hasField(@TypeOf(row), "identity")) {
-                var external = try adaptStruct(Target, allocator, row, copy_text, "identity");
-                external.identity = null;
-
-                break :result external;
-            }
-
-            break :result adaptStruct(Target, allocator, row, copy_text, "");
-        },
-        .int => @intCast(value),
-        else => value,
-    };
-}
-
 const Manifest = model.Manifest;
 const abi = @import("cli_abi").layouts.@"zig:package_workspace_host";
 
 pub fn parsePackageManifest(allocator: std.mem.Allocator, bytes: []const u8, with_layout: bool) !*const abi.ParsedManifest {
-    const value = try parseIntoAs(abi.ManifestData, allocator, bytes);
+    const value = try parseDocument(allocator, bytes);
     const result = try allocator.create(abi.ParsedManifest);
 
     result.* = switch (value) {
         .data => |data| decoded: {
-            const owned = try allocator.create(abi.ManifestData);
-            owned.* = data;
-
             const layout = if (with_layout and std.unicode.utf8ValidateSlice(bytes)) try scanManifestLayout(allocator, bytes) else null;
 
-            break :decoded .{ .data = owned, .diagnostic = null, .layout = layout };
+            break :decoded .{ .data = data, .diagnostic = null, .layout = layout };
         },
         .diagnostic => |issue| .{
             .data = null,
-            .diagnostic = try adapt(*const abi.ManifestIssue, allocator, issue, false),
+            .diagnostic = try abi_columns.bridge(*const abi.ManifestIssue, allocator, issue),
             .layout = null,
         },
     };
@@ -250,11 +166,32 @@ pub fn parsePackageManifest(allocator: std.mem.Allocator, bytes: []const u8, wit
 }
 
 pub fn materialize(allocator: std.mem.Allocator, source: anytype, copy_text: bool) !Manifest {
-    var result = try adaptStruct(Manifest, allocator, source.*, copy_text, "workspace");
+    const own = @import("cli_source").manifest_own;
+    const data = try abi_columns.bridge(own.Input, allocator, source);
+    const retained = if (copy_text) try own.executeIn(allocator, data) else data;
+    const External = std.meta.Elem(@FieldType(Manifest, "externals"));
+    const externals = try allocator.alloc(External, retained.externals.len);
 
-    result.workspace = if (source.workspace) |paths| .{
-        .packages = try adapt([]const []const u8, allocator, paths, copy_text),
-    } else null;
+    for (externals, retained.externals) |*external, row| {
+        external.* = .{
+            .specifier = row.specifier,
+            .export_name = row.export_name,
+            .signature = row.signature,
+            .implementation = try abi_columns.bridge(@FieldType(External, "implementation"), allocator, row.implementation),
+        };
+    }
+
+    var result: Manifest = undefined;
+
+    inline for (@typeInfo(Manifest).@"struct".field_names) |name| {
+        @field(result, name) = if (comptime std.mem.eql(u8, name, "workspace"))
+            if (retained.workspace) |paths| .{ .packages = paths } else null
+
+        else if (comptime std.mem.eql(u8, name, "externals"))
+            externals
+        else
+            try abi_columns.bridge(@FieldType(Manifest, name), allocator, @field(retained, name));
+    }
 
     return result;
 }

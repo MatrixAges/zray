@@ -3,10 +3,6 @@ const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 
-pub fn standard(self: *Lower, output: *std.ArrayList(node.Declaration)) Lower.Error!void {
-    try output.append(self.allocator, .{ .constant = .{ .name = "std", .value = try self.builtin(.import, &.{try self.builder.string("std")}) } });
-}
-
 pub fn exports(self: *Lower, output: *std.ArrayList(node.Declaration)) Lower.Error!void {
     for (self.program.exports) |item| try output.append(self.allocator, .{ .constant = .{ .name = item.name, .value = try self.typeExpr(item.type_id), .exported = true } });
     try output.append(self.allocator, .{ .constant = .{ .name = "requires_io", .value = try self.builder.expression(.{ .boolean = self.entry_flags.io }), .exported = true } });
@@ -31,11 +27,11 @@ pub fn emitDeclarations(frame: *@import("execution/frame.zig"), type_only: bool,
     try emission.emitModuleStandard(frame);
     if (local) try emission.emitModuleImports(frame);
     try emission.emitModuleTypes(frame);
-    try emission.emitModuleExports(frame);
+    try exports(frame.lowering, &frame.output);
     try constants(frame.lowering, &frame.output);
     if (type_only) return;
     try @import("../shape/seed.zig").lower(frame.lowering, &frame.output);
-    try emission.emitModuleAliases(frame);
+    try contracts(frame.lowering, &frame.output);
     try emission.emitModuleStore(frame);
     try emission.emitModuleEntry(frame);
     try emission.emitModuleValueEntry(frame);

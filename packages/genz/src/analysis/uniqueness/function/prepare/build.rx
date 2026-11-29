@@ -3,6 +3,12 @@
 
     <Args in={Function.Input} out={Function.Output} />
 
+    <If on={$in.retained != null}>
+        <Call fn="retain" in={$in.retained} />
+
+        <Return value={$ctx.retain} />
+    </If>
+
     <Task name="order" out={$ctx.build}>
         <Call
             module="../../order/build"

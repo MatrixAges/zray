@@ -1,0 +1,56 @@
+import integers from "std:integer"
+import { borrowU32Range } from "memory"
+
+import { ExpressionKind } from "./kinds"
+
+import type { Expressions } from "memory/columns"
+
+export type Columns = Expressions.Pick(
+    "kinds",
+    "types",
+    "payloads",
+    "call_functions",
+    "call_arguments",
+    "sequence_first",
+    "sequence_count",
+    "sequence_items"
+)
+
+export type Input = {
+    expressions: Columns,
+    id: u32
+}
+
+export type Output = {
+    kind: ExpressionKind,
+    type_id: u32,
+    callee?: u32,
+    operand?: u32,
+    items: u32[]
+}
+
+export default function (in: Input): Output {
+    const { expressions } = in
+
+    const index = integers.widen(in.id)
+    const kind = expressions.kinds[index]
+    const payload = integers.widen(expressions.payloads[index])
+    const call = kind == ExpressionKind.Call
+
+    const items = match kind {
+        ExpressionKind.Tuple => borrowU32Range(
+            expressions.sequence_items,
+            integers.widen(expressions.sequence_first[payload]),
+            integers.widen(expressions.sequence_count[payload])
+        ),
+        _ => []
+    }
+
+    return {
+        kind,
+        type_id: expressions.types[index],
+        callee: call ? expressions.call_functions[payload] : null,
+        operand: call ? expressions.call_arguments[payload] : null,
+        items
+    }
+}

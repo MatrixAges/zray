@@ -556,7 +556,7 @@ pub const Derivation = struct {
         const module = &self.prepared.?.modules[row];
         const signatures = self.frame.resolved;
         const call = shorthand.call_index;
-        const plan = try shorthand.lower(self.allocator, module.calls.items(.node)[call], call, @fromBackingInt(signatures.inputs[row]), @fromBackingInt(signatures.outputs[row]));
+        const plan = try shorthand.lower(self.allocator, module.calls.items(.node)[call], @fromBackingInt(signatures.inputs[row]), @fromBackingInt(signatures.outputs[row]));
 
         module.calls.items(.node)[call] = plan.node;
         module.calls.items(.input)[call] = plan.input;

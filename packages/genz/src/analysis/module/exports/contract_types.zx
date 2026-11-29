@@ -1,0 +1,19 @@
+import { StoredType, materializeType } from "lowering_host"
+
+import type { Input as Output } from "../aliases"
+import type { Contract as Input } from "./source"
+
+export default function (in: Input): Output {
+    const { frame, input, output } = in
+
+    return {
+        input_type: match {
+            in.missing_input => materializeType(frame, input, StoredType.Type),
+            _ => null
+        },
+        output_type: match {
+            in.missing_output => materializeType(frame, output, StoredType.Type),
+            _ => null
+        }
+    }
+}

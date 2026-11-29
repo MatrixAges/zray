@@ -6,26 +6,20 @@ const memory = zx.memory;
 const native = @import("../../../native.zig").Publication;
 const function_destination = @import("../../../artifact.zig").FunctionPublication.Descriptors;
 const function_rows = @import("../../../artifact.zig").FunctionPublication;
-const Body = std.meta.Child(@FieldType(Binding, "body"));
 const Input = std.meta.Child(@typeInfo(@FieldType(Binding, "signatures")).optional.child);
 const SignatureBody = std.meta.Child(@FieldType(Input, "empty"));
 const signature_body = function_destination.emptyBody(SignatureBody);
 const Providers = std.meta.Child(@FieldType(Input, "providers"));
 const Modules = std.meta.Child(@FieldType(Input, "modules"));
 const Linked = std.meta.Child(@FieldType(Input, "linked"));
-const Request = std.meta.Child(@typeInfo(@FieldType(Binding, "source")).optional.child);
-const Source = std.meta.Child(@FieldType(Request, "source"));
+const Source = std.meta.Child(@typeInfo(@FieldType(Binding, "source")).optional.child);
 const binding_entry = @import("generated_artifact_binding");
 const publication_entry = @import("generated_artifact_body_publish");
 pub const Binding = std.meta.Child(binding_entry.Input);
 pub const PublishInput = std.meta.Child(publication_entry.Input);
 pub const PublishOutput = std.meta.Child(@typeInfo(publication_entry.Output).optional.child);
 pub const Retained = @typeInfo(@FieldType(PublishOutput, "entry")).optional.child;
-const NativeBinding = std.meta.Child(@typeInfo(@FieldType(Binding, "native")).optional.child);
-const NativePlan = std.meta.Child(@FieldType(NativeBinding, "plan"));
-const NativePublication = std.meta.Child(@FieldType(NativeBinding, "publication"));
-const NativeSource = std.meta.Child(@FieldType(NativePlan, "source"));
-const NativeBase = std.meta.Child(@FieldType(NativePlan, "base"));
+const NativeBase = std.meta.Child(@FieldType(Binding, "native_base"));
 const Empty = std.meta.Child(@FieldType(PublishInput, "empty"));
 const empty = function_destination.emptyBody(Empty);
 
@@ -62,22 +56,19 @@ pub const Window = struct {
 
         if (bound.body) |body| {
             const publish_input: PublishInput = .{
-                .request = try zx.columns.bridge(@FieldType(PublishInput, "request"), self.scratch.allocator(), body),
+                .request = try zx.columns.bridge(@typeInfo(@FieldType(PublishInput, "request")).optional.child, self.scratch.allocator(), body),
                 .empty = &empty,
+                .signature = null,
             };
 
-            const published = publication_entry.executeIn(self.owned.allocator(), &publish_input, &host) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-                else => return error.InvalidModule,
-            };
-
+            const published = publication_entry.executeIn(self.owned.allocator(), &publish_input, &host) catch |err| return artifact.publicationError(err);
             const outcome = published orelse return error.InvalidModule;
 
             if (outcome.entry) |retained| self.entry = retained;
             if (outcome.linked) |id| builder.module_functions[index] = @fromBackingInt(id);
         }
 
-        if (!self.view.body.entry) {
+        if (!self.view.input.entry) {
             if (!self.scratch.reset(.retain_capacity)) return error.OutOfMemory;
         }
     }
@@ -87,7 +78,8 @@ const Natives = std.meta.Child(@FieldType(Layout, "native_modules"));
 const Signatures = std.meta.Child(@FieldType(Layout, "signatures"));
 const TypeRows = std.meta.Child(@FieldType(Surface, "exports"));
 const Names = @TypeOf(Export.borrowNames(@as([]const ir.Export, &.{})));
-const Module = @import("../../../artifact.zig").Module;
+const artifact = @import("../../../artifact.zig");
+const Module = artifact.Module;
 const Export = ir.Export;
 const AdmissionInput = std.meta.Child(@FieldType(Binding, "admission"));
 const Layout = std.meta.Child(@FieldType(AdmissionInput, "layout"));
@@ -128,38 +120,17 @@ const Admission = struct {
 const View = struct {
     input: Binding,
     admission_view: Admission,
-    native_source: NativeSource,
     native_base: NativeBase,
-    native_plan: NativePlan,
-    native_publication: NativePublication,
-    native_binding: NativeBinding,
     dependency_view: DependencyView,
     signatures: SignatureView,
-    body: Body,
-    request: Request,
     source: Source,
     fn borrow(self: *View, builder: *Builder, index: usize, providers: *const DependencyTables) void {
         const module = &builder.modules[index];
         const types: []const u32 = @ptrCast(builder.type_mappings[index]);
-        const entry = index == builder.plan.entry;
 
         self.admission_view.init(module, types.len);
 
-        const has_natives = module.native_modules.count() != 0;
-
-        if (has_natives) {
-            self.native_source = zx.columns.columns(NativeSource, module.native_modules);
-            self.native_base = zx.columns.columns(NativeBase, builder.native_modules.view());
-            self.native_plan = .{ .source = &self.native_source, .base = &self.native_base, .types = types };
-
-            self.native_publication = .{
-                .source = zx.columns.pointer(@FieldType(NativePublication, "source"), &self.native_source),
-                .mapping = types,
-                .rows = null,
-            };
-
-            self.native_binding = .{ .plan = &self.native_plan, .publication = &self.native_publication };
-        }
+        self.native_base = zx.columns.columns(NativeBase, builder.native_modules.view());
 
         if (module.function) |*value| {
             self.source = .{
@@ -176,19 +147,7 @@ const View = struct {
                 .contracts = zx.columns.pointer(@FieldType(Source, "contracts"), &value.contracts),
                 .control = zx.columns.pointer(@FieldType(Source, "control"), value.body.control),
             };
-
-            self.request = .{
-                .source = &self.source,
-                .types = types,
-                .max_offset = std.math.maxInt(usize),
-            };
         }
-
-        self.body = .{
-            .path = module.path,
-            .entry = entry,
-            .stores = module.stores.count(),
-        };
 
         if (module.functions.count() != 0) self.signatures.init(builder, index, self, providers);
 
@@ -196,11 +155,15 @@ const View = struct {
 
         self.input = .{
             .admission = &self.admission_view.input,
-            .native = if (has_natives) &self.native_binding else null,
-            .body = &self.body,
+            .native_base = &self.native_base,
+            .types = types,
+            .path = module.path,
+            .entry = index == builder.plan.entry,
+            .stores = module.stores.count(),
+            .max_offset = std.math.maxInt(usize),
             .signatures = if (module.functions.count() != 0) &self.signatures.input else null,
             .dependencies = &self.dependency_view.input,
-            .source = if (module.function != null) &self.request else null,
+            .source = if (module.function != null) &self.source else null,
         };
     }
 };
@@ -267,33 +230,11 @@ const Host = struct {
         }
     }
     fn publishSignature(self: *Host, row: anytype) Builder.Error!void {
-        const allocator = self.builder.allocator;
-        const module: ir.NativeModuleId = @fromBackingInt(row.native_modules.?);
-        const file = try allocator.dupe(u8, row.files);
+        const Signature = @typeInfo(@FieldType(PublishInput, "signature")).optional.child;
+        const input: PublishInput = .{ .signature = zx.columns.pointer(Signature, row), .request = null, .empty = &empty };
+        const copied = publication_entry.executeIn(self.builder.allocator, &input, self) catch |err| return artifact.publicationError(err);
 
-        errdefer allocator.free(file);
-
-        const copied = try function_destination.ownExternal(allocator, .{
-            .module = module,
-            .member = row.native_members,
-            .errors = row.native_errors,
-            .export_name = row.native_exports,
-            .input = if (row.native_inputs) |names| .{ .names = names } else null,
-        }, module);
-
-        var owned = row.*;
-
-        inline for (@typeInfo(SignatureBody).@"struct".field_names) |field| {
-            @field(owned, field) = zx.columns.pointer(@FieldType(@TypeOf(owned), field), @field(signature_body, field));
-        }
-
-        owned.files = file;
-        owned.native_members = copied.member;
-        owned.native_errors = copied.errors;
-        owned.native_exports = copied.export_name;
-        owned.native_inputs = if (copied.input) |input| input.names else null;
-
-        self.builder.functions.publishColumns(&owned, null);
+        self.builder.functions.publishColumns(copied.?.signature.?, null);
     }
 };
 

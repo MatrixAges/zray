@@ -281,38 +281,13 @@ pub const Delivery = struct {
             .names = &.{ .specifier = source, .identity = identity, .import_name = name },
         };
 
-        var arena = std.heap.ArenaAllocator.init(project.arena.child_allocator);
-
-        defer arena.deinit();
-
-        var buffer: [512]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-        const selected = rule.executeIn(scratch.allocator(), &request) catch |err| return owner.executionError(err);
+        const selected = rule.executeIn(project.allocator, &request) catch |err| return owner.executionError(err);
 
         if (!selected.valid) return project.reporter.fail(.module, span, "native import names must be nonempty UTF-8 strings");
 
         const id = selected.id orelse return error.OutOfMemory;
 
-        if (selected.append) |names| {
-            const allocator = project.allocator;
-            const specifier = try allocator.dupe(u8, names.specifier);
-
-            errdefer allocator.free(specifier);
-
-            const import_name = try allocator.dupe(u8, names.import_name);
-
-            errdefer allocator.free(import_name);
-
-            const owned_identity = if (names.identity) |value| try allocator.dupe(u8, value) else null;
-
-            errdefer if (owned_identity) |value| allocator.free(value);
-
-            try project.native_modules.append(allocator, .{
-                .specifier = specifier,
-                .identity = owned_identity,
-                .import_name = import_name,
-            });
-        }
+        if (selected.append) |row| try project.native_modules.append(project.allocator, zx.columns.view(zx.ir.NativeModule, row));
 
         if (selected.verified) |reset| {
             project.verified.functions = @intCast(reset.functions);

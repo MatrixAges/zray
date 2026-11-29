@@ -1,15 +1,9 @@
 <Module>
     <Type from="model" as="Publication" />
 
-    <Args in={Publication.Input} out={Publication.Verdict} />
+    <Args in={Publication.Input} out={Publication.Output} />
 
     <Call module="solve" in={$in} />
 
-    <Call fn="open_output" in={$ctx.solve.fragments} />
-
-    <Loop on={$in.row < $in.fragments.length}>
-        <Call module="next_fragment" />
-    </Loop>
-
-    <Return value={$ctx.solve.omit(["fragments"])} />
+    <Return value={$ctx.solve} />
 </Module>

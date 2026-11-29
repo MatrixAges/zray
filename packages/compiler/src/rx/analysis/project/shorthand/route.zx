@@ -7,16 +7,12 @@ export type Input = {
 
 export type Output = {
     takes_input: bool,
-    returns_value: bool,
-    steps: u32
+    returns_value: bool
 }
 
 export default function (in: Input): Output {
-    const returns_value = in.output_type != type_id_void
-
     return {
         takes_input: in.input_type != type_id_void,
-        returns_value,
-        steps: returns_value ? 2 : 1
+        returns_value: in.output_type != type_id_void
     }
 }

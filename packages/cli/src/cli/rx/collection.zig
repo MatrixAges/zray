@@ -77,7 +77,6 @@ pub fn outside(path: []const u8) bool {
 
 const Collector = @import("references/collector.zig");
 const PhysicalResolution = @import("cli_abi").layouts.@"zig:rx_collection_host".PhysicalResolution;
-const CollectionPath = @import("cli_abi").layouts.@"zig:rx_collection_host".CollectionPath;
 const FileRead = @import("cli_abi").layouts.@"zig:rx_collection_host".FileRead;
 const rule = @import("cli_source").collect_rx_sources;
 const WorkState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
@@ -150,6 +149,7 @@ pub const State = struct {
             .index = 0,
             .candidate = null,
             .select_zx = false,
+            .chosen = null,
             .selected = null,
             .kind = null,
             .retained = false,
@@ -164,7 +164,6 @@ pub const State = struct {
             .issue = null,
         };
 
-        var selected: CollectionPath = undefined;
         var physical: PhysicalResolution = undefined;
         var file: FileRead = undefined;
 
@@ -175,10 +174,7 @@ pub const State = struct {
             input.waiting = false;
 
             switch (input.phase) {
-                .ChoosePath => {
-                    selected = try selectCollectionPath(&state, input.index, input.candidate.?, input.select_zx);
-                    input.selected = &selected;
-                },
+                .ChoosePath => input.chosen = try selectCollectionPath(&state, input.index, input.candidate.?, input.select_zx),
                 .ResolvePhysical => {
                     physical = try resolveCollectionPhysicalPath(&state, input.selected.?.absolute);
                     input.physical = &physical;
@@ -270,9 +266,8 @@ pub const State = struct {
     }
 };
 
-fn selectCollectionPath(self: *State, row: u64, candidate: []const u8, select_zx: bool) !CollectionPath {
+fn selectCollectionPath(self: *State, row: u64, candidate: []const u8, select_zx: bool) ![]const u8 {
     const allocator = self.allocator;
-    const root = self.project.root_dir;
     const options = self.options;
 
     self.releaseDocument();
@@ -280,14 +275,13 @@ fn selectCollectionPath(self: *State, row: u64, candidate: []const u8, select_zx
     _ = self.reference_memory.reset(.retain_capacity);
 
     const absolute = if (select_zx) try @import("../sources.zig").modulePath(options.io, allocator, candidate, false, null, options.inputs) else candidate;
-    const path = try std.fs.path.relative(allocator, root, null, root, absolute);
 
     std.debug.assert(row == self.documents.items.len);
     self.references.clearRetainingCapacity();
 
     try self.documents.append(self.backing, .pending);
 
-    return .{ .absolute = absolute, .relative = path };
+    return absolute;
 }
 
 fn resolveCollectionPhysicalPath(self: *State, absolute: []const u8) !PhysicalResolution {

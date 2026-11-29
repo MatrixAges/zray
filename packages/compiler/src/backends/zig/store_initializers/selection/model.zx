@@ -8,15 +8,17 @@ export enum Mode {
     Candidates
 }
 
-export type Counts = {
+export type StrategyInput = {
     initializers: u64,
-    paths: u64
+    paths: u64,
+    candidate_keys: TextColumn,
+    path_keys: TextColumn
 }
 
 export type Strategy = {
     mode: Mode,
     indexed: u64,
-    marks: u64
+    keys: TextColumn
 }
 
 export type Candidates = {
@@ -50,8 +52,8 @@ export type Sources = {
 
 export type Input = {
     candidates: Candidates,
-    search: Search,
-    indexed: u64,
+    paths: string[],
+    path_keys: TextColumn,
     sources: Sources
 }
 

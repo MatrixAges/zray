@@ -68,21 +68,6 @@ pub const Options = struct {
     output: ?[]const u8 = null,
 };
 
-const ProofWriter = struct {
-    const rule = @import("generated_publish_verification_proof");
-    const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-
-    writer: *std.Io.Writer,
-    store_0: *Store,
-    pub fn commit(self: *ProofWriter, pending: rule.zx_pending) std.Io.Writer.Error!void {
-        const fragment = pending.store_0 orelse return;
-
-        try self.writer.writeAll(fragment.bytes);
-
-        self.store_0.* = fragment;
-    }
-};
-
 pub fn check(io: std.Io, backing_allocator: std.mem.Allocator, program: zx.ir.Program, sources: []const frontend.project.Source, entry: []const u8, options: Options, writer: *std.Io.Writer) !bool {
     var arena = std.heap.ArenaAllocator.init(backing_allocator);
 
@@ -93,7 +78,7 @@ pub fn check(io: std.Io, backing_allocator: std.mem.Allocator, program: zx.ir.Pr
 
     defer generated.deinit();
 
-    const proof = ProofWriter.rule;
+    const proof = @import("generated_publish_verification_proof");
     const Request = std.meta.Child(proof.Input);
     const Query = std.meta.Child(@typeInfo(@FieldType(Request, "query")).optional.child);
     const bindings = zx.memory.borrowReadFields(.{ .symbols = "symbol", .paths = "path" }, if (generated.value == .query) generated.value.query.inputs else &.{});
@@ -110,9 +95,9 @@ pub fn check(io: std.Io, backing_allocator: std.mem.Allocator, program: zx.ir.Pr
         } else null,
     };
 
-    var fragment: ProofWriter.Store = &.{ .bytes = &.{} };
-    var effects: ProofWriter = .{ .writer = writer, .store_0 = &fragment };
-    const report = try proof.executeIn(allocator, &input, &effects, io);
+    const report = try proof.executeIn(allocator, &input, io);
+
+    try writer.writeVecAll(try allocator.dupe([]const u8, report.fragments));
 
     return switch (report.failure orelse return report.proved) {
         .Version => error.SolverVersionFailed,

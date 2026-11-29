@@ -5,42 +5,63 @@
 
     <Store from="../../../artifact/materializing/publication/columns" as="columns" />
 
-    <Call module="../../../artifact/materializing/own_function" in={$in.request.body} />
-
-    <If on={$ctx.own_function != null}>
-        <Call fn="retain" in={$ctx.own_function} />
-
-        <If on={$in.request.append != null}>
-            <Call
-                fn="../../result/publication/row"
-                in={{
-                    ports: $ctx.retain.ports,
-                    body: $ctx.retain.body,
-                    file: $ctx.retain.file,
-                    stores: $ctx.retain.stores,
-                    empty: $in.empty
-                }}
-            />
-
-            <Call
-                fn="../../../artifact/materializing/publication/stage_body"
-                setter={[$store.columns.pending]}
-            />
-
-            <Call fn="slot" in={$in.request.append} />
-
-            <Return
-                value={{
-                    linked: $ctx.slot
-                }}
-            />
-        </If>
+    <If on={$in.signature != null}>
+        <Call
+            fn="own_signature"
+            in={{
+                signature: $in.signature,
+                empty: $in.empty
+            }}
+        />
 
         <Return
             value={{
-                entry: $ctx.retain
+                signature: $ctx.own_signature
             }}
         />
+    </If>
+
+    <If on={$in.request != null}>
+        <Call
+            module="../../../artifact/materializing/own_function"
+            in={$in.request.body}
+        />
+
+        <If on={$ctx.own_function != null}>
+            <Call fn="retain" in={$ctx.own_function} />
+
+            <If on={$in.request.append != null}>
+                <Call
+                    fn="../../result/publication/row"
+                    in={{
+                        ports: $ctx.retain.ports,
+                        body: $ctx.retain.body,
+                        file: $ctx.retain.file,
+                        stores: $ctx.retain.stores,
+                        empty: $in.empty
+                    }}
+                />
+
+                <Call
+                    fn="../../../artifact/materializing/publication/stage_body"
+                    setter={[$store.columns.pending]}
+                />
+
+                <Call fn="slot" in={$in.request.append} />
+
+                <Return
+                    value={{
+                        linked: $ctx.slot
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    entry: $ctx.retain
+                }}
+            />
+        </If>
     </If>
 
     <Return value={null} />

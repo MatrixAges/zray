@@ -1,0 +1,20 @@
+import memory from "memory"
+
+import type { Scope } from "./model"
+import type { Source } from "./symbols/suffix"
+
+export type Input = [Source, Scope.Omit("names", "types"), u64]
+
+export type Output = Scope
+
+export default function (in: Input): Output {
+    const [source, target, statements] = in
+
+    const count = statements - 1
+
+    return {
+        ...target,
+        names: memory.borrowStringRange(source.names.values, 1, count),
+        types: memory.borrowU32Range(source.types, 1, count)
+    }
+}

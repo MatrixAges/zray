@@ -39,7 +39,7 @@
                 value={{
                     ...$in,
                     phase: Stage.Phase.Done,
-                    invalid_dependency: true
+                    failure: Stage.Failure.UnknownModuleDependency
                 }}
             />
         </If>
@@ -94,7 +94,7 @@
                     ...$in,
                     phase: Stage.Phase.Done,
                     managed_paths: $ctx.collect.paths,
-                    inventory_too_large: !$ctx.run
+                    failure: $ctx.run ? null : Stage.Failure.StreamTooLong
                 }}
             />
         </If>
@@ -103,7 +103,8 @@
     <Return
         value={{
             ...$in,
-            phase: Stage.Phase.Done
+            phase: Stage.Phase.Done,
+            failure: Stage.Failure.InvalidLibraryInventory
         }}
     />
 </Module>

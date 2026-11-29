@@ -3,6 +3,22 @@
 
     <Args in={IR.Program} out={bool} />
 
+    <Call
+        fn="eligible"
+        in={{
+            type_only: $in.unit.type_only,
+            function_count: $in.context.functions.files.length,
+            native_count: $in.context.modules.specifiers.length,
+            forbid_native: false,
+            store_count: $in.unit.body.stores.paths.length,
+            contract_count: $in.unit.contracts.kinds.length
+        }}
+    />
+
+    <If on={!$ctx.eligible}>
+        <Return value={false} />
+    </If>
+
     <Call module="../../../../zx/ir/canonical/validation/validate" in={$in} />
 
     <If on={$ctx.validate == null}>

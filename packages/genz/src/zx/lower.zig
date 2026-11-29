@@ -441,7 +441,6 @@ pub fn constructWithLayout(self: *Self, id: ir.TypeId, value: node.ExpressionId,
 
     const ast_writer = publication.Writer.init(self);
     const writer = ast_writer.bind();
-    const kind = program.typeOf(id);
 
     const input: Input = .{
         .writer = @ptrCast(&writer),
@@ -454,8 +453,6 @@ pub fn constructWithLayout(self: *Self, id: ir.TypeId, value: node.ExpressionId,
             .target = target,
         },
         .value = @backingInt(value),
-        .is_tuple = kind == .tuple,
-        .arity = if (kind == .tuple) kind.tuple.len else 0,
     };
 
     var scratch = std.heap.ArenaAllocator.init(self.workspace);

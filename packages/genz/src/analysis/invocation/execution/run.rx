@@ -1,17 +1,19 @@
 <Module>
     <Type from="model" as="Call" />
 
-    <Args in={Call.Input} out={Call.Invocation} />
+    <Args in={Call.Request} out={Call.Invocation} />
 
-    <Call module="prepare" in={$in} />
+    <Call module="plan" in={$in} />
 
-    <If on={$in.store != null}>
-        <Call module="../../store/adapter/build" in={$in.store} />
+    <Call module="prepare" />
+
+    <If on={$ctx.plan.store != null}>
+        <Call module="../../store/adapter/build" in={$ctx.plan.store} />
 
         <Call
             module="emit"
             in={{
-                ...$in.pick([
+                ...$ctx.plan.pick([
                     "frame",
                     "writer",
                     "target",
@@ -32,7 +34,7 @@
     <Call
         module="emit"
         in={{
-            ...$in.pick([
+            ...$ctx.plan.pick([
                 "frame",
                 "writer",
                 "target",

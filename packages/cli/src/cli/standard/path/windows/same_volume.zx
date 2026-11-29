@@ -1,0 +1,49 @@
+import { ascii_backslash } from "core/ascii/const"
+
+import { Kind } from "../root_model"
+import slice from "../slice"
+import equal from "./equal"
+
+import type { Root } from "../root_model"
+
+export type Input = [Root, Root]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [left, right] = in
+
+    const volume = left.kind == Kind.Unc ||
+        left.kind == Kind.DriveAbsolute ||
+        left.kind == Kind.DriveRelative
+
+    if (!volume) {
+        return true
+    }
+
+    const left_end = left.prefix.length - 1
+    const right_end = right.prefix.length - 1
+
+    const a = match left.prefix[left_end] {
+        ascii_backslash => slice([
+            left.prefix,
+            0,
+            left_end
+        ]),
+        _ => left.prefix
+    }
+
+    const b = match right.prefix[right_end] {
+        ascii_backslash => slice([
+            right.prefix,
+            0,
+            right_end
+        ]),
+        _ => right.prefix
+    }
+
+    return equal([
+        a,
+        b
+    ])
+}

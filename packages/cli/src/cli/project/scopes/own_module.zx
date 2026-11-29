@@ -1,0 +1,43 @@
+import strings from "std:string"
+
+import type { PublishedModule as Input } from "./model"
+
+export type AbiAlias = {
+    name: string,
+    specifier: string
+}
+
+export type Output = {
+    path?: string,
+    dependencies: string[],
+    includes: string[],
+    aliases: AbiAlias[]
+}
+
+export default function (in: Input): Output {
+    const { prepared, alias_names, alias_specifiers, compiled, implicit_aliases } = in
+
+    const path = prepared.path
+    const copy_names = compiled && implicit_aliases
+
+    const aliases = alias_names.map((name, row) => ({
+        name: match {
+            copy_names => strings.copy(name),
+            _ => name
+        },
+        specifier: match {
+            compiled => strings.copy(alias_specifiers[row]),
+            _ => alias_specifiers[row]
+        }
+    }))[0]
+
+    return {
+        path: match {
+            path != null => strings.copy(path),
+            _ => null
+        },
+        dependencies: strings.copyList(prepared.dependencies),
+        includes: strings.copyList(prepared.includes),
+        aliases
+    }
+}
