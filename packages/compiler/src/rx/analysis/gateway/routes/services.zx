@@ -1,0 +1,44 @@
+import bytes from "std:bytes"
+import path from "std:path"
+
+import { Kind } from "../../../path_kind/model"
+import normalize from "../../../path_segments/normalize"
+
+export type Input = {
+    owner: string,
+    references: string?[],
+    count: u64
+}
+
+export type Output = string?[]
+
+export default function (in: Input): Output {
+    const directory = path.dirname(in.owner)
+    const result: Output = []
+
+    return loop(result, {
+        while: services => services.length < in.count,
+        next: services => {
+            const reference = in.references[services.length]
+            if (reference != null) {
+                const resolved = normalize({
+                    kind: Kind.ModuleReference,
+                    directory: bytes.fromText(directory),
+                    path: bytes.fromText(reference),
+                    suffix: "",
+                    collect: true,
+                    spelling: {
+                        directory,
+                        path: reference
+                    }
+                })
+
+                const service = resolved.valid ? resolved.spelling : null
+
+                services = services.push(service)[0]
+            } else {
+                services = services.push(null)[0]
+            }
+        }
+    })
+}

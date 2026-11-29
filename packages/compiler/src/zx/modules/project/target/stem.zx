@@ -1,6 +1,7 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
 import path from "std:path"
+import { ascii_dot } from "core/ascii/const"
 
 import { module_extension, rx_extension } from "../../path/const"
 
@@ -21,29 +22,34 @@ export default function (in: Input): Output {
     const width = rx_extension.length
     const may_have_rx = in.allow_rx && source.length >= width
 
-    if (
-        may_have_rx && bytes.startsWithText(
-            source,
-            source.length - width,
-            rx_extension
-        )
-    ) {
-        const stem = encoding.sliceBytes(in.path, 0, source.length - width)
+    const rx = may_have_rx && bytes.startsWithText(
+        source,
+        source.length - width,
+        rx_extension
+    )
 
-        return {
-            path: stem,
-            basename: path.basename(stem),
-            extension: path.extname(stem).length != 0,
-            suffix: rx_extension,
-            rx: true
-        }
+    const spelling = match {
+        rx => encoding.sliceBytes(in.path, 0, source.length - width),
+        _ => in.path
+    }
+
+    const basename = match {
+        rx => path.basename(spelling),
+        _ => in.windows_basename ?? path.basename(spelling)
+    }
+
+    const dot = bytes.lastIndexOfScalar(bytes.fromText(basename), ascii_dot) ?? 0
+
+    const extension = match {
+        rx => path.extname(spelling).length != 0,
+        _ => dot != 0
     }
 
     return {
-        path: in.path,
-        basename: in.basename,
-        extension: in.extension,
-        suffix: module_extension,
-        rx: false
+        path: spelling,
+        basename,
+        extension,
+        suffix: rx ? rx_extension : module_extension,
+        rx
     }
 }

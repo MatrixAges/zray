@@ -228,11 +228,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
             },
             .ResolveArtifact => {
                 observed_build = step.observed_result.?.*;
-
-                if (observed_build.response.response.status != .BackendFailed) {
-                    observed_build.executable = try observed.artifactName(context.io, scratch, options);
-                }
-
+                observed_build.executable = try observed.artifactName(context.io, scratch, options);
                 invocation.observed_result = &observed_build;
                 invocation.phase = .ObservedReady;
             },

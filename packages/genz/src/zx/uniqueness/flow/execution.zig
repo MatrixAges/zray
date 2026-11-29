@@ -165,6 +165,6 @@ const Fixpoint = struct {
     }
 
     pub fn visit(self: *Self, index: u32, retained: bool) Error!bool {
-        return self.walk.visit(index, Body.View.at(self.functions, index), if (retained) self.bodies[index] else null);
+        return (try self.walk.visit(index, Body.View.at(self.functions, index), if (retained) self.bodies[index] else null, null, false)).changed;
     }
 };

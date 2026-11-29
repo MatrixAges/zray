@@ -1,0 +1,16 @@
+<Module>
+    <Type from="bundle_model" as="Bundle" />
+    <Type from="../../growth/declarations/model" as="Growth" />
+
+    <Args in={Bundle.GrowthLayout} out={Growth.Output?} />
+
+    <If on={!$in.abi.types.has_lists}>
+        <Return value={null} />
+    </If>
+
+    <Call fn="growth_origin" in={$in} />
+
+    <Call module="../../growth/declarations/build" />
+
+    <Return value={$ctx.build} />
+</Module>

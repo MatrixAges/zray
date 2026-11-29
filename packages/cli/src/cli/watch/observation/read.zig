@@ -1,5 +1,4 @@
 const std = @import("std");
-const versions = @import("compiler").input_snapshot;
 const layouts = @import("cli_abi").layouts.@"zig:snapshot_host";
 
 pub fn failure(tag: u32) anyerror {
@@ -8,8 +7,8 @@ pub fn failure(tag: u32) anyerror {
     return @errorFromInt(@as(ErrorNumber, @intCast(tag)));
 }
 
-fn classify(io: std.Io, path: []const u8, previous: ?*const layouts.VersionRequest, follow_symlinks: bool) layouts.Classification {
-    var info: layouts.Classification = .{ .kind = .Missing, .tag = 0, .unchanged = false, .failure = null };
+fn classify(allocator: std.mem.Allocator, io: std.Io, path: []const u8, started: ?*const layouts.Timestamp, follow_symlinks: bool) !layouts.ObservationResult {
+    var info = empty_result;
 
     const stat = std.Io.Dir.cwd().statFile(io, path, .{ .follow_symlinks = follow_symlinks }) catch |err| {
         if (err == error.FileNotFound or (follow_symlinks and err == error.NotDir)) return info;
@@ -23,14 +22,12 @@ fn classify(io: std.Io, path: []const u8, previous: ?*const layouts.VersionReque
         .file => {
             info.kind = .File;
 
-            if (previous) |request| {
-                const verified = versionFromFields(request.previous);
+            if (started) |time| {
+                const sample = try allocator.create(VersionFields);
 
-                info.unchanged = matchesStat(verified, io, path, request.physical_path, stat) catch |err| matched: {
-                    info.failure = @intFromError(err);
+                sample.init(stat, time);
 
-                    break :matched false;
-                };
+                info.after = &sample.view;
             }
         },
         .directory => info.kind = .Directory,
@@ -45,7 +42,6 @@ fn classify(io: std.Io, path: []const u8, previous: ?*const layouts.VersionReque
 
 const ReadResult = struct {
     fact: layouts.Fact,
-    reading: layouts.Reading,
     result: layouts.ObservationResult,
     directory: layouts.DirectoryRows = undefined,
     digest: [32]u8 = undefined,
@@ -54,32 +50,28 @@ const ReadResult = struct {
 const empty_result: layouts.ObservationResult = .{
     .kind = .Missing,
     .tag = 0,
-    .unchanged = false,
     .failure = null,
-    .reading = null,
+    .before = null,
+    .after = null,
+    .fact = null,
     .entries = null,
     .started = null,
     .physical_path = null,
     .missing_target = false,
+    .missing_parent = false,
     .digest = &.{},
 };
 
 pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: *const layouts.ObservationRequest) anyerror!*const layouts.ObservationResult {
     switch (request.operation) {
         .Classify => {
-            const facts = classify(io, request.path.?, request.previous, request.follow_symlinks orelse true);
             const result = try allocator.create(layouts.ObservationResult);
-            result.* = empty_result;
-            result.kind = facts.kind;
-            result.tag = facts.tag;
-            result.unchanged = facts.unchanged;
-            result.failure = facts.failure;
+
+            result.* = try classify(allocator, io, request.path.?, request.started, request.follow_symlinks orelse true);
 
             return result;
         },
         .Clock => {
-            if (!(request.enabled orelse false)) return &empty_result;
-
             const Clock = struct {
                 result: layouts.ObservationResult,
                 time: layouts.Timestamp,
@@ -100,6 +92,7 @@ pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: *const layouts
             result.physical_path = physicalPath(io, allocator, request.path.?) catch |err| missing: {
                 result.failure = @intFromError(err);
                 result.missing_target = err == error.FileNotFound;
+                result.missing_parent = err == error.NotDir;
 
                 break :missing null;
             };
@@ -153,9 +146,8 @@ pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: *const layouts
 fn readObservationContent(allocator: std.mem.Allocator, io: std.Io, request: *const layouts.ObservationRequest) std.mem.Allocator.Error!*const layouts.ObservationResult {
     const result = try allocator.create(ReadResult);
     result.fact = .{ .kind = .Missing, .tag = 0, .digest = &.{}, .physical_path = "" };
-    result.reading = .{ .fact = &result.fact, .verified = null };
     result.result = empty_result;
-    result.result.reading = &result.reading;
+    result.result.fact = &result.fact;
 
     readContent(io, allocator, request, result) catch |err| {
         result.fact = .{ .kind = .Failed, .tag = @intFromError(err), .digest = &.{}, .physical_path = "" };
@@ -196,16 +188,16 @@ fn readContent(io: std.Io, allocator: std.mem.Allocator, request: *const layouts
     const physical = try physicalPath(io, allocator, path);
 
     if (request.started) |time| {
-        const started = nanos(time);
         const after = try file.stat(io);
-        const metadata = metadataOf(after);
 
-        if (before.kind == .file and after.kind == .file and versions.residentMark(metadataOf(before), metadata, started, .{}) != null) {
-            const verified = try allocator.create(VersionFields);
+        if (before.kind == .file and after.kind == .file) {
+            const samples = try allocator.create([2]VersionFields);
 
-            verified.init(.{ .metadata = metadata, .read_at = started });
+            samples[0].init(before, time);
+            samples[1].init(after, time);
 
-            result.reading.verified = &verified.view;
+            result.result.before = &samples[0].view;
+            result.result.after = &samples[1].view;
         }
     }
 
@@ -234,38 +226,18 @@ fn directoryRows(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !la
     };
 }
 
-const VerifiedFile = struct {
-    metadata: versions.Metadata,
-    read_at: i96,
-};
-
-fn matchesStat(verified: VerifiedFile, io: std.Io, path: []const u8, target: []const u8, stat: std.Io.File.Stat) !bool {
-    if (versions.residentMark(verified.metadata, metadataOf(stat), verified.read_at, .{}) == null) return false;
-
-    var resolved: [std.Io.Dir.max_path_bytes]u8 = undefined;
-
-    const length = std.Io.Dir.cwd().realPathFile(io, path, &resolved) catch |err| switch (err) {
-        error.FileNotFound, error.NotDir => return false,
-        else => return err,
-    };
-
-    return std.mem.eql(u8, target, resolved[0..length]);
-}
-
 pub const VersionFields = struct {
     modified: layouts.Timestamp,
     changed: layouts.Timestamp,
     read_at: layouts.Timestamp,
     view: layouts.FileVersion,
-    fn init(self: *VersionFields, value: VerifiedFile) void {
-        const metadata = value.metadata;
-
+    fn init(self: *VersionFields, stat: std.Io.File.Stat, read_at: *const layouts.Timestamp) void {
         self.set(&.{
-            .inode = metadata.inode,
-            .size = metadata.size,
-            .modified = &timestamp(metadata.mtime),
-            .changed = &timestamp(metadata.ctime),
-            .read_at = &timestamp(value.read_at),
+            .inode = stat.inode,
+            .size = stat.size,
+            .modified = &timestamp(stat.mtime.nanoseconds),
+            .changed = &timestamp(stat.ctime.nanoseconds),
+            .read_at = read_at,
         });
     }
     pub fn set(self: *VersionFields, value: *const layouts.FileVersion) void {
@@ -283,28 +255,10 @@ pub const VersionFields = struct {
     }
 };
 
-fn versionFromFields(value: *const layouts.FileVersion) VerifiedFile {
-    return .{
-        .metadata = .{
-            .inode = value.inode,
-            .size = value.size,
-            .mtime = nanos(value.modified),
-            .ctime = nanos(value.changed),
-        },
-        .read_at = nanos(value.read_at),
-    };
-}
-
 pub fn timestamp(value: i96) layouts.Timestamp {
-    const time = versions.timestamp(value);
+    const bits: u96 = @bitCast(value);
 
-    return .{ .high = @bitCast(time.high ^ (1 << 31)), .low = time.low };
-}
-
-fn nanos(value: *const layouts.Timestamp) i96 {
-    const high: u32 = @bitCast(value.high);
-
-    return @bitCast((@as(u96, high) << 64) | value.low);
+    return .{ .high = @as(u32, @truncate(bits >> 64)) ^ (1 << 31), .low = @truncate(bits) };
 }
 
 pub fn physicalPath(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![]const u8 {
@@ -313,10 +267,6 @@ pub fn physicalPath(io: std.Io, allocator: std.mem.Allocator, path: []const u8) 
     const resolved = buffer[0..length];
 
     return if (std.mem.eql(u8, resolved, path)) path else allocator.dupe(u8, resolved);
-}
-
-pub fn metadataOf(stat: std.Io.File.Stat) versions.Metadata {
-    return .{ .inode = stat.inode, .size = stat.size, .mtime = stat.mtime.nanoseconds, .ctime = stat.ctime.nanoseconds };
 }
 
 pub fn digestFile(io: std.Io, file: std.Io.File) std.Io.File.Reader.Error![32]u8 {

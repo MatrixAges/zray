@@ -1,0 +1,38 @@
+import resident from "compiler_rules/inputs/snapshot/resident"
+
+import type { FileVersion } from "snapshot_host"
+
+export type Input = [FileVersion?, FileVersion?]
+
+export type Output = FileVersion?
+
+export default function (in: Input): Output {
+    const [before, after] = in
+
+    if (before == null || after == null) {
+        return null
+    }
+
+    const mark = resident({
+        stored: before.pick([
+            "inode",
+            "size",
+            "modified",
+            "changed"
+        ]),
+        observed: after.pick([
+            "inode",
+            "size",
+            "modified",
+            "changed"
+        ]),
+        read: before.read_at,
+        borrow: {
+            previous: 0,
+            current: 0,
+            borrowable: false
+        }
+    })
+
+    return mark == null ? null : after
+}

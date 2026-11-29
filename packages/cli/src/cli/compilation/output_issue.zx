@@ -1,21 +1,36 @@
-import { Status } from "compilation_host"
+import { ascii_line_feed } from "core/ascii/const"
 
 import type { OutputIssue } from "compilation_host"
-import type { Outcome as Output } from "./model"
 
 export type Input = OutputIssue?
 
+export type Output = string?
+
 export default function (in: Input): Output {
     if (in == null) {
-        return {
-            status: Status.Failed
-        }
+        return null
     }
 
-    const { path, line, column, code, message } = in
+    const { source, offset, path, code, message } = in
 
-    return {
-        status: Status.Failed,
-        diagnostic: `${path}:${line}:${column}: ${code}: ${message}\n`
-    }
+    const end = offset < source.length ? offset : source.length
+
+    return loop({
+        index: 0,
+        line: 1,
+        column: 1
+    }, {
+        while: state => state.index < end,
+        next: state => {
+            if (source[state.index] == ascii_line_feed) {
+                state.line += 1
+                state.column = 1
+            } else {
+                state.column += 1
+            }
+
+            state.index += 1
+        },
+        return: state => `${path}:${state.line}:${state.column}: ${code}: ${message}\n`
+    })
 }

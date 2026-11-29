@@ -1,6 +1,6 @@
 import integers from "std:integer"
-import readU32 from "core/column_view/u32"
-import memory from "memory"
+import readId from "core/named_rows/id"
+import readName from "core/named_rows/name"
 
 import {
     input_type_name,
@@ -13,7 +13,7 @@ import type { Input as Interface, Ports as Output } from "./model"
 export type Input = Interface
 
 export default function (in: Input): Output {
-    const { names, ids, count, mapping, executable } = in
+    const { rows, mapping, executable } = in
 
     const input = integers.widen(in.input_type)
     const output = integers.widen(in.output_type)
@@ -39,17 +39,20 @@ export default function (in: Input): Output {
         add_input: executable,
         add_output: executable
     }, {
-        while: state => state.row < count && state.status != Status.InvalidModule,
+        while: state => state.row < rows.count && state.status != Status.InvalidModule,
         next: state => {
-            const id = integers.widen(readU32({
-                ...ids,
-                row: state.row
+            const id = integers.widen(readId({
+                rows,
+                index: state.row
             }))
 
             if (id >= mapping.length) {
                 state.status = Status.InvalidModule
             } else if (executable) {
-                const name = (memory.readTextColumn(names, state.row, false) ?? "")
+                const name = readName({
+                    rows,
+                    index: state.row
+                })
                 const mapped = mapping[id]
 
                 if (name == input_type_name) {
@@ -73,7 +76,7 @@ export default function (in: Input): Output {
             status: state.status,
             count: match {
                 state.status == Status.Valid =>
-                    count + (state.add_input ? 1 : 0) + (state.add_output ? 1 : 0),
+                    rows.count + (state.add_input ? 1 : 0) + (state.add_output ? 1 : 0),
                 _ => 0
             },
             add_input: state.add_input,

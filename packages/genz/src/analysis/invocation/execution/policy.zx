@@ -2,11 +2,10 @@ import integers from "std:integer"
 import header from "core/expression_table/header"
 
 import type { Input as Header } from "core/expression_table/header"
-import type { Policy, Source } from "./model"
+import type { Policy, Request, Source } from "./model"
 
-export type Input = Source & {
-    expressions: Header.Omit("id"),
-    operand: u32
+export type Input = Source & Request.Pick("store", "operand") & {
+    expressions: Header.Omit("id")
 }
 
 export type Output = {
@@ -32,13 +31,24 @@ export default function (in: Input): Output {
                 "signatures",
                 "queries",
                 "expressions",
-                "operand"
+                "operand",
+                "store",
+                "cache"
             ]),
+            cache: {
+                ...in.cache.pick([
+                    "count",
+                    "metadata",
+                    "keys"
+                ]),
+                key: in.operand
+            },
             input,
             output,
             input_query: in.queries[integers.widen(input)],
             output_query: in.queries[integers.widen(output)],
             argument_kind: expression.kind,
+            stores: in.store.mapping.length,
             expand_tuple:
                 signatures.native_modules[index] != null &&
                 signatures.native_tuples[index]

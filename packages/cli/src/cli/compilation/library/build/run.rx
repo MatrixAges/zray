@@ -53,9 +53,18 @@
         </Case>
 
         <Case value={Library.Stage.CollectSources}>
+            <Call
+                fn="../../cache/generation_path"
+                in={{
+                    root: $in.project_root,
+                    digest: $in.cache_digest
+                }}
+            />
+
             <Return
                 value={{
-                    stage: Library.Stage.OpenGeneration
+                    stage: Library.Stage.OpenGeneration,
+                    generation_path: $ctx.generation_path
                 }}
             />
         </Case>

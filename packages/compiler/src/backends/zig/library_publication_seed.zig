@@ -1,7 +1,7 @@
 const Export = @import("../../library/root.zig").Export;
 const Plan = @import("library.zig").PublicationPlan;
 
-pub fn collect(exports: []const Export, target: Plan, regular: []u8) Plan {
+pub fn collect(exports: []const Export, target: anytype, regular: []u8) Plan {
     var roots: usize = 0;
     var members: usize = 0;
 
@@ -29,11 +29,11 @@ pub fn collect(exports: []const Export, target: Plan, regular: []u8) Plan {
         end.* = members;
     }
 
-    var result = target;
-
-    result.roots = target.roots[0..roots];
-    result.member_ids = target.member_ids[0..members];
-    result.members = target.members[0..members];
-
-    return result;
+    return .{
+        .roots = target.roots[0..roots],
+        .member_ids = target.member_ids[0..members],
+        .members = target.members[0..members],
+        .ends = target.ends,
+        .regular = regular,
+    };
 }

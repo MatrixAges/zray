@@ -5,6 +5,7 @@ import type {
     StateValueMode,
     StatementValue
 } from "ast_rows"
+import type { State as Cache } from "core/integer/map/model"
 import type { Table } from "core/type_table/model"
 import type {
     CallArgument,
@@ -63,29 +64,34 @@ export type Signatures = {
 }
 
 export type Source = Policy.Omit(
+    "cache",
     "input",
     "output",
     "input_query",
     "output_query",
     "argument_kind",
-    "expand_tuple"
+    "expand_tuple",
+    "stores"
 ) & {
+    cache: Cache,
     signatures: Signatures,
     queries: Query[]
 }
 
+export type StoreAccess = StoreAdapter.Omit("frame", "writer")
+
 export type Request = Input.Pick(
     "frame",
     "writer",
-    "operand",
-    "store"
+    "operand"
 ) & {
     source: Source,
     reference: Reference,
     tuple_expressions: SequenceColumns,
     selected: bool[],
     borrowed: bool,
-    pointer?: bool
+    pointer?: bool,
+    store: StoreAccess
 }
 
 export type Selection = Request.Pick("pointer") & {

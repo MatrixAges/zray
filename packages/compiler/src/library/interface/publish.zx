@@ -1,7 +1,7 @@
 import integers from "std:integer"
 import strings from "std:string"
-import readU32 from "core/column_view/u32"
-import memory from "memory"
+import readId from "core/named_rows/id"
+import readName from "core/named_rows/name"
 
 import {
     input_type_name,
@@ -19,7 +19,7 @@ export type Input = Interface.Omit("executable", "input_type", "output_type") & 
 export type Output = Row[]
 
 export default function (in: Input): Output {
-    const { names, ids, count, mapping, ports } = in
+    const { rows, mapping, ports } = in
 
     const empty: Row[] = []
 
@@ -27,21 +27,15 @@ export default function (in: Input): Output {
         row: 0,
         rows: empty
     }, {
-        while: state => state.row < count,
+        while: state => state.row < rows.count,
         next: state => {
-            const name =
-                strings.copy(
-                    (
-                        memory.readTextColumn(
-                            names,
-                            state.row,
-                            false
-                        ) ?? ""
-                    )
-                )
-            const source_id = readU32({
-                ...ids,
-                row: state.row
+            const name = strings.copy(readName({
+                rows,
+                index: state.row
+            }))
+            const source_id = readId({
+                rows,
+                index: state.row
             })
             const id = mapping[integers.widen(source_id)]
 

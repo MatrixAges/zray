@@ -223,9 +223,7 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
             .Done => {
                 const result = step.result.?;
 
-                if (result.issue) |issue| {
-                    try options.writer.print("{s}:{d}:{d}: {s}: {s}\n", .{ issue.path, issue.line, issue.column, issue.code, issue.message });
-                }
+                if (result.diagnostic) |message| try options.writer.writeAll(message);
 
                 return switch (result.outcome) {
                     .Ready => analysis.take(),
@@ -366,14 +364,13 @@ fn append(self: *State, row: u64, value: Module) !*const abi.Inference {
 
     const issue = module.analysis.value.diagnostic;
     const source = module.sources[issue.source_index orelse 0];
-    const location = zx.source.locate(source.original orelse source.source, issue.span.start);
     const diagnostic = try allocator.create(abi.AnalysisIssue);
     const outcome = try allocator.create(abi.Inference);
 
     diagnostic.* = .{
         .path = source.path,
-        .line = location.line,
-        .column = location.column,
+        .source = source.original orelse source.source,
+        .offset = issue.span.start,
         .code = @tagName(issue.code),
         .message = issue.message,
     };

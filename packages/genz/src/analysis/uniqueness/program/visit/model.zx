@@ -1,5 +1,3 @@
-import type { SettlementRecord } from "../../function/result/model"
-import type { Input as RetainSettlement } from "../../function/result/retain"
 import type { Input as Contributions } from "../../function/updates/contributions"
 import type { Input as Marks } from "../../function/updates/marks"
 import type { Batch } from "../../function/updates/model"
@@ -37,17 +35,11 @@ export type AdoptedDemand = Batch & {
 }
 
 export type Settlement = Contributions & {
-    save?: SettlementSave
+    save?: MemoTarget
 }
 
 export type AdoptedSettlement = Batch & {
-    retained?: SettlementRecord,
     publication?: Write
-}
-
-export type SettlementSave = {
-    memo: MemoTarget,
-    retain: RetainSettlement
 }
 
 export type PlanAdoption = {

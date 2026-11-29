@@ -23,6 +23,7 @@ export type Input = {
     predicate: string,
     input_type: u32,
     output_type: u32,
+    keywords: string[],
     types: Table.Pick("kinds", "first", "second", "field_names", "field_types")
 }
 
@@ -102,12 +103,24 @@ export default function (in: Input): Output {
 
     const first_field = integer.widen(types.first[type_row])
 
-    const field = member({
-        names: types.field_names,
-        first: first_field,
-        count: integer.widen(types.second[type_row]),
-        name: encoding.sliceBytes(in.predicate, start, end)
+    const name = encoding.sliceBytes(in.predicate, start, end)
+
+    const keyword = loop(0, {
+        while: row => row < in.keywords.length && in.keywords[row] != name,
+        next: row => {
+            row += 1
+        }
     })
+
+    const field = match {
+        keyword != in.keywords.length => null,
+        _ => member({
+            names: types.field_names,
+            first: first_field,
+            count: integer.widen(types.second[type_row]),
+            name
+        })
+    }
 
     if (field != null && types.field_types[first_field + field] == scalar_bool) {
         return {

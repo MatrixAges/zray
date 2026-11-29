@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import integers from "std:integer"
 
 import binding from "../../../ast/context/binding"
@@ -26,7 +27,7 @@ export default function (in: Input): Output {
         valid: raw.state.valid && result.valid
     }
 
-    const field = in.state.source.fields[in.index]
+    const field = in.state.source.fields[in.state.source.field_first + in.index]
     const fields = in.state.source.object_names
 
     if (field == null || fields == null) {
@@ -40,7 +41,7 @@ export default function (in: Input): Output {
     }
 
     const name = in.state.source.values[in.index]
-    const field_name = fields[integers.widen(field)]
+    const field_name = bytes.fromText(fields[integers.widen(field)])
 
     const bound = binding({
         state: context,

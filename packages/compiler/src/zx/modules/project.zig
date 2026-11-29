@@ -223,9 +223,8 @@ pub const Project = struct {
         } else try self.parse_cache.getModuleVersion(self.sources[index].source, unit.path);
 
         if (parsed.result.diagnostic()) |diagnostic| {
-            var issue = diagnostic;
+            var issue = try diagnostic.clone(self.allocator);
 
-            issue.message = try self.allocator.dupe(u8, issue.message);
             issue.message_allocator = null;
             self.reporter.diagnostic = issue;
 
@@ -579,12 +578,6 @@ pub fn analyzeSignatures(allocator: std.mem.Allocator, sources: []const Source, 
 /// A shared cache must outlive the returned signatures, since they may borrow parsed syntax.
 pub fn analyzeSignaturesWithCache(allocator: std.mem.Allocator, sources: []const Source, entries: []const []const u8, options: Options, shared: ?*ParseCache) std.mem.Allocator.Error!signature_project.Result {
     return analyzeSignatureEntries(allocator, sources, .{ .paths = entries }, options, shared, null, null);
-}
-
-/// The validated index begins with the ZX sources in source order. The canonical path text
-/// in the graph outlives these signatures. The lookup table is borrowed for this call.
-pub fn analyzeRegisteredSignatures(allocator: std.mem.Allocator, sources: []const Source, entries: []const []const u8, options: Options, shared: *ParseCache, registered: *const source_index.Map) std.mem.Allocator.Error!signature_project.Result {
-    return analyzeSignatureEntries(allocator, sources, .{ .paths = entries }, options, shared, registered, null);
 }
 
 /// The batch and registry come from the same graph scan. Their cache is unchanged until analysis finishes.

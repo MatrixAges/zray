@@ -110,6 +110,10 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
     _ = files.addCopyDirectory(core.path("src/store_table"), "core/store_table", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyDirectory(compiler.path("src/rx/analysis/store/selection"), "compiler_rules/store_selection", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyDirectory(compiler.path("src/zx/modules/compiled/identity/aliases"), "compiler_rules/compiled/identity/aliases", .{ .include_extensions = &.{ ".rx", ".zx" } });
+
+    for ([_][]const u8{ "snapshot/resident.zx", "snapshot/age.zx", "snapshot/const.zx", "file_versions/mark.zx" }) |file|
+        _ = files.addCopyFile(compiler.path(b.fmt("src/inputs/{s}", .{file})), b.fmt("compiler_rules/inputs/{s}", .{file}));
+
     _ = files.addCopyDirectory(compiler.path("src/zx/modules/path"), "compiler_path", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyFile(compiler.namedLazyPath("memory_interface"), "memory/index.d.zx");
     _ = files.addCopyFile(compiler.namedLazyPath("memory_columns_interface"), "memory/columns.d.zx");
@@ -157,7 +161,6 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
 
     const generated = generate(b, compiler, files, "build/source.json", "cli");
     const abi = b.createModule(.{ .root_source_file = generated.path(b, "types.zig"), .target = target, .optimize = optimize });
-    const shared_standard = compiler.module("generated_standard");
 
     const standard = b.addModule("artifact_io", .{
         .root_source_file = b.path("build/standard.zig"),
@@ -165,7 +168,7 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
         .optimize = optimize,
         .imports = &.{
             .{ .name = "cli_abi", .module = abi },
-            .{ .name = "shared_standard", .module = shared_standard },
+            .{ .name = "shared_standard", .module = compiler.module("generated_standard") },
             .{ .name = "zx", .module = compiler.module("compiler").import_table.get("zx").? },
         },
     });
@@ -203,13 +206,12 @@ pub fn store(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.buil
     return module;
 }
 
-pub fn observations(b: *std.Build, compiler: *std.Build.Dependency, core: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, cli_source: *std.Build.Module) *std.Build.Module {
+pub fn observations(b: *std.Build, core: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, cli_source: *std.Build.Module) *std.Build.Module {
     const module = b.addModule("watch_inputs", .{
         .root_source_file = b.path("src/cli/watch/inputs.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "compiler", .module = compiler.module("compiler") },
             .{ .name = "cli_abi", .module = cli_source.import_table.get("zxc_abi").? },
             .{ .name = "cli_source", .module = cli_source },
             .{ .name = "zx", .module = core },

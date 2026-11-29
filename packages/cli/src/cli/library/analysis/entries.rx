@@ -5,6 +5,8 @@
 
     <If on={$in.inference != null}>
         <If on={!$in.inference.valid}>
+            <Call fn="../../compilation/output_issue" in={$in.inference.issue} />
+
             <Return
                 value={{
                     ...$in,
@@ -12,7 +14,7 @@
                         phase: Analysis.Phase.Done,
                         result: {
                             outcome: Analysis.Outcome.Invalid,
-                            issue: $in.inference.issue
+                            diagnostic: $ctx.output_issue
                         }
                     }
                 }}

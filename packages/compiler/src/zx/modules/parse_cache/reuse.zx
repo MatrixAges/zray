@@ -1,11 +1,20 @@
 import { Action } from "./model"
 
-import type { Format } from "./model"
+import type { Format, Result } from "./model"
 
 export type Input = Format
 
-export type Output = Action
+export type Output = Result
 
 export default function (in: Input): Output {
-    return in.native && in.indexed ? Action.Upgrade : Action.Reuse
+    if (in.native && in.cached.indexed) {
+        return {
+            action: Action.Upgrade,
+            digest: in.cached.digest
+        }
+    }
+
+    return {
+        action: Action.Reuse
+    }
 }

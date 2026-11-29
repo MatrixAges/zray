@@ -7,17 +7,30 @@ import type {
     Publication,
     Reading,
     ObservationContext,
+    ObservationResult,
     Slot,
-    Timestamp
+    Timestamp,
+    VersionRequest
 } from "snapshot_host"
 
 export type {
-    Classification,
     Observation,
     ObservationContext,
     Publication,
-    Reading
+    Reading,
+    Timestamp
 } from "snapshot_host"
+
+export type Reuse = {
+    path: string,
+    previous: VersionRequest
+}
+
+export type Probe = ObservationResult.Pick("kind", "tag", "failure")
+
+export type Classification = Probe & {
+    unchanged: bool
+}
 
 export type Update = {
     row: u64,
@@ -33,11 +46,13 @@ export type ScanResult = {
 export type ScanInput = {
     rows: Observation[],
     consistent: bool,
-    started?: Timestamp,
+    versioned: bool,
     reuse_versions: bool
 }
 
-export type ScanRows = ScanInput.Omit("consistent")
+export type ScanRows = ScanInput.Pick("rows", "reuse_versions") & {
+    started?: Timestamp
+}
 
 export type ReadInput = {
     path: string,

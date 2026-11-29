@@ -14,24 +14,16 @@
     />
 
     <Call
-        fn="../select"
-        in={{
-            paths: $in.path_bytes,
-            previous_paths: $in.previous_bytes,
-            ...$in.pick([
-                "hashes",
-                "previous_hashes",
-                "present"
-            ])
-        }}
+        fn="compare"
+        in={$in.omit(["paths"])}
     />
 
-    <If on={$ctx.select.changed.length != 0}>
+    <If on={$ctx.compare.changed.length != 0}>
         <Call
             fn="../parents"
             in={{
                 paths: $in.paths,
-                changed: $ctx.select.changed
+                changed: $ctx.compare.changed
             }}
         />
 
@@ -40,7 +32,7 @@
             in={{
                 step: Mirror.Step.Write,
                 folders: $ctx.parents,
-                changed: $ctx.select.changed
+                changed: $ctx.compare.changed
             }}
             setter={[$store.mirror.operation]}
         />
@@ -49,8 +41,8 @@
     <Call
         fn="prune"
         in={{
-            aligned: $ctx.select.aligned,
-            present: $in.present
+            aligned: $ctx.compare.aligned,
+            present: $in.previous != null
         }}
     />
 
@@ -59,7 +51,7 @@
             module="inventory"
             in={{
                 prune: $ctx.prune,
-                files: $in.previous_paths
+                files: $ctx.compare.recorded_paths
             }}
         />
 

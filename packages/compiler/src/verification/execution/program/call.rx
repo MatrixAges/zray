@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Program" />
 
-    <Args in={Program.ResultType} out={Program.Outcome} />
+    <Args in={Program.Entry} out={Program.Outcome} />
 
     <Store from="execution" as="program" />
 
@@ -9,14 +9,6 @@
         fn="operation"
         in={{
             step: Program.Step.EnsureGraph
-        }}
-        setter={[$store.program.operation]}
-    />
-
-    <Call
-        fn="operation"
-        in={{
-            step: Program.Step.BeginCall
         }}
         setter={[$store.program.operation]}
     />
@@ -37,7 +29,14 @@
         setter={[$store.program.operation]}
     />
 
-    <Call fn="returns_unit" in={$in} />
+    <Call
+        fn="returns_unit"
+        in={{
+            kinds: $in.types.kinds,
+            first: $in.types.first,
+            type_id: $in.output
+        }}
+    />
 
     <If on={$ctx.returns_unit}>
         <Call

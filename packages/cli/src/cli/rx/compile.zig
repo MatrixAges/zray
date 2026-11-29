@@ -119,11 +119,13 @@ const Outcome = std.meta.Child(@FieldType(std.meta.Child(entry.Output), "outcome
 
 fn execute(self: *State, allocator: std.mem.Allocator) !Outcome {
     const context = self.context;
+    const cache_digest = @import("cache_identity").digest();
     const settings = try @import("cli_source").compile_settings.executeIn(context.allocator, &context.options);
     var loaded: ApplicationLoad = undefined;
 
     var input = (try @import("cli_source").initial_rx_application.executeIn(allocator, &.{
         .input_path = context.options.input,
+        .cache_digest = &cache_digest,
         .settings = settings,
     })).*;
 
@@ -141,7 +143,7 @@ fn execute(self: *State, allocator: std.mem.Allocator) !Outcome {
             .Verify => input.valid = try verifyRxApplication(self),
             .Fpga => input.valid = try generateRxFpga(self),
             .Text => input.text = try emitRxApplicationText(self),
-            .Cache, .GatewayCache => try openRxApplicationCache(self),
+            .Cache, .GatewayCache => self.cache = try compiler.zig.GenerationCache.initPersistent(context.allocator, context.io, step.generation_path.?, cache_digest),
             .Modules => input.valid = try emitRxApplicationModules(self),
             .CollectInitializers => try collectRxInitializers(self),
             .EmitInitializers => try emitRxInitializers(self),
@@ -170,14 +172,14 @@ fn loadRxApplication(self: *State) !ApplicationLoad {
     self.loaded = project.loadWithInputs(context.io, context.allocator, context.options.input, context.options.project, self.inputs()) catch |err| {
         if (err == error.OutOfMemory or err == error.Canceled) return err;
 
-        return .{ .entry = null, .diagnostic = null, .error_name = @errorName(err) };
+        return .{ .entry = null, .root = "", .diagnostic = null, .error_name = @errorName(err) };
     };
 
     if (self.loaded.diagnostic) |message| {
-        return .{ .entry = null, .diagnostic = message, .error_name = null };
+        return .{ .entry = null, .root = "", .diagnostic = message, .error_name = null };
     }
 
-    return .{ .entry = self.loaded.project.entry, .diagnostic = null, .error_name = null };
+    return .{ .entry = self.loaded.project.entry, .root = self.loaded.project.root_dir, .diagnostic = null, .error_name = null };
 }
 
 fn analyzeRxApplication(self: *State) !?u64 {
@@ -214,12 +216,6 @@ fn generateRxFpga(self: *State) !bool {
     const prepared = &self.prepared.?;
 
     return @import("../compilation/emit.zig").runFpga(self.context.*, &prepared.analysis.value.ir, prepared.sources, self.loaded.project.entry) catch |err| return self.reportFailure(err);
-}
-
-fn openRxApplicationCache(self: *State) !void {
-    const context = self.context;
-
-    self.cache = try generation.openGeneration(context.io, context.allocator, self.loaded.project.root_dir);
 }
 
 fn emitRxApplicationText(self: *State) !?*const Text {

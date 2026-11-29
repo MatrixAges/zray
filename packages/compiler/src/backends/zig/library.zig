@@ -60,14 +60,6 @@ pub fn createCached(allocator: std.mem.Allocator, library: *const model.Result, 
 
 /// A bundle of files that import each other, held in memory from `output`; what building it needs only meanwhile
 /// comes from `allocator`.
-pub fn createFilesCached(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *const model.Result, cache: ?*Cache) Error!Bundle {
-    return create(allocator, output, library, cache, true, false, .{});
-}
-
-pub fn createFilesCachedConcurrent(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *const model.Result, cache: ?*Cache) Error!Bundle {
-    return createFilesCachedConcurrentWith(allocator, output, library, cache, .{});
-}
-
 pub fn createFilesCachedConcurrentWith(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *const model.Result, cache: ?*Cache, options: Options) Error!Bundle {
     return create(allocator, output, library, cache, true, true, options);
 }
@@ -160,10 +152,10 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 }
 
 pub const PublicationPlan = struct {
-    roots: []FunctionId,
-    member_ids: []FunctionId,
+    roots: []const FunctionId,
+    member_ids: []const FunctionId,
     members: []PublicMember,
-    ends: []u64,
+    ends: []const u64,
     regular: []const u8,
     constant_only: []const bool = &.{},
 };
@@ -182,7 +174,6 @@ fn planPublication(workspace: std.mem.Allocator, exports: []const Export, functi
             .member_ids = try workspace.alloc(FunctionId, sizes.members),
             .members = try workspace.alloc(PublicMember, sizes.members),
             .ends = try workspace.alloc(u64, exports.len),
-            .regular = regular,
         }, regular);
     }
 
@@ -196,14 +187,14 @@ fn planPublication(workspace: std.mem.Allocator, exports: []const Export, functi
 
     const input: Input = .{
         .function_count = function_count,
-        .types = @ptrCast(&types),
-        .constants = @ptrCast(&constants),
+        .types = zx.columns.pointer(@FieldType(Input, "types"), &types),
+        .constants = zx.columns.pointer(@FieldType(Input, "constants"), &constants),
         .type_only = type_only,
         .source = &Source{
             .count = exports.len,
-            .defaults = @ptrCast(&defaults),
-            .member_ids = @ptrCast(&ids),
-            .member_names = @ptrCast(&names),
+            .defaults = zx.columns.pointer(@FieldType(Source, "defaults"), &defaults),
+            .member_ids = zx.columns.pointer(@FieldType(Source, "member_ids"), &ids),
+            .member_names = zx.columns.pointer(@FieldType(Source, "member_names"), &names),
         },
     };
 
@@ -220,10 +211,10 @@ fn planPublication(workspace: std.mem.Allocator, exports: []const Export, functi
     }
 
     return .{
-        .roots = try workspace.dupe(FunctionId, @ptrCast(collected.roots)),
-        .member_ids = try workspace.dupe(FunctionId, ids_typed),
+        .roots = @ptrCast(collected.roots),
+        .member_ids = ids_typed,
         .members = members,
-        .ends = try workspace.dupe(u64, collected.ends),
+        .ends = collected.ends,
         .regular = collected.regular,
         .constant_only = collected.constant_only,
     };
@@ -389,7 +380,7 @@ fn functionEntry(allocator: std.mem.Allocator, library: *const Library, index: u
 
     const wrapper = result orelse return program;
 
-    try @import("frontend").applyForwardedBody(allocator, @ptrCast(&program), wrapper);
+    try frontend.applyForwardedBody(allocator, &program, wrapper);
 
     return program;
 }
@@ -852,11 +843,10 @@ pub const Gateway = struct {
 
 pub const store_initializers = struct {
     const names = @import("genz").zx.names;
-    const generated = @import("parser_options").generated_parser;
-    const workflow = if (generated) @import("generated_application_initializer_workflow") else struct {};
-    const Input = if (generated) std.meta.Child(workflow.Input) else void;
-    const Plan = if (generated) std.meta.Child(@FieldType(Input, "plan")) else void;
-    const Candidate = if (generated) std.meta.Child(@typeInfo(@FieldType(Input, "candidate")).optional.child) else void;
+    const workflow = @import("generated_application_initializer_workflow");
+    const Input = std.meta.Child(workflow.Input);
+    const Plan = std.meta.Child(@FieldType(Input, "plan"));
+    const Candidate = std.meta.Child(@typeInfo(@FieldType(Input, "candidate")).optional.child);
     pub const Initializer = frontend.project.SourceStoreInitializer;
     pub const Options = struct {
         analysis: *const frontend.AnalysisResult,
@@ -868,7 +858,6 @@ pub const store_initializers = struct {
     pub const Error = modules.Error || error{ InvalidInitializer, DuplicateInitializer, MissingInitializer };
 
     pub fn append(bundle: *modules.Bundle, options: store_initializers.Options) store_initializers.Error!void {
-        if (comptime !generated) return @import("store_initializers_seed.zig").append(bundle, options);
         if (options.analysis.value != .ir or bundle.store_initializers.len != 0) return error.InvalidInitializer;
 
         const application = &options.analysis.value.ir;

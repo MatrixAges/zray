@@ -31,10 +31,19 @@
         />
     </If>
 
-    <If on={$in.settings.native}>
+    <If on={$in.settings.native && $in.loaded != null}>
+        <Call
+            fn="../../compilation/cache/generation_path"
+            in={{
+                root: $in.loaded.root,
+                digest: $in.cache_digest
+            }}
+        />
+
         <Return
             value={{
-                phase: Execution.Phase.Cache
+                phase: Execution.Phase.Cache,
+                generation_path: $ctx.generation_path
             }}
         />
     </If>

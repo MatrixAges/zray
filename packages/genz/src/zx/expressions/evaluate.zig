@@ -43,13 +43,10 @@ const RegularHost = struct {
 pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     const Input = std.meta.Child(regular_entry.Input);
     const Store = std.meta.Child(@FieldType(Input, "store"));
-    const Projection = std.meta.Child(@FieldType(Input, "projection"));
     const Splice = std.meta.Child(@FieldType(Input, "splice"));
     const ActiveCache = std.meta.Child(@typeInfo(@FieldType(Splice, "iteration")).optional.child);
-    const Storage = std.meta.Child(@FieldType(Projection, "storage"));
     const Expressions = std.meta.Child(@FieldType(Input, "expressions"));
     const Types = std.meta.Child(@FieldType(Input, "types"));
-    const Parallel = std.meta.Child(@FieldType(Input, "parallel"));
     const row = @backingInt(id);
     const table: *const ir.ExpressionTable = &self.program.expressions;
     const expressions = zx.columns.borrow(Expressions, table);
@@ -62,66 +59,6 @@ pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         .mode = zx.columns.view(@FieldType(Store, "mode"), self.program.store_mode),
     };
 
-    const storage: Storage = .{
-        .kinds = self.program.types.kinds,
-        .first = self.program.types.first,
-        .selected = self.state_plan.selected,
-        .element_storage = self.state_plan.element_storage,
-    };
-
-    const Anchors = std.meta.Child(@FieldType(Projection, "anchors"));
-
-    const anchors: Anchors = .{
-        .kinds = zx.columns.slice(@FieldType(Anchors, "kinds"), table.kinds),
-        .payloads = table.payloads,
-        .call_functions = table.call_functions,
-        .value_functions = self.value_functions,
-    };
-
-    const Path = std.meta.Child(@FieldType(Projection, "path"));
-    const cache = self.cache.view(std.meta.Child(@FieldType(Path, "cache")));
-    const queries = zx.columns.slice(@FieldType(Projection, "queries"), self.state_plan.queries);
-
-    const path: Path = .{
-        .kinds = anchors.kinds,
-        .types = table.types,
-        .payloads = table.payloads,
-        .projection_targets = table.projection_targets,
-        .projection_indices = table.projection_indices,
-        .index_targets = table.index_targets,
-        .index_values = table.index_values,
-        .type_kinds = storage.kinds,
-        .type_first = storage.first,
-        .field_names = self.program.types.field_names,
-        .queries = queries,
-        .flags = std.mem.sliceAsBytes(self.plan.flags),
-        .cache = &cache,
-    };
-
-    const projection: Projection = .{
-        .anchors = &anchors,
-        .path = &path,
-        .storage = &storage,
-        .queries = queries,
-        .active = self.state_active,
-        .iteration = self.iteration_value != null,
-        .loop_fields = if (self.loop_fields) |fields| &.{
-            .states = fields.states,
-            .borrowed = fields.borrowed,
-        } else null,
-    };
-
-    const parallel: Parallel = if (table.kinds[row] == .Parallel) prepare: {
-        const payload = self.program.expression(id).value.parallel;
-        const output_type = self.program.typeOf(@fromBackingInt(table.types[row]));
-
-        break :prepare .{
-            .tasks = payload.tasks,
-            .fields = payload.fields,
-            .object_names = if (output_type == .object) output_type.object.names else null,
-        };
-    } else .{ .tasks = &.{}, .fields = &.{}, .object_names = null };
-
     const References = std.meta.Child(@FieldType(Input, "references"));
     const members_view = Environment(References).init(self);
     const references = members_view.borrow(self);
@@ -132,9 +69,17 @@ pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         .frame = @ptrCast(self),
         .writer = @ptrCast(&writer),
         .store = &store,
-        .projection = &projection,
+        .projection = &.{
+            .field_names = self.program.types.field_names,
+            .selected = self.state_plan.selected,
+            .element_storage = self.state_plan.element_storage,
+            .value_functions = self.value_functions,
+            .flags = std.mem.sliceAsBytes(self.plan.flags),
+            .iteration = self.iteration_value != null,
+            .loop_fields = if (self.loop_fields) |fields| &.{ .states = fields.states, .borrowed = fields.borrowed } else null,
+        },
         .splice = &.{
-            .regular = zx.columns.pointer(@FieldType(Splice, "regular"), &cache),
+            .regular = &self.cache.view(std.meta.Child(@FieldType(Splice, "regular"))),
             .iteration = if (self.iteration_value) |context| &context.cache.view(ActiveCache) else null,
         },
         .expressions = &expressions,
@@ -145,7 +90,7 @@ pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         .id = row,
         .kind = @fromBackingInt(@backingInt(table.kinds[row])),
         .type_id = table.types[row],
-        .parallel = &parallel,
+        .parallel = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "parallel")), table),
     };
 
     var scratch = std.heap.ArenaAllocator.init(self.workspace);
@@ -173,20 +118,6 @@ pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     const Expressions = std.meta.Child(@FieldType(Input, "expressions"));
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
     const expressions = zx.columns.borrow(Expressions, @as(*const ir.ExpressionTable, &self.program.expressions));
-    const Dispatch = std.meta.Child(@FieldType(Input, "dispatch"));
-    const row = @backingInt(id);
-    const flags = self.plan.get(id);
-    const Cache = std.meta.Child(@FieldType(Dispatch, "cache"));
-    const state = self.cache.view(std.meta.Child(@FieldType(Cache, "state")));
-    const cached: Cache = .{ .state = &state, .key = row };
-
-    const dispatch: Dispatch = .{
-        .normalize = flags.normalize,
-        .renew = flags.renew,
-        .active = self.state_active,
-        .cache = &cached,
-    };
-
     const ast_writer = AstWriterStorage.init(self);
     const writer = ast_writer.bind();
 
@@ -198,7 +129,9 @@ pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         .native_names = self.program.native_modules.import_names,
         .types = &types,
         .id = @backingInt(id),
-        .dispatch = &dispatch,
+        .active = self.state_active,
+        .cache = &self.cache.view(std.meta.Child(@FieldType(Input, "cache"))),
+        .flags = std.mem.sliceAsBytes(self.plan.flags),
         .selected = self.state_plan.selected,
         .queries = zx.columns.slice(@FieldType(Input, "queries"), self.state_plan.queries),
         .value_functions = self.value_functions,

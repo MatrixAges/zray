@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import { max_u32 } from "../const"
 import {
     kind_enumeration,
     kind_error_set,
@@ -29,12 +30,27 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const { table, count } = in
+
+    const max_count = integers.widen(max_u32)
+
+    const aligned_rows = table.first.length == count &&
+        table.second.length == count && table.labels.length == count
+
+    const aligned_fields = table.field_names.length == table.field_types.length
+
+    const payload_fits = table.children.length <= max_count &&
+        table.field_types.length <= max_count && table.names.length <= max_count
+
+    const fits = count <= max_count && payload_fits
+    const valid = aligned_rows && aligned_fields && fits
+
     return loop({
         row: 0,
         children: 0,
         fields: 0,
         names: 0,
-        valid: true
+        valid: !in.validate || valid
     }, {
         while: state => state.valid && state.row < in.count,
         next: state => {

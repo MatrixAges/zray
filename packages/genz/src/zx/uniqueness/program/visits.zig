@@ -89,7 +89,7 @@ fn Visit(comptime kind: Memo.Kind) type {
 
                     break :adopted result.stored.?;
                 },
-                .planned => try AdoptPlan.run(self.owner(persistent), &found, if (persistent) ctx.memo else null),
+                .planned => (try AdoptPlan.adopt(self.owner(persistent), &found, if (persistent) ctx.memo else null)).record,
             };
         }
         fn analyze(self: *Self, comptime persistent: bool) Error!void {
@@ -183,9 +183,6 @@ pub const AdoptPlan = struct {
             .record = value,
             .row = if (retained.publication) |published| @intCast(published.row) else null,
         };
-    }
-    pub fn run(owner: std.mem.Allocator, source_plan: *const Function.Plan, memo: ?*Memo) std.mem.Allocator.Error!Memo.Planned {
-        return (try adopt(owner, source_plan, memo)).record;
     }
 };
 
@@ -379,24 +376,14 @@ const SettlementVisit = struct {
     pub const Adopted = struct { changed: []const u64, stored: ?Memo.Settled };
 
     pub fn apply(scratch: std.mem.Allocator, summaries: *Summaries, value: *const Memo.Settled, memo: ?*Memo) std.mem.Allocator.Error!Adopted {
-        var stored: record.Frame(.settled, rows.Target(Save, "memo")) = undefined;
+        var stored: record.Frame(.settled, Save) = undefined;
 
         if (memo) |cache| stored.open(cache);
 
-        const source = rows.ContributionRows.init(value.passed);
-        const contributions = source.view(rows.Target(Input, "contributions"));
-        const retention_view = source.view(rows.Target(rows.Target(Save, "retain"), "source"));
-
         const input: Input = .{
             .inputs = @ptrCast(&summaries.input),
-            .contributions = &contributions,
-            .save = if (memo != null) &.{
-                .memo = &stored.target,
-                .retain = &.{
-                    .source = &retention_view,
-                    .output = @ptrCast(value.output),
-                },
-            } else null,
+            .contributions = &@import("zx").columns.view(rows.Target(Input, "contributions"), value.passed),
+            .save = if (memo != null) &stored.target else null,
         };
 
         const result = entry.executeIn(scratch, &input) catch |err| switch (@as(anyerror, err)) {
@@ -405,7 +392,7 @@ const SettlementVisit = struct {
         };
 
         if (memo) |cache| {
-            stored.value = try rows.settlement(cache.arena.allocator(), result.retained.?);
+            stored.value = try rows.settlement(cache.arena.allocator(), .{ .passed = &value.passed, .levels = std.mem.sliceAsBytes(value.output) });
 
             try stored.table.finish(result.publication.?);
         }
@@ -428,6 +415,7 @@ pub const Analysis = struct {
     const generated = @import("generated_uniqueness_function_visit");
     const Input = std.meta.Child(generated.Input);
     const Body = rows.Target(Input, "body");
+    pub const Passed = rows.Target(std.meta.Child(generated.Output), "passed");
 
     pub fn Row(comptime field: []const u8) type {
         return std.meta.Child(std.meta.Elem(@FieldType(std.meta.Child(generated.Output), field)));

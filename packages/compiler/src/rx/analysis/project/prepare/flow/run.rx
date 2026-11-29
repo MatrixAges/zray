@@ -1,9 +1,9 @@
 <Module>
     <Type from="model" as="Flow" />
 
-    <Args in={Flow.Run} out={Flow.Plan?} />
+    <Args in={Flow.Run} out={Flow.Prepared} />
 
-    <If on={$in.raw != null && $in.labels != null}>
+    <If on={$in.raw != null}>
         <Call module="raw/run" in={$in.raw} />
 
         <Call
@@ -24,13 +24,17 @@
                         nodes: [],
                         borrowed: $ctx.run.nodes,
                         layout: $in.raw.layout
-                    },
-                    labels: $in.labels
+                    }
                 }
             }}
         />
 
-        <Return value={$ctx.visit} />
+        <Return
+            value={{
+                plan: $ctx.visit,
+                local: $ctx.visit.local
+            }}
+        />
     </If>
 
     <If on={$in.body != null && $in.capacity != null}>
@@ -43,10 +47,19 @@
             }}
         />
 
-        <Return value={$ctx.visit} />
+        <Return
+            value={{
+                plan: $ctx.visit,
+                local: $ctx.visit.local
+            }}
+        />
     </If>
 
     <Call module="../invocation/run" in={$in.invocation} />
 
-    <Return value={null} />
+    <Return
+        value={{
+            local: $ctx.run
+        }}
+    />
 </Module>

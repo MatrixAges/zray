@@ -1,10 +1,10 @@
-import type { Plan as Parameters, Ports } from "../parameter/model"
+import type { Definitions, Text } from "../../query/model"
+import type { Binding, Plan as Parameters, Ports } from "../parameter/model"
 
 export type { Ports } from "../parameter/model"
 
 export enum Step {
     EnsureGraph,
-    BeginCall,
     PublishParameter,
     EntryPreconditions,
     CallPreconditions,
@@ -37,10 +37,23 @@ export type Outcome = {
     diagnostic?: Diagnostic
 }
 
+export type Query = Text & {
+    inputs: Binding[]
+}
+
+export type Verification = Outcome & {
+    query?: Query
+}
+
+export type Hardware = Outcome & {
+    inputs: Binding[]
+}
+
 export type Operation = {
     step: Step,
     parameters?: Parameters,
-    returned: u64
+    returned: u64,
+    definitions?: Definitions
 }
 
-export type Request = Operation.Omit("returned")
+export type Request = Operation.Omit("returned", "definitions")

@@ -1,13 +1,14 @@
 <Module>
     <Type from="model" as="Program" />
 
-    <Args in={Program.Entry} out={Program.Outcome} />
+    <Args in={Program.Entry} out={Program.Hardware} />
 
     <Store from="execution" as="program" />
 
     <If on={$in.type_only || $in.stores != 0}>
         <Return
             value={{
+                inputs: [],
                 diagnostic: {
                     message:
                         "symbolic execution requires a pure executable function without Store capabilities",
@@ -29,6 +30,7 @@
     <If on={$ctx.root.diagnostic != null}>
         <Return
             value={{
+                inputs: [],
                 diagnostic: {
                     message: $ctx.root.diagnostic,
                     unsupported: true
@@ -46,14 +48,12 @@
         setter={[$store.program.operation]}
     />
 
-    <Call
-        module="call"
-        in={{
-            kinds: $in.types.kinds,
-            first: $in.types.first,
-            type_id: $in.output
+    <Call module="call" in={$in} />
+
+    <Return
+        value={{
+            ...$ctx.call,
+            inputs: $ctx.root.plan.inputs
         }}
     />
-
-    <Return value={$ctx.call} />
 </Module>

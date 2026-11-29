@@ -39,15 +39,15 @@ export type ArgumentStage = {
     working: Working
 }
 
-export type Contribution = {
-    callee: u32,
-    guarantees: u8[]
+export type Contributions = {
+    callees: u32[],
+    guarantees: u8[][]
 }
 
 export type Contributed = Batch & {
     known: Knowledge[],
     reads: Read[],
-    passed: Contribution[]
+    passed: Contributions
 }
 
 export type Settlement = {
@@ -63,6 +63,6 @@ export type Settlement = {
 
 export type Settled = Batch & {
     reads: Read[],
-    passed: Contribution[],
+    passed: Contributions,
     levels: Knowledge[]
 }

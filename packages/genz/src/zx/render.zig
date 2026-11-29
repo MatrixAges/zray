@@ -112,7 +112,7 @@ fn initializeWorkspace(temporary: std.mem.Allocator, workspace: std.mem.Allocato
     var state_layouts: []node.ExpressionId = &.{};
     var views: []node.ExpressionId = &.{};
 
-    if (reusable) {
+    if (generated and reusable) {
         const columns = try scratch.?.prepare(count);
 
         type_values = columns.abi_types;
@@ -124,7 +124,7 @@ fn initializeWorkspace(temporary: std.mem.Allocator, workspace: std.mem.Allocato
 
     const builder = try @import("../builder.zig").init(temporary);
 
-    if (!reusable) {
+    if (!generated or !reusable) {
         if (generated) {
             type_values = &.{};
             type_layouts = &.{};
@@ -142,7 +142,7 @@ fn initializeWorkspace(temporary: std.mem.Allocator, workspace: std.mem.Allocato
         .builder = builder,
         .types = type_values,
         .layouts = type_layouts,
-        .type_scratch = scratch,
+        .type_scratch = if (generated and reusable) scratch else null,
         .state_types = state_types,
         .state_layouts = state_layouts,
         .view_types = views,

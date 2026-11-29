@@ -33,7 +33,7 @@ pub const Dense = struct {
 
         const counts = try seed.validate(target, source);
 
-        return appendSeed(allocator, target, source, &counts, .dense, copy_payloads, borrow_text);
+        return appendSeed(allocator, target, source, &counts, copy_payloads, borrow_text);
     }
 };
 
@@ -135,28 +135,13 @@ pub const Plain = struct {
     pub fn appendArms(allocator: std.mem.Allocator, target: anytype, source: anytype) Error!void {
         const count = source.value.len;
 
-        if (generated) {
-            const columns = [_]transfer.Column{
-                transfer.bind(&target.fields.value.values, source.value, false, true),
-                transfer.bind(&target.fields.capture.values, source.capture, true, false),
-                transfer.bind(&target.fields.result.values, source.result, false, true),
-            };
+        const columns = [_]transfer.Column{
+            transfer.bind(&target.fields.value.values, source.value, false, true),
+            transfer.bind(&target.fields.capture.values, source.capture, true, false),
+            transfer.bind(&target.fields.result.values, source.result, false, true),
+        };
 
-            return Plain.append(allocator, &columns, count, target.count(), false);
-        }
-
-        inline for (@typeInfo(std.meta.Child(@TypeOf(source))).@"struct".field_names) |name| {
-            if (@field(source, name).len != count) return error.InvalidAst;
-        }
-
-        if (count > std.math.maxInt(u32) - target.count()) return error.OutOfMemory;
-        try target.reserve(allocator, count);
-
-        for (0..count) |index| target.append(node.SelectionArm{
-            .value = if (source.value[index]) |id| @fromBackingInt(id) else null,
-            .capture = if (source.capture[index]) |text| try allocator.dupe(u8, text) else null,
-            .result = @fromBackingInt(source.result[index]),
-        });
+        return Plain.append(allocator, &columns, count, target.count(), false);
     }
 };
 
@@ -347,7 +332,7 @@ fn reserveHeaders(allocator: std.mem.Allocator, target: anytype, count: usize) b
     return true;
 }
 
-fn appendSeed(allocator: std.mem.Allocator, target: anytype, source: anytype, counts: *const Counts(@TypeOf(target)), comptime layout: Layout, comptime copy_payloads: bool, comptime borrow_text: bool) Error!void {
+fn appendSeed(allocator: std.mem.Allocator, target: anytype, source: anytype, counts: *const Counts(@TypeOf(target)), comptime copy_payloads: bool, comptime borrow_text: bool) Error!void {
     @setEvalBranchQuota(100_000);
 
     if (source.tags.len == 0) return;
@@ -382,7 +367,7 @@ fn appendSeed(allocator: std.mem.Allocator, target: anytype, source: anytype, co
     const Tag = std.meta.Elem(@TypeOf(target.tags.items));
     const tags = @as([*]const Tag, @ptrCast(source.tags.ptr))[0..source.tags.len];
 
-    return seed.append(allocator, target, tags, source.offsets, counts, rows, layout == .selected);
+    return seed.append(allocator, target, tags, source.offsets, counts, rows);
 }
 
 fn invoke(comptime execute: anytype, input: anytype) Error!void {

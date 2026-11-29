@@ -8,20 +8,20 @@ import columns from "memory/columns"
 import choose from "../../predicate/choose"
 import { Action } from "./model"
 
-import type { Input, Output, Step } from "./model"
+import type { Input, Output } from "./model"
 
 export type { Input, Output } from "./model"
 
 export default function select(in: Input): Output {
     const { types, type_id, condition, yes, no, layout } = in
 
-    const steps: Step[] = in.steps ?? []
-
-    const destination = in.destination ?? {
-        parent: null,
-        member: 0
+    const plan: Output = in.plan ?? {
+        steps: [],
+        size: 1,
+        valid: true
     }
 
+    const destination = in.destination ?? 0
     const yes_text = columns.readBorrowedRowText(yes, layout.text, true)
     const no_text = columns.readBorrowedRowText(no, layout.text, true)
 
@@ -33,7 +33,8 @@ export default function select(in: Input): Output {
         })
 
         return {
-            steps: steps.push({
+            ...plan,
+            steps: plan.steps.push({
                 destination,
                 action: Action.Text,
                 type_id,
@@ -43,15 +44,15 @@ export default function select(in: Input): Output {
                     _ => text
                 },
                 transient: text != yes_text && text != no_text,
-                count: 0
-            })[0],
-            valid: true
+                first: 0,
+                end: 0
+            })[0]
         }
     }
 
     if (yes_text != null || no_text != null) {
         return {
-            steps,
+            ...plan,
             valid: false
         }
     }
@@ -74,25 +75,27 @@ export default function select(in: Input): Output {
 
     if (left.length != right.length) {
         return {
-            steps,
+            ...plan,
             valid: false
         }
     }
 
     if (count == 0 || columns.sameBorrowedBytes(left, right)) {
         return {
-            steps: steps.push({
+            ...plan,
+            steps: plan.steps.push({
                 destination,
                 action: Action.Reuse,
                 type_id,
-                source: yes,
-                count
-            })[0],
-            valid: true
+                source: left,
+                first: 0,
+                end: 0
+            })[0]
         }
     }
 
-    const parent = steps.length
+    const start = plan.size
+    const end = start + count
     const row = integers.widen(type_id)
     const object = kind(types.kinds[row]) == Kind.Object
     const first = integers.widen(types.first[row])
@@ -100,40 +103,36 @@ export default function select(in: Input): Output {
 
     return loop({
         index: 0,
-        valid: true,
-        steps: steps.push({
-            destination,
-            action: Action.Allocate,
-            type_id,
-            count
-        })[0]
+        plan: {
+            size: end,
+            valid: true,
+            steps: plan.steps.push({
+                destination,
+                action: Action.Allocate,
+                type_id,
+                first: start,
+                end
+            })[0]
+        }
     }, {
-        while: state => state.valid && state.index < count,
+        while: state => state.plan.valid && state.index < count,
         next: state => {
             const index = state.index
             const offset = index * width
 
-            const planned = select({
+            state.plan = select({
                 types,
                 type_id: children[first + index],
                 condition,
                 yes: memory.borrowU8Range(left, offset, width),
                 no: memory.borrowU8Range(right, offset, width),
                 layout,
-                destination: {
-                    parent,
-                    member: index
-                },
-                steps: state.steps
+                destination: start + index,
+                plan: state.plan
             })
 
-            state.steps = planned.steps
-            state.valid = planned.valid
             state.index += 1
         },
-        return: state => state.pick([
-            "steps",
-            "valid"
-        ])
+        return: state => state.plan
     })
 }

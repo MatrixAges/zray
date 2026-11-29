@@ -5,21 +5,16 @@
 
     <Call fn="content" in={$in.omit(["native"])} />
 
-    <If on={$ctx.content == null}>
+    <If on={$ctx.content == null && $in.cached != null}>
         <Call
             fn="reuse"
             in={{
                 native: $in.native,
-                indexed: $in.cached != null && $in.cached.indexed
+                cached: $in.cached
             }}
         />
 
-        <Return
-            value={{
-                action: $ctx.reuse,
-                digest: null
-            }}
-        />
+        <Return value={$ctx.reuse} />
     </If>
 
     <Return

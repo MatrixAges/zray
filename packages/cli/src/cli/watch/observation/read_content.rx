@@ -13,7 +13,7 @@
         }}
     />
 
-    <If on={$ctx.observe.reading != null}>
+    <If on={$ctx.observe.fact != null}>
         <If on={$ctx.observe.entries != null}>
             <Call
                 module="directory/digest"
@@ -26,17 +26,37 @@
             <Return
                 value={{
                     fact: {
-                        ...$ctx.observe.reading.fact,
+                        ...$ctx.observe.fact,
                         digest: $ctx.digest
                     }
                 }}
             />
         </If>
 
-        <Return value={$ctx.observe.reading} />
+        <Call
+            fn="verified_version"
+            in={[
+                $ctx.observe.before,
+                $ctx.observe.after
+            ]}
+        />
+
+        <Return
+            value={{
+                fact: $ctx.observe.fact,
+                verified: $ctx.verified_version
+            }}
+        />
     </If>
 
-    <Call fn="probe_fact" in={$ctx.observe} />
+    <Call
+        fn="probe_fact"
+        in={$ctx.observe.pick([
+            "kind",
+            "tag",
+            "failure"
+        ])}
+    />
 
     <Return value={$ctx.probe_fact} />
 </Module>

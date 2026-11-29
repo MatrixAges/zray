@@ -45,10 +45,6 @@ pub const Bundle = struct {
     }
 };
 
-pub fn create(allocator: std.mem.Allocator, analysis: *const Analysis) Error!Bundle {
-    return createCached(allocator, analysis, null);
-}
-
 pub fn createCached(allocator: std.mem.Allocator, analysis: *const Analysis, cache: ?*Cache) Error!Bundle {
     if (analysis.value != .ir) return error.InvalidAnalysis;
 
@@ -96,10 +92,6 @@ pub fn createCached(allocator: std.mem.Allocator, analysis: *const Analysis, cac
     return .{ .requirements = .{ .io = flags.io, .process = flags.process }, .arena = arena, .entry = entry, .types = type_source, .modules = modules, .type_names = type_names, .native_modules = native_modules, .signature = signature };
 }
 
-pub fn emit(allocator: std.mem.Allocator, program: @import("zx").ir.Program, identities: generating.Names, unit: fingerprint.Unit, cache: ?*Cache) Error![]const u8 {
-    return emitBacked(allocator, allocator, program, identities, unit, cache);
-}
-
 pub fn emitBacked(output: std.mem.Allocator, backing: std.mem.Allocator, program: @import("zx").ir.Program, identities: generating.Names, unit: fingerprint.Unit, cache: ?*Cache) Error![]const u8 {
     var scratch = std.heap.ArenaAllocator.init(backing);
 
@@ -119,11 +111,6 @@ pub fn emitPrepared(allocator: std.mem.Allocator, program: @import("zx").ir.Prog
     defer batch.deinit();
 
     return batch.emit(allocator, unit);
-}
-
-/// The files of the `needed` functions; `roots` are the other generated sources that call into them.
-pub fn functionFilesAnalyzed(owned: std.mem.Allocator, batch: *const Batch, needed: []const bool, roots: []const []const u8, native_names: []const []const u8) Error![]const File {
-    return functionFilesPlanned(owned, batch, .{ .needed = needed, .count = std.mem.countScalar(bool, needed, true) }, roots, native_names);
 }
 
 fn functionFilesPlanned(owned: std.mem.Allocator, batch: *const Batch, graph: references.Reachability, roots: []const []const u8, native_names: []const []const u8) Error![]const File {
@@ -190,17 +177,6 @@ fn registerFunctionFiles(owned: std.mem.Allocator, batch: *const Batch, units: [
     }
 
     return output;
-}
-
-pub fn typeNames(owned: std.mem.Allocator, program: @import("zx").ir.Program, identities: generating.Names) std.mem.Allocator.Error![]const []const u8 {
-    const state_plan = try @import("genz").zx.state_value.Analysis.create(owned, program);
-
-    defer owned.free(state_plan.selected);
-    defer owned.free(state_plan.borrowed);
-    defer owned.free(state_plan.keys);
-    defer owned.free(state_plan.queries);
-
-    return typeNamesAnalyzed(owned, owned, program, identities, state_plan);
 }
 
 pub fn typeNamesAnalyzed(owned: std.mem.Allocator, workspace: std.mem.Allocator, program: @import("zx").ir.Program, identities: generating.Names, state_plan: @import("genz").zx.state_value.Analysis) std.mem.Allocator.Error![]const []const u8 {
@@ -298,15 +274,7 @@ pub const Batch = struct {
     cache: ?*Cache,
     public_members: []const generating.PublicMember = &.{},
     pub fn create(backing: std.mem.Allocator, program: ir.Program, identities: generating.Names, cache: ?*Cache) std.mem.Allocator.Error!Batch {
-        return createExported(backing, program, identities, cache, &.{});
-    }
-    /// A batch whose `exported` functions the host also calls directly.
-    pub fn createExported(backing: std.mem.Allocator, program: ir.Program, identities: generating.Names, cache: ?*Cache, exported: []const ir.FunctionId) std.mem.Allocator.Error!Batch {
-        return createRemembered(backing, program, identities, cache, exported, null);
-    }
-    /// A batch whose uniqueness analysis also reuses and extends the body analyses `memo` remembers.
-    pub fn createRemembered(backing: std.mem.Allocator, program: ir.Program, identities: generating.Names, cache: ?*Cache, exported: []const ir.FunctionId, memo: ?*generating.Analysis.Uniqueness.Memo) std.mem.Allocator.Error!Batch {
-        return .{ .backing = backing, .program = program, .names = identities, .analysis = try generating.Analysis.createRemembered(backing, program, exported, memo), .cache = cache };
+        return fromAnalysis(backing, program, identities, cache, try generating.Analysis.create(backing, program));
     }
     /// A batch over facts already computed for `program`, which it takes ownership of.
     pub fn fromAnalysis(backing: std.mem.Allocator, program: ir.Program, identities: generating.Names, cache: ?*Cache, analysis: generating.Analysis.Owned) Batch {
@@ -436,45 +404,28 @@ pub const Sources = struct {
         };
     }
     fn runWorker(task: anytype, context: anytype, count: usize, pending: ?[]const u64) void {
-        if (comptime !generated) {
-            while (task.failure.load(.monotonic) == 0) {
-                const row = task.next.fetchAdd(1, .monotonic);
-
-                if (row >= count) return;
-
-                const position = if (pending) |positions| positions[row] else row;
-
-                context.step(row, task.jobs.seedAt(position)) catch |err| {
-                    _ = task.failure.cmpxchgStrong(0, @intFromError(err), .monotonic, .monotonic);
-
-                    return;
-                };
-            }
-
-            return;
-        }
-
-        const worker = @import("generated_function_source_worker");
-        const Input = std.meta.Child(worker.Input);
-        const View = std.meta.Child(@FieldType(Input, "jobs"));
+        const worker = if (generated) @import("generated_function_source_worker") else void;
+        const Input = if (generated) std.meta.Child(worker.Input) else void;
+        const View = if (generated) std.meta.Child(@FieldType(Input, "jobs")) else void;
+        const Functions = if (generated) std.meta.Child(@FieldType(View, "functions")) else void;
         const jobs = task.jobs;
         const ids = zx.memory.borrowReadColumn(zx.ir.FunctionId, "id", jobs.functions);
         const regular = zx.memory.borrowReadColumn(bool, "regular", jobs.functions);
 
-        const functions: std.meta.Child(@FieldType(View, "functions")) = .{
+        const functions: Functions = if (comptime generated) .{
             .ids = @ptrCast(&ids),
             .regular = @ptrCast(&regular),
             .count = jobs.functions.len,
-        };
+        } else {};
 
-        const view: View = .{
+        const view: View = if (comptime generated) .{
             .entries = jobs.entries.len,
             .types = jobs.types,
             .functions = &functions,
             .selected = jobs.positions,
-        };
+        } else {};
 
-        var route_buffer: [128]u8 = undefined;
+        var route_buffer: [if (generated) 128 else 0]u8 = undefined;
         var route_scratch = std.heap.FixedBufferAllocator.init(&route_buffer);
 
         while (task.failure.load(.monotonic) == 0) {
@@ -482,16 +433,15 @@ pub const Sources = struct {
 
             if (row >= count) return;
 
-            const input: Input = .{
-                .jobs = &view,
-                .position = if (pending) |positions| positions[row] else row,
-            };
+            const job = if (comptime generated) bind: {
+                route_scratch.reset();
 
-            route_scratch.reset();
+                const route = worker.executeIn(route_scratch.allocator(), &.{ .jobs = &view, .position = row, .pending = pending }) catch unreachable;
 
-            const route = worker.executeIn(route_scratch.allocator(), &input) catch unreachable;
+                break :bind locate(jobs, route);
+            } else jobs.seedAt(if (pending) |positions| positions[row] else row);
 
-            context.step(row, locate(jobs, route)) catch |err| {
+            context.step(row, job) catch |err| {
                 _ = task.failure.cmpxchgStrong(0, @intFromError(err), .monotonic, .monotonic);
 
                 return;
@@ -1066,8 +1016,6 @@ pub const state = struct {
     pub const Error = names.Error || error{ InvalidAnalysis, MissingInitializer, InvalidInitializer, DuplicateState };
 
     pub fn append(bundle: *Modules.Bundle, options: Options) state.Error!void {
-        if (comptime !@import("parser_options").generated_parser) return @import("state_seed.zig").append(bundle, .{ .analysis = options.analysis, .cache = options.cache });
-
         var scratch = std.heap.ArenaAllocator.init(bundle.arena.child_allocator);
 
         defer scratch.deinit();
@@ -1292,17 +1240,7 @@ pub const Backend = struct {
 
         return library.createCached(allocator, result, cache);
     }
-
-    pub fn emitLibraryFilesCached(allocator: std.mem.Allocator, output: std.mem.Allocator, result: *const @import("../../library/root.zig").Result, cache: ?*GenerationCache) (library.Error || error{ InvalidIr, UnverifiedContracts })!LibraryBundle {
-        try trusted(allocator, result.program);
-
-        return library.createFilesCached(allocator, output, result, cache);
-    }
     /// Analysis and memo allocators must be threadsafe, and no other call may use the memo until this returns.
-    pub fn emitLibraryFilesCachedConcurrent(allocator: std.mem.Allocator, output: std.mem.Allocator, result: *const @import("../../library/root.zig").Result, cache: ?*GenerationCache) (library.Error || error{ InvalidIr, UnverifiedContracts })!LibraryBundle {
-        return emitLibraryFilesCachedConcurrentWith(allocator, output, result, cache, .{});
-    }
-
     pub fn emitLibraryFilesCachedConcurrentWith(allocator: std.mem.Allocator, output: std.mem.Allocator, result: *const @import("../../library/root.zig").Result, cache: ?*GenerationCache, options: LibraryOptions) (library.Error || error{ InvalidIr, UnverifiedContracts })!LibraryBundle {
         try trusted(allocator, result.program);
 

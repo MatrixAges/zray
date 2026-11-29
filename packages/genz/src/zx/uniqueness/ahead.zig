@@ -39,7 +39,7 @@ const Result = struct {
     bytes: [result_size]u8 align(result_alignment),
 };
 
-pub const Settled = struct { passed: []const Function.Contribution, output: []const Level, reads: []const Function.Read };
+pub const Settled = struct { passed: @FieldType(Memo.Settled, "passed"), output: []const Level, reads: []const Function.Read };
 pub const Demanded = struct { marks: []const Function.Mark, grew: bool, growth: Growth.Rows, reads: []const Function.Read };
 
 pub fn init(allocator: std.mem.Allocator, pool: *Pool, slots: Slots, summaries: *Summaries, bodies: *const Bodies, recursive: []const bool) Error!Self {

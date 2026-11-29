@@ -1,0 +1,94 @@
+<Module>
+    <Type from="model" as="Routes" />
+    <Type from="../limits" as="Limits" />
+
+    <Args in={Routes.Analysis} out={Routes.Gateway} />
+
+    <Call fn="owner" in={$in.owner} />
+
+    <If on={$ctx.owner == ""}>
+        <Return
+            value={{
+                routes: [],
+                service_routes: [],
+                failure: {
+                    node: $in.root,
+                    message: "Gateway must have a project-relative .gateway.rx path"
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.protocol != null && $in.protocol != "http"}>
+        <Return
+            value={{
+                owner: $ctx.owner,
+                routes: [],
+                service_routes: [],
+                failure: {
+                    node: $in.root,
+                    key: "protocol",
+                    message: "Gateway execution analysis currently supports HTTP only"
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        module="prepare"
+        in={{
+            owner: $ctx.owner,
+            root: $in.root,
+            layout: $in.layout,
+            methods: $in.methods
+        }}
+    />
+
+    <If on={$ctx.prepare.failure != null}>
+        <Return
+            value={{
+                ...$ctx.prepare,
+                owner: $ctx.owner
+            }}
+        />
+    </If>
+
+    <Call fn="../limits" in={$in.limits} />
+
+    <Switch on={$ctx.limits}>
+        <Case value={Limits.Issue.Header}>
+            <Return
+                value={{
+                    owner: $ctx.owner,
+                    routes: [],
+                    service_routes: [],
+                    failure: {
+                        node: $in.root,
+                        message: "max_header_bytes must be between 1 and 16777216"
+                    }
+                }}
+            />
+        </Case>
+
+        <Case value={Limits.Issue.Listen}>
+            <Return
+                value={{
+                    owner: $ctx.owner,
+                    routes: [],
+                    service_routes: [],
+                    failure: {
+                        node: $in.root,
+                        message: "HTTP listen requires a numeric IP address and port"
+                    }
+                }}
+            />
+        </Case>
+    </Switch>
+
+    <Return
+        value={{
+            ...$ctx.prepare,
+            owner: $ctx.owner
+        }}
+    />
+</Module>

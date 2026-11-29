@@ -1,7 +1,16 @@
 <Module>
-    <Args in={string[]} out={u64[]} />
+    <Type from="registry" as="Registry" />
+    <Type from="retain_capture" as="Snapshot" />
 
-    <Call fn="directory/sort_order" in={$in} />
+    <Args in={Registry.Entry?[]} out={Snapshot.Input} />
 
-    <Return value={$ctx.sort_order} />
+    <Call fn="capture_rows" in={$in} />
+    <Call fn="directory/sort_order" in={$ctx.capture_rows.paths} />
+
+    <Return
+        value={{
+            entries: $ctx.capture_rows.entries,
+            order: $ctx.sort_order
+        }}
+    />
 </Module>

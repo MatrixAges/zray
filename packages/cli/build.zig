@@ -42,7 +42,7 @@ pub fn build(b: *std.Build) void {
 
     host.addImport("package_store", @import("build/source.zig").store(b, target, optimize, core, pkgs.module("pkgs"), cli_source));
     host.addImport("backend_protocol", @import("build/source.zig").backend(b, core, target, optimize, cli_source));
-    host.addImport("watch_inputs", @import("build/source.zig").observations(b, compiler, core, target, optimize, cli_source));
+    host.addImport("watch_inputs", @import("build/source.zig").observations(b, core, target, optimize, cli_source));
     host.addImport("artifact_io", b.modules.get("artifact_io").?);
 
     const publication = b.addModule("publication_host", .{

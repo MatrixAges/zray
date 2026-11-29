@@ -52,31 +52,55 @@ pub fn analyze(allocator: std.mem.Allocator, options: Options) std.mem.Allocator
 }
 
 fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: Options, attributes: Attributes) std.mem.Allocator.Error!Value {
-    const owner = rx.normalizeGatewayPath(allocator, options.owner) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
+    var scratch = std.heap.ArenaAllocator.init(backing);
 
-        return failure(allocator, options.owner, .{ .code = .context, .location = options.node.location, .element = options.node.name, .message = "Gateway must have a project-relative .gateway.rx path" });
-    };
+    defer scratch.deinit();
 
-    if ((attributes.protocol orelse .http) != .http) return failure(allocator, owner, .{ .code = .context, .location = target.attribute(options.node, "protocol").value_location, .element = options.node.name, .message = "Gateway execution analysis currently supports HTTP only" });
+    const entry = @import("generated_rx_gateway_routes");
+    const Layout = std.meta.Child(@FieldType(std.meta.Child(entry.Input), "layout"));
+    const endpoint = attributes.listen orelse "127.0.0.1:8080";
 
-    var reporter: dsl.Reporter = .{};
+    const plan = entry.executeIn(scratch.allocator(), &.{
+        .owner = options.owner,
+        .root = std.mem.asBytes(&options.node),
+        .protocol = if (attributes.protocol) |protocol| @tagName(protocol) else null,
+        .limits = &.{ .header_bytes = attributes.max_header_bytes, .listen = endpoint },
+        .methods = std.meta.fieldNames(rx.gateway.Method),
+        .layout = &comptime rx.astLayout(Layout),
+    }) catch |err| return generatedError(err);
 
-    const collected = collectRoutes(allocator, backing, owner, options.node, &reporter) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
+    const owner = plan.owner orelse options.owner;
 
-        return failure(allocator, owner, reporter.diagnostic.?);
-    };
+    if (plan.failure) |issue| {
+        const node = borrowNode(issue.node).*;
+        const location = if (issue.key) |key| target.attribute(node, key).value_location else node.location;
 
-    if (checkLimits(attributes.max_header_bytes, attributes.listen orelse "127.0.0.1:8080")) |message| return failure(allocator, owner, .{ .code = .context, .location = options.node.location, .element = options.node.name, .message = message });
+        return failure(allocator, owner, .{ .code = .context, .location = location, .element = node.name, .message = issue.message });
+    }
+
+    _ = std.Io.net.IpAddress.parseLiteral(endpoint) catch return failure(allocator, owner, .{ .code = .context, .location = options.node.location, .element = options.node.name, .message = "HTTP listen requires a numeric IP address and port" });
+
+    const routes = try allocator.alloc(Route, plan.routes.len);
+
+    for (routes, plan.routes, 0..) |*route, row, index| {
+        const first = plan.service_routes[row.service_index];
+
+        route.* = .{
+            .path = try allocator.dupe(u8, row.path),
+            .method = if (row.method) |method| @fromBackingInt(@intCast(method)) else null,
+            .service = if (first == index) try allocator.dupe(u8, row.service) else routes[first].service,
+            .service_index = row.service_index,
+            .location = borrowNode(row.node).location,
+        };
+    }
 
     return .{ .definition = .{
-        .source_path = owner,
+        .source_path = try allocator.dupe(u8, owner),
         .name = try allocator.dupe(u8, attributes.name),
         .protocol = attributes.protocol,
         .listen = if (attributes.listen) |listen| try allocator.dupe(u8, listen) else null,
-        .routes = collected.routes,
-        .service_routes = collected.service_routes,
+        .routes = routes,
+        .service_routes = try allocator.dupe(u32, plan.service_routes),
         .max_header_bytes = attributes.max_header_bytes,
         .max_body_bytes = attributes.max_body_bytes,
     } };
@@ -88,44 +112,6 @@ fn failure(allocator: std.mem.Allocator, path: []const u8, issue: rx.Diagnostic)
     return .{ .diagnostic = failed.diagnostic };
 }
 
-const header_limit_message = "max_header_bytes must be between 1 and 16777216";
-const listen_message = "HTTP listen requires a numeric IP address and port";
-
-fn checkLimits(header_bytes: u32, listen: []const u8) ?[]const u8 {
-    if (comptime @import("rx_options").generated_graph) {
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
-        const issue = @import("generated_rx_gateway_limits").executeValue(empty.allocator(), &.{ .header_bytes = header_bytes, .listen = listen }) catch unreachable;
-
-        switch (issue) {
-            .None => {},
-            .Header => return header_limit_message,
-            .Listen => return listen_message,
-        }
-    } else {
-        if (header_bytes == 0 or header_bytes > 16 * 1024 * 1024) return header_limit_message;
-        if (!seedPort(listen)) return listen_message;
-    }
-
-    _ = std.Io.net.IpAddress.parseLiteral(listen) catch return listen_message;
-
-    return null;
-}
-
-fn seedPort(listen: []const u8) bool {
-    const separator = if (std.mem.startsWith(u8, listen, "["))
-        (std.mem.indexOf(u8, listen, "]:") orelse return false) + 1
-
-    else
-        std.mem.indexOfScalar(u8, listen, ':') orelse return false;
-
-    const port = listen[separator + 1 ..];
-
-    if (port.len == 0) return false;
-    for (port) |byte| if (!std.ascii.isDigit(byte)) return false;
-
-    return true;
-}
-
 pub const Route = struct {
     path: []const u8,
     method: ?rx.gateway.Method,
@@ -134,109 +120,10 @@ pub const Route = struct {
     location: rx.ast.Location,
 };
 
-pub const Collected = struct { routes: []const Route = &.{}, service_routes: []const u32 = &.{} };
+fn borrowNode(bytes: []const u8) *const rx.ast.Node {
+    const data: *align(@alignOf(rx.ast.Node)) const [@sizeOf(rx.ast.Node)]u8 = @alignCast(bytes[0..@sizeOf(rx.ast.Node)]);
 
-const Row = struct {
-    node: *const rx.ast.Node,
-    parent: ?u32,
-    group: bool,
-    part: []const u8,
-    method: ?u32,
-};
-
-fn collectRoutes(allocator: std.mem.Allocator, backing: std.mem.Allocator, owner: []const u8, node: rx.ast.Node, reporter: *dsl.Reporter) dsl.Error!Collected {
-    if (node.children.len == 0) return .{};
-
-    var scratch = std.heap.ArenaAllocator.init(backing);
-
-    defer scratch.deinit();
-
-    const temporary = scratch.allocator();
-    var rows: std.MultiArrayList(Row) = .empty;
-
-    try flatten(temporary, &rows, node.children, null);
-
-    const nodes = rows.items(.node);
-    const parents = rows.items(.parent);
-    const groups = rows.items(.group);
-    const parts = rows.items(.part);
-    const methods = rows.items(.method);
-    const layout = @import("generated_rx_gateway_layout").executeValue(temporary, &.{ .parts = parts, .groups = groups, .parents = parents }) catch |err| return generatedError(err);
-    const paths = layout.paths;
-    const services = try temporary.alloc(?[]const u8, layout.lengths.len);
-
-    for (services, 0..) |*service, row| {
-        service.* = null;
-
-        if (groups[row]) continue;
-
-        service.* = rx.resolveModulePath(temporary, owner, target.attribute(nodes[row].*, "service").value) catch |err| {
-            if (err == error.OutOfMemory) return error.OutOfMemory;
-
-            continue;
-        };
-    }
-
-    const conflicts = @import("generated_rx_gateway_conflicts").executeValue(temporary, &.{
-        .paths = paths,
-        .groups = groups,
-        .methods = methods,
-        .services = services,
-    }) catch |err| return generatedError(err);
-
-    switch (conflicts.issue) {
-        .None => {},
-        .Overlap => return fail(nodes[@intCast(conflicts.row)].*, "path", "Gateway routes overlap after Group prefix expansion", reporter),
-        .Service => return fail(nodes[@intCast(conflicts.row)].*, "service", "Gateway service must resolve to an ordinary module inside the project", reporter),
-    }
-
-    if (layout.lengths.len != rows.len) {
-        const key = if (groups[layout.lengths.len]) "prefix" else "path";
-
-        return fail(nodes[layout.lengths.len].*, key, "Gateway paths must be absolute literal paths without query, fragment, parameters or wildcards", reporter);
-    }
-
-    const routes = try allocator.alloc(Route, @intCast(layout.routes));
-    var next: usize = 0;
-
-    for (nodes, paths, services, groups, methods) |source, path, service, group, method| {
-        if (group) continue;
-
-        const service_index = conflicts.route_services[next];
-        const first = conflicts.service_routes[service_index];
-        const name = if (first == next) try allocator.dupe(u8, service.?) else routes[first].service;
-
-        routes[next] = .{
-            .path = try allocator.dupe(u8, path),
-            .method = if (method) |tag| @as(rx.gateway.Method, @fromBackingInt(@intCast(tag))) else null,
-            .service = name,
-            .service_index = service_index,
-            .location = source.location,
-        };
-
-        next += 1;
-    }
-
-    return .{ .routes = routes, .service_routes = try allocator.dupe(u32, conflicts.service_routes) };
-}
-
-fn flatten(allocator: std.mem.Allocator, rows: *std.MultiArrayList(Row), nodes: []const rx.ast.Node, parent: ?u32) std.mem.Allocator.Error!void {
-    for (nodes) |*node| {
-        const group = std.mem.eql(u8, node.name, "Group");
-        const key = if (group) "prefix" else "path";
-        const method = if (target.optionalAttribute(node.*, "method")) |value| std.meta.stringToEnum(rx.gateway.Method, value.value).? else null;
-        const row = std.math.cast(u32, rows.len) orelse return error.OutOfMemory;
-
-        try rows.append(allocator, .{
-            .node = node,
-            .parent = parent,
-            .group = group,
-            .part = target.attribute(node.*, key).value,
-            .method = if (method) |value| @backingInt(value) else null,
-        });
-
-        if (group) try flatten(allocator, rows, node.children, row);
-    }
+    return std.mem.bytesAsValue(rx.ast.Node, data);
 }
 
 fn generatedError(err: anyerror) std.mem.Allocator.Error {
@@ -244,8 +131,4 @@ fn generatedError(err: anyerror) std.mem.Allocator.Error {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
         else => unreachable,
     };
-}
-
-fn fail(node: rx.ast.Node, key: []const u8, message: []const u8, reporter: *dsl.Reporter) dsl.Error {
-    return reporter.fail(.{ .code = .context, .location = target.attribute(node, key).value_location, .element = node.name, .attribute = key, .message = message });
 }

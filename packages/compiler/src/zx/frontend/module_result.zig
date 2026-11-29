@@ -642,14 +642,13 @@ pub fn formatNative(allocator: std.mem.Allocator, source: []const u8) std.mem.Al
         else => unreachable,
     };
 
-    const issue = parsed.diagnostic;
+    if (parsed.diagnostic) |issue| {
+        var diagnostic = try parser.Diagnostics.publish(allocator, issue);
 
-    if (issue.message.len != 0) return .{ .diagnostic = .{
-        .code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code) orelse unreachable,
-        .span = .{ .start = @intCast(issue.start), .end = @intCast(issue.end) },
-        .message = try allocator.dupe(u8, issue.message),
-        .message_allocator = allocator,
-    } };
+        diagnostic.message_allocator = allocator;
+
+        return .{ .diagnostic = diagnostic };
+    }
 
     return .{ .source = .{
         .text = try std.mem.concat(allocator, u8, parsed.parts),

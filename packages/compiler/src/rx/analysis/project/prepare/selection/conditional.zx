@@ -1,19 +1,20 @@
+import { Label } from "./rows"
 import write from "./write"
 
 import type { Branches, Cases as Output, Input as Selection } from "./model"
 
-export type Input = Selection.Pick("units", "labels", "slot", "has_else") & {
+export type Input = Selection.Pick("units", "slot", "has_else") & {
     branches: Branches
 }
 
 export default function (in: Input): Output {
-    const { units, labels, branches } = in
+    const { units, branches } = in
 
     const affirmative = write({
         cases: [],
         units,
         slot: in.slot,
-        tag: labels.affirmative,
+        tag: Label.Affirmative,
         attribute: branches.subject
     })
 
@@ -25,7 +26,7 @@ export default function (in: Input): Output {
         cases: affirmative,
         units,
         slot: branches.first_child + branches.child_count - 1,
-        tag: labels.fallback,
+        tag: Label.Default,
         attribute: null
     })
 }

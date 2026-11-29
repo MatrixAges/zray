@@ -1,0 +1,24 @@
+import bytes from "std:bytes"
+
+import { Kind } from "../../../path_kind/model"
+import normalize from "../../../path_segments/normalize"
+
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const result = normalize({
+        directory: [],
+        path: bytes.fromText(in),
+        kind: Kind.SpecialFile,
+        suffix: ".gateway.rx",
+        collect: true,
+        spelling: {
+            directory: "",
+            path: in
+        }
+    })
+
+    return result.spelling ?? ""
+}

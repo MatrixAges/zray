@@ -1,0 +1,77 @@
+import { Issue } from "./model"
+
+import type { Conflict, Layout, Prepared as Output, Route, Rows } from "./model"
+
+export type Input = {
+    rows: Rows,
+    layout: Layout,
+    conflicts: Conflict,
+    services: string?[]
+}
+
+export default function (in: Input): Output {
+    const { rows, layout, conflicts, services } = in
+
+    if (conflicts.issue != Issue.None) {
+        const overlap = conflicts.issue == Issue.Overlap
+
+        return {
+            routes: [],
+            service_routes: [],
+            failure: {
+                node: rows.nodes[conflicts.row],
+                key: overlap ? "path" : "service",
+                message: match {
+                    overlap => "Gateway routes overlap after Group prefix expansion",
+                    _ =>
+                        "Gateway service must resolve to an ordinary module inside the project"
+                }
+            }
+        }
+    }
+
+    const count = layout.lengths.length
+
+    if (count != rows.nodes.length) {
+        return {
+            routes: [],
+            service_routes: [],
+            failure: {
+                node: rows.nodes[count],
+                key: rows.groups[count] ? "prefix" : "path",
+                message:
+                    "Gateway paths must be absolute literal paths without query, fragment, parameters or wildcards"
+            }
+        }
+    }
+
+    const routes: Route[] = []
+
+    const published = loop({
+        row: 0,
+        routes
+    }, {
+        while: state => state.row < count,
+        next: state => {
+            const row = state.row
+
+            if (!rows.groups[row]) {
+                state.routes = state.routes.push({
+                    node: rows.nodes[row],
+                    path: layout.paths[row],
+                    method: rows.methods[row],
+                    service: services[row] ?? "",
+                    service_index: conflicts.route_services[state.routes.length]
+                })[0]
+            }
+
+            state.row += 1
+        },
+        return: state => state.routes
+    })
+
+    return {
+        routes: published,
+        service_routes: conflicts.service_routes
+    }
+}

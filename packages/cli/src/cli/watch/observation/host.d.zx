@@ -51,7 +51,7 @@ export enum PathKind {
 }
 
 export type Timestamp = {
-    high: i32,
+    high: u32,
     low: u64
 }
 
@@ -66,13 +66,6 @@ export type FileVersion = {
 export type VersionRequest = {
     previous: FileVersion,
     physical_path: string
-}
-
-export type Classification = {
-    kind: PathKind,
-    tag: u32,
-    unchanged: bool,
-    failure?: u32
 }
 
 export type Reading = {
@@ -95,9 +88,7 @@ export type ObservationRequest = {
     operation: Operation,
     path?: string,
     directory?: bool,
-    enabled?: bool,
     started?: Timestamp,
-    previous?: VersionRequest,
     failure?: u32,
     preload?: bool,
     follow_symlinks?: bool
@@ -109,12 +100,18 @@ export type DirectoryRows = {
     directory_tag: u8
 }
 
-export type ObservationResult = Classification & {
-    reading?: Reading,
+export type ObservationResult = {
+    kind: PathKind,
+    tag: u32,
+    failure?: u32,
+    before?: FileVersion,
+    after?: FileVersion,
+    fact?: Fact,
     entries?: DirectoryRows,
     started?: Timestamp,
     physical_path?: string,
     missing_target: bool,
+    missing_parent: bool,
     digest: u8[]
 }
 

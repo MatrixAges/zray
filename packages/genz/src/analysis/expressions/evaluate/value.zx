@@ -4,6 +4,7 @@ import { LowerTerm } from "lowering_host"
 import host from "lowering_host"
 
 import lowerCapture from "../../capture/lower"
+import { normalize_flag, renew_flag } from "../../uniqueness/function/plan/const"
 import dispatch from "../../value/call/expression"
 import { Expression } from "../../value/call/model"
 import layoutTuple from "../aggregate/execute/layout_tuple"
@@ -13,17 +14,19 @@ import endianness from "./endianness"
 import endiannessCandidate from "./endianness/candidate"
 
 import type { AstWriter } from "ast_rows"
+import type { State as Cache } from "core/integer/map/model"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
 import type { CaptureExpressions } from "../../capture/lower"
 import type { Query } from "../../state/queries/model"
-import type { Dispatch } from "../../value/call/model"
 import type { SequenceColumns } from "../aggregate/execute/sequence_source"
 import type { EndianExpressions, NativeFunctions } from "./endianness/model"
 import type { ConditionalExpressions } from "./model"
 
 export type Input = {
-    dispatch: Dispatch.Omit("kind", "type_kind", "query", "value_function"),
+    active: bool,
+    cache: Cache,
+    flags: u8[],
     frame: Lowering,
     writer: AstWriter,
     expressions: ConditionalExpressions & CaptureExpressions &
@@ -83,8 +86,16 @@ export default function (in: Input): Output {
         _ => false
     }
 
+    const flags = row < in.flags.length ? integers.widenByte(in.flags[row]) : 0
+
     const { route, probe } = dispatch({
-        ...in.dispatch,
+        active: in.active,
+        cache: {
+            state: in.cache,
+            key: id
+        },
+        normalize: integers.andBits(flags, normalize_flag) != 0,
+        renew: integers.andBits(flags, renew_flag) != 0,
         kind,
         type_kind: in.types.kinds[type_id],
         query: in.queries[type_id],
@@ -135,7 +146,7 @@ export default function (in: Input): Output {
             id,
             types: in.types,
             type_id: expressions.types[integers.widen(id)],
-            active: in.dispatch.active,
+            active: in.active,
             selected: in.selected
         })
         case Expression.Collection: return host.lowerTerm(

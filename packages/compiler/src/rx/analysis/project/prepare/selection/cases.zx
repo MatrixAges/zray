@@ -4,16 +4,17 @@ import { alternate } from "../../../../dependency_graph/flow/const"
 import find from "../../../../schema/tree/attribute_row"
 import { result_value } from "../flow/const"
 import node from "../flow/tree"
+import { Label } from "./rows"
 import write from "./write"
 
 import type { Branches, Cases as Output, Input as Selection } from "./model"
 
-export type Input = Selection.Pick("tree", "units", "labels", "facts") & {
+export type Input = Selection.Pick("tree", "units", "facts") & {
     branches: Branches
 }
 
 export default function (in: Input): Output {
-    const { tree, units, labels, facts, branches } = in
+    const { tree, units, facts, branches } = in
     const { layout } = tree
 
     const cases: Output = []
@@ -43,7 +44,7 @@ export default function (in: Input): Output {
                 cases: values,
                 units,
                 slot,
-                tag: fallback ? labels.fallback : labels.ordinary,
+                tag: fallback ? Label.Default : Label.Case,
                 attribute
             })
         }

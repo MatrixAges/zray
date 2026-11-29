@@ -46,12 +46,6 @@ pub const configuration = struct {
 
         return if (output.lines) |lines| @intCast(lines) else null;
     }
-    fn formatYaml(allocator: std.mem.Allocator, text: []const u8, fields: anytype) std.mem.Allocator.Error![]u8 {
-        return (try runYaml(allocator, text, fields, .Format)).?;
-    }
-    fn formatYamlEdits(allocator: std.mem.Allocator, text: []const u8, fields: anytype) std.mem.Allocator.Error!?[]u8 {
-        return runYaml(allocator, text, fields, .Edits);
-    }
     fn runYaml(allocator: std.mem.Allocator, text: []const u8, fields: anytype, mode: @FieldType(Input, "mode")) std.mem.Allocator.Error!?[]u8 {
         var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -93,10 +87,10 @@ pub const configuration = struct {
         pub const Field = struct { span: zx.Span, preserve_trailing: bool };
 
         pub fn format(allocator: std.mem.Allocator, text: []const u8, fields: []const Field) std.mem.Allocator.Error![]u8 {
-            return formatYaml(allocator, text, fields);
+            return (try runYaml(allocator, text, fields, .Format)).?;
         }
         pub fn formatEdits(allocator: std.mem.Allocator, text: []const u8, fields: []const Field) std.mem.Allocator.Error!?[]u8 {
-            return formatYamlEdits(allocator, text, fields);
+            return runYaml(allocator, text, fields, .Edits);
         }
     };
 };

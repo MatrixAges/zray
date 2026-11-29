@@ -1,6 +1,5 @@
 const std = @import("std");
 const layouts = @import("cli_abi").layouts.@"zig:snapshot_host";
-const Fact = layouts.Fact;
 const observation_read = @import("observation/read.zig");
 const source = @import("cli_source");
 const Self = @This();
@@ -156,31 +155,15 @@ pub fn observed(self: *const Self, allocator: std.mem.Allocator) !Snapshot {
 
     defer scratch.deinit();
 
-    const temporary = scratch.allocator();
     const owned = arena.allocator();
-    const logical = try self.paths(temporary);
-    const count = logical.len;
-    const rows = try temporary.alloc(@TypeOf(self.registry.entries[0].?), count);
-    var index: usize = 0;
-
-    for (self.registry.entries) |row| {
-        if (row) |value| {
-            rows[index] = value;
-            index += 1;
-        }
-    }
-
-    const sorted = try source.observation_capture.executeValue(temporary, logical);
+    const ordered = try source.observation_capture.executeValue(scratch.allocator(), self.registry.entries);
+    const rows = try source.retain_observation_capture.executeIn(owned, &.{ .entries = ordered.entries, .order = ordered.order });
+    const count = rows.len;
     const values = try owned.alloc(Snapshot.Row, count);
     const views = try owned.alloc(*const Snapshot.Row, count);
-    const facts = try owned.alloc(Fact, count);
 
-    for (sorted, values, views, facts) |row, *value, *view, *fact| {
-        const path = try owned.dupe(u8, logical[@intCast(row)]);
-        const entry = rows[@intCast(row)];
-
-        fact.* = try retainFact(owned, path, entry.fact.*);
-        value.* = .{ .path = path, .directory_entries = entry.directory_entries, .fact = fact, .verified = null };
+    for (rows, values, views) |row, *value, *view| {
+        value.* = row.*;
         view.* = value;
     }
 
@@ -197,15 +180,6 @@ pub fn takePublished(self: *Self) ?Snapshot {
 
 pub fn collectPaths(allocator: std.mem.Allocator, inputs: *const Self) !std.meta.Child(source.observation_output_paths.Output) {
     return (try source.observation_output_paths.executeIn(allocator, inputs.registry.entries)).*;
-}
-
-fn retainFact(allocator: std.mem.Allocator, path: []const u8, fact: Fact) !Fact {
-    return .{
-        .kind = fact.kind,
-        .tag = fact.tag,
-        .digest = try allocator.dupe(u8, fact.digest),
-        .physical_path = if (std.mem.eql(u8, path, fact.physical_path)) path else try allocator.dupe(u8, fact.physical_path),
-    };
 }
 
 pub const Snapshot = struct {

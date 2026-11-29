@@ -197,7 +197,7 @@ pub fn retain(allocator: std.mem.Allocator, plan: anytype) std.mem.Allocator.Err
 
         for (cases, selection.cases) |*branch, item| branch.* = .{
             .label = .{
-                .kind = @fromBackingInt(item.kind),
+                .kind = @fromBackingInt(@backingInt(item.kind)),
                 .source = if (item.source) |attribute| borrow(rx.ast.Attribute, attribute) else null,
             },
             .body = rowUnit(item),
@@ -459,7 +459,7 @@ const TraversalRuntime = struct {
                     .CheckSelection => host.reply.selection = try work.bindSelection(),
                     .RejectSelection => return work.target.lowering.rejectSelection(effect.row, effect.name_error orelse false, effect.message.?),
                     .FinishCase => try finishFlowCase(work, effect.row, effect.facts.?, effect.bindings.?),
-                    .Pop => popFlowFrame(work),
+                    .Pop => switch (work.target) { inline else => |flow_target| flow_target.pop() },
                 }
 
                 work.refreshLengths();
@@ -554,6 +554,7 @@ const TraversalRuntime = struct {
                         .predicate = predicate.value,
                         .input_type = @backingInt(callee.input_type),
                         .output_type = @backingInt(callee.output_type),
+                        .keywords = std.zig.Token.keywords.keys(),
                         .types = &state.loop_types,
                     };
 
@@ -716,11 +717,5 @@ const TraversalRuntime = struct {
 
         state.shrink(1, facts);
         state.shrink(0, bindings);
-    }
-
-    fn popFlowFrame(state: *State) void {
-        switch (state.target) {
-            inline else => |target| target.pop(),
-        }
     }
 };

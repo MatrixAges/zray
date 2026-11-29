@@ -1,0 +1,34 @@
+import bytes from "std:bytes"
+import text from "std:string"
+
+import type { Observation } from "snapshot_host"
+import type { Entry } from "./registry"
+
+export type Input = {
+    entries: Entry[],
+    order: u64[]
+}
+
+export type Output = Observation[]
+
+export default function (in: Input): Output {
+    return in.order.map(row => {
+        const entry = in.entries[row]
+        const path = text.copy(entry.path)
+        const previous = entry.fact
+        const physical_path = match previous.physical_path == entry.path {
+            true => path,
+            _ => text.copy(previous.physical_path)
+        }
+
+        return {
+            path,
+            directory_entries: entry.directory_entries,
+            fact: {
+                ...previous,
+                physical_path,
+                digest: bytes.join([], [previous.digest])
+            }
+        }
+    })[0]
+}

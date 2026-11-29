@@ -14,7 +14,8 @@ export type Jobs = {
 
 export type Input = {
     jobs: Jobs,
-    position: u64
+    position: u64,
+    pending?: u64[]
 }
 
 export type Output = {
@@ -23,7 +24,9 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { jobs, position } = in
+    const { jobs, pending } = in
+
+    const position = pending == null ? in.position : pending[in.position]
 
     if (position < jobs.entries) {
         return {

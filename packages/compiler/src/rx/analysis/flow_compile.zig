@@ -273,13 +273,9 @@ pub const Call = struct {
         const input_type = self.invocation.callee.input_type;
 
         if (field) |index| {
-            const name = compiler.types.get(input_type).object.names[index];
+            self.invocation.loop = .{ .field = index };
 
-            if (std.zig.Token.getKeyword(name) == null) {
-                self.invocation.loop = .{ .field = index };
-
-                return;
-            }
+            return;
         }
 
         self.invocation.loop = .{
@@ -546,7 +542,7 @@ pub const ParallelTask = struct {
             const Table = std.meta.Child(@FieldType(Tables, "base"));
             const base = ir.TypeTable.borrow(Table, parent.types);
             const delta = ir.TypeTable.borrow(Table, .{});
-            const input: Input = .{ .result_types = @ptrCast(parent.results.types), .tables = &.{ .base = &base, .delta = &delta }, .children = @ptrCast(work.environment.types) };
+            const input: Input = .{ .label = &.{ .parent = parent.owner, .task = branch.id.? }, .result_types = @ptrCast(parent.results.types), .tables = &.{ .base = &base, .delta = &delta }, .children = @ptrCast(work.environment.types) };
             const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
             const CaptureInput = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(Store), "capture")));
 
@@ -598,7 +594,7 @@ pub const ParallelTask = struct {
 
                             try resolveCaptures(task, layout);
                         },
-                        .Lower => try lowerProgram(task),
+                        .Lower => try lowerProgram(task, effect.owner.?),
                         .CheckProgram => try checkProgram(task),
                         .Ownership => try analyzeOwnership(task),
                         .Validate => try validateProgram(task),
@@ -650,10 +646,9 @@ pub const ParallelTask = struct {
         work.parent.type_storage = work.types.items;
         work.parent.types = work.parent.type_storage.view();
     }
-    fn lowerProgram(work: *Work) Error!void {
+    fn lowerProgram(work: *Work, owner: []const u8) Error!void {
         const parent = work.parent;
         const allocator = parent.allocator;
-        const owner = try std.fmt.allocPrint(allocator, "{s}#parallel-task-{d}", .{ parent.owner, work.branch.id.? });
 
         const lowered = @import("program.zig").lower(allocator, .{
             .owner = owner,

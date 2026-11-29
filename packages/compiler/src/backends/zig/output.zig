@@ -360,11 +360,7 @@ pub const assembly = struct {
                 slot.* = .{ .path = item.path, .source = item.source };
             }
 
-            return .{
-                .paths = try workspace.dupe([]const u8, result.paths),
-                .names = try workspace.dupe([]const u8, result.names),
-                .sizes = try workspace.dupe(u64, result.sizes),
-            };
+            return zx.columns.view(FunctionFiles, result);
         }
     };
 };
@@ -440,10 +436,7 @@ const Mirror = struct {
                 .paths = self.hashing.paths,
                 .path_bytes = self.hashing.paths,
                 .hashes = self.hashing.hashes,
-                .previous_paths = if (self.previous) |previous| previous.paths else &.{},
-                .previous_bytes = if (self.previous) |previous| previous.paths else &.{},
-                .previous_hashes = if (self.previous) |previous| previous.hashes else &.{},
-                .present = self.previous != null,
+                .previous = if (self.previous) |previous| &.{ .paths = previous.paths, .path_bytes = previous.paths, .hashes = previous.hashes } else null,
             };
 
             var operation: Publication.Store = &.{
@@ -1121,7 +1114,7 @@ pub const Partition = struct {
     }
     /// Groups public entry closures into separately compiled units.
     pub fn planFiles(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocator, temporary: std.mem.Allocator, functions: []const File, columns: layout.FunctionFiles, top: []const File, count: u32) ![]File {
-        if (comptime !(groups.available and layout.available)) return @import("partition/build_seed.zig").plan(io, allocator, workspace, functions, top, count);
+        if (comptime !layout.available) return @import("partition/build_seed.zig").plan(io, allocator, workspace, functions, top, count);
 
         const scanner = try Scanning.init(temporary, columns.paths);
         const arenas = try Workers.Arenas.init(io, temporary, functions.len);

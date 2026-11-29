@@ -8,7 +8,10 @@
         fn="policy"
         in={{
             ...$in.source,
-            operand: $in.operand,
+            ...$in.pick([
+                "operand",
+                "store"
+            ]),
             expressions: $in.tuple_expressions.pick([
                 "kinds",
                 "types"
@@ -46,6 +49,16 @@
                 }}
             />
 
+            <Call
+                fn="store_access"
+                in={$in.pick([
+                    "frame",
+                    "writer",
+                    "store",
+                    "pointer"
+                ])}
+            />
+
             <Return
                 value={{
                     ...$in.pick([
@@ -66,7 +79,7 @@
                     tuple: $ctx.tuple,
                     adapt: $ctx.select.regular.adapt,
                     clip: false,
-                    store: $in.store,
+                    store: $ctx.store_access,
                     convert: $ctx.select.regular.convert,
                     finish: true,
                     unwrap_empty: true

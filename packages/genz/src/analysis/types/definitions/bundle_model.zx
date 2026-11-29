@@ -1,13 +1,21 @@
+import type { Input as Origin } from "../../../ast/context/model"
 import type { Columns as FieldColumns } from "../../../ast/fields/model"
-import type { Input as State, Published as StateTypes } from "../state/model"
+import type { Output as Growth } from "../../growth/declarations/model"
+import type {
+    Input as State,
+    Output as StateOutput,
+    Published as StateTypes
+} from "../state/model"
 import type { Input as Definitions, Output, Published } from "./model"
 
-export type Input = Definitions & State.Pick(
+export type Input = Definitions.Omit("base", "field_base") & State.Pick(
     "selected",
     "element_storage",
     "borrowed",
     "keys"
-)
+) & {
+    origin: Origin
+}
 
 export type Rows = {
     abi: Published & {
@@ -15,10 +23,19 @@ export type Rows = {
     },
     state: StateTypes & {
         fields: FieldColumns
-    }
+    },
+    growth?: Growth,
+    uses_allocator: bool
 }
 
 export type Layouts = {
     source: Input,
     abi: Output
+}
+
+export type GrowthLayout = {
+    origin: Origin,
+    exported: bool,
+    abi: Output,
+    state: StateOutput
 }

@@ -18,7 +18,11 @@ export default function (in: Input): Output {
         ]),
         abi_types: abi.types.values,
         abi_layouts: abi.types.layouts,
-        base: source.base + integers.narrow(abi.types.expressions.tags.length),
-        field_base: source.field_base + integers.narrow(abi.fields.name.length)
+        base:
+            source.origin.expression_base +
+            integers.narrow(abi.types.expressions.tags.length),
+        field_base: source.origin.field_base + integers.narrow(
+            abi.fields.name.length
+        )
     }
 }

@@ -561,7 +561,7 @@ const InvocationPreparation = struct {
                 .Publish => {
                     const call = effect.publication.?;
                     state.snapshot = effect.*;
-                    state.snapshot.flag = try publishCall(state, call.edge.?, call.route, call.callee, call.module, call.signature, call.member, call.local);
+                    state.snapshot.port_type = try publishCall(state, call.edge.?, call.route, call.callee, call.module, call.signature, call.member);
                 },
                 .ReadPrevious => {
                     const source = effect.previous.?;
@@ -576,7 +576,7 @@ const InvocationPreparation = struct {
                         .{ .name = null };
 
                     state.snapshot.name = prior.name;
-                    state.snapshot.previous_type = prior.output_type;
+                    state.snapshot.port_type = prior.output_type;
                 },
                 .PublishPrevious => try publishPrevious(state, effect.name.?),
             }
@@ -699,7 +699,7 @@ const InvocationPreparation = struct {
 
             defer scratch.deinit();
 
-            _ = entry.executeIn(scratch.allocator(), &.{ .invocation = view, .body = null, .raw = null, .labels = null, .capacity = null }, &state) catch |err| return loadError(err);
+            loader.local_calls = (entry.executeIn(scratch.allocator(), &.{ .invocation = view, .body = null, .raw = null, .capacity = null }, &state) catch |err| return loadError(err)).local;
         } else {
             state.attributes = Attributes.seed(state.node.attributes);
 
@@ -727,9 +727,11 @@ const InvocationPreparation = struct {
             const route = availability.seed(facts);
             const name = if (route == .NamedSource) @import("../call.zig").result_name.resolveCall(state.attributes.function.?.*).name else "";
             const callee = availability.seedCallee(loader.signatures, route, facts, name);
-            const accepts_previous = try publishCall(&state, row, route, callee.callee, callee.module, callee.signature, callee.member, route == .Source or route == .NamedSource);
+            const input_type = try publishCall(&state, row, route, callee.callee, callee.module, callee.signature, callee.member);
 
-            if (previous_end != 0 and accepts_previous) {
+            loader.local_calls = loader.local_calls and (route == .Source or route == .NamedSource);
+
+            if (previous_end != 0 and state.attributes.argument == null and input_type != @backingInt(void_type)) {
                 try seedPrevious(loader, index, previous_end - 1);
             }
         }
@@ -847,7 +849,7 @@ const InvocationPreparation = struct {
             .ambient_store = state.loader.project.context.stores.len != 0,
         };
     }
-    fn publishCall(state: *Invocation, row: u64, route: Route, kind: CalleeRoute, module_row: ?u64, signature: ?u64, member: ?u64, local: bool) Error!bool {
+    fn publishCall(state: *Invocation, row: u64, route: Route, kind: CalleeRoute, module_row: ?u64, signature: ?u64, member: ?u64) Error!?u32 {
         const loader = state.loader;
         const index = loader.calls.len;
         const attributes = state.attributes;
@@ -879,11 +881,9 @@ const InvocationPreparation = struct {
             .callee = callee,
         });
 
-        loader.local_calls = loader.local_calls and local;
-
         if (state.parsed) |parsed| try loader.recordArgument(index, parsed);
 
-        return attributes.argument == null and (callee != .signature or @backingInt(callee.signature.input_type) != @backingInt(void_type));
+        return if (callee == .signature) @backingInt(callee.signature.input_type) else null;
     }
     fn loadSource(state: *const Invocation, edge: rx.ast.Location, named: bool, kind: CalleeRoute, module: ?u64, signature: ?u64, member: ?u64) Error!Callee {
         const loader = state.loader;
@@ -993,14 +993,6 @@ const InvocationPreparation = struct {
         defer invocation.closeSetter();
 
         const view = invocation.view();
-        const Labels = std.meta.Child(@FieldType(FlowInput, "labels"));
-
-        const labels: Labels = .{
-            .ordinary = @backingInt(Flow.Case.Label.Kind.Case),
-            .affirmative = @backingInt(Flow.Case.Label.Kind.Affirmative),
-            .fallback = @backingInt(Flow.Case.Label.Kind.Default),
-        };
-
         var block: FlowInput = undefined;
         var index: FlowIndex = undefined;
         var tree: FlowTree = undefined;
@@ -1023,22 +1015,24 @@ const InvocationPreparation = struct {
                 @field(capacity, name) = @field(layout.capacity, name);
             }
 
-            block = .{ .index = &index, .tree = &tree, .labels = &labels };
+            block = .{ .index = &index, .tree = &tree };
 
-            break :indexed .{ .invocation = view, .body = &block, .capacity = &capacity, .raw = null, .labels = null };
+            break :indexed .{ .invocation = view, .body = &block, .capacity = &capacity, .raw = null };
         } else borrowed: {
             raw = .{ .root = std.mem.asBytes(&source.node), .layout = &comptime rx.astLayout(FlowLayout) };
 
-            break :borrowed .{ .invocation = view, .body = null, .capacity = null, .raw = &raw, .labels = &labels };
+            break :borrowed .{ .invocation = view, .body = null, .capacity = null, .raw = &raw };
         };
 
         var scratch = std.heap.ArenaAllocator.init(loader.backing);
 
         defer scratch.deinit();
 
-        const plan = entry.executeIn(scratch.allocator(), &input, &invocation) catch |err| return loadError(err);
+        const output = entry.executeIn(scratch.allocator(), &input, &invocation) catch |err| return loadError(err);
 
-        return Flow.retain(loader.allocator, plan.?);
+        loader.local_calls = output.local;
+
+        return Flow.retain(loader.allocator, output.plan.?);
     }
     const SeedStoreAccess = struct {
         const syntax = zx.syntax.borrow;

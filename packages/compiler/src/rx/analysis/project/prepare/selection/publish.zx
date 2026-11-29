@@ -7,7 +7,7 @@ import type { Apply as Input } from "../flow/model"
 import type { Payload as Output } from "../flow/payload/shape"
 
 export default function (in: Input): Output {
-    const { tree, labels, index, event } = in
+    const { tree, index, event } = in
     const { slot, item: row, else_branch: has_else, last_child } = event
     const { facts } = index
 
@@ -25,7 +25,6 @@ export default function (in: Input): Output {
     const rows = match {
         event.route == Route.If => conditional({
             units,
-            labels,
             slot,
             has_else,
             branches
@@ -33,7 +32,6 @@ export default function (in: Input): Output {
         _ => cases({
             tree,
             units,
-            labels,
             facts,
             branches
         })

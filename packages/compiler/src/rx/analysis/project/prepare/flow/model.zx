@@ -1,6 +1,5 @@
 import type { Kind } from "../../flow/traversal/model"
 import type { Run as Invocation } from "../invocation/model"
-import type { Labels } from "../selection/model"
 import type { Selection } from "../selection/rows"
 import type { Header, Task, Unit } from "./payload/shape"
 import type { Counts, Input as RawTree } from "./raw/model"
@@ -58,8 +57,7 @@ export type Output = Layout & {
 
 export type Body = {
     index: Index,
-    tree: Tree,
-    labels: Labels
+    tree: Tree
 }
 
 export type Next = [Body, u32[], u64]
@@ -68,8 +66,12 @@ export type Run = {
     invocation: Invocation,
     body?: Body,
     capacity?: Counts,
-    raw?: RawTree,
-    labels?: Labels
+    raw?: RawTree
+}
+
+export type Prepared = {
+    plan?: Plan,
+    local: bool
 }
 
 export type Visit = {
@@ -86,7 +88,8 @@ export type Plan = {
     results: u8[][],
     tasks: Task[],
     groups: Unit[],
-    selections: Selection[]
+    selections: Selection[],
+    local: bool
 }
 
 export type Cursor = {

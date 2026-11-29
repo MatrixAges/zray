@@ -12,11 +12,17 @@
         />
     </If>
 
+    <Call module="start_clock" in={$in.versioned} />
+
     <Loop on={$in.same && $in.index < $in.rows.length}>
         <Call
             module="scan_row"
             in={{
-                ...$in.omit(["consistent"]),
+                ...$in.pick([
+                    "rows",
+                    "reuse_versions"
+                ]),
+                started: $ctx.start_clock,
                 index: 0,
                 same: true,
                 updates: []

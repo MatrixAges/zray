@@ -4,9 +4,7 @@
     <Args in={Visit.Settlement} out={Visit.AdoptedSettlement} />
 
     <If on={$in.save != null}>
-        <Call fn="../../function/result/retain" in={$in.save.retain} />
-
-        <Call module="../../memo/table/store" in={$in.save.memo} />
+        <Call module="../../memo/table/store" in={$in.save} />
 
         <Call
             fn="../../function/updates/contributions"
@@ -16,7 +14,6 @@
         <Return
             value={{
                 ...$ctx.contributions,
-                retained: $ctx.retain,
                 publication: $ctx.store
             }}
         />
@@ -30,7 +27,6 @@
     <Return
         value={{
             ...$ctx.contributions,
-            retained: null,
             publication: null
         }}
     />

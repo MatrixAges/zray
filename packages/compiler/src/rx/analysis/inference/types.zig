@@ -648,7 +648,6 @@ pub const Scalar = struct {
             },
             .literal = null,
             .operator = null,
-            .fallback = null,
         });
 
         return fromBits(result.allowed.?);
@@ -661,7 +660,6 @@ pub const Scalar = struct {
             .domain = null,
             .literal = &.{ .text = text, .negative = negative },
             .operator = null,
-            .fallback = null,
         });
 
         return .{ .allowed = fromBits(result.allowed.?), .fallback = @fromBackingInt(@intCast(result.fallback.?)) };
@@ -673,7 +671,6 @@ pub const Scalar = struct {
             .domain = null,
             .literal = null,
             .operator = @tagName(value),
-            .fallback = null,
         });
 
         return .{
@@ -682,25 +679,12 @@ pub const Scalar = struct {
             .use_hint = result.use_hint.?,
         };
     }
-    pub fn default(allowed: ?Mask, fallback: zx.ir.Scalar) ?zx.ir.Scalar {
-        if (comptime !enabled) return seed.default(allowed, fallback);
 
-        const result = query(.{
-            .domain = null,
-            .literal = null,
-            .operator = null,
-            .fallback = &.{ .allowed = bits(allowed), .fallback = @backingInt(fallback) },
-        });
+    pub const default = seed.default;
 
-        return if (result.fallback) |value| @fromBackingInt(@intCast(value)) else null;
-    }
-    fn bits(value: ?Mask) ?u64 {
-        return if (value) |mask| mask.bits.mask else null;
-    }
     fn fromBits(value: u64) Mask {
         return .{ .bits = .{ .mask = @intCast(value) } };
     }
-
     fn valueType(comptime Abi: type) type {
         return if (@typeInfo(Abi) == .pointer) std.meta.Child(Abi) else Abi;
     }
@@ -1163,13 +1147,9 @@ const optional_seed = @import("optional/seed.zig");
 const NonNullProjection = struct { source: Id, value: Id, span: zx.Span };
 
 pub fn readNonNull(graph: *Self, source: Id, span: zx.Span) zx.Error!Id {
-    if (comptime generated) {
-        const result = try queryOptional(graph, source, .Guard, span);
+    const narrowed = if (comptime generated) try queryOptional(graph, source, .Guard, span) else try optional_seed.guarded(graph, source, span);
 
-        if (!result.project) return result.value.?;
-    } else if (try optional_seed.guarded(graph, source, span)) |value| {
-        return value;
-    }
+    if (narrowed) |value| return value;
 
     const value = try graph.add(.unknown, span);
 
@@ -1212,14 +1192,10 @@ const QueryFrame = struct {
 pub fn hintOptional(graph: *Self, source: Id) zx.Error!?Id {
     if (comptime !generated) return optional_seed.hint(graph, source);
 
-    const result = try queryOptional(graph, source, .Hint, null);
-
-    return result.value;
+    return queryOptional(graph, source, .Hint, null);
 }
 
-const OptionalResult = struct { value: ?Id, project: bool };
-
-fn queryOptional(graph: *Self, source: Id, mode: @FieldType(QueryInput, "mode"), span: ?zx.Span) zx.Error!OptionalResult {
+fn queryOptional(graph: *Self, source: Id, mode: @FieldType(QueryInput, "mode"), span: ?zx.Span) zx.Error!?Id {
     var frame: QueryFrame = .{ .graph = graph };
 
     frame.bind();
@@ -1259,5 +1235,5 @@ fn queryOptional(graph: *Self, source: Id, mode: @FieldType(QueryInput, "mode"),
 
     if (result.diagnostic) |issue| return graph.reporter.fail(.unsupported, frame.spans[issue.root], issue.message);
 
-    return .{ .value = if (result.value) |id| @fromBackingInt(id) else null, .project = result.project };
+    return if (result.value) |id| @fromBackingInt(id) else null;
 }

@@ -1,0 +1,17 @@
+import type { Table } from "../../call_cache/table"
+
+export type Input = {
+    table: Table,
+    steps: u64
+}
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.calls.table = {
+        ...in.table,
+        steps: in.steps
+    }
+}

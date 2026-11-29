@@ -1,7 +1,37 @@
 <Module>
     <Type from="model" as="Flow" />
 
-    <Args in={Flow.Visit} out={Flow.Output} />
+    <Args in={Flow.Visit} out={Flow.Visited} />
+
+    <If on={$in.cached != null}>
+        <Call
+            module="../memo/adopt"
+            in={{
+                current: $in.current,
+                cached: $in.cached
+            }}
+        />
+
+        <If on={$ctx.adopt}>
+            <Return
+                value={{
+                    ...$in.cached,
+                    changed: false,
+                    hit: true
+                }}
+            />
+        </If>
+    </If>
+
+    <If on={$in.layered && $in.current.held.length == 0}>
+        <Return
+            value={{
+                ...$in.current,
+                changed: false,
+                hit: false
+            }}
+        />
+    </If>
 
     <Call
         module="select"
@@ -18,7 +48,9 @@
             ...$in.omit([
                 "environment",
                 "source",
-                "facts"
+                "facts",
+                "cached",
+                "layered"
             ]),
             body: {
                 ...$ctx.select,
@@ -28,5 +60,10 @@
         }}
     />
 
-    <Return value={$ctx.analyze} />
+    <Return
+        value={{
+            ...$ctx.analyze,
+            hit: false
+        }}
+    />
 </Module>

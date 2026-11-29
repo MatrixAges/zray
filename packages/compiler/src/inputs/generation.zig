@@ -196,7 +196,8 @@ pub const FileVersions = struct {
 
     pub const Update = struct { reuse: bool, mark: u64, previous: ?retention.Retention, counters: Counters };
     pub const Retired = struct { count: usize = 0, bytes: usize = 0 };
-    pub const Digest = enum { Hash, Reuse, Save };
+    const digest_rule = if (generated) @import("generated_input_file_digest") else void;
+    pub const Digest = if (generated) digest_rule.Output else enum { Hash, Reuse, Save };
 
     pub fn update(read: Read) Update {
         if (comptime !generated) return seed.update(read);
@@ -271,16 +272,10 @@ pub const FileVersions = struct {
             return if (cached) .Reuse else .Save;
         }
 
-        const rule = @import("generated_input_file_digest");
-        const input: std.meta.Child(rule.Input) = .{ .stored = stored, .text = text, .cached = cached };
+        const input: std.meta.Child(digest_rule.Input) = .{ .stored = stored, .text = text, .cached = cached };
         var scratch = std.heap.FixedBufferAllocator.init(&.{});
-        const result = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
 
-        return switch (result) {
-            .Hash => .Hash,
-            .Reuse => .Reuse,
-            .Save => .Save,
-        };
+        return zx.columns.invoke(digest_rule.executeValue, scratch.allocator(), &input) catch unreachable;
     }
 };
 
@@ -319,32 +314,20 @@ pub const ModuleVersions = struct {
         return .{ .whole = result.whole, .prefix = @intCast(result.prefix), .tail = result.tail };
     }
 
-    pub const Operation = enum { Publish, Discard, Restore };
-    pub const Slot = enum { Current, Pending, Previous };
-    pub const Transition = struct { next: Slot, drop_current: bool, drop_pending: bool, retain: bool };
+    const transition_rule = if (generated) @import("generated_input_module_transition") else void;
+    const TransitionInput = if (generated) std.meta.Child(transition_rule.Input) else void;
+    pub const Operation = if (generated) @FieldType(TransitionInput, "operation") else enum { Publish, Discard, Restore };
+    pub const Slot = if (generated) @FieldType(Transition, "next") else enum { Current, Pending, Previous };
+    pub const Transition = if (generated) std.meta.Child(transition_rule.Output) else struct { next: Slot, drop_current: bool, drop_pending: bool, retain: bool };
 
     pub fn transition(operation: Operation, pending: bool, already_current: bool) Transition {
         if (comptime !generated) return seed.transition(operation, pending, already_current);
 
-        const rule = @import("generated_input_module_transition");
-        const Input = if (@typeInfo(rule.Input) == .pointer) std.meta.Child(rule.Input) else rule.Input;
-
-        const input: Input = .{
-            .operation = @fromBackingInt(@intCast(@backingInt(operation))),
-            .pending = pending,
-            .already_current = already_current,
-        };
-
+        const input: TransitionInput = .{ .operation = operation, .pending = pending, .already_current = already_current };
         var memory_buffer: [128]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&memory_buffer);
-        const result = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
 
-        return .{
-            .next = @fromBackingInt(@intCast(@backingInt(result.next))),
-            .drop_current = result.drop_current,
-            .drop_pending = result.drop_pending,
-            .retain = result.retain,
-        };
+        return (transition_rule.executeIn(scratch.allocator(), &input) catch unreachable).*;
     }
 };
 
@@ -445,9 +428,7 @@ pub const Snapshot = struct {
         return if (borrow.previous == 0 and borrow.borrowable) borrow.current else borrow.previous;
     }
     fn timeFields(comptime Fields: type, value: i96) Fields {
-        const parts = timestamp(value);
-
-        return .{ .high = parts.high, .low = parts.low };
+        return zx.columns.view(Fields, timestamp(value));
     }
     pub fn reuse(allocator: std.mem.Allocator, input: Input) std.mem.Allocator.Error!bool {
         return zx.columns.invoke(reuse_rule.executeValue, allocator, &input) catch |err| switch (err) {

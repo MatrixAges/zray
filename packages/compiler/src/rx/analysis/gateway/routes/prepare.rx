@@ -1,0 +1,47 @@
+<Module>
+    <Type from="model" as="Routes" />
+
+    <Args in={Routes.Request} out={Routes.Prepared} />
+
+    <Call fn="flatten" in={$in} />
+
+    <Call
+        module="layout"
+        in={$ctx.flatten.pick([
+            "parts",
+            "groups",
+            "parents"
+        ])}
+    />
+
+    <Call
+        fn="services"
+        in={{
+            owner: $in.owner,
+            references: $ctx.flatten.services,
+            count: $ctx.layout.lengths.length
+        }}
+    />
+
+    <Call
+        fn="conflicts"
+        in={{
+            paths: $ctx.layout.paths,
+            groups: $ctx.flatten.groups,
+            methods: $ctx.flatten.methods,
+            services: $ctx.services
+        }}
+    />
+
+    <Call
+        fn="publish"
+        in={{
+            rows: $ctx.flatten,
+            layout: $ctx.layout,
+            conflicts: $ctx.conflicts,
+            services: $ctx.services
+        }}
+    />
+
+    <Return value={$ctx.publish} />
+</Module>

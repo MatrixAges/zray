@@ -1,12 +1,12 @@
 import type { Cursor } from "./model"
 import type { Payload } from "./payload/shape"
 
-export type Input = [Cursor, Payload]
+export type Input = [Cursor, Payload, bool]
 
 export type Output = Cursor
 
 export default function (in: Input): Output {
-    const [cursor, payload] = in
+    const [cursor, payload, local] = in
     const { result, task, group, selection } = payload
     const { plan } = cursor
 
@@ -37,7 +37,8 @@ export default function (in: Input): Output {
             results,
             tasks,
             groups,
-            selections
+            selections,
+            local: plan.local && local
         }
     }
 }

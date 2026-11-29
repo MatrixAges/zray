@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Program" />
 
-    <Args in={Program.Entry} out={Program.Outcome} />
+    <Args in={Program.Entry} out={Program.Verification} />
 
     <Store from="execution" as="program" />
 
@@ -89,9 +89,33 @@
         />
     </If>
 
+    <Call fn="definitions" in={$store.program.operation} />
+
+    <If on={$ctx.definitions != null}>
+        <Call
+            module="../../query/build"
+            in={{
+                ...$ctx.definitions,
+                declarations: $ctx.root.plan.declarations
+            }}
+        />
+
+        <Return
+            value={{
+                query: {
+                    ...$ctx.build,
+                    inputs: $ctx.root.plan.inputs
+                }
+            }}
+        />
+    </If>
+
     <Return
         value={{
-            diagnostic: null
+            diagnostic: {
+                message: "symbolic execution did not produce a verification query",
+                unsupported: false
+            }
         }}
     />
 </Module>

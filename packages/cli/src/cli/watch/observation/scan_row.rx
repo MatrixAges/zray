@@ -8,9 +8,8 @@
     <If on={$in.reuse_versions}>
         <If on={$ctx.scan_input.verified != null}>
             <Call
-                fn="index.observe"
+                module="classify_reuse"
                 in={{
-                    operation: Snapshot.Operation.Classify,
                     path: $ctx.scan_input.path,
                     previous: {
                         previous: $ctx.scan_input.verified,
@@ -19,17 +18,17 @@
                 }}
             />
 
-            <If on={$ctx.observe.failure != null}>
+            <If on={$ctx.classify_reuse.failure != null}>
                 <Return
                     value={{
                         ...$in,
                         same: false,
-                        failure: $ctx.observe.failure
+                        failure: $ctx.classify_reuse.failure
                     }}
                 />
             </If>
 
-            <If on={$ctx.observe.unchanged}>
+            <If on={$ctx.classify_reuse.unchanged}>
                 <Return
                     value={{
                         ...$in,

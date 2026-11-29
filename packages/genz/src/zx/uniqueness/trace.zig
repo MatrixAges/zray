@@ -200,11 +200,9 @@ pub const OrderedRows = struct {
         levels: memory.ListColumn,
         output: memory.ListColumn,
         pub fn init(comptime prefix: []const []const u8, rows: anytype) Settled {
-            const passed = prefix ++ [_][]const u8{"passed"};
-
             return .{
-                .callees = memory.borrowListPath(u32, passed, &.{"callee"}, rows),
-                .levels = memory.borrowListPath([]const u8, passed, &.{"guarantees"}, rows),
+                .callees = memory.borrowSliceColumn(prefix ++ [_][]const u8{ "passed", "callees" }, rows),
+                .levels = memory.borrowSliceColumn(prefix ++ [_][]const u8{ "passed", "guarantees" }, rows),
                 .output = memory.borrowSliceColumn(prefix ++ [_][]const u8{"output"}, rows),
             };
         }

@@ -3,21 +3,23 @@ import integers from "std:integer"
 
 import contribution from "../rows/contribution"
 
-import type { Contribution } from "../../../function/summary/model"
+import type { Contributions as Output } from "../../../function/summary/model"
 import type { Rows as Input } from "./model"
-
-export type Output = Contribution[]
 
 export default function (in: Input): Output {
     const { source, start } = in
 
     const count = integers.widen(in.count)
-    const empty: Contribution[] = []
+
+    const passed: Output = {
+        callees: [],
+        guarantees: []
+    }
 
     return loop({
         offset: start,
         index: 0,
-        items: empty
+        passed
     }, {
         while: state => state.index < count,
         next: state => {
@@ -27,13 +29,11 @@ export default function (in: Input): Output {
             })
             const guarantees = bytes.readU8s(source, row.start, row.end)
 
-            state.items = state.items.push({
-                callee: row.callee,
-                guarantees
-            })[0]
+            state.passed.callees = state.passed.callees.push(row.callee)[0]
+            state.passed.guarantees = state.passed.guarantees.push(guarantees)[0]
             state.offset = row.end
             state.index += 1
         },
-        return: state => state.items
+        return: state => state.passed
     })
 }

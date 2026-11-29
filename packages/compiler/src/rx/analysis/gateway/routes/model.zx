@@ -1,3 +1,48 @@
+import type { Layout as NodeLayout } from "../../../syntax/tree/layout"
+import type { Input as Limits } from "../limits"
+
+export type Request = {
+    owner: string,
+    root: u8[],
+    methods: string[],
+    layout: NodeLayout
+}
+
+export type Rows = Input & {
+    nodes: u8[][],
+    methods: u32?[],
+    services: string?[]
+}
+
+export type Route = {
+    node: u8[],
+    path: string,
+    method?: u32,
+    service: string,
+    service_index: u32
+}
+
+export type Failure = {
+    node: u8[],
+    key?: string,
+    message: string
+}
+
+export type Analysis = Request & {
+    protocol?: string,
+    limits: Limits
+}
+
+export type Gateway = Prepared & {
+    owner?: string
+}
+
+export type Prepared = {
+    failure?: Failure,
+    routes: Route[],
+    service_routes: u32[]
+}
+
 export type Input = {
     parts: string[],
     groups: bool[],

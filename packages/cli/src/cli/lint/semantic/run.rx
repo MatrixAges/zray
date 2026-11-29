@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Semantic" />
 
-    <Args in={Semantic.Input} out={Semantic.Step} />
+    <Args in={Semantic.Input} out={Semantic.Report} />
 
     <Store from="deferred" as="deferred" />
 
@@ -10,13 +10,27 @@
     <If on={$ctx.step.stage == Semantic.Stage.Done}>
         <Call fn="deferred_result" in={$store.deferred.configuration} />
 
+        <Call
+            fn="diagnostic"
+            in={{
+                path: $in.configuration.path,
+                failure: $ctx.step.failure
+            }}
+        />
+
         <Return
             value={{
-                ...$ctx.step,
-                configuration: $ctx.deferred_result
+                ...$ctx.step.omit(["failure"]),
+                configuration: $ctx.deferred_result,
+                diagnostic: $ctx.diagnostic
             }}
         />
     </If>
 
-    <Return value={$ctx.step} />
+    <Return
+        value={{
+            ...$ctx.step.omit(["failure"]),
+            diagnostic: null
+        }}
+    />
 </Module>

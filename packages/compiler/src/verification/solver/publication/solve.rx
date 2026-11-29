@@ -4,12 +4,12 @@
 
     <Args in={Publication.Input} out={Publication.Output} />
 
-    <If on={$in.query != null}>
+    <If on={$in.query != null && $in.evidence != null}>
         <Call
             fn="evidence/write"
             in={{
-                ...$in.query.evidence,
-                bindings: $in.query.bindings
+                ...$in.evidence,
+                bindings: $in.query.inputs
             }}
         />
 
@@ -47,7 +47,7 @@
                     fn="counterexample"
                     in={{
                         model: $ctx.check.model,
-                        bindings: $in.query.bindings
+                        bindings: $in.query.inputs
                     }}
                 />
 

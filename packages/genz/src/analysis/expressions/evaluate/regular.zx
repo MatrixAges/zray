@@ -12,22 +12,24 @@ import conditional from "./conditional"
 import endianness from "./endianness"
 import endiannessCandidate from "./endianness/candidate"
 import operator from "./operator"
+import prepareRead from "./read_request"
 import store from "./store"
 
 import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
-import type { Projection, SpliceSource } from "../read/model"
+import type { SpliceSource } from "../read/model"
 import type { Environment as References } from "../read/reference"
 import type { NativeFunctions } from "./endianness/model"
 import type { Expressions, RegularOutput, StoreContext } from "./model"
+import type { Selection } from "./read_request"
 
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
     references: References,
     store: StoreContext,
-    projection: Projection,
+    projection: Selection,
     splice: SpliceSource,
     expressions: Expressions,
     functions: NativeFunctions,
@@ -42,7 +44,7 @@ export type Input = {
 export type Output = RegularOutput
 
 export default function (in: Input): Output {
-    const { frame, writer, expressions, types, id, kind, type_id, result_type } = in
+    const { frame, writer, expressions, types, id, kind, type_id } = in
 
     const payload = integers.widen(expressions.payloads[integers.widen(id)])
 
@@ -111,42 +113,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const read_expressions = expressions.pick([
-        "kinds",
-        "collection_kinds",
-        "types",
-        "payloads",
-        "some",
-        "optional_values",
-        "references",
-        "projection_targets",
-        "projection_indices",
-        "index_targets",
-        "index_values",
-        "lengths"
-    ])
-
     const conditional_expressions = expressions.pick([
         "payloads",
         "conditional_conditions",
         "conditional_yes",
         "conditional_no"
     ])
-
-    const read_base = {
-        frame,
-        writer,
-        projection: in.projection,
-        splice: in.splice,
-        members: {
-            field_names: types.field_names,
-            type_first: types.first
-        },
-        expressions: read_expressions,
-        row: id,
-        iteration: false,
-        result_type
-    }
 
     if (kind == ExpressionKind.Capture) {
         return {
@@ -166,6 +138,18 @@ export default function (in: Input): Output {
             uses_io: false
         }
     }
+
+    const read_base = prepareRead(in.pick([
+        "frame",
+        "writer",
+        "expressions",
+        "types",
+        "projection",
+        "splice",
+        "store",
+        "id",
+        "result_type"
+    ]))
 
     const expression = match kind {
         ExpressionKind.Some => read({

@@ -26,7 +26,14 @@
         <Return value={$ctx.read_content} />
     </If>
 
-    <Call fn="probe_fact" in={$ctx.observe} />
+    <Call
+        fn="probe_fact"
+        in={$ctx.observe.pick([
+            "kind",
+            "tag",
+            "failure"
+        ])}
+    />
 
     <Return value={$ctx.probe_fact} />
 </Module>

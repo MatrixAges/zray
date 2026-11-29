@@ -322,13 +322,10 @@ const Link = struct {
         const Mapping = std.meta.Child(@FieldType(Constants, "types"));
         const MemberInput = std.meta.Child(@FieldType(Request, "members"));
         const PublicMembers = std.meta.Child(@FieldType(MemberInput, "public_members"));
-        const type_names = memory.borrowTextColumn("name", program_ir.exports);
-        const type_ids = memory.borrowReadColumn(ir.TypeId, "type_id", program_ir.exports);
+        const type_rows = ir.Export.borrowNames(program_ir.exports);
 
         const types: TypeRows = .{
-            .names = @ptrCast(&type_names),
-            .ids = @ptrCast(&type_ids),
-            .count = program_ir.exports.len,
+            .rows = zx.columns.pointer(@FieldType(TypeRows, "rows"), &type_rows),
             .mapping = @ptrCast(nodes.types.mapped),
             .input_type = @backingInt(program_ir.input_type),
             .output_type = @backingInt(program_ir.output_type),
@@ -423,27 +420,12 @@ const Link = struct {
 
 pub const codec = struct {
     const ExportIndex = compiled.ExportIndex;
-    const generated = @import("parser_options").generated_parser;
-    const marker = "zxc.library.v2\n";
-    const legacy_marker = "zxc.library.v1\n";
-    const seed_header_width = marker.len + 65;
-    const constants = if (generated) @import("generated_library_envelope_constants").@"zx.constants" else void;
+    const constants = @import("generated_library_envelope_constants").@"zx.constants";
     const opening = @import("generated_library_envelope_open");
     const sealing = @import("generated_library_envelope_seal");
     const header = @import("generated_library_envelope_header");
     const versions_rule = @import("generated_library_envelope_versions");
-
-    comptime {
-        if (generated) std.debug.assert(constants.header_width == seed_header_width);
-    }
-
-    const Frame = struct {
-        bytes: []const u8,
-        maximum_depth: usize,
-        legacy: bool,
-        current_ir: bool = false,
-    };
-
+    const Admission = @typeInfo(@typeInfo(@TypeOf(opening.executeValue)).@"fn".return_type.?).error_union.payload;
     const Versions = struct { ir_version: u32, program: struct { version: u32 } };
 
     const Payload = struct {
@@ -461,46 +443,25 @@ pub const codec = struct {
         try compiled.validate(allocator, library.graph());
 
         const value = payloadOf(library);
+        const width = constants.header_width;
+        var out = try frontend.artifact_json.write(allocator, value, width);
 
-        if (comptime generated) {
-            const width = constants.header_width;
-            var out = try frontend.artifact_json.write(allocator, value, width);
+        errdefer out.deinit();
 
-            errdefer out.deinit();
+        const encoded = out.writer.buffered();
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-            const encoded = out.writer.buffered();
-            var buffer: [512]u8 = undefined;
-            var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const text = sealing.executeValue(scratch.allocator(), encoded[width..]) catch |err| {
+            std.debug.panic("library header could not be written: {s}", .{@errorName(err)});
+        };
 
-            const text = sealing.executeValue(scratch.allocator(), encoded[width..]) catch |err| {
-                std.debug.panic("library header could not be written: {s}", .{@errorName(err)});
-            };
+        std.debug.assert(text.len == width);
+        @memcpy(encoded[0..width], text);
 
-            std.debug.assert(text.len == width);
-            @memcpy(encoded[0..width], text);
-
-            return out.toOwnedSlice();
-        }
-
-        const payload = try std.json.Stringify.valueAlloc(allocator, value, .{});
-
-        defer allocator.free(payload);
-
-        var digest: [32]u8 = undefined;
-
-        zx.Sha256.hash(payload, &digest, .{});
-
-        return std.fmt.allocPrint(allocator, marker ++ "{s}\n{s}", .{ std.fmt.bytesToHex(digest, .lower), payload });
+        return out.toOwnedSlice();
     }
     pub fn writeFile(io: std.Io, file: std.Io.File, allocator: std.mem.Allocator, library: *const Result) !void {
-        if (comptime !generated) {
-            const bytes = try encode(allocator, library);
-
-            defer allocator.free(bytes);
-
-            return file.writeStreamingAll(io, bytes);
-        }
-
         try compiled.validate(allocator, library.graph());
 
         const width = constants.header_width;
@@ -523,6 +484,7 @@ pub const codec = struct {
 
         try file.writePositionalAll(io, text, 0);
     }
+
     fn payloadOf(library: *const Result) Payload {
         return .{
             .ir_version = zx.ir_version,
@@ -547,7 +509,7 @@ pub const codec = struct {
         return .{ .library = library, .names = names };
     }
     fn decodePayload(allocator: std.mem.Allocator, bytes: []const u8, names: ?*ExportIndex) CodecError!Result {
-        const frame = (if (generated) open(bytes) else openSeed(bytes)) orelse return error.InvalidLibrary;
+        const frame = open(bytes) orelse return error.InvalidLibrary;
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         errdefer arena.deinit();
@@ -558,10 +520,7 @@ pub const codec = struct {
 
         const options: std.json.ParseOptions = .{ .allocate = .alloc_always };
 
-        const parsed = (if (generated)
-            frontend.artifact_json.parse(Payload, memory, frame.bytes, frame.maximum_depth, options)
-        else
-            std.json.parseFromSliceLeaky(Payload, memory, frame.bytes, options)) catch |err| switch (err) {
+        const parsed = frontend.artifact_json.parse(Payload, memory, frame.bytes, @intCast(frame.maximum_depth), options) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return error.InvalidLibrary,
         };
@@ -580,33 +539,24 @@ pub const codec = struct {
 
         return result;
     }
-    fn checkVersions(allocator: std.mem.Allocator, frame: Frame) CodecError!void {
+    fn checkVersions(allocator: std.mem.Allocator, frame: std.meta.Child(Admission)) CodecError!void {
         const options: std.json.ParseOptions = .{ .ignore_unknown_fields = true };
 
-        if (!generated) try checkSeedDepth(allocator, frame.bytes, frame.maximum_depth);
-
-        const versions = (if (generated)
-            frontend.artifact_json.parse(Versions, allocator, frame.bytes, frame.maximum_depth, options)
-        else
-            std.json.parseFromSliceLeaky(Versions, allocator, frame.bytes, options)) catch |err| switch (err) {
+        const versions = frontend.artifact_json.parse(Versions, allocator, frame.bytes, @intCast(frame.maximum_depth), options) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return error.InvalidLibrary,
         };
 
-        const compatible = if (generated) compatibleVersions(versions) else versions.ir_version == zx.ir_version and versions.program.version == zx.ir_version;
-
-        if (!compatible) return error.IncompatibleLibraryVersion;
+        if (!compatibleVersions(versions)) return error.IncompatibleLibraryVersion;
     }
-    fn open(source: []const u8) ?Frame {
+    fn open(source: []const u8) Admission {
         var buffer: [256]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const input: std.meta.Child(opening.Input) = .{ .source = source, .ir_version = zx.ir_version };
 
-        const payload = (zx.columns.invoke(opening.executeValue, scratch.allocator(), &input) catch |err| {
+        return opening.executeValue(scratch.allocator(), &input) catch |err| {
             std.debug.panic("library header could not be checked: {s}", .{@errorName(err)});
-        }) orelse return null;
-
-        return .{ .bytes = payload.bytes, .maximum_depth = @intCast(payload.maximum_depth), .legacy = payload.legacy, .current_ir = payload.current_ir };
+        };
     }
     fn compatibleVersions(versions: Versions) bool {
         var empty = std.heap.FixedBufferAllocator.init(&.{});
@@ -618,38 +568,5 @@ pub const codec = struct {
         };
 
         return versions_rule.executeValue(empty.allocator(), &input) catch unreachable;
-    }
-    fn openSeed(bytes: []const u8) ?Frame {
-        const header_len = seed_header_width;
-        const legacy = std.mem.startsWith(u8, bytes, legacy_marker);
-
-        if (bytes.len < header_len or (!legacy and !std.mem.startsWith(u8, bytes, marker)) or bytes[header_len - 1] != '\n') return null;
-
-        const payload = bytes[header_len..];
-        var digest: [32]u8 = undefined;
-
-        zx.Sha256.hash(payload, &digest, .{});
-
-        const expected = std.fmt.bytesToHex(digest, .lower);
-
-        if (!std.mem.eql(u8, bytes[marker.len..][0..64], &expected)) return null;
-
-        return .{ .bytes = payload, .maximum_depth = 2048, .legacy = legacy };
-    }
-    fn checkSeedDepth(allocator: std.mem.Allocator, bytes: []const u8, maximum_depth: usize) CodecError!void {
-        var scanner = std.json.Scanner.initCompleteInput(allocator, bytes);
-
-        defer scanner.deinit();
-
-        while (true) {
-            const token = scanner.next() catch |err| {
-                if (err == error.OutOfMemory) return error.OutOfMemory;
-
-                return error.InvalidLibrary;
-            };
-
-            if (scanner.stackHeight() > maximum_depth) return error.InvalidLibrary;
-            if (token == .end_of_document) return;
-        }
     }
 };

@@ -1,25 +1,8 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const memory = zx.memory;
 const Level = @import("summaries.zig").Level;
 const Memo = @import("memo.zig");
-const Function = @import("function.zig");
-
-pub const ContributionRows = struct {
-    callees: memory.ReadColumn,
-    levels: memory.ListColumn,
-    pub fn init(values: []const Function.Contribution) ContributionRows {
-        return .{
-            .callees = memory.borrowReadColumn(u32, "callee", values),
-            .levels = memory.borrowSliceColumn(&.{"guarantees"}, values),
-        };
-    }
-
-    pub fn view(self: *const ContributionRows, comptime View: type) View {
-        return .{ .callees = @ptrCast(&self.callees), .levels = @ptrCast(&self.levels), .count = self.callees.count };
-    }
-};
 
 pub fn Target(comptime Input: type, comptime field: []const u8) type {
     const Field = @FieldType(Input, field);
@@ -28,21 +11,9 @@ pub fn Target(comptime Input: type, comptime field: []const u8) type {
 }
 
 pub fn settlement(owner: std.mem.Allocator, value: anytype) std.mem.Allocator.Error!Memo.Settled {
-    const passed = try owner.alloc(Function.Contribution, value.passed.len);
-    var initialized: usize = 0;
+    const kept = try Retain.retain(@import("generated_uniqueness_result_retain"), owner, value);
 
-    errdefer {
-        for (passed[0..initialized]) |row| owner.free(row.guarantees);
-
-        owner.free(passed);
-    }
-
-    for (passed, value.passed) |*row, source| {
-        row.* = .{ .callee = source.callee, .guarantees = try owner.dupe(u8, source.guarantees) };
-        initialized += 1;
-    }
-
-    return .{ .passed = passed, .output = try owner.dupe(Level, std.mem.bytesAsSlice(Level, value.levels)) };
+    return .{ .passed = zx.columns.view(@FieldType(Memo.Settled, "passed"), kept.passed), .output = std.mem.bytesAsSlice(Level, kept.levels) };
 }
 
 pub fn retainRows(comptime Row: type, owner: std.mem.Allocator, source: []const *const Row) std.mem.Allocator.Error![]const Row {
@@ -85,10 +56,6 @@ fn growthRows(comptime Row: type, owner: std.mem.Allocator, snapshot: anytype) s
 pub const Retain = struct {
     const storage = zx.columns.storage;
     const Error = std.mem.Allocator.Error;
-
-    pub fn plan(owner: std.mem.Allocator, source: *const Function.Plan) Error!Function.Plan {
-        return (try @import("program/visits.zig").AdoptPlan.run(owner, source, null)).plan();
-    }
 
     pub fn rowInput(comptime Input: type, source: anytype) Input {
         return .{ .source = std.mem.sliceAsBytes(source), .count = source.len, .width = @sizeOf(std.meta.Elem(@TypeOf(source))) };

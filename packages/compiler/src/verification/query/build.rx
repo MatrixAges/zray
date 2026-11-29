@@ -1,19 +1,7 @@
 <Module>
-    <Args
-        in={{
-            declarations: string[],
-            precondition: string,
-            violations: string[],
-            names: string[],
-            expressions: string[],
-            widths: u16[],
-            precondition_count: u64
-        }}
-        out={{
-            feasibility: string,
-            correctness: string
-        }}
-    />
+    <Type from="model" as="Query" />
+
+    <Args in={Query.Input} out={Query.Text} />
 
     <Task name="preamble" out={$ctx.declarations}>
         <Call fn="declarations" in={$in.declarations} />
@@ -35,9 +23,7 @@
         <Call
             fn="../graph/declarations"
             in={{
-                names: $in.names,
-                expressions: $in.expressions,
-                widths: $in.widths,
+                table: $in.table,
                 first: 0,
                 end: $in.precondition_count
             }}
@@ -48,11 +34,9 @@
         <Call
             fn="../graph/declarations"
             in={{
-                names: $in.names,
-                expressions: $in.expressions,
-                widths: $in.widths,
+                table: $in.table,
                 first: $in.precondition_count,
-                end: $in.names.length
+                end: $in.table.count
             }}
         />
     </Task>

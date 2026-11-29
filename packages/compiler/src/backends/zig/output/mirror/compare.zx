@@ -1,0 +1,33 @@
+import select from "../select"
+
+import type { Selected } from "../model"
+import type { Input as Mirror } from "./model"
+
+export type Input = Mirror.Omit("paths")
+
+export type Output = Selected & {
+    recorded_paths: string[]
+}
+
+export default function (in: Input): Output {
+    const { previous } = in
+
+    const recorded = previous ?? {
+        paths: [],
+        path_bytes: [],
+        hashes: []
+    }
+
+    const changes = select({
+        paths: in.path_bytes,
+        hashes: in.hashes,
+        previous_paths: recorded.path_bytes,
+        previous_hashes: recorded.hashes,
+        present: previous != null
+    })
+
+    return {
+        ...changes,
+        recorded_paths: recorded.paths
+    }
+}

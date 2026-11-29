@@ -139,11 +139,7 @@ pub fn run(context: Context) !Status {
                 request.formatted = &formatted;
             },
             .EmitText => request.text = try emit.emitCompilationText(allocator, &state, request.source.?),
-            .EmitModules => {
-                const emitted = try emit.emitCompilationModules(allocator, &state, request.source.?, step.generation_path);
-
-                request.module_issue = emitted.issue;
-            },
+            .EmitModules => request.module_issue = try emit.emitCompilationModules(allocator, &state, request.source.?, step.generation_path),
             .SaveCache => {
                 const cache = try walkCache(&arena, &state, &cache_host, null);
 
@@ -181,7 +177,7 @@ pub fn run(context: Context) !Status {
 }
 
 fn runLint(context: Context) !Status {
-    const action = try @import("cli_source").lint_command.executeIn(context.allocator, &.{
+    const command = try rules.lint_command.executeIn(context.allocator, &.{
         .input_path = context.options.input,
         .explicit_kind = @import("../configuration/root.zig").toLayout(context.options.config_kind),
         .workspace = context.options.workspace_lint,
@@ -191,15 +187,13 @@ fn runLint(context: Context) !Status {
     const configuration = @import("../configuration/root.zig");
     const semantic = @import("../lint/semantic.zig");
 
-    return switch (action) {
+    if (command.diagnostic) |message| try context.stderr.writeAll(message);
+
+    return switch (command.action) {
         .Workspace => semantic.runWorkspace(context),
         .Semantic => semantic.run(context),
         .Configuration => configuration.run(context),
-        .InvalidInput => invalid: {
-            try context.stderr.writeAll("lint requires ZX, RX, pkg.yaml, pkg.lock.json or an explicit --kind selection\n");
-
-            break :invalid .failed;
-        },
+        .InvalidInput => .failed,
         .Source => @import("../lint/source.zig").run(context),
     };
 }
@@ -304,12 +298,16 @@ fn executeLibraryBuild(self: *State, manifest: bool) !Status {
         self.library_build = null;
     }
 
+    const cache_digest = @import("cache_identity").digest();
+
     var input: std.meta.Child(rule.Input) = .{
         .stage = .Start,
         .has_exports = self.loaded.config.exports.len != 0,
         .fallback_entry = if (manifest) self.loaded.config.entry else self.loaded.project.entry,
         .watching = context.watch != null,
         .accepted = false,
+        .project_root = self.loaded.project.root_dir,
+        .cache_digest = &cache_digest,
         .cwd = self.inputs().?.cwd,
         .random = null,
         .windows = @import("builtin").os.tag == .windows,
@@ -346,7 +344,7 @@ fn executeLibraryBuild(self: *State, manifest: bool) !Status {
             },
             .Link => build.library = try build.analyzed.?.link(context.allocator),
             .CollectSources => build.sources = try build.analyzed.?.collectSources(context.allocator),
-            .OpenGeneration => self.generation = try emit.openGeneration(context.io, context.allocator, self.loaded.project.root_dir),
+            .OpenGeneration => self.generation = try compiler.zig.GenerationCache.initPersistent(context.allocator, context.io, step.generation_path.?, cache_digest),
             .Emit => input.accepted = try emit.generateLibraryBundle(self),
             .ReportGeneration => try emit.reportGeneration(if (self.generation) |*cache| cache else null, context),
             .ResolveToolchain => self.paths = try toolchain.resolve(context.io, context.allocator, context.environment),

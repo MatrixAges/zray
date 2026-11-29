@@ -62,6 +62,16 @@
 
     <If on={$in.kind == Parallel.ExpressionKind.Parallel}>
         <Call
+            fn="source"
+            in={$in.pick([
+                "id",
+                "parallel",
+                "type_id",
+                "types"
+            ])}
+        />
+
+        <Call
             module="lower"
             in={{
                 ...$in.pick([
@@ -69,7 +79,7 @@
                     "writer",
                     "type_id"
                 ]),
-                ...$in.parallel
+                ...$ctx.source
             }}
         />
 
@@ -107,7 +117,7 @@
                 ]),
                 id: $in.id,
                 active: $in.store.active,
-                selected: $in.projection.storage.selected
+                selected: $in.projection.selected
             }}
         />
 

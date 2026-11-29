@@ -377,33 +377,15 @@ pub const Workflow = struct {
             return if (regular) .RegularAndValue else .Value;
         }
 
-        const table = comptime variants();
-        const index = variantIndex(external, value, regular);
+        var fixed = std.heap.FixedBufferAllocator.init(&.{});
 
-        return table[index];
-    }
-    fn variantIndex(external: bool, value: bool, regular: bool) usize {
-        return @as(usize, @intFromBool(external)) << 2 | @as(usize, @intFromBool(value)) << 1 | @intFromBool(regular);
-    }
+        const selection = signature_selection.executeValue(fixed.allocator(), &.{
+            .external = external,
+            .value_function = value,
+            .pointer_variant = regular,
+        }) catch unreachable;
 
-    fn variants() [8]FunctionForm {
-        var forms: [8]FunctionForm = undefined;
-
-        for (&forms, 0..) |*form, index| {
-            var fixed = std.heap.FixedBufferAllocator.init(&.{});
-
-            const input: std.meta.Child(signature_selection.Input) = .{
-                .external = index & 4 != 0,
-                .value_function = index & 2 != 0,
-                .pointer_variant = index & 1 != 0,
-            };
-
-            const selection = signature_selection.executeValue(fixed.allocator(), &input) catch unreachable;
-
-            form.* = @fromBackingInt(@backingInt(selection));
-        }
-
-        return forms;
+        return @fromBackingInt(@backingInt(selection));
     }
 };
 

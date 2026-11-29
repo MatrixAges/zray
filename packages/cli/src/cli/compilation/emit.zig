@@ -1,12 +1,9 @@
 const std = @import("std");
 const compiler = @import("compiler");
-const zx = @import("zx");
 const native = @import("../build/native.zig");
 const State = @import("state.zig").State;
 const layouts = @import("cli_abi").layouts.@"zig:compilation_host";
-const Text = layouts.CompilationText;
 const TextEmission = layouts.TextEmission;
-const ModuleEmission = layouts.ModuleEmission;
 const OutputIssue = layouts.OutputIssue;
 const GenerationStats = layouts.GenerationStats;
 const rules = @import("cli_source");
@@ -46,20 +43,6 @@ fn closeAnalysis(self: *State) void {
     self.analyzed = null;
 }
 
-pub fn openGeneration(io: std.Io, allocator: std.mem.Allocator, root: []const u8) !Cache {
-    const digest = @import("cache_identity").digest();
-    var arena = std.heap.ArenaAllocator.init(allocator);
-
-    defer arena.deinit();
-
-    const directory = try rules.generation_cache_location.executeIn(arena.allocator(), &.{
-        .root = root,
-        .digest = &digest,
-    });
-
-    return Cache.initPersistent(allocator, io, directory, digest);
-}
-
 fn configuration(self: *State, type_output: ?*std.Io.Writer) compiler.CompileOptions {
     const context = &self.context;
     const options = self.options();
@@ -84,13 +67,12 @@ fn outputIssue(allocator: std.mem.Allocator, self: *const State, original: []con
 
     const source = if (issue.source_index) |index| self.sources[index].original orelse self.sources[index].source else original;
     const path = if (issue.source_index) |index| self.sources[index].path else self.options().input;
-    const location = zx.source.locate(source, issue.span.start);
     const result = try allocator.create(OutputIssue);
 
     result.* = .{
         .path = path,
-        .line = location.line,
-        .column = location.column,
+        .source = source,
+        .offset = issue.span.start,
         .code = @tagName(issue.code),
         .message = try allocator.dupe(u8, issue.message),
     };
@@ -109,7 +91,10 @@ pub fn emitCompilationText(allocator: std.mem.Allocator, self: *State, original:
 
     if (result == .diagnostic) {
         emitted.* = .{
-            .text = &.{ .source = "", .abi = "", .input_path = "", .original = &.{} },
+            .source = "",
+            .abi = "",
+            .input_path = "",
+            .original = &.{},
             .issue = try outputIssue(allocator, self, original, result.diagnostic),
         };
 
@@ -118,43 +103,29 @@ pub fn emitCompilationText(allocator: std.mem.Allocator, self: *State, original:
 
     self.text = result.source;
 
-    const view = try allocator.create(Text);
-
-    view.* = .{
+    emitted.* = .{
         .source = result.source,
         .abi = try abi.toOwnedSlice(),
         .input_path = self.options().input,
         .original = original,
+        .issue = null,
     };
-
-    emitted.* = .{ .text = view, .issue = null };
 
     return emitted;
 }
 
-pub fn emitCompilationModules(allocator: std.mem.Allocator, self: *State, original: []const u8, cache_directory: ?[]const u8) !*const ModuleEmission {
+pub fn emitCompilationModules(allocator: std.mem.Allocator, self: *State, original: []const u8, cache_directory: ?[]const u8) !?*const OutputIssue {
     if (cache_directory) |directory| {
         self.generation = try Cache.initPersistent(self.context.allocator, self.context.io, directory, @import("cache_identity").digest());
     }
 
-    var abi: std.Io.Writer.Allocating = .init(allocator);
+    const result = try compiler.compileProjectModulesVerified(self.context.allocator, configuration(self, null));
 
-    defer abi.deinit();
-
-    const emitted = try allocator.create(ModuleEmission);
-    const type_output = if (self.options().output != null) &abi.writer else null;
-    const result = try compiler.compileProjectModulesVerified(self.context.allocator, configuration(self, type_output));
-
-    if (result == .diagnostic) {
-        emitted.* = .{ .issue = try outputIssue(allocator, self, original, result.diagnostic) };
-
-        return emitted;
-    }
+    if (result == .diagnostic) return try outputIssue(allocator, self, original, result.diagnostic);
 
     self.bundle = result.bundle;
-    emitted.* = .{ .issue = null };
 
-    return emitted;
+    return null;
 }
 
 pub fn finishCompilationGeneration(allocator: std.mem.Allocator, self: *State, show_stats: bool) std.mem.Allocator.Error!?*const GenerationStats {
@@ -342,11 +313,8 @@ pub fn publishLibrary(self: *State) !bool {
         };
 
         const planned = try publication.executeIn(allocator, &.{ .publication = &request, .review = &.{
-            .directory = destination,
             .managed = build.managed_paths,
             .bytes = bytes,
-            .observed = &.{ .cwd = inputs.cwd, .logical = paths.logical, .physical = paths.physical },
-            .separator = request.separator,
         } }, &effects, io);
 
         const retirement = planned.retirement.?;

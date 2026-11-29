@@ -1,4 +1,5 @@
 import type { Expressions } from "core/expression_table/model"
+import type { Output as Layout } from "./layout"
 import type { OperandColumn, OperandRoute, Symbols } from "./model"
 
 export type Cell = {
@@ -24,20 +25,10 @@ export type Source = {
     metadata: Metadata,
     symbols: Symbols,
     mapping: u32[],
-    headers: OperandColumn[][],
-    header_columns: u64[][],
-    member_columns: u64[][],
-    evaluation_column: u64,
     lengths: u64[]
 }
 
-export type Work = Source.Omit(
-    "lengths",
-    "headers",
-    "header_columns",
-    "member_columns",
-    "evaluation_column"
-) & {
+export type Work = Source.Omit("lengths") & {
     index: u64,
     slots: OperandColumn[],
     row: u64,
@@ -48,7 +39,6 @@ export type Work = Source.Omit(
 }
 
 export type Metadata = {
-    kinds: u8[],
     unary: u8[],
     binary: u8[],
     iteration: u8[],
@@ -64,13 +54,13 @@ export type Prepare = {
 }
 
 export type Prepared = {
-    kind: u8,
+    layout: Layout,
     count: u32,
     work?: Work
 }
 
 export type Publication = {
-    kind: u8,
+    layout: Layout,
     count: u32,
     patch: Patch
 }

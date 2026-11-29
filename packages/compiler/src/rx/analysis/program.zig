@@ -545,82 +545,23 @@ const Linker = struct {
     const operands = struct {
         const Source = std.meta.Child(@FieldType(Request, "operands"));
         const Metadata = std.meta.Child(@FieldType(Source, "metadata"));
-        const rules = @import("generated_rx_operand_layout");
-        const Kind = rules.Input;
-        const Column = std.meta.Elem(std.meta.Elem(@FieldType(Source, "headers")));
-
-        const Layout = struct {
-            header: [7]Column = undefined,
-            members: [3]Column = undefined,
-            header_len: usize,
-            members_len: usize,
-        };
-        const layouts = blk: {
-            @setEvalBranchQuota(100_000);
-
-            var result: [@typeInfo(Kind).@"enum".field_names.len]Layout = undefined;
-
-            for (&result, 0..) |*target, index| {
-                var buffer: [2048]u8 = undefined;
-                var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-                const layout = rules.executeValue(scratch.allocator(), @fromBackingInt(index)) catch unreachable;
-
-                target.* = .{ .header_len = layout.header.len, .members_len = layout.members.len };
-
-                @memcpy(target.header[0..target.header_len], layout.header);
-                @memcpy(target.members[0..target.members_len], layout.members);
-            }
-
-            break :blk result;
-        };
-
-        const headers = blk: {
-            var rows: [layouts.len][]const Column = undefined;
-
-            for (&layouts, &rows) |*layout, *row| row.* = layout.header[0..layout.header_len];
-
-            break :blk rows;
-        };
-
+        const Column = @import("generated_rx_operand_column_index").Input;
         const column_names = @typeInfo(Column).@"enum".field_names;
-        const evaluation_column = @backingInt(Column.object_evaluation_values);
-        const header_columns = columnIndices(false);
-        const member_columns = columnIndices(true);
 
-        fn columnIndices(comptime member: bool) [layouts.len][]const u64 {
-            var result: [layouts.len][]const u64 = undefined;
+        fn columnIndex(comptime name: []const u8) usize {
+            const rule = @import("generated_rx_operand_column_index");
+            var scratch = std.heap.FixedBufferAllocator.init(&.{});
 
-            inline for (layouts, 0..) |layout, index| {
-                const columns = if (member) layout.members[0..layout.members_len] else layout.header[0..layout.header_len];
-
-                const indices = comptime blk: {
-                    var values: [columns.len]u64 = undefined;
-
-                    for (columns, &values) |column, *value| value.* = @backingInt(column);
-
-                    break :blk values;
-                };
-
-                result[index] = &indices;
-            }
-
-            return result;
+            return @intCast(rule.executeValue(scratch.allocator(), @field(Column, name)) catch unreachable);
         }
         pub const Frame = struct {
             input: Source = undefined,
             metadata: Metadata = undefined,
             lengths: [column_names.len]u64 = undefined,
             pub fn initialize(self: *Frame, storage: *zx.ir.ExpressionStorage, source: *const zx.ir.ExpressionTable) void {
-                comptime std.debug.assert(@sizeOf(std.meta.Elem(@TypeOf(source.kinds))) == @sizeOf(u8));
-
-                inline for (column_names) |name| {
-                    const column = @field(Column, name);
-
-                    self.lengths[@backingInt(column)] = @field(storage, name).items.len;
-                }
+                inline for (column_names) |name| self.lengths[comptime columnIndex(name)] = @field(storage, name).items.len;
 
                 self.metadata = .{
-                    .kinds = std.mem.sliceAsBytes(source.kinds),
                     .unary = std.mem.sliceAsBytes(source.unary_operators),
                     .binary = std.mem.sliceAsBytes(source.binary_operators),
                     .iteration = std.mem.sliceAsBytes(source.iteration_postconditions),
@@ -632,19 +573,15 @@ const Linker = struct {
                 self.input = .{
                     .data = zx.columns.pointer(@FieldType(Source, "data"), source),
                     .metadata = &self.metadata,
-                    .headers = &headers,
-                    .header_columns = &header_columns,
-                    .member_columns = &member_columns,
-                    .evaluation_column = evaluation_column,
                     .lengths = &self.lengths,
                 };
             }
         };
         fn publish(storage: *ir.ExpressionStorage, allocator: std.mem.Allocator, columns: anytype) std.mem.Allocator.Error!void {
-            inline for (column_names, 0..) |name, index| {
+            inline for (column_names) |name| {
                 const target = &@field(storage, name);
                 const Item = std.meta.Elem(@TypeOf(target.items));
-                const values = columns[index];
+                const values = columns[comptime columnIndex(name)];
 
                 const items: []const Item = switch (Item) {
                     u32 => values.words orelse &.{},

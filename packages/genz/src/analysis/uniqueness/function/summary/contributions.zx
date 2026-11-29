@@ -9,11 +9,15 @@ import type { Cell } from "../updates/model"
 import type {
     ArgumentStage as Input,
     Contributed as Output,
-    Contribution
+    Contributions
 } from "./model"
 
 export default function (in: Input): Output {
-    const passed: Contribution[] = []
+    const passed: Contributions = {
+        callees: [],
+        guarantees: []
+    }
+
     const updates: Cell[] = []
 
     const loop_initial = {
@@ -106,10 +110,8 @@ export default function (in: Input): Output {
             state.known = row.known
             state.reads = row.reads
             state.updates = row.updates
-            state.passed = state.passed.push({
-                callee,
-                guarantees: row.levels
-            })[0]
+            state.passed.callees = state.passed.callees.push(callee)[0]
+            state.passed.guarantees = state.passed.guarantees.push(row.levels)[0]
 
             state.index += 1
         },

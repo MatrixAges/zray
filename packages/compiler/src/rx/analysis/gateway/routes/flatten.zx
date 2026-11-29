@@ -1,0 +1,109 @@
+import integers from "std:integer"
+import rowList from "core/column_view/row_list"
+import memory from "memory"
+import columns from "memory/columns"
+
+import read from "./attribute"
+import method from "./method"
+
+import type { Request as Input, Rows as Output } from "./model"
+
+export type Frame = {
+    nodes: u8[],
+    parent?: u32
+}
+
+export default function (in: Input): Output {
+    const { layout } = in
+
+    const width = layout.node_width
+
+    const root = rowList({
+        row: in.root,
+        offset: layout.node_children,
+        width
+    })
+
+    const rows: Output = {
+        nodes: [],
+        groups: [],
+        parents: [],
+        parts: [],
+        methods: [],
+        services: []
+    }
+
+    const stack: Frame[] = [{
+        nodes: root
+    }]
+
+    return loop({
+        rows,
+        stack
+    }, {
+        while: state => state.stack.length != 0,
+        next: state => {
+            const last = state.stack.length - 1
+            const frame = state.stack[last]
+
+            if (frame.nodes.length == 0) {
+                state.stack = state.stack.pop()[0]
+            } else {
+                const node = memory.borrowU8Range(frame.nodes, 0, width)
+                const group =
+                    columns.readBorrowedRowText(node, layout.node_name, false) == "Group"
+                const parent = integers.narrow(state.rows.nodes.length)
+                const part = read({
+                    layout,
+                    node,
+                    key: group ? "prefix" : "path"
+                }) ?? ""
+
+                const verb = read({
+                    layout,
+                    node,
+                    key: "method"
+                })
+
+                const service = read({
+                    layout,
+                    node,
+                    key: "service"
+                })
+
+                state.rows.nodes = state.rows.nodes.push(node)[0]
+                state.rows.groups = state.rows.groups.push(group)[0]
+                state.rows.parents = state.rows.parents.push(frame.parent)[0]
+                state.rows.parts = state.rows.parts.push(part)[0]
+                state.rows.methods = state.rows.methods.push(method([
+                    in.methods,
+                    verb
+                ]))[0]
+                state.rows.services = state.rows.services.push(service)[0]
+
+                state.stack[last] = {
+                    ...frame,
+                    nodes: memory.borrowU8Range(
+                        frame.nodes,
+                        width,
+                        frame.nodes.length - width
+                    )
+                }
+
+                if (group) {
+                    const children = rowList({
+                        row: node,
+                        offset: layout.node_children,
+                        width
+                    })
+
+                    state.stack = state.stack.push({
+                        nodes: children,
+                        parent
+                    })[0]
+                }
+            }
+        },
+        return: state => state.rows
+    })
+}

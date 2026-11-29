@@ -8,7 +8,9 @@ import type { AstWriter } from "ast_rows"
 export type Input = {
     bases: AstOrigin,
     writer: AstWriter,
-    fields: u32?[]
+    fields: u32?[],
+    field_first: u64,
+    count: u64
 }
 
 export type Output = {
@@ -27,7 +29,7 @@ export default function (in: Input): Output {
         items: empty_results,
         index: 0
     }, {
-        while: current => current.index < in.fields.length,
+        while: current => current.index < in.count,
         next: current => {
             const generated = label({
                 serial: current.serial,
@@ -51,9 +53,9 @@ export default function (in: Input): Output {
         items: empty_values,
         index: 0
     }, {
-        while: current => current.index < in.fields.length,
+        while: current => current.index < in.count,
         next: current => {
-            if (in.fields[current.index] != null) {
+            if (in.fields[in.field_first + current.index] != null) {
                 const generated = label({
                     serial: current.serial,
                     kind: Kind.Value

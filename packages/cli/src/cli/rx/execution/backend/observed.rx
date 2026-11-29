@@ -38,6 +38,25 @@
             }}
         />
 
+        <If on={$ctx.receive.response.status == IO.ProtocolStatus.BackendFailed}>
+            <Call
+                module="observed_ready"
+                in={{
+                    ...$in.omit([
+                        "prepared",
+                        "prepared_cache"
+                    ]),
+                    observed_result: {
+                        response: $ctx.receive,
+                        dependencies: $ctx.resolve,
+                        cache: $in.prepared_cache
+                    }
+                }}
+            />
+
+            <Return value={$ctx.observed_ready} />
+        </If>
+
         <Return
             value={{
                 phase: Backend.Phase.ResolveArtifact,

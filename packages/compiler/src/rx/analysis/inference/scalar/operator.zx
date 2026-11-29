@@ -1,20 +1,17 @@
 import { BinaryOperator } from "core/expression_table/kinds"
 
 import classify from "./classify"
-import chooseDefault from "./default"
 import domainMask from "./domain"
 import literalType from "./literal"
 
 import type { Form } from "../operators/model"
-import type { Input as Fallback } from "./default"
 import type { Input as Literal } from "./literal"
 import type { Domain } from "./model"
 
 export type Input = {
     domain?: Domain,
     literal?: Literal,
-    operator?: string,
-    fallback?: Fallback
+    operator?: string
 }
 
 export type Output = {
@@ -25,7 +22,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { domain, literal, operator, fallback } = in
+    const { domain, literal, operator } = in
 
     if (domain != null) {
         return {
@@ -72,7 +69,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        fallback: fallback == null ? null : chooseDefault(fallback)
-    }
+    return {}
 }

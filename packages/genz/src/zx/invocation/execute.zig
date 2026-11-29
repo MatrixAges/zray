@@ -45,11 +45,10 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, invocation: Operation, bo
     const functions = &self.program.functions;
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(PlanInput, "types")), self.program.types);
     const argument = @backingInt(invocation.argument);
-    const cache = argumentCache(self, std.meta.Child(@FieldType(PlanInput, "cache")), invocation.argument);
 
     const source: PlanInput = .{
         .types = &types,
-        .cache = &cache,
+        .cache = &self.cache.view(std.meta.Child(@FieldType(PlanInput, "cache"))),
         .signatures = &zx.columns.borrow(std.meta.Child(@FieldType(PlanInput, "signatures")), @as(*const ir.FunctionTable, functions)),
         .queries = zx.columns.slice(@FieldType(PlanInput, "queries"), self.state_plan.queries),
         .active = self.state_active,
@@ -62,7 +61,6 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, invocation: Operation, bo
         .fresh_outputs = self.fresh_outputs,
         .io_functions = self.io_functions,
         .process_functions = self.process_functions,
-        .stores = invocation.stores.len,
     };
 
     const ast_writer = publication.Writer.init(self);
@@ -80,14 +78,12 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, invocation: Operation, bo
         .selected = self.state_plan.selected,
         .borrowed = borrowed_argument,
         .pointer = pointer,
-        .store = if (pointer == null and invocation.stores.len != 0) &.{
-            .writer = @ptrCast(&writer),
-            .frame = @ptrCast(self),
+        .store = &.{
             .mapping = invocation.stores,
             .readable = functions.stores[index].readable,
             .store_count = self.program.stores.count(),
             .pending_name = self.pending_name,
-        } else null,
+        },
     };
 
     const Operand = requests.Publisher.Operand;
@@ -101,15 +97,6 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, invocation: Operation, bo
     self.uses_context = self.uses_context or output.uses_context;
 
     return output;
-}
-
-fn argumentCache(self: *const Lower, comptime CacheView: type, id: ir.ExprId) CacheView {
-    return .{
-        .count = self.cache.state.count,
-        .metadata = self.cache.state.metadata.items,
-        .keys = self.cache.state.keys.items,
-        .key = @backingInt(id),
-    };
 }
 
 pub const Value = struct {
@@ -257,7 +244,6 @@ pub const BorrowedArgument = struct {
         const routine = @import("generated_materialize_borrowed_argument");
         const Materialization = std.meta.Child(routine.Input);
         const expressions = zx.columns.borrow(std.meta.Child(@FieldType(Materialization, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions));
-        const cache = argumentCache(self, std.meta.Child(@FieldType(Materialization, "cache")), @fromBackingInt(id));
         const ast_writer = publication.Writer.init(self);
         const writer = ast_writer.bind();
 
@@ -265,7 +251,7 @@ pub const BorrowedArgument = struct {
             .lowering = @ptrCast(self),
             .writer = @ptrCast(&writer),
             .expressions = &expressions,
-            .cache = &cache,
+            .cache = &self.cache.view(std.meta.Child(@FieldType(Materialization, "cache"))),
             .value_functions = self.value_functions,
             .constructed_outputs = self.constructed_outputs,
             .id = id,

@@ -240,7 +240,7 @@ fn read(self: *Self, table: Table, function: usize, values: []const Level, slot:
 }
 
 /// What one call passes into each input slot of its callee, met in slot order.
-pub const Contribution = if (generated_analysis) @import("program/visits.zig").Analysis.Row("passed") else struct { callee: u32, levels: []const Level };
+pub const Contribution = struct { callee: u32, levels: []const Level };
 
 pub fn replay(allocator: std.mem.Allocator, summaries: *Summaries, contributions: []const Contribution) std.mem.Allocator.Error![]const u64 {
     var changed: std.ArrayList(u64) = .empty;
@@ -347,7 +347,7 @@ pub const Plan = struct {
         };
     }
     pub fn copy(self: Plan, allocator: std.mem.Allocator) std.mem.Allocator.Error!Plan {
-        if (generated_analysis) return @import("row_output.zig").Retain.plan(allocator, &self);
+        if (generated_analysis) return (try @import("program/visits.zig").AdoptPlan.adopt(allocator, &self, null)).record.plan();
 
         const owned_flags = try allocator.dupe(Flags, self.flags);
 

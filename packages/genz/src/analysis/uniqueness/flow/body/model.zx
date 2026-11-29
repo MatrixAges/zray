@@ -60,11 +60,17 @@ export type Selection = Build & {
 export type Visit = Input.Omit("body") & {
     source: Order,
     environment: Environment,
-    facts?: Facts
+    facts?: Facts,
+    cached?: Summary,
+    layered: bool
 }
 
 export type Output = Summary & {
     changed: bool
+}
+
+export type Visited = Output & {
+    hit: bool
 }
 
 export type Point = {

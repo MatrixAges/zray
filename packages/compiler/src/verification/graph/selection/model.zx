@@ -8,13 +8,8 @@ export type Input = {
     yes: u8[],
     no: u8[],
     layout: Layout,
-    destination?: Destination,
-    steps?: Step[]
-}
-
-export type Destination = {
-    parent?: u64,
-    member: u64
+    destination?: u64,
+    plan?: Output
 }
 
 export enum Action {
@@ -24,16 +19,18 @@ export enum Action {
 }
 
 export type Step = {
-    destination: Destination,
+    destination: u64,
     action: Action,
-    type_id: u32,
     text?: string,
+    type_id: u32,
     transient?: bool,
     source?: u8[],
-    count: u64
+    first: u64,
+    end: u64
 }
 
 export type Output = {
     steps: Step[],
+    size: u64,
     valid: bool
 }

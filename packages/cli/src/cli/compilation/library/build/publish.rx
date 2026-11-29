@@ -5,7 +5,19 @@
     <Args in={Plan.Input} out={Plan.Output} />
 
     <If on={$in.review != null}>
-        <Call module="../../../library/retirement/read" in={$in.review} />
+        <Call
+            module="../../../library/retirement/read"
+            in={{
+                ...$in.review,
+                directory: $in.publication.destination,
+                observed: {
+                    cwd: $in.publication.inputs.cwd,
+                    logical: $in.publication.inputs.logical_inputs,
+                    physical: $in.publication.inputs.physical_inputs
+                },
+                separator: $in.publication.separator
+            }}
+        />
 
         <Return
             value={{

@@ -14,7 +14,7 @@ export type Input = Scan
 export type Output = Scan
 
 export default function (in: Input): Output {
-    const { cache, sources, row, has_output } = in
+    const { cache, sources, row } = in
 
     const path = memory.readTextColumn(sources.paths, row, false) ?? ""
     const source = memory.readTextColumn(sources.texts, row, false) ?? ""
@@ -86,6 +86,6 @@ export default function (in: Input): Output {
     return {
         ...in,
         row: row + 1,
-        work: has_output ? in.work.push(hit)[0] : in.work
+        work: in.work.push(hit)[0]
     }
 }

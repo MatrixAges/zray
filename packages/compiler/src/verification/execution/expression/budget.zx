@@ -1,20 +1,21 @@
 import { max_steps, step_limit_message } from "../../graph/const"
 
-export type Input = u64
+import type { Table as Input } from "../../call_cache/table"
 
 export type Output = {
-    steps?: u64,
+    steps: u64,
     diagnostic?: string
 }
 
 export default function (in: Input): Output {
-    if (in >= max_steps) {
+    if (in.steps >= max_steps) {
         return {
+            steps: in.steps,
             diagnostic: step_limit_message
         }
     }
 
     return {
-        steps: in + 1
+        steps: in.steps + 1
     }
 }

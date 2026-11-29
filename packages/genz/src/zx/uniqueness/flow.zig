@@ -41,7 +41,7 @@ pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
 
     const self = try InitialFacts.build(allocator, program, slots, texts);
 
-    if (try buildLayers(temporary, &program.functions, self.held, memo != null)) |found| {
+    if (try buildLayers(temporary, &program.functions)) |found| {
         const remembered = if (memo) |value|
             try Remembered.init(temporary, value, types, contents, program.functions.count())
         else
@@ -182,39 +182,25 @@ pub const Layer = struct {
 
         if (walker.walk == null) walker.walk = .{ .allocator = walker.lasting.allocator(), .flow = self.flow, .slots = self.slots };
 
-        if (generated_analysis) {
-            const entry = @import("generated_uniqueness_flow_worker");
-            var empty = std.heap.FixedBufferAllocator.init(&.{});
-            const walk = &walker.walk.?;
-
-            while (self.claim()) |index| {
-                const input: std.meta.Child(entry.Input) = .{
-                    .remembered = self.remembered != null,
-                    .held = self.flow.held[index],
-                };
-
-                const action = entry.executeValue(empty.allocator(), &input) catch unreachable;
-
-                if (action.adopt and self.adoptMemo(walk, index)) continue;
-                if (!action.walk) continue;
-
-                _ = walk.visit(index, Body.View.at(self.table, index), null) catch {
-                    self.failed.store(true, .monotonic);
-
-                    return;
-                };
-            }
-
-            return;
-        }
-
         while (self.claim()) |index| {
-            self.stepSeed(walker, index) catch {
+            (if (generated_analysis) self.visit(walker, index) else self.stepSeed(walker, index)) catch {
                 self.failed.store(true, .monotonic);
 
                 return;
             };
         }
+    }
+
+    fn visit(self: *Layer, walker: *Walker, index: u32) std.mem.Allocator.Error!void {
+        const cached = if (self.remembered) |kept| value: {
+            kept.keys[index] = kept.key(self.flow, self.table.expressions[index], index);
+
+            break :value kept.memo.getFlowed(kept.keys[index]);
+        } else null;
+
+        const result = try walker.walk.?.visit(index, Body.View.at(self.table, index), null, cached, true);
+
+        if (self.remembered) |kept| kept.found[index] = result.hit;
     }
     fn stepSeed(self: *Layer, walker: *Walker, index: u32) std.mem.Allocator.Error!void {
         if (self.table.native_modules[index] != null) return;
@@ -241,16 +227,6 @@ pub const Layer = struct {
         const walk = &walker.walk.?;
 
         _ = try walk.analyze(index, &body, self.flow.mutable.held[index], self.flow.mutable.text_held[index], self.flow.mutable.written[index]);
-    }
-    fn adoptMemo(layer: *Layer, walk: *Walk, index: u32) bool {
-        const remembered = layer.remembered.?;
-        const key = remembered.key(layer.flow, layer.table.expressions[index], index);
-        remembered.keys[index] = key;
-        const adopted = if (remembered.memo.getFlowed(key)) |value| walk.adopt(index, value) else false;
-
-        remembered.found[index] = adopted;
-
-        return adopted;
     }
 };
 
@@ -443,8 +419,6 @@ pub const GeneratedWalk = struct {
     const Input = std.meta.Child(generated.Input);
     const Environment = std.meta.Child(@FieldType(Input, "environment"));
     const Layout = std.meta.Child(@FieldType(Environment, "layout"));
-    const Current = std.meta.Child(@FieldType(Input, "current"));
-
     allocator: std.mem.Allocator,
     flow: Self,
     slots: Slots,
@@ -455,31 +429,6 @@ pub const GeneratedWalk = struct {
 
     fn copyRow(dest: []bool, src: []const bool) void {
         if (dest.ptr != src.ptr) @memcpy(dest, src);
-    }
-
-    pub fn adopt(self: *const GeneratedWalk, index: u32, cached: Memo.Flowed) bool {
-        const entry = @import("generated_uniqueness_flow_adopt");
-        const Adoption = std.meta.Child(entry.Input);
-        const current = self.row(index);
-
-        const input: Adoption = .{
-            .current = zx.columns.pointer(@FieldType(Adoption, "current"), &current),
-            .cached = &.{ .held = cached.held, .text_held = cached.text_held, .written = cached.written },
-        };
-
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
-        const ok = zx.columns.invoke(entry.executeValue, empty.allocator(), &input) catch unreachable;
-
-        if (ok) {
-            self.install(index, cached);
-        }
-
-        return ok;
-    }
-    fn row(self: *const GeneratedWalk, index: u32) Current {
-        const flow = self.flow;
-
-        return .{ .held = flow.held[index], .text_held = flow.text_held[index], .written = flow.written[index] };
     }
     fn workspace(self: *GeneratedWalk) std.mem.Allocator {
         if (self.scratch == null) self.scratch = .init(self.allocator);
@@ -493,12 +442,11 @@ pub const GeneratedWalk = struct {
     pub fn keep(self: *GeneratedWalk, owner: std.mem.Allocator, view: GeneratedBody.View) std.mem.Allocator.Error!*const GeneratedBody.Facts {
         return GeneratedBody.keep(owner, self.workspace(), view, self.slots);
     }
-    pub fn visit(self: *GeneratedWalk, index: u32, view: GeneratedBody.View, saved: ?*const GeneratedBody.Facts) std.mem.Allocator.Error!bool {
+    pub fn visit(self: *GeneratedWalk, index: u32, view: GeneratedBody.View, saved: ?*const GeneratedBody.Facts, cached: ?Memo.Flowed, layered: bool) std.mem.Allocator.Error!struct { changed: bool, hit: bool } {
         const slots = self.slots;
         const layout = Layout{ .offsets = slots.offsets, .members = @ptrCast(slots.members), .unwrapped = @ptrCast(slots.unwrapped) };
         const environment = Environment{ .layout = &layout, .type_kinds = slots.types.kinds, .type_first = slots.types.first, .counts = slots.counts };
         const source = GeneratedBody.source(std.meta.Child(@FieldType(Input, "source")), view);
-        var current = self.row(index);
 
         const input: Input = .{
             .function_index = index,
@@ -511,7 +459,9 @@ pub const GeneratedWalk = struct {
             .held = self.flow.held,
             .text_held = self.flow.text_held,
             .written = self.flow.written,
-            .current = &current,
+            .current = &.{ .held = self.flow.held[index], .text_held = self.flow.text_held[index], .written = self.flow.written[index] },
+            .cached = if (cached) |value| &.{ .held = value.held, .text_held = value.text_held, .written = value.written } else null,
+            .layered = layered,
         };
 
         const res = zx.columns.invoke(generated.executeValue, self.workspace(), &input) catch |err| switch (err) {
@@ -521,7 +471,7 @@ pub const GeneratedWalk = struct {
 
         self.install(index, res);
 
-        return res.changed;
+        return .{ .changed = res.changed, .hit = res.hit };
     }
 
     // The generated initializer allocates the rows in the flow's arena.
@@ -532,25 +482,8 @@ pub const GeneratedWalk = struct {
     }
 };
 
-fn buildLayers(allocator: std.mem.Allocator, functions: *const ir.FunctionTable, held: []const []const bool, remembered: bool) std.mem.Allocator.Error!?Layers {
-    if (!@import("genz_options").generated_analysis) return @import("flow/layers/seed.zig").build(Layers, allocator, functions.*);
-
-    const generated = @import("generated_uniqueness_layers");
-    const Input = std.meta.Child(generated.Input);
-
-    const input: Input = .{
-        .native_modules = functions.native_modules,
-        .expressions = zx.columns.slice(@FieldType(Input, "expressions"), functions.expressions),
-        .held = held,
-        .remembered = remembered,
-    };
-
-    const output = (zx.columns.invoke(generated.executeValue, allocator, &input) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => unreachable,
-    }) orelse return null;
-
-    return .{ .order = output.order, .ends = output.ends };
+fn buildLayers(allocator: std.mem.Allocator, functions: *const ir.FunctionTable) std.mem.Allocator.Error!?Layers {
+    return @import("flow/layers/seed.zig").build(Layers, allocator, functions.*);
 }
 
 fn generatedMemoKey(flow: Self, callees: []const u32, types: *const [32]u8, content: *const [32]u8) [32]u8 {

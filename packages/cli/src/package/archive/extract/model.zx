@@ -1,5 +1,7 @@
 import type { Metadata as Gzip } from "../envelope"
-import type { Status as TarStatus } from "../tar/model"
+import type { Status } from "../tar/model"
+
+export { Status } from "../tar/model"
 
 export type Input = {
     directory: u64,
@@ -21,16 +23,6 @@ export enum Action {
     Skip,
     Directory,
     File
-}
-
-export enum Status {
-    Valid,
-    InvalidPackageArchivePath,
-    DuplicatePackageArchivePath,
-    UnsupportedPackageTarEntry,
-    TarHeader,
-    TarHeaderChksum,
-    TarInsufficientBuffer
 }
 
 export type Entry = {
@@ -72,10 +64,6 @@ export type Output = {
 export type Archive = Input & {
     gzip: Gzip,
     maximum_entries: u64
-}
-
-export type Result = Output & {
-    validation?: TarStatus
 }
 
 export type Step = Input & Output & {

@@ -1,0 +1,17 @@
+import columns from "memory/columns"
+
+import find from "../../../schema/tree/attribute_row"
+
+import type { Input } from "../../../schema/tree/attribute_row"
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const row = find(in)
+
+    if (row == null) {
+        return null
+    }
+
+    return columns.readBorrowedRowText(row, in.layout.attribute_value, false)
+}

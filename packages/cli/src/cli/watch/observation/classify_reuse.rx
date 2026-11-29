@@ -1,0 +1,61 @@
+<Module>
+    <Type from="model" as="Snapshot" />
+
+    <Args in={Snapshot.Reuse} out={Snapshot.Classification} />
+
+    <Call
+        fn="index.observe"
+        in={{
+            operation: Snapshot.Operation.Classify,
+            path: $in.path,
+            started: $in.previous.previous.read_at
+        }}
+    />
+
+    <Call
+        fn="verified_version"
+        in={[
+            $in.previous.previous,
+            $ctx.observe.after
+        ]}
+    />
+
+    <If on={$ctx.verified_version == null}>
+        <Return
+            value={{
+                kind: $ctx.observe.kind,
+                tag: $ctx.observe.tag,
+                failure: $ctx.observe.failure,
+                unchanged: false
+            }}
+        />
+    </If>
+
+    <Call
+        fn="index.resolve"
+        in={{
+            operation: Snapshot.Operation.Resolve,
+            path: $in.path
+        }}
+    />
+
+    <If on={$ctx.resolve.missing_target || $ctx.resolve.missing_parent}>
+        <Return
+            value={{
+                kind: $ctx.observe.kind,
+                tag: $ctx.observe.tag,
+                failure: $ctx.observe.failure,
+                unchanged: false
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            kind: $ctx.observe.kind,
+            tag: $ctx.observe.tag,
+            failure: $ctx.resolve.failure,
+            unchanged: $ctx.resolve.physical_path == $in.previous.physical_path
+        }}
+    />
+</Module>

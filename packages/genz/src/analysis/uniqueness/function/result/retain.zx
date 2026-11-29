@@ -1,47 +1,17 @@
-import bytes from "std:bytes"
-import readU32 from "core/column_view/u32"
-import memory from "memory"
+import type { SettlementRecord as Input } from "./model"
 
-import type { Contribution } from "../summary/model"
-import type { ContributionRows } from "./columns"
-import type { SettlementRecord as Output } from "./model"
-
-export type Input = {
-    source: ContributionRows,
-    output: u8[]
-}
+export type Output = Input
 
 export default function (in: Input): Output {
-    const { source } = in
-
-    const blank: Contribution = {
-        callee: 0,
-        guarantees: []
-    }
-
-    const rows = bytes.repeat(source.count, 0).map(byte => blank)[0]
-
-    const passed = loop({
-        index: 0,
-        rows
-    }, {
-        while: state => state.index < source.count,
-        next: state => {
-            state.rows[state.index] = {
-                callee: readU32({
-                    ...source.callees,
-                    row: state.index
-                }),
-                guarantees: memory.borrowListBytes(source.levels, state.index)
-            }
-
-            state.index += 1
-        },
-        return: state => state.rows
-    })
+    const bytes: u8[] = []
+    const words: u32[] = []
 
     return {
-        passed,
-        levels: in.output
+        passed: {
+            callees: words.concat(in.passed.callees)[0],
+            guarantees:
+                in.passed.guarantees.map(levels => bytes.concat(levels)[0])[0]
+        },
+        levels: bytes.concat(in.levels)[0]
     }
 }

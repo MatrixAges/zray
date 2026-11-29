@@ -1,0 +1,105 @@
+import type { AstWriter } from "ast_rows"
+import type { Table } from "core/type_table/model"
+import type { Lowering } from "lowering_host"
+import type { Input as Read, LoopFields, Projection, SpliceSource } from "../read/model"
+import type { Expressions, StoreContext } from "./model"
+
+export type Selection = {
+    field_names: u8[][],
+    selected: bool[],
+    element_storage: bool[],
+    value_functions: bool[],
+    flags: u8[],
+    iteration: bool,
+    loop_fields?: LoopFields
+}
+
+export type Input = {
+    frame: Lowering,
+    writer: AstWriter,
+    expressions: Expressions,
+    types: Table,
+    projection: Selection,
+    splice: SpliceSource,
+    store: StoreContext,
+    id: u32,
+    result_type: u32
+}
+
+export type Output = Read.Omit("action")
+
+export default function (in: Input): Output {
+    const { frame, writer, expressions, types, splice, store, result_type } = in
+
+    const selection = in.projection
+
+    const { active, queries } = store
+
+    const cache = splice.regular
+
+    const projection: Projection = {
+        anchors: {
+            ...expressions.pick([
+                "kinds",
+                "payloads",
+                "call_functions"
+            ]),
+            value_functions: selection.value_functions
+        },
+        path: {
+            ...expressions.pick([
+                "kinds",
+                "types",
+                "payloads",
+                "projection_targets",
+                "projection_indices",
+                "index_targets",
+                "index_values"
+            ]),
+            type_kinds: types.kinds,
+            type_first: types.first,
+            field_names: selection.field_names,
+            flags: selection.flags,
+            cache,
+            queries
+        },
+        storage: {
+            first: types.first,
+            kinds: types.kinds,
+            selected: selection.selected,
+            element_storage: selection.element_storage
+        },
+        queries,
+        active,
+        iteration: selection.iteration,
+        loop_fields: selection.loop_fields
+    }
+
+    return {
+        frame,
+        writer,
+        projection,
+        splice,
+        members: {
+            field_names: types.field_names,
+            type_first: types.first
+        },
+        expressions: expressions.pick([
+            "kinds",
+            "collection_kinds",
+            "types",
+            "payloads",
+            "some",
+            "optional_values",
+            "references",
+            "projection_targets",
+            "projection_indices",
+            "index_targets",
+            "index_values",
+            "lengths"
+        ]),
+        row: in.id,
+        iteration: false,
+        result_type
+    }
+}

@@ -95,18 +95,13 @@ export type CompilationText = {
 
 export type OutputIssue = {
     path: string,
-    line: u64,
-    column: u64,
+    source: u8[],
+    offset: u64,
     code: string,
     message: string
 }
 
-export type TextEmission = {
-    text: CompilationText,
-    issue?: OutputIssue
-}
-
-export type ModuleEmission = {
+export type TextEmission = CompilationText & {
     issue?: OutputIssue
 }
 

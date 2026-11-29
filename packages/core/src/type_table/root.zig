@@ -88,14 +88,10 @@ pub fn at(self: Self, index: usize) model.Type {
 pub fn validStructure(table: Self) bool {
     const rows = table.count();
 
+    if (comptime Layouts != void) return layout(&table, rows, true).valid;
     if (table.first.len != rows or table.second.len != rows or table.labels.len != rows) return false;
     if (table.field_names.len != table.field_types.len) return false;
-
-    inline for (@typeInfo(Self).@"struct".field_names) |name| {
-        if (@field(table, name).len > std.math.maxInt(u32)) return false;
-    }
-
-    if (comptime Layouts != void) return layout(&table, rows, true).valid;
+    if (@max(rows, table.children.len, table.field_types.len, table.names.len) > std.math.maxInt(u32)) return false;
 
     var child_end: usize = 0;
     var field_end: usize = 0;

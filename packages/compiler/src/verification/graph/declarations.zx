@@ -1,9 +1,10 @@
+import encoding from "std:encoding"
 import strings from "std:string"
 
+import type { Table } from "./workflow/model"
+
 export type Input = {
-    names: string[],
-    expressions: string[],
-    widths: u16[],
+    table: Table,
     first: u64,
     end: u64
 }
@@ -11,7 +12,7 @@ export type Input = {
 export type Output = string
 
 export default function (in: Input): Output {
-    const { names, expressions, widths } = in
+    const { names, expressions, widths } = in.table
 
     const lines: string[] = []
 
@@ -22,7 +23,7 @@ export default function (in: Input): Output {
         while: state => state.index < in.end,
         next: state => {
             const name = names[state.index]
-            const expression = expressions[state.index]
+            const expression = encoding.decodeUtf8(expressions[state.index])
             const width = widths[state.index]
 
             const line = match width {

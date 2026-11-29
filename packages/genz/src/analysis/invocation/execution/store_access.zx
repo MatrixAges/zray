@@ -1,0 +1,18 @@
+import type { Input as StoreAdapter } from "../../store/adapter/execute"
+import type { Request } from "./model"
+
+export type Input = Request.Pick("frame", "writer", "store", "pointer")
+
+export type Output = StoreAdapter?
+
+export default function (in: Input): Output {
+    if (in.pointer != null || in.store.mapping.length == 0) {
+        return null
+    }
+
+    return {
+        ...in.store,
+        frame: in.frame,
+        writer: in.writer
+    }
+}

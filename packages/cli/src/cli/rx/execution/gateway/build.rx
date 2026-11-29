@@ -55,11 +55,22 @@
         </Case>
 
         <Case value={Execution.Phase.GatewayBind}>
-            <Return
-                value={{
-                    phase: Execution.Phase.GatewayCache
-                }}
-            />
+            <If on={$in.loaded != null}>
+                <Call
+                    fn="../../../compilation/cache/generation_path"
+                    in={{
+                        root: $in.loaded.root,
+                        digest: $in.cache_digest
+                    }}
+                />
+
+                <Return
+                    value={{
+                        phase: Execution.Phase.GatewayCache,
+                        generation_path: $ctx.generation_path
+                    }}
+                />
+            </If>
         </Case>
 
         <Case value={Execution.Phase.GatewayCache}>

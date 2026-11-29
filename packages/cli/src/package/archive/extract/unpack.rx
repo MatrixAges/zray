@@ -1,8 +1,7 @@
 <Module>
     <Type from="model" as="Extract" />
-    <Type from="../tar/model" as="Tar" />
 
-    <Args in={Extract.Archive} out={Extract.Result} />
+    <Args in={Extract.Archive} out={Extract.Output} />
 
     <Store from="seen" as="seen" />
 
@@ -18,11 +17,10 @@
         }}
     />
 
-    <If on={$ctx.verify != Tar.Status.Valid}>
+    <If on={$ctx.verify != Extract.Status.Valid}>
         <Return
             value={{
-                validation: $ctx.verify,
-                status: Extract.Status.Valid,
+                status: $ctx.verify,
                 files: []
             }}
         />

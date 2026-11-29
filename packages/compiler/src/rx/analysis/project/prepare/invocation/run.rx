@@ -3,7 +3,7 @@
     <Type from="../../../call/admission_model" as="Admission" />
     <Type from="effect" as="Effect" />
 
-    <Args in={Invocation.Run} out={void} />
+    <Args in={Invocation.Run} out={bool} />
 
     <Store from="invocation" as="invocation" />
 
@@ -136,9 +136,13 @@
         setter={[$store.invocation.effect]}
     />
 
-    <Call fn="read_flag" in={$store.invocation.effect} />
+    <If on={$ctx.scan.argument == null && $in.previous != null}>
+        <Call fn="accepts_previous" in={$store.invocation.effect} />
 
-    <If on={$ctx.read_flag && $in.previous != null}>
-        <Call module="previous" in={$in.previous} />
+        <If on={$ctx.accepts_previous}>
+            <Call module="previous" in={$in.previous} />
+        </If>
     </If>
+
+    <Return value={$ctx.publish.local} />
 </Module>

@@ -1,0 +1,23 @@
+import integers from "std:integer"
+
+import type { Input as Output } from "../../growth/declarations/model"
+import type { GrowthLayout as Input } from "./bundle_model"
+
+export default function (in: Input): Output {
+    const { origin, abi, state, exported } = in
+
+    const expressions =
+        abi.types.expressions.tags.length + state.types.expressions.tags.length
+
+    const fields = abi.fields.name.length + state.fields.name.length
+
+    return {
+        bases: {
+            ...origin,
+            expression_base: origin.expression_base + integers.narrow(expressions),
+            field_base: origin.field_base + integers.narrow(fields)
+        },
+        exported,
+        shared_types: false
+    }
+}

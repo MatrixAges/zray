@@ -1,6 +1,8 @@
 import integers from "std:integer"
 
 import appendColumn from "./append_column"
+import columnIndex from "./column_index"
+import { OperandColumn } from "./model"
 
 import type { Cursor } from "../workflow"
 import type { Publication } from "./workflow"
@@ -16,12 +18,11 @@ export default function (in: Input): Output {
         return cursor
     }
 
-    const { patch, kind, count } = publication
+    const { patch, layout, count } = publication
+    const { header: headers, members } = layout
 
     const source = cursor.operands
-    const headers = source.header_columns[integers.widenByte(kind)]
-    const members = source.member_columns[integers.widenByte(kind)]
-    const evaluation_column = source.evaluation_column
+    const evaluation_column = columnIndex(OperandColumn.object_evaluation_values)
 
     const updated = loop({
         row: 0,
@@ -33,7 +34,7 @@ export default function (in: Input): Output {
             const row = state.row
 
             if (row < headers.length) {
-                const index = headers[row]
+                const index = columnIndex(headers[row])
 
                 state.columns[index] = appendColumn({
                     column: state.columns[index],
@@ -42,7 +43,7 @@ export default function (in: Input): Output {
                 state.lengths[index] += 1
             } else {
                 const member = row - headers.length
-                const index = members[member]
+                const index = columnIndex(members[member])
 
                 state.columns[index] = appendColumn({
                     column: state.columns[index],

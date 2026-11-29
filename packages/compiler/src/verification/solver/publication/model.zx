@@ -1,4 +1,5 @@
 import type { Binding } from "../../execution/parameter/model"
+import type { Query } from "../../execution/program/model"
 import type { Proof } from "../model"
 import type { Input as Evidence } from "./evidence/write"
 
@@ -6,12 +7,8 @@ export type Input = {
     diagnostic?: string,
     output?: string,
     solver?: string,
-    query?: Query
-}
-
-export type Query = Proof.Pick("feasibility", "correctness") & {
-    bindings: Binding[],
-    evidence: Evidence.Omit("bindings")
+    query?: Query,
+    evidence?: Evidence.Omit("bindings")
 }
 
 export type Prepare =

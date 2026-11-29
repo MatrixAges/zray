@@ -5,13 +5,15 @@
 
     <Call
         fn="keys"
-        in={$in.pick([
-            "types",
-            "names",
-            "base",
-            "field_base",
-            "exported"
-        ])}
+        in={{
+            ...$in.pick([
+                "types",
+                "names",
+                "exported"
+            ]),
+            base: $in.origin.expression_base,
+            field_base: $in.origin.field_base
+        }}
     />
 
     <Call fn="construct" />
@@ -19,13 +21,7 @@
     <Call
         fn="fields"
         in={{
-            source: $in.pick([
-                "types",
-                "names",
-                "base",
-                "field_base",
-                "exported"
-            ]),
+            source: $ctx.keys.source,
             types: $ctx.construct
         }}
     />
@@ -48,6 +44,22 @@
         <Return value={null} />
     </If>
 
+    <Call
+        module="growth"
+        in={{
+            ...$in.pick([
+                "origin",
+                "exported"
+            ]),
+            abi: $ctx.fields,
+            state: $ctx.build
+        }}
+    />
+
+    <If on={$ctx.growth != null && !$ctx.growth.valid}>
+        <Return value={null} />
+    </If>
+
     <Return
         value={{
             abi: {
@@ -57,7 +69,9 @@
             state: {
                 ...$ctx.build.types,
                 fields: $ctx.build.fields
-            }
+            },
+            growth: $ctx.growth,
+            uses_allocator: $ctx.growth != null && $ctx.growth.uses_allocator
         }}
     />
 </Module>

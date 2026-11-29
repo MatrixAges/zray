@@ -1,12 +1,12 @@
 <Module>
     <Type from="model" as="Expression" />
-    <Type from="effect/model" as="Operation" />
 
     <Args in={Expression.Input} out={Expression.Outcome} />
 
     <Store from="effect/operation" as="operation" />
+    <Store from="../../call_cache/cache" as="calls" />
 
-    <Call fn="budget" in={$in.steps} />
+    <Call fn="budget" in={$store.calls.table} />
 
     <If on={$ctx.budget.diagnostic != null}>
         <Return
@@ -17,15 +17,12 @@
     </If>
 
     <Call
-        fn="effect/submit"
+        fn="advance_budget"
         in={{
-            request: {
-                step: Operation.Step.Advance,
-                steps: $ctx.budget.steps
-            },
-            previous: $store.operation.exchange
+            table: $store.calls.table,
+            steps: $ctx.budget.steps
         }}
-        setter={[$store.operation.exchange]}
+        setter={[$store.calls.table]}
     />
 
     <Call fn="depth" in={$in.depth} />

@@ -6,7 +6,7 @@ pub const File = generation.File;
 const Exported = struct { callee: u32, variants: []const []const u8 };
 
 /// Groups public entry closures into compilation units. Source builds retain ordinary calls throughout
-/// each closure; only the top-level module crosses the static ABI. The initial seed keeps its hashed layout.
+/// each closure; only the top-level module crosses the static ABI.
 pub fn plan(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocator, functions: []const File, top: []const File, count: u32) ![]File {
     const paths = try allocator.alloc([]const u8, functions.len);
 
@@ -14,9 +14,6 @@ pub fn plan(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocat
 
     const scanner = try generation.Scanning.init(allocator, paths);
     const partitions = try allocator.alloc(u32, functions.len);
-
-    for (functions, partitions) |function, *owner| owner.* = partition(function.path, count);
-
     const arenas = try parallel.Arenas.init(io, allocator, functions.len);
 
     defer arenas.deinit();
@@ -31,14 +28,12 @@ pub fn plan(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocat
     try scanner.scanSeed(allocator, top, .{ .callees = top_callees, .variants = top_variants });
 
     var planned = try generation.demand.createSeed(workspace, .{
-        .owners = partitions,
         .callees = scanning.callees,
         .variants = scanning.variants,
         .inline_names = scanning.inline_names.?,
         .top_callees = top_callees,
         .top_variants = top_variants,
         .count = count,
-        .seed = !generation.groups.available,
     });
 
     defer planned.deinit();
@@ -55,24 +50,19 @@ pub fn plan(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocat
     for (exports, exported_ids) |row, *id| id.* = row.callee;
 
     var files: std.ArrayList(File) = .empty;
+    const sizes = try allocator.alloc(u64, functions.len);
 
-    if (generation.groups.available) {
-        const sizes = try allocator.alloc(u64, functions.len);
+    for (functions, sizes) |function, *size| size.* = @intCast(function.source.len);
 
-        for (functions, sizes) |function, *size| size.* = @intCast(function.source.len);
+    const grouped = try generation.groups.plan(allocator, .{ .callees = scanning.callees, .sizes = sizes, .roots = exported_ids, .partitions = count });
 
-        const grouped = try generation.groups.plan(allocator, .{ .callees = scanning.callees, .sizes = sizes, .roots = exported_ids, .partitions = count });
+    for (exported_ids, grouped.owners) |root, owner| partitions[root] = @intCast(owner);
 
-        for (exported_ids, grouped.owners) |root, owner| partitions[root] = @intCast(owner);
-
-        for (grouped.members, 0..) |members, index| {
-            for (members) |callee| try files.append(allocator, .{
-                .path = try directory(allocator, @intCast(index), count, functions[callee].path),
-                .source = functions[callee].source,
-            });
-        }
-    } else {
-        for (functions, partitions) |function, owner| try files.append(allocator, .{ .path = try directory(allocator, owner, count, function.path), .source = function.source });
+    for (grouped.members, 0..) |members, index| {
+        for (members) |callee| try files.append(allocator, .{
+            .path = try directory(allocator, @intCast(index), count, functions[callee].path),
+            .source = functions[callee].source,
+        });
     }
 
     for (scopes, 0..) |scope, index| {
@@ -129,10 +119,6 @@ const Roots = struct {
         self.modules[index] = try generation.rootBacked(allocator, self.workspace, modules.items, false);
     }
 };
-
-fn partition(name: []const u8, count: u32) u32 {
-    return @intCast(std.hash.Wyhash.hash(0, name) % count);
-}
 
 fn directory(allocator: std.mem.Allocator, scope: u32, count: u32, name: []const u8) ![]const u8 {
     if (scope == count) return name;

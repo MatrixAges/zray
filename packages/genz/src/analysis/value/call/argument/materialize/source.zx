@@ -23,10 +23,17 @@ export default function (in: Input): Output {
         ]),
         route: {
             ...in.pick([
-                "cache",
                 "value_functions",
                 "constructed_outputs"
             ]),
+            cache: {
+                ...in.cache.pick([
+                    "count",
+                    "metadata",
+                    "keys"
+                ]),
+                key: in.id
+            },
             ...argument.pick([
                 "kind",
                 "callee"

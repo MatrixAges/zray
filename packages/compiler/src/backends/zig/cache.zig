@@ -11,15 +11,15 @@ const WriterAction = if (generated_parser)
 else
     enum { Idle, Join, Drain, Spawn };
 
-const WriterPlan = struct {
+const WriterPlan = if (generated_parser) std.meta.Child(writer_rule.Output) else struct {
     finish: WriterAction,
     start: WriterAction,
 };
 
 const resident = if (generated_parser) @import("generated_generation_cache_resident") else void;
 
-const Resident = struct {
-    action: if (generated_parser) @FieldType(Result(resident), "action") else enum { Reuse, Open, Replace },
+const Resident = if (generated_parser) Result(resident) else struct {
+    action: enum { Reuse, Open, Replace },
     record_trace: bool,
 };
 
@@ -215,9 +215,8 @@ fn runWriter(self: *Self, mode: WriterMode) void {
 
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const schedule = writer_rule.executeIn(scratch.allocator(), &input) catch unreachable;
 
-        break :schedule WriterPlan{ .finish = schedule.finish, .start = schedule.start };
+        break :schedule (writer_rule.executeIn(scratch.allocator(), &input) catch unreachable).*;
     } else seedSchedule(mode, active, self.writer != null, waiting);
 
     self.completeWrites(plan.finish);
@@ -463,12 +462,11 @@ pub fn residentPlan(existing: ?[]const u8, path: []const u8, keep_trace: bool) R
         return .{ .action = action, .record_trace = keep_trace };
     }
 
-    const input: valueType(resident.Input) = .{ .existing = existing, .path = path, .resident = keep_trace };
+    const input: std.meta.Child(resident.Input) = .{ .existing = existing, .path = path, .resident = keep_trace };
     var buffer: [128]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-    const plan = zx.columns.invoke(resident.executeValue, scratch.allocator(), &input) catch unreachable;
 
-    return .{ .action = plan.action, .record_trace = plan.record_trace };
+    return zx.columns.invoke(resident.executeValue, scratch.allocator(), &input) catch unreachable;
 }
 
 fn fetchRoute(cached: ?*const [32]u8, key: *const [32]u8, storage: bool) Route {
@@ -478,7 +476,7 @@ fn fetchRoute(cached: ?*const [32]u8, key: *const [32]u8, storage: bool) Route {
         return if (storage) .Stored else .Missing;
     }
 
-    const input: valueType(lookup.Input) = .{ .resident = if (cached) |old| old else null, .key = key, .storage = storage };
+    const input: std.meta.Child(lookup.Input) = .{ .resident = if (cached) |old| old else null, .key = key, .storage = storage };
     var fixed = std.heap.FixedBufferAllocator.init(&.{});
 
     return zx.columns.invoke(lookup.executeValue, fixed.allocator(), &input) catch unreachable;
@@ -486,10 +484,6 @@ fn fetchRoute(cached: ?*const [32]u8, key: *const [32]u8, storage: bool) Route {
 
 fn Result(comptime entry: type) type {
     return @typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload;
-}
-
-fn valueType(comptime Input: type) type {
-    return if (@typeInfo(Input) == .pointer) std.meta.Child(Input) else Input;
 }
 
 const Previous = struct { pending: usize, source: []const u8 };
@@ -662,7 +656,7 @@ const Storage = struct {
                 else => unreachable,
             }) orelse return false;
 
-            break :generated .{ .path = encoded.path, .header = encoded.header };
+            break :generated zx.columns.view(Frame, encoded);
         } else seed: {
             const header = self.seedHeader(&seed_buffer, &key_hex, source.len, false) orelse return false;
 

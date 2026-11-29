@@ -2,14 +2,22 @@
     <Type from="index" as="IO" />
     <Type from="model" as="Lint" />
 
-    <Args in={Lint.CommandInput} out={Lint.CommandAction} />
+    <Args in={Lint.CommandInput} out={Lint.Command} />
 
     <If on={$in.workspace}>
-        <Return value={Lint.CommandAction.Workspace} />
+        <Return
+            value={{
+                action: Lint.CommandAction.Workspace
+            }}
+        />
     </If>
 
     <If on={$in.semantic}>
-        <Return value={Lint.CommandAction.Semantic} />
+        <Return
+            value={{
+                action: Lint.CommandAction.Semantic
+            }}
+        />
     </If>
 
     <Call
@@ -21,14 +29,28 @@
     />
 
     <If on={$ctx.resolve_layout != IO.Layout.Unknown}>
-        <Return value={Lint.CommandAction.Configuration} />
+        <Return
+            value={{
+                action: Lint.CommandAction.Configuration
+            }}
+        />
     </If>
 
     <Call fn="is_source" in={$in.input_path} />
 
     <If on={!$ctx.is_source}>
-        <Return value={Lint.CommandAction.InvalidInput} />
+        <Return
+            value={{
+                action: Lint.CommandAction.InvalidInput,
+                diagnostic:
+                    "lint requires ZX, RX, pkg.yaml, pkg.lock.json or an explicit --kind selection\n"
+            }}
+        />
     </If>
 
-    <Return value={Lint.CommandAction.Source} />
+    <Return
+        value={{
+            action: Lint.CommandAction.Source
+        }}
+    />
 </Module>

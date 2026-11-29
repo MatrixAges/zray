@@ -54,9 +54,7 @@ pub fn load(memo: *Memo, source: []const u8) Error!void {
 
 fn materialize(comptime Record: type, payload: std.mem.Allocator, record: anytype) Error!Record {
     if (Record == Memo.Settled) {
-        const passed = try row_output.retainRows(Function.Contribution, payload, record.passed);
-
-        return .{ .passed = passed, .output = std.mem.bytesAsSlice(@import("../summaries.zig").Level, record.levels), .used = false };
+        return .{ .passed = zx.columns.view(@FieldType(Record, "passed"), record.passed), .output = std.mem.bytesAsSlice(@import("../summaries.zig").Level, record.levels), .used = false };
     }
 
     if (Record == Memo.Demanded) {

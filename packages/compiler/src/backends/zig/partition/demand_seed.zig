@@ -8,14 +8,12 @@ pub const Scope = struct { copies: []const u32, stubs: Values };
 pub const Plan = struct { scopes: []const Scope, exports: Values };
 
 pub const Input = struct {
-    owners: []const u32,
     callees: []const []const u32,
     variants: []const []const []const u8,
     inline_names: []const []const []const u8,
     top_callees: []const []const u32,
     top_variants: []const []const []const u8,
     count: u32,
-    seed: bool,
 };
 
 pub const Owned = struct {
@@ -47,18 +45,15 @@ fn create(allocator: std.mem.Allocator, input: Input) std.mem.Allocator.Error!Pl
 
     var state = Scopes{
         .allocator = allocator,
-        .partitions = input.owners,
         .references = references,
         .inline_names = input.inline_names,
         .stubs = try allocator.alloc(Demands, @as(usize, input.count) + 1),
         .copies = try allocator.alloc(Copies, @as(usize, input.count) + 1),
-        .seed = input.seed,
     };
 
     @memset(state.stubs, .empty);
     @memset(state.copies, .empty);
 
-    if (input.seed) for (input.owners, references) |scope, calls| try state.demand(scope, calls);
     for (input.top_callees, input.top_variants) |callees, variants| try state.demand(input.count, .{ .callees = callees, .variants = variants });
 
     const scopes = try allocator.alloc(Scope, state.stubs.len);
@@ -84,21 +79,15 @@ fn publish(allocator: std.mem.Allocator, values: Demands, copies: Copies) std.me
 /// Functions are referred to by their index in the planned function list.
 const Scopes = struct {
     allocator: std.mem.Allocator,
-    partitions: []const u32,
     references: []const Reference,
     inline_names: []const []const []const u8,
     stubs: []Demands,
     copies: []Copies,
     exports: Demands = .empty,
-    seed: bool,
     /// Records every call from `scope` into a function owned by another scope.
     fn demand(self: *Scopes, scope: u32, calls: Reference) !void {
         for (calls.callees, calls.variants) |callee, variant| {
-            if (self.partitions[callee] == scope) continue;
-
-            const seed_import = self.seed and self.references[callee].callees.len <= 1;
-
-            if (seed_import or inlined(self.inline_names[callee], variant)) {
+            if (inlined(self.inline_names[callee], variant)) {
                 if ((try self.copies[scope].getOrPut(self.allocator, callee)).found_existing) continue;
                 try self.demand(scope, self.references[callee]);
 

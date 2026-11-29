@@ -35,16 +35,22 @@
 
     <If on={$in.slot.reusable != null}>
         <Call
-            fn="index.observe"
+            module="classify_reuse"
             in={{
-                operation: Snapshot.Operation.Classify,
                 path: $in.slot.path,
                 previous: $in.slot.reusable.request
             }}
         />
 
-        <If on={$ctx.observe.failure != null}>
-            <Call fn="probe_fact" in={$ctx.observe} />
+        <If on={$ctx.classify_reuse.failure != null}>
+            <Call
+                fn="probe_fact"
+                in={$ctx.classify_reuse.pick([
+                    "kind",
+                    "tag",
+                    "failure"
+                ])}
+            />
 
             <Return
                 value={{
@@ -60,7 +66,7 @@
             />
         </If>
 
-        <If on={$ctx.observe.unchanged}>
+        <If on={$ctx.classify_reuse.unchanged}>
             <Return
                 value={{
                     admission: $ctx.admit,

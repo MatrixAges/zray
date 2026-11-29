@@ -1,8 +1,9 @@
 <Module>
     <Type from="model" as="Cache" />
     <Type from="../../package/archive/extract/model" as="Extract" />
+    <Type from="../../package/archive/extract/receipt_model" as="Receipt" />
 
-    <Args in={Cache.Extraction} out={Cache.Result} />
+    <Args in={Cache.Extraction} out={Receipt.Output.Omit("body")} />
 
     <Call
         module="../../package/archive/extract/receipt"
@@ -12,22 +13,8 @@
         }}
     />
 
-    <If on={$ctx.receipt.validation != null}>
-        <Return
-            value={{
-                status: Cache.Status.ArchiveRejected,
-                tar_error: $ctx.receipt.validation
-            }}
-        />
-    </If>
-
     <If on={$ctx.receipt.status != Extract.Status.Valid}>
-        <Return
-            value={{
-                status: Cache.Status.ArchiveRejected,
-                entry_error: $ctx.receipt.status
-            }}
-        />
+        <Return value={$ctx.receipt.omit(["body"])} />
     </If>
 
     <Call fn="receipt_path" in={$in.staged.staging} />
@@ -40,9 +27,5 @@
         }}
     />
 
-    <Return
-        value={{
-            status: Cache.Status.Ready
-        }}
-    />
+    <Return value={$ctx.receipt.omit(["body"])} />
 </Module>

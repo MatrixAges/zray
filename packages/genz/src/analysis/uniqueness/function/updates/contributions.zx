@@ -1,16 +1,14 @@
 import integers from "std:integer"
-import readU32 from "core/column_view/u32"
-import memory from "memory"
 
 import merge from "./merge"
 
 import type { AtomicRows } from "memory"
-import type { ContributionRows } from "../result/columns"
+import type { Contributions } from "../summary/model"
 import type { Batch as Output, Cell } from "./model"
 
 export type Input = {
     inputs: AtomicRows,
-    contributions: ContributionRows
+    contributions: Contributions
 }
 
 export default function (in: Input): Output {
@@ -24,13 +22,10 @@ export default function (in: Input): Output {
         updates,
         index: 0
     }, {
-        while: state => state.index < contributions.count,
+        while: state => state.index < contributions.callees.length,
         next: state => {
-            const callee = readU32({
-                ...contributions.callees,
-                row: state.index
-            })
-            const levels = memory.borrowListBytes(contributions.levels, state.index)
+            const callee = contributions.callees[state.index]
+            const levels = contributions.guarantees[state.index]
             const previous_count = state.updates.length
 
             state.updates = merge({

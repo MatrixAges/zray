@@ -9,58 +9,18 @@ const unset = Scratch.unset;
 
 pub fn lower(self: *Lower, output: ?*@import("../node/blocks.zig").DeclarationSequence.Output, exported: bool) Lower.Error!void {
     if (self.shared_types) return shared(self, output.?);
+    if (@import("genz_options").generated_analysis) return TypeDefinitions.build(self, output, exported);
 
-    const has_lists = if (@import("genz_options").generated_analysis)
-        try TypeDefinitions.build(self, output, exported)
-
-    else
-        try seedDefinitions(self, output.?, exported);
+    const has_lists = try seedDefinitions(self, output.?, exported);
 
     self.abi_types = self.types;
     self.abi_layouts = self.layouts;
 
-    if (!@import("genz_options").generated_analysis) {
-        try @import("type_bundle/seed.zig").stateTypes(self, output, exported);
-    }
+    try @import("type_bundle/seed.zig").stateTypes(self, output, exported);
 
     if (has_lists) {
-        if (@import("genz_options").generated_analysis) {
-            try appendGrowth(self, output, exported);
-        } else {
-            try output.?.appendSlice(self.allocator, &try @import("growth/declarations_seed.zig").declarations(self, exported));
-        }
+        try output.?.appendSlice(self.allocator, &try @import("growth/declarations_seed.zig").declarations(self, exported));
     }
-}
-
-/// List growth emitted into generated code: an append allocates a buffer with a header recording its capacity and the
-/// length of the furthest value built on it. Appending to a value at that frontier writes in place and moves the
-/// frontier; any other value copies, so older values never see the write. Only the values the uniqueness plan proves
-/// headered are checked, and a pop of a unique headered value hands the frontier back. A loop whose state must own a
-/// list renews it once on entry, copying the records on the way so the loop never writes into its initial value.
-fn appendGrowth(self: *Lower, output: ?*@import("../node/blocks.zig").DeclarationSequence.Output, exported: bool) Lower.Error!void {
-    const publication = @import("construction/publication.zig");
-    const entry = @import("generated_growth_declarations");
-    const Parameter = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
-    const indirect = @typeInfo(Parameter) == .pointer;
-    const Input = if (indirect) std.meta.Child(Parameter) else Parameter;
-    const Bases = std.meta.Child(@FieldType(Input, "bases"));
-    const bases = publication.snapshot(Bases, self);
-    const input: Input = .{ .bases = &bases, .exported = exported, .shared_types = self.shared_types };
-    const result = entry.executeValue(self.allocator, if (indirect) &input else input) catch |err| return publication.failure(err);
-
-    if (!result.valid) return error.OutOfMemory;
-
-    const first = self.builder.nodes.declaration_rows.tags.items.len;
-    const Output = std.meta.Child(entry.Output);
-
-    @import("../node/import_module.zig").appendBorrowed(self.allocator, self.builder.nodes, Output, result) catch |err| return publication.failure(err);
-
-    self.uses_allocator = self.uses_allocator or result.uses_allocator;
-
-    if (output) |roots| try roots.spans.append(.{
-        .start = @intCast(first),
-        .len = result.declaration_count,
-    });
 }
 
 fn seedDefinitions(self: *Lower, output: *std.ArrayList(node.Declaration), exported: bool) Lower.Error!bool {
@@ -320,7 +280,7 @@ fn view(self: *Lower, index: usize) Lower.Error!void {
 const TypeDefinitions = struct {
     const generated = @import("generated_abi_definitions");
 
-    pub fn build(self: *Lower, declarations: ?*@import("../node/blocks.zig").DeclarationSequence.Output, exported: bool) Lower.Error!bool {
+    pub fn build(self: *Lower, declarations: ?*@import("../node/blocks.zig").DeclarationSequence.Output, exported: bool) Lower.Error!void {
         const Input = std.meta.Child(generated.Input);
         const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
 
@@ -331,8 +291,7 @@ const TypeDefinitions = struct {
             .borrowed = self.state_plan.borrowed,
             .keys = std.mem.sliceAsBytes(self.state_plan.keys),
             .names = self.type_names,
-            .base = @intCast(self.builder.nodes.expressions.tags.items.len),
-            .field_base = @intCast(self.builder.nodes.field_columns.count()),
+            .origin = &@import("construction/publication.zig").snapshot(std.meta.Child(@FieldType(Input, "origin")), self),
             .exported = exported,
         };
 
@@ -344,11 +303,15 @@ const TypeDefinitions = struct {
 
         self.types = adoptIds(result.abi.values);
         self.layouts = adoptIds(result.abi.layouts);
+        self.abi_types = self.types;
+        self.abi_layouts = self.layouts;
         self.state_types = adoptIds(result.state.values);
         self.state_layouts = adoptIds(result.state.layouts);
         self.view_types = adoptIds(result.state.views);
 
-        return result.abi.has_lists;
+        if (result.growth) |growth| try appendTypeRows(self, declarations, growth);
+
+        self.uses_allocator = self.uses_allocator or result.uses_allocator;
     }
 };
 
@@ -425,7 +388,6 @@ pub const TypeScratch = struct {
     const Id = @import("../node.zig").ExpressionId;
     const Self = @This();
     pub const unset: Id = @fromBackingInt(std.math.maxInt(u32));
-    const generated = @import("genz_options").generated_analysis;
 
     pub const Columns = struct {
         abi_types: []Id = &.{},
@@ -444,8 +406,6 @@ pub const TypeScratch = struct {
     }
     pub fn prepare(self: *Self, count: usize) std.mem.Allocator.Error!Columns {
         std.debug.assert(self.dirty == 0);
-
-        if (!generated) return @import("types/scratch_seed.zig").prepare(self, count);
 
         const plan_entry = @import("generated_type_scratch_plan");
         const PlanInput = std.meta.Child(plan_entry.Input);
@@ -483,7 +443,6 @@ pub const TypeScratch = struct {
         return self.columns;
     }
     pub fn reset(self: *Self) void {
-        if (!generated) return @import("types/scratch_seed.zig").reset(self);
         if (self.dirty == 0) return;
 
         const entry = @import("generated_type_scratch_reset");

@@ -150,15 +150,7 @@ fn report(context: Compile.Context, step: anytype) !Compile.Status {
     const outcome = step.outcome.?;
 
     if (outcome == .MissingPublicModules) return error.MissingPublicModules;
-
-    if (step.failure) |failure| {
-        if (failure.error_name) |name| {
-            try context.stderr.print("{s}: semantic lint: {s}\n", .{ context.options.input, name });
-        } else if (failure.diagnostic) |message| {
-            try context.stderr.writeAll(message);
-        }
-    }
-
+    if (step.diagnostic) |message| try context.stderr.writeAll(message);
     if (step.configuration) |result| _ = try configuration.report(context, result);
 
     return switch (outcome) {

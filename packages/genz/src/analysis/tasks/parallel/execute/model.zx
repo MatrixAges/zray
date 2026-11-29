@@ -5,14 +5,23 @@ import type { Sequence } from "../../../node_headers/block/sequence/model"
 
 export { ExpressionKind } from "core/expression_table/kinds"
 
+export type ParallelColumns = {
+    payloads: u32[],
+    parallel_first: u32[],
+    parallel_count: u32[],
+    parallel_tasks: u32[],
+    parallel_fields: u32?[]
+}
+
 export type Source = {
     tasks: u32[],
     fields: u32?[],
-    object_names?: u8[][]
+    field_first: u64,
+    object_names?: string[]
 }
 
 export type Evaluation = RegularInput.Omit("result_type") & {
-    parallel: Source
+    parallel: ParallelColumns
 }
 
 export type Input = Source & {

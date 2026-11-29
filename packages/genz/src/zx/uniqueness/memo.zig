@@ -14,7 +14,7 @@ const Table = @import("memo/table.zig").Table;
 /// in the same state replays what it passed on instead of being analyzed again; the replay meets the same
 /// contributions in the same order, which keeps the worklist order and the result unchanged. Records persist across
 /// builds by `save` and `load`, so an edit only analyzes the bodies whose state it changes.
-pub const Settled = struct { passed: []const Function.Contribution, output: []const Level, used: bool = true };
+pub const Settled = struct { passed: if (generated_encoding) @import("program/visits.zig").Analysis.Passed else []const Function.Contribution, output: []const Level, used: bool = true };
 /// A demand pass also reads the demands on its callees' inputs and its own output, and leaves its growth copies.
 pub const Demanded = struct { marks: []const Function.Mark, normalized: []const Normalized, renewed: []const Renewed, grew: bool, used: bool = true };
 pub const Normalized = Growth.Normalized;

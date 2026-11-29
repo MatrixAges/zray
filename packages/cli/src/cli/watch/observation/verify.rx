@@ -4,21 +4,11 @@
     <Args in={Snapshot.Verification} out={Snapshot.ScanResult} />
 
     <Call
-        fn="index.observe"
-        in={
-        {
-            operation: Snapshot.Operation.Clock,
-            enabled: $in.versioned && $in.consistent
-        }
-        }
-    />
-
-    <Call
         module="scan"
         in={{
             rows: $in.rows,
             consistent: $in.consistent,
-            started: $ctx.observe.started,
+            versioned: $in.versioned,
             reuse_versions: false
         }}
     />

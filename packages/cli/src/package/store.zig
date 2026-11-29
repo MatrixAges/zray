@@ -129,7 +129,6 @@ pub fn prepare(io: std.Io, allocator: std.mem.Allocator, release: pkgs.Index.Rel
 
     return switch (result.status) {
         .Ready => allocator.dupe(u8, initial.package.?),
-        .ArchiveRejected => unreachable,
         inline else => |reason| @field(anyerror, @tagName(reason)),
     };
 }
@@ -399,7 +398,7 @@ fn extractToStage(io: std.Io, staged: Staged) !void {
     const archive_input = archiveInput(&unpacked, package, &gzip);
     const result = try stage.execute(&temporary, &.{ .archive = &archive_input, .staged = staged }, &host, io);
 
-    try checkExtraction(.{ .validation = result.tar_error, .status = result.entry_error orelse .Valid });
+    try checkExtraction(result);
 }
 
 const Unpacked = struct {
@@ -456,15 +455,9 @@ fn archiveInput(unpacked: *const Unpacked, directory: std.Io.Dir, gzip: *Gzip) A
 }
 
 fn checkExtraction(result: anytype) !void {
-    if (result.validation) |validation| {
-        switch (validation) {
-            .Valid, .Next => unreachable,
-            inline else => |reason| return @field(anyerror, @tagName(reason)),
-        }
-    }
-
     switch (result.status) {
         .Valid => {},
+        .Next => unreachable,
         inline else => |reason| return @field(anyerror, @tagName(reason)),
     }
 }

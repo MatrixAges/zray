@@ -8,7 +8,12 @@
         <If on={$in.text.issue != null}>
             <Call fn="output_issue" in={$in.text.issue} />
 
-            <Return value={$ctx.output_issue} />
+            <Return
+                value={{
+                    status: IO.Status.Failed,
+                    diagnostic: $ctx.output_issue
+                }}
+            />
         </If>
 
         <Call module="cache/complete" in={$in} />

@@ -158,13 +158,6 @@ pub fn currentCapacity(self: *const Self) usize {
     return capacity;
 }
 
-/// The digest of the source last parsed for `path`.
-pub fn sourceDigest(self: *const Self, path: []const u8) ?[32]u8 {
-    const entry = self.entries.get(path) orelse return null;
-
-    return entry.digest;
-}
-
 pub fn get(self: *Self, source: []const u8, path: []const u8) std.mem.Allocator.Error!*const parser.Result {
     const entry = try self.getEntry(true, source, path);
 
@@ -211,13 +204,6 @@ pub const Request = struct { source: []const u8, path: []const u8 };
 const Source = @import("project.zig").Source;
 const max_parse_batch = 16;
 
-const Requests = struct {
-    items: []const Request,
-    fn at(self: Requests, row: usize) Request {
-        return self.items[row];
-    }
-};
-
 const Registered = struct {
     sources: []const Source,
     paths: []const []const u8,
@@ -226,21 +212,7 @@ const Registered = struct {
     }
 };
 
-/// Parses on all cores the modules `getModule` has no current result for, so a later walk over them only reads. Each
-/// result keeps its own arena over the thread-safe page-level allocator, whichever thread parsed it.
-pub fn prefetch(self: *Self, requests: []const Request) std.mem.Allocator.Error!void {
-    return self.prefetchInto(Requests{ .items = requests }, requests.len, ModuleResult, null);
-}
-
-/// Fills the result for each request in the same order. Paths must be distinct. The views remain valid under
-/// the same conditions as `getModule` results.
-pub fn prefetchModules(self: *Self, requests: []const Request, modules: []*const ModuleResult) std.mem.Allocator.Error!void {
-    std.debug.assert(requests.len == modules.len);
-
-    return self.prefetchInto(Requests{ .items = requests }, requests.len, ModuleResult, modules);
-}
-
-/// The source and canonical path columns are borrowed until all workers finish.
+/// Parses missing modules in parallel. The source and canonical path columns are borrowed until all workers finish.
 pub fn prefetchRegistered(self: *Self, allocator: std.mem.Allocator, sources: []const Source, paths: []const []const u8) std.mem.Allocator.Error!Prefetched {
     std.debug.assert(sources.len == paths.len);
 
@@ -248,12 +220,14 @@ pub fn prefetchRegistered(self: *Self, allocator: std.mem.Allocator, sources: []
 
     errdefer allocator.free(entries);
 
-    try self.prefetchInto(Registered{ .sources = sources, .paths = paths }, sources.len, Entry, entries);
+    try self.prefetchInto(.{ .sources = sources, .paths = paths }, entries);
 
     return .{ .cache = self, .sources = sources, .paths = paths, .entries = entries };
 }
 
-fn prefetchInto(self: *Self, requests: anytype, count: usize, comptime Output: type, outputs: ?[]*const Output) std.mem.Allocator.Error!void {
+fn prefetchInto(self: *Self, requests: Registered, output: []*const Entry) std.mem.Allocator.Error!void {
+    const count = output.len;
+
     if (count == 0) return;
 
     const parallel = zx.parallel;
@@ -269,12 +243,6 @@ fn prefetchInto(self: *Self, requests: anytype, count: usize, comptime Output: t
     @memset(results, null);
     @memset(staging, .init(std.heap.smp_allocator));
 
-    const output: BatchOutput = binding: {
-        const views = outputs orelse break :binding .none;
-
-        break :binding if (Output == Entry) .{ .entries = views } else .{ .modules = views };
-    };
-
     if (comptime generated) {
         const ready = try self.allocator.alloc(bool, count);
 
@@ -282,9 +250,8 @@ fn prefetchInto(self: *Self, requests: anytype, count: usize, comptime Output: t
         @memset(ready, false);
 
         const memory = zx.memory;
-        const registered = comptime @hasField(@TypeOf(requests), "paths");
-        const paths = if (registered) memory.borrowTextSlice(requests.paths) else memory.borrowTextColumn("path", requests.items);
-        const texts = memory.borrowTextColumn("source", if (registered) requests.sources else requests.items);
+        const paths = memory.borrowTextSlice(requests.paths);
+        const texts = memory.borrowTextColumn("source", requests.sources);
 
         var work: ParseWork = .{
             .cache = self,
@@ -303,9 +270,9 @@ fn prefetchInto(self: *Self, requests: anytype, count: usize, comptime Output: t
 
     const Seed = struct {
         cache: *const Self,
-        requests: @TypeOf(requests),
+        requests: Registered,
         results: []?*Entry,
-        output: BatchOutput,
+        output: []*const Entry,
         staging: []std.heap.ArenaAllocator,
         batch_size: usize,
         next: std.atomic.Value(usize) = .init(0),
@@ -330,7 +297,7 @@ fn prefetchInto(self: *Self, requests: anytype, count: usize, comptime Output: t
                     var digest: Digest = undefined;
 
                     if (lookup(existing, request.source, false, &digest) == .Reuse) {
-                        if (work.output != .none) work.output.bind(index, existing.?);
+                        work.output[index] = existing.?;
                     } else work.results[index] = stageResult(staged, &scratch, request, digest) catch {
                         work.failed.store(true, .monotonic);
 
@@ -361,9 +328,8 @@ fn prefetchInto(self: *Self, requests: anytype, count: usize, comptime Output: t
     for (results, 0..) |result, index| {
         if (result) |value| {
             const path = requests.at(index).path;
-            const entry = try self.adopt(path, self.entries.probe(path), value);
 
-            if (output != .none) output.bind(index, entry);
+            output[index] = try self.adopt(path, self.entries.probe(path), value);
         }
 
         kept += 1;
@@ -372,26 +338,13 @@ fn prefetchInto(self: *Self, requests: anytype, count: usize, comptime Output: t
     if (work.failed.load(.monotonic)) return error.OutOfMemory;
 }
 
-const BatchOutput = union(enum) {
-    none,
-    entries: []*const Entry,
-    modules: []*const ModuleResult,
-    fn bind(self: BatchOutput, index: usize, entry: *const Entry) void {
-        switch (self) {
-            .none => unreachable,
-            .entries => |views| views[index] = entry,
-            .modules => |views| views[index] = &entry.result,
-        }
-    }
-};
-
 const ParseWork = struct {
     cache: *const Self,
     paths: *const zx.memory.TextColumn,
     texts: *const zx.memory.TextColumn,
     results: []?*Entry,
     ready: []bool,
-    output: BatchOutput,
+    output: []*const Entry,
     staging: []std.heap.ArenaAllocator,
     next: std.atomic.Value(usize) = .init(0),
     failed: std.atomic.Value(bool) = .init(false),
@@ -439,7 +392,6 @@ const ParseWork = struct {
                 .cache = &cache_view,
                 .sources = &sources_view,
                 .range = &range_view,
-                .has_output = work.output != .none,
             };
 
             defer _ = batch_arena.reset(.retain_capacity);
@@ -468,7 +420,7 @@ const ParseWork = struct {
                 work.results[row] = try stageResult(staged, scratch, .{ .path = miss.path, .source = miss.source }, miss.digest[0..@sizeOf(Digest)].*);
                 work.ready[row] = true;
             } else {
-                work.output.bind(row, entries[@intCast(item.hit.?)]);
+                work.output[row] = entries[@intCast(item.hit.?)];
             }
         }
     }
@@ -482,7 +434,7 @@ fn stageResult(staged: std.mem.Allocator, scratch: *zx.Arena, request: Request, 
     return entry;
 }
 
-fn publishPrefetched(self: *Self, requests: anytype, work: *const ParseWork) std.mem.Allocator.Error!void {
+fn publishPrefetched(self: *Self, requests: Registered, work: *const ParseWork) std.mem.Allocator.Error!void {
     const rule = @import("generated_parse_cache_publish");
     const results = work.results;
 
@@ -512,10 +464,8 @@ fn publishPrefetched(self: *Self, requests: anytype, work: *const ParseWork) std
     for (plan.rows) |selected| {
         const row: usize = @intCast(selected);
         const path = requests.at(row).path;
-        const entry = try self.adopt(path, self.entries.probe(path), results[row].?);
 
-        if (work.output != .none) work.output.bind(row, entry);
-
+        work.output[row] = try self.adopt(path, self.entries.probe(path), results[row].?);
         committed = row + 1;
     }
 
@@ -623,14 +573,10 @@ fn getEntry(self: *Self, comptime native: bool, source: []const u8, path: []cons
     var digest: [32]u8 = undefined;
     const found = self.entries.probe(path);
 
-    switch (lookup(found.existing, source, native, &digest)) {
-        .Reuse => {
-            self.reused += 1;
+    if (lookup(found.existing, source, native, &digest) == .Reuse) {
+        self.reused += 1;
 
-            return found.existing.?;
-        },
-        .Upgrade => digest = found.existing.?.digest,
-        .Parse => {},
+        return found.existing.?;
     }
 
     var prepared = Entry.init(digest, if (native)
@@ -644,7 +590,7 @@ fn getEntry(self: *Self, comptime native: bool, source: []const u8, path: []cons
 }
 
 const Probe = if (generated) @import("generated_parse_cache_probe") else void;
-const Action = if (generated) @FieldType(@typeInfo(@TypeOf(Probe.executeValue(undefined, undefined))).error_union.payload, "action") else enum { Reuse, Upgrade, Parse };
+const Action = if (generated) @FieldType(@typeInfo(@TypeOf(Probe.executeValue(undefined, undefined))).error_union.payload, "action") else enum { Reuse, Parse };
 
 fn lookup(entry: ?*const Entry, source: []const u8, native: bool, digest: *Digest) Action {
     if (comptime generated) {
@@ -669,7 +615,7 @@ fn lookup(entry: ?*const Entry, source: []const u8, native: bool, digest: *Diges
 
     if (entry) |cached| {
         if (cached.text) |text| {
-            if (zx.bytes.equal(text, source)) return if (native and cached.result == .indexed) .Upgrade else .Reuse;
+            if (zx.bytes.equal(text, source)) return .Reuse;
         }
     }
 
@@ -679,5 +625,5 @@ fn lookup(entry: ?*const Entry, source: []const u8, native: bool, digest: *Diges
 
     if (!std.mem.eql(u8, &previous.digest, digest)) return .Parse;
 
-    return if (native and previous.result == .indexed) .Upgrade else .Reuse;
+    return .Reuse;
 }
