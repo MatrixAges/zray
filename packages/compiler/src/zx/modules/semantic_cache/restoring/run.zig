@@ -276,7 +276,7 @@ const PlanningView = struct {
 
         var preflight: AdmissionView = undefined;
 
-        preflight.init(module, current, decoded, &previous_modules, &current_modules);
+        preflight.init(module.dependencies, current.dependencies, current.verified.native);
 
         const transaction: Transaction = .{
             .preflight = &preflight.input,
@@ -290,15 +290,9 @@ const PlanningView = struct {
         const Record = @import("../../module_record.zig");
         const RecordColumns = @import("../../module_record.zig").Columns;
         const AdmissionInput = std.meta.Child(@FieldType(Transaction, "preflight"));
-        const CachedModules = std.meta.Child(@FieldType(AdmissionInput, "cached_modules"));
-        const AdmissionSignatures = std.meta.Child(@FieldType(AdmissionInput, "signatures"));
         const Dependencies = std.meta.Child(@FieldType(AdmissionInput, "dependencies"));
         const Columns = std.meta.Child(@FieldType(Dependencies, "previous"));
         const Header = std.meta.Child(@FieldType(Columns, "header"));
-        const Control = std.meta.Child(@typeInfo(@FieldType(AdmissionInput, "control")).optional.child);
-
-        control: Control,
-        signatures: AdmissionSignatures,
         previous: Rows,
         incoming: Rows,
         previous_header: Header,
@@ -309,43 +303,17 @@ const PlanningView = struct {
         input: AdmissionInput,
         const Self = @This();
 
-        pub fn init(self: *Self, module: *const Artifact.Module, current: *const Current, decoded: bool, previous_modules: anytype, current_modules: anytype) void {
-            const unchecked = if (decoded) null else if (module.function) |*value| value else null;
-
-            if (unchecked) |value| {
-                self.control = .{
-                    .control = zx.columns.pointer(@FieldType(Control, "control"), value.body.control),
-                    .root = if (value.body.root) |root| @backingInt(root) else null,
-                };
-            }
-
-            self.previous = .borrow(module.dependencies);
-            self.incoming = .borrow(current.dependencies);
+        pub fn init(self: *Self, previous: []const Record.Import, current: []const Record.Import, verified_native: bool) void {
+            self.previous = .borrow(previous);
+            self.incoming = .borrow(current);
             self.previous_header = self.previous.header.view(Header);
             self.incoming_header = self.incoming.header.view(Header);
             self.previous_rows = self.previous.view(&self.previous_header);
             self.incoming_rows = self.incoming.view(&self.incoming_header);
             self.dependencies = .{ .previous = &self.previous_rows, .current = &self.incoming_rows };
-            self.signatures = ir.SignatureTable.borrow(AdmissionSignatures, &module.functions);
-
-            self.input = .{
-                .signatures = &self.signatures,
-                .cached_modules = zx.columns.pointer(*const CachedModules, previous_modules),
-                .current_modules = zx.columns.pointer(*const CachedModules, current_modules),
-                .types = module.type_imports.len,
-                .current_types = current.aliases.len,
-                .functions = module.function_imports.len,
-                .current_functions = current.imports.len,
-                .constants = module.constant_imports.len,
-                .current_constants = current.constant_imports.len,
-                .members = module.members.len,
-                .current_members = current.members.len,
-                .decoded = decoded,
-                .verified_native = current.verified.native,
-                .dependencies = &self.dependencies,
-                .control = if (unchecked != null) &self.control else null,
-            };
+            self.input = .{ .verified_native = verified_native, .dependencies = &self.dependencies };
         }
+
         const Rows = struct {
             header: RecordColumns,
             names: zx.memory.ReadColumn,

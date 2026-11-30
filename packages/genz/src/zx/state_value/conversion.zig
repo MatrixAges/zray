@@ -75,7 +75,6 @@ pub fn convertStateValue(allocator: std.mem.Allocator, frame: *const Ast.AstWrit
 
 pub fn convert(self: *Lower, body: anytype, id: ir.TypeId, value: node.ExpressionId, mode: Mode) Lower.Error!node.ExpressionId {
     if (!generated) return @import("conversion_seed.zig").convert(self, body, id, value, mode);
-    if (!self.state_plan.represented(self.program, id)) return value;
 
     return Emission.lower(self, body, id, value, mode);
 }
@@ -93,6 +92,7 @@ pub fn read(self: *Lower, id: ir.TypeId, value: node.ExpressionId) Lower.Error!n
 
 pub const Emission = struct {
     const zx = @import("zx");
+    const failure = @import("../construction/publication.zig").failure;
     const runner = @import("generated_prepare_state_conversion");
     const Request = std.meta.Child(runner.Input);
     const View = std.meta.Child(@FieldType(Request, "view"));
@@ -106,9 +106,6 @@ pub const Emission = struct {
     pub const PlanningMode = @FieldType(Conversion, "mode");
 
     pub fn lower(self: *Lower, body: anytype, id: ir.TypeId, value: node.ExpressionId, mode: Mode) Lower.Error!node.ExpressionId {
-        return lowerWithStorage(self, body, body, id, value, mode);
-    }
-    pub fn lowerWithStorage(self: *Lower, borrow_storage: anytype, body: anytype, id: ir.TypeId, value: node.ExpressionId, mode: Mode) Lower.Error!node.ExpressionId {
         var scratch = std.heap.ArenaAllocator.init(self.workspace);
         var buffer: [std.heap.page_size_min]u8 = undefined;
         var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
@@ -130,7 +127,7 @@ pub const Emission = struct {
         const published = emitter.executeIn(temporary, &call) catch |err| return failure(err);
         const unpackSpan = @import("../construction/publication.zig").unpackSpan;
 
-        try borrow_storage.append(unpackSpan(published.binding));
+        try body.append(unpackSpan(published.binding));
         try body.append(unpackSpan(published.body));
 
         return @fromBackingInt(published.root);
@@ -186,33 +183,12 @@ pub const Emission = struct {
 
         const serial = self.serial;
         const declarations = self.task_declarations.count();
-        const request: Request = .{ .view = &view, .resources = &resources, .check_view = check_view };
+        const request: Request = .{ .view = &view, .resources = &resources, .check_view = check_view, .value = @backingInt(value), .shared = self.shared_types, .capture = capture };
         const prepared = (runner.executeIn(temporary, &request) catch |err| return failure(err)) orelse return null;
 
         std.debug.assert(serial == self.serial and declarations == self.task_declarations.count());
 
-        return .{
-            .plan = zx.columns.pointer(@FieldType(Input, "plan"), prepared.plan),
-            .layouts = prepared.layouts,
-            .targets = prepared.targets,
-            .elements = prepared.elements,
-            .origins = prepared.origins,
-            .referenced = self.state_plan.borrowed,
-            .value = @backingInt(value),
-            .shared = self.shared_types,
-            .capture = capture,
-            .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
-            .statement_base = @intCast(self.builder.nodes.statements.tags.items.len),
-            .field_base = @intCast(self.builder.nodes.field_columns.count()),
-            .serial = self.serial,
-        };
-    }
-
-    fn failure(err: anyerror) Lower.Error {
-        return switch (err) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-            else => @panic("invalid state conversion"),
-        };
+        return zx.columns.view(Input, prepared.*);
     }
 };
 

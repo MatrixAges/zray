@@ -1,0 +1,117 @@
+<Module>
+    <Type from="execute_model" as="Delivery" />
+
+    <Args in={Delivery.Continuation} out={u32} />
+
+    <If on={$in.expression.element != null}>
+        <Call
+            fn="project"
+            in={[
+                $in,
+                $in.expression.project
+            ]}
+        />
+
+        <Call
+            fn="normalize"
+            in={[
+                $in,
+                $ctx.project,
+                $in.expression.element
+            ]}
+        />
+
+        <Call
+            module="publish"
+            in={{
+                writer: $in.writer,
+                request: {
+                    normalize: $ctx.normalize,
+                    uses_allocator: false
+                }
+            }}
+        />
+
+        <Call fn="span" />
+
+        <Call
+            fn="result_input"
+            in={[
+                $in,
+                $ctx.publish.root,
+                [
+                    $ctx.project.binding,
+                    $ctx.project.body,
+                    $ctx.span
+                ]
+            ]}
+        />
+
+        <Call module="../../aggregate/binding/result" />
+
+        <Return value={$ctx.result} />
+    </If>
+
+    <If on={$in.expression.renewal != null}>
+        <Call fn="reference" in={$in.writer} />
+
+        <Call
+            fn="project"
+            in={[
+                $in,
+                $in.expression.project
+            ]}
+        />
+
+        <Call
+            fn="binding"
+            in={[
+                $in.writer,
+                $ctx.reference.name,
+                $ctx.project.root
+            ]}
+        />
+
+        <Call
+            fn="value"
+            in={[
+                $in,
+                $ctx.reference.root,
+                $in.expression.renewal
+            ]}
+        />
+
+        <Call
+            module="publish"
+            in={{
+                writer: $in.writer,
+                request: {
+                    value: $ctx.value,
+                    uses_allocator: false
+                }
+            }}
+        />
+
+        <Call fn="span" />
+
+        <Call
+            fn="result_input"
+            in={[
+                $in,
+                $ctx.reference.root,
+                [
+                    $ctx.project.binding,
+                    $ctx.project.body,
+                    $ctx.binding,
+                    $ctx.span
+                ]
+            ]}
+        />
+
+        <Call module="../../aggregate/binding/result" />
+
+        <Return value={$ctx.result} />
+    </If>
+
+    <Return value={$in.expression.value} />
+</Module>

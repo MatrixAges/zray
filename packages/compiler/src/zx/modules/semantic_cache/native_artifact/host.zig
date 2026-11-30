@@ -45,7 +45,7 @@ pub fn create(allocator: std.mem.Allocator, entry: Native, fingerprint: [32]u8, 
         else => unreachable,
     };
 
-    if (result.diagnostic.message.len != 0) return fail(error_allocator, reporter, entry, span, std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), result.diagnostic.code) orelse unreachable, @intCast(result.diagnostic.start), result.diagnostic.message);
+    if (result.diagnostic.message.len != 0) return reporter.fail(std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), result.diagnostic.code) orelse unreachable, span, try error_allocator.dupe(u8, result.diagnostic.message));
 
     const value = result.published.?;
 
@@ -79,11 +79,4 @@ pub fn create(allocator: std.mem.Allocator, entry: Native, fingerprint: [32]u8, 
         .function = null,
         .stores = .{},
     } };
-}
-
-fn fail(allocator: std.mem.Allocator, reporter: *zx.Reporter, entry: Native, span: zx.Span, code: @FieldType(zx.Diagnostic, "code"), offset: usize, cause: []const u8) zx.Error {
-    const location = zx.source.locate(entry.source, offset);
-    const message = std.fmt.allocPrint(allocator, "{s}:{d}:{d}: {s}", .{ entry.path, location.line, location.column, cause }) catch return error.OutOfMemory;
-
-    return reporter.fail(code, span, message);
 }

@@ -7,7 +7,7 @@
         fn="../store_initializers/index_slots"
         in={{
             keys: $in.initializers.keys,
-            count: $in.initializers.count > 1 ? $in.initializers.count : 0
+            count: $in.buckets.length == 0 ? $in.initializers.count : 0
         }}
     />
 
@@ -17,7 +17,7 @@
             ...$in,
             initializers: {
                 ...$in.initializers,
-                buckets: $ctx.index_slots
+                buckets: $in.buckets.length == 0 ? $ctx.index_slots : $in.buckets
             }
         }}
     />

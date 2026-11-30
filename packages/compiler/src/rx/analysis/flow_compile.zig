@@ -370,54 +370,12 @@ pub const Captures = if (generated) struct {
         self.marked = result.marked;
         self.remaining = @intCast(result.remaining);
     }
-    pub const Layout = struct {
-        const Expressions = @import("frontend").expressions;
 
+    pub const Layout = struct {
         positions: []const u32 = &.{},
         source_types: []const ir.TypeId = &.{},
         parameter_types: []const ir.TypeId = &.{},
         optional_count: usize = 0,
-        pub fn scope(allocator: std.mem.Allocator, types: ir.TypeTable, bindings: Expressions.BindingColumns, facts: []const []const u8) std.mem.Allocator.Error!Expressions.BindingStorage {
-            var selected: Expressions.BindingStorage = .empty;
-
-            try selected.resize(allocator, bindings.names.len);
-
-            @memcpy(selected.items(.name), bindings.names);
-
-            const selected_types = selected.items(.type_id);
-
-            if (facts.len == 0 or bindings.names.len == 0) {
-                @memcpy(selected_types, bindings.types);
-
-                return selected;
-            }
-
-            const rule = @import("generated_rx_task_capture_narrow");
-            const Input = std.meta.Child(rule.Input);
-            var arena = std.heap.ArenaAllocator.init(allocator);
-
-            defer arena.deinit();
-
-            var buffer: [512]u8 = undefined;
-            var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-            const input: Input = .{
-                .names = bindings.names,
-                .types = @ptrCast(bindings.types),
-                .kinds = types.kinds,
-                .children = types.first,
-                .facts = facts,
-            };
-
-            const narrowed = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => unreachable,
-            };
-
-            @memcpy(selected_types, @as([]const ir.TypeId, @ptrCast(narrowed)));
-
-            return selected;
-        }
     };
 } else void;
 
@@ -442,10 +400,15 @@ pub const ParallelTask = struct {
         program: zx.ir.Program = undefined,
         suffix: ?*const zx.ir.FunctionTable = null,
         argument: zx.ir.Program = undefined,
-        fn bind(self: *Work) Error!void {
+        fn bind(self: *Work, scope_types: []const ir.TypeId) Error!void {
             const parent = self.parent;
             const temporary = self.temporary;
-            const children = self.environment.types;
+            var bindings: frontend.expressions.BindingStorage = .empty;
+
+            try bindings.resize(temporary, scope_types.len);
+
+            @memcpy(bindings.items(.name), self.environment.names);
+            @memcpy(bindings.items(.type_id), scope_types);
 
             self.types = .{
                 .allocator = parent.allocator,
@@ -456,7 +419,7 @@ pub const ParallelTask = struct {
 
             const output_type = parent.tasks[self.branch.id.?];
 
-            self.captures = try Captures.init(temporary, children);
+            self.captures = try Captures.init(temporary, self.environment.types);
 
             self.nested = .{
                 .allocator = parent.allocator,
@@ -477,7 +440,7 @@ pub const ParallelTask = struct {
                 .captures = &self.captures,
                 .next_binding = parent.next_binding,
                 .unit_input = parent.unit_input,
-                .bindings = try Layout.scope(temporary, self.types.items.view(), self.environment, parent.nonnull.items),
+                .bindings = bindings,
             };
 
             self.types.items = .{};
@@ -542,7 +505,7 @@ pub const ParallelTask = struct {
             const Table = std.meta.Child(@FieldType(Tables, "base"));
             const base = ir.TypeTable.borrow(Table, parent.types);
             const delta = ir.TypeTable.borrow(Table, .{});
-            const input: Input = .{ .label = &.{ .parent = parent.owner, .task = branch.id.? }, .result_types = @ptrCast(parent.results.types), .tables = &.{ .base = &base, .delta = &delta }, .children = @ptrCast(work.environment.types) };
+            const input: Input = .{ .label = &.{ .parent = parent.owner, .task = branch.id.? }, .result_types = @ptrCast(parent.results.types), .tables = &.{ .base = &base, .delta = &delta }, .names = work.environment.names, .children = @ptrCast(work.environment.types), .facts = parent.nonnull.items };
             const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
             const CaptureInput = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(Store), "capture")));
 
@@ -564,7 +527,7 @@ pub const ParallelTask = struct {
                     const task = host.work;
 
                     switch (effect.step) {
-                        .Bind => try task.bind(),
+                        .Bind => try task.bind(@ptrCast(effect.scope_types.?)),
                         .RejectCapture => return task.rejectCapture(),
                         .ReadCaptures => {
                             task.types.items = try task.nested.takeTypeStorage();

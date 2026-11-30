@@ -123,7 +123,7 @@ fn borrowArgument(self: *Context, body: *Context.Statements, id: ir.TypeId, valu
 
     const lowering = self.lowering;
     const root_layout = try lowering.layoutExpr(id);
-    const preparation = @import("generated_prepare_iteration_borrow");
+    const preparation = @import("generated_iteration_borrow_emit");
     const Prepare = std.meta.Child(preparation.Input);
     const Input = std.meta.Child(@FieldType(Prepare, "source"));
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), lowering.program.types);
@@ -140,48 +140,25 @@ fn borrowArgument(self: *Context, body: *Context.Statements, id: ir.TypeId, valu
 
     defer scratch.deinit();
 
-    const temporary = buffered.allocator();
+    const ast_writer = AstWriterStorage.init(lowering);
 
     const prepare: Prepare = .{
         .source = &request,
         .root = @backingInt(root_layout),
         .frame = @ptrCast(lowering),
+        .writer = @ptrCast(&ast_writer.bind()),
+        .value = @backingInt(value),
     };
 
-    const prepared = prepared: {
+    const published = prepared: {
         var resources: Context.Resources = undefined;
 
         resources.push(self);
         defer resources.pop();
 
-        break :prepared (preparation.executeIn(temporary, &prepare) catch |err|
+        break :prepared (preparation.executeIn(buffered.allocator(), &prepare) catch |err|
             return @import("../construction/publication.zig").failure(err)) orelse return value;
     };
-
-    const emitter = @import("generated_iteration_borrow_emit");
-    const Call = std.meta.Child(emitter.Input);
-    const EmitInput = std.meta.Child(@FieldType(Call, "request"));
-
-    const input: EmitInput = .{
-        .plan = zx.columns.pointer(@FieldType(EmitInput, "plan"), prepared.plan),
-        .layouts = prepared.layouts,
-        .value = @backingInt(value),
-        .expression_base = @intCast(lowering.builder.nodes.expressions.tags.items.len),
-        .field_base = @intCast(lowering.builder.nodes.field_columns.count()),
-        .serial = lowering.serial,
-    };
-
-    const ast_writer = AstWriterStorage.init(lowering);
-    const writer = ast_writer.bind();
-
-    const call: Call = .{
-        .frame = @ptrCast(lowering),
-        .writer = @ptrCast(&writer),
-        .request = &input,
-    };
-
-    const published = emitter.executeIn(buffered.allocator(), &call) catch |err|
-        return @import("../construction/publication.zig").failure(err);
 
     const unpackSpan = @import("../construction/publication.zig").unpackSpan;
 

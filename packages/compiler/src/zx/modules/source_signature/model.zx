@@ -16,21 +16,18 @@ export type Analysis = {
     nominal_delta: Bindings
     input_type: u32
     output_type: u32
-    export_names: string[]
-    export_types: u32[]
-    constant_scope?: Values
-    constant_first: u64
+    surface: Surface
     type_only: bool
     has_store: bool
     diagnostic: Diagnostic
 }
 
-export type Surface = Analysis.Pick(
-    "export_names",
-    "export_types",
-    "constant_scope",
-    "constant_first"
-)
+export type Surface = {
+    export_names: string[],
+    export_types: u32[],
+    constant_scope?: Values,
+    constant_first: u64
+}
 
 export type Input = {
     request?: Request,

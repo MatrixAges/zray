@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Preflight" />
 
-    <Args in={Preflight.Input} out={bool} />
+    <Args in={Preflight.Request} out={bool} />
 
     <Call fn="counts" in={$in} />
 
@@ -9,11 +9,11 @@
         <Return value={false} />
     </If>
 
-    <If on={!$in.decoded}>
+    <If on={!$in.types.decoded}>
         <Task name="cached" out={$ctx.structure}>
             <Call
                 fn="../../../../ir/canonical/native/structure"
-                in={$in.cached_modules}
+                in={$in.rebind.modules.previous}
             />
         </Task>
 
@@ -21,17 +21,17 @@
             <Return value={false} />
         </If>
 
-        <Call fn="signatures" in={$in.signatures} />
+        <Call fn="signatures" in={$in.rebind.signatures.previous} />
 
         <If on={!$ctx.signatures}>
             <Return value={false} />
         </If>
     </If>
 
-    <If on={!$in.verified_native}>
+    <If on={!$in.preflight.verified_native}>
         <Call
             fn="../../../../ir/canonical/native/structure"
-            in={$in.current_modules}
+            in={$in.rebind.modules.current}
         />
 
         <If on={!$ctx.structure}>
@@ -39,14 +39,20 @@
         </If>
     </If>
 
-    <Call module="../dependencies/check" in={$in.dependencies} />
+    <Call module="../dependencies/check" in={$in.preflight.dependencies} />
 
     <If on={!$ctx.check}>
         <Return value={false} />
     </If>
 
-    <If on={$in.control != null}>
-        <Call module="../../../../ir/canonical/control/structure" in={$in.control} />
+    <If on={!$in.types.decoded && $in.body != null}>
+        <Call
+            module="../../../../ir/canonical/control/structure"
+            in={$in.body.pick([
+                "control",
+                "root"
+            ])}
+        />
 
         <Return value={$ctx.structure} />
     </If>

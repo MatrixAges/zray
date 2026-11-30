@@ -18,9 +18,6 @@ export enum Action {
 export type Selection = {
     symbols: u32?[],
     values: u32[],
-    kinds: ExpressionKind[],
-    types: u32[],
-    type_kinds: u8[],
     used: bool[],
     stack_keys: u32[],
     stack_buckets: u32[],
@@ -29,6 +26,9 @@ export type Selection = {
 }
 
 export type Selected = Selection.Omit("stack_keys", "stack_buckets") & {
+    kinds: ExpressionKind[],
+    types: u32[],
+    type_kinds: u8[],
     stacked: bool[]
 }
 

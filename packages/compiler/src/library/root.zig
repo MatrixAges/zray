@@ -29,6 +29,32 @@ pub const Result = struct {
         self.* = undefined;
     }
 
+    pub fn publishInitializers(self: *Result, owned: std.mem.Allocator, backing: std.mem.Allocator, sources: []const Initializer.Borrowed) Error!void {
+        if (sources.len == 0) return;
+
+        var functions: ir.FunctionStorage = .{};
+        var registry: compiled.InitializerRegistry = .{ .allocator = backing };
+
+        defer registry.deinit();
+        inline for (@typeInfo(ir.FunctionStorage).@"struct".field_names) |name| try @field(functions, name).appendSlice(owned, @field(self.program.functions, name));
+
+        const initializers = try owned.alloc(compiled.StoreInitializer, sources.len);
+
+        for (sources, initializers) |source, *row| {
+            row.* = .{ .identity = source.identity, .schema_version = source.schema_version, .function = @fromBackingInt(@intCast(functions.count())) };
+
+            try functions.append(owned, frontend.functionFromProgram(source.program.*));
+        }
+
+        const range: compiled.InitializerRegistry.Range = .{ .count = functions.count(), .prefix = functions.count() };
+
+        try registry.merge(owned, self.store_initializers, range, &.{ .local = &functions }, false);
+        try registry.merge(owned, initializers, range, &.{ .local = &functions }, false);
+
+        self.program.functions = functions.view();
+        self.store_initializers = registry.rows.items;
+    }
+
     pub fn graph(self: *const Result) frontend.project.compiled.Graph {
         return .{
             .program = self.program,

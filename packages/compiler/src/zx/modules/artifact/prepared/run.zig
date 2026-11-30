@@ -7,28 +7,21 @@ const Origins = @import("../../nominal_origins.zig");
 const Error = @import("../../artifact.zig").Error;
 const borrow = @import("zx").columns;
 const generated = @import("generated_artifact_extract");
-const names = ir.Export;
 const Binding = @import("../../function_import.zig");
 const Input = std.meta.Child(@FieldType(std.meta.Child(generated.Input), "preparation"));
 const Source = std.meta.Child(@FieldType(Input, "source"));
-const Constants = std.meta.Child(@typeInfo(@FieldType(Input, "constants")).optional.child);
-const Projected = std.meta.Child(@FieldType(Source, "record"));
 const Self = @This();
 
-view: RecordView(Projected),
 table: std.meta.Child(@FieldType(Source, "table")),
 origins: std.meta.Child(@FieldType(Input, "origins")),
 functions: std.meta.Child(@FieldType(Source, "functions")),
 entry: std.meta.Child(@FieldType(Source, "entry")),
 source: Source,
 body: std.meta.Child(@FieldType(Input, "body")),
-constants: @import("../../../analysis/constants/input.zig").Pair(Constants),
 input: Input,
 
 fn bind(self: *Self, analysis: *const Analysis.Result, record: *const Record) void {
     const program = &analysis.value.ir;
-
-    self.view.init(record.*);
 
     self.table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Source, "table")), program.types);
     self.origins = Origins.Table.borrow(std.meta.Child(@FieldType(Input, "origins")), analysis.nominal_types);
@@ -42,7 +35,6 @@ fn bind(self: *Self, analysis: *const Analysis.Result, record: *const Record) vo
         .functions = &self.functions,
         .modules = borrow.pointer(@FieldType(Source, "modules"), &program.native_modules),
         .entry = &self.entry,
-        .record = &self.view.plan,
     };
 
     self.body = .{
@@ -55,16 +47,13 @@ fn bind(self: *Self, analysis: *const Analysis.Result, record: *const Record) vo
         .own_function = if (record.own_function) |id| @backingInt(id) else null,
     };
 
-    const has_constants = record.constant_exports.len != 0 or record.constant_imports.len != 0;
-
-    if (has_constants) self.constants.init(program.types, record.constant_exports, record.constant_imports);
-
     self.input = .{
         .source = &self.source,
+        .start = record.type_range.start,
+        .end = record.type_range.end,
         .body = &self.body,
         .origins = &self.origins,
         .origin_names = analysis.nominal_types.names,
-        .constants = if (has_constants) &self.constants.input else null,
         .scalar_count = std.enums.values(ir.Scalar).len,
         .maximum_count = std.math.maxInt(u32),
     };
@@ -82,59 +71,6 @@ fn borrowBody(comptime Body: type, program: *const ir.Program) Body {
         .store_mode = @fromBackingInt(@intCast(@backingInt(program.store_mode))),
         .control = borrow.pointer(@FieldType(Body, "control"), program.body.control),
         .root = if (program.body.root) |id| @backingInt(id) else null,
-    };
-}
-
-fn RecordView(comptime Target: type) type {
-    const Aliases = std.meta.Child(@FieldType(Target, "exports"));
-    const ColumnsView = std.meta.Child(@FieldType(Target, "constant_exports"));
-    const Dependencies = std.meta.Child(@FieldType(Target, "dependencies"));
-    const Ports = std.meta.Child(@FieldType(Target, "function_imports"));
-
-    return struct {
-        export_rows: names.NameRows,
-        import_rows: names.NameRows,
-        exports: Aliases,
-        imports: Aliases,
-        dependency_columns: Record.Columns,
-        dependencies: Dependencies,
-        constants: ColumnsView,
-        constant_imports: ColumnsView,
-        import_ports: Binding.Readable,
-        export_ports: Binding.Readable,
-        function_imports: Ports,
-        function_exports: Ports,
-        plan: Target,
-        pub fn init(self: *@This(), record: Record) void {
-            self.import_ports = .borrowRows(record.function_imports);
-            self.export_ports = .borrowRows(record.reexports.functions);
-            self.function_imports = self.import_ports.view(Ports);
-            self.function_exports = self.export_ports.view(Ports);
-            self.dependency_columns = .borrow(record.imports);
-            self.dependencies = self.dependency_columns.view(Dependencies);
-            self.export_rows = names.borrowNames(record.exports);
-            self.import_rows = names.borrowNames(record.type_imports);
-            self.exports = names.viewNames(Aliases, &self.export_rows);
-            self.imports = names.viewNames(Aliases, &self.import_rows);
-            self.constants = zx.columns.view(ColumnsView, zx.memory.borrowReadColumn(ir.TypeId, "type_id", record.constant_exports));
-            self.constant_imports = zx.columns.view(ColumnsView, zx.memory.borrowReadColumn(ir.TypeId, "type_id", record.constant_imports));
-
-            self.plan = .{
-                .path = record.path,
-                .start = record.type_range.start,
-                .end = record.type_range.end,
-                .exports = &self.exports,
-                .constant_exports = &self.constants,
-                .constant_imports = &self.constant_imports,
-                .type_imports = &self.imports,
-                .function_imports = &self.function_imports,
-                .function_exports = &self.function_exports,
-                .dependencies = &self.dependencies,
-                .has_body = record.body != .types,
-                .function_id = if (record.body == .function) @backingInt(record.body.function) else null,
-                .own_function = if (record.own_function) |id| @backingInt(id) else null,
-            };
-        }
     };
 }
 

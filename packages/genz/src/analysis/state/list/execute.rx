@@ -21,7 +21,11 @@
     <Call
         module="emit"
         in={{
-            ...$in.omit(["request"]),
+            ...$in.omit([
+                "request",
+                "type_id"
+            ]),
+            type_id: $in.type_id ?? 0,
             operation: $in.request.operation,
             value: $in.request.value,
             known: $ctx.resolve_known

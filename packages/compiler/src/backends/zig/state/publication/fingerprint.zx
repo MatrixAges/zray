@@ -8,6 +8,7 @@ import {
     first_initializer,
     independent_object,
     object_separator,
+    objects_open,
     process_field,
     readonly_object_end,
     requirements_open,
@@ -26,9 +27,12 @@ export default function (in: Input): Output {
 
     const object = in.independent ? independent_object : shared_object
 
-    const initial: u8[][] = [
-        bytes.fromText(fingerprint_prefix)
-    ]
+    const initial = jsonParts({
+        text: imports[0],
+        parts: [bytes.fromText(fingerprint_prefix)]
+    }).push(bytes.fromText(
+        objects_open
+    ))[0]
 
     const body = loop({
         row: first_initializer,

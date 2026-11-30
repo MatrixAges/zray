@@ -18,7 +18,7 @@ fn Store(comptime field: []const u8) type {
 
 const StoreValues = if (generated) struct {
     store_0: Store("store_0") = &.{ .active = false, .guard_name = null },
-    store_1: Store("store_1") = &.{ .has_seed = false, .seed = 0, .changed_name = null, .parts = &.{}, .last = 0, .publication = null, .prepare_fields = null, .fields = null, .projection = null, .projected = null },
+    store_1: Store("store_1") = &.{ .has_seed = false, .seed = 0, .changed_name = null, .parts = &.{}, .last = 0, .publication = null, .prepare_fields = null, .fields = null, .projection = null, .projected = null, .projected_spans = null, .update_spans = null },
     store_2: Store("store_2") = &.{ .active = false },
     store_3: Store("store_3") = &.{
         .name = &.{},
@@ -94,12 +94,7 @@ const StoreHost = if (generated) struct {
 
                 self.store_1.* = &self.projection_state;
             } else if (next.publication) |publication| {
-                const target = switch (publication.target) {
-                    .Body => &frame.body,
-                    .Projected => &frame.projected_body,
-                    .Update => &frame.loop,
-                    .Skipped => &frame.skipped_body,
-                };
+                const target = &frame.body;
 
                 if (publication.drain orelse false) {
                     std.mem.swap(std.ArrayList(u64), &self.drained_parts, &target.parts);
@@ -202,14 +197,7 @@ fn lowerMode(self: *Lower, id: ir.ExprId, iteration: ir.Iteration, mode: Mode, c
         return @import("iteration/seed.zig").run(&frame);
     }
 
-    frame.previous = self.loop;
-    self.loop = &frame;
-
-    defer {
-        frame.release();
-
-        self.loop = frame.previous;
-    }
+    defer frame.release();
 
     return run(&frame);
 }
@@ -246,18 +234,8 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
 
     defer if (admission == .Proceed) resources.pop();
 
-    const state = self.state_symbols.current();
-    const stack = self.stack_symbols.current();
-
-    const state_view: Index = .{
-        .keys = state.keys.items,
-        .buckets = state.buckets.items,
-    };
-
-    const stack_view: Index = .{
-        .keys = stack.keys.items,
-        .buckets = stack.buckets.items,
-    };
+    const state_view = self.state_symbols.view(Index);
+    const stack_view = self.stack_symbols.view(Index);
 
     const parameters: Views = .{
         .condition = @backingInt(frame.iteration.condition_parameter),
@@ -313,7 +291,7 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
         .ownership_facts = &ownership,
         .state_active = self.state_active,
         .scratch = std.mem.indexOfScalar(u32, self.placement.scratch_loops, @backingInt(frame.id)) != null,
-        .loop_state = &frame.state_info,
+        .forwarded = if (frame.selection.forwarded) |call| @backingInt(call) else null,
         .id = @backingInt(frame.id),
         .type_id = self.program.expressions.types[@backingInt(frame.id)],
         .initial = @backingInt(frame.iteration.initial),

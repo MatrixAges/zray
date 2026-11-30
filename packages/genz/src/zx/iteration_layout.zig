@@ -1,7 +1,6 @@
 const std = @import("std");
 const ir = @import("zx").ir;
 const Lower = @import("lower.zig");
-const File = @This();
 
 pub fn flat(lowering: *const @import("lower.zig"), id: ir.TypeId) bool {
     if (!@import("genz_options").generated_analysis) return @import("iteration_layout/types_seed.zig").flat(lowering.program, id);
@@ -115,13 +114,12 @@ pub const Generated = struct {
 
 pub const SelectionPlan = struct {
     const zx = @import("zx");
-    const layout = File;
     const consumers = @import("iteration_consumer.zig");
     const failure = @import("construction/publication.zig").failure;
     const generated = @import("genz_options").generated_analysis;
     const Mode = @import("iteration.zig").Mode;
     pub const Initial = if (generated) std.meta.Child(@FieldType(std.meta.Child(@import("generated_lower_loop").Input), "initial_plan")) else @import("iteration/initial_seed.zig").Plan;
-    pub const Representation = enum { plain, stack, state, deep, buffered, dereference, reject };
+    pub const Representation = if (generated) @FieldType(std.meta.Child(entry.Output), "representation") else enum { plain, stack, state, deep, buffered, dereference, reject };
 
     pub const Selection = if (generated) struct {
         representation: Representation,
@@ -136,7 +134,6 @@ pub const SelectionPlan = struct {
 
     const entry = if (generated) @import("generated_execute_loop_layout") else void;
     const Input = if (generated) std.meta.Child(entry.Input) else void;
-    const Facts = if (generated) std.meta.Child(@FieldType(Input, "facts")) else void;
     const Types = if (generated) std.meta.Child(@FieldType(Input, "types")) else void;
 
     pub fn choose(self: *Lower, id: ir.ExprId, iteration: ir.Iteration, mode: Mode, consumer: ?consumers.Consumer, projected_output: bool) Lower.Error!Selection {
@@ -144,41 +141,14 @@ pub const SelectionPlan = struct {
             return @import("iteration_layout/select_seed.zig").choose(self, id, iteration, mode, consumer, projected_output);
         }
 
-        const type_id = self.program.expression(id).type_id;
-
-        const facts: Facts = .{
-            .mode = switch (mode) {
-                .reference => .Reference,
-                .value => .Value,
-                .discard => .Discard,
-                .consume => .Consume,
-            },
-            .state_active = self.state_active,
-            .consumer = consumer != null,
-            .projected_output = projected_output,
-            .flat = layout.flat(self, type_id),
-            .represented = layout.represented(self, type_id),
-            .aggregate = layout.aggregate(self, type_id),
-            .state_represented = self.state_plan.represented(self.program, type_id),
-            .buffer_candidate = self.plan.get(id).buffered,
-            .scalar_result = if (consumer) |selected| @import("types.zig").Scalar.check(self.program.types, self.program.expression(selected.result).type_id) else false,
-            .pure = null,
-            .local = null,
-            .forwarded = null,
-            .buffered = null,
-            .deep = null,
-            .abi = null,
-            .shallow = null,
-            .projection = if (consumer) |selected| consumers.projection(self.program, selected.result, selected.symbol) else false,
-            .initial = null,
-        };
-
         const types = ir.TypeTable.borrow(Types, self.program.types);
         const expressions: *const ir.ExpressionTable = &self.program.expressions;
 
         const input: Input = .{
             .types = &types,
             .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), expressions),
+            .layouts = zx.columns.slice(@FieldType(Input, "layouts"), self.layout_types),
+            .state_queries = zx.columns.slice(@FieldType(Input, "state_queries"), self.state_plan.queries),
             .function_inputs = zx.columns.slice(@FieldType(Input, "function_inputs"), self.program.functions.input_types),
             .function_outputs = zx.columns.slice(@FieldType(Input, "function_outputs"), self.program.functions.output_types),
             .pure_functions = self.pure_functions,
@@ -191,10 +161,12 @@ pub const SelectionPlan = struct {
             .initial = @backingInt(iteration.initial),
             .parameter = @backingInt(iteration.parameter),
             .condition_parameter = @backingInt(iteration.condition_parameter),
-            .type_id = @backingInt(type_id),
-            .state_type = @backingInt(self.program.expression(iteration.initial).type_id),
+            .subject = @backingInt(id),
             .symbol_count = self.program.symbols.count(),
-            .facts = &facts,
+            .mode = @fromBackingInt(@intCast(@backingInt(mode))),
+            .state_active = self.state_active,
+            .consumer = if (consumer) |selected| &.{ .symbol = @backingInt(selected.symbol), .result = @backingInt(selected.result) } else null,
+            .projected_output = projected_output,
             .postcondition = iteration.postcondition,
         };
 
@@ -207,16 +179,7 @@ pub const SelectionPlan = struct {
         const decision = zx.columns.invoke(entry.executeValue, memory.allocator(), &input) catch |err| return failure(err);
 
         return .{
-            .representation = switch (decision.action) {
-                .Plain => .plain,
-                .Stack => .stack,
-                .State => .state,
-                .Deep => .deep,
-                .Buffered => .buffered,
-                .Dereference => .dereference,
-                .Reject => .reject,
-                else => unreachable,
-            },
+            .representation = decision.representation,
             .forwarded = if (decision.forwarded) |origin| @fromBackingInt(origin) else null,
             .plan = zx.columns.view(Initial, decision),
         };

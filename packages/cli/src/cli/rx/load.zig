@@ -446,16 +446,11 @@ fn analyzeCheckedFunction(state: *State) !bool {
     if (analyzed.value == .diagnostic) return report(state.writer, inputs, analyzed.value.diagnostic);
 
     const checked = named.inspect(self.calls, analyzed.modules, self.path);
+    const diagnostic = try @import("cli_source").rx_function_analysis_diagnostic.executeIn(self.allocator, &.{ .path = self.path, .default_call = checked.default_call, .rejected = if (checked.rejected) |index| &self.calls[@intCast(index)] else null, .type_only = analyzed.value.ir.type_only });
 
-    if (checked.rejected) |index| return rejectNamed(state.writer, self.calls[@intCast(index)]);
+    if (diagnostic) |message| try state.writer.writeAll(message);
 
-    if (checked.default_call and analyzed.value.ir.type_only) {
-        try state.writer.print("{s}: Call.fn requires an executable ZX module with a default function\n", .{self.path});
-
-        return false;
-    }
-
-    return true;
+    return diagnostic == null;
 }
 
 fn report(writer: *std.Io.Writer, inputs: []const compiler.project.Source, issue: anytype) !bool {
@@ -468,12 +463,6 @@ fn report(writer: *std.Io.Writer, inputs: []const compiler.project.Source, issue
 }
 
 const Selection = @import("cli_abi").layouts.@"zig:rx_checking_host".SelectedCall;
-
-fn rejectNamed(writer: *std.Io.Writer, call: Selection) !bool {
-    try writer.print("{s}:{d}:{d}: module: ZX source does not export the selected callable function '{s}'\n", .{ call.owner, call.line, call.column, call.member.? });
-
-    return false;
-}
 
 pub fn entry(io: std.Io, allocator: std.mem.Allocator, scratch: std.mem.Allocator, path: []const u8, config_path: ?[]const u8, writer: *std.Io.Writer) !bool {
     var arena = std.heap.ArenaAllocator.init(allocator);

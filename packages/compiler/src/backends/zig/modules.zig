@@ -1027,22 +1027,36 @@ pub const state = struct {
         const program = options.analysis.value.ir;
         const allocator = bundle.arena.allocator();
         const shared = try names.create(allocator, bundle.arena.child_allocator, program, options.analysis.nominal_types);
+        var bindings: Bindings = .{ .allocator = allocator, .temporary = temporary, .initializers = bundle.store_initializers, .cache = options.cache };
         const independent = try frontend.storesOwnValues(bundle.arena.child_allocator, program);
+
+        try Publication.appendFile(bundle, try bind(&bindings, &program, shared, bundle.requirements, null, independent));
+    }
+    pub const Bindings = struct {
+        allocator: std.mem.Allocator,
+        temporary: std.mem.Allocator,
+        initializers: []const StoreInitializer,
+        cache: ?*Cache,
+        buckets: []const u64 = &.{},
+    };
+    pub fn bind(bindings: *Bindings, program: *const zx.ir.Program, shared: generating.Names, requirements: ?state_codegen.Requirements, application: ?[]const u8, independent: bool) state.Error!File {
         const entry = @import("generated_state_bindings");
         const Input = std.meta.Child(entry.Input);
         const Stores = std.meta.Child(@FieldType(Input, "stores"));
         const Initializers = std.meta.Child(@FieldType(Input, "initializers"));
         const stores = zx.columns.borrow(Stores, &program.stores);
-        const initializers = borrowInitializers(bundle.store_initializers);
+        const initializers = borrowInitializers(bindings.initializers);
 
         const input: Input = .{
             .stores = &stores,
             .type_names = shared.types,
             .initializers = &initializers.bind(Initializers),
-            .has_requirements = bundle.requirements != null,
+            .has_requirements = requirements != null,
+            .buckets = bindings.buckets,
+            .application = application,
         };
 
-        const plan = entry.executeIn(allocator, &input) catch |err| return failure(err);
+        const plan = entry.executeIn(bindings.allocator, &input) catch |err| return failure(err);
 
         switch (plan.status) {
             .Ready => {},
@@ -1052,17 +1066,19 @@ pub const state = struct {
             else => unreachable,
         }
 
+        bindings.buckets = plan.buckets;
+
         var publication = Publication{
-            .bundle = bundle,
-            .temporary = temporary,
+            .allocator = bindings.allocator,
+            .temporary = bindings.temporary,
             .imports = plan.imports,
             .writable = program.stores.writable,
             .independent = independent,
-            .requirements = bundle.requirements.?,
-            .cache = options.cache,
+            .requirements = requirements.?,
+            .cache = bindings.cache,
         };
 
-        try publication.run();
+        return publication.run(plan.name);
     }
     fn available(allocator: std.mem.Allocator, bundle: *const Modules.Bundle, analysis: *const frontend.AnalysisResult) state.Error!bool {
         const entry = @import("generated_state_available");
@@ -1096,16 +1112,16 @@ pub const state = struct {
     }
     const Publication = struct {
         const Self = @This();
-        bundle: *Modules.Bundle,
+        allocator: std.mem.Allocator,
         temporary: std.mem.Allocator,
         imports: []const []const u8,
         writable: []const bool,
         independent: bool,
         requirements: state_codegen.Requirements,
         cache: ?*Cache,
-        pub fn run(self: *Self) std.mem.Allocator.Error!void {
+        fn run(self: *const Self, name: []const u8) std.mem.Allocator.Error!File {
             const input: std.meta.Child(entry.Input) = .{
-                .name = @import("generated_state_constants").@"zx.constants".state_name,
+                .name = name,
                 .key = &.{
                     .imports = self.imports,
                     .writable = self.writable,
@@ -1119,7 +1135,7 @@ pub const state = struct {
             var lookup: Store = &.{ .name = "", .key = &.{}, .source = null };
             var lookup_host: Host = .{ .cache = self.cache, .store_0 = &lookup };
             const publication = entry.executeIn(self.temporary, &input, &lookup_host) catch |err| return failure(err);
-            const allocator = self.bundle.arena.allocator();
+            const allocator = self.allocator;
 
             const source = switch (publication.action) {
                 .Reuse => try allocator.dupe(u8, publication.source.?),
@@ -1133,7 +1149,7 @@ pub const state = struct {
                 try cache.put(publication.name, key[0..32].*, source);
             }
 
-            try self.appendFile(.{ .name = publication.name, .source = source, .imports = publication.imports });
+            return .{ .name = name, .source = source, .imports = self.imports };
         }
 
         const entry = @import("generated_publish_state");
@@ -1153,7 +1169,9 @@ pub const state = struct {
         };
         fn render(self: *const Self, allocator: std.mem.Allocator, render_names: []const []const u8) std.mem.Allocator.Error![]const u8 {
             if (comptime state_codegen.generated) {
-                const columns = state_codegen.ObjectColumns.fromBindings(render_names, self.writable, self.independent);
+                var columns = state_codegen.ObjectColumns.fromBindings(render_names, self.writable, self.independent);
+
+                columns.application = self.imports[0];
 
                 return state_codegen.renderColumns(allocator, columns, self.requirements, true);
             }
@@ -1162,8 +1180,7 @@ pub const state = struct {
 
             return state_codegen.renderWithCapabilities(allocator, objects, self.requirements);
         }
-        fn appendFile(self: *Self, file: Modules.File) std.mem.Allocator.Error!void {
-            const bundle = self.bundle;
+        fn appendFile(bundle: *Modules.Bundle, file: Modules.File) std.mem.Allocator.Error!void {
             const old = bundle.modules;
             const files = try bundle.arena.allocator().alloc(Modules.File, old.len + 1);
 

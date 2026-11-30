@@ -1,0 +1,37 @@
+import bytes from "std:bytes"
+
+import builtin from "../../../../ast/expressions/builder/builtin"
+import field from "../../../../ast/expressions/builder/field"
+import named from "../../../../ast/expressions/builder/named"
+import { ExpressionsBuiltinName } from "../../../../printer/model/expressions"
+
+import type {
+    State as Expressions,
+    Node as Output
+} from "../../../../ast/expressions/builder/model"
+
+export type Input = {
+    expressions: Expressions,
+    module: string,
+    member: string
+}
+
+export default function (in: Input): Output {
+    const path = named({
+        state: in.expressions,
+        name: bytes.fromText(in.module),
+        text: true
+    })
+
+    const imported = builtin({
+        state: path.state,
+        name: ExpressionsBuiltinName.Import,
+        arguments: [path.id]
+    })
+
+    return field({
+        state: imported.state,
+        target: imported.id,
+        name: bytes.fromText(in.member)
+    })
+}

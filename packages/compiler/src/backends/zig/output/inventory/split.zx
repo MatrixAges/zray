@@ -1,5 +1,8 @@
+import bytes from "std:bytes"
 import memory from "memory"
 
+import { store_prefix } from "../../publication/const"
+import { zig_suffix } from "../assembly/const"
 import isFunction from "./is_function"
 
 import type { File, Grouped as Output, Input } from "./model"
@@ -17,8 +20,13 @@ export default function (in: Input): Output {
         next: state => {
             const path = (memory.readTextColumn(in.names, state.row, false) ?? "")
             const body = memory.readTextColumn(in.bodies, state.row, false)
+            const initializer =
+                bytes.startsWithText(bytes.fromText(path), 0, store_prefix)
             const file: File = {
-                path,
+                path: match {
+                    initializer => `${path}${zig_suffix}`,
+                    _ => path
+                },
                 source: body ?? ""
             }
 

@@ -3,6 +3,16 @@
 
     <Args in={Block.Input} out={Block.Output} />
 
+    <Call
+        fn="validate"
+        in={[
+            $in.end,
+            $in.append_count ?? 0,
+            $in.starts.length,
+            $in.counts.length
+        ]}
+    />
+
     <If on={$in.append_count != null}>
         <Call
             fn="publish"
@@ -36,6 +46,16 @@
     />
 
     <If on={$ctx.layout.append}>
+        <Call
+            fn="validate"
+            in={[
+                $in.end,
+                $ctx.layout.count,
+                $in.starts.length,
+                $in.counts.length
+            ]}
+        />
+
         <Call
             fn="publish"
             in={$in.omit([

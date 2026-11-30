@@ -4,7 +4,9 @@
 
     <Args in={Extraction.Input} out={Extraction.Result} />
 
-    <Call module="../planning/prepare" in={$in.preparation} />
+    <Call fn="request" in={$in} />
+
+    <Call module="../planning/prepare" />
 
     <If on={$ctx.prepare.prepared != null}>
         <Call

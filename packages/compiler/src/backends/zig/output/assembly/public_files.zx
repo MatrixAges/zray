@@ -40,6 +40,16 @@ export default function (in: Input): Output {
                 name,
                 file: path
             })[0]
+
+            const companion = memory.readTextColumn(in.companions, index, false) ?? ""
+
+            if (companion != "") {
+                state.modules = state.modules.push({
+                    name: `${name}.State`,
+                    file: companion
+                })[0]
+            }
+
             state.index += 1
         },
         return: state => state.pick([

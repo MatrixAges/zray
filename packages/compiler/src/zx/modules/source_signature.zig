@@ -234,7 +234,6 @@ pub const Generated = struct {
     const Input = std.meta.Child(generated.Input);
     const Request = std.meta.Child(@typeInfo(@FieldType(Input, "request")).optional.child);
     const Declarations = std.meta.Child(@FieldType(Request, "declarations"));
-    const Surface = std.meta.Child(@typeInfo(@FieldType(Input, "surface")).optional.child);
 
     pub fn analyze(types: *Types, source: []const u8, syntax: anytype, constants: []const zx.ir.Constant) zx.Error!Result {
         var arena = zx.Arena.init(types.allocator);
@@ -301,14 +300,7 @@ pub const Generated = struct {
 
         try @import("../analysis/semantic/merging/commit.zig").append(types.allocator, &types.items, origins, output.type_delta.*, output.nominal_delta.*);
 
-        const surface: Surface = .{
-            .export_names = output.export_names,
-            .export_types = output.export_types,
-            .constant_scope = output.constant_scope,
-            .constant_first = output.constant_first,
-        };
-
-        const published = generated.executeIn(types.allocator, &.{ .request = null, .surface = &surface }) catch |err| switch (err) {
+        const published = generated.executeIn(types.allocator, &.{ .request = null, .surface = output.surface }) catch |err| switch (err) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };

@@ -1,4 +1,7 @@
-import type { FieldRequest, Publication } from "./spans"
+import collect from "./append_spans"
+import { Target } from "./spans"
+
+import type { FieldRequest, Publication, Snapshot } from "./spans"
 
 export type Input = Publication & {
     state: FieldRequest
@@ -9,15 +12,42 @@ export type Output = void
 export default function (in: Input, {
     $store
 }): Output {
-    $store.loop_state.state = {
-        ...in.state,
-        parts: [],
-        last: 0,
-        publication: in.pick([
-            "target",
-            "spans",
-            "last",
-            "drain"
-        ])
+    const publication = in.omit(["state"])
+
+    if (in.target == Target.Body) {
+        $store.loop_state.state = {
+            ...in.state,
+            parts: [],
+            last: 0,
+            publication
+        }
+    } else {
+        const projected = in.target == Target.Projected
+        const prior = projected ? in.state.projected_spans : in.state.update_spans
+
+        const empty: Snapshot = {
+            parts: [],
+            last: 0
+        }
+
+        const before = prior ?? empty
+        const draining = in.drain ?? false
+
+        const after: Snapshot? = match {
+            draining => null,
+            _ => collect([
+                before,
+                publication
+            ])
+        }
+
+        $store.loop_state.state = {
+            ...in.state,
+            parts: draining ? before.parts : empty.parts,
+            last: draining ? before.last : empty.last,
+            projected_spans: projected ? after : in.state.projected_spans,
+            update_spans: projected ? in.state.update_spans : after,
+            publication: null
+        }
     }
 }

@@ -172,7 +172,7 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
 
     const contract = analyzed.value.contract;
 
-    const library = compiler.library.Result{
+    var library = compiler.library.Result{
         .arena = analyzed.arena,
         .program = .{
             .file_name = "bootstrap",
@@ -190,6 +190,10 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         .nominal_types = contract.nominal_types,
         .store_initializers = contract.store_initializers,
     };
+
+    if (comptime compiler.zig.file_ledger.available) try library.publishInitializers(analyzed.arena.allocator(), analysis_allocator, try analysis.store.collectLibraryInitializers(analyzed.arena.allocator(), allocator, &contract));
+
+    library.arena = analyzed.arena;
 
     const summary = try emit(target, &library, .{
         .entries = entries.len,

@@ -1,0 +1,85 @@
+import integers from "std:integer"
+import scalar from "core/type_table/scalar"
+
+import projection from "../../consumer/projection"
+import { Property as StateProperty } from "../../state/queries/model"
+import stateQuery from "../../state/queries/read"
+import layoutQuery from "../../types/layout/query"
+import { Property } from "../../types/layout/query"
+import { buffered_flag, flag_radix } from "../buffers/const"
+import { Action } from "./model"
+
+import type { Input, Progress as Output } from "./execute_model"
+
+export default function (in: Input): Output {
+    const row = integers.widen(in.subject)
+    const type_id = in.expressions.types[row]
+    const index = integers.widen(type_id)
+    const value = in.layouts[index]
+    const selected = in.consumer
+
+    const scalar_result = selected != null && scalar({
+        kinds: in.types.kinds,
+        first: in.types.first,
+        type_id: in.expressions.types[integers.widen(selected.result)]
+    })
+
+    const projected = selected != null && projection([
+        in.expressions,
+        integers.widen(selected.symbol),
+        integers.widen(selected.result)
+    ])
+
+    const buffer_candidate = row < in.flags.length &&
+        (in.flags[row] / buffered_flag) % flag_radix != 0
+
+    return {
+        ...in.omit([
+            "layouts",
+            "state_queries",
+            "subject",
+            "mode",
+            "state_active",
+            "consumer",
+            "projected_output"
+        ]),
+        type_id,
+        state_type: in.expressions.types[integers.widen(in.initial)],
+        action: Action.CheckPure,
+        forwarded: null,
+        running: true,
+        facts: {
+            mode: in.mode,
+            state_active: in.state_active,
+            consumer: selected != null,
+            projected_output: in.projected_output,
+            flat: layoutQuery({
+                value,
+                property: Property.Flat
+            }),
+            represented: layoutQuery({
+                value,
+                property: Property.Represented
+            }),
+            aggregate: layoutQuery({
+                value,
+                property: Property.Aggregate
+            }),
+            state_represented: stateQuery({
+                value: in.state_queries[index],
+                property: StateProperty.Represented
+            }),
+            buffer_candidate,
+            scalar_result,
+            pure: null,
+            local: null,
+            forwarded: null,
+            buffered: null,
+            deep: null,
+            abi: null,
+            shallow: null,
+            projection: projected,
+            initial: null
+        }
+    }
+}

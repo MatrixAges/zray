@@ -1,0 +1,32 @@
+import append from "../../../node_headers/block/sequence/record"
+
+import type { Publication, Snapshot } from "./spans"
+
+export type Input = [Snapshot, Publication]
+
+export type Output = Snapshot
+
+export default function (in: Input): Output {
+    const [before, publication] = in
+
+    const sequence = loop({
+        value: before,
+        index: 0
+    }, {
+        while: state => state.index < publication.spans.length,
+        next: state => {
+            state.value = append([
+                state.value,
+                publication.spans[state.index]
+            ])
+
+            state.index += 1
+        },
+        return: state => state.value
+    })
+
+    return append([
+        sequence,
+        publication.last ?? 0
+    ])
+}

@@ -3,6 +3,14 @@
 
     <Args in={Preparation.Input} out={Preparation.Output} />
 
+    <If on={$in.check_view}>
+        <Call fn="represented" in={$in.view.source.source} />
+
+        <If on={!$ctx.represented}>
+            <Return value={null} />
+        </If>
+    </If>
+
     <Call fn="../is_view" in={$in.view.source.source.mode} />
 
     <If on={$ctx.is_view}>
@@ -25,35 +33,25 @@
         <Call fn="../view/walk" in={$in.view} />
 
         <Call
-            fn="../../resources/resolve"
-            in={{
-                ...$in.resources,
-                plan: $ctx.walk
-            }}
+            fn="finish"
+            in={[
+                $in,
+                $ctx.walk
+            ]}
         />
 
-        <Return
-            value={{
-                plan: $ctx.walk,
-                ...$ctx.resolve
-            }}
-        />
+        <Return value={$ctx.finish} />
     </If>
 
     <Call module="../plan/build" in={$in.view.source.source} />
 
     <Call
-        fn="../../resources/resolve"
-        in={{
-            ...$in.resources,
-            plan: $ctx.build
-        }}
+        fn="finish"
+        in={[
+            $in,
+            $ctx.build
+        ]}
     />
 
-    <Return
-        value={{
-            plan: $ctx.build,
-            ...$ctx.resolve
-        }}
-    />
+    <Return value={$ctx.finish} />
 </Module>

@@ -1,0 +1,29 @@
+import locate from "../../../../rx/syntax/attribute_position/coordinates"
+
+import type { Diagnostic } from "../../lexer/model"
+
+export type Input = {
+    path: string,
+    content: u8[],
+    diagnostic: Diagnostic
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { path, content, diagnostic } = in
+
+    const start = diagnostic.start
+    const offset = start == 0 ? 0 : start - 1
+    const count = offset < content.length ? offset : content.length
+
+    const { line, column } = locate({
+        raw: content,
+        count,
+        line: 1,
+        column: 1,
+        xml_newlines: false
+    })
+
+    return `${path}:${line}:${column}: ${diagnostic.message}`
+}

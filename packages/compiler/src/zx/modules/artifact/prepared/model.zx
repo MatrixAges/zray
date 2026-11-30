@@ -1,9 +1,16 @@
 import type { Status } from "../../../analysis/semantic/extracting/planning/model"
 import type { Output, Views } from "../materializing/model"
 import type { Request } from "../planning/prepare_model"
+import type { Request as Roots } from "../roots/model"
+
+export type Preparation = Request.Omit("source", "constants") & {
+    source: Roots.Omit("record"),
+    start: u64,
+    end: u64
+}
 
 export type Input = {
-    preparation: Request,
+    preparation: Preparation,
     materialization: Views,
     max_offset: u64
 }

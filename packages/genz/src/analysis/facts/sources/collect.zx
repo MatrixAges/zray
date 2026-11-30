@@ -1,0 +1,73 @@
+import finish from "core/error_effects/collect/finish"
+import initial from "core/error_effects/collect/initial"
+import walk from "core/error_effects/walk"
+
+import type { Sources } from "core/error_effects/functions/model"
+import type { Context } from "core/error_effects/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    types: Table,
+    functions: Functions
+}
+
+export type Output = Sources
+
+export type Cursor = {
+    index: u64,
+    names: string[][],
+    unknown: bool[],
+    callees: u32[][]
+}
+
+export default function (in: Input): Output {
+    const delta: Table = {
+        kinds: [],
+        first: [],
+        second: [],
+        labels: [],
+        children: [],
+        field_types: [],
+        field_names: [],
+        names: []
+    }
+
+    const context: Context = {
+        types: {
+            base: in.types,
+            delta
+        },
+        functions: in.functions
+    }
+
+    const initial_sources: Cursor = {
+        index: 0,
+        names: [],
+        unknown: [],
+        callees: []
+    }
+
+    return loop(initial_sources, {
+        while: state => state.index < in.functions.input_types.length,
+        next: state => {
+            const started = initial({
+                context,
+                index: state.index
+            })
+            const row = finish(walk(started))
+
+            state.names = state.names.push(row.names)[0]
+            state.unknown = state.unknown.push(row.unknown)[0]
+            state.callees = state.callees.push(row.callees)[0]
+            state.index += 1
+        },
+        return: state => {
+            return {
+                names: state.names,
+                unknown: state.unknown,
+                callees: state.callees
+            }
+        }
+    })
+}

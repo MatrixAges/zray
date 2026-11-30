@@ -1,0 +1,28 @@
+import narrow from "../task_captures/narrow"
+
+import type { Input as Task } from "./model"
+
+export type Input = Task.Pick(
+    "tables",
+    "names",
+    "children",
+    "facts"
+)
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const { children, facts, names, tables } = in
+
+    if (facts.length == 0 || names.length == 0) {
+        return children
+    }
+
+    return narrow({
+        names,
+        types: children,
+        kinds: tables.base.kinds,
+        children: tables.base.first,
+        facts
+    })
+}

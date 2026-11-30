@@ -66,27 +66,20 @@ fn Spans(comptime Span: type, comptime field: []const u8) type {
         }
         pub fn extend(self: *Self, suffix: *const Self) std.mem.Allocator.Error!void {
             const entry = @import("generated_node_span_extend");
-            const source_count = suffix.parts.items.len;
-            const first = if (source_count != 0) suffix.parts.items[0] else null;
 
             const input: std.meta.Child(entry.Input) = .{
                 .last = self.last,
-                .first = first,
+                .parts = suffix.parts.items,
                 .tail = suffix.last,
             };
 
             var fixed = std.heap.FixedBufferAllocator.init(&.{});
             const result = zx.columns.invoke(entry.executeValue, fixed.allocator(), &input) catch unreachable;
-            const remaining = source_count - @intFromBool(first != null);
 
-            try self.parts.ensureUnusedCapacity(
-                self.scratch,
-                remaining + @as(usize, @intFromBool(result.emit != null)) + @as(usize, @intFromBool(result.bridge != null)),
-            );
-
+            try self.parts.ensureUnusedCapacity(self.scratch, @intCast(result.additional));
             if (result.emit) |span| self.parts.appendAssumeCapacity(span);
             if (result.bridge) |span| self.parts.appendAssumeCapacity(span);
-            if (remaining != 0) self.parts.appendSliceAssumeCapacity(suffix.parts.items[1..][0..remaining]);
+            if (result.remaining != 0) self.parts.appendSliceAssumeCapacity(suffix.parts.items[1..][0..@intCast(result.remaining)]);
 
             self.last = result.last;
         }
@@ -127,15 +120,7 @@ pub fn join(allocator: std.mem.Allocator, storage: *Storage, starts: []const u32
 }
 
 pub fn joinStatementSpans(allocator: std.mem.Allocator, storage: *Storage, spans: []const u64, at_tail: bool) std.mem.Allocator.Error!node.Block {
-    return collectStatements(allocator, storage, &.{}, &.{}, spans, 0, at_tail);
-}
-
-pub fn collectStatements(allocator: std.mem.Allocator, storage: *Storage, starts: []const u32, counts: []const u32, parts: []const u64, last: u64, at_tail: bool) std.mem.Allocator.Error!node.Block {
-    return collectSource(node.Block, allocator, &storage.statements, starts, counts, parts, last, at_tail);
-}
-
-pub fn joinDeclarations(allocator: std.mem.Allocator, storage: *Storage, starts: []const u32, counts: []const u32) std.mem.Allocator.Error!Declarations {
-    return collectSource(Declarations, allocator, &storage.declaration_rows, starts, counts, &.{}, 0, false);
+    return collectSource(node.Block, allocator, &storage.statements, &.{}, &.{}, spans, 0, at_tail);
 }
 
 /// Publish a block at the end of the statement table so a caller can append to it.
@@ -161,8 +146,6 @@ pub fn appendSpans(allocator: std.mem.Allocator, storage: *Storage, request: any
 }
 
 fn build(comptime Span: type, allocator: std.mem.Allocator, rows: anytype, starts: []const u32, counts: []const u32, parts: []const u64, last: u64, at_tail: bool, append_count: ?u64) std.mem.Allocator.Error!Span {
-    std.debug.assert(starts.len == counts.len);
-
     const entry = @import("generated_node_block_build");
     var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -186,7 +169,6 @@ fn build(comptime Span: type, allocator: std.mem.Allocator, rows: anytype, start
     const result = zx.columns.invoke(entry.executeValue, fallback.allocator(), &input) catch |err| return failure(err);
 
     if (result.append) {
-        if (result.tags.len > std.math.maxInt(u32) - rows.tags.items.len) return error.OutOfMemory;
         try rows.tags.ensureUnusedCapacity(allocator, result.tags.len);
         try rows.offsets.ensureUnusedCapacity(allocator, result.offsets.len);
 

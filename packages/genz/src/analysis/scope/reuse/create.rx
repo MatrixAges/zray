@@ -4,6 +4,22 @@
 
     <Args in={Reuse.Job} out={Reuse.Output} />
 
+    <Call
+        fn="enabled"
+        in={{
+            ...$in.matching.pick([
+                "state_active",
+                "iteration",
+                "loop_fields"
+            ]),
+            bindings: $in.bindings.length
+        }}
+    />
+
+    <If on={!$ctx.enabled}>
+        <Return value={null} />
+    </If>
+
     <Call module="scan" in={$in.omit(["names"])} />
 
     <Call fn="has" />

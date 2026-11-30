@@ -1,8 +1,8 @@
-import integers from "std:integer"
-import find from "core/store_table/find"
 import memory from "memory"
 
+import choose from "./choose"
 import { Choice } from "./model"
+import namedMembers from "./named_members"
 
 import type { Members } from "./model"
 
@@ -15,11 +15,40 @@ export type Output = Choice
 
 export default function (in: Input): Output {
     const { members, identity } = in
-    const { bindings, stores } = members
+    const { bindings, stores, entries } = members
+
+    const entry = loop({
+        position: 0,
+        result: Choice.Unused
+    }, {
+        while: state => state.position < entries.count && state.result == Choice.Unused,
+        next: state => {
+            const id = memory.readColumnOptionalU32(entries, state.position)
+
+            if (id != null) {
+                state.result = choose({
+                    stores,
+                    id,
+                    identity
+                })
+            }
+
+            if (state.result == Choice.Unused) {
+                state.result = namedMembers({
+                    members,
+                    position: state.position,
+                    identity
+                })
+            }
+
+            state.position += 1
+        },
+        return: state => state.result
+    })
 
     return loop({
         position: 0,
-        result: Choice.Unused
+        result: entry
     }, {
         while: state =>
             state.position < bindings.count && state.result == Choice.Unused,
@@ -36,16 +65,11 @@ export default function (in: Input): Output {
                 if (id == null) {
                     state.result = Choice.InvalidMember
                 } else {
-                    const row = integers.widen(id)
-
-                    if (row >= stores.length) {
-                        state.result = Choice.InvalidMember
-                    } else if (find({
-                        paths: stores[row].paths,
+                    state.result = choose({
+                        stores,
+                        id,
                         identity
-                    }) != null) {
-                        state.result = Choice.Needed
-                    }
+                    })
                 }
             }
         },

@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { max_u32 } from "core/const"
 
 import { continues, unreachable } from "./const"
 import { Status } from "./model"
@@ -104,19 +105,25 @@ export default function (in: Input): Output {
 
             state.unit += 1
         },
-        return: state => ({
-            status,
-            evaluations: state.evaluations,
-            constants: state.constants + in.capture_count,
-            parallels: state.parallels,
-            invocations: state.invocations,
-            selections: state.selections,
-            cases: state.cases,
-            results: state.results + (implicit_return ? 1 : 0),
-            implicit_return,
-            rows: state.rows,
-            block_firsts: state.block_firsts,
-            block_counts: state.block_counts
-        })
+        return: state => {
+            const overflow = state.statement + root_extra > integers.widen(max_u32)
+            const ready = status == Status.Ready && !overflow
+            const constants = state.constants + in.capture_count
+
+            return {
+                status: status == Status.Ready && overflow ? Status.Overflow : status,
+                evaluations: ready ? integers.narrow(state.evaluations) : 0,
+                constants: ready ? integers.narrow(constants) : 0,
+                parallels: ready ? integers.narrow(state.parallels) : 0,
+                invocations: ready ? integers.narrow(state.invocations) : 0,
+                selections: ready ? integers.narrow(state.selections) : 0,
+                cases: ready ? integers.narrow(state.cases) : 0,
+                results: ready ? integers.narrow(state.results + extra_return) : 0,
+                implicit_return,
+                rows: state.rows,
+                block_firsts: state.block_firsts,
+                block_counts: state.block_counts
+            }
+        }
     })
 }

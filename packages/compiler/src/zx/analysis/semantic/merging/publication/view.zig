@@ -51,14 +51,7 @@ pub fn prepare(self: *const Self, scratch: std.mem.Allocator, table: ir.TypeTabl
     const Table = std.meta.Child(@FieldType(Input, "delta"));
     const Bindings = std.meta.Child(@FieldType(Input, "origins"));
     const types = ir.TypeTable.borrow(Table, table);
-
-    const nominal: Bindings = .{
-        .ids = bindings.ids,
-        .kinds = bindings.kinds,
-        .owners = bindings.owners,
-        .members = bindings.members,
-    };
-
+    const nominal = zx.columns.view(Bindings, bindings);
     const input = self.request(Input, &types, &nominal);
 
     const plan = Rule.executeIn(scratch, &input) catch |err| switch (@as(anyerror, err)) {
@@ -137,15 +130,7 @@ pub fn stage(self: *const Self, plan: anytype) std.mem.Allocator.Error!Pending {
     const allocator = options.allocator;
     const payload = options.payload;
     const delta = zx.columns.view(ir.TypeTable, plan.delta);
-
-    const origin_rows: Origins.Table = .{
-        .ids = plan.origins.ids,
-        .kinds = plan.origins.kinds,
-        .owners = plan.origins.owners,
-        .members = plan.origins.members,
-        .names = plan.nominal_names,
-    };
-
+    const origin_rows = zx.columns.view(Origins.Table, plan.origins);
     var types = try reserve(ir.TypeStorage, options.types, delta, allocator, options.precise, !options.precise);
 
     errdefer discard(&types, options.types, allocator);
@@ -225,11 +210,7 @@ pub fn stage(self: *const Self, plan: anytype) std.mem.Allocator.Error!Pending {
         .nominal = nominal,
         .own_labels = text.own_labels,
         .own_names = text.own_names,
-        .origins_owned = switch (text.origin_text) {
-            .Own => .all,
-            .Shared => .shared,
-            .Borrow, .Native => .none,
-        },
+        .origins_owned = @enumFromInt(@intFromEnum(text.origins_owned)),
     };
 }
 

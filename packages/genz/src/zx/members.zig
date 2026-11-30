@@ -130,7 +130,7 @@ pub fn contains(self: *const Self, key: ir.SymbolId) bool {
 pub fn view(self: *const Self, comptime Target: type) Target {
     const state = if (self.borrowed) |value| value else &self.state;
 
-    return .{ .count = state.count, .keys = state.keys.items, .buckets = state.buckets.items };
+    return zx.columns.view(Target, .{ .count = state.count, .keys = state.keys.items, .buckets = state.buckets.items });
 }
 
 pub fn current(self: *Self) *State {

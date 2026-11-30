@@ -1,4 +1,7 @@
-import type { Request as Symbols } from "../../../../../zx/modules/binding/model"
+import type {
+    Bindings,
+    Request as Symbols
+} from "../../../../../zx/modules/binding/model"
 
 export type Input = {
     count: u64,
@@ -7,20 +10,20 @@ export type Input = {
 }
 
 export type Rows = {
-    named: u8[],
-    fallback: u8[],
-    stride: u64,
-    limit: u64,
     prefix: u64,
+    retained: u64,
     exported: bool
 }
 
 export type Plan = {
     exported: bool,
     prefix: u64,
-    fits: bool,
-    names: string[],
-    sources: u8[][]
+    selection: {
+        aliases: Bindings,
+        constants: Bindings,
+        functions: Bindings,
+        namespace?: string
+    }
 }
 
 export type Effect = {

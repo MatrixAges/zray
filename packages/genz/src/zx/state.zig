@@ -55,6 +55,7 @@ pub fn renderColumns(allocator: std.mem.Allocator, objects: ObjectColumns, requi
 
     const input: Input = .{
         .objects = &view,
+        .application = objects.application,
         .execute = execute,
         .io = requirements.io,
         .process = requirements.process,
@@ -82,6 +83,7 @@ pub const ObjectColumns = struct {
     independent: ?memory.ReadColumn = null,
     uniform_independent: bool = false,
     count: usize,
+    application: []const u8 = "application",
     pub fn fromRows(objects: []const Object) Self {
         return .{
             .modules = memory.borrowTextColumn("module_name", objects),

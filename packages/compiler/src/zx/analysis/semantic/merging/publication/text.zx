@@ -1,4 +1,4 @@
-import { OriginText, TextMode } from "./model"
+import { OriginOwnership, OriginText, TextMode } from "./model"
 
 import type { Target, Text } from "./model"
 
@@ -19,10 +19,17 @@ export default function (in: Input): Output {
         _ => OriginText.Own
     }
 
+    const origins_owned = match origin_text {
+        OriginText.Own => OriginOwnership.All,
+        OriginText.Shared => OriginOwnership.Shared,
+        _ => OriginOwnership.None
+    }
+
     return {
         own_labels,
         own_names: own_labels || text_mode == TextMode.OwnNames,
         origin_text,
+        origins_owned,
         native_owner
     }
 }

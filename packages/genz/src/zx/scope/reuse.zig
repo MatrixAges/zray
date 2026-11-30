@@ -11,15 +11,7 @@ const entry = @import("generated_scope_reuse");
 const Input = std.meta.Child(entry.Input);
 const names_entry = @import("generated_scope_reuse_names");
 const NamesInput = std.meta.Child(names_entry.Input);
-const Plan = std.meta.Child(std.meta.Child(entry.Output));
-
-const Active = struct {
-    candidates: @FieldType(Plan, "candidates"),
-    changes: []const ?u32,
-    alias_symbols: []const u32,
-    saved: []const []const u8,
-};
-
+const Plan = std.meta.Child(entry.Output);
 const Environment = std.meta.Child(@FieldType(Input, "matching"));
 
 pub const Matching = struct {
@@ -58,25 +50,13 @@ pub const Matching = struct {
 };
 
 variables: []const bool,
-state: if (generated) Active else Seed,
+state: if (generated) Plan else Seed,
 pub fn create(lowering: *Lower, scope: ir.ScopeRow, scratch: std.mem.Allocator) Lower.Error!?Self {
     if (!generated) {
         const plan = (try Seed.create(lowering, scope)) orelse return null;
 
         return .{ .variables = plan.variables, .state = plan };
     }
-
-    const enabled = @import("generated_scope_reuse_enabled");
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
-
-    const flags: std.meta.Child(enabled.Input) = .{
-        .state_active = lowering.state_active,
-        .bindings = scope.bindings.len,
-        .iteration = lowering.iteration_value != null,
-        .loop_fields = lowering.loop_fields != null,
-    };
-
-    if (!(enabled.executeIn(fixed.allocator(), &flags) catch unreachable)) return null;
 
     var storage: Matching = undefined;
     const matching = storage.view(lowering);
@@ -100,14 +80,7 @@ pub fn create(lowering: *Lower, scope: ir.ScopeRow, scratch: std.mem.Allocator) 
         lowering.names[@intCast(update.symbol)] = update.name;
     }
 
-    const state: Active = .{
-        .candidates = plan.candidates,
-        .changes = plan.changes,
-        .alias_symbols = plan.alias_symbols,
-        .saved = plan.saved,
-    };
-
-    return .{ .variables = plan.variables, .state = state };
+    return .{ .variables = plan.variables, .state = plan };
 }
 
 pub const Names = struct {
@@ -138,15 +111,7 @@ pub fn saveNames(lowering: *const Lower, symbols: []const ir.SymbolId, allocator
 }
 
 pub fn setNames(lowering: *Lower, symbols: []const u32, replacements: []const []const u8) void {
-    applyNames(lowering, symbols, &.{}, replacements, null, .Replace);
-}
-
-pub fn bindNames(lowering: *Lower, symbols: []const ir.SymbolId, replacements: []const []const u8, saved: [][]const u8) Names {
-    const ids = view.slice([]const u32, symbols);
-
-    applyNames(lowering, ids, &.{}, replacements, saved, .Bind);
-
-    return .{ .symbols = ids, .saved = saved };
+    applyNames(lowering, symbols, &.{}, replacements, .Replace);
 }
 
 pub fn restore(self: *const Self, lowering: *Lower) void {
@@ -156,7 +121,7 @@ pub fn restore(self: *const Self, lowering: *Lower) void {
 }
 
 fn restoreNames(lowering: *Lower, names: Names) void {
-    applyNames(lowering, names.symbols, names.saved, &.{}, null, .Restore);
+    applyNames(lowering, names.symbols, names.saved, &.{}, .Restore);
 }
 
 pub fn publishSeed(self: *const Self, lowering: *Lower, output: *std.ArrayList(node.Statement), index: usize) Lower.Error!?node.Block {
@@ -170,7 +135,6 @@ fn applyNames(
     symbols: []const u32,
     saved: []const []const u8,
     replacements: []const []const u8,
-    target: ?[][]const u8,
     action: @FieldType(NamesInput, "action"),
 ) void {
     if (symbols.len == 0) return;
@@ -195,6 +159,4 @@ fn applyNames(
     for (output.updates) |update| {
         lowering.names[@intCast(update.symbol)] = update.name;
     }
-
-    if (target) |destination| @memcpy(destination, output.saved);
 }

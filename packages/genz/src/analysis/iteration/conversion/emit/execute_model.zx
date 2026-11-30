@@ -1,12 +1,12 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { WithSpan } from "../../../../ast/statements/published"
-import type { Input, Output } from "./model"
+import type { Input } from "../../resources/prepare/model"
+import type { Output } from "./model"
 
-export type Execute = {
-    frame: Lowering,
+export type Execute = Input & {
     writer: AstWriter,
-    conversion: Input
+    value: u32
 }
 
 export type PublishAst = {
@@ -16,3 +16,5 @@ export type PublishAst = {
 }
 
 export type Published = WithSpan
+
+export type Result = Published?

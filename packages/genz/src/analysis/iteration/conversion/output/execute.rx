@@ -3,7 +3,23 @@
 
     <Args in={Conversion.Execute} out={u32} />
 
-    <Call module="build" in={$in.request} />
+    <Call fn="../../../../ast/rows/origin" in={$in.writer} />
+
+    <Call
+        module="build"
+        in={{
+            source: {
+                plan: $in.prepared.plan.plan,
+                layouts: $in.prepared.layouts,
+                elements: [],
+                value: $in.value,
+                ...$ctx.origin
+            },
+            requirements: $in.prepared.plan.requirements,
+            ast: $in.ast,
+            operands: $in.prepared.operands
+        }}
+    />
 
     <Call
         fn="publish_ast"

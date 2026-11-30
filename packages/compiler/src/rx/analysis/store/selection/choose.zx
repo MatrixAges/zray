@@ -1,0 +1,29 @@
+import integers from "std:integer"
+import find from "core/store_table/find"
+
+import { Choice } from "./model"
+
+import type { Stores } from "core/store_table/model"
+
+export type Input = {
+    stores: Stores[],
+    id: u32,
+    identity: string
+}
+
+export type Output = Choice
+
+export default function (in: Input): Output {
+    const row = integers.widen(in.id)
+
+    if (row >= in.stores.length) {
+        return Choice.InvalidMember
+    }
+
+    const slot = find({
+        paths: in.stores[row].paths,
+        identity: in.identity
+    })
+
+    return slot == null ? Choice.Unused : Choice.Needed
+}

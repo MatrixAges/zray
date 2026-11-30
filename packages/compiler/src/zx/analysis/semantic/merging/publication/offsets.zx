@@ -1,0 +1,25 @@
+import integers from "std:integer"
+
+import type { Table } from "core/type_table/model"
+import type { Offsets } from "./first"
+
+export type Input = {
+    base: Table,
+    offsets?: Offsets
+}
+
+export type Output = Offsets
+
+export default function (in: Input): Output {
+    const { base, offsets } = in
+
+    if (offsets != null) {
+        return offsets
+    }
+
+    return {
+        children: integers.narrow(base.children.length),
+        fields: integers.narrow(base.field_types.length),
+        names: integers.narrow(base.names.length)
+    }
+}

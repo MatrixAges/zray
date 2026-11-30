@@ -15,15 +15,7 @@ const Initial = @import("../../iteration_layout.zig").SelectionPlan.Initial;
 const Selection = @import("../../iteration_layout.zig").SelectionPlan.Selection;
 const Step = @import("../step_seed.zig");
 const generated = @import("genz_options").generated_analysis;
-const Input = if (generated) std.meta.Child(@import("generated_lower_loop").Input) else void;
 pub const UpdateScope = enum { None, Projected, Ordinary };
-
-const StateInfo = if (generated) std.meta.Child(@FieldType(Input, "loop_state")) else struct {
-    name: []const u8,
-    reference: u32,
-    forwarded: ?u32,
-};
-
 const Self = @This();
 
 const Parameters = struct {
@@ -33,15 +25,13 @@ const Parameters = struct {
 };
 
 lowering: *Lower,
-previous: ?*Self = null,
 id: ir.ExprId,
 iteration: ir.Iteration,
 mode: Mode,
 consumer: ?Consumer,
 body: Context.Statements,
-loop: Context.Statements,
-projected_body: Context.Statements,
-skipped_body: Context.Statements,
+loop: if (generated) void else Context.Statements = if (generated) {} else .empty,
+projected_body: if (generated) void else Context.Statements = if (generated) {} else .empty,
 name: []const u8 = undefined,
 state: node.ExpressionId = undefined,
 selection: Selection = undefined,
@@ -66,7 +56,6 @@ step_scope: union(UpdateScope) {
 } = .None,
 next: if (generated) void else Step.Values = undefined,
 tracker: ?[]const u8 = undefined,
-state_info: StateInfo = .{ .name = &.{}, .reference = 0, .forwarded = null },
 pub fn create(lowering: *Lower, id: ir.ExprId, iteration: ir.Iteration, mode: Mode, consumer: ?Consumer) Self {
     return .{
         .lowering = lowering,
@@ -75,9 +64,6 @@ pub fn create(lowering: *Lower, id: ir.ExprId, iteration: ir.Iteration, mode: Mo
         .mode = mode,
         .consumer = consumer,
         .body = statements(lowering),
-        .loop = statements(lowering),
-        .projected_body = statements(lowering),
-        .skipped_body = statements(lowering),
     };
 }
 
@@ -119,8 +105,6 @@ pub fn release(self: *Self) void {
     if (self.initial_scope) |saved| saved.restore();
 
     self.restoreGuardName();
-    self.skipped_body.deinit();
-    self.projected_body.deinit();
     restoreParameterContext(self);
 
     if (self.parameters.flags[0]) {
@@ -135,7 +119,6 @@ pub fn release(self: *Self) void {
 
     if (self.representation) |saved| saved.restore();
 
-    self.loop.deinit();
     self.body.deinit();
 }
 
@@ -186,8 +169,12 @@ pub const Preparation = struct {
     pub fn beginLoweredLoop(frame: *Frame) Error!Admission {
         const self = frame.lowering;
         const projected = if (frame.consumer) |selected| try @import("../../iteration_value/result.zig").candidate(self.allocator, self.program, selected) else false;
-        frame.name = try self.fresh("state");
-        frame.state = try self.builder.identifier(frame.name);
+
+        if (!generated) {
+            frame.name = try self.fresh("state");
+            frame.state = try self.builder.identifier(frame.name);
+        }
+
         frame.selection = try selection.choose(self, frame.id, frame.iteration, frame.mode, frame.consumer, projected);
 
         if (frame.selection.representation != .dereference and frame.selection.representation != .reject) {
@@ -205,12 +192,6 @@ pub const Preparation = struct {
             });
 
             frame.context = .{ .lowering = self, .declarations = &frame.body, .inline_lists = frame.initial.buffered };
-
-            frame.state_info = .{
-                .name = frame.name,
-                .reference = @backingInt(frame.state),
-                .forwarded = if (frame.selection.forwarded) |call| @backingInt(call) else null,
-            };
         }
 
         return switch (frame.selection.representation) {

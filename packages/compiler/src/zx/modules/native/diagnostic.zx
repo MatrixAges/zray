@@ -1,0 +1,39 @@
+import type { Output as Diagnostic } from "./validation/model"
+
+export type Input = {
+    path: string,
+    source: u8[],
+    diagnostic: Diagnostic
+}
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const { diagnostic, path, source } = in
+
+    const end = diagnostic.start < source.length ? diagnostic.start : source.length
+
+    const location = loop({
+        offset: 0,
+        line: 1,
+        column: 1
+    }, {
+        while: state => state.offset < end,
+        next: state => {
+            if (source[state.offset] == 10) {
+                state.line += 1
+                state.column = 1
+            } else {
+                state.column += 1
+            }
+
+            state.offset += 1
+        },
+        return: state => state
+    })
+
+    return {
+        ...diagnostic,
+        message: `${path}:${location.line}:${location.column}: ${diagnostic.message}`
+    }
+}

@@ -208,20 +208,14 @@ fn appendDirect(self: *Self, allocator: std.mem.Allocator, comptime field: []con
         count += 1;
     }
 
-    const input: std.meta.Child(entry.Input) = .{ .headers = headers[0..count] };
+    const input: std.meta.Child(entry.Input) = .{ .headers = headers[0..count], .requested = values.len };
 
     const result = @import("zx").columns.invoke(entry.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
     };
 
-    const Tag = std.meta.Elem(@TypeOf(table.tags.items));
+    payloads.appendHeaders(table, result.tags, result);
 
-    for (result.tags) |tag| table.tags.appendAssumeCapacity(@as(Tag, @fromBackingInt(@intCast(tag))));
-
-    table.offsets.appendSliceAssumeCapacity(result.offsets);
-
-    if (count != values.len) return error.OutOfMemory;
-
-    return @intCast(start);
+    return if (result.complete) @intCast(start) else error.OutOfMemory;
 }

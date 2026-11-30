@@ -1,20 +1,44 @@
 <Module>
     <Type from="execute_model" as="Conversion" />
 
-    <Args in={Conversion.Execute} out={Conversion.Published} />
-
-    <Call module="../emit" in={$in.conversion} />
+    <Args in={Conversion.Execute} out={Conversion.Result} />
 
     <Call
-        fn="publish_ast"
-        in={{
-            ...$in.pick([
-                "frame",
-                "writer"
-            ]),
-            output: $ctx.emit
-        }}
+        module="../../resources/prepare/input"
+        in={$in.pick([
+            "frame",
+            "root",
+            "source"
+        ])}
     />
 
-    <Return value={$ctx.publish_ast} />
+    <If on={$ctx.input != null}>
+        <Call fn="../../../../ast/rows/origin" in={$in.writer} />
+
+        <Call
+            module="../emit"
+            in={{
+                plan: $ctx.input.plan,
+                layouts: $ctx.input.layouts,
+                elements: $ctx.input.operands,
+                value: $in.value,
+                ...$ctx.origin
+            }}
+        />
+
+        <Call
+            fn="publish_ast"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer"
+                ]),
+                output: $ctx.emit
+            }}
+        />
+
+        <Return value={$ctx.publish_ast} />
+    </If>
+
+    <Return value={null} />
 </Module>

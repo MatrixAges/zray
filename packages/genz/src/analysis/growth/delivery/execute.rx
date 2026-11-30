@@ -3,15 +3,42 @@
 
     <Args in={Delivery.Execute} out={Delivery.Published} />
 
-    <Call module="run" in={$in.request} />
+    <If on={$in.expression != null}>
+        <Call
+            module="finish_expression"
+            in={{
+                frame: $in.frame,
+                writer: $in.writer,
+                expression: $in.expression
+            }}
+        />
 
-    <Call
-        fn="publish_ast"
-        in={[
-            $in,
-            $ctx.run
-        ]}
+        <Return
+            value={{
+                root: $ctx.finish_expression,
+                start: 0,
+                count: 0
+            }}
+        />
+    </If>
+
+    <If on={$in.request != null}>
+        <Call
+            module="publish"
+            in={{
+                writer: $in.writer,
+                request: $in.request
+            }}
+        />
+
+        <Return value={$ctx.publish} />
+    </If>
+
+    <Return
+        value={{
+            root: 0,
+            start: 0,
+            count: 0
+        }}
     />
-
-    <Return value={$ctx.publish_ast} />
 </Module>

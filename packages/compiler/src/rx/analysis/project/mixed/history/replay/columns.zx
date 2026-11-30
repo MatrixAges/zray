@@ -46,9 +46,17 @@ export default function (in: Input): Output {
     return {
         ranges,
         publication: {
-            ...replay.publication,
+            rows: window.order,
+            modules: {
+                surfaces: 1,
+                functions: 1,
+                present: 1,
+                available: replay.publication.available
+            },
             first: window.first,
             end: position,
+            checkpoints: 1,
+            reused_before: replay.publication.reused_before,
             verified_end: memory.readColumnIndex(words, end + functions_offset)
         }
     }

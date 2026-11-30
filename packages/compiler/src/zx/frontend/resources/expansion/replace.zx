@@ -1,6 +1,8 @@
 import bytes from "std:bytes"
 import memory from "memory"
 
+import templateMessage from "./template_message"
+
 import type { Template } from "../model"
 import type { Span, State } from "./model"
 
@@ -18,13 +20,23 @@ export default function (in: Input): Output {
     const { content, diagnostic } = template
 
     if (diagnostic != null) {
+        const message = match {
+            template.located => templateMessage({
+                path,
+                content,
+                diagnostic
+            }),
+            _ => diagnostic.message
+        }
+
         return {
             ...state,
             failure: {
                 reference: span,
-                diagnostic,
-                path: template.located ? path : null,
-                content: template.located ? content : null
+                diagnostic: {
+                    ...diagnostic,
+                    message
+                }
             }
         }
     }

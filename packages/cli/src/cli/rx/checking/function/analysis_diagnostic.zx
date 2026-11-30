@@ -1,0 +1,26 @@
+import rejectedMember from "./rejected_member"
+
+import type { SelectedCall } from "rx_checking_host"
+
+export type Input = {
+    path: string,
+    default_call: bool,
+    rejected?: SelectedCall,
+    type_only: bool
+}
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    if (in.rejected != null) {
+        return rejectedMember(in.rejected)
+    }
+
+    if (in.default_call && in.type_only) {
+        const { path } = in
+
+        return `${path}: Call.fn requires an executable ZX module with a default function\n`
+    }
+
+    return null
+}

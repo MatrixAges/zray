@@ -1,0 +1,20 @@
+import type { Batch } from "../signature/model"
+import type { Input } from "./binding"
+
+export type Output = Batch?
+
+export default function (in: Input): Output {
+    const { admission, signatures } = in
+
+    if (signatures == null) {
+        return null
+    }
+
+    return {
+        ...signatures,
+        signatures: admission.layout.signatures,
+        empty: in.empty,
+        types: in.types,
+        edges: in.dependencies.walk.imports.edges
+    }
+}

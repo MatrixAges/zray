@@ -13,12 +13,12 @@ export type Input = Scope & {
 export type Output = Prepared
 
 export default function (in: Input): Output {
-    const { frame, result, layout, selection } = in
+    const { frame, result, layout, selection, expressions } = in
 
     if (selection.iteration) {
         return {
             value: host.lowerExpression(frame, result, false, null, null, null),
-            type_id: selection.types[integers.widen(result)],
+            type_id: expressions.types[integers.widen(result)],
             count: selection.symbols.length
         }
     }

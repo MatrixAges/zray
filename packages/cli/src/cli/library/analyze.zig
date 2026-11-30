@@ -138,6 +138,8 @@ const BorrowedSelection = struct {
         self.members = .{
             .bindings = &self.bindings,
             .stores = zx.columns.slice(@FieldType(Members, "stores"), program.functions.stores),
+            .entries = &.{ .bytes = &.{}, .count = 0, .offset = 0, .stride = 0 },
+            .named = &.{ .bytes = &.{}, .count = 0, .list_offset = 0, .list_stride = 0, .offset = 0, .stride = 0 },
         };
 
         self.selection = .{

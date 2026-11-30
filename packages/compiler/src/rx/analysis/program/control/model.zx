@@ -15,7 +15,8 @@ export enum Publish {
 export enum Status {
     Ready,
     Unreachable,
-    Incomplete
+    Incomplete,
+    Overflow
 }
 
 export type Steps = {
@@ -61,15 +62,10 @@ export type Input = {
     void_output: bool
 }
 
-export type Output = {
+export type Counts = Row.Omit("tag")
+
+export type Output = Counts & {
     status: Status,
-    evaluations: u64,
-    constants: u64,
-    parallels: u64,
-    invocations: u64,
-    selections: u64,
-    cases: u64,
-    results: u64,
     implicit_return: bool,
     rows: Row[],
     block_firsts: u32[],

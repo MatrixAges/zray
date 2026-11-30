@@ -90,11 +90,8 @@ const Bindings = struct {
         const target, const prefix = self.publication.target(item.exported);
 
         self.rows = .{
-            .stride = @sizeOf(Binding),
-            .limit = std.math.maxInt(usize),
-            .prefix = if (target.items.len == 0) prefix.len else 0,
-            .named = std.mem.sliceAsBytes(self.members.named),
-            .fallback = if (self.members.default) |member| std.mem.asBytes(member) else &.{},
+            .prefix = prefix.len,
+            .retained = target.items.len,
             .exported = item.exported,
         };
 
@@ -111,7 +108,7 @@ const StoreHost = if (enabled) struct {
         const bindings = self.bindings;
 
         if (effect.message) |message| return bindings.reject(@intCast(effect.row), message);
-        if (effect.publication) |plan| return bindings.publication.commit(plan);
+        if (effect.publication) |plan| return bindings.publication.commit(plan, bindings.members);
 
         const index: usize = @intCast(effect.row);
 
@@ -138,25 +135,11 @@ const Publication = struct {
         else
             .{ &self.functions, self.signature.function_imports };
     }
-    fn commit(self: *Publication, plan: anytype) std.mem.Allocator.Error!void {
-        if (!plan.fits) return error.OutOfMemory;
-
+    fn commit(self: *Publication, plan: anytype, members: Selection.Members) std.mem.Allocator.Error!void {
         const output, const prefix = self.target(plan.exported);
         const count: usize = @intCast(plan.prefix);
 
-        try output.ensureUnusedCapacity(self.allocator, count + plan.names.len);
-
-        output.appendSliceAssumeCapacity(prefix[0..count]);
-
-        for (plan.names, plan.sources) |name, source| {
-            std.debug.assert(source.len == @sizeOf(Binding));
-
-            var row = std.mem.bytesToValue(Binding, source);
-
-            row.name = try self.allocator.dupe(u8, name);
-
-            output.appendAssumeCapacity(row);
-        }
+        try Selection.publishSeedFunctions(self.allocator, zx.columns.view(Selection.Members.Selection, plan.selection), members, output, prefix[0..count], true);
     }
     fn deinit(self: *Publication) void {
         self.release(&self.functions, self.signature.function_imports.len);

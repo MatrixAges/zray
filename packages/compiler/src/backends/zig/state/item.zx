@@ -1,3 +1,4 @@
+import { zig_suffix } from "../output/assembly/const"
 import find from "../store_initializers/find"
 import { Status as Initializer } from "../store_initializers/model"
 import { Status } from "./model"
@@ -27,11 +28,16 @@ export default function (in: Input): Output {
         }
     }
 
+    const path = match {
+        in.state.source.application != null => `${module_name}${zig_suffix}`,
+        _ => module_name
+    }
+
     return {
         ...in.state,
         result: {
             ...in.state.result,
-            imports: in.state.result.imports.push(module_name)[0]
+            imports: in.state.result.imports.push(path)[0]
         }
     }
 }

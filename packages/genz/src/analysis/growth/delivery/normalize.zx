@@ -1,0 +1,44 @@
+import host from "lowering_host"
+import { StoredType } from "lowering_host"
+
+import origin from "../../../ast/rows/origin"
+import { Operation } from "../const"
+
+import type { ConvertedValue } from "ast_rows"
+import type { Input as Output } from "../normalize/model"
+import type { Continuation as Request } from "./execute_model"
+
+export type Input = [Request, ConvertedValue, u32]
+
+export default function (in: Input): Output {
+    const [request, qualified, element] = in
+
+    const expression = request.expression
+
+    const layout = match {
+        expression.project => host.materializeType(
+            request.frame,
+            expression.type_id,
+            StoredType.StateType
+        ),
+        _ => 0
+    }
+
+    const bases = origin(request.writer)
+
+    return {
+        source: {
+            ...bases.omit(["field_base"]),
+            operation: Operation.Reserve,
+            element,
+            value: qualified.root,
+            count: 0,
+            minimum: 0,
+            flag: false,
+            shared: expression.shared
+        },
+        selected: expression.project,
+        layout,
+        field_base: bases.field_base
+    }
+}

@@ -2,24 +2,11 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../node.zig");
 const Lower = @import("lower.zig");
-
+const seed = @import("iteration_consumer/seed.zig");
 pub const Consumer = struct { symbol: ir.SymbolId, result: ir.ExprId, layout: bool = false };
-
-pub fn lower(self: *Lower, symbol: ir.SymbolId, value: ir.ExprId, result: ir.ExprId, layout: bool) Lower.Error!?node.ExpressionId {
-    return @import("iteration_consumer/seed.zig").lower(self, symbol, value, result, layout);
-}
-
-pub fn projection(program: ir.Program, result: ir.ExprId, symbol: ir.SymbolId) bool {
-    if (!@import("genz_options").generated_analysis) return @import("iteration_consumer/seed.zig").projection(program, result, symbol);
-
-    return Policy.projection(&program, result, symbol);
-}
-
-pub fn independent(program: ir.Program, id: ir.ExprId, symbol: ir.SymbolId) bool {
-    if (!@import("genz_options").generated_analysis) return @import("iteration_consumer/seed.zig").independent(program, id, symbol);
-
-    return Policy.independent(&program, id, symbol);
-}
+pub const lower = seed.lower;
+pub const projection = seed.projection;
+pub const independent = seed.independent;
 
 pub fn read(self: *Lower, consumer: Consumer, id: ir.ExprId, state: node.ExpressionId) Lower.Error!node.ExpressionId {
     if (@import("genz_options").generated_analysis) return Execution.read(self, consumer.symbol, id, state);
@@ -84,10 +71,10 @@ pub fn Continuation(comptime Store: type) type {
                 const selected: Consumer = .{
                     .symbol = @fromBackingInt(attempt.symbol),
                     .result = @fromBackingInt(attempt.result),
-                    .layout = attempt.layout and attempt.mode != .Scalar,
+                    .layout = attempt.layout,
                 };
 
-                const next = if (attempt.mode == .Simd)
+                const next = if (attempt.simd)
                     try Execution.simd(lowering, iteration, selected)
                 else
                     try @import("iteration.zig").consume(lowering, iteration, selected);
@@ -152,11 +139,7 @@ pub const Execution = struct {
             .writer = @ptrCast(&writer),
             .analysis = &analysis,
             .result_type = result_type,
-            .list_selection = &.{
-                .active = self.state_active,
-                .chosen = self.state_active and self.state_plan.selected[result_type],
-                .kind = if (self.state_active) program.types.kinds[result_type] else 0,
-            },
+            .list_selection = &.{ .active = false, .chosen = false, .kind = 0 },
         };
 
         const result = entry.executeIn(owner, &input, SimdHost{ .lowering = self }) catch |err| return publication.failure(err);
@@ -197,40 +180,5 @@ pub const Execution = struct {
         const output = reader.executeIn(scratch.allocator(), &input) catch |err| return publication.failure(err);
 
         return @fromBackingInt(output);
-    }
-};
-
-pub const Policy = struct {
-    const zx = @import("zx");
-
-    pub fn projection(program: *const ir.Program, result: ir.ExprId, symbol: ir.SymbolId) bool {
-        const query = @import("generated_consumer_projection");
-        const Arguments = std.meta.Child(query.Input);
-
-        const input: Arguments = .{
-            zx.columns.pointer(@FieldType(Arguments, "0"), &program.expressions),
-            @backingInt(symbol),
-            @backingInt(result),
-        };
-
-        return invoke(query, &input);
-    }
-
-    pub fn independent(program: *const ir.Program, id: ir.ExprId, symbol: ir.SymbolId) bool {
-        const query = @import("generated_consumer_independent");
-        const Arguments = std.meta.Child(query.Input);
-
-        const input: Arguments = .{
-            .table = zx.columns.pointer(@FieldType(Arguments, "table"), &program.expressions),
-            .id = @backingInt(id),
-            .symbol = @backingInt(symbol),
-        };
-
-        return invoke(query, &input);
-    }
-    fn invoke(comptime query: type, input: anytype) bool {
-        var fixed = std.heap.FixedBufferAllocator.init(&.{});
-
-        return query.executeIn(fixed.allocator(), input) catch @panic("invalid iteration consumer projection");
     }
 };

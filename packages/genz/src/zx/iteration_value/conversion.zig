@@ -18,7 +18,7 @@ const InputConversion = struct {
     pub fn lower(context: *Context, id: ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
         const self = context.lowering;
         const root_layout = try @import("types.zig").get(context, id);
-        const preparation = @import("generated_prepare_iteration_input");
+        const preparation = @import("generated_conversion_emit");
         const Prepare = std.meta.Child(preparation.Input);
         const PlanInput = std.meta.Child(@FieldType(Prepare, "source"));
         const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(PlanInput, "types")), self.program.types);
@@ -36,56 +36,26 @@ const InputConversion = struct {
 
         defer scratch.deinit();
 
-        const temporary = buffered.allocator();
+        const ast_writer = AstWriterStorage.init(self);
+        const writer = ast_writer.bind();
 
         const prepare: Prepare = .{
             .source = &request,
             .root = @backingInt(root_layout),
             .frame = @ptrCast(self),
+            .writer = @ptrCast(&writer),
+            .value = @backingInt(value),
         };
 
-        const serial = self.serial;
-        const declarations = context.declarations.last;
-
-        const prepared = prepared: {
+        const published = prepared: {
             var resources: Context.Resources = undefined;
 
             resources.push(context);
             defer resources.pop();
 
-            break :prepared (preparation.executeIn(temporary, &prepare) catch |err|
+            break :prepared (preparation.executeIn(buffered.allocator(), &prepare) catch |err|
                 return @import("../construction/publication.zig").failure(err)) orelse return value;
         };
-
-        std.debug.assert(serial == self.serial and std.meta.eql(declarations, context.declarations.last));
-
-        const emitter = @import("generated_conversion_emit");
-        const Call = std.meta.Child(emitter.Input);
-        const Input = std.meta.Child(@FieldType(Call, "conversion"));
-
-        const input: Input = .{
-            .plan = zx.columns.pointer(@FieldType(Input, "plan"), prepared.plan),
-            .layouts = prepared.layouts,
-            .elements = prepared.operands,
-            .value = @backingInt(value),
-            .capture = if (self.capture) |capture| &.{ .name = capture.name, .label = capture.label, .failure = @backingInt(capture.failure) } else null,
-            .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
-            .statement_base = @intCast(self.builder.nodes.statements.tags.items.len),
-            .field_base = @intCast(self.builder.nodes.field_columns.count()),
-            .serial = self.serial,
-        };
-
-        const ast_writer = AstWriterStorage.init(self);
-        const writer = ast_writer.bind();
-
-        const call: Call = .{
-            .frame = @ptrCast(self),
-            .writer = @ptrCast(&writer),
-            .conversion = &input,
-        };
-
-        const published = emitter.executeIn(buffered.allocator(), &call) catch |err|
-            return @import("../construction/publication.zig").failure(err);
 
         const unpackSpan = @import("../construction/publication.zig").unpackSpan;
 
@@ -152,39 +122,19 @@ const OutputConversion = struct {
 
         const generated = @import("generated_conversion_output");
         const Call = std.meta.Child(generated.Input);
-        const Input = std.meta.Child(@FieldType(Call, "request"));
-        const Source = std.meta.Child(@FieldType(Input, "source"));
 
         std.debug.assert(serial == self.serial and std.meta.eql(declarations, context.declarations.last) and storage == self.referenceBatches());
 
-        const ast = @import("../construction/publication.zig").borrowExpressionColumns(std.meta.Child(@FieldType(Input, "ast")), self);
-
-        const source: Source = .{
-            .plan = zx.columns.pointer(@FieldType(Source, "plan"), prepared.plan.plan),
-            .layouts = prepared.layouts,
-            .elements = &.{},
-            .value = @backingInt(value),
-            .capture = if (self.capture) |capture| &.{ .name = capture.name, .label = capture.label, .failure = @backingInt(capture.failure) } else null,
-            .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
-            .statement_base = @intCast(self.builder.nodes.statements.tags.items.len),
-            .field_base = @intCast(self.builder.nodes.field_columns.count()),
-            .serial = self.serial,
-        };
-
-        const input: Input = .{
-            .source = &source,
-            .requirements = zx.columns.slice(@FieldType(Input, "requirements"), prepared.plan.requirements),
-            .ast = &ast,
-            .operands = prepared.operands,
-        };
-
+        const ast = @import("../construction/publication.zig").borrowExpressionColumns(std.meta.Child(@FieldType(Call, "ast")), self);
         const ast_writer = AstWriterStorage.init(self);
         const writer = ast_writer.bind();
 
         const call: Call = .{
             .frame = @ptrCast(self),
             .writer = @ptrCast(&writer),
-            .request = &input,
+            .ast = &ast,
+            .prepared = zx.columns.pointer(@FieldType(Call, "prepared"), prepared),
+            .value = @backingInt(value),
         };
 
         const root = generated.executeIn(temporary, &call) catch |err|

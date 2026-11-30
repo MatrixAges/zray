@@ -1,4 +1,5 @@
 const std = @import("std");
+const failure = @import("../construction/publication.zig").failure;
 const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const zx = @import("zx");
 const ir = zx.ir;
@@ -118,9 +119,7 @@ fn run(self: *Lower, list: ir.TypeId, operation: Operation, value: u32, symbol: 
         .name = name,
     };
 
-    const result = emitter.executeIn(allocator, &call) catch |err| return failure(err);
-
-    return .{ .root = result.root, .binding = result.binding, .body = result.body, .name = result.name };
+    return zx.columns.view(Ast.ElementStatements, (emitter.executeIn(allocator, &call) catch |err| return failure(err)).*);
 }
 
 pub fn storedLayout(self: *Lower, decision: Decision) Lower.Error!u32 {
@@ -169,13 +168,6 @@ pub fn borrowSource(comptime Source: type, self: *const Lower, types: *std.meta.
         .active = self.state_active,
         .selected = self.state_plan.selected,
         .element_storage = self.state_plan.element_storage,
-    };
-}
-
-fn failure(err: anyerror) Lower.Error {
-    return switch (err) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-        else => @panic("invalid element emission"),
     };
 }
 

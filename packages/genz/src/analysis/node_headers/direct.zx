@@ -6,13 +6,18 @@ import { word_radix } from "./block/const"
 import type { Published } from "./block/model"
 
 export type Input = {
-    headers: u64[]
+    headers: u64[],
+    requested: u64
 }
 
-export type Output = Published
+export type Output = Published & {
+    count: u64,
+    complete: bool
+}
 
 export default function (in: Input): Output {
-    const tags = bytes.repeat(in.headers.length, 0)
+    const count = in.headers.length
+    const tags = bytes.repeat(count, 0)
     const offsets: u32[] = tags.map(tag => 0)[0]
 
     return loop({
@@ -30,7 +35,9 @@ export default function (in: Input): Output {
         },
         return: state => ({
             tags: state.tags,
-            offsets: state.offsets
+            offsets: state.offsets,
+            count,
+            complete: count == in.requested
         })
     })
 }

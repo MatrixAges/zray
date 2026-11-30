@@ -781,7 +781,7 @@ pub const Fingerprint = struct {
         const value_functions = self.value_functions;
 
         if (comptime !generated) {
-            self.bytes("zxc.zig.input.v89");
+            self.bytes("zxc.zig.input.v93");
             self.bytes(@tagName(unit));
             self.write(program.version);
 

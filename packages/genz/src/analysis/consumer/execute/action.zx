@@ -1,4 +1,3 @@
-import { Mode } from "./attempt"
 import { Decision } from "./model"
 
 import type { Attempt as Output } from "./attempt"
@@ -9,19 +8,13 @@ export type Input = [Request, Decision]
 export default function (in: Input): Output {
     const [request, decision] = in
 
-    const mode = match decision {
-        Decision.Simd => Mode.Simd,
-        Decision.Scalar => Mode.Scalar,
-        _ => Mode.Layout
-    }
-
     return {
         ...request.pick([
             "symbol",
             "value",
-            "result",
-            "layout"
+            "result"
         ]),
-        mode
+        simd: decision == Decision.Simd,
+        layout: request.layout && decision != Decision.Scalar
     }
 }

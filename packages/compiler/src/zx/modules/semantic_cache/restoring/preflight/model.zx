@@ -1,22 +1,16 @@
-import type { Modules } from "core/native_module_table/model"
-import type { Table } from "core/signature_table/model"
-import type { Input as Control } from "../../../../ir/canonical/body/workspace"
 import type { Records } from "../dependencies/model"
+import type { Body } from "../publication/model"
+import type { Source as Rebind } from "../rebind/model"
+import type { Input as Types } from "../types/model"
 
 export type Input = {
-    signatures: Table,
-    cached_modules: Modules,
-    current_modules: Modules,
-    types: u64,
-    current_types: u64,
-    functions: u64,
-    current_functions: u64,
-    constants: u64,
-    current_constants: u64,
-    members: u64,
-    current_members: u64,
-    decoded: bool,
     verified_native: bool,
-    dependencies: Records,
-    control?: Control
+    dependencies: Records
+}
+
+export type Request = {
+    preflight: Input,
+    rebind: Rebind,
+    types: Types,
+    body?: Body
 }

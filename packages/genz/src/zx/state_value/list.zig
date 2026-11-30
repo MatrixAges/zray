@@ -3,7 +3,6 @@ const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const seed = @import("list_seed.zig");
-pub const Storage = seed.Storage;
 
 pub fn selected(self: *const Lower, id: ir.TypeId) bool {
     if (!@import("genz_options").generated_analysis) return seed.selected(self, id);
@@ -75,7 +74,7 @@ pub const Emission = struct {
         const call: Call = .{
             .lower = @ptrCast(self),
             .writer = @ptrCast(&writer),
-            .type_id = if (id) |type_id| @backingInt(type_id) else 0,
+            .type_id = if (id) |type_id| @backingInt(type_id) else null,
             .request = &query,
             .condition = @backingInt(request.condition),
             .unique = @backingInt(request.unique),

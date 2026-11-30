@@ -1,0 +1,47 @@
+import { AstPayloadOwnership, publishAstRows } from "ast_rows"
+
+import fresh from "../../../ast/fresh"
+import origin from "../../../ast/rows/origin"
+import identifierRows from "../../aggregate/binding/identifier_rows"
+import { renewed_prefix } from "../const"
+
+import type { AstWriter as Input } from "ast_rows"
+
+export type Output = {
+    root: u32,
+    name: u8[]
+}
+
+export default function (in: Input): Output {
+    const current = origin(in)
+
+    const next = fresh({
+        serial: current.serial,
+        prefix: renewed_prefix
+    })
+
+    const name = publishAstRows(
+        in,
+        {
+            fresh_name: {
+                text: next.name,
+                serial: next.serial
+            }
+        }
+    )
+
+    const published = publishAstRows(
+        in,
+        {
+            expression: {
+                source: identifierRows(name),
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    )
+
+    return {
+        root: current.expression_base,
+        name
+    }
+}

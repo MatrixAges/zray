@@ -204,7 +204,6 @@ pub const Represent = struct {
         const entry = @import("generated_state_entry_emit");
         const EmitCall = std.meta.Child(entry.Input);
         const EmitInput = std.meta.Child(@FieldType(EmitCall, "entry"));
-        const Context = std.meta.Child(@FieldType(EmitInput, "context"));
         var scratch = std.heap.ArenaAllocator.init(self.workspace);
         var buffer: [std.heap.page_size_min]u8 = undefined;
         var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
@@ -215,16 +214,7 @@ pub const Represent = struct {
         var boundary: emission.Capture = undefined;
         const capture = emission.captureBoundary(self, &boundary);
         const common = if (layout) |id| try emission.prepareMode(self, allocator, id, value, .Value, capture) else null;
-
-        const context: Context = .{
-            .capture = capture,
-            .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
-            .statement_base = @intCast(self.builder.nodes.statements.tags.items.len),
-            .field_base = @intCast(self.builder.nodes.field_columns.count()),
-            .serial = self.serial,
-        };
-
-        const input: EmitInput = .{ .context = &context, .conversion = if (common) |*prepared| prepared else null, .value = @backingInt(value) };
+        const input: EmitInput = .{ .conversion = if (common) |*prepared| prepared else null, .value = @backingInt(value) };
         const ast_writer = AstWriterStorage.init(self);
         const writer = ast_writer.bind();
 

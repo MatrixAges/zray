@@ -243,6 +243,7 @@ pub const assembly = struct {
         const public_paths = memory.borrowNestedColumn([]const u8, &.{ "file", "name" }, bundle.public_modules);
         const public_bodies = memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, bundle.public_modules);
         const public_names = memory.borrowTextColumn("name", bundle.public_modules);
+        const companions = memory.borrowTextColumn("state_companion", bundle.public_modules);
 
         const input: Request = .{
             .partitioned = partitioned,
@@ -251,6 +252,7 @@ pub const assembly = struct {
                 .bodies = @ptrCast(&public_bodies),
                 .count = public_count,
                 .names = @ptrCast(&public_names),
+                .companions = @ptrCast(&companions),
             },
             .inventory = &modules.bind(std.meta.Child(@FieldType(Request, "inventory"))),
             .types = bundle.types,

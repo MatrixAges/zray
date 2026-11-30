@@ -1,0 +1,17 @@
+<Module>
+    <Type from="execute_model" as="Delivery" />
+
+    <Args in={Delivery.Delivery} out={Delivery.Published} />
+
+    <Call module="run" in={$in.request} />
+
+    <Call
+        fn="publish_ast"
+        in={[
+            $in,
+            $ctx.run
+        ]}
+    />
+
+    <Return value={$ctx.publish_ast} />
+</Module>

@@ -18,12 +18,6 @@ export enum Admission {
     Reject
 }
 
-export type LoopState = {
-    name: u8[],
-    reference: u32,
-    forwarded?: u32
-}
-
 export type GuardInfo = {
     body: u64,
     condition: u32,
@@ -45,7 +39,7 @@ export type Input = {
     ownership_facts: OwnershipFacts,
     state_active: bool,
     scratch: bool,
-    loop_state: LoopState,
+    forwarded?: u32,
     id: u32,
     type_id: u32,
     initial: u32,
@@ -57,6 +51,10 @@ export type Input = {
     discard: bool,
     renewal_source?: RenewalSource,
     growth_facts: GrowthFacts
+}
+
+export type InitialInput = Input & {
+    name: u8[]
 }
 
 export type InitialValue = {

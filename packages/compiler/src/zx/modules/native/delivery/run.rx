@@ -17,9 +17,18 @@
     />
 
     <If on={$ctx.load.diagnostic.message != ""}>
+        <Call
+            fn="../diagnostic"
+            in={{
+                path: $in.owner.path,
+                source: $in.source,
+                diagnostic: $ctx.load.diagnostic
+            }}
+        />
+
         <Return
             value={{
-                diagnostic: $ctx.load.diagnostic
+                diagnostic: $ctx.diagnostic
             }}
         />
     </If>

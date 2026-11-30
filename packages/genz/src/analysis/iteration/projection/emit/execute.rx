@@ -3,7 +3,25 @@
 
     <Args in={Projection.Execute} out={u32} />
 
-    <Call module="../emit" in={$in.projection} />
+    <Call fn="validate" in={$in.prepared.plan.valid} />
+
+    <If on={$in.prepared.plan.operations.length == 0}>
+        <Return value={$in.value} />
+    </If>
+
+    <Call fn="../../../../ast/rows/origin" in={$in.writer} />
+
+    <Call
+        module="../emit"
+        in={{
+            ...$in.prepared,
+            ...$in.pick([
+                "history",
+                "value"
+            ]),
+            ...$ctx.origin
+        }}
+    />
 
     <Call
         fn="publish_ast"

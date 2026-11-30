@@ -8,12 +8,7 @@ const planning = ResultPlan;
 const Context = @import("root.zig");
 const zx = @import("zx");
 const application = @import("generated_apply_iteration_result");
-
-pub fn eligible(lowering: *Lower, selected: consumer.Consumer) Lower.Error!bool {
-    if (!@import("genz_options").generated_analysis) return @import("result_seed.zig").eligible(lowering, selected);
-
-    return planning.valid(lowering.workspace, &lowering.program, &lowering.cache, selected, .Eligible, lowering.capture != null);
-}
+pub const eligible = @import("result_seed.zig").eligible;
 
 pub fn candidate(allocator: std.mem.Allocator, program: ir.Program, selected: consumer.Consumer) Lower.Error!bool {
     if (!@import("genz_options").generated_analysis) return @import("result_seed.zig").candidate(allocator, program, selected);
@@ -277,31 +272,15 @@ fn projectBuffered(context: *Context, selected: consumer.Consumer, id: ir.ExprId
         break :prepared preparer.executeIn(temporary, &preparation) catch |err| return publication.failure(err);
     };
 
-    if (!prepared.plan.valid) unreachable;
-    if (prepared.plan.operations.len == 0) return value;
-
     const emitter = @import("generated_projection_emit");
     const Call = std.meta.Child(emitter.Input);
-    const Input = std.meta.Child(@FieldType(Call, "projection"));
-    const history = context.transfers.view(std.meta.Child(@FieldType(Input, "history")));
-
-    const input: Input = .{
-        .plan = zx.columns.pointer(@FieldType(Input, "plan"), prepared.plan),
-        .prepared = prepared.prepared,
-        .serials = prepared.serials,
-        .history_count = prepared.history_count,
-        .history = &history,
-        .value = @backingInt(value),
-        .capture = if (self.capture) |capture| &.{ .name = capture.name, .label = capture.label, .failure = @backingInt(capture.failure) } else null,
-        .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
-        .statement_base = @intCast(self.builder.nodes.statements.tags.items.len),
-        .field_base = @intCast(self.builder.nodes.field_columns.count()),
-        .serial = self.serial,
-    };
+    const history = context.transfers.view(std.meta.Child(@FieldType(Call, "history")));
 
     const call: Call = .{
         .writer = @ptrCast(&writer),
-        .projection = &input,
+        .history = &history,
+        .prepared = zx.columns.pointer(@FieldType(Call, "prepared"), prepared),
+        .value = @backingInt(value),
     };
 
     const root = emitter.executeIn(temporary, &call) catch |err| return publication.failure(err);

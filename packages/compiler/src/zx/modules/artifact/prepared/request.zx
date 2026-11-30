@@ -1,0 +1,61 @@
+import { BodyKind } from "../materializing/body"
+
+import type { Request as Output } from "../planning/prepare_model"
+import type { Input } from "./model"
+
+export default function (in: Input): Output {
+    const { preparation, materialization } = in
+    const { exported, imported, function_imports, members } = materialization.surface
+
+    return {
+        ...preparation.omit([
+            "source",
+            "start",
+            "end"
+        ]),
+        constants: match {
+            exported.constants.count == 0 && imported.constants.count == 0 => null,
+            _ => {
+                types: {
+                    base: preparation.source.table,
+                    delta: {
+                        kinds: [],
+                        first: [],
+                        second: [],
+                        labels: [],
+                        children: [],
+                        field_types: [],
+                        field_names: [],
+                        names: []
+                    }
+                },
+                exports: exported.constants,
+                imports: imported.constants
+            }
+        },
+        source: {
+            ...preparation.source,
+            record: {
+                path: materialization.path,
+                start: preparation.start,
+                end: preparation.end,
+                exports: exported.exports,
+                constant_exports: exported.constants.types,
+                constant_imports: imported.constants.types,
+                type_imports: imported.exports,
+                function_imports: function_imports.omit([
+                    "name",
+                    "namespace"
+                ]),
+                function_exports: members.omit([
+                    "name",
+                    "namespace"
+                ]),
+                dependencies: materialization.dependencies.header,
+                has_body: preparation.body.kind != BodyKind.Types,
+                function_id: preparation.body.function_id,
+                own_function: preparation.body.own_function
+            }
+        }
+    }
+}

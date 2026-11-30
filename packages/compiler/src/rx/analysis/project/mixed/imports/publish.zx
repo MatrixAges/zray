@@ -1,51 +1,30 @@
-import memory from "memory"
-
+import type { Result } from "../../../../../zx/modules/binding/model"
 import type { Plan, Rows } from "./model"
 
-export type Input = [string[], u64[], Rows]
+export type Input = [Result, Rows]
 
 export type Output = Plan
 
 export default function (in: Input): Output {
-    const [names, indices, rows] = in
-    const { named, fallback, stride, limit, prefix, exported } = rows
-
-    const fits = names.length <= limit && prefix <= limit - names.length
-    const sources: u8[][] = []
-
-    if (!fits) {
-        return {
-            exported,
-            prefix,
-            fits,
-            names,
-            sources
-        }
-    }
-
-    const first_named = fallback.length == 0 ? 0 : 1
-
-    const selected = loop(sources, {
-        while: selected => selected.length < names.length,
-        next: selected => {
-            const row = selected.length
-            const index = indices[row]
-            const use_named = index >= first_named
-            const source = use_named ? named : fallback
-            const start = match use_named {
-                true => (index - first_named) * stride,
-                _ => 0
-            }
-
-            selected = selected.push(memory.borrowU8Range(source, start, stride))[0]
-        }
-    })
+    const [selected, rows] = in
 
     return {
-        exported,
-        prefix,
-        fits,
-        names,
-        sources: selected
+        exported: rows.exported,
+        prefix: rows.retained == 0 ? rows.prefix : 0,
+        selection: {
+            aliases: {
+                names: selected.alias_names,
+                indices: selected.alias_indices
+            },
+            constants: {
+                names: selected.constant_names,
+                indices: selected.constant_indices
+            },
+            functions: {
+                names: selected.function_names,
+                indices: selected.function_indices
+            },
+            namespace: selected.namespace
+        }
     }
 }

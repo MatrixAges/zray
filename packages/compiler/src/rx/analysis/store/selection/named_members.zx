@@ -1,0 +1,41 @@
+import memory from "memory"
+
+import choose from "./choose"
+import { Choice } from "./model"
+
+import type { Members } from "./model"
+
+export type Input = {
+    members: Members,
+    position: u64,
+    identity: string
+}
+
+export type Output = Choice
+
+export default function (in: Input): Output {
+    const { members, position, identity } = in
+
+    const count = memory.listLength(members.named, position)
+
+    return loop({
+        index: 0,
+        result: Choice.Unused
+    }, {
+        while: state => state.index < count && state.result == Choice.Unused,
+        next: state => {
+            const id = memory.readListOptionalU32(members.named, position, state.index)
+
+            if (id != null) {
+                state.result = choose({
+                    stores: members.stores,
+                    id,
+                    identity
+                })
+            }
+
+            state.index += 1
+        },
+        return: state => state.result
+    })
+}

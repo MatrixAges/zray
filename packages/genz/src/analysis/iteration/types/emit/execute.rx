@@ -3,86 +3,126 @@
 
     <Args in={Types.Execute} out={Types.Published} />
 
-    <Call module="build" in={$in.request} />
-
-    <Call fn="../../../statements/rows.requireAllocation" in={$ctx.build.valid} />
-
     <Call
-        fn="../../../statements/rows.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
-                expression: {
-                    source: $ctx.build.expressions,
-                    ownership: Types.AstPayloadOwnership.Owned,
-                    details: {
-                        layouts: $ctx.build.layouts
+        module="../../resources/prepare/types"
+        in={$in.pick([
+            "frame",
+            "source"
+        ])}
+    />
+
+    <If on={$ctx.types != null}>
+        <Call fn="../../../../ast/rows/origin" in={$in.writer} />
+
+        <Call
+            module="build"
+            in={{
+                types: $in.source.types,
+                plan: $ctx.types.plan,
+                prepared: $ctx.types.layouts,
+                ...$ctx.origin.pick([
+                    "expression_base",
+                    "field_base",
+                    "serial"
+                ])
+            }}
+        />
+
+        <Call fn="../../../statements/rows.requireAllocation" in={$ctx.build.valid} />
+
+        <Call
+            fn="../../../statements/rows.appendExpressionRows"
+            in={[
+                $in.writer,
+                {
+                    expression: {
+                        source: $ctx.build.expressions,
+                        ownership: Types.AstPayloadOwnership.Owned,
+                        details: {
+                            layouts: $ctx.build.layouts
+                        }
                     }
                 }
-            }
-        ]}
-    />
+            ]}
+        />
 
-    <Call
-        fn="../../../statements/rows.appendAstFields"
-        in={[
-            $in.writer,
-            {
-                field: {
-                    source: $ctx.build.fields,
-                    borrow_text: false
+        <Call
+            fn="../../../statements/rows.appendAstFields"
+            in={[
+                $in.writer,
+                {
+                    field: {
+                        source: $ctx.build.fields,
+                        borrow_text: false
+                    }
                 }
-            }
-        ]}
-    />
+            ]}
+        />
+
+        <Call
+            fn="../../../../ast/statements/publish_span"
+            in={{
+                writer: $in.writer,
+                rows: $ctx.build.statements,
+                variables: null,
+                ownership: Types.AstPayloadOwnership.Owned
+            }}
+        />
+
+        <Call
+            fn="../../resources/open_cache"
+            in={[
+                $ctx.build.cache_types,
+                $ctx.build.cache_values
+            ]}
+        />
+
+        <Loop on={$in.running}>
+            <Call module="../../resources/cache_row" />
+        </Loop>
+
+        <Call
+            fn="../../../../ast/rows/effects"
+            in={[
+                $ctx.build.serial,
+                false
+            ]}
+        />
+
+        <Call
+            fn="../../../../ast/rows/effects.publishAstRows"
+            in={[
+                $in.writer,
+                {
+                    effects: $ctx.effects
+                }
+            ]}
+        />
+
+        <Call
+            fn="../../../../ast/statements/published"
+            in={[
+                $ctx.build.root,
+                $ctx.publish_span
+            ]}
+        />
+
+        <Return value={$ctx.published} />
+    </If>
 
     <Call
-        fn="../../../../ast/statements/publish_span"
-        in={{
-            writer: $in.writer,
-            rows: $ctx.build.statements,
-            variables: null,
-            ownership: Types.AstPayloadOwnership.Owned
-        }}
-    />
-
-    <Call
-        fn="../../resources/open_cache"
+        fn="../../../types/type_expression"
         in={[
-            $ctx.build.cache_types,
-            $ctx.build.cache_values
-        ]}
-    />
-
-    <Loop on={$in.running}>
-        <Call module="../../resources/cache_row" />
-    </Loop>
-
-    <Call
-        fn="../../../../ast/rows/effects"
-        in={[
-            $ctx.build.serial,
+            $in.frame,
+            $in.source.root,
             false
         ]}
     />
 
-    <Call
-        fn="../../../../ast/rows/effects.publishAstRows"
-        in={[
-            $in.writer,
-            {
-                effects: $ctx.effects
-            }
-        ]}
+    <Return
+        value={{
+            root: $ctx.type_expression,
+            span: 0
+        }}
     />
-
-    <Call
-        fn="../../../../ast/statements/published"
-        in={[
-            $ctx.build.root,
-            $ctx.publish_span
-        ]}
-    />
-
-    <Return value={$ctx.published} />
 </Module>

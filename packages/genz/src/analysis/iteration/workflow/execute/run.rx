@@ -11,6 +11,14 @@
         in={$in.parameters.omit(["names"])}
     />
 
+    <Call
+        fn="create_identifier"
+        in={{
+            writer: $in.writer,
+            prefix: "state_"
+        }}
+    />
+
     <If on={$in.admission == Loop.Admission.Reject}>
         <Return
             value={{
@@ -29,7 +37,13 @@
         />
     </If>
 
-    <Call module="initial_value" in={$in} />
+    <Call
+        module="initial_value"
+        in={{
+            ...$in,
+            name: $ctx.create_identifier.name
+        }}
+    />
 
     <Call
         module="parameters"
@@ -85,7 +99,7 @@
                 "layout",
                 "buffered"
             ]),
-            forwarded: $in.loop_state.forwarded,
+            forwarded: $in.forwarded,
             projected: $ctx.parameters.fields != null
         }}
     />
@@ -140,7 +154,7 @@
             fields: $ctx.parameters.fields,
             name: $ctx.initial_value.name,
             seed: $store.loop_state.state.seed,
-            state: $in.loop_state.reference,
+            state: $ctx.create_identifier.expression,
             initial_value: $ctx.initial_value.value,
             guard_info: $ctx.initial_value.guard_info,
             update: $ctx.evaluate

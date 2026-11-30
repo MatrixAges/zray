@@ -7,7 +7,7 @@ const native = @import("../../../native.zig").Publication;
 const function_destination = @import("../../../artifact.zig").FunctionPublication.Descriptors;
 const function_rows = @import("../../../artifact.zig").FunctionPublication;
 const Input = std.meta.Child(@typeInfo(@FieldType(Binding, "signatures")).optional.child);
-const SignatureBody = std.meta.Child(@FieldType(Input, "empty"));
+const SignatureBody = std.meta.Child(@FieldType(Binding, "empty"));
 const signature_body = function_destination.emptyBody(SignatureBody);
 const Providers = std.meta.Child(@FieldType(Input, "providers"));
 const Modules = std.meta.Child(@FieldType(Input, "modules"));
@@ -133,7 +133,7 @@ const View = struct {
             };
         }
 
-        if (module.functions.count() != 0) self.signatures.init(builder, index, self, providers);
+        if (module.functions.count() != 0) self.signatures.init(builder, providers);
 
         self.dependency_view.init(builder, index, providers);
 
@@ -155,17 +155,11 @@ const View = struct {
 
 const SignatureView = struct {
     input: Input,
-    edge_columns: Edges,
-    edges: std.meta.Child(@FieldType(Input, "edges")),
     providers: Providers,
     modules: Modules,
     linked: Linked,
     registry: std.meta.Child(@FieldType(Input, "registry")),
-    fn init(self: *SignatureView, builder: *Builder, index: usize, view: *View, providers: *const DependencyTables) void {
-        const module = &builder.modules[index];
-
-        self.edge_columns = Edges.borrow(module.dependencies, builder.plan.sources(index));
-        self.edges = self.edge_columns.view(@FieldType(SignatureView, "edges"));
+    fn init(self: *SignatureView, builder: *Builder, providers: *const DependencyTables) void {
         self.providers = providers.signature(builder.plan.paths);
 
         self.refreshModules(&builder.native_modules);
@@ -174,13 +168,9 @@ const SignatureView = struct {
         self.registry = .{ .keys = builder.plan.paths, .buckets = builder.plan.buckets, .values = &.{} };
 
         self.input = .{
-            .signatures = view.admission_view.layout.signatures,
-            .empty = &signature_body,
             .registry = &self.registry,
             .modules = &self.modules,
             .linked = &self.linked,
-            .types = @ptrCast(builder.type_mappings[index]),
-            .edges = &self.edges,
             .providers = &self.providers,
             .functions = @ptrCast(builder.module_functions),
         };
@@ -280,12 +270,9 @@ const DependencyView = struct {
         self.imports.edges = &self.edges;
 
         self.checks = .{
-            .count = module.functions.count(),
             .imports = &self.imported,
             .members = &self.members,
-            .types = @ptrCast(builder.type_mappings[index]),
             .linked = &self.linked,
-            .functions = &.{},
         };
 
         self.walk = .{
@@ -294,7 +281,6 @@ const DependencyView = struct {
             .constants = &self.constants,
             .imports = &self.imports,
             .providers = &sources.tables,
-            .native_specifiers = module.native_modules.specifiers,
         };
 
         self.input = .{ .walk = &self.walk };

@@ -15,6 +15,11 @@ export default function (in: Input): Output {
         application_name
     ]
 
+    const paths = [
+        standard_name,
+        in.source.application
+    ]
+
     const result = loop({
         state: in,
         index: 0
@@ -26,7 +31,7 @@ export default function (in: Input): Output {
             current.state = importModule({
                 state: current.state,
                 name,
-                module_name: name
+                module_name: bytes.fromText(paths[current.index])
             })
             current.index += 1
         },

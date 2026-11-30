@@ -1,15 +1,18 @@
-import type { Input } from "./model"
+import type { Request as Input } from "./model"
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const types = in.types == in.current_types
-    const functions = in.functions == in.current_functions
-    const constants = in.constants == in.current_constants
-    const members = in.members == in.current_members
+    const { rebind, types: tables, preflight } = in
 
-    const dependencies = in.dependencies.previous.header.count ==
-        in.dependencies.current.header.count
+    const types = rebind.aliases.previous.length == rebind.aliases.current.length
+    const functions = rebind.bindings.previous.count == rebind.bindings.current.count
+    const constants = tables.cached_constants.count == tables.current_constants.count
+    const members = rebind.members.previous.count == rebind.members.current.count
+
+    const { previous, current } = preflight.dependencies
+
+    const dependencies = previous.header.count == current.header.count
 
     return (
         - types

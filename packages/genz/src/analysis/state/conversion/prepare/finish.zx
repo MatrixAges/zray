@@ -1,0 +1,29 @@
+import origin from "../../../../ast/rows/origin"
+import resolve from "../../resources/resolve"
+
+import type { Input as Output } from "../emit/model"
+import type { Plan } from "../model"
+import type { Input as Request } from "./model"
+
+export type Input = [Request, Plan]
+
+export default function (in: Input): Output {
+    const [request, plan] = in
+
+    const resources = resolve({
+        ...request.resources,
+        plan
+    })
+
+    const bases = origin(request.resources.writer)
+
+    return {
+        ...bases.omit(["capture"]),
+        ...resources,
+        plan,
+        referenced: request.resources.referenced,
+        value: request.value,
+        shared: request.shared,
+        capture: request.capture
+    }
+}

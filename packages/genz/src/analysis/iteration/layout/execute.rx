@@ -3,27 +3,23 @@
 
     <Args in={Layout.Input} out={Layout.Output} />
 
+    <Call fn="begin" in={$in} />
+
     <Loop on={$in.running}>
-        <Call
-            module="advance"
-            in={{
-                ...$in,
-                action: Layout.Action.CheckPure,
-                forwarded: null,
-                running: true
-            }}
-        />
+        <Call module="advance" />
     </Loop>
+
+    <Call fn="selected" in={$ctx.advance.action} />
 
     <Call
         module="../initial/plan"
         in={{
             representation: $ctx.advance.action,
-            mode: $in.facts.mode,
-            state_active: $in.facts.state_active,
+            mode: $in.mode,
+            state_active: $in.state_active,
             direct_initial: $ctx.advance.facts.initial == true,
             postcondition: $in.postcondition,
-            consumer: $in.facts.consumer,
+            consumer: $in.consumer != null,
             pure: $ctx.advance.facts.pure == true,
             forwarded: $ctx.advance.forwarded != null
         }}
@@ -32,7 +28,7 @@
     <Return
         value={{
             ...$ctx.plan,
-            action: $ctx.advance.action,
+            representation: $ctx.selected,
             forwarded: $ctx.advance.forwarded
         }}
     />

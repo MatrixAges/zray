@@ -141,7 +141,6 @@ fn snapshotSeed(allocator: std.mem.Allocator, table: ir.TypeTable, comptime own_
 }
 
 fn registerPlan(allocator: std.mem.Allocator, target: *ir.TypeStorage, origins: *Origins.Storage, registration: RegisterPlan) Error!RegistrationResult {
-    const base = View.offsets(target);
     var view: View = undefined;
 
     view.init(.{
@@ -149,7 +148,6 @@ fn registerPlan(allocator: std.mem.Allocator, target: *ir.TypeStorage, origins: 
         .payload = allocator,
         .types = target,
         .origins = origins,
-        .offsets = &base,
     });
 
     const input: MergeInput = .{ .preparation = registration.preparation, .publication = &view.target };
@@ -239,20 +237,17 @@ const MergePreparation = struct {
 
 pub const Registration = struct {
     const Output = View;
+
     mapping: MergePreparation,
     output: Output,
-    offsets: Output.Offsets,
     pub fn init(self: *Registration, request: *const Request) void {
         self.mapping.init(request);
-
-        self.offsets = Output.offsets(request.items);
 
         self.output.init(.{
             .allocator = request.allocator,
             .payload = request.allocator,
             .types = request.items,
             .origins = request.nominal,
-            .offsets = &self.offsets,
         });
     }
     pub fn bind(self: *const Registration, comptime Target: type) Target {

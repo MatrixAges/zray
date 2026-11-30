@@ -9,7 +9,7 @@ export { astExpressionCount, astFieldCount } from "../../../ast/rows/counts"
 export type Execute = {
     lower: Lowering,
     writer: AstWriter,
-    type_id: u32,
+    type_id?: u32,
     request: Query,
     condition: u32,
     unique: u32,
@@ -17,7 +17,8 @@ export type Execute = {
     flag: bool
 }
 
-export type Emit = Execute.Omit("request") & {
+export type Emit = Execute.Omit("request", "type_id") & {
+    type_id: u32,
     operation: Operation,
     value: u32,
     known: Known

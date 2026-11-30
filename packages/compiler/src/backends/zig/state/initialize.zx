@@ -1,14 +1,29 @@
-import { application_name } from "./const"
+import { zig_suffix } from "../output/assembly/const"
+import { application_name, state_name } from "./const"
 import { Status } from "./model"
 
 import type { Prepared as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
+    const application = in.application
+
+    const entry = match {
+        application != null => `${application}${zig_suffix}`,
+        _ => application_name
+    }
+
+    const name = match {
+        application != null => `${application}_state${zig_suffix}`,
+        _ => state_name
+    }
+
     return {
         source: in,
         result: {
             status: Status.Ready,
-            imports: [application_name]
+            imports: [entry],
+            name,
+            buckets: in.initializers.buckets
         }
     }
 }

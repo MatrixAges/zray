@@ -206,14 +206,7 @@ const HistoryReplay = struct {
                 },
                 .column_count = prefix.transfers.len,
                 .publication = &.{
-                    .rows = @ptrCast(&order),
-                    .modules = &.{
-                        .surfaces = @sizeOf(std.meta.Elem(@TypeOf(state.finished.surfaces))),
-                        .functions = @sizeOf(std.meta.Elem(@TypeOf(state.finished.functions))),
-                        .present = @sizeOf(bool),
-                        .available = previous.finished.present,
-                    },
-                    .checkpoints = @sizeOf(History.Checkpoint),
+                    .available = previous.finished.present,
                     .reused_before = reused.*,
                 },
             };
@@ -278,6 +271,6 @@ const HistoryReplay = struct {
         const first: usize = @intCast(span.first);
         const end: usize = @intCast(span.end);
 
-        @memmove(std.mem.sliceAsBytes(current)[first..end], std.mem.sliceAsBytes(earlier)[first..end]);
+        @memmove(current[first..end], earlier[first..end]);
     }
 };

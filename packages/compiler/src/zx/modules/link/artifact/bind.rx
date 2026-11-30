@@ -54,10 +54,12 @@
         </Switch>
     </If>
 
+    <Call fn="signatures" in={$in} />
+
     <Call
         module="../signature/batch"
         in={{
-            source: $in.signatures,
+            source: $ctx.signatures,
             native_ids: $ctx.bind_native.ids
         }}
     />
@@ -81,7 +83,16 @@
     <Call
         module="../dependencies/traversal/walk"
         in={{
-            ...$in.dependencies,
+            walk: {
+                ...$in.dependencies.walk,
+                checks: {
+                    ...$in.dependencies.walk.checks,
+                    count: $in.admission.layout.signatures.files.length,
+                    types: $in.types,
+                    functions: []
+                },
+                native_specifiers: $in.admission.layout.native_modules.specifiers
+            },
             functions: $ctx.batch.ids
         }}
     />

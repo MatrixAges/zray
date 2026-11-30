@@ -90,11 +90,7 @@ const Indexed = struct {
 
         const target = result.target.?;
 
-        if (target.issue) |message| {
-            allocator.free(target.path);
-
-            return reporter.fail(.module, reference.span, message);
-        }
+        if (target.issue) |message| return reporter.fail(.module, reference.span, message);
 
         return target.path;
     }
@@ -133,8 +129,6 @@ const Indexed = struct {
             const issue = failure.diagnostic;
             const span = zx.syntax.header.span(failure.reference);
             const code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code) orelse unreachable;
-
-            if (failure.content) |content| return templateIssue(allocator, reporter, span, failure.path.?, content, code, @intCast(issue.start), issue.message);
 
             return reporter.fail(code, span, issue.message);
         }

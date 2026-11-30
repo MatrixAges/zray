@@ -3,7 +3,15 @@
 
     <Args in={Entry.Execute} out={u32} />
 
-    <Call module="build" in={$in.entry} />
+    <Call fn="../../../../ast/rows/origin" in={$in.writer} />
+
+    <Call
+        module="build"
+        in={{
+            ...$in.entry,
+            context: $ctx.origin
+        }}
+    />
 
     <Call
         fn="../../conversion/emit/publish_ast"

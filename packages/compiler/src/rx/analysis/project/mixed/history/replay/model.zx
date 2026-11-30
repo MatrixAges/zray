@@ -1,12 +1,11 @@
 import type { Input as Window } from "../prefix/model"
 import type { Output as Publication } from "../publish/model"
-import type { Window as Modules } from "../publish/model"
 
 export type Input = {
     window: Window,
     column_count: u64,
-    publication: Modules.Omit("first", "end") & {
-        checkpoints: u64,
+    publication: {
+        available: bool[],
         reused_before: u64
     }
 }

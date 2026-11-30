@@ -4,7 +4,13 @@
 
     <Args in={Restore.Input} out={Restore.Output?} />
 
-    <Call module="preflight/admit" in={$in.planning.preflight} />
+    <Call
+        module="preflight/admit"
+        in={{
+            ...$in.planning,
+            body: $in.publication.body
+        }}
+    />
 
     <If on={!$ctx.admit}>
         <Return value={null} />
@@ -38,7 +44,7 @@
             <Return value={null} />
         </If>
 
-        <If on={!$in.planning.preflight.decoded && $in.publication.body != null}>
+        <If on={!$in.planning.types.decoded && $in.publication.body != null}>
             <Call
                 module="../../../ir/canonical/validation/function_columns"
                 in={{

@@ -25,9 +25,20 @@
     </If>
 
     <Call
+        fn="scope"
+        in={$in.pick([
+            "tables",
+            "names",
+            "children",
+            "facts"
+        ])}
+    />
+
+    <Call
         fn="stage"
         in={{
-            step: Effect.Step.Bind
+            step: Effect.Step.Bind,
+            scope_types: $ctx.scope
         }}
         setter={[$store.task.effect]}
     />

@@ -95,6 +95,10 @@ const generated = @import("rx_options").generated_graph;
 const rule = if (generated) @import("generated_rx_store_initializer_selection") else void;
 const SelectionError = std.mem.Allocator.Error || error{InvalidAnalysis};
 
+pub fn collectLibraryInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, contract: *const @import("module.zig").Contract) SelectionError![]const Initializer {
+    return selectInitializers(allocator, scratch, contract.store_definitions, &contract.program, &.{}, contract.exports);
+}
+
 pub fn collectInitializers(allocator: std.mem.Allocator, definitions: []const Definition, program: *const zx.ir.Program, exported: []const frontend.project.FunctionImport) SelectionError![]const Initializer {
     if (definitions.len == 0) return &.{};
     if (program.stores.count() == 0 and exported.len == 0) return &.{};
@@ -107,24 +111,28 @@ pub fn collectInitializers(allocator: std.mem.Allocator, definitions: []const De
 
     const temp = local.allocator();
 
-    if (comptime generated) return selectInitializers(allocator, temp, definitions, program, exported);
+    if (comptime generated) return selectInitializers(allocator, temp, definitions, program, exported, &.{});
 
     return @import("store/initializer/seed.zig").collectInitializers(allocator, temp, definitions, program, exported);
 }
 
-fn selectInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, definitions: []const Definition, program: *const zx.ir.Program, exports: []const frontend.project.FunctionImport) SelectionError![]const Initializer {
+fn selectInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, definitions: []const Definition, program: *const zx.ir.Program, exports: []const frontend.project.FunctionImport, facades: []const frontend.project.compiled.Export) SelectionError![]Initializer {
     const Input = std.meta.Child(rule.Input);
     const Members = std.meta.Child(@FieldType(Input, "members"));
     const Bindings = std.meta.Child(@FieldType(Members, "bindings"));
     const bindings = frontend.project.FunctionImport.Readable.borrowRows(exports);
     const memory = zx.memory;
     const identities = memory.borrowListPath([]const u8, &.{"objects"}, &.{"identity"}, definitions);
+    const entries = memory.borrowOptionalU32Column("function", facades);
+    const members = memory.borrowListPath(?u32, &.{"members"}, &.{"id"}, facades);
 
     const input: Input = .{
         .entry = program.stores.paths,
         .members = &.{
             .bindings = &bindings.view(Bindings),
             .stores = zx.columns.slice(@FieldType(Members, "stores"), program.functions.stores),
+            .entries = @ptrCast(&entries),
+            .named = @ptrCast(&members),
         },
         .identities = @ptrCast(&identities),
         .count = definitions.len,

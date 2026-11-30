@@ -1,0 +1,31 @@
+import publishBinding from "../../../ast/statements/publish_binding"
+import { StatementsKind } from "../../../printer/model/statements"
+
+import type { AstWriter } from "ast_rows"
+
+export type Input = [AstWriter, u8[], u32]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [writer, name, value] = in
+
+    return publishBinding({
+        writer,
+        rows: {
+            tags: [StatementsKind.Variable],
+            offsets: [0],
+            constant_name: [],
+            constant_type_expr: [],
+            constant_value: [],
+            constant_exported: [],
+            variable_name: [name],
+            variable_type_expr: [null],
+            variable_value: [value],
+            variable_exported: [false],
+            discard: [],
+            break_value_label: [],
+            break_value_value: []
+        }
+    })
+}

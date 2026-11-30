@@ -1,20 +1,21 @@
 <Module>
     <Type from="model" as="Prepare" />
 
-    <Args in={Prepare.Input} out={Prepare.Output} />
+    <Args in={Prepare.Request} out={Prepare.Prepared?} />
 
-    <Call fn="candidates" in={$in} />
+    <Call
+        fn="candidates"
+        in={$in.pick([
+            "loop",
+            "types",
+            "selected",
+            "cached",
+            "flags"
+        ])}
+    />
 
     <If on={!$ctx.candidates.any}>
-        <Return
-            value={{
-                states: [],
-                symbols: [],
-                borrowed: [],
-                capacity: null,
-                valid: false
-            }}
-        />
+        <Return value={null} />
     </If>
 
     <Call
@@ -26,21 +27,19 @@
     />
 
     <If on={!$ctx.plan.valid}>
-        <Return
-            value={{
-                states: [],
-                symbols: [],
-                borrowed: [],
-                capacity: null,
-                valid: false
-            }}
-        />
+        <Return value={null} />
     </If>
 
     <Call
         fn="borrowed"
         in={{
-            source: $in,
+            source: $in.pick([
+                "loop",
+                "types",
+                "selected",
+                "cached",
+                "flags"
+            ]),
             candidates: $ctx.candidates.values,
             plan: $ctx.plan
         }}
@@ -49,11 +48,44 @@
     <Call
         fn="validate"
         in={{
-            source: $in,
+            source: $in.pick([
+                "loop",
+                "types",
+                "selected",
+                "cached",
+                "flags"
+            ]),
             plan: $ctx.plan,
             borrowed: $ctx.borrowed
         }}
     />
 
-    <Return value={$ctx.validate} />
+    <If on={!$ctx.validate.valid}>
+        <Return value={null} />
+    </If>
+
+    <Call
+        module="../layout/build"
+        in={{
+            ...$in.pick([
+                "frame",
+                "writer",
+                "types"
+            ]),
+            type_id: $in.loop.state_type,
+            borrowed: $ctx.validate.borrowed
+        }}
+    />
+
+    <Return
+        value={{
+            ...$ctx.validate.pick([
+                "states",
+                "symbols",
+                "borrowed"
+            ]),
+            capacity: $in.postcondition ? null : $ctx.validate.capacity,
+            layout: $ctx.build
+        }}
+    />
 </Module>

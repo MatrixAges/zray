@@ -246,15 +246,8 @@ pub const Plan = struct {
             .Ready => {},
             .Unreachable => return error.UnreachableFlow,
             .Incomplete => return error.IncompleteFlow,
+            .Overflow => return error.OutOfMemory,
         }
-
-        var size: Counts = undefined;
-
-        inline for (@typeInfo(Counts).@"struct".field_names) |name| {
-            @field(size, name) = std.math.cast(u32, @field(planned, name)) orelse return error.OutOfMemory;
-        }
-
-        if (size.statements() > std.math.maxInt(u32)) return error.OutOfMemory;
 
         for (planned.rows, 0..) |row, index| {
             rows[index] = .{
@@ -274,7 +267,7 @@ pub const Plan = struct {
         @memcpy(blocks.firsts[0..planned.block_firsts.len], planned.block_firsts);
         @memcpy(blocks.counts[0..planned.block_counts.len], planned.block_counts);
 
-        return .{ .rows = rows, .blocks = shape.units.items(.block), .size = size, .implicit_return = planned.implicit_return };
+        return .{ .rows = rows, .blocks = shape.units.items(.block), .size = zx.columns.view(Counts, planned), .implicit_return = planned.implicit_return };
     }
     pub fn root(self: Layout) u32 {
         return @intCast(self.rows.len - 1);

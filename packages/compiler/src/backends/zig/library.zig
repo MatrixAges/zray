@@ -13,7 +13,7 @@ const modules = @import("modules.zig");
 const name_generator = @import("genz").zx.names;
 const references = @import("genz").zx.references;
 const Cache = @import("cache.zig");
-pub const Error = modules.Error || error{InvalidLibrary} || error{InvalidModule};
+pub const Error = modules.Error || modules.state.Error || error{ InvalidLibrary, InvalidModule };
 
 pub const IoRequirement = enum(u8) {
     unknown = 0,
@@ -29,6 +29,7 @@ pub const PublicModule = struct {
     file: modules.File,
     value_entry: bool = false,
     state_entry: bool = false,
+    state_companion: []const u8 = "",
     allocator_entry: bool = false,
     pending_entry: bool = false,
     constant_only: bool = false,
@@ -134,9 +135,23 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     }
 
     const type_source = generated[public_batches.len];
-    const initializers = try InitializerPublication.publishBacked(owned, allocator, library, identities, cache);
+    const initializers = try InitializerPublication.publishBacked(owned, &batch, library.store_initializers);
+    var support: std.ArrayList(modules.File) = .fromOwnedSlice(initializers.files);
+    var state: modules.state.Bindings = .{ .allocator = owned, .temporary = workspace, .initializers = initializers.entries, .cache = cache };
+
+    if (@import("genz").zx.state.generated and file_imports) for (public_modules, entries.roots) |*facade, root| {
+        if (root.stores.count() == 0) continue;
+
+        // Internal orchestration can retain values borrowed from its host.
+        const companion = try modules.state.bind(&state, root, identities, .{ .io = facade.io_requirement == .enabled, .process = facade.requires_process }, facade.file.name, false);
+
+        facade.state_companion = companion.name;
+
+        try support.append(owned, companion);
+    };
+
     const native_modules = try modules.nativeModules(owned, program);
-    const files = try modules.functionFilesFrom(owned, &batch, units, generated[public_batches.len + 1 ..], generated[0..public_batches.len], native_modules.import_names, initializers.files);
+    const files = try modules.functionFilesFrom(owned, &batch, units, generated[public_batches.len + 1 ..], generated[0..public_batches.len], native_modules.import_names, support.items);
     const type_names = try modules.typeNamesAnalyzed(owned, batch.backing, program, identities, batch.analysis.value.value.state);
 
     return .{
@@ -391,9 +406,12 @@ pub const InitializerPublication = struct {
         view.file_name = published.module;
         const source = try modules.emitBacked(output, backing, view, names, .entry, cache);
 
+        return result(published, version, source, names.types[@backingInt(view.output_type)]);
+    }
+    fn result(published: Identity, version: u32, source: []const u8, type_name: []const u8) @This() {
         return .{
             .file = .{ .name = published.module, .source = source, .imports = &.{} },
-            .entry = .{ .identity = published.identity, .schema_version = version, .module_name = published.module, .type_name = names.types[@backingInt(view.output_type)] },
+            .entry = .{ .identity = published.identity, .schema_version = version, .module_name = published.module, .type_name = type_name },
         };
     }
     pub const Identity = struct {
@@ -432,25 +450,20 @@ pub const InitializerPublication = struct {
             return .{ .module = data[0..end], .identity = data[end..] };
         }
     };
-    pub const Result = struct { files: []const modules.File, entries: []const modules.StoreInitializer };
+    pub const Result = struct { files: []modules.File, entries: []const modules.StoreInitializer };
 
     const LibraryPublication = struct {
         const rule = @import("generated_library_initializer_workflow");
         const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-
         allocator: std.mem.Allocator,
-        backing: std.mem.Allocator,
-        library: *const Library,
-        names: Names,
-        cache: ?*Cache,
+        batch: *const Batch,
         files: []modules.File,
         entries: []modules.StoreInitializer,
         store_0: *Store,
         pub fn commit(self: *LibraryPublication, pending: rule.zx_pending) modules.Error!void {
             const initializer = pending.store_0 orelse return;
             const identity = try Identity.pack(self.allocator, initializer.identity, initializer.prefix, initializer.digest);
-            const program = initializerProgram(self.library, @fromBackingInt(initializer.function));
-            const published = try emitPrepared(self.allocator, self.backing, identity, initializer.schema_version, &program, self.names, self.cache);
+            const published = try emitFromBatch(self.allocator, self.batch, identity, initializer.schema_version, @fromBackingInt(initializer.function));
             const row: usize = @intCast(initializer.row);
 
             self.files[row] = published.file;
@@ -458,18 +471,17 @@ pub const InitializerPublication = struct {
             self.store_0.* = initializer;
         }
     };
-    pub fn publishBacked(allocator: std.mem.Allocator, backing: std.mem.Allocator, library: *const Library, names: Names, cache: ?*Cache) modules.Error!Result {
-        const count = library.store_initializers.len;
+    pub fn publishBacked(allocator: std.mem.Allocator, batch: *const Batch, initializers: []const frontend.project.compiled.StoreInitializer) modules.Error!Result {
+        const count = initializers.len;
         const files = try allocator.alloc(modules.File, count);
         const entries = try allocator.alloc(modules.StoreInitializer, count);
 
         if (comptime generated_parser) {
             const rule = LibraryPublication.rule;
-            const initializers = library.store_initializers;
             const identities = zx.memory.borrowTextColumn("identity", initializers);
             const functions = zx.memory.borrowReadColumn(zx.ir.FunctionId, "function", initializers);
             const versions = zx.memory.borrowReadColumn(u32, "schema_version", initializers);
-            var arena = std.heap.ArenaAllocator.init(backing);
+            var arena = std.heap.ArenaAllocator.init(batch.backing);
 
             defer arena.deinit();
 
@@ -477,10 +489,7 @@ pub const InitializerPublication = struct {
 
             var effects: LibraryPublication = .{
                 .allocator = allocator,
-                .backing = backing,
-                .library = library,
-                .names = names,
-                .cache = cache,
+                .batch = batch,
                 .files = files,
                 .entries = entries,
                 .store_0 = &operation,
@@ -498,10 +507,9 @@ pub const InitializerPublication = struct {
                 else => return @errorCast(err),
             };
         } else {
-            for (library.store_initializers, files, entries) |row, *file, *entry| {
-                const program = initializerProgram(library, row.function);
-                const published = try emit(allocator, backing, row.identity, row.schema_version, &program, names, cache);
-
+            for (initializers, files, entries) |row, *file, *entry| {
+                const identity = try Identity.create(allocator, .Store, row.identity);
+                const published = try emitFromBatch(allocator, batch, identity, row.schema_version, row.function);
                 file.* = published.file;
                 entry.* = published.entry;
             }
@@ -509,14 +517,22 @@ pub const InitializerPublication = struct {
 
         return .{ .files = files, .entries = entries };
     }
-    fn initializerProgram(library: *const Library, function: zx.ir.FunctionId) zx.ir.Program {
-        var program = library.program;
+    fn emitFromBatch(allocator: std.mem.Allocator, parent: *const Batch, identity: Identity, version: u32, function: zx.ir.FunctionId) modules.Error!@This() {
+        var scratch = std.heap.ArenaAllocator.init(parent.backing);
 
-        model.applyEntry(&program, function, true);
+        defer scratch.deinit();
 
-        program.exports = &.{};
+        var batch = parent.*;
+        batch.program.file_name = identity.module;
+        batch.program.exports = &.{};
 
-        return program;
+        model.applyEntry(&batch.program, function, true);
+
+        try batch.analysis.value.reentry(scratch.allocator(), batch.backing, batch.program);
+
+        const source = try batch.emit(allocator, .entry);
+
+        return result(identity, version, source, batch.names.types[@backingInt(batch.program.output_type)]);
     }
 };
 

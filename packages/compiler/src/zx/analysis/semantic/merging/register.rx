@@ -8,9 +8,18 @@
     <If on={$ctx.prepare != null}>
         <If on={$ctx.prepare.status == Merge.Status.Ready}>
             <Call
+                fn="publication/offsets"
+                in={{
+                    base: $in.preparation.request.base,
+                    offsets: $in.publication.offsets
+                }}
+            />
+
+            <Call
                 module="publication/write"
                 in={{
                     ...$in.publication,
+                    offsets: $ctx.offsets,
                     delta: $ctx.prepare.delta,
                     origins: $ctx.prepare.origins
                 }}

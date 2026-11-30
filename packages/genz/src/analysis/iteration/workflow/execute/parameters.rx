@@ -14,14 +14,17 @@
     </If>
 
     <Call
-        fn="create_seed"
-        in={$in.pick(["writer"])}
+        fn="create_identifier"
+        in={{
+            writer: $in.writer,
+            prefix: "loop_seed_"
+        }}
     />
 
     <Call
         fn="set_state"
         in={{
-            seed: $ctx.create_seed.expression
+            seed: $ctx.create_identifier.expression
         }}
         setter={[$store.loop_state.state]}
     />
@@ -39,7 +42,7 @@
         <Call
             fn="set_state"
             in={{
-                seed: $ctx.create_seed.expression,
+                seed: $ctx.create_identifier.expression,
                 changed_name: $ctx.track_change
             }}
             setter={[$store.loop_state.state]}
@@ -79,7 +82,7 @@
 
     <Return
         value={{
-            seed_name: $ctx.create_seed.name,
+            seed_name: $ctx.create_identifier.name,
             fields: $ctx.prepare_fields
         }}
     />

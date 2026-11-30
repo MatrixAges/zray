@@ -1,0 +1,34 @@
+import bytes from "std:bytes"
+
+import constant from "../../../../ast/declarations/builder/constant"
+import { generated_module } from "../const"
+import importMember from "./import_member"
+
+import type { State as Output } from "./model"
+
+export type Input = {
+    member: string,
+    entry: Output
+}
+
+export default function (in: Input): Output {
+    const { entry } = in
+
+    const binding = importMember({
+        expressions: entry.expressions,
+        module: generated_module,
+        member: `${in.member}.State`
+    })
+
+    return {
+        ...entry,
+        expressions: binding.state,
+        declarations: constant({
+            state: entry.declarations,
+            name: bytes.fromText("State"),
+            value: binding.id,
+            type_expr: null,
+            exported: true
+        })
+    }
+}

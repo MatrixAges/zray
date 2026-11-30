@@ -64,7 +64,6 @@ const InputFrame = struct {
     const Validation = std.meta.Child(@FieldType(RequestInput, "validation"));
     const Request = std.meta.Child(@FieldType(Validation, "request"));
     const Admission = std.meta.Child(@typeInfo(@FieldType(RequestInput, "admission")).optional.child);
-    const Ports = std.meta.Child(@FieldType(Admission, "ports"));
     const Self = @This();
 
     signatures: std.meta.Child(@FieldType(Request, "signatures")),
@@ -78,10 +77,7 @@ const InputFrame = struct {
     exports: std.meta.Child(@FieldType(Request, "exports")),
     request: Request,
     validation: Validation,
-    ports: FunctionImport.Readable,
-    binding_names: zx.memory.TextColumn,
-    namespaces: zx.memory.ReadColumn,
-    port_rows: Ports,
+    binding_columns: FunctionImport.Columns,
     admission: Admission,
     input: RequestInput,
     pub fn init(self: *Self, artifact: *const Artifact.Module, entry: Native, current: Current, admitted: bool) void {
@@ -119,16 +115,8 @@ const InputFrame = struct {
         };
 
         if (!admitted) {
-            self.ports = FunctionImport.Readable.borrowRows(artifact.function_imports);
-            self.binding_names = zx.memory.borrowTextColumn("name", artifact.function_imports);
-            self.namespaces = zx.memory.borrowReadColumn(?[]const u8, "namespace", artifact.function_imports);
-            self.port_rows = self.ports.view(Ports);
-
-            self.admission = .{
-                .ports = &self.port_rows,
-                .names = @ptrCast(&self.binding_names),
-                .namespaces = @ptrCast(&self.namespaces),
-            };
+            self.binding_columns = FunctionImport.borrowColumns(artifact.function_imports);
+            self.admission = self.binding_columns.bind(Admission);
         }
 
         self.input = .{

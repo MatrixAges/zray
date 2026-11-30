@@ -1,0 +1,27 @@
+import projectOwnership from "../../../ast/rows/project_ownership"
+
+import type { ConvertedValue as Output } from "ast_rows"
+import type { Continuation as Request } from "./execute_model"
+
+export type Input = [Request, bool]
+
+export default function (in: Input): Output {
+    const [request, project] = in
+    const { owner, value, type_id } = request.expression
+
+    if (!project) {
+        return {
+            root: value,
+            binding: 0,
+            body: 0
+        }
+    }
+
+    return projectOwnership([
+        request.writer,
+        owner,
+        value,
+        type_id,
+        null
+    ])
+}

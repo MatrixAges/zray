@@ -161,10 +161,10 @@ pub fn deliver(project: *@import("project.zig").Project, entry: *const Native, m
 
     const delivered = generated.executeIn(allocator, &input) catch |err| switch (err) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-        else => return deliveryFailure(project, entry, span, .contract, 0, try std.fmt.allocPrint(allocator, "internal compiler error: generated native delivery failed with {s}", .{@errorName(err)})),
+        else => return project.reporter.fail(.contract, span, try std.fmt.allocPrint(allocator, "{s}:1:1: internal compiler error: generated native delivery failed with {s}", .{ entry.path, @errorName(err) })),
     };
 
-    if (delivered.diagnostic.message.len != 0) return deliveryFailure(project, entry, span, std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), delivered.diagnostic.code) orelse unreachable, @intCast(delivered.diagnostic.start), delivered.diagnostic.message);
+    if (delivered.diagnostic.message.len != 0) return project.reporter.fail(std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), delivered.diagnostic.code) orelse unreachable, span, delivered.diagnostic.message);
 
     const target: Installation = .{
         .allocator = allocator,
@@ -175,13 +175,6 @@ pub fn deliver(project: *@import("project.zig").Project, entry: *const Native, m
     };
 
     return target.publish(&types, delivered.published.?);
-}
-
-fn deliveryFailure(project: *@import("project.zig").Project, entry: *const Native, span: zx.Span, code: @FieldType(zx.Diagnostic, "code"), offset: usize, cause: []const u8) zx.Error {
-    const location = zx.source.locate(entry.source, offset);
-    const message = std.fmt.allocPrint(project.allocator, "{s}:{d}:{d}: {s}", .{ entry.path, location.line, location.column, cause }) catch return error.OutOfMemory;
-
-    return project.reporter.fail(code, span, message);
 }
 
 pub const Target = struct {
