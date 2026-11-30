@@ -14,7 +14,7 @@ fn Store(comptime name: []const u8) type {
 fn initial(comptime name: []const u8) Store(name) {
     if (comptime @hasField(std.meta.Child(Store(name)), "row")) return &.{ .row = null };
 
-    return &.{ .command = null, .errors = null, .span = 0, .references = &.{} };
+    return &.{ .command = null, .errors = null, .span = 0, .references = &.{}, .scratch_sites = &.{}, .scratch_loops = &.{} };
 }
 
 const Host = struct {
@@ -39,6 +39,7 @@ const Host = struct {
 
                     switch (next.command.?) {
                         .Prepare => {
+                            body.placement = .{ .scratch_sites = next.scratch_sites, .scratch_loops = next.scratch_loops };
                             const errors = try @import("../error_effects.zig").program(body);
 
                             try @import("context.zig").prepare(body, errors);
@@ -86,6 +87,7 @@ pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declarat
     var predicate: Lower = undefined;
     const ast_writer = publication.Writer.init(self);
     const writer = ast_writer.bind();
+    const Placement = std.meta.Child(@FieldType(Input, "placement"));
 
     const contracts: Contracts = .{
         .predicate = @ptrCast(&predicate),
@@ -116,6 +118,11 @@ pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declarat
         .process = self.entry_flags.process,
         .value = self.value_output,
         .public_value = self.public_value_output,
+        .placement = &.{
+            .expressions = zx.columns.pointer(@FieldType(Placement, "expressions"), @as(*const zx.ir.ExpressionTable, &self.program.expressions)), .symbols = self.program.symbols.count(),
+            .types = &zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Placement, "types")), self.program.types),
+            .native_modules = self.program.functions.native_modules, .pure = self.pure_functions, .tasks = self.entry_flags.tasks,
+        },
         .contracts = &contracts,
         .transaction = &transaction,
     };
@@ -125,6 +132,8 @@ pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declarat
     var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
 
     defer scratch.deinit();
+
+    defer self.placement = .{};
 
     const temporary = memory.allocator();
     var first = initial("store_0");
@@ -227,6 +236,8 @@ pub const Prelude = struct {
         const input: Input = .{
             .exported = flags.exported,
             .uses_allocator = self.uses_allocator,
+            .uses_scratch = self.placement.used,
+            .loop_scratch = self.placement.scratch_loops.len != 0,
             .tasks = self.entry_flags.tasks,
             .needs_io = flags.io,
             .uses_io = self.uses_io,

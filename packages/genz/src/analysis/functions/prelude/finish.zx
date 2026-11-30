@@ -12,15 +12,26 @@ export default function (in: Input): Output {
                 "field_target",
                 "field_name",
                 "call_callee",
-                "call_arguments"
+                "call_arguments",
+                "binary_operator",
+                "binary_left",
+                "binary_right",
+                "comptime_value"
             ]),
             ...in.context.forms.pick([
                 "boolean",
                 "enum_literal",
                 "object_type_expr",
                 "object_fields_start",
-                "object_fields_len"
-            ])
+                "object_fields_len",
+                "string",
+                "conditional_condition",
+                "conditional_yes",
+                "conditional_no",
+                "conditional_capture",
+                "conditional_error_capture"
+            ]),
+            optional_type: in.optional_type
         },
         statements: {
             ...in.context.statements.pick([
@@ -30,7 +41,8 @@ export default function (in: Input): Output {
                 "constant_name",
                 "constant_type_expr",
                 "constant_value",
-                "constant_exported"
+                "constant_exported",
+                "defer_expression"
             ]),
             ...in.context.variables,
             discard: in.discard

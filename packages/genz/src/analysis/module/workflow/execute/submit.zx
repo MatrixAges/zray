@@ -9,13 +9,15 @@ export type Output = void
 export default function (in: Input, {
     $store
 }): Output {
-    const [step, comparison] = in
+    const [step, span] = in
 
     $store.emission.operation = {
         step,
-        comparison,
+        span,
         request: Request.Done,
         uses_parallel: false,
-        comparisons: 0
+        comparisons: [],
+        scalars: [],
+        named: false
     }
 }

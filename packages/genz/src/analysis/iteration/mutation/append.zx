@@ -4,10 +4,8 @@ import evaluate from "../../../ast/body/evaluate"
 import boolean from "../../../ast/context/boolean"
 import call from "../../../ast/context/call"
 import field from "../../../ast/context/field"
-import identifier from "../../../ast/context/identifier"
 import tuple from "../../../ast/context/tuple"
 import unit from "../../../ast/context/unit"
-import { allocator_name } from "../buffer/const"
 import { items_field } from "../types/const"
 import { append_member } from "./const"
 import view from "./view"
@@ -21,19 +19,11 @@ export default function (in: Input): Output {
         name: bytes.fromText(append_member)
     })
 
-    const allocator = identifier({
-        state: target.state,
-        name: bytes.fromText(allocator_name)
-    })
-
     const appended = call({
-        state: allocator.state,
+        state: target.state,
         callee: target.id,
-        arguments: [
-            allocator.id,
-            in.source.value.reference
-        ],
-        fallible: true
+        arguments: [in.source.value.reference],
+        fallible: false
     })
 
     const executed = evaluate({

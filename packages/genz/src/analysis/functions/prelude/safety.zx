@@ -21,7 +21,11 @@ export default function (in: Input): Output {
     })
 
     return {
-        source: in,
+        source: {
+            ...in,
+            uses_allocator: in.uses_allocator || in.uses_scratch != 0 || in.loop_scratch,
+            uses_context: in.uses_context || in.uses_scratch != 0 || in.loop_scratch
+        },
         context: expression({
             state: call.state,
             value: call.id
@@ -29,6 +33,7 @@ export default function (in: Input): Output {
         fields: emptyFields({}),
         discard: [],
         declarations: emptyDeclarations({}),
+        optional_type: [],
         uses_io: in.uses_io
     }
 }

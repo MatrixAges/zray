@@ -1,10 +1,19 @@
 <Module>
     <Type from="publication" as="Binding" />
 
-    <Args in={Binding.Result} out={u32} />
+    <Args in={Binding.ResultRequest} out={u32} />
 
-    <Call fn="result_input" in={$in} />
+    <Call fn="../../../ast/rows/origin" in={$in.writer} />
 
+    <Call
+        fn="result_request"
+        in={[
+            $in,
+            $ctx.origin
+        ]}
+    />
+
+    <Call fn="result_input" />
     <Call fn="plan" />
 
     <Call fn="rows.requireAllocation" in={$ctx.plan.valid} />
@@ -27,7 +36,7 @@
             $ctx.plan,
             $ctx.retainText,
             null,
-            $in.guard,
+            $ctx.result_request.guard,
             false
         ]}
     />

@@ -1,13 +1,7 @@
 const std = @import("std");
 const Inputs = @import("watch_inputs").Inputs;
 const manifest_input = @import("manifest.zig");
-const Dependency = struct { name: []const u8, target: u64, development: bool };
 const command = @import("cli_source").graph_load;
-const Output = std.meta.Child(command.Output);
-const Members = std.meta.Child(std.meta.Child(@FieldType(Output, "members")));
-const Loaded = std.meta.Child(std.meta.Child(@FieldType(Output, "loaded")));
-const Result = std.meta.Child(@FieldType(Loaded, "result"));
-const WorkspaceEdges = @FieldType(Result, "workspace");
 
 pub fn display(io: std.Io, allocator: std.mem.Allocator, path: []const u8, graph: bool, output: *std.Io.Writer, diagnostics: *std.Io.Writer) !bool {
     var arena = std.heap.ArenaAllocator.init(allocator);
@@ -40,14 +34,29 @@ pub fn display(io: std.Io, allocator: std.mem.Allocator, path: []const u8, graph
 
     try writer.beginArray();
 
-    if (result.loaded) |loaded| {
-        try writeGraph(&writer, scratch, members, loaded.result);
-    } else {
-        for (members.paths, members.manifests) |member_path, row| {
-            const manifest = try manifest_input.materialize(scratch, row, false);
+    var row_arena = std.heap.ArenaAllocator.init(allocator);
 
-            try writer.write(.{ .path = member_path, .manifest = manifest });
+    defer row_arena.deinit();
+
+    for (0..@as(usize, @intCast(result.row_count))) |index| {
+        const row_allocator = row_arena.allocator();
+        const row = try @import("cli_source").graph_presentation_row.executeIn(row_allocator, &.{ .members = members, .graph = result.loaded, .index = index });
+        const manifest = try manifest_input.materialize(row_allocator, row.manifest.?, false);
+
+        try writer.beginObject();
+        try writer.objectField("path");
+        try writer.write(row.path);
+        try writer.objectField("manifest");
+        try writer.write(manifest);
+
+        if (row.dependencies) |dependencies| {
+            try writer.objectField("dependencies");
+            try writer.print("{s}", .{dependencies});
         }
+
+        try writer.endObject();
+
+        _ = row_arena.reset(.retain_capacity);
     }
 
     try writer.endArray();
@@ -55,65 +64,3 @@ pub fn display(io: std.Io, allocator: std.mem.Allocator, path: []const u8, graph
 
     return true;
 }
-
-fn writeGraph(writer: *std.json.Stringify, allocator: std.mem.Allocator, members: *const Members, result: *const Result) !void {
-    if (result.installed) |installed| {
-        const origins = result.origins.?;
-
-        for (installed, 0..) |row, index| {
-            const source = if (row.member) |member| members.manifests[@intCast(member)] else row.manifest.?;
-            const manifest = try manifest_input.materialize(allocator, source, false);
-
-            try writer.write(.{
-                .path = row.path,
-                .manifest = manifest,
-                .dependencies = LockedEdges{ .origins = origins, .row = index },
-            });
-        }
-
-        return;
-    }
-
-    for (members.paths, members.manifests, 0..) |path, row, index| {
-        const manifest = try manifest_input.materialize(allocator, row, false);
-
-        try writer.write(.{
-            .path = path,
-            .manifest = manifest,
-            .dependencies = OpenEdges{ .graph = result.workspace, .row = index },
-        });
-    }
-}
-
-const OpenEdges = struct {
-    graph: WorkspaceEdges,
-    row: usize,
-    pub fn jsonStringify(self: OpenEdges, writer: *std.json.Stringify) std.Io.Writer.Error!void {
-        try writer.beginArray();
-
-        if (self.graph) |graph| {
-            const start: usize = @intCast(graph.offsets[self.row]);
-            const end: usize = @intCast(graph.offsets[self.row + 1]);
-
-            for (graph.edges[start..end]) |edge| {
-                try writer.write(Dependency{ .name = edge.name, .target = edge.target, .development = edge.development });
-            }
-        }
-
-        try writer.endArray();
-    }
-};
-
-const LockedEdges = struct {
-    origins: *const std.meta.Child(@typeInfo(@FieldType(Result, "origins")).optional.child),
-    row: usize,
-    pub fn jsonStringify(self: LockedEdges, writer: *std.json.Stringify) std.Io.Writer.Error!void {
-        try writer.beginArray();
-
-        for (self.origins.locked.edges.targets.values.?[self.row]) |edge| {
-            try writer.write(Dependency{ .name = edge.name, .target = edge.target, .development = edge.development });
-        }
-
-        try writer.endArray();
-    }
-};

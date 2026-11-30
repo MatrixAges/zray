@@ -1,25 +1,14 @@
 <Module>
     <Type from="model" as="Check" />
 
-    <Args in={Check.Exchange} out={Check.Step} />
+    <Args in={Check.FunctionWalk} out={Check.Step} />
 
-    <Loop on={$in.advance && $in.index < $in.buckets.length}>
-        <Call
-            module="function_row"
-            in={{
-                index: $in.index,
-                buckets: $in.buckets,
-                advance: $in.phase == Check.Phase.NextFunction
-            }}
-        />
-    </Loop>
-
-    <If on={$ctx.function_row.index < $in.buckets.length}>
+    <If on={$in.index < $in.buckets.length}>
         <Return
             value={{
-                phase: Check.Phase.PrepareFunction,
-                index: $ctx.function_row.index,
-                selected: $in.buckets[$ctx.function_row.index].calls
+                phase: Check.Phase.FunctionProject,
+                index: $in.index,
+                selected: $in.buckets[$in.index].calls
             }}
         />
     </If>

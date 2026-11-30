@@ -383,8 +383,7 @@ pub const Native = struct {
             .Iteration => try @import("../iteration.zig").lower(self, expression, row.value.iteration),
             .ValueIteration => try @import("../iteration.zig").lowerValue(self, expression, row.value.iteration),
             .DiscardIteration => try @import("../iteration.zig").discard(self, expression),
-            .Call => try @import("../invocation/execute.zig").planned(self, row.value.call),
-            .ValueCall => try value_call.invocation(self, row.value.call),
+            .Call, .ValueCall => try @import("../invocation/execute.zig").value(self, null, .{ .invocation = row.value.call, .id = expression }, if (operation == .ValueCall) false else null),
             .BufferedCall, .BufferedValueCall => try @import("../iteration_value/invocation.zig").lower(self.iteration_value.?, expression, row, operation == .BufferedValueCall),
         });
     }

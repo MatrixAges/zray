@@ -3,7 +3,14 @@
 
     <Args in={Lineage.Request} out={Lineage.Selection} />
 
-    <Call fn="../inputs" in={$in.shape} />
+    <Call
+        fn="../inputs"
+        in={{
+            ...$in.shape,
+            earlier_count: $in.sources.earlier.paths.count,
+            current_count: $in.sources.current.paths.count
+        }}
+    />
 
     <If on={!$ctx.inputs}>
         <Return
@@ -35,7 +42,7 @@
         ]}
     />
 
-    <If on={$ctx.source != $in.sources.current_count}>
+    <If on={$ctx.source != $in.sources.current.paths.count}>
         <Return
             value={{
                 parent_count: $in.epochs.count,

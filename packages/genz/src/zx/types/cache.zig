@@ -4,13 +4,14 @@ const Lower = @import("../lower.zig");
 const payloads = @import("../../node/import_payloads.zig");
 
 /// Cached handles refer only to expressions that were committed to the AST.
-pub fn publish(lower: *Lower, comptime Output: type, output: anytype, comptime borrow_text: bool) Lower.Error!void {
+fn publish(lower: *Lower, output: anytype, comptime borrow_text: bool) Lower.Error!void {
     if (!output.valid) return error.OutOfMemory;
 
     const entry = @import("generated_commit_shared_types");
     const Input = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
     const Columns = std.meta.Child(@FieldType(Input, "columns"));
     const Bound = @FieldType(Input, "ast");
+    const Output = std.meta.Child(@TypeOf(output));
     const Expressions = std.meta.Child(@FieldType(Output, "expressions"));
     const expressions = zx.columns.view(Expressions, output.expressions);
     const target = &lower.builder.nodes.expressions;
@@ -127,47 +128,11 @@ pub const SharedState = struct {
             .request = &.{ .id = @intCast(index), .mode = mode },
         };
 
-        const output = zx.columns.invoke(generated.executeValue, buffered.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => unreachable,
-        };
+        const output = generated.executeIn(buffered.allocator(), &input) catch |err|
+            return @import("../construction/publication.zig").failure(err);
 
-        const Output = std.meta.Child(generated.Output);
+        if (output.abi) |rows| return if (self.type_names != null) publish(self, rows, true) else publish(self, rows, false);
 
-        return publish(self, Output, output, false);
-    }
-};
-
-pub const SharedAbi = struct {
-    const ir = @import("zx").ir;
-    const node = @import("../../node.zig");
-    const view = @import("../../node/view.zig");
-    const generated = @import("generated_shared_abi");
-
-    pub fn build(self: *Lower, index: usize) Lower.Error!void {
-        const Input = std.meta.Child(generated.Input);
-        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
-        var scratch = std.heap.ArenaAllocator.init(self.workspace);
-        var buffer: [std.heap.page_size_min]u8 = undefined;
-        var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-        defer scratch.deinit();
-
-        const input: Input = .{
-            .types = &types,
-            .names = self.type_names,
-            .cached = view.slice(@FieldType(Input, "cached"), @as([]const node.ExpressionId, self.abi_types)),
-            .root = @intCast(index),
-            .base = @intCast(self.builder.nodes.expressions.tags.items.len),
-        };
-
-        const output = zx.columns.invoke(generated.executeValue, buffered.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => unreachable,
-        };
-
-        const Output = std.meta.Child(generated.Output);
-
-        return if (self.type_names != null) publish(self, Output, output, true) else publish(self, Output, output, false);
+        return publish(self, output.state.?, false);
     }
 };

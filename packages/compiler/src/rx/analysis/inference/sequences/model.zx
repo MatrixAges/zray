@@ -28,6 +28,7 @@ export enum IndexRoute {
 }
 
 export type Graph = {
+    parents: u32[],
     kinds: ShapeKind[],
     arguments: u32[],
     members: u32[][],
@@ -39,10 +40,12 @@ export type Graph = {
 
 export type TargetInput = {
     graph: Graph,
+    // The input node may still reference another representative.
     root: u64
 }
 
 export type Target = {
+    root: u64,
     kind: Kind,
     length: u64,
     argument: u32,
@@ -51,7 +54,6 @@ export type Target = {
 
 export type ReplayInput = {
     graph: Graph,
-    parents: u32[],
     values: u32[],
     elements: u32[][]
 }

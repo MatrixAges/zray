@@ -1,0 +1,34 @@
+import type { AstOrigin } from "ast_rows"
+import type { Result, ResultRequest } from "./publication"
+
+export type Input = [ResultRequest, AstOrigin]
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const [request, origin] = in
+
+    const guard = request.guard
+
+    return {
+        writer: request.writer,
+        frame: request.frame,
+        block: {
+            ...request.pick([
+                "value",
+                "statement_base",
+                "body_count"
+            ]),
+            expression_base: origin.expression_base,
+            serial: origin.serial
+        },
+        guard: match {
+            guard == null => null,
+            _ => ({
+                condition: guard.condition,
+                yes: request.value,
+                no: guard.fallback
+            })
+        }
+    }
+}

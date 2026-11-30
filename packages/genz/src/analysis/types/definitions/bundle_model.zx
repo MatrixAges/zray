@@ -6,6 +6,8 @@ import type {
     Output as StateOutput,
     Published as StateTypes
 } from "../state/model"
+import type { Output as Workspace } from "../workspace/shared"
+import type { Output as StaticImport } from "./abi_import"
 import type { Input as Definitions, Output, Published } from "./model"
 
 export type Input = Definitions.Omit("base", "field_base") & State.Pick(
@@ -14,14 +16,18 @@ export type Input = Definitions.Omit("base", "field_base") & State.Pick(
     "borrowed",
     "keys"
 ) & {
-    origin: Origin
+    origin: Origin,
+    shared_types: bool,
+    reuse_workspace: bool
 }
 
 export type Rows = {
-    abi: Published & {
+    imports?: StaticImport,
+    workspace?: Workspace,
+    abi?: Published & {
         fields: FieldColumns
     },
-    state: StateTypes & {
+    state?: StateTypes & {
         fields: FieldColumns
     },
     growth?: Growth,

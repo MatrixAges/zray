@@ -1,6 +1,7 @@
 <Module>
     <Type from="index" as="IO" />
     <Type from="model" as="Compile" />
+    <Type from="../lint/model" as="Lint" />
 
     <Args in={Compile.Request} out={Compile.Outcome} />
 
@@ -10,10 +11,48 @@
         <Return value={$ctx.resume} />
     </If>
 
-    <If on={$in.settings.linting}>
+    <If on={$in.lint != null}>
+        <Call module="../lint/run" in={$in.lint} />
+
+        <Switch on={$ctx.run.action}>
+            <Case value={Lint.CommandAction.Workspace}>
+                <Return
+                    value={{
+                        status: IO.Status.LintWorkspace
+                    }}
+                />
+            </Case>
+
+            <Case value={Lint.CommandAction.Semantic}>
+                <Return
+                    value={{
+                        status: IO.Status.LintSemantic
+                    }}
+                />
+            </Case>
+
+            <Case value={Lint.CommandAction.Configuration}>
+                <Return
+                    value={{
+                        status: IO.Status.Configuration
+                    }}
+                />
+            </Case>
+
+            <Case value={Lint.CommandAction.Source}>
+                <Return
+                    value={{
+                        status: IO.Status.LintSource
+                    }}
+                />
+            </Case>
+        </Switch>
+
         <Return
             value={{
-                status: IO.Status.Linting
+                status: IO.Status.Failed,
+                diagnostic: $ctx.run.diagnostic,
+                defer_diagnostic_flush: true
             }}
         />
     </If>

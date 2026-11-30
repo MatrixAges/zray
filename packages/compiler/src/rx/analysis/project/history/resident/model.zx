@@ -1,5 +1,5 @@
 import type { OptionalListColumn, ReadColumn, TextColumn } from "memory"
-import type { Inputs, SourcePair } from "../model"
+import type { Identity, SourcePair } from "../model"
 import type { Input as Capacity } from "./capacity"
 
 export type Digests = {
@@ -10,9 +10,7 @@ export type Digests = {
 
 export type Paths = {
     earlier: TextColumn,
-    current: TextColumn,
-    earlier_count: u64,
-    current_count: u64
+    current: TextColumn
 }
 
 export type Epochs = {
@@ -28,7 +26,7 @@ export type Ancestors = {
 }
 
 export type Request = Ancestors & {
-    shape: Inputs,
+    shape: Identity,
     paths: Paths,
     sources: SourcePair
 }

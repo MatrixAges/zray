@@ -13,11 +13,7 @@ const Error = Lower.Error;
 const PlanInput = std.meta.Child(@FieldType(Input, "source"));
 const requests = @import("../functions/requests.zig");
 
-pub fn planned(self: *Lower, invocation: Operation) Error!node.ExpressionId {
-    return value(self, null, invocation, null);
-}
-
-pub fn value(lowering: *Lower, body: ?*Sequence, operation: Operation, pointer: ?bool) Error!node.ExpressionId {
+pub fn value(lowering: *Lower, body: ?*Sequence, operation: anytype, pointer: ?bool) Error!node.ExpressionId {
     var scratch = std.heap.ArenaAllocator.init(lowering.workspace);
     var buffer: [512]u8 = undefined;
     var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
@@ -34,13 +30,14 @@ pub fn value(lowering: *Lower, body: ?*Sequence, operation: Operation, pointer: 
     return @fromBackingInt(output.expression);
 }
 
-pub fn borrowed(allocator: std.mem.Allocator, lowering: *Lower, operation: Operation) Error!Ast.StateConversion {
+pub fn borrowed(allocator: std.mem.Allocator, lowering: *Lower, operation: anytype) Error!Ast.StateConversion {
     const output = try execute(lowering, allocator, operation, true, false);
 
     return .{ .root = output.expression, .parts = output.parts, .last = output.last };
 }
 
-fn execute(self: *Lower, allocator: std.mem.Allocator, invocation: Operation, borrowed_argument: bool, pointer: ?bool) Error!entry.Output {
+fn execute(self: *Lower, allocator: std.mem.Allocator, source_call: anytype, borrowed_argument: bool, pointer: ?bool) Error!entry.Output {
+    const invocation = if (@TypeOf(source_call) == Operation) source_call else source_call.invocation;
     const index = @backingInt(invocation.function);
     const functions = &self.program.functions;
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(PlanInput, "types")), self.program.types);
@@ -78,6 +75,7 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, invocation: Operation, bo
         .selected = self.state_plan.selected,
         .borrowed = borrowed_argument,
         .pointer = pointer,
+        .scratch = self.scratchFor(if (@TypeOf(source_call) == Operation) null else source_call.id),
         .store = &.{
             .mapping = invocation.stores,
             .readable = functions.stores[index].readable,
@@ -279,7 +277,7 @@ pub const BorrowedArgument = struct {
 
         defer cached.restore();
 
-        return borrowed(allocator, self, invocation);
+        return borrowed(allocator, self, .{ .invocation = invocation, .id = @as(ir.ExprId, @fromBackingInt(id)) });
     }
     fn materializeBorrowedObject(allocator: std.mem.Allocator, self: *Lower, id: u32) Error!StateConversion {
         const expression = self.program.expression(@fromBackingInt(id));

@@ -1,6 +1,7 @@
 import bytes from "std:bytes"
 import { ascii_null } from "core/ascii/const"
 
+import { maximum_entries } from "../../../store/const"
 import {
     block_size,
     end_marker_size,
@@ -55,7 +56,7 @@ export default function (in: Input): Output {
 
                         s.status = clean ? Status.Valid : Status.TrailingPackageTarData
                     }
-                } else if (s.entries == in.maximum_entries) {
+                } else if (s.entries == maximum_entries) {
                     s.status = Status.TooManyPackageEntries
                 } else {
                     const decoded = size({

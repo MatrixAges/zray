@@ -12,7 +12,8 @@ import type { Stack } from "./model"
 export type Input = {
     table: Control,
     stack: Stack,
-    index: u32
+    index: u32,
+    capture_setters: bool
 }
 
 export type Output = Stack
@@ -36,12 +37,27 @@ export default function (in: Input): Output {
     }
 
     if (kind == StatementKind.StoreSet) {
+        const value = table.setter_values[payload]
+
+        const pending = match {
+            in.capture_setters => push({
+                stack: in.stack,
+                event: {
+                    action: Action.Setter,
+                    first: in.index,
+                    second: table.setter_slots[payload],
+                    third: value
+                }
+            }),
+            _ => in.stack
+        }
+
         return push({
-            stack: in.stack,
+            stack: pending,
             event: {
                 action: Action.Operand,
                 first: max_u32,
-                second: table.setter_values[payload],
+                second: value,
                 role: Role.use
             }
         })

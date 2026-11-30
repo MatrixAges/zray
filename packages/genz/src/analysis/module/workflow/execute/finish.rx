@@ -1,0 +1,40 @@
+<Module>
+    <Type from="model" as="Workflow" />
+
+    <Args in={Workflow.Target} out={void} />
+
+    <Store from="emission" as="emission" />
+
+    <Call module="suffix" in={$in} />
+
+    <Task name="auxiliary">
+        <Call
+            fn="submit"
+            in={[
+                Workflow.Step.Auxiliary,
+                0
+            ]}
+            setter={[$store.emission.operation]}
+        />
+    </Task>
+
+    <Task name="append_suffix">
+        <Call
+            fn="submit"
+            in={[
+                Workflow.Step.AppendSuffix,
+                $ctx.suffix
+            ]}
+            setter={[$store.emission.operation]}
+        />
+    </Task>
+
+    <Call
+        fn="submit"
+        in={[
+            Workflow.Step.Finish,
+            0
+        ]}
+        setter={[$store.emission.operation]}
+    />
+</Module>

@@ -5,19 +5,30 @@
 
     <Call
         fn="shape"
-        in={$in.preparation.pick([
-            "id",
-            "active",
-            "selected",
-            "borrow"
-        ])}
+        in={{
+            ...$in.preparation.pick([
+                "id",
+                "active",
+                "selected",
+                "borrow"
+            ]),
+            tags: $in.ast.tags,
+            value: $in.value
+        }}
     />
 
     <Call
         module="prepare/choose"
         in={{
-            ...$in.preparation.omit(["selected"]),
-            selected: $ctx.shape.selected
+            ...$in.preparation.omit([
+                "borrow",
+                "selected"
+            ]),
+            selected: $ctx.shape.selected,
+            borrow: {
+                ...$in.preparation.borrow,
+                value_kind: $ctx.shape.value_kind
+            }
         }}
     />
 
@@ -29,7 +40,10 @@
                 "ast",
                 "value"
             ]),
-            ...$ctx.shape.omit(["selected"]),
+            ...$ctx.shape.pick([
+                "is_tuple",
+                "arity"
+            ]),
             mode: $ctx.choose,
             enabled: $in.preparation.target == null || $ctx.shape.selected
         }}

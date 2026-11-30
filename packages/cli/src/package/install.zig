@@ -1,5 +1,4 @@
 const std = @import("std");
-const pkgs = @import("pkgs");
 const arguments = @import("cli_source").package_install;
 pub const Options = std.meta.Child(arguments.Output);
 pub const usage = "zxc pkg install [pkg.yaml] [--index index.json] [--offline] [--frozen-lockfile]\n";
@@ -80,25 +79,17 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, args: []const []const u8, e
 fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environment: *const std.process.Environ.Map, errors: *std.Io.Writer) !?usize {
     var store = try StoreHost.init(allocator, null);
 
-    var request: std.meta.Child(rule.Input) = .{
-        .resumed = null,
-        .start = &.{
-            .configuration = options.path,
-            .index = options.index,
-            .embedded_index = @import("bundle").index,
-            .limit = std.math.maxInt(usize),
-            .offline = options.offline,
-            .cache_environment = &.{
-                .configured = environment.get(cache_constants.cache_override),
-                .xdg = environment.get(cache_constants.xdg_cache),
-                .home = environment.get(cache_constants.user_home),
-                .local_app_data = environment.get(cache_constants.windows_cache),
-            },
-            .maximum_edges = pkgs.Lock.maximum_dependencies,
-            .maximum_packages = pkgs.Lock.maximum_packages,
-            .frozen = options.frozen,
+    var request = (try @import("cli_source").initial_package_install.executeIn(allocator, &.{
+        .options = &options,
+        .embedded_index = @import("bundle").index,
+        .limit = std.math.maxInt(usize),
+        .cache_environment = &.{
+            .configured = environment.get(cache_constants.cache_override),
+            .xdg = environment.get(cache_constants.xdg_cache),
+            .home = environment.get(cache_constants.user_home),
+            .local_app_data = environment.get(cache_constants.windows_cache),
         },
-    };
+    })).*;
 
     var result = try execute(&store, io, allocator, &request);
 

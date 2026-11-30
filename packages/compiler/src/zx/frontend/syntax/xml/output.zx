@@ -11,24 +11,27 @@ import {
 import attribute from "./attribute"
 import validName from "./name"
 
-import type { Node, OutputName } from "./model"
+import type { Document, OutputName } from "./model"
 
-export type Input = {
-    nodes: Node[],
+export type Input = Document.Pick("source", "tree", "first") & {
     row: u64
 }
 
 export type Output = OutputName?
 
 export default function (in: Input): Output {
-    const node = in.nodes[in.row]
-    const first = node.first_child
+    const node = in.tree.nodes[in.row]
 
-    if (node.name == "Task") {
-        const attributes = node.attributes
+    const { source, tree } = in
 
+    const name = encoding.sliceBytes(source, node.name.start, node.name.end)
+    const first = in.first[in.row]
+
+    if (name == "Task") {
         const out = attribute({
-            attributes,
+            source,
+            node,
+            rows: tree.attributes,
             name: "out"
         })
 
@@ -37,7 +40,9 @@ export default function (in: Input): Output {
         }
 
         const raw = attribute({
-            attributes,
+            source,
+            node,
+            rows: tree.attributes,
             name: "name"
         })
 
@@ -55,25 +60,27 @@ export default function (in: Input): Output {
     }
 
     const target = match {
-        node.name == "Loop" && first != null => in.nodes[first],
+        name == "Loop" && first != 0 => tree.nodes[first - 1],
         _ => node
     }
 
-    if (target.name != "Call") {
+    if (encoding.sliceBytes(source, target.name.start, target.name.end) != "Call") {
         return null
     }
 
-    const attributes = target.attributes
-
     const target_fn = attribute({
-        attributes,
+        source,
+        node: target,
+        rows: tree.attributes,
         name: "fn"
     })
 
     const path = match {
         target_fn != null => target_fn,
         _ => attribute({
-            attributes,
+            source,
+            node: target,
+            rows: tree.attributes,
             name: "module"
         })
     }
@@ -82,14 +89,14 @@ export default function (in: Input): Output {
         return null
     }
 
-    const source = bytes.fromText(path)
-    const slash = bytes.lastIndexOfScalar(source, ascii_slash)
-    const backslash = bytes.lastIndexOfScalar(source, ascii_backslash)
+    const path_bytes = bytes.fromText(path)
+    const slash = bytes.lastIndexOfScalar(path_bytes, ascii_slash)
+    const backslash = bytes.lastIndexOfScalar(path_bytes, ascii_backslash)
     const from_slash: u64 = slash == null ? 0 : slash + 1
     const from_backslash: u64 = backslash == null ? 0 : backslash + 1
     const start = from_slash > from_backslash ? from_slash : from_backslash
 
-    const basename = encoding.sliceBytes(path, start, source.length)
+    const basename = encoding.sliceBytes(path, start, path_bytes.length)
     const basename_bytes = bytes.fromText(basename)
     const dot = bytes.lastIndexOfScalar(basename_bytes, ascii_dot)
 
@@ -107,11 +114,11 @@ export default function (in: Input): Output {
 
     const stem = encoding.sliceBytes(basename, 0, basename.length - width)
     const part = target_fn == null ? null : member(stem)
-    const name = encoding.sliceBytes(stem, part ?? 0, stem.length)
+    const output_name = encoding.sliceBytes(stem, part ?? 0, stem.length)
 
-    return match validName(name) {
+    return match validName(output_name) {
         true => {
-            name,
+            name: output_name,
             task: false
         },
         _ => null

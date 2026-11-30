@@ -1,8 +1,7 @@
 <Module>
     <Type from="model" as="Opening" />
-    <Type from="../../../../../zx/ir/columns/restore" as="Columns" />
 
-    <Args in={Columns.Input} out={void} />
+    <Args in={u64} out={void} />
 
     <Store from="open" as="opening" />
 
@@ -47,15 +46,15 @@
     </Task>
 
     <Task name="signatures">
-        <Call fn="../../../../../zx/ir/columns/restore" in={$in} />
-
-        <Call
-            fn="publish"
-            in={{
-                step: Opening.Step.Signatures,
-                signatures: $ctx.restore
-            }}
-            setter={[$store.opening.command]}
-        />
+        <If on={$in != 0}>
+            <Call
+                fn="publish"
+                in={{
+                    step: Opening.Step.Signatures,
+                    signatures: $in
+                }}
+                setter={[$store.opening.command]}
+            />
+        </If>
     </Task>
 </Module>

@@ -1,0 +1,83 @@
+<Module>
+    <Type from="model" as="SIMD" />
+
+    <Args in={SIMD.Scoped} out={SIMD.Output} />
+
+    <Call module="../analyze" in={$in.analysis} />
+
+    <If on={!$ctx.analyze.accepted}>
+        <Return value={null} />
+    </If>
+
+    <Call
+        fn="source"
+        in={{
+            frame: $in.frame,
+            writer: $in.writer,
+            id: $ctx.analyze.candidate.source,
+            types: $in.analysis.expressions.types
+        }}
+    />
+
+    <Call
+        fn="index.lowerType"
+        in={[
+            $in.frame,
+            $ctx.analyze.candidate.scalar,
+            false
+        ]}
+    />
+
+    <Call
+        fn="literal_operands"
+        in={{
+            frame: $in.frame,
+            writer: $in.writer,
+            nodes: $ctx.analyze.expression.nodes,
+            uses_element: $ctx.analyze.expression.uses_element,
+            source: $ctx.source,
+            element_type: $ctx.lowerType
+        }}
+    />
+
+    <Call
+        module="../emit/build"
+        in={{
+            ...$ctx.literal_operands,
+            scratch: $in.scratch
+        }}
+    />
+
+    <Call
+        module="../../node_headers/publication/dense"
+    />
+
+    <If on={$in.analysis.consumer == null}>
+        <Call fn="../../state/list/selected" in={$in.list_selection} />
+
+        <If on={$ctx.selected}>
+            <Call
+                module="../../state/list/emit"
+                in={{
+                    lower: $in.frame,
+                    writer: $in.writer,
+                    type_id: $in.result_type,
+                    operation: SIMD.Operation.Wrap,
+                    value: $ctx.build.root,
+                    known: {
+                        condition: null,
+                        unique: null
+                    },
+                    condition: 0,
+                    unique: 0,
+                    storage: SIMD.Storage.Plain,
+                    flag: false
+                }}
+            />
+
+            <Return value={$ctx.emit} />
+        </If>
+    </If>
+
+    <Return value={$ctx.build.root} />
+</Module>

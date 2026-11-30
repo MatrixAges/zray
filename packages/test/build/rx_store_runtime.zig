@@ -1,4 +1,5 @@
 const std = @import("std");
+pub const addLoop = @import("../tests/stores/loop/build.zig").add;
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const tool = b.addExecutable(.{
@@ -7,6 +8,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             .root_source_file = b.path("tests/rx/runtime/store/dual/compile.zig"),
             .target = target,
             .optimize = optimize,
+            .strip = if (optimize == .safe) true else null,
             .imports = &.{
                 .{ .name = "compiler", .module = compiler.module("compiler") },
                 .{ .name = "rx", .module = compiler.module("rx") },

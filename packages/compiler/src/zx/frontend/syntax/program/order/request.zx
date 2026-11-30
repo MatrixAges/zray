@@ -1,6 +1,5 @@
-import type { Op } from "../../../../../lint/layout/model"
 import type { Input as Xml } from "../../xml/model"
-import type { Header } from "./formatting"
+import type { Input as Document } from "./document_model"
 import type { Trees } from "./model"
 import type { Selection, Output as Selected } from "./selection"
 import type { Output as Order } from "./slices"
@@ -12,12 +11,12 @@ export type Syntax = Trees & {
 export type Input = {
     trees?: Syntax,
     xml?: Xml,
-    header?: Header
+    header?: Document
 }
 
 export type Output = {
     order?: Order,
     selection?: Selected,
-    operations: Op[],
+    formatted?: u8[],
     xml_text?: u8[]
 }

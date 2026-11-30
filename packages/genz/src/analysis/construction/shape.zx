@@ -1,14 +1,19 @@
 import integers from "std:integer"
 import { kind_tuple } from "core/type_table/const"
 
+import type { ExpressionsKind } from "ast_rows"
 import type { Request } from "./execute_model"
 
-export type Input = Request.Pick("id", "active", "selected", "borrow")
+export type Input = Request.Pick("id", "active", "selected", "borrow") & {
+    tags: ExpressionsKind[],
+    value: u32
+}
 
 export type Output = {
     is_tuple: bool,
     arity: u64,
-    selected: bool
+    selected: bool,
+    value_kind: ExpressionsKind
 }
 
 export default function (in: Input): Output {
@@ -19,6 +24,7 @@ export default function (in: Input): Output {
     return {
         is_tuple,
         arity: is_tuple ? integers.widen(types.second[index]) : 0,
-        selected: in.active && in.selected[index]
+        selected: in.active && in.selected[index],
+        value_kind: in.tags[integers.widen(in.value)]
     }
 }

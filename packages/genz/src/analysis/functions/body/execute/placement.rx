@@ -1,0 +1,46 @@
+<Module>
+    <Type from="../../../uniqueness/order/placement_model" as="Placement" />
+
+    <Args in={Placement.Request} out={Placement.Output} />
+
+    <If on={$in.store_count != 0 && !$in.tasks}>
+        <Call
+            fn="../../../uniqueness/order/placement_prefilter"
+            in={$in.expressions}
+        />
+
+        <If on={$ctx.placement_prefilter}>
+            <Call fn="../../../uniqueness/order/placement_range" in={$in} />
+
+            <Call
+                module="../../../uniqueness/order/build"
+                in={{
+                    source: $ctx.placement_range,
+                    capture_setters: true
+                }}
+            />
+
+            <Call
+                fn="../../../uniqueness/order/placement"
+                in={{
+                    source: $in.omit([
+                        "control",
+                        "first",
+                        "count",
+                        "store_count"
+                    ]),
+                    order: $ctx.build
+                }}
+            />
+
+            <Return value={$ctx.placement} />
+        </If>
+    </If>
+
+    <Return
+        value={{
+            sites: [],
+            iterations: []
+        }}
+    />
+</Module>

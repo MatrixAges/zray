@@ -213,16 +213,7 @@ pub const Callees = struct {
         const Input = std.meta.Child(rule.Input);
         const graph = &state.graph;
         const kinds = module.calls.items(.target_kind);
-        const targets = module.calls.items(.target);
-        const wide = @sizeOf(usize) == @sizeOf(u64) and @alignOf(usize) >= @alignOf(u64);
-
-        const native_rows: zx.memory.ReadColumn = .{
-            .bytes = std.mem.sliceAsBytes(targets),
-            .count = targets.len,
-            .offset = 0,
-            .stride = @sizeOf(usize),
-        };
-
+        const targets = @import("../history/columns.zig").words(std.mem.sliceAsBytes(module.calls.items(.target)));
         const names = module.calls.items(.name_source);
         const references = zx.memory.borrowReferencedTextColumn("value", names);
         const members = @import("../../call.zig").named.MemberColumns.borrow(&.{"members"}, state.finished.surfaces);
@@ -232,8 +223,7 @@ pub const Callees = struct {
         var request: Input = .{
             .calls = &.{
                 .kinds = kinds,
-                .rows = if (wide) @ptrCast(targets) else &.{},
-                .native_rows = if (wide) null else @ptrCast(&native_rows),
+                .rows = @ptrCast(&targets),
                 .references = @ptrCast(&references),
             },
             .published = &.{ .present = state.finished.present, .functions = state.finished.functions, .members = &members.view(std.meta.Child(@FieldType(Published, "members"))) },

@@ -334,7 +334,13 @@ pub const Workflow = struct {
                 if (thread == null) basis.run();
             },
             .BuildBasis => basis.run(),
-            .CollectFacts => output.* = try collect(work, exported),
+            .CollectFacts => {
+                const result = try facts.analyze(work.allocator, work.workspace, work.program.*, exported);
+
+                inline for (@typeInfo(facts.Facts).@"struct".field_names) |name| @field(output, name) = @field(result, name);
+
+                output.basis = work.source.basis();
+            },
             .JoinBasis => {
                 if (thread) |worker| worker.join();
 
@@ -352,26 +358,6 @@ pub const Workflow = struct {
                 .tasks = output.tasks,
             }),
             .PlanEntry => output.uniqueness.entry = try Uniqueness.analyzeEntry(work.allocator, work.workspace, work.program.*, output.basis),
-        };
-    }
-    fn collect(work: Analysis.BasisBuild, exported: []const ir.FunctionId) Error!Analysis {
-        const result = try facts.analyze(work.allocator, work.workspace, work.program.*, exported);
-
-        return .{
-            .value = result.value,
-            .entry_flags = undefined,
-            .io = result.io,
-            .process = result.process,
-            .tasks = result.tasks,
-            .errors = result.errors,
-            .return_allocations = result.return_allocations,
-            .layout_types = result.layout_types,
-            .identity_free = result.identity_free,
-            .fresh_outputs = result.fresh_outputs,
-            .constructed_outputs = result.constructed_outputs,
-            .grows = result.grows,
-            .uniqueness = undefined,
-            .basis = work.source.basis(),
         };
     }
 };

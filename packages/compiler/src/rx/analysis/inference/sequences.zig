@@ -97,6 +97,7 @@ pub const Target = struct {
         const types = &graph.types.items;
 
         return .{
+            .parents = graph.parents(),
             .kinds = zx.columns.slice(@FieldType(View, "kinds"), kinds),
             .arguments = rows.items(.argument),
             .members = rows.items(.members),
@@ -217,7 +218,6 @@ const Input = std.meta.Child(rule.Input);
 const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
 const Effect = std.meta.Child(Store);
 const Execution = @import("../project.zig").execution;
-const Publication = Projection;
 
 fn register(graph: *Graph, pending: Index) zx.Error!void {
     const view = Target.borrow(std.meta.Child(@FieldType(Input, "graph")), graph);
@@ -232,7 +232,7 @@ fn register(graph: *Graph, pending: Index) zx.Error!void {
         .index_spans = .IndexPosition,
         .graph = &view,
         .target = @backingInt(pending.target),
-        .root = @backingInt(graph.root(pending.target)),
+        .root = @backingInt(pending.target),
         .value = @backingInt(pending.value),
         .position = pending.position,
     };
@@ -245,7 +245,7 @@ fn register(graph: *Graph, pending: Index) zx.Error!void {
         pub fn commit(host: *@This(), changes: rule.zx_pending) zx.Error!void {
             const effect = changes.store_0 orelse return;
 
-            try Publication.commit(host.graph, host.index, effect, host.reply);
+            try Projection.commit(host.graph, host.index, effect, host.reply);
         }
     };
 
@@ -331,7 +331,6 @@ pub const Projection = struct {
             self.sequences = .{
                 .spans = .Sequence,
                 .graph = &self.sequence_view,
-                .parents = graph.parents(),
                 .values = @ptrCast(rows.items(.value)),
                 .elements = @ptrCast(rows.items(.elements)),
             };

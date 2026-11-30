@@ -86,7 +86,6 @@ pub const State = struct {
 
 pub fn run(context: Context) !Status {
     var state: State = .{ .context = context };
-    const settings = try rules.compile_settings.executeIn(context.allocator, &context.options);
     const emit = @import("emit.zig");
     const cache_digest = @import("cache_identity").digest();
     var arena = std.heap.ArenaAllocator.init(context.allocator);
@@ -99,15 +98,14 @@ pub fn run(context: Context) !Status {
     var formatted: std.meta.Child(std.meta.Child(@FieldType(Request, "formatted"))) = undefined;
 
     var request = (try rules.initial_compile_command.executeIn(allocator, &.{
-        .settings = settings,
+        .options = &context.options,
         .cache_digest = &cache_digest,
         .watching = context.watch != null,
-        .input = context.options.input,
-        .explicit_config = context.options.config_kind != null,
         .formatting_notice = @import("lint").source.formatting_required,
         .zig_version = @import("bundle").zig_version,
     })).*;
 
+    const settings = request.settings;
     var store_0 = initialCacheStore(Store0);
     var store_1 = initialCacheStore(Store1);
     var cache_host: StoreHost = undefined;
@@ -167,34 +165,14 @@ pub fn run(context: Context) !Status {
         .Failed => .failed,
         .BackendFailed => .backend_failed,
         .Retry => .retry,
-        .Linting => runLint(state.context),
+        .LintWorkspace => @import("../lint/semantic.zig").runWorkspace(context),
+        .LintSemantic => @import("../lint/semantic.zig").run(context),
+        .LintSource => @import("../lint/source.zig").run(context),
         .Configuration => @import("../configuration/root.zig").run(state.context),
         .RunRx => @import("../rx/compile.zig").run(state.context),
         .LibraryProof => runLibraryProof(&state),
         .LibraryBuild => runLibraryBuild(&state, result.library_manifest orelse false),
         else => unreachable,
-    };
-}
-
-fn runLint(context: Context) !Status {
-    const command = try rules.lint_command.executeIn(context.allocator, &.{
-        .input_path = context.options.input,
-        .explicit_kind = @import("../configuration/root.zig").toLayout(context.options.config_kind),
-        .workspace = context.options.workspace_lint,
-        .semantic = context.options.semantic_lint,
-    });
-
-    const configuration = @import("../configuration/root.zig");
-    const semantic = @import("../lint/semantic.zig");
-
-    if (command.diagnostic) |message| try context.stderr.writeAll(message);
-
-    return switch (command.action) {
-        .Workspace => semantic.runWorkspace(context),
-        .Semantic => semantic.run(context),
-        .Configuration => configuration.run(context),
-        .InvalidInput => .failed,
-        .Source => @import("../lint/source.zig").run(context),
     };
 }
 
@@ -354,8 +332,7 @@ fn executeLibraryBuild(self: *State, manifest: bool) !Status {
                 if (build.analyzed.?.legacy_single) publication.config.exports = &.{};
 
                 build.native = try @import("../project.zig").includeStandard(context.allocator, publication, build.bundle.?.native_modules.import_names, self.paths.standard, &.{});
-            },
-            .OpenStaging => {
+
                 context.io.random(&random);
 
                 input.random = &random;
@@ -517,18 +494,7 @@ fn walkCache(arena: *std.heap.ArenaAllocator, state: *State, host: *StoreHost, r
     const allocator = arena.allocator();
     const show_stats = state.context.options.cache_stats;
     const dirty = if (read_count == null) try Disk.dirtyDiskSemanticEntries(allocator, state) else null;
-
-    var input: WalkInput = .{
-        .read_count = read_count,
-        .source_dirty = if (dirty) |flags| flags.source else &.{},
-        .native_dirty = if (dirty) |flags| flags.native else &.{},
-        .read = null,
-        .write = null,
-        .keys = null,
-        .error_name = null,
-        .event = null,
-    };
-
+    var input = (try rules.initial_semantic_cache_walk.executeIn(allocator, &.{ .read_count = read_count, .dirty = dirty })).*;
     var event: Event = undefined;
 
     while (true) {

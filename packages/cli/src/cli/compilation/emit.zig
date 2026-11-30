@@ -195,17 +195,12 @@ pub fn runFpga(context: @import("state.zig").Context, program: *const compiler.i
     const rule = rules.run_fpga_program;
     const allocator = arena.allocator();
 
-    var input: std.meta.Child(rule.Input) = .{
-        .stage = .Start,
-        .accepted = false,
+    var input = (try rules.initial_fpga.executeIn(allocator, &.{
         .proof_required = compiler.verification.hasContracts(program) or context.options.solver != null,
         .output = context.options.output.?,
         .clocked = context.options.clocked,
         .ir_version = program.version,
-        .verilog = null,
-        .publication = null,
-        .manifest_json = null,
-    };
+    })).*;
 
     var circuit: ?compiler.hardware.CircuitResult = null;
 

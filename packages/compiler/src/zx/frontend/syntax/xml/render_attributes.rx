@@ -1,0 +1,25 @@
+<Module>
+    <Type from="render_model" as="Xml" />
+
+    <Args in={Xml.Input} out={u8[]?} />
+
+    <Call fn="render_initial" in={$in} />
+
+    <Loop on={$in.row < $in.plan.length}>
+        <Call module="render_next" />
+    </Loop>
+
+    <If on={$ctx.render_next.edits.length != 0}>
+        <Call
+            fn="../../../../lint/source/apply_edits"
+            in={$ctx.render_next.pick([
+                "source",
+                "edits"
+            ])}
+        />
+
+        <Return value={$ctx.apply_edits} />
+    </If>
+
+    <Return value={null} />
+</Module>

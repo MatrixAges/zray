@@ -1,12 +1,14 @@
+import memory from "memory"
+
 import validateNames from "../../../../../zx/modules/project/exports/names"
 import { invalid_export_name, missing_export } from "./const"
 
-import type { Input as Names } from "../../../../../zx/modules/project/exports/model"
+import type { ReadColumn, TextColumn } from "memory"
 
 export type Input = {
-    roots: u64[],
+    roots: ReadColumn,
     compiled: bool[],
-    names: Names
+    names: TextColumn
 }
 
 export type Output = {
@@ -16,18 +18,42 @@ export type Output = {
 
 export default function (in: Input): Output {
     const { roots, compiled } = in
-    const { invalid_name } = validateNames(in.names)
+
+    const count = roots.count
+
+    const empty: ReadColumn = {
+        bytes: [],
+        count: 0,
+        offset: 0,
+        stride: 0
+    }
+
+    const { invalid_name } = validateNames({
+        keys: {
+            first: in.names,
+            second: empty,
+            third: empty,
+            second_start: count,
+            third_start: count,
+            count
+        },
+        roots: true,
+        ids: empty
+    })
 
     const first: Output = {
         count: 0
     }
 
     return loop(first, {
-        while: state => state.count < roots.length && state.message == null,
+        while: state => state.count < count && state.message == null,
         next: state => {
             if (invalid_name != null && invalid_name == state.count) {
                 state.message = invalid_export_name
-            } else if (!compiled[roots[state.count]]) {
+            } else if (!compiled[memory.readColumnIndex(
+                roots,
+                state.count
+            )]) {
                 state.message = missing_export
             } else {
                 state.count += 1

@@ -1,0 +1,50 @@
+import {
+    abi_file,
+    build_file,
+    inventory_limit,
+    inventory_name,
+    library_file,
+    package_file
+} from "../publication/const"
+import { Phase } from "./model"
+
+import type { Input as Stage, StageFiles } from "./model"
+
+export type Input = Stage.Pick(
+    "abi",
+    "layout",
+    "resources",
+    "build",
+    "private",
+    "aliases",
+    "ir_version",
+    "initializers"
+) & {
+    files: StageFiles.Pick("generated", "public")
+}
+
+export type Output = Stage
+
+export default function (in: Input): Output {
+    return {
+        ...in.omit(["files"]),
+        files: {
+            ...in.files,
+            abi_path: abi_file,
+            build_path: build_file,
+            library_path: library_file,
+            manifest_path: package_file,
+            inventory_path: inventory_name,
+            inventory_limit
+        },
+        cursor: {
+            external_includes: [],
+            modules: [],
+            dependencies: [],
+            bundled_files: [],
+            index: 0
+        },
+        phase: Phase.Start,
+        library_paths: []
+    }
+}

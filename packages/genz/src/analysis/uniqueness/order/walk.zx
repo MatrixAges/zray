@@ -11,6 +11,7 @@ import nodes from "./walk/nodes"
 import parts from "./walk/parts"
 import repetition from "./walk/repetition"
 import scope from "./walk/scope"
+import setter from "./walk/setter"
 
 import type { Walk as Input, Trace as Output } from "./model"
 
@@ -29,6 +30,7 @@ export default function (in: Input): Output {
         edges: in.state.graph.edges,
         definitions: in.state.graph.definitions,
         results: in.state.graph.results,
+        setters: in.state.graph.setters,
         repetitions: in.state.graph.repeated,
         seen,
         time: initial_nodes.time,
@@ -43,17 +45,14 @@ export default function (in: Input): Output {
     }, {
         while: current => current.stack.top != max_u32,
         next: current => {
-            const last = integers.widen(current.stack.top)
-
-            const event = current.stack.nodes[last]
+            const event = current.stack.nodes[integers.widen(current.stack.top)]
             const action = event.action
             const first = event.first
             const second = event.second
             const third = event.third
             const fourth = event.fourth
             const role = event.role
-            const table = source.expressions
-            const control = source.control
+            const { expressions, control } = source
             const index = integers.widen(first)
 
             current.stack.top = event.parent
@@ -83,7 +82,8 @@ export default function (in: Input): Output {
                         current.stack = statement({
                             table: control,
                             stack: pending,
-                            index: first
+                            index: first,
+                            capture_setters: in.capture_setters ?? false
                         })
                     }
 
@@ -121,7 +121,7 @@ export default function (in: Input): Output {
                         }
 
                         current.stack = expression({
-                            table,
+                            table: expressions,
                             stack: pending,
                             id: second
                         })
@@ -160,9 +160,16 @@ export default function (in: Input): Output {
                 case Action.Result:
                     current.results = current.results.push(first)[0]
 
+                case Action.Setter:
+                    current.setters = setter({
+                        sites: current.setters,
+                        event,
+                        region: current.active_region
+                    })
+
                 case Action.Scope:
                     current.stack = scope({
-                        table,
+                        table: expressions,
                         stack: current.stack,
                         event
                     })
@@ -194,7 +201,7 @@ export default function (in: Input): Output {
 
                 case Action.Repeat:
                     const repeated_next = repetition({
-                        table,
+                        table: expressions,
                         stack: current.stack,
                         definitions: current.definitions,
                         repetitions: current.repetitions,
@@ -225,6 +232,7 @@ export default function (in: Input): Output {
             edges: result.edges,
             definitions: result.definitions,
             results: result.results,
+            setters: result.setters,
             repeated: result.repetitions
         }
     }

@@ -4,14 +4,15 @@ import call from "../../../../ast/context/call"
 import field from "../../../../ast/context/field"
 import identifier from "../../../../ast/context/identifier"
 import { owner_field, items_field, owned_field } from "../../types/const"
-import { allocator_name, append_member } from "../const"
+import { allocator_name, append_member, append_reserved_member } from "../const"
 
 import type { State as Context } from "../../../../ast/context/model"
 import type { Prepared as Output } from "../model"
 
 export type Input = {
     context: Context,
-    value: u32
+    value: u32,
+    reserved?: bool
 }
 
 export default function (in: Input): Output {
@@ -27,10 +28,13 @@ export default function (in: Input): Output {
         name: bytes.fromText(items_field)
     })
 
+    const reserved = in.reserved == true
+    const member = reserved ? append_reserved_member : append_member
+
     const target = field({
         state: items.state,
         target: owner.id,
-        name: bytes.fromText(append_member)
+        name: bytes.fromText(member)
     })
 
     const allocator = identifier({
@@ -38,14 +42,19 @@ export default function (in: Input): Output {
         name: bytes.fromText(allocator_name)
     })
 
+    const arguments = match {
+        reserved => [items.id],
+        _ => [
+            allocator.id,
+            items.id
+        ]
+    }
+
     const copied = call({
         state: allocator.state,
         callee: target.id,
-        arguments: [
-            allocator.id,
-            items.id
-        ],
-        fallible: true
+        arguments,
+        fallible: !reserved
     })
 
     const owned = field({

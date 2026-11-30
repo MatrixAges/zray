@@ -75,18 +75,11 @@ fn build(comptime Graph: type, allocator: std.mem.Allocator, scratch: std.mem.Al
     const Table = std.meta.Child(@FieldType(Input, "types"));
     const program_types: *const zx.ir.TypeTable = &program.types;
     const types = zx.columns.borrow(Table, program_types);
-    const rows = model.definitions;
-    const count: usize = @intCast(rows.count);
 
     const input: Input = .{
         .types = &types,
         .inputs = model.inputs,
-        .rows = &.{
-            .names = rows.names[0..count],
-            .expressions = rows.expressions[0..count],
-            .widths = rows.widths[0..count],
-            .files = rows.files[0..count],
-        },
+        .rows = model.definitions,
         .output_type = @backingInt(program.output_type),
         .output = std.mem.asBytes(&model.output.value),
         .value_layout = &Value.layout(std.meta.Child(@FieldType(Input, "value_layout"))),
@@ -111,11 +104,9 @@ fn build(comptime Graph: type, allocator: std.mem.Allocator, scratch: std.mem.Al
                 previous_file = location.file;
             }
 
-            const row_id: usize = @intCast(location.row);
-
             break :loc .{ .file_name = owned_file, .span = .{
-                .start = @intCast(rows.starts[row_id]),
-                .end = @intCast(rows.ends[row_id]),
+                .start = @intCast(location.span.start),
+                .end = @intCast(location.span.end),
             } };
         } else null;
 
@@ -139,7 +130,7 @@ fn ports(allocator: std.mem.Allocator, rows: anytype, comptime copy_text: bool) 
         port.* = .{
             .name = if (copy_text) try allocator.dupe(u8, row.name) else row.name,
             .path = if (copy_text) try allocator.dupe(u8, row.path) else row.path,
-            .sort = .{ .width = row.width, .boolean = row.boolean },
+            .sort = zx.columns.view(ir.Sort, row.sort),
             .signed = row.signed,
             .node = @fromBackingInt(row.node),
         };

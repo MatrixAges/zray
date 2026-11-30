@@ -1,0 +1,76 @@
+<Module>
+    <Type from="document_model" as="Document" />
+
+    <Args in={Document.Spacing} out={u8[]} />
+
+    <Call
+        fn="../../../../../lint/syntax/spacing_header"
+        in={{
+            source: $in.source,
+            header: $in.program
+        }}
+    />
+
+    <Call
+        fn="../../../../../lint/imports/plan/plan"
+        in={$ctx.spacing_header.pick([
+            "source",
+            "comments",
+            "imports"
+        ])}
+    />
+
+    <Call fn="../../../../../lint/spacing/header" in={$ctx.spacing_header} />
+
+    <Call
+        module="syntax_order"
+        in={$in.program.pick([
+            "expressions",
+            "blocks"
+        ])}
+    />
+
+    <Call
+        fn="../../../../../lint/syntax/body_view"
+        in={{
+            tables: $in.program.pick([
+                "types",
+                "type_order",
+                "expressions",
+                "blocks"
+            ]),
+            root: $in.program.body,
+            order: $ctx.syntax_order
+        }}
+    />
+
+    <Call fn="../../../../../lint/syntax/boundaries" />
+
+    <Call
+        fn="../../../../../lint/spacing/body"
+        in={{
+            source: $in.source,
+            comments: $ctx.spacing_header.comments,
+            boundaries: $ctx.boundaries
+        }}
+    />
+
+    <Call
+        fn="../../../../../lint/source/merge"
+        in={{
+            ordered: $ctx.plan,
+            header: $ctx.header,
+            body: $ctx.body
+        }}
+    />
+
+    <Call
+        fn="../../../../../lint/source/apply_edits"
+        in={{
+            source: $in.source,
+            edits: $ctx.merge
+        }}
+    />
+
+    <Return value={$ctx.apply_edits} />
+</Module>

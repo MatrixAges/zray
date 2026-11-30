@@ -1,13 +1,13 @@
-import type { Comparison as Output } from "./model"
+import type { Comparison as Output, Comparisons } from "./model"
 
-export type Input = [u64, u64]
+export type Input = [Comparisons, u64]
 
 export default function (in: Input): Output {
-    const [count, index] = in
+    const [source, index] = in
 
     return {
-        count,
+        ...source,
         index,
-        running: index < count
+        running: index < source.comparisons.length
     }
 }

@@ -1,0 +1,139 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { Definition } from "./model"
+import classify from "./placement_observes"
+import { Use } from "./placement_observes"
+
+import type { Input as Placement } from "./placement_model"
+
+export type Input = Placement
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const { source, order } = in
+    const { expressions } = source
+    const { definitions, edges, setters, results } = order.graph
+    const { repeated, time } = order.nodes
+
+    const uses = edges.child.map((child, edge) => classify([
+        in,
+        edge
+    ]))[0]
+
+    const seed = expressions.kinds.map(kind => false)[0]
+
+    const links = loop({
+        aliases: expressions.kinds.map(kind => max_u32)[0],
+        crosses: seed,
+        row: 0
+    }, {
+        while: state => state.row < expressions.kinds.length,
+        next: state => {
+            const row = state.row
+
+            if (
+                expressions.kinds[row] == ExpressionKind.Reference &&
+                    time[row] != max_u32
+            ) {
+                const payload = integers.widen(expressions.payloads[row])
+                const binding = integers.widen(expressions.references[payload])
+
+                state.aliases[row] = match definitions.kind[binding] {
+                    Definition.Value => definitions.value[binding],
+                    Definition.Part => definitions.value[binding],
+                    _ => max_u32
+                }
+
+                state.crosses[row] = definitions.kind[binding] != Definition.Value ||
+                    definitions.repeated[binding] != repeated[row]
+            }
+
+            state.row += 1
+        }
+    })
+
+    const { aliases, crosses } = links
+
+    const roots = loop({
+        retained: seed,
+        result: 0,
+        setter: 0
+    }, {
+        while: state => state.result < results.length || state.setter < setters.length,
+        next: state => {
+            if (state.result < results.length) {
+                state.retained[integers.widen(results[state.result])] = true
+                state.result += 1
+            } else {
+                state.retained[integers.widen(
+                    setters[state.setter].value
+                )] = true
+                state.setter += 1
+            }
+        },
+        return: state => state.retained
+    })
+
+    return loop({
+        retained: roots,
+        changed: true
+    }, {
+        while: state => state.changed,
+        next: state => {
+            const joined = loop({
+                retained: state.retained,
+                edge: 0,
+                row: 0,
+                changed: false
+            }, {
+                while: pass => pass.edge < uses.length || pass.row < aliases.length,
+                next: pass => {
+                    if (pass.edge < uses.length) {
+                        const position = pass.edge
+                        const child = integers.widen(edges.child[position])
+                        const use = uses[position]
+
+                        const escapes = use == Use.Escape ||
+                            (
+                                use == Use.Borrow &&
+                                    pass
+                                    .retained[integers.widen(
+                                        edges.parent[position]
+                                    )]
+                            )
+
+                        if (escapes && !pass.retained[child]) {
+                            pass.retained[child] = true
+                            pass.changed = true
+                        }
+
+                        pass.edge += 1
+                    } else {
+                        const row = pass.row
+                        const alias = aliases[row]
+
+                        const outlives_alias = crosses[row] || pass.retained[row]
+
+                        if (alias != max_u32 && outlives_alias) {
+                            const value = integers.widen(alias)
+
+                            if (!pass.retained[value]) {
+                                pass.retained[value] = true
+                                pass.changed = true
+                            }
+                        }
+
+                        pass.row += 1
+                    }
+                }
+            })
+
+            state.retained = joined.retained
+            state.changed = joined.changed
+        },
+        return: state => state.retained
+    })
+}

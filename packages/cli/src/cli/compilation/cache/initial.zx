@@ -1,0 +1,27 @@
+import type { SemanticCacheDirty } from "compilation_host"
+import type { Input as Request } from "./model"
+
+export type Input = {
+    read_count?: u64,
+    dirty?: SemanticCacheDirty
+}
+
+export type Output = Request
+
+export default function (in: Input): Output {
+    const { read_count, dirty } = in
+
+    if (dirty == null) {
+        return {
+            read_count,
+            source_dirty: [],
+            native_dirty: []
+        }
+    }
+
+    return {
+        read_count,
+        source_dirty: dirty.source,
+        native_dirty: dirty.native
+    }
+}

@@ -1,23 +1,108 @@
 <Module>
     <Type from="model" as="Workflow" />
+    <Type from="comparison_rows" as="Rows" />
 
     <Args in={Workflow.Comparison} out={Workflow.Comparison} />
 
-    <Store from="emission" as="emission" />
+    <Call fn="comparison_naming" in={$in} />
 
     <Call
-        fn="submit"
+        fn="comparison_rows.materializeType"
         in={[
-            Workflow.Step.Comparisons,
-            $in.index
+            $in.frame,
+            $ctx.comparison_naming.type_id,
+            Rows.StoredType.Type
         ]}
-        setter={[$store.emission.operation]}
+    />
+
+    <Call fn="../../../../ast/rows/origin" in={$in.writer} />
+
+    <Call
+        module="../../../comparison/ordering/build"
+        in={{
+            naming: $ctx.comparison_naming,
+            type_expr: $ctx.materializeType,
+            ...$ctx.origin.pick([
+                "expression_base",
+                "statement_base"
+            ])
+        }}
+    />
+
+    <Call fn="comparison_rows.requireAllocation" in={$ctx.build.valid} />
+
+    <Call
+        fn="../../../../ast/rows/retain_text"
+        in={[
+            $in.writer,
+            $ctx.build.declaration.function_name[0]
+        ]}
+    />
+
+    <Call
+        fn="comparison_rows.publishExpressions"
+        in={[
+            $in.writer,
+            {
+                expression: {
+                    source: $ctx.build.expressions,
+                    forms: $ctx.build.forms,
+                    ownership: Rows.AstPayloadOwnership.Owned
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="comparison_rows.publishStatements"
+        in={[
+            $in.writer,
+            {
+                statement: {
+                    source: $ctx.build.statements,
+                    ownership: Rows.AstPayloadOwnership.Owned
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="comparison_rows.publishFields"
+        in={[
+            $in.writer,
+            {
+                field: {
+                    source: $ctx.build.fields,
+                    borrow_text: false
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="comparison_declaration"
+        in={{
+            rows: $ctx.build.declaration,
+            name: $ctx.retain_text,
+            fields: $ctx.origin.field_base
+        }}
+    />
+
+    <Call
+        fn="comparison_rows.publishDeclaration"
+        in={[
+            $in.writer,
+            $ctx.comparison_declaration
+        ]}
     />
 
     <Call
         fn="comparison_cursor"
         in={[
-            $in.count,
+            $in.omit([
+                "index",
+                "running"
+            ]),
             $in.index + 1
         ]}
     />

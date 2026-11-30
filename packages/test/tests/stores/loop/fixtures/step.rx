@@ -1,0 +1,17 @@
+<Module>
+    <Store from="left" as="writer" />
+    <Store from="left" as="reader" />
+    <Store from="right" as="probe" />
+
+    <Call
+        fn="advance"
+        in={{
+            scan: $in,
+            table: $store.reader.table,
+            probe: $store.probe.table
+        }}
+        setter={[$store.writer.table]}
+    />
+
+    <Return value={$ctx.advance} />
+</Module>

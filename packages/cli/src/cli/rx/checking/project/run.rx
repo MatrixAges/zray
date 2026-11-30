@@ -71,18 +71,16 @@
 
         <Case value={Check.Phase.Store}>
             <If on={$in.valid}>
-                <Call module="check_types" in={$in} />
+                <Call
+                    module="check_types"
+                    in={{
+                        index: $in.index,
+                        buckets: $in.buckets
+                    }}
+                />
 
                 <Return value={$ctx.check_types} />
             </If>
-        </Case>
-
-        <Case value={Check.Phase.PrepareFunction}>
-            <Return
-                value={{
-                    phase: Check.Phase.FunctionProject
-                }}
-            />
         </Case>
 
         <Case value={Check.Phase.FunctionProject}>
@@ -109,18 +107,16 @@
 
         <Case value={Check.Phase.FunctionAnalyze}>
             <If on={$in.valid}>
-                <Return
-                    value={{
-                        phase: Check.Phase.NextFunction
+                <Call
+                    module="check_types"
+                    in={{
+                        index: $in.index + 1,
+                        buckets: $in.buckets
                     }}
                 />
+
+                <Return value={$ctx.check_types} />
             </If>
-        </Case>
-
-        <Case value={Check.Phase.NextFunction}>
-            <Call module="check_types" in={$in} />
-
-            <Return value={$ctx.check_types} />
         </Case>
 
         <Case value={Check.Phase.Compiled}>

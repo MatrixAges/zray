@@ -184,81 +184,20 @@ pub const Result = union(enum) {
         };
     }
     pub fn format(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.Error![]u8 {
-        if (indexed_enabled and self.* == .indexed and self.indexed.output.tokens.len == 0) {
-            var parsed = try parser.parseModule(allocator, self.indexed.source, self.indexed.file_name);
+        if (comptime !indexed_enabled) {
+            const parsed = self.native.value.parsed;
 
-            defer parsed.deinit();
-
-            return parsed.format(allocator);
+            return lint.source.format(allocator, .{ .source = parsed.source, .comments = parsed.lexed.comments, .program = parsed.ast });
         }
 
-        const structured = try self.structure(allocator);
-
-        defer allocator.free(structured);
-
-        if (std.mem.eql(u8, self.text().?, structured)) return self.formatSpacing(allocator);
-
-        const file_name = switch (self.*) {
-            .native => |result| result.value.parsed.file_name,
-            .indexed => |result| if (indexed_enabled) result.file_name else unreachable,
-        };
-
-        var parsed = try parser.parseModule(allocator, structured, file_name);
-
-        defer parsed.deinit();
-        std.debug.assert(parsed.diagnostic() == null);
-
-        return parsed.formatSpacing(allocator);
-    }
-    fn structure(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.Error![]u8 {
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         defer arena.deinit();
 
-        const projection = switch (self.*) {
-            .native => |result| if (indexed_enabled)
-                try Layout.program(arena.allocator(), result.value.parsed.source, result.value.parsed.lexed, result.value.parsed.output)
-            else
-                unreachable,
-            .indexed => |result| if (indexed_enabled) try Layout.program(arena.allocator(), result.source, result.output, result.output) else unreachable,
-        };
+        const storage = if (self.* == .native) self.native.value.parsed.output else self.indexed.output;
+        const formatted = try IndexedSyntax.project(arena.allocator(), storage, self);
 
-        return lint.layout.format(allocator, self.text().?, &projection, lint.layout.use_default_width, 0);
-    }
-    fn formatSpacing(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.Error![]u8 {
-        return switch (self.*) {
-            .native => |result| lint.source.format(allocator, .{
-                .source = result.value.parsed.source,
-                .comments = result.value.parsed.lexed.comments,
-                .program = result.value.parsed.ast,
-            }),
-            .indexed => |result| if (indexed_enabled) block: {
-                var scratch = std.heap.ArenaAllocator.init(allocator);
-
-                defer scratch.deinit();
-
-                const View = IndexedSyntax.View(@TypeOf(result.output));
-                const view = try View.init(scratch.allocator(), result.source, result.output);
-
-                break :block try lint.source.formatView(allocator, result.source, result.output.comments, result.header(), view.program().body);
-            } else unreachable,
-        };
-    }
-};
-
-pub const Layout = struct {
-    const Projection = lint.layout.Projection;
-
-    fn program(allocator: std.mem.Allocator, source: []const u8, lexical: anytype, output: anytype) std.mem.Allocator.Error!Projection {
-        var result = try Projection.init(allocator, source, lexical.tokens, lexical.comments);
-        const layout = try IndexedSyntax.project(allocator, output, .program);
-        const ops = try allocator.alloc(std.meta.Elem(@TypeOf(result.ops.items)), layout.operations.len);
-
-        for (layout.operations, ops) |op, *target| target.* = zx.columns.view(@TypeOf(target.*), op);
-
-        result.ops = .fromOwnedSlice(ops);
-
-        return result;
+        return allocator.dupe(u8, formatted.formatted.?);
     }
 };
 
@@ -274,20 +213,19 @@ pub const IndexedSyntax = struct {
         const Input = std.meta.Child(build.Input);
         const Trees = std.meta.Child(@typeInfo(@FieldType(Input, "trees")).optional.child);
         const HeaderLayout = std.meta.Child(@typeInfo(@FieldType(Input, "header")).optional.child);
+        const format_document = @TypeOf(purpose) == *const Result;
 
         const input: Input = .{
             .xml = null,
-            .trees = &.{
+            .trees = if (format_document) null else &.{
                 .expressions = zx.columns.pointer(@FieldType(Trees, "expressions"), storage.expressions),
                 .blocks = zx.columns.pointer(@FieldType(Trees, "blocks"), storage.blocks),
                 .selection = if (comptime @typeInfo(@TypeOf(purpose)) == .@"struct") &.{ .source = purpose.source, .node = purpose.node, .order = purpose.order } else null,
             },
-            .header = if (comptime @TypeOf(purpose) == @TypeOf(.program) and purpose == .program) &.{
-                .imports = zx.columns.slice(@FieldType(HeaderLayout, "imports"), storage.imports),
-                .declarations = zx.columns.slice(@FieldType(HeaderLayout, "declarations"), storage.declarations),
-                .constants = zx.columns.slice(@FieldType(HeaderLayout, "constants"), storage.constants),
-                .body = storage.body,
-                .function_start = storage.function_start,
+            .header = if (format_document) &.{
+                .source = purpose.text().?,
+                .program = zx.columns.pointer(@FieldType(HeaderLayout, "program"), storage),
+                .native = if (purpose.* == .native) try zx.columns.bridge(@typeInfo(@FieldType(HeaderLayout, "native")).optional.child, allocator, purpose.native.value.parsed.lexed) else null,
             } else null,
         };
 

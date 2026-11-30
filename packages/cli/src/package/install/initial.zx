@@ -1,0 +1,28 @@
+import { maximum_dependencies, maximum_packages } from "../../package_rules/lock/const"
+
+import type { Input as Start, Request } from "./model"
+import type { Output as Options } from "./options"
+
+export type Input = Start.Pick("embedded_index", "limit", "cache_environment") & {
+    options: Options
+}
+
+export type Output = Request
+
+export default function (in: Input): Output {
+    const { options, embedded_index, limit, cache_environment } = in
+
+    return {
+        start: {
+            configuration: options.path,
+            index: options.index,
+            embedded_index,
+            limit,
+            offline: options.offline,
+            cache_environment,
+            maximum_edges: maximum_dependencies,
+            maximum_packages,
+            frozen: options.frozen
+        }
+    }
+}

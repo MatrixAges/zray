@@ -3,6 +3,38 @@
 
     <Args in={Bundle.Input} out={Bundle.Rows?} />
 
+    <If on={$in.shared_types}>
+        <Call fn="abi_import" in={$in.origin} />
+
+        <If on={!$ctx.abi_import.valid}>
+            <Return value={null} />
+        </If>
+
+        <If on={$in.reuse_workspace}>
+            <Return
+                value={{
+                    imports: $ctx.abi_import,
+                    uses_allocator: false
+                }}
+            />
+        </If>
+
+        <Call
+            fn="../workspace/shared"
+            in={{
+                count: $in.types.kinds.length
+            }}
+        />
+
+        <Return
+            value={{
+                imports: $ctx.abi_import,
+                workspace: $ctx.shared,
+                uses_allocator: false
+            }}
+        />
+    </If>
+
     <Call
         fn="keys"
         in={{
@@ -71,6 +103,13 @@
                 fields: $ctx.build.fields
             },
             growth: $ctx.growth,
+            workspace: {
+                abi_types: $ctx.fields.types.values,
+                abi_layouts: $ctx.fields.types.layouts,
+                values: $ctx.build.types.values,
+                layouts: $ctx.build.types.layouts,
+                views: $ctx.build.types.views
+            },
             uses_allocator: $ctx.growth != null && $ctx.growth.uses_allocator
         }}
     />

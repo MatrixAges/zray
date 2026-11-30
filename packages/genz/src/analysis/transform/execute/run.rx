@@ -38,10 +38,16 @@
         <Return value={$ctx.predicate} />
     </If>
 
-    <Call module="../../simd/execute/run" in={$in.simd} />
+    <Call
+        module="../../simd/execute/scoped"
+        in={{
+            ...$in.simd,
+            scratch: $in.scratch
+        }}
+    />
 
-    <If on={$ctx.run != null}>
-        <Return value={$ctx.run} />
+    <If on={$ctx.scoped != null}>
+        <Return value={$ctx.scoped} />
     </If>
 
     <Call
@@ -115,7 +121,8 @@
                 "context_name",
                 "context_type",
                 "element_symbol",
-                "element_name"
+                "element_name",
+                "scratch"
             ]),
             source: $ctx.bind_source,
             callback: $ctx.lowerExpression

@@ -7,7 +7,27 @@
 
     <Store from="body" as="body" />
 
-    <Call fn="submit" in={Phase.Command.Prepare} setter={[$store.body.phase]} />
+    <Call
+        module="placement"
+        in={{
+            ...$in.placement,
+            ...$in.transaction.pick([
+                "control",
+                "first",
+                "count"
+            ]),
+            store_count: $in.store_count
+        }}
+    />
+
+    <Call
+        fn="submit"
+        in={[
+            Phase.Command.Prepare,
+            $ctx.placement
+        ]}
+        setter={[$store.body.phase]}
+    />
 
     <Call fn="receipt" in={$store.body.phase} />
 

@@ -3,6 +3,7 @@ import integers from "std:integer"
 import branch from "../../../ast/statements/branch"
 import branches from "../buffer/prepare/branches"
 import project from "../buffer/prepare/project_context"
+import { Mode } from "./model"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -12,7 +13,8 @@ export default function (in: Input): Output {
 
     const projected = project({
         context: in.context,
-        value: in.source.target.reference
+        value: in.source.target.reference,
+        reserved: in.source.mode == Mode.Push
     })
 
     const prepared = branches(projected)

@@ -2,8 +2,7 @@ import type { TextColumn } from "memory"
 
 export type Input = {
     names: TextColumn,
-    bodies: TextColumn,
-    length: u64
+    bodies: TextColumn
 }
 
 export type File = {
@@ -11,9 +10,14 @@ export type File = {
     source: string
 }
 
+export type Selection = Input & {
+    files: File[],
+    include_functions: bool
+}
+
 export type Grouped = {
-    functions: File[],
-    support: File[]
+    files: File[],
+    function_count: u64
 }
 
 export type Originals = Input & {

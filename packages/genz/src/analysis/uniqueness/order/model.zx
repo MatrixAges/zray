@@ -28,6 +28,7 @@ export enum Action {
     Define,
     Parts,
     Result,
+    Setter,
     Scope,
     Transform,
     Iteration,
@@ -78,11 +79,19 @@ export type Repetition = {
     concurrent: bool
 }
 
+export type SetterSite = {
+    statement: u32,
+    slot: u32,
+    value: u32,
+    region: u32
+}
+
 export type Graph = {
     regions: Region[],
     edges: Edge[],
     definitions: Defined[],
     results: u32[],
+    setters: SetterSite[],
     repeated: Repetition[]
 }
 
@@ -136,10 +145,11 @@ export type Input = {
 export type Traversal = {
     source: Input,
     returns: bool[],
-    detailed: bool
+    detailed: bool,
+    capture_setters?: bool
 }
 
-export type Build = Traversal.Pick("source")
+export type Build = Traversal.Pick("source", "capture_setters")
 
 export type Walk = Traversal & {
     state: State

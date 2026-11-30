@@ -3,7 +3,14 @@
 
     <Args in={Edit.Admission} out={bool} />
 
-    <Call fn="../inputs" in={$in.identity} />
+    <Call
+        fn="../inputs"
+        in={{
+            ...$in.identity,
+            earlier_count: $in.sources.earlier.paths.count,
+            current_count: $in.sources.current.paths.count
+        }}
+    />
 
     <If on={!$ctx.inputs}>
         <Return value={false} />
@@ -27,7 +34,7 @@
             ]}
         />
 
-        <Loop on={$in.admitted && $in.row < $in.sources.current_count}>
+        <Loop on={$in.admitted && $in.row < $in.sources.current.paths.count}>
             <Call module="advance" />
         </Loop>
 

@@ -198,6 +198,7 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
         .source_type = source_type,
         .result_type = result_type,
         .result_selected = @import("../state_value/list.zig").selected(self, @fromBackingInt(result_type)),
+        .scratch = self.scratchFor(context.id),
         .body_expr = @backingInt(transform.body),
         .initial = if (transform.initial) |initial| @backingInt(initial) else null,
         .context_used = context_used,

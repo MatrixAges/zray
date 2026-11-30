@@ -1,0 +1,9 @@
+import type { SelectedCall as Input } from "rx_checking_host"
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { owner, line, column, member } = in
+
+    return `${owner}:${line}:${column}: module: ZX source does not export the selected callable function '${member ?? ""}'\n`
+}

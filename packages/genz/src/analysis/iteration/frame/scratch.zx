@@ -1,0 +1,109 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import ast from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import identifier from "../../../ast/context/identifier"
+import initialize from "../../../ast/context/initialize"
+import method from "../../../ast/context/method"
+import text from "../../../ast/context/text"
+import collect from "../../../ast/rows/collect_spans"
+import origin from "../../../ast/rows/origin"
+import publish from "../../../ast/statements/publish_basic"
+import { ExpressionsKind } from "../../../printer/model/expressions"
+import { StatementsKind } from "../../../printer/model/statements"
+import { iteration_arena_name } from "../../allocator/scratch_names"
+import empty from "../../statements/basic/empty"
+import unpackSpan from "../../tasks/worker/execute/reference"
+
+import type { AstWriter } from "ast_rows"
+import type { Loop } from "./model"
+
+export type Input = [AstWriter, Loop]
+
+export type Output = {
+    loop: Loop,
+    reset: u32
+}
+
+export default function (in: Input): Output {
+    const [writer, body] = in
+
+    const arena = identifier({
+        state: initialize(origin(writer)),
+        name: bytes.fromText(iteration_arena_name)
+    })
+
+    const mode = text({
+        state: arena.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: bytes.fromText("retain_capacity")
+    })
+
+    const reset = method({
+        state: mode.state,
+        target: arena.id,
+        path: ["reset"],
+        arguments: [mode.id]
+    })
+
+    requireAllocation(reset.state.valid)
+
+    const published = ast.publishAstRows(
+        writer,
+        {
+            expression: {
+                source: reset.state.expressions,
+                forms: reset.state.forms,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    )
+
+    const discard = unpackSpan(publish([
+        writer,
+        {
+            ...empty({}),
+            tags: [StatementsKind.Discard],
+            offsets: [0],
+            discard: [reset.id]
+        }
+    ]))
+
+    const cleanup = unpackSpan(publish([
+        writer,
+        {
+            ...empty({}),
+            tags: [StatementsKind.DeferScope],
+            offsets: [0],
+            defer_scope_start: [discard.start],
+            defer_scope_len: [discard.count]
+        }
+    ]))
+
+    const joined = unpackSpan(collect([
+        writer,
+        [
+            cleanup.start,
+            body.start
+        ],
+        [
+            cleanup.count,
+            integers.narrow(body.count)
+        ],
+        [],
+        0,
+        false,
+        false
+    ]))
+
+    return {
+        loop: {
+            ...body,
+            start: joined.start,
+            count: integers.widen(joined.count)
+        },
+        reset: discard.start
+    }
+}

@@ -1,0 +1,13 @@
+import integers from "std:integer"
+
+export type Input = [u32?[], bool[], u32]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [native, pure, id] = in
+
+    const row = integers.widen(id)
+
+    return native[row] == null && pure[row]
+}

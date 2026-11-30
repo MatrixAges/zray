@@ -1,14 +1,27 @@
-import type { Command as Input } from "./phase"
+import type { Output as Placement } from "../../../uniqueness/order/placement_model"
+import type { Command } from "./phase"
+
+export type Input = [Command, Placement?]
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
+    const placement = in[1]
+
     $store.body.phase = {
-        command: in,
+        command: in[0],
         errors: null,
         span: 0,
-        references: []
+        references: [],
+        scratch_sites: match {
+            placement == null => [],
+            _ => placement.sites
+        },
+        scratch_loops: match {
+            placement == null => [],
+            _ => placement.iterations
+        }
     }
 }

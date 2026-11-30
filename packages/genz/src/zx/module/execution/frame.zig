@@ -59,34 +59,9 @@ pub fn finishSeed(self: *Self, type_only: bool) Lower.Error!Stored {
     return self.tasks.assembleSeed(lowering.allocator, lowering.builder.nodes, &self.output, &self.suffix);
 }
 
-pub fn appendModuleAuxiliary(frame: *Self) Lower.Error!void {
-    const lowering = frame.lowering;
-
-    try frame.output.spans.append(try frame.tasks.store(lowering.allocator, lowering.builder.nodes));
-}
-
-pub fn appendModuleSuffix(frame: *Self) Lower.Error!void {
-    try frame.output.spans.extend(&frame.suffix.spans);
-}
-
-pub fn finishModuleDeclarations(frame: *Self) Lower.Error!void {
-    const lowering = frame.lowering;
-    frame.result = try frame.output.spans.finish(lowering.allocator);
-}
-
 pub fn execute(self: *Self, comptime entry: type, input: entry.Input) Lower.Error!Stored {
     const State = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
-    const Receipt = std.meta.Child(State);
-
-    var receipt: Receipt = .{
-        .step = null,
-        .declarations = null,
-        .comparison = 0,
-        .request = .Done,
-        .uses_parallel = false,
-        .comparisons = 0,
-    };
-
+    var receipt = std.mem.zeroInit(std.meta.Child(State), .{ .request = .Done });
     var state: State = &receipt;
     var host: Delivery(State) = .{ .frame = self, .receipt = &receipt, .store_0 = &state };
     var scratch = std.heap.ArenaAllocator.init(self.lowering.workspace);
@@ -114,7 +89,6 @@ fn Delivery(comptime State: type) type {
             var receipt = operation.*;
 
             switch (operation.step.?) {
-                .Standard => try emission.emitModuleStandard(frame),
                 .Imports => try emission.emitModuleImports(frame),
                 .Types => try emission.emitModuleTypes(frame),
                 .Declarations => {
@@ -134,11 +108,18 @@ fn Delivery(comptime State: type) type {
                 .ValueEntry => try emission.emitModuleValueEntry(frame),
                 .Suffix => {
                     receipt.uses_parallel = frame.lowering.uses_parallel;
-                    receipt.comparisons = frame.comparisons.rows.items.len;
+                    receipt.comparisons = @ptrCast(frame.comparisons.rows.items);
+                    receipt.scalars = frame.lowering.program.types.first;
+                    receipt.named = frame.lowering.type_names != null;
                 },
-                .Auxiliary => try frame.appendModuleAuxiliary(),
-                .AppendSuffix => try frame.appendModuleSuffix(),
-                .Finish => try frame.finishModuleDeclarations(),
+                .Auxiliary => try frame.output.spans.append(try frame.tasks.store(frame.lowering.allocator, frame.lowering.builder.nodes)),
+                .AppendSuffix => {
+                    const rows = @import("../../construction/publication.zig").unpackSpan(operation.span);
+
+                    try frame.suffix.spans.append(.{ .start = rows.start, .len = rows.len });
+                    try frame.output.spans.extend(&frame.suffix.spans);
+                },
+                .Finish => frame.result = try frame.output.spans.finish(frame.lowering.allocator),
                 .OpenFunction => try openFunctionModule(frame),
                 .OpenNative => openNativeFunctionModule(frame),
                 .NativeBody => try emitFunctionModuleBody(frame, .Native),
@@ -152,8 +133,6 @@ fn Delivery(comptime State: type) type {
                 .RequestedValue => try requests.emitRequestedBody(frame, true),
                 .RequestedPublish => requests.publishRequestedFunction(frame),
                 .ParallelAllocator => try emission.emitModuleParallelAllocator(frame),
-                .Comparisons => try emission.emitModuleComparison(frame, operation.comparison),
-                .Requests => unreachable,
             }
 
             host.receipt.* = receipt;
@@ -223,9 +202,10 @@ pub fn lowerFunction(self: *Lower, id: ir.FunctionId, form: Form) Lower.Error!St
 
     if (generated) {
         const entry = @import("generated_lower_function_declarations");
-        const input: std.meta.Child(entry.Input) = .{ .form = form };
+        const ast_writer = @import("../../construction/publication.zig").Writer.init(self);
+        const writer = ast_writer.bind();
 
-        return frame.execute(entry, &input);
+        return frame.execute(entry, &.{ .form = form, .writer = @ptrCast(&writer), .frame = @ptrCast(self) });
     }
 
     try seedFunction(&frame, form);

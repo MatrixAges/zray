@@ -7,8 +7,9 @@ import identifier from "../../../ast/context/identifier"
 import integer from "../../../ast/context/integer"
 import primitive from "../../../ast/context/primitive"
 import { ExpressionsPrimitive } from "../../../printer/model/expressions"
+import { allocator_name } from "../buffer/const"
 import { standard_name } from "../types/const"
-import { math_name, addition_name } from "./const"
+import { math_name, addition_name, ensure_member } from "./const"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -51,13 +52,34 @@ export default function (in: Input): Output {
         fallible: true
     })
 
+    const target = field({
+        state: sum.state,
+        target: in.owner,
+        name: bytes.fromText(ensure_member)
+    })
+
+    const allocator = identifier({
+        state: target.state,
+        name: bytes.fromText(allocator_name)
+    })
+
+    const reserved = call({
+        state: allocator.state,
+        callee: target.id,
+        arguments: [
+            allocator.id,
+            sum.id
+        ],
+        fallible: true
+    })
+
     const checked = evaluate({
         state: {
-            context: sum.state,
+            context: reserved.state,
             body: in.body
         },
-        value: sum.id,
-        discard: true
+        value: reserved.id,
+        discard: false
     })
 
     return {

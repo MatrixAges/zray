@@ -1,0 +1,74 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import candidate from "./placement_candidate"
+import retained from "./placement_retained"
+import nestedScopes from "./placement_scopes"
+
+import type { Input, Output } from "./placement_model"
+
+export type { Input, Output } from "./placement_model"
+
+export default function (in: Input): Output {
+    const { source, order } = in
+
+    const expressions = source.expressions
+    const repeated = order.nodes.repeated
+    const escapes = retained(in)
+
+    const available = expressions.kinds.map((kind, row) => candidate({
+        kind,
+        row,
+        source,
+        order,
+        escapes: escapes[row]
+    }))[0]
+
+    const nested = nestedScopes({
+        available,
+        repeated,
+        parents: order.graph.repeated.parent
+    })
+
+    const none: bool? = null
+    const sites = available.map(enabled => none)[0]
+    const iterations: u32[] = []
+
+    const selected = loop({
+        sites,
+        iterations,
+        row: 0
+    }, {
+        while: current => current.row < available.length,
+        next: current => {
+            const repetition = repeated[current.row]
+            const in_loop = repetition != max_u32
+
+            // Selected nested loops share the arena only when their lifetimes cannot overlap.
+            const suspended = in_loop && nested[integers.widen(repetition)]
+            if (available[current.row] && !suspended) {
+                current.sites[current.row] = in_loop
+
+                if (in_loop) {
+                    const row = integers.widen(repetition)
+                    const owner = order.graph.repeated.owner[row]
+
+                    if (
+                        !current.iterations.some(
+                            iteration => iteration == owner
+                        )
+                    ) {
+                        current.iterations = current.iterations.push(owner)[0]
+                    }
+                }
+            }
+
+            current.row += 1
+        }
+    })
+
+    return {
+        sites: selected.sites,
+        iterations: selected.iterations
+    }
+}

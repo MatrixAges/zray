@@ -279,7 +279,7 @@ pub const named = struct {
             var empty = std.heap.FixedBufferAllocator.init(&buffer);
 
             const input: std.meta.Child(entry.Input) = .{
-                .paths = &.{ .rows = @ptrCast(&paths), .length = modules.len, .default_name = null },
+                .paths = @ptrCast(&paths),
                 .path = path,
                 .members = &members.view(std.meta.Child(@FieldType(Input, "members"))),
                 .name = name,
@@ -305,59 +305,28 @@ pub const named = struct {
     pub fn inspect(calls: anytype, modules: anytype, path: []const u8) Check {
         if (calls.len == 0) return .{};
 
+        const entry = @import("generated_rx_named_requests");
         const signed = @hasField(std.meta.Elem(@TypeOf(modules)), "signature");
-        const Source = if (signed) Members else []const frontend.project.FunctionImport;
-        const row = position("path", modules, path);
-        const members: Source = if (row) |index| if (signed) modules[index].signature.members else modules[index].reexports.functions else &.{};
+        const member_path: []const []const u8 = if (signed) &.{ "signature", "members" } else &.{ "reexports", "functions" };
+        const paths = zx.memory.borrowTextColumn("path", modules);
+        const members = zx.memory.borrowListFields(member_path, .{ .names = "name", .values = if (signed) "kind" else "id" }, modules);
+        const requests = zx.memory.borrowReadColumn(?[]const u8, "member", calls);
+        const stores = if (signed) zx.memory.borrowListPath(bool, member_path, &.{"has_store"}, modules) else {};
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        if (comptime generated) {
-            const entry = @import("generated_rx_named_requests");
-            const names = zx.memory.borrowTextColumn("name", members);
-            const requests = zx.memory.borrowReadColumn(?[]const u8, "member", calls);
-            const kinds = if (signed) zx.memory.borrowReadColumn(std.meta.Elem(Members).Kind, "kind", members) else {};
-            const stores = if (signed) zx.memory.borrowReadColumn(bool, "has_store", members) else {};
-            const ids = if (signed) {} else zx.memory.borrowOptionalU32Column("id", members);
-            var buffer: [512]u8 = undefined;
-            var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const input: std.meta.Child(entry.Input) = .{
+            .calls = @ptrCast(&requests),
+            .paths = @ptrCast(&paths),
+            .path = path,
+            .names = @ptrCast(members.column("names")),
+            .values = @ptrCast(members.column("values")),
+            .signatures = if (signed) &.{ .stores = @ptrCast(&stores), .callable = @backingInt(std.meta.Elem(Members).Kind.callable) } else null,
+        };
 
-            const input: std.meta.Child(entry.Input) = .{
-                .calls = @ptrCast(&requests),
-                .count = calls.len,
-                .names = &.{ .rows = @ptrCast(&names), .length = members.len, .default_name = null },
-                .signature = if (signed and row != null) &.{ .kinds = @ptrCast(&kinds), .stores = @ptrCast(&stores), .callable = @backingInt(std.meta.Elem(Members).Kind.callable) } else null,
-                .ids = if (!signed and row != null) @ptrCast(&ids) else null,
-            };
+        const result = entry.executeIn(scratch.allocator(), &input) catch unreachable;
 
-            const result = entry.executeIn(scratch.allocator(), &input) catch unreachable;
-
-            return .{ .default_call = result.default_call, .rejected = result.rejected };
-        }
-
-        var result: Check = .{};
-
-        for (calls, 0..) |call, index| {
-            const name = call.member orelse {
-                result.default_call = true;
-
-                continue;
-            };
-
-            if (row == null) continue;
-
-            const valid = if (signed) valid: {
-                const selected = signatureSeed(members, name);
-
-                break :valid selected.row != null and !selected.has_store;
-            } else memberId(members, name) != null;
-
-            if (!valid) {
-                result.rejected = index;
-
-                break;
-            }
-        }
-
-        return result;
+        return .{ .default_call = result.default_call, .rejected = result.rejected };
     }
     fn position(comptime field: []const u8, rows: anytype, name: []const u8) ?usize {
         if (comptime generated) {

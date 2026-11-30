@@ -1,7 +1,11 @@
-import type { Attribute } from "./model"
+import encoding from "std:encoding"
+
+import type { Attribute, Node } from "../../../../rx/syntax/document/model"
 
 export type Input = {
-    attributes: Attribute[],
+    source: string,
+    node: Node,
+    rows: Attribute[],
     name: string
 }
 
@@ -11,17 +15,21 @@ export default function (in: Input): Output {
     const hits: string? = null
 
     return loop({
-        row: 0,
+        row: in.node.attribute_start,
         done: false,
         raw: hits
     }, {
-        while: state => !state.done && state.row < in.attributes.length,
+        while: state => !state.done &&
+            state.row < in.node.attribute_start + in.node.attribute_count,
         next: state => {
-            const attr = in.attributes[state.row]
+            const attr = in.rows[state.row]
+            const name = encoding.sliceBytes(in.source, attr.name.start, attr.name.end)
 
-            if (attr.name == in.name) {
+            if (name == in.name) {
+                const span = attr.value.span
+
                 state.done = true
-                state.raw = attr.raw
+                state.raw = encoding.sliceBytes(in.source, span.start, span.end)
             }
 
             state.row += 1

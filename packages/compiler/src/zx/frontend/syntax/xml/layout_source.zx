@@ -1,0 +1,39 @@
+import encoding from "std:encoding"
+
+import decode from "../../../../rx/syntax/document/value/decode"
+
+import type { Output as Links } from "../../../../rx/syntax/document/links"
+import type { Control, Tree } from "../../../../rx/syntax/document/model"
+import type { Document as Output } from "./layout_model"
+
+export type Input = {
+    source: u8[],
+    tree: Tree,
+    control: Control,
+    links: Links
+}
+
+export default function (in: Input): Output {
+    const { source, tree, control, links } = in
+
+    const escaped_text = tree.text.some(
+        item =>
+            item.value.decoded_start != item.value.decoded_end
+    )
+
+    const decoded = match {
+        !escaped_text => "",
+        _ => encoding.decodeUtf8(decode({
+            source,
+            parts: tree.parts
+        }))
+    }
+
+    return {
+        ...links,
+        source: encoding.decodeUtf8(source),
+        tree,
+        root: control.result,
+        decoded
+    }
+}

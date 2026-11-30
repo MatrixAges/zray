@@ -1,14 +1,18 @@
 import bytes from "std:bytes"
+import encoding from "std:encoding"
 import { ascii_open_bracket } from "core/ascii/const"
 
 import defaultInput from "./default_input"
 import whitespace from "./whitespace"
 
-import type { Edit, Node, Position } from "./model"
+import type { Attribute, Node } from "../../../../rx/syntax/document/model"
+import type { Edit, Position } from "./model"
 
 export type Input = {
     source: string,
     node: Node,
+    name: string,
+    rows: Attribute[],
     position: Position,
     edits: Edit[]
 }
@@ -23,16 +27,21 @@ export default function (in: Input): Output {
     const source = bytes.fromText(in.source)
 
     return loop({
-        row: 0,
+        row: node.attribute_start,
         edits: in.edits
     }, {
-        while: state => state.row < node.attributes.length,
+        while: state => state.row < node.attribute_start + node.attribute_count,
         next: state => {
-            const attr = node.attributes[state.row]
-            const raw = attr.raw
+            const attr = in.rows[state.row]
 
-            if (attr.expression && raw != null) {
-                const call_input = node.name == "Call" && attr.name == "in"
+            if (attr.expression) {
+                const name =
+                    encoding.sliceBytes(in.source, attr.name.start, attr.name.end)
+                const span = attr.value.span
+                const raw = encoding.sliceBytes(in.source, span.start, span.end)
+                const value_offset = attr.value_location.offset
+
+                const call_input = in.name == "Call" && name == "in"
                 const remove = match {
                     !call_input => false,
                     previous == null => false,
@@ -44,7 +53,7 @@ export default function (in: Input): Output {
 
                 const start = match {
                     remove => loop({
-                        index: attr.offset
+                        index: attr.location.offset
                     }, {
                         while: state =>
                             state.index > 0 && whitespace(source[state.index - 1]),
@@ -53,11 +62,11 @@ export default function (in: Input): Output {
                         },
                         return: state => state.index
                     }),
-                    _ => attr.value_offset
+                    _ => value_offset
                 }
 
-                const type_attribute = node.name == "Args" ||
-                    (node.name == "Field" && attr.name == "type")
+                const type_attribute = in.name == "Args" ||
+                    (in.name == "Field" && name == "type")
                 const list =
                     bytes.indexOfScalar(bytes.fromText(raw), 0, ascii_open_bracket)
                 const parse_list = !type_attribute && list != null
@@ -65,11 +74,11 @@ export default function (in: Input): Output {
                 state.edits = state.edits.push({
                     span: {
                         start,
-                        end: attr.value_offset + raw.length + (remove ? 1 : 0)
+                        end: value_offset + raw.length + (remove ? 1 : 0)
                     },
                     raw,
                     level,
-                    prefix: attr.name.length + 2,
+                    prefix: name.length + 2,
                     remove,
                     parse: !remove && parse_list
                 })[0]

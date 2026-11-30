@@ -1,0 +1,98 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import {
+    BinaryOperator,
+    CollectionKind,
+    ExpressionKind
+} from "core/expression_table/kinds"
+
+import { Definition, Role } from "./model"
+import callEligible from "./placement_call"
+import storageFree from "./placement_storage_free"
+
+import type { Input as Placement } from "./placement_model"
+
+export enum Use {
+    Read,
+    Borrow,
+    Escape
+}
+
+export type Input = [Placement, u64]
+
+export type Output = Use
+
+export default function (in: Input): Output {
+    const [placement, edge] = in
+    const { source, order } = placement
+    const { edges, definitions } = order.graph
+
+    const repeated = order.nodes.repeated
+    const child = edges.child[edge]
+    const parent = edges.parent[edge]
+    const role = edges.role[edge]
+    const region = repeated[integers.widen(child)]
+
+    if (role == Role.bind) {
+        const symbol = integers.widen(edges.index[edge])
+
+        const local = definitions.kind[symbol] == Definition.Value &&
+            definitions.value[symbol] == child && definitions.repeated[symbol] == region
+
+        return local ? Use.Read : Use.Escape
+    }
+
+    if (parent == max_u32 || repeated[integers.widen(parent)] != region) {
+        return Use.Escape
+    }
+
+    const table = source.expressions
+    const row = integers.widen(parent)
+    const payload = integers.widen(table.payloads[row])
+
+    const storage_free = storageFree([
+        source.types,
+        table.types[row]
+    ])
+
+    return match table.kinds[row] {
+        ExpressionKind.Length => Use.Read,
+        ExpressionKind.Index => match {
+            table.index_targets[payload] != child => Use.Read,
+            storage_free => Use.Read,
+            _ => Use.Borrow
+        },
+        ExpressionKind.Call => match {
+            !callEligible([
+                source.native_modules,
+                source.pure,
+                table.call_functions[payload]
+            ]) => Use.Escape,
+            storage_free => Use.Read,
+            _ => Use.Borrow
+        },
+        ExpressionKind.ListOperation => match {
+            table.collection_targets[payload] != child => Use.Escape,
+            table.collection_kinds[payload] == CollectionKind.Slice => Use.Borrow,
+            _ => Use.Escape
+        },
+        ExpressionKind.Object => role == Role.member ? Use.Borrow : Use.Read,
+        ExpressionKind.List => Use.Borrow,
+        ExpressionKind.Tuple => Use.Borrow,
+        ExpressionKind.Field => storage_free ? Use.Read : Use.Borrow,
+        ExpressionKind.TupleField => storage_free ? Use.Read : Use.Borrow,
+        ExpressionKind.OptionalValue => storage_free ? Use.Read : Use.Borrow,
+        ExpressionKind.Some => Use.Borrow,
+        ExpressionKind.Scope => role == Role.flow ? Use.Borrow : Use.Escape,
+        ExpressionKind.Conditional => role == Role.flow ? Use.Borrow : Use.Read,
+        ExpressionKind.Match => role == Role.flow ? Use.Borrow : Use.Read,
+        ExpressionKind.Binary => match {
+            table.binary_operators[payload] == BinaryOperator.Coalesce => Use.Borrow,
+            storage_free => Use.Read,
+            _ => Use.Escape
+        },
+        ExpressionKind.Template => Use.Read,
+        _ => Use.Escape
+    }
+}
+

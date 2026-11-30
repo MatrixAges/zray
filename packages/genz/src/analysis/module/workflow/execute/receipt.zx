@@ -7,7 +7,9 @@ import type { State as Input } from "./operation"
 export type Output = {
     request: ModuleRequestForm,
     uses_parallel: bool,
-    comparisons: u64,
+    comparisons: u32[],
+    scalars: u32[],
+    named: bool,
     running: bool
 }
 
@@ -25,6 +27,8 @@ export default function (in: Input): Output {
         request,
         uses_parallel: in.uses_parallel,
         comparisons: in.comparisons,
+        scalars: in.scalars,
+        named: in.named,
         running: in.request != Request.Done
     }
 }

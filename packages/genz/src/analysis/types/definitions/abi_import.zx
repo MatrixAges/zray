@@ -1,0 +1,32 @@
+import bytes from "std:bytes"
+
+import importDeclaration from "../../module/import_declaration"
+import { abi_binding, abi_module } from "../abi/const"
+
+import type { Input } from "../../../ast/context/model"
+import type { Columns as Declarations } from "../../../ast/declarations/model"
+import type { Columns as Expressions } from "../../../ast/expressions/model"
+import type { Forms } from "../../module/model"
+
+export type Output = {
+    declarations: Declarations,
+    expressions: Expressions & Forms,
+    valid: bool
+}
+
+export default function (in: Input): Output {
+    const rows = importDeclaration({
+        origin: in,
+        name: bytes.fromText(abi_binding),
+        source: bytes.fromText(abi_module)
+    })
+
+    return {
+        expressions: {
+            ...rows.expressions,
+            ...rows.forms
+        },
+        declarations: rows.declarations,
+        valid: rows.valid
+    }
+}

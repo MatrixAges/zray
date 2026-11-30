@@ -11,8 +11,7 @@
             gzip: $in.gzip,
             tar: {
                 source: $in.source,
-                maximum_name: $in.maximum_name,
-                maximum_entries: $in.maximum_entries
+                maximum_name: $in.maximum_name
             }
         }}
     />
@@ -30,10 +29,7 @@
         <Call
             module="step"
             in={{
-                ...$in.omit([
-                    "gzip",
-                    "maximum_entries"
-                ]),
+                ...$in.omit(["gzip"]),
                 offset: 0,
                 files: [],
                 status: Extract.Status.Valid,

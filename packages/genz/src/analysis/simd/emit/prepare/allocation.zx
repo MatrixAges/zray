@@ -5,7 +5,8 @@ import call from "../../../../ast/expressions/call"
 import fallible from "../../../../ast/expressions/fallible"
 import field from "../../../../ast/expressions/field"
 import identifier from "../../../../ast/expressions/identifier"
-import { allocator_name, alloc_member, operand_prefix } from "../const"
+import resultOwner from "../../../allocator/result_owner"
+import { alloc_member, operand_prefix } from "../const"
 
 import type { State } from "../model"
 
@@ -17,7 +18,10 @@ export default function (in: Input): Output {
     const allocator = identifier({
         table: in.expressions,
         base: in.source.expression_base,
-        name: bytes.fromText(allocator_name)
+        name:
+            bytes.fromText(
+                resultOwner(in.source.scratch)
+            )
     })
 
     const member = field({

@@ -1,0 +1,20 @@
+import { Phase } from "./workflow"
+
+import type { Input as Preparation } from "./workflow"
+
+export type Input = Preparation.Pick("root", "scoped")
+
+export type Output = Preparation
+
+export default function (in: Input): Output {
+    return {
+        ...in,
+        phase: Phase.Start,
+        waiting: false,
+        physical_root: "",
+        index: 0,
+        checked: 0,
+        seen: [],
+        valid: false
+    }
+}

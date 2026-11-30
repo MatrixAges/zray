@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Workflow" />
 
-    <Args in={{}} out={void} />
+    <Args in={Workflow.Target} out={u64} />
 
     <Store from="emission" as="emission" />
 
@@ -27,10 +27,21 @@
         />
     </If>
 
+    <Task name="before" out={$ctx.declarations}>
+        <Call fn="../../../../ast/rows/count/declarations" in={$in.writer} />
+    </Task>
+
     <Call
         fn="comparison_cursor"
         in={[
-            $ctx.receipt.comparisons,
+            {
+                ...$in,
+                ...$ctx.receipt.pick([
+                    "comparisons",
+                    "scalars",
+                    "named"
+                ])
+            },
             0
         ]}
     />
@@ -38,4 +49,16 @@
     <Loop on={$in.running}>
         <Call module="comparison" />
     </Loop>
+
+    <Call fn="../../../../ast/rows/count/declarations" in={$in.writer} />
+
+    <Call
+        fn="declaration_span"
+        in={[
+            $ctx.task.before,
+            $ctx.declarations
+        ]}
+    />
+
+    <Return value={$ctx.declaration_span} />
 </Module>

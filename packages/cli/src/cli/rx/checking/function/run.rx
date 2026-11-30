@@ -42,12 +42,33 @@
             />
         </If>
 
-        <If on={!$in.signatures.default_call}>
+        <If on={$in.signatures.rejected != null}>
+            <Call
+                fn="rejected_member"
+                in={$in.buckets[$in.index].calls[$in.signatures.rejected]}
+            />
+
             <Return
                 value={{
-                    phase: Check.Phase.NextFunction
+                    phase: Check.Phase.Done,
+                    result: {
+                        valid: false,
+                        diagnostic: $ctx.rejected_member
+                    }
                 }}
             />
+        </If>
+
+        <If on={!$in.signatures.default_call}>
+            <Call
+                module="../project/check_types"
+                in={{
+                    index: $in.index + 1,
+                    buckets: $in.buckets
+                }}
+            />
+
+            <Return value={$ctx.check_types} />
         </If>
 
         <Call fn="deferred_source" in={$in.signatures.deferred} />
@@ -72,11 +93,15 @@
                 />
 
                 <If on={$ctx.delegate_result.valid}>
-                    <Return
-                        value={{
-                            phase: Check.Phase.NextFunction
+                    <Call
+                        module="../project/check_types"
+                        in={{
+                            index: $in.index + 1,
+                            buckets: $in.buckets
                         }}
                     />
+
+                    <Return value={$ctx.check_types} />
                 </If>
 
                 <Return

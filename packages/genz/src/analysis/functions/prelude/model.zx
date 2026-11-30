@@ -4,6 +4,7 @@ import type { Variables } from "../../../ast/context/model"
 import type { Columns as Declarations } from "../../../ast/declarations/model"
 import type { Columns as Fields } from "../../../ast/fields/model"
 import type {
+    ExpressionsBinaryOperator,
     ExpressionsKind,
     ExpressionsBuiltinName
 } from "../../../printer/model/expressions"
@@ -18,6 +19,8 @@ export type TaskInput = {
 export type Input = {
     exported: bool,
     uses_allocator: bool,
+    uses_scratch: u32,
+    loop_scratch: bool,
     tasks: bool,
     needs_io: bool,
     uses_io: bool,
@@ -38,7 +41,8 @@ export type State = {
     fields: Fields,
     discard: u32[],
     declarations: Declarations,
-    uses_io: bool
+    uses_io: bool,
+    optional_type: u32[]
 }
 
 export type Expressions = {
@@ -50,7 +54,12 @@ export type Expressions = {
     field_target: u32[],
     field_name: u8[][],
     call_callee: u32[],
-    call_arguments: u32[][]
+    call_arguments: u32[][],
+    binary_operator: ExpressionsBinaryOperator[],
+    binary_left: u32[],
+    binary_right: u32[],
+    comptime_value: u32[],
+    optional_type: u32[]
 }
 
 export type Forms = {
@@ -58,7 +67,13 @@ export type Forms = {
     enum_literal: u8[][],
     object_type_expr: u32?[],
     object_fields_start: u32[],
-    object_fields_len: u32[]
+    object_fields_len: u32[],
+    string: u8[][],
+    conditional_condition: u32[],
+    conditional_yes: u32[],
+    conditional_no: u32[],
+    conditional_capture: u8[]?[],
+    conditional_error_capture: u8[]?[]
 }
 
 export type Statements = {
@@ -69,7 +84,8 @@ export type Statements = {
     constant_name: u8[][],
     constant_type_expr: u32?[],
     constant_value: u32[],
-    constant_exported: bool[]
+    constant_exported: bool[],
+    defer_expression: u32[]
 }
 
 export type Output = {

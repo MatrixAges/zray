@@ -3,7 +3,8 @@ import bytes from "std:bytes"
 import call from "../../../ast/context/call"
 import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
-import { allocator_name, length_member } from "../../iteration/transfer/const"
+import resultOwner from "../../allocator/result_owner"
+import { length_member } from "../../iteration/transfer/const"
 import { alloc_member } from "../../simd/emit/const"
 
 import type { Node as Output } from "../../../ast/context/model"
@@ -14,7 +15,9 @@ export default function (in: Input): Output {
 
     const allocator = identifier({
         state: in.context,
-        name: bytes.fromText(allocator_name)
+        name: bytes.fromText(
+            resultOwner(source.scratch)
+        )
     })
 
     const member = field({

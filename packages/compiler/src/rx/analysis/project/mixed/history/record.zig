@@ -102,8 +102,9 @@ const CaptureStorage = struct {
     origins: [@typeInfo(@FieldType(Checkpoint, "origins")).array.len]u64,
     extent: Extent,
     pub fn bind(self: *CaptureStorage, state: *State) Capture {
-        self.types = columns.measureAs(u64, &state.types.items);
-        self.origins = columns.measureAs(u64, &state.types.origins.items);
+        inline for (.{ &self.types, &self.origins }, .{ &state.types.items, &state.types.origins.items }) |lengths, table| {
+            inline for (@typeInfo(@TypeOf(table.*)).@"struct".field_names, lengths) |name, *length| length.* = @field(table, name).items.len;
+        }
 
         self.extent = .{
             .functions = state.functions.count(),
@@ -127,7 +128,7 @@ pub fn begin(state: *State, previous: ?*const History.Retained, shape: *const [3
     const earlier_paths = earlier.modules.items(.path);
     const current_paths = current.modules.items(.path);
     var borrowed: AlignmentColumns = undefined;
-    const types = borrowed.project(state, retained, &History.Checkpoint.zero, boundary, &storage.extent);
+    const types = borrowed.project(state, retained, &std.mem.zeroes(History.Checkpoint), boundary, &storage.extent);
     const Earlier = std.meta.Child(@typeInfo(@FieldType(StartInput, "earlier")).optional.child);
     const Range = std.meta.Child(@FieldType(Earlier, "functions"));
     const functions = compare.range(Range, &retained.functions, &state.functions, 0, @intCast(storage.extent.functions));

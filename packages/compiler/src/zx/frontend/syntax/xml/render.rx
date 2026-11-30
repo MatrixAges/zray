@@ -1,25 +1,31 @@
 <Module>
-    <Type from="render_model" as="Xml" />
+    <Type from="layout_model" as="Layout" />
 
-    <Args in={Xml.Input} out={u8[]?} />
+    <Args in={Layout.Render} out={u8[]?} />
 
-    <Call fn="render_initial" in={$in} />
+    <Call
+        module="render_attributes"
+        in={{
+            source: $in.source,
+            plan: $in.plan.edits
+        }}
+    />
 
-    <Loop on={$in.row < $in.plan.length}>
-        <Call module="render_next" />
-    </Loop>
+    <If on={$ctx.render_attributes != null}>
+        <Call module="parse_layout" in={$ctx.render_attributes} />
 
-    <If on={$ctx.render_next.edits.length != 0}>
-        <Call
-            fn="../../../../lint/source/apply_edits"
-            in={$ctx.render_next.pick([
-                "source",
-                "edits"
-            ])}
-        />
+        <If on={$ctx.parse_layout != null}>
+            <Call module="layout" in={$ctx.parse_layout} />
 
-        <Return value={$ctx.apply_edits} />
+            <Return value={$ctx.layout} />
+        </If>
+
+        <Return value={null} />
+
+        <Else>
+            <Call module="layout" in={$in.plan.omit(["edits"])} />
+
+            <Return value={$ctx.layout} />
+        </Else>
     </If>
-
-    <Return value={null} />
 </Module>

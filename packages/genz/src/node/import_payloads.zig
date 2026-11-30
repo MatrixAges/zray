@@ -217,27 +217,21 @@ pub fn Binding(comptime Target: type, comptime View: type, comptime layout: Layo
 
             var input: Input = undefined;
 
-            if (@hasField(Input, "groups")) {
-                input.groups = self.description.bind(allocator, &self.slices);
-                input.layout = if (layout == .selected) .Selected else .Dense;
+            input.groups = self.description.bind(allocator, &self.slices);
+            input.layout = if (layout == .selected) .Selected else .Dense;
+            input.existing = target.tags.items.len;
 
-                input.reserved = target.tags.items.len <= std.math.maxInt(u32) and
-                    source.tags.len <= std.math.maxInt(u32) - target.tags.items.len and
-                    reserveHeaders(allocator.*, target, source.tags.len);
-            }
+            input.reserved = input.existing <= std.math.maxInt(u32) and
+                source.tags.len <= std.math.maxInt(u32) - input.existing and
+                reserveHeaders(allocator.*, target, source.tags.len);
 
             input.tags = std.mem.sliceAsBytes(source.tags);
             input.offsets = source.offsets;
             input.mask = headerMask(Tag);
             input.lengths = &self.source_groups;
             input.complete = &complete;
-            input.existing = target.tags.items.len;
 
             if (@hasField(Input, "zx_origin")) input.zx_origin = null;
-
-            if (@hasField(Input, "selected")) {
-                input.selected = layout == .selected;
-            }
 
             return input;
         }

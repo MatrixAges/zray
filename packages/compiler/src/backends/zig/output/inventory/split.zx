@@ -2,38 +2,30 @@ import memory from "memory"
 
 import isFunction from "./is_function"
 
-import type { File, Grouped, Input } from "./model"
+import type { File, Selection as Input } from "./model"
 
-export type Output = Grouped
+export type Output = File[]
 
 export default function (in: Input): Output {
-    const empty: File[] = []
-
     return loop({
         row: 0,
-        functions: empty,
-        support: empty
+        files: in.files
     }, {
-        while: state => state.row < in.length,
+        while: state => state.row < in.names.count,
         next: state => {
             const path = (memory.readTextColumn(in.names, state.row, false) ?? "")
-            const source = (memory.readTextColumn(in.bodies, state.row, false) ?? "")
-            const file: File = {
-                path,
-                source
-            }
 
-            if (isFunction(path)) {
-                state.functions = state.functions.push(file)[0]
-            } else {
-                state.support = state.support.push(file)[0]
+            if (isFunction(path) == in.include_functions) {
+                const body = memory.readTextColumn(in.bodies, state.row, false)
+
+                state.files = state.files.push({
+                    path,
+                    source: body ?? ""
+                })[0]
             }
 
             state.row += 1
         },
-        return: state => state.pick([
-            "functions",
-            "support"
-        ])
+        return: state => state.files
     })
 }

@@ -1,9 +1,10 @@
 import type { AstWriter } from "ast_rows"
 import type { Ast, Output } from "./model"
-import type { Input as Preparation } from "./prepare/model"
+import type { Borrow as PreparationBorrow, Input as Preparation } from "./prepare/model"
 
-export type Request = Preparation.Omit("selected") & {
-    selected: bool[]
+export type Request = Preparation.Omit("selected", "borrow") & {
+    selected: bool[],
+    borrow: PreparationBorrow.Omit("value_kind")
 }
 
 export type Execute = {

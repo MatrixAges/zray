@@ -3,6 +3,8 @@
 
     <Args in={Workflow.Entry} out={void} />
 
+    <Store from="emission" as="emission" />
+
     <Call fn="../../../../ast/rows/origin" in={$in.writer} />
 
     <Call fn="../../standard" />
@@ -15,10 +17,26 @@
         }}
     />
 
-    <Task name="prefix">
-        <Call fn="entry_prefix" in={$in.local} />
+    <If on={$in.local}>
+        <Call
+            fn="submit"
+            in={[
+                Workflow.Step.Imports,
+                0
+            ]}
+            setter={[$store.emission.operation]}
+        />
+    </If>
 
-        <Call module="walk" />
+    <Task name="types">
+        <Call
+            fn="submit"
+            in={[
+                Workflow.Step.Types,
+                0
+            ]}
+            setter={[$store.emission.operation]}
+        />
     </Task>
 
     <Call
@@ -49,38 +67,82 @@
         }}
     />
 
-    <If on={!$in.type_only}>
+    <If on={$in.type_only}>
         <Call
-            module="../../../shape/publish"
-            in={{
-                ...$in.shape,
-                writer: $in.writer
-            }}
+            fn="submit"
+            in={[
+                Workflow.Step.Finish,
+                0
+            ]}
+            setter={[$store.emission.operation]}
         />
 
-        <Call
-            module="../../exports/publish_contracts"
-            in={{
-                frame: $in.frame,
-                ...$in.shape.pick([
-                    "input",
-                    "output"
-                ]),
-                missing_input: $ctx.publish.input,
-                missing_output: $ctx.publish.output
-            }}
-        />
+        <Else>
+            <Call
+                module="../../../shape/publish"
+                in={{
+                    ...$in.shape,
+                    writer: $in.writer
+                }}
+            />
+
+            <Call
+                module="../../exports/publish_contracts"
+                in={{
+                    frame: $in.frame,
+                    ...$in.shape.pick([
+                        "input",
+                        "output"
+                    ]),
+                    missing_input: $ctx.publish.input,
+                    missing_output: $ctx.publish.output
+                }}
+            />
+
+            <Task name="entry_store">
+                <Call
+                    fn="submit"
+                    in={[
+                        Workflow.Step.Store,
+                        0
+                    ]}
+                    setter={[$store.emission.operation]}
+                />
+            </Task>
+
+            <Task name="entry_body">
+                <Call
+                    fn="submit"
+                    in={[
+                        Workflow.Step.Entry,
+                        0
+                    ]}
+                    setter={[$store.emission.operation]}
+                />
+            </Task>
+
+            <Call
+                fn="submit"
+                in={[
+                    Workflow.Step.ValueEntry,
+                    0
+                ]}
+                setter={[$store.emission.operation]}
+            />
+
+            <If on={$in.local}>
+                <Loop on={$in}>
+                    <Call module="requests" in={true} />
+                </Loop>
+            </If>
+
+            <Call
+                module="finish"
+                in={$in.pick([
+                    "frame",
+                    "writer"
+                ])}
+            />
+        </Else>
     </If>
-
-    <Task name="body">
-        <Call
-            fn="entry_steps"
-            in={$in.pick([
-                "type_only",
-                "local"
-            ])}
-        />
-
-        <Call module="walk" />
-    </Task>
 </Module>

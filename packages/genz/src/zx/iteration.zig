@@ -312,6 +312,7 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
         .assignment_facts = &facts,
         .ownership_facts = &ownership,
         .state_active = self.state_active,
+        .scratch = std.mem.indexOfScalar(u32, self.placement.scratch_loops, @backingInt(frame.id)) != null,
         .loop_state = &frame.state_info,
         .id = @backingInt(frame.id),
         .type_id = self.program.expressions.types[@backingInt(frame.id)],

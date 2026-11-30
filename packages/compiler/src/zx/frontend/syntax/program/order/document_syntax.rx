@@ -1,0 +1,40 @@
+<Module>
+    <Type from="document_model" as="Document" />
+
+    <Args in={Document.Parse} out={Document.Syntax} />
+
+    <If on={$in.native != null}>
+        <Call fn="native_lexical" in={$in.native} />
+
+        <Return
+            value={{
+                program: {
+                    ...$in.program.omit(["comments"]),
+                    comments: $ctx.native_lexical.comments
+                },
+                raw_tokens: $ctx.native_lexical.raw_tokens
+            }}
+        />
+    </If>
+
+    <If on={$in.program.tokens.length != 0}>
+        <Return
+            value={{
+                program: $in.program
+            }}
+        />
+    </If>
+
+    <Call
+        module="../../../parser/program"
+        in={{
+            source: $in.source
+        }}
+    />
+
+    <Return
+        value={{
+            program: $ctx.program
+        }}
+    />
+</Module>

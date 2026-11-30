@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import { kind_list, kind_scalar, kind_tuple } from "core/type_table/const"
 
+import representative from "../forest/borrowed_root"
 import { Kind as ShapeKind } from "../unification/model"
 import { Kind } from "./model"
 
@@ -11,8 +12,13 @@ export type Input = TargetInput
 export type Output = Target
 
 export default function (in: Input): Output {
-    const root = in.root
     const graph = in.graph
+
+    const root = integers.widen(representative({
+        parents: graph.parents,
+        value: graph.parents[in.root]
+    }))
+
     const shape = graph.kinds[root]
     const value = graph.arguments[root]
     const declared = shape == ShapeKind.Known
@@ -41,6 +47,7 @@ export default function (in: Input): Output {
     }
 
     return {
+        root,
         kind,
         length,
         argument,

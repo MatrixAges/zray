@@ -114,9 +114,7 @@ pub fn create(allocator: std.mem.Allocator, program: ir.Program, local: []const 
         hash.final(&keys[index]);
     }
 
-    const queries = try Queries.create(allocator, program, selected);
-
-    return .{ .selected = selected, .borrowed = borrowed, .keys = keys, .queries = queries, .element_storage = element_storage };
+    return .{ .selected = selected, .borrowed = borrowed, .keys = keys, .element_storage = element_storage };
 }
 
 fn duplicates(program: ir.Program, boxed: []bool, seen: []u32, round: u32, id: ir.TypeId) void {
@@ -310,43 +308,8 @@ pub const Queries = struct {
     else
         u8;
 
-    pub fn create(allocator: std.mem.Allocator, program: ir.Program, selected: []const bool) std.mem.Allocator.Error![]const Kind {
-        if (comptime !@import("genz_options").generated_analysis) return &.{};
-
-        const generated = @import("generated_state_query_plan");
-        const Input = std.meta.Child(generated.Input);
-        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), program.types);
-        const input: Input = .{ .types = &types, .selected = selected };
-        var scratch = std.heap.ArenaAllocator.init(allocator);
-
-        defer scratch.deinit();
-
-        const output = generated.executeIn(scratch.allocator(), &input) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => unreachable,
-        };
-
-        return allocator.dupe(Kind, output);
-    }
     pub fn read(value: Kind, property: Property) bool {
-        const table = comptime build();
-
-        return table[@backingInt(value)][@backingInt(property)];
-    }
-
-    fn build() [@typeInfo(Kind).@"enum".field_names.len][@typeInfo(Property).@"enum".field_names.len]bool {
-        const generated = @import("generated_state_query");
-        var table: [@typeInfo(Kind).@"enum".field_names.len][@typeInfo(Property).@"enum".field_names.len]bool = undefined;
-
-        for (std.enums.values(Kind)) |value| {
-            for (std.enums.values(Property)) |property| {
-                const input: std.meta.Child(generated.Input) = .{ .value = value, .property = property };
-
-                table[@backingInt(value)][@backingInt(property)] = @import("zx").columns.invoke(generated.executeValue, std.heap.page_allocator, &input) catch unreachable;
-            }
-        }
-
-        return table;
+        return @import("generated_state_query").executeIn(.failing, &.{ .value = value, .property = property }) catch unreachable;
     }
 };
 

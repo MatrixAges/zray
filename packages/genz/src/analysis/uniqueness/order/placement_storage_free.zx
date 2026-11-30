@@ -1,0 +1,26 @@
+import integers from "std:integer"
+import {
+    kind_enumeration,
+    kind_error_set,
+    kind_scalar,
+    scalar_string
+} from "core/type_table/const"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = [Table, u32]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [types, id] = in
+
+    const row = integers.widen(id)
+
+    return match types.kinds[row] {
+        kind_scalar => types.first[row] != scalar_string,
+        kind_enumeration => true,
+        kind_error_set => true,
+        _ => false
+    }
+}

@@ -1,0 +1,50 @@
+import builtin from "../../ast/context/builtin"
+import initialize from "../../ast/context/initialize"
+import text from "../../ast/context/text"
+import constant from "../../ast/declarations/append_constant"
+import empty from "../../ast/declarations/empty"
+import { ExpressionsBuiltinName, ExpressionsKind } from "../../printer/model/expressions"
+
+import type { Input as Origin } from "../../ast/context/model"
+import type { Output } from "./model"
+
+export type Input = {
+    origin: Origin,
+    name: u8[],
+    source: u8[]
+}
+
+export default function (in: Input): Output {
+    const { origin, name, source } = in
+
+    const literal = text({
+        state: initialize(origin),
+        kind: ExpressionsKind.String,
+        value: source
+    })
+
+    const value = builtin({
+        state: literal.state,
+        name: ExpressionsBuiltinName.Import,
+        arguments: [literal.id]
+    })
+
+    const declaration = constant({
+        table: empty({}),
+        value: {
+            name,
+            value: value.id,
+            exported: false
+        }
+    })
+
+    return {
+        expressions: value.state.expressions,
+        forms: value.state.forms.pick([
+            "string",
+            "boolean"
+        ]),
+        declarations: declaration.table,
+        valid: value.state.valid && declaration.valid
+    }
+}

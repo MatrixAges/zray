@@ -279,24 +279,13 @@ pub const assembly = struct {
         fn split(allocator: std.mem.Allocator, modules: []const ModuleFile, files: []File) !usize {
             const entry = @import("generated_output_inventory");
             const source = memory.borrowReadFields(.{ .names = "name", .bodies = "source" }, modules);
-            const Request = std.meta.Child(entry.Input);
-            var input: Request = undefined;
+            const grouped = try entry.executeIn(allocator, &source.bind(std.meta.Child(entry.Input)));
 
-            source.fill(&input);
-
-            input.length = modules.len;
-
-            const grouped = try entry.executeIn(allocator, &input);
-
-            for (grouped.functions, files[0..grouped.functions.len]) |item, *slot| {
+            for (grouped.files, files) |item, *slot| {
                 slot.* = .{ .path = item.path, .source = item.source };
             }
 
-            for (grouped.support, files[grouped.functions.len..]) |item, *slot| {
-                slot.* = .{ .path = item.path, .source = item.source };
-            }
-
-            return grouped.functions.len;
+            return @intCast(grouped.function_count);
         }
         fn seedSplit(modules: []const ModuleFile, files: []File) usize {
             const prefix = "zxc_module_";
@@ -345,7 +334,6 @@ pub const assembly = struct {
 
             source.fill(&input);
 
-            input.length = functions.len;
             input.separator = std.fs.path.sep_str;
 
             const result = try entry.executeIn(allocator, &input);

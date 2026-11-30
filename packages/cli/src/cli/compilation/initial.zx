@@ -1,22 +1,48 @@
+import bytes from "std:bytes"
 import { Status } from "compilation_host"
 
+import { Layout } from "../lint/index"
+import { ConfigKind } from "../options"
+import settings from "./settings"
+
+import type { Options } from "../options"
 import type { Request } from "./model"
 
 export type Input = Request.Pick(
-    "settings",
     "cache_digest",
     "watching",
-    "input",
-    "explicit_config",
     "formatting_notice",
     "zig_version"
-)
+) & {
+    options: Options
+}
 
 export type Output = Request
 
 export default function (in: Input): Output {
+    const { options } = in
+
+    const kind = match {
+        options.config_kind == ConfigKind.manifest => Layout.Manifest,
+        options.config_kind == ConfigKind.index => Layout.Index,
+        options.config_kind == ConfigKind.lock => Layout.Lock,
+        _ => Layout.Unknown
+    }
+
     return {
-        ...in,
+        ...in.omit(["options"]),
+        settings: settings(options),
+        lint: match {
+            options.linting => {
+                input_path: bytes.fromText(options.input),
+                explicit_kind: kind,
+                workspace: options.workspace_lint,
+                semantic: options.semantic_lint
+            },
+            _ => null
+        },
+        input: options.input,
+        explicit_config: options.config_kind != null,
         stage: Status.Initial,
         accepted: false
     }

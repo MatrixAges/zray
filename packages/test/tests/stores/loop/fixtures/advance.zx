@@ -1,0 +1,92 @@
+import scanCandidates from "./candidates"
+import shouldScan from "./should_scan"
+
+export type Scan = {
+    cursor: u64,
+    limit: u64,
+    index: u64,
+    fail_at?: u64,
+    probe?: u64[],
+    publish_at?: u64,
+    probe_rounds?: u64,
+    keep_slice?: bool
+}
+
+export type Table = {
+    items: u64[]
+}
+
+export type Report =
+    Scan.Omit("fail_at", "probe", "publish_at", "probe_rounds", "keep_slice") & {
+        before: u64[],
+        after: u64[],
+        right: u64[]
+    }
+
+export type Input = {
+    scan: Scan,
+    table: Table,
+    probe: Table
+}
+
+export type Output = Scan
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const next = in.scan.cursor + 1
+    const probe = in.scan.probe ?? in.probe.items
+
+    const work = {
+        probe,
+        scale: next
+    }
+
+    const publish_at = in.scan.publish_at ?? in.scan.limit
+    const rounds = in.scan.probe_rounds ?? 1
+
+    const sampled = loop({
+        round: 0,
+        reached: false,
+        score: 0
+    }, {
+        while: sample => shouldScan({
+            value: sample.round,
+            threshold: rounds
+        }),
+        next: sample => {
+            const candidates = scanCandidates(work)
+            const reached = candidates[0] >= publish_at
+
+            sample.reached = reached
+
+            if (reached && !(in.scan.keep_slice ?? false)) {
+                sample.score = candidates[1]
+            }
+
+            sample.round += 1
+        }
+    })
+
+    if (sampled.reached) {
+        const fail = (in.scan.fail_at ?? 0) == next
+        const index = fail ? in.table.items.length : in.scan.index
+
+        if (in.scan.keep_slice ?? false) {
+            const retained = scanCandidates(work)
+
+            $store.writer.table = {
+                items: retained.splice(1, retained.length - 1, [])[1]
+            }
+        } else {
+            $store.writer.table = {
+                items: in.table.items.with(index, sampled.score)
+            }
+        }
+    }
+
+    return {
+        ...in.scan,
+        cursor: next
+    }
+}

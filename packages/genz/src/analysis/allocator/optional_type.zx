@@ -1,0 +1,54 @@
+import standard from "../../ast/context/standard_field"
+import optional from "../../ast/expressions/optional_type"
+import { allocator_type_name, memory_name } from "../functions/signature/const"
+
+import type { State } from "../../ast/context/model"
+
+export type Input = {
+    state: State,
+    types: u32[]
+}
+
+export type Output = {
+    state: State,
+    types: u32[],
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const allocator = standard({
+        state: in.state,
+        path: [
+            memory_name,
+            allocator_type_name
+        ]
+    })
+
+    const type_node = optional({
+        table: {
+            ...allocator.state.expressions.pick([
+                "tags",
+                "offsets"
+            ]),
+            optional_type: in.types
+        },
+        base: in.state.source.expression_base,
+        value: allocator.id
+    })
+
+    return {
+        state: {
+            ...allocator.state,
+            expressions: {
+                ...allocator.state.expressions,
+                ...type_node.table.pick([
+                    "tags",
+                    "offsets"
+                ])
+            },
+            valid: allocator.state.valid && type_node.valid
+        },
+        types: type_node.table.optional_type,
+        id: type_node.id
+    }
+}

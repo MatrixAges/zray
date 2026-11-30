@@ -88,7 +88,7 @@ pub fn formatText(allocator: std.mem.Allocator, source: []const u8) std.mem.Allo
 }
 
 pub fn format(allocator: std.mem.Allocator, source: []const u8, node: dsl.ast.Node) std.mem.Allocator.Error![]u8 {
-    var parsed: ?Parsed = null;
+    var parsed: ?Parsed = if (indexed) try parse(allocator, source, false) else null;
 
     return formatWith(allocator, source, lint.rx.NodeView{ .node = node }, &parsed);
 }
@@ -110,7 +110,7 @@ pub fn parse(allocator: std.mem.Allocator, source: []const u8, comptime schema: 
 }
 
 fn root(parsed: *const Parsed) Node {
-    if (comptime indexed) return parsed.value.document.root();
+    if (comptime indexed) return .{ .document = &parsed.value.document, .index = @intCast(parsed.value.document.syntax.control.result) };
 
     return .{ .node = parsed.value.node };
 }
@@ -121,14 +121,6 @@ pub fn release(parsed: *?Parsed) void {
     parsed.* = null;
 }
 
-fn reparse(parsed: *?Parsed, allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!void {
-    release(parsed);
-
-    parsed.* = try parse(allocator, source, false);
-
-    std.debug.assert(parsed.*.?.value != .diagnostic);
-}
-
 fn formatWith(allocator: std.mem.Allocator, source: []const u8, node: anytype, parsed: *?Parsed) std.mem.Allocator.Error![]u8 {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -136,86 +128,43 @@ fn formatWith(allocator: std.mem.Allocator, source: []const u8, node: anytype, p
     defer release(parsed);
 
     const temporary = arena.allocator();
-    const values = if (comptime indexed) try attributes(temporary, source, node) else null;
 
-    if (values == null) return finish(allocator, temporary, source, node, parsed);
-    try reparse(parsed, allocator, values.?);
+    if (comptime indexed) if (parsed.*) |*value| {
+        if (value.value == .document) return allocator.dupe(u8, try formatIndexed(temporary, &value.value.document));
+    };
 
-    return finish(allocator, temporary, values.?, root(&parsed.*.?), parsed);
+    if (comptime @TypeOf(node) != lint.rx.NodeView) unreachable;
+
+    return finish(allocator, temporary, source, node, parsed);
 }
 
 fn finish(allocator: std.mem.Allocator, temporary: std.mem.Allocator, source: []const u8, node: anytype, parsed: *?Parsed) std.mem.Allocator.Error![]u8 {
     const structured = try lint.rx.structureView(temporary, source, node);
 
     if (std.mem.eql(u8, source, structured)) return lint.rx.formatView(allocator, source, node);
-    try reparse(parsed, allocator, structured);
 
-    return lint.rx.formatView(allocator, structured, root(&parsed.*.?));
+    release(parsed);
+
+    var document = try dsl.parseXmlWith(allocator, structured, boundary);
+
+    defer document.deinit();
+
+    return lint.rx.format(allocator, structured, document.value.node);
 }
 
-fn attributes(allocator: std.mem.Allocator, source: []const u8, node: anytype) std.mem.Allocator.Error!?[]const u8 {
+fn formatIndexed(allocator: std.mem.Allocator, document: *const IndexedSyntax.Document) std.mem.Allocator.Error![]const u8 {
     const rule = @import("generated_syntax_order_build");
-    const Input = std.meta.Child(rule.Input);
-    const Xml = std.meta.Child(@typeInfo(@FieldType(Input, "xml")).optional.child);
-    var document: AttributeDocument(std.meta.Elem(@FieldType(Xml, "nodes"))) = .{};
-    _ = try document.add(allocator, node);
 
     const planned = rule.executeIn(allocator, &.{
         .header = null,
         .trees = null,
-        .xml = &.{ .source = source, .nodes = document.nodes.items },
+        .xml = document,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
 
-    return planned.xml_text;
-}
-
-const Attribute = lint.rx.NodeView.Attribute;
-
-fn AttributeDocument(comptime NodePointer: type) type {
-    const Row = std.meta.Child(NodePointer);
-    const Attr = std.meta.Child(std.meta.Elem(@FieldType(Row, "attributes")));
-
-    return struct {
-        const Self = @This();
-
-        nodes: std.ArrayList(NodePointer) = .empty,
-        fn add(self: *Self, allocator: std.mem.Allocator, node: anytype) std.mem.Allocator.Error!*Row {
-            const row = try allocator.create(Row);
-            const attrs = try allocator.alloc(*const Attr, node.attributeCount());
-
-            try self.nodes.append(allocator, row);
-
-            for (attrs, 0..) |*slot, index| {
-                const attribute = node.attribute(index);
-                const item = try allocator.create(Attr);
-
-                item.* = .{
-                    .name = attribute.name,
-                    .offset = attribute.offset,
-                    .value_offset = attribute.value_offset,
-                    .raw = attribute.raw,
-                    .expression = attribute.expression,
-                };
-
-                slot.* = item;
-            }
-
-            row.* = .{ .name = node.name(), .attributes = attrs, .first_child = null, .next_sibling = null };
-
-            var children = node.children();
-            var link = &row.first_child;
-
-            while (children.next()) |child| {
-                link.* = self.nodes.items.len;
-                link = &(try self.add(allocator, child)).next_sibling;
-            }
-
-            return row;
-        }
-    };
+    return planned.xml_text.?;
 }
 
 pub const IndexedSyntax = struct {
@@ -241,16 +190,8 @@ pub const IndexedSyntax = struct {
         };
     }
 
-    const Document = struct {
-        source: []const u8,
-        syntax: SyntaxDocument,
-        first: []const u64,
-        next: []const u64,
-        decoded: []const u8,
-        pub fn root(self: *const Document) IndexedSyntax.Node {
-            return .{ .document = self, .index = @intCast(self.syntax.control.result) };
-        }
-    };
+    const Document = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(@import("generated_syntax_order_build").Input), "xml")).optional.child);
+
     pub fn parse(allocator: std.mem.Allocator, source: []const u8, comptime schema: bool) std.mem.Allocator.Error!IndexedSyntax.Result {
         var parsed = try parseSyntax(allocator, source);
 
@@ -260,12 +201,9 @@ pub const IndexedSyntax = struct {
 
         const input = parsed.value.document;
         const temporary = parsed.arena.allocator();
-        const execute = layout.executeValue;
-        const Parameter = @typeInfo(@TypeOf(execute)).@"fn".param_types[1].?;
-        const Input = if (@typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
-        const args: Input = .{ .nodes = input.tree.nodes };
+        const args: std.meta.Child(layout.Input) = .{ .nodes = input.tree.nodes };
 
-        const links = @import("zx").columns.invoke(execute, temporary, &args) catch |err| switch (err) {
+        const links = @import("zx").columns.invoke(layout.executeValue, temporary, &args) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
         };
@@ -306,20 +244,6 @@ pub const IndexedSyntax = struct {
                 .source = self.document.source,
                 .decoded = self.document.decoded,
                 .rows = self.document.syntax.tree.attributes[start..][0..@intCast(item.attribute_count)],
-            };
-        }
-
-        pub fn attribute(self: IndexedSyntax.Node, index: usize) Attribute {
-            const source = self.document.source;
-            const start: usize = @intCast(self.row().attribute_start);
-            const item = self.document.syntax.tree.attributes[start + index];
-
-            return .{
-                .name = slice(source, item.name),
-                .offset = @intCast(item.location.offset),
-                .value_offset = @intCast(item.value_location.offset),
-                .raw = adapter.values.raw(source, item.value),
-                .expression = item.expression,
             };
         }
 
@@ -371,14 +295,7 @@ pub const IndexedSyntax = struct {
         pub fn children(self: IndexedSyntax.Node) Children {
             return .{ .document = self.document, .head = self.document.first[self.index] };
         }
-        pub fn whitespaceOnly(self: IndexedSyntax.Node) bool {
-            return self.findText(true) == null;
-        }
-
         pub fn unexpectedText(self: IndexedSyntax.Node) ?ast.Location {
-            return self.findText(false);
-        }
-        fn findText(self: IndexedSyntax.Node, comptime any: bool) ?ast.Location {
             const document = self.document;
             const head = self.row().text;
 
@@ -392,7 +309,7 @@ pub const IndexedSyntax = struct {
                 .decoded = document.decoded,
                 .text = document.syntax.tree.text,
                 .head = head,
-                .any = any,
+                .any = false,
             };
 
             const row_index = @import("zx").columns.invoke(rule.executeValue, empty.allocator(), &input) catch unreachable orelse return null;

@@ -1,0 +1,14 @@
+import integers from "std:integer"
+
+import type { Input as Output } from "../../../comparison/name"
+import type { Comparison as Input } from "./model"
+
+export default function (in: Input): Output {
+    const type_id = in.comparisons[in.index]
+
+    return {
+        type_id,
+        scalar: in.scalars[integers.widen(type_id)],
+        named: in.named
+    }
+}

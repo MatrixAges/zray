@@ -1,0 +1,37 @@
+<Module>
+    <Type from="advance" as="Loop" />
+
+    <Args in={Loop.Scan} out={Loop.Report} />
+
+    <Store from="right" as="right" />
+    <Store from="left" as="left" />
+
+    <Call
+        fn="snapshot"
+        in={{
+            right: $store.right.table,
+            left: $store.left.table
+        }}
+    />
+
+    <Loop on={$in.cursor < $in.limit}>
+        <Call module="bridge" in={$in} />
+    </Loop>
+
+    <Call fn="after" in={$store.left.table} />
+
+    <Return
+        value={{
+            ...$ctx.bridge.omit([
+                "fail_at",
+                "probe",
+                "publish_at",
+                "probe_rounds",
+                "keep_slice"
+            ]),
+            before: $ctx.snapshot.left,
+            after: $ctx.after,
+            right: $ctx.snapshot.right
+        }}
+    />
+</Module>

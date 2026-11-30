@@ -2,7 +2,7 @@ import { max_u32 } from "core/const"
 
 import { Action, Definition, Role } from "./model"
 
-import type { Defined, Edge, Input, Repetition, State } from "./model"
+import type { Defined, Edge, Input, Repetition, SetterSite, State } from "./model"
 
 export type Output = State
 
@@ -11,6 +11,7 @@ export default function (in: Input): Output {
     const edges: Edge[] = []
     const repeated: Repetition[] = []
     const definitions: Defined[] = []
+    const setters: SetterSite[] = []
 
     const unknown: Defined[] = [{
         kind: Definition.Unknown,
@@ -53,6 +54,7 @@ export default function (in: Input): Output {
             edges,
             definitions: symbols,
             results: ids,
+            setters,
             repeated
         },
         stack: {

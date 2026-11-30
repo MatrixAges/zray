@@ -1,0 +1,43 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+export type Input = {
+    available: bool[],
+    repeated: u32[],
+    parents: u32[]
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const nested = in.parents.map(parent => false)[0]
+
+    return loop({
+        nested,
+        row: 0
+    }, {
+        while: state => state.row < in.available.length,
+        next: state => {
+            const owner = in.repeated[state.row]
+
+            if (in.available[state.row] && owner != max_u32) {
+                state.nested = loop({
+                    nested: state.nested,
+                    parent: in.parents[integers.widen(owner)]
+                }, {
+                    while: scope => scope.parent != max_u32,
+                    next: scope => {
+                        const parent = integers.widen(scope.parent)
+
+                        scope.nested[parent] = true
+                        scope.parent = in.parents[parent]
+                    },
+                    return: scope => scope.nested
+                })
+            }
+
+            state.row += 1
+        },
+        return: state => state.nested
+    })
+}

@@ -1,5 +1,8 @@
 import type { Binding } from "../../../../verification/execution/parameter/model"
 import type { Ports } from "../../../../verification/execution/program/model"
+import type {
+    Table as DefinitionRows
+} from "../../../../verification/graph/workflow/model"
 import type { Layout } from "../../../../verification/terms/layout"
 import type { Sort } from "../../binary/model"
 import type { Graph, Row } from "../../terms/parse/model"
@@ -38,8 +41,7 @@ export type Port = {
     name: string,
     path: string,
     node: u32,
-    width: u16,
-    boolean: bool,
+    sort: Sort,
     signed: bool
 }
 
@@ -48,13 +50,6 @@ export type InputWalk = Input.Pick("inputs", "types") & {
     valid: bool,
     ports: Port[],
     nodes: Row[]
-}
-
-export type DefinitionRows = {
-    names: string[],
-    expressions: string[],
-    widths: u16[],
-    files: string[]
 }
 
 export type Definitions = Input.Pick("rows") & {

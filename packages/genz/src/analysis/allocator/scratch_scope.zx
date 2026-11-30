@@ -1,0 +1,160 @@
+import bytes from "std:bytes"
+
+import binary from "../../ast/context/binary"
+import binding from "../../ast/context/binding"
+import conditional from "../../ast/context/conditional"
+import deferExpression from "../../ast/context/defer_expression"
+import identifier from "../../ast/context/identifier"
+import method from "../../ast/context/method"
+import nullValue from "../../ast/context/null_value"
+import standard from "../../ast/context/standard_field"
+import variable from "../../ast/context/variable"
+import { ExpressionsBinaryOperator as Operator } from "../../printer/model/expressions"
+import { allocator_name } from "../construction/const"
+import { allocator_method } from "../entry/public/const"
+import { init_name } from "../functions/prelude/const"
+import { arena_type_name, heap_name } from "../functions/signature/const"
+import { context_name } from "../store/const"
+import optional from "./optional_type"
+import capability from "./scratch_backing"
+import {
+    iteration_allocator_name,
+    iteration_arena_name,
+    iteration_backing_name,
+    scratch_allocator_name,
+    scratch_arena_name,
+    scratch_backing_name
+} from "./scratch_names"
+
+import type { State } from "../../ast/context/model"
+
+export type Input = {
+    state: State,
+    types: u32[],
+    bind_allocator: bool,
+    iteration: bool
+}
+
+export type Output = Input.Omit("bind_allocator", "iteration")
+
+export default function (in: Input): Output {
+    const arena_name = in.iteration ? iteration_arena_name : scratch_arena_name
+    const view_name = in.iteration ? iteration_backing_name : scratch_backing_name
+    const result_name = in.iteration ? iteration_allocator_name : scratch_allocator_name
+
+    const owner = identifier({
+        state: in.state,
+        name: bytes.fromText(context_name)
+    })
+
+    const backing = capability({
+        state: owner.state,
+        context: owner.id
+    })
+
+    const type_node = optional({
+        state: backing.state,
+        types: in.types
+    })
+
+    const bound = binding({
+        state: type_node.state,
+        name: bytes.fromText(view_name),
+        type_expr: type_node.id,
+        value: backing.id
+    })
+
+    const child = identifier({
+        state: bound,
+        name: bytes.fromText(view_name)
+    })
+
+    const durable = identifier({
+        state: child.state,
+        name: bytes.fromText(allocator_name)
+    })
+
+    const selected = binary({
+        state: durable.state,
+        operator: Operator.Coalesce,
+        left: child.id,
+        right: durable.id
+    })
+
+    const arena_type = standard({
+        state: selected.state,
+        path: [
+            heap_name,
+            arena_type_name
+        ]
+    })
+
+    const init = method({
+        state: arena_type.state,
+        target: arena_type.id,
+        path: [init_name],
+        arguments: [selected.id]
+    })
+
+    const declared = variable({
+        state: init.state,
+        name: bytes.fromText(arena_name),
+        value: init.id
+    })
+
+    const arena = identifier({
+        state: declared,
+        name: bytes.fromText(arena_name)
+    })
+
+    const release = method({
+        state: arena.state,
+        target: arena.id,
+        path: ["deinit"],
+        arguments: []
+    })
+
+    const deferred = deferExpression({
+        state: release.state,
+        value: release.id
+    })
+
+    if (!in.bind_allocator) {
+        return {
+            state: deferred,
+            types: type_node.types
+        }
+    }
+
+    const scratch = method({
+        state: deferred,
+        target: arena.id,
+        path: [allocator_method],
+        arguments: []
+    })
+
+    const missing = nullValue(scratch.state)
+
+    const has_backing = binary({
+        state: missing.state,
+        operator: Operator.NotEqual,
+        left: child.id,
+        right: missing.id
+    })
+
+    const usable = conditional({
+        state: has_backing.state,
+        condition: has_backing.id,
+        yes: scratch.id,
+        no: durable.id
+    })
+
+    return {
+        state: binding({
+            state: usable.state,
+            name: bytes.fromText(result_name),
+            value: usable.id
+        }),
+        types: type_node.types
+    }
+}

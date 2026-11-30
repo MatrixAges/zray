@@ -36,8 +36,6 @@ export default function (in: Input): Output {
 
     const { calls, published, zx_count, rx_end, reply } = in
 
-    const native_rows = calls.native_rows
-
     const initial: Output = {
         ids: empty,
         required_functions: in.required_functions,
@@ -90,10 +88,7 @@ export default function (in: Input): Output {
             state.output.effect.kind == EffectKind.Done,
         next: state => {
             const position = state.cursor
-            const target = match {
-                native_rows != null => memory.readColumnIndex(native_rows, position),
-                _ => calls.rows[position]
-            }
+            const target = memory.readColumnIndex(calls.rows, position)
             const selected = lookup({
                 calls,
                 published,

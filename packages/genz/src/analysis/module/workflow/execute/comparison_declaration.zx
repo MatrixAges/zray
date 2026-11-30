@@ -1,0 +1,20 @@
+import type { AstPublication as Output } from "ast_rows"
+import type { Columns } from "../../../../ast/declarations/function"
+
+export type Input = {
+    rows: Columns,
+    name: u8[],
+    fields: u32
+}
+
+export default function (in: Input): Output {
+    return {
+        declaration: {
+            functions: {
+                ...in.rows,
+                function_name: [in.name],
+                function_parameters_start: [in.fields]
+            }
+        }
+    }
+}

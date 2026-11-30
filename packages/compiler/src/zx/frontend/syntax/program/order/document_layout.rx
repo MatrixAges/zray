@@ -1,0 +1,54 @@
+<Module>
+    <Type from="document_model" as="Document" />
+
+    <Args in={Document.Parsed} out={u8[]} />
+
+    <Call
+        fn="formatting"
+        in={{
+            header: $in.program.pick([
+                "imports",
+                "declarations",
+                "constants",
+                "body",
+                "function_start"
+            ]),
+            trees: $in.program.pick([
+                "expressions",
+                "blocks"
+            ])
+        }}
+    />
+
+    <Call fn="layout_ops" />
+
+    <Call
+        fn="projection"
+        in={{
+            source_text: $in.source_text,
+            tokens: $in.program.tokens,
+            raw_tokens: $in.raw_tokens,
+            comments: $in.program.comments,
+            ops: $ctx.layout_ops
+        }}
+    />
+
+    <Call
+        module="../../../../../lint/layout/entry"
+        in={{
+            source: $in.source,
+            projection: $ctx.projection,
+            layout: {
+                tokens: [],
+                width: 0,
+                level: 0,
+                indent_only: false,
+                prefix: 0,
+                suffix: 0
+            },
+            check_attribute: false
+        }}
+    />
+
+    <Return value={$ctx.entry.formatted} />
+</Module>

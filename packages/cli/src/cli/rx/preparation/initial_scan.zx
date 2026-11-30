@@ -1,0 +1,26 @@
+import { Phase } from "./scan"
+
+import type { Input as Scan } from "./scan"
+
+export type Input = Scan.Pick(
+    "types",
+    "scoped",
+    "root",
+    "initial_paths",
+    "module_count"
+)
+
+export type Output = Scan
+
+export default function (in: Input): Output {
+    return {
+        ...in,
+        phase: Phase.Start,
+        waiting: false,
+        module: 0,
+        index: 0,
+        items: [],
+        valid: false,
+        outside: false
+    }
+}

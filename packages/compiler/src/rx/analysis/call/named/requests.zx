@@ -1,10 +1,12 @@
 import memory from "memory"
 
 import available from "./available"
+import selectMembers from "./select_members"
 
 import type { Requests as Input, Check as Output } from "./model"
 
 export default function (in: Input): Output {
+    const members = selectMembers(in.omit(["calls"]))
     const rejected: u64? = null
 
     return loop({
@@ -12,17 +14,15 @@ export default function (in: Input): Output {
         default_call: false,
         rejected
     }, {
-        while: state => state.index < in.count && state.rejected == null,
+        while: state => state.index < in.calls.count && state.rejected == null,
         next: state => {
             const name = memory.readTextColumn(in.calls, state.index, true)
 
             if (name == null) {
                 state.default_call = true
-            } else {
+            } else if (members != null) {
                 const accepted = available({
-                    names: in.names,
-                    signature: in.signature,
-                    ids: in.ids,
+                    ...members,
                     name
                 })
 

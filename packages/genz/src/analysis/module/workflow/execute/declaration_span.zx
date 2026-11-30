@@ -1,0 +1,16 @@
+import integers from "std:integer"
+
+import span from "../../../node_headers/block/span"
+
+export type Input = [u32, u32]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [first, end] = in
+
+    return span([
+        first,
+        integers.widen(end) - integers.widen(first)
+    ])
+}

@@ -3,7 +3,14 @@
 
     <Args in={History.Signatures} out={bool} />
 
-    <Call fn="inputs" in={$in.inputs} />
+    <Call
+        fn="inputs"
+        in={{
+            ...$in.inputs,
+            earlier_count: $in.entries.earlier_paths.length,
+            current_count: $in.entries.current_paths.length
+        }}
+    />
 
     <If on={!$ctx.inputs}>
         <Return value={false} />
@@ -23,5 +30,5 @@
         ]}
     />
 
-    <Return value={$ctx.source == $in.sources.current_count} />
+    <Return value={$ctx.source == $in.sources.current.paths.count} />
 </Module>

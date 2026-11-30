@@ -341,17 +341,12 @@ pub const Binding = struct {
         const input: std.meta.Child(entry.Input) = .{
             .writer = @ptrCast(&writer),
             .frame = @ptrCast(self),
-            .block = &.{
-                .value = @backingInt(value),
-                .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
-                .statement_base = body.start,
-                .body_count = body.len,
-                .serial = self.serial,
-            },
+            .value = @backingInt(value),
+            .statement_base = body.start,
+            .body_count = body.len,
             .guard = if (guard) |check| &.{
                 .condition = @backingInt(check.condition),
-                .yes = @backingInt(value),
-                .no = @backingInt(check.fallback),
+                .fallback = @backingInt(check.fallback),
             } else null,
         };
 

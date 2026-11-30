@@ -10,9 +10,11 @@ export type Output = u64?
     // Null rejects a changed path or source count. The end row means no text changed.
 export default function (in: Input): Output {
     const [sources, first] = in
-    const { earlier, current, earlier_count, current_count } = sources
+    const { earlier, current } = sources
 
-    if (earlier_count != current_count) {
+    const count = current.paths.count
+
+    if (earlier.paths.count != count) {
         return null
     }
 
@@ -21,7 +23,7 @@ export default function (in: Input): Output {
         same_path: true,
         same_text: true
     }, {
-        while: state => state.row < current_count && state.same_text,
+        while: state => state.row < count && state.same_text,
         next: state => {
             const row = state.row
             const before_path =

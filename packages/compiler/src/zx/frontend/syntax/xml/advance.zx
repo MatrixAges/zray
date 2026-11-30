@@ -1,3 +1,5 @@
+import encoding from "std:encoding"
+
 import attributes from "./attributes"
 import output from "./output"
 
@@ -9,21 +11,26 @@ export type Output = Walk
 
 export default function (in: Input): Output {
     const current = in.stack[in.stack.length - 1]
-    const node = in.nodes[current.row]
-
-    const { first_child, next_sibling } = node
+    const node = in.tree.nodes[current.row]
+    const name = encoding.sliceBytes(in.source, node.name.start, node.name.end)
+    const first_child = in.first[current.row]
+    const next_sibling = in.next[current.row]
 
     const remaining = in.stack.pop()[0]
 
     const with_sibling = match {
-        next_sibling == null => remaining,
+        next_sibling == 0 => remaining,
         _ => remaining.push({
             ...current,
-            row: next_sibling,
+            row: next_sibling - 1,
             previous: match {
                 current.parallel => null,
                 _ => output({
-                    nodes: in.nodes,
+                    ...in.pick([
+                        "source",
+                        "tree",
+                        "first"
+                    ]),
                     row: current.row
                 })
             }
@@ -31,18 +38,20 @@ export default function (in: Input): Output {
     }
 
     const stack = match {
-        first_child == null => with_sibling,
+        first_child == 0 => with_sibling,
         _ => with_sibling.push({
-            row: first_child,
+            row: first_child - 1,
             level: current.level + 1,
-            parallel: node.name == "Parallel",
-            previous: node.name == "Loop" ? current.previous : null
+            parallel: name == "Parallel",
+            previous: name == "Loop" ? current.previous : null
         })[0]
     }
 
     const edits = attributes({
         source: in.source,
         node,
+        name,
+        rows: in.tree.attributes,
         position: current,
         edits: in.edits
     })

@@ -1,14 +1,12 @@
 import type { Columns } from "../../../../ast/declarations/model"
 
 export enum Step {
-    Standard,
     Imports,
     Types,
     Declarations,
     Store,
     Entry,
     ValueEntry,
-    Requests,
     Suffix,
     Auxiliary,
     AppendSuffix,
@@ -19,7 +17,6 @@ export enum Step {
     RegularBody,
     ValueBody,
     ParallelAllocator,
-    Comparisons,
     RequestedNative,
     RequestedOpen,
     RequestedStore,
@@ -45,9 +42,11 @@ export type DeclarationBatch = {
 
 export type State = {
     step?: Step,
-    comparison: u64,
+    span: u64,
     request: Request,
     uses_parallel: bool,
-    comparisons: u64,
+    comparisons: u32[],
+    scalars: u32[],
+    named: bool,
     declarations?: DeclarationBatch
 }

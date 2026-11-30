@@ -1,13 +1,14 @@
 import bytes from "std:bytes"
 
 import { ExpressionsKind } from "../../../../printer/model/expressions"
-import { allocator_name } from "../../../construction/const"
+import resultOwner from "../../../allocator/result_owner"
 import { io_name, process_name } from "../../../functions/signature/const"
 
 import type { ResourceInput as Input, Resources as Output } from "./model"
 
 export default function (in: Input): Output {
     const allocator = in.base
+    const owner = bytes.fromText(resultOwner(in.scratch))
     const start = allocator + 1
     const io_value: u32? = in.io ? start : null
     const next = start + (in.io ? 1 : 0)
@@ -16,19 +17,19 @@ export default function (in: Input): Output {
 
     const names: u8[][] = match {
         in.io && in.process => [
-            bytes.fromText(allocator_name),
+            owner,
             bytes.fromText(io_name),
             bytes.fromText(process_name)
         ],
         in.io => [
-            bytes.fromText(allocator_name),
+            owner,
             bytes.fromText(io_name)
         ],
         in.process => [
-            bytes.fromText(allocator_name),
+            owner,
             bytes.fromText(process_name)
         ],
-        _ => [bytes.fromText(allocator_name)]
+        _ => [owner]
     }
 
     const count = names.length

@@ -7,20 +7,21 @@ export type Sources = {
 
 export type SourcePair = {
     earlier: Sources,
-    current: Sources,
-    earlier_count: u64,
-    current_count: u64
+    current: Sources
 }
 
-export type Inputs = {
+export type Identity = {
     earlier: u8[],
-    current: u8[],
+    current: u8[]
+}
+
+export type Inputs = Identity & {
     earlier_count: u64,
     current_count: u64
 }
 
 export type Signatures = {
-    inputs: Inputs,
+    inputs: Identity,
     entries: Entries,
     sources: SourcePair
 }

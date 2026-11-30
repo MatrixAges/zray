@@ -1,0 +1,15 @@
+import { Stage } from "./model"
+
+import type { Input as Request, Settings } from "./model"
+
+export type Input = Settings & Request.Pick("proof_required")
+
+export type Output = Request
+
+export default function (in: Input): Output {
+    return {
+        ...in,
+        stage: Stage.Start,
+        accepted: false
+    }
+}

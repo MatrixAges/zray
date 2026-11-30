@@ -1,0 +1,65 @@
+<Module>
+    <Type from="layout_model" as="Layout" />
+    <Type from="../../../../lint/rx/model" as="Rx" />
+
+    <Args in={Layout.Document} out={u8[]?} />
+
+    <Task
+        name="indent"
+        out={{
+            view: $ctx.layout_view,
+            text: $ctx.entry,
+            changed: $ctx.layout_changed
+        }}
+    >
+        <Call fn="layout_view" in={$in} />
+
+        <Call
+            module="../../../../lint/rx/entry"
+            in={{
+                ...$ctx.layout_view,
+                mode: Rx.Mode.Layout
+            }}
+        />
+
+        <Call
+            fn="layout_changed"
+            in={[
+                $ctx.layout_view.source,
+                $ctx.entry
+            ]}
+        />
+    </Task>
+
+    <If on={$ctx.task.indent.changed}>
+        <Call module="parse_layout" in={$ctx.task.indent.text} />
+
+        <If on={$ctx.parse_layout != null}>
+            <Call fn="layout_view" in={$ctx.parse_layout} />
+
+            <Call
+                module="../../../../lint/rx/entry"
+                in={{
+                    ...$ctx.layout_view,
+                    mode: Rx.Mode.Structure
+                }}
+            />
+
+            <Return value={$ctx.entry} />
+        </If>
+
+        <Return value={null} />
+
+        <Else>
+            <Call
+                module="../../../../lint/rx/entry"
+                in={{
+                    ...$ctx.task.indent.view,
+                    mode: Rx.Mode.Structure
+                }}
+            />
+
+            <Return value={$ctx.entry} />
+        </Else>
+    </If>
+</Module>

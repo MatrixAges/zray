@@ -89,17 +89,7 @@ pub fn write(request: Request) ![]const []const u8 {
 
     const generated_sources = memory.borrowTextColumn("source", bundle.modules);
     const public_sources = memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, bundle.public_modules);
-
-    var cursor: std.meta.Child(@FieldType(Input, "cursor")) = .{
-        .external_includes = &.{},
-        .modules = &.{},
-        .dependencies = &.{},
-        .bundled_files = &.{},
-        .index = 0,
-        .pending = null,
-        .response = null,
-    };
-
+    var cursor: std.meta.Child(@FieldType(Input, "cursor")) = undefined;
     const native_columns = memory.borrowReadFields(.{ .names = "name", .headers = "header", .dependencies = "dependencies" }, modules);
     const alias_names = memory.borrowOptionalListColumn("abi_aliases", "name", modules);
     const specifiers = memory.borrowOptionalListColumn("abi_aliases", "specifier", modules);
@@ -107,17 +97,10 @@ pub fn write(request: Request) ![]const []const u8 {
     const build_native = native_columns.bind(std.meta.Child(@FieldType(Build, "native")));
     const AliasColumns = std.meta.Child(@FieldType(Input, "aliases"));
 
-    var input: Input = .{
-        .phase = .Start,
+    var input = (try @import("cli_source").initial_library_stage.executeIn(request.allocator, &.{
         .abi = &abi,
         .layout = &layout_input,
         .files = &.{
-            .abi_path = constants.abi_file,
-            .build_path = constants.build_file,
-            .library_path = constants.library_file,
-            .manifest_path = constants.package_file,
-            .inventory_path = constants.inventory_name,
-            .inventory_limit = constants.inventory_limit,
             .generated = @ptrCast(&generated_sources),
             .public = @ptrCast(&public_sources),
         },
@@ -127,10 +110,6 @@ pub fn write(request: Request) ![]const []const u8 {
             .modules = &native_input.modules,
             .count = modules.len,
         },
-        .rendered = null,
-        .cursor = &cursor,
-        .plan = null,
-        .library_paths = &.{},
         .build = &.{ .native = &build_native, .libraries = config.libraries },
         .private = config.private,
         .aliases = &.{
@@ -139,9 +118,7 @@ pub fn write(request: Request) ![]const []const u8 {
         },
         .ir_version = zx.ir_version,
         .initializers = try zx.columns.bridge(@FieldType(Input, "initializers"), request.allocator, bundle.store_initializers),
-        .managed_paths = null,
-        .failure = null,
-    };
+    })).*;
 
     while (true) {
         const step = try rule.executeIn(request.allocator, &input, &inventory_host, request.io);

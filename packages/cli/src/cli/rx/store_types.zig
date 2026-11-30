@@ -79,14 +79,7 @@ pub fn validate(io: std.Io, allocator: std.mem.Allocator, collection: Collection
     var visited_value: std.meta.Child(StoreState) = .{ .paths = &.{}, .imports = &.{} };
     var visited: StoreState = &visited_value;
     var host: StoreHost = .{ .store_0 = &visited };
-
-    var input: std.meta.Child(rule.Input) = .{
-        .phase = .Start,
-        .index = 0,
-        .root_count = functions.len,
-        .paths = null,
-        .valid = false,
-    };
+    var input = (try @import("cli_source").initial_store_type_check.executeIn(arena.allocator(), functions.len)).*;
 
     while (true) {
         const step = try rule.execute(&arena, &input, &host);

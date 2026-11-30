@@ -118,7 +118,6 @@ pub fn prepare(io: std.Io, allocator: std.mem.Allocator, release: pkgs.Index.Rel
 
     if (result.rename) |rename| {
         input.renamed = &.{
-            .staging = rename.staging,
             .destination = rename.destination,
             .hex = rename.hex,
             .status = try renameStaging(io, rename.staging, rename.destination),
@@ -449,7 +448,6 @@ fn archiveInput(unpacked: *const Unpacked, directory: std.Io.Dir, gzip: *Gzip) A
         .source = unpacked.bytes,
         .names = unpacked.bytes,
         .maximum_name = std.fs.max_path_bytes,
-        .maximum_entries = archive.maximum_entries,
         .gzip = gzip,
     };
 }

@@ -3,7 +3,113 @@
 
     <Args in={Workflow.Function} out={void} />
 
-    <Call fn="function_steps" in={$in.form} />
+    <Store from="emission" as="emission" />
 
-    <Call module="walk" />
+    <If on={$in.form == Workflow.ModuleFunctionForm.Native}>
+        <Call
+            fn="submit"
+            in={[
+                Workflow.Step.OpenNative,
+                0
+            ]}
+            setter={[$store.emission.operation]}
+        />
+
+        <Else>
+            <Call
+                fn="submit"
+                in={[
+                    Workflow.Step.OpenFunction,
+                    0
+                ]}
+                setter={[$store.emission.operation]}
+            />
+        </Else>
+    </If>
+
+    <Call fn="../../../../ast/rows/origin" in={$in.writer} />
+
+    <Call fn="../../standard" />
+
+    <Call
+        module="../../exports/rows"
+        in={{
+            writer: $in.writer,
+            rows: $ctx.standard
+        }}
+    />
+
+    <Task name="types">
+        <Call
+            fn="submit"
+            in={[
+                Workflow.Step.Types,
+                0
+            ]}
+            setter={[$store.emission.operation]}
+        />
+    </Task>
+
+    <Call
+        fn="submit"
+        in={[
+            Workflow.Step.Store,
+            0
+        ]}
+        setter={[$store.emission.operation]}
+    />
+
+    <If on={$in.form == Workflow.ModuleFunctionForm.Native}>
+        <Task name="imports">
+            <Call
+                fn="submit"
+                in={[
+                    Workflow.Step.Imports,
+                    0
+                ]}
+                setter={[$store.emission.operation]}
+            />
+        </Task>
+
+        <Call
+            fn="submit"
+            in={[
+                Workflow.Step.NativeBody,
+                0
+            ]}
+            setter={[$store.emission.operation]}
+        />
+
+        <Else>
+            <If on={$in.form != Workflow.ModuleFunctionForm.Value}>
+                <Call
+                    fn="submit"
+                    in={[
+                        Workflow.Step.RegularBody,
+                        0
+                    ]}
+                    setter={[$store.emission.operation]}
+                />
+            </If>
+
+            <If on={$in.form != Workflow.ModuleFunctionForm.Regular}>
+                <Call
+                    fn="submit"
+                    in={[
+                        Workflow.Step.ValueBody,
+                        0
+                    ]}
+                    setter={[$store.emission.operation]}
+                />
+            </If>
+        </Else>
+    </If>
+
+    <Call
+        module="finish"
+        in={$in.pick([
+            "frame",
+            "writer"
+        ])}
+    />
 </Module>

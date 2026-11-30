@@ -1,0 +1,47 @@
+import strings from "std:string"
+
+import render from "./edge"
+
+import type { Edge as LockedEdge } from "../../../package_rules/graph/edges"
+import type { Edge } from "../../../package_rules/workspace/edges/model"
+
+export type Input = {
+    workspace: Edge[],
+    locked: LockedEdge[],
+    start: u64,
+    end: u64
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (in.start == in.end) {
+        return "[]"
+    }
+
+    const parts: string[] = ["[\n      "]
+
+    const rendered = loop({
+        index: in.start,
+        parts
+    }, {
+        while: state => state.index < in.end,
+        next: state => {
+            const edge: Edge = match {
+                in.locked.length != 0 =>
+                    in.locked[state.index].omit(["requirement"]),
+                _ => in.workspace[state.index]
+            }
+
+            if (state.index != in.start) {
+                state.parts = state.parts.push(",\n      ")[0]
+            }
+
+            state.parts = state.parts.push(render(edge))[0]
+            state.index += 1
+        },
+        return: state => state.parts
+    })
+
+    return strings.join("", rendered.push("\n    ]")[0])
+}

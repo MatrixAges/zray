@@ -1,4 +1,6 @@
 
+import encoding from "std:encoding"
+
 import type { Input as Term } from "../../terms/parse/model"
 import type { DefinitionWalk as Input } from "./model"
 
@@ -17,10 +19,13 @@ export default function (in: Input): Output {
         request: {
             graph: in.graph,
             variables: in.variables,
-            expression: in.rows.expressions[in.row],
+            expression: encoding.decodeUtf8(in.rows.expressions[in.row]),
             origin: {
                 file: retained,
-                row: in.row
+                span: {
+                    start: in.rows.starts[in.row],
+                    end: in.rows.ends[in.row]
+                }
             }
         }
     }

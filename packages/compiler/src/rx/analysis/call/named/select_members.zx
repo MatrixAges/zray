@@ -1,0 +1,53 @@
+import selectColumn from "../../../../core/list_column/select"
+import publicPosition from "../../../../zx/modules/binding/public_position"
+
+import type { Availability, Requests } from "./model"
+
+export type Input = Requests.Omit("calls")
+
+export type Output = Availability?
+
+export default function (in: Input): Output {
+    const row = publicPosition({
+        names: {
+            rows: in.paths,
+            length: in.paths.count
+        },
+        name: in.path
+    })
+
+    if (row == null) {
+        return null
+    }
+
+    const names = selectColumn({
+        source: in.names,
+        row
+    })
+
+    const signatures = in.signatures
+
+    const values = selectColumn({
+        source: in.values,
+        row
+    })
+
+    return {
+        names: {
+            rows: names,
+            length: names.count
+        },
+        signature: match {
+            signatures == null => null,
+            _ => {
+                kinds: values,
+                stores: selectColumn({
+                    source: signatures.stores,
+                    row
+                }),
+                callable: signatures.callable
+            }
+        },
+        ids: signatures == null ? values : null
+    }
+}

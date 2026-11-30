@@ -1,1 +1,38 @@
-<Module fn="split" />
+<Module>
+    <Type from="model" as="Inventory" />
+
+    <Args in={Inventory.Input} out={Inventory.Grouped} />
+
+    <Task
+        name="functions"
+        out={{
+            files: $ctx.split,
+            count: $ctx.split.length
+        }}
+    >
+        <Call
+            fn="split"
+            in={{
+                ...$in,
+                files: [],
+                include_functions: true
+            }}
+        />
+    </Task>
+
+    <Call
+        fn="split"
+        in={{
+            ...$in,
+            files: $ctx.task.functions.files,
+            include_functions: false
+        }}
+    />
+
+    <Return
+        value={{
+            files: $ctx.split,
+            function_count: $ctx.task.functions.count
+        }}
+    />
+</Module>

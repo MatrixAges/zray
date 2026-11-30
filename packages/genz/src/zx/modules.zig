@@ -314,7 +314,7 @@ const AbiView = struct {
     }
     /// Renders a generated alias list while its row pointers are still borrowed.
     pub fn renderBorrowed(allocator: std.mem.Allocator, type_names: []const []const u8, aliases: anytype, imported: bool) std.mem.Allocator.Error![]u8 {
-        if (comptime @import("genz_options").generated_analysis) return renderGeneratedBorrowed(allocator, type_names, aliases, imported);
+        if (comptime generated) return renderGenerated(allocator, type_names, aliases, imported);
 
         const values = try allocator.alloc(Alias, aliases.len);
 
@@ -324,24 +324,19 @@ const AbiView = struct {
 
         return render(allocator, type_names, values, imported);
     }
-    fn renderGenerated(allocator: std.mem.Allocator, type_names: []const []const u8, aliases: []const Alias, imported: bool) std.mem.Allocator.Error![]u8 {
+    fn renderGenerated(allocator: std.mem.Allocator, type_names: []const []const u8, source: anytype, imported: bool) std.mem.Allocator.Error![]u8 {
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         defer arena.deinit();
 
         const temporary = arena.allocator();
-        const borrowed = try zx.columns.pointers(@FieldType(AbiInput, "aliases"), temporary, aliases);
+        const Rows = @FieldType(AbiInput, "aliases");
 
-        return printGenerated(allocator, temporary, type_names, borrowed, imported);
-    }
-    fn renderGeneratedBorrowed(allocator: std.mem.Allocator, type_names: []const []const u8, aliases: anytype, imported: bool) std.mem.Allocator.Error![]u8 {
-        var arena = std.heap.ArenaAllocator.init(allocator);
+        const aliases = if (comptime @TypeOf(source) == []const Alias)
+            try zx.columns.pointers(Rows, temporary, source)
+        else
+            zx.columns.slice(Rows, source);
 
-        defer arena.deinit();
-
-        return printGenerated(allocator, arena.allocator(), type_names, zx.columns.slice(@FieldType(AbiInput, "aliases"), aliases), imported);
-    }
-    fn printGenerated(allocator: std.mem.Allocator, temporary: std.mem.Allocator, type_names: []const []const u8, aliases: @FieldType(AbiInput, "aliases"), imported: bool) std.mem.Allocator.Error![]u8 {
         const input: AbiInput = .{ .names = type_names, .aliases = aliases, .imported = imported };
 
         const output = abi_generator.executeIn(temporary, &input) catch |err| switch (err) {
@@ -351,13 +346,7 @@ const AbiView = struct {
 
         if (!output.valid) return error.OutOfMemory;
 
-        var writer: zx.memory.ByteWriter = .{ .allocator = allocator };
-
-        defer writer.deinit();
-
-        try printer.write(&writer, temporary, std.meta.Child(abi_generator.Output), output);
-
-        return writer.finish();
+        return printer.render(allocator, temporary, std.meta.Child(abi_generator.Output), output);
     }
 };
 

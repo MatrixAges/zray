@@ -36,7 +36,11 @@ export default function (in: Input): Output {
         ...walk,
         row: walk.row + 1,
         ports: walk.ports.push({
-            ...port,
+            sort: port.pick([
+                "width",
+                "boolean"
+            ]),
+            signed: port.signed,
             name: binding.symbol,
             path: binding.path,
             node: integers.narrow(walk.row)

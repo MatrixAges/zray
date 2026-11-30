@@ -30,6 +30,19 @@ export type Result = Target & {
     guard?: Guard
 }
 
+export type Condition = {
+    condition: u32,
+    fallback: u32
+}
+
+export type ResultRequest = Target & Input.Pick(
+    "value",
+    "statement_base",
+    "body_count"
+) & {
+    guard?: Condition
+}
+
 export type Reference = Target & Input.Pick("expression_base", "serial")
 
 export type PublishedReference = Plan.Pick("name", "root")

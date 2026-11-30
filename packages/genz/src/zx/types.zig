@@ -8,8 +8,8 @@ const Scratch = TypeScratch;
 const unset = Scratch.unset;
 
 pub fn lower(self: *Lower, output: ?*@import("../node/blocks.zig").DeclarationSequence.Output, exported: bool) Lower.Error!void {
-    if (self.shared_types) return shared(self, output.?);
     if (@import("genz_options").generated_analysis) return TypeDefinitions.build(self, output, exported);
+    if (self.shared_types) return shared(self, output.?);
 
     const has_lists = try seedDefinitions(self, output.?, exported);
 
@@ -119,10 +119,6 @@ fn shared(self: *Lower, output: *@import("../node/blocks.zig").DeclarationSequen
 
     self.abi_types = self.types;
     self.abi_layouts = self.layouts;
-
-    if (self.type_scratch != null) return;
-    if (@import("genz_options").generated_analysis) return prepareShared(self);
-
     self.state_types = try self.allocator.alloc(node.ExpressionId, self.types.len);
     self.state_layouts = try self.allocator.alloc(node.ExpressionId, self.types.len);
     self.view_types = try self.allocator.alloc(node.ExpressionId, self.types.len);
@@ -130,32 +126,9 @@ fn shared(self: *Lower, output: *@import("../node/blocks.zig").DeclarationSequen
     for ([_][]node.ExpressionId{ self.abi_types, self.abi_layouts, self.state_types, self.state_layouts, self.view_types }) |table| @memset(table, unset);
 }
 
-fn prepareShared(self: *Lower) Lower.Error!void {
-    const columns = try workspaceColumns(@import("generated_lowering_workspace_shared"), self.allocator, self.program.types.count());
-
-    self.types = adoptIds(columns.abi_types);
-    self.layouts = adoptIds(columns.abi_layouts);
-    self.abi_types = self.types;
-    self.abi_layouts = self.layouts;
-    self.state_types = adoptIds(columns.values);
-    self.state_layouts = adoptIds(columns.layouts);
-    self.view_types = adoptIds(columns.views);
-}
-
-fn workspaceColumns(comptime entry: type, allocator: std.mem.Allocator, count: usize) Lower.Error!@typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload {
-    const input: std.meta.Child(entry.Input) = .{ .count = count };
-
-    return @import("zx").columns.invoke(entry.executeValue, allocator, &input) catch |err|
-        return @import("construction/publication.zig").failure(err);
-}
-
 fn abi(self: *Lower, index: usize) Lower.Error!void {
-    if (@import("genz_options").generated_analysis) return @import("types/cache.zig").SharedAbi.build(self, index);
+    if (@import("genz_options").generated_analysis) return @import("types/cache.zig").SharedState.build(self, index, .Abi);
 
-    return seedAbi(self, index);
-}
-
-fn seedAbi(self: *Lower, index: usize) Lower.Error!void {
     const value = self.program.types.at(index);
 
     switch (value) {
@@ -293,21 +266,27 @@ const TypeDefinitions = struct {
             .names = self.type_names,
             .origin = &@import("construction/publication.zig").snapshot(std.meta.Child(@FieldType(Input, "origin")), self),
             .exported = exported,
+            .shared_types = self.shared_types,
+            .reuse_workspace = self.type_scratch != null,
         };
 
         const result = (@import("zx").columns.invoke(generated.executeValue, self.allocator, &input) catch |err|
             return @import("construction/publication.zig").failure(err)) orelse return error.OutOfMemory;
 
-        try appendTypeRows(self, declarations, result.abi);
-        try appendTypeRows(self, declarations, result.state);
+        if (result.imports) |rows| try appendTypeRows(self, declarations, rows);
+        if (result.abi) |rows| try appendTypeRows(self, declarations, rows);
+        if (result.state) |rows| try appendTypeRows(self, declarations, rows);
 
-        self.types = adoptIds(result.abi.values);
-        self.layouts = adoptIds(result.abi.layouts);
+        if (result.workspace) |columns| {
+            self.types = adoptIds(columns.abi_types);
+            self.layouts = adoptIds(columns.abi_layouts);
+            self.state_types = adoptIds(columns.values);
+            self.state_layouts = adoptIds(columns.layouts);
+            self.view_types = adoptIds(columns.views);
+        }
+
         self.abi_types = self.types;
         self.abi_layouts = self.layouts;
-        self.state_types = adoptIds(result.state.values);
-        self.state_layouts = adoptIds(result.state.layouts);
-        self.view_types = adoptIds(result.state.views);
 
         if (result.growth) |growth| try appendTypeRows(self, declarations, growth);
 
@@ -446,16 +425,12 @@ pub const TypeScratch = struct {
         if (self.dirty == 0) return;
 
         const entry = @import("generated_type_scratch_reset");
-        const Parameter = entry.Input;
-        const Input = if (comptime @typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
-        var fixed = std.heap.FixedBufferAllocator.init(&.{});
 
-        const input: Input = .{
+        const result = entry.executeValue(.failing, &.{
             .touched = self.columns.touched,
             .dirty = self.dirty,
-        };
+        }) catch unreachable;
 
-        const result = entry.executeValue(fixed.allocator(), if (comptime @typeInfo(Parameter) == .pointer) &input else input) catch unreachable;
         const fill: Id = @fromBackingInt(result.sentinel);
 
         for (self.columns.touched[0..@intCast(result.count)]) |row| {

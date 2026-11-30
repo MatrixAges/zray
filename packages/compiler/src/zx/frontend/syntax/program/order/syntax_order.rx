@@ -1,0 +1,21 @@
+<Module>
+    <Type from="model" as="Order" />
+    <Type from="slices" as="Slices" />
+
+    <Args in={Order.Trees} out={Slices.Output} />
+
+    <Call fn="initialize" in={$in} />
+
+    <Call fn="expressions" />
+    <Call fn="body" />
+
+    <Call
+        fn="slices"
+        in={{
+            words: $ctx.body,
+            layout: $ctx.expressions.layout
+        }}
+    />
+
+    <Return value={$ctx.slices} />
+</Module>

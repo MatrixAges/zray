@@ -1,0 +1,30 @@
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { Plan } from "./plan"
+
+export type Source = {
+    expressions: Expressions,
+    symbols: u64,
+    types: Table,
+    native_modules: u32?[],
+    pure: bool[],
+    tasks: bool
+}
+
+export type Request = Source & {
+    control: Control,
+    first: u64,
+    count: u64,
+    store_count: u64
+}
+
+export type Input = {
+    source: Source,
+    order: Plan
+}
+
+export type Output = {
+    sites: bool?[],
+    iterations: u32[]
+}

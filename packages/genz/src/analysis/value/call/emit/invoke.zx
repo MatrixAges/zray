@@ -2,7 +2,7 @@ import bytes from "std:bytes"
 
 import call from "../../../../ast/context/call"
 import identifier from "../../../../ast/context/identifier"
-import { allocator_name } from "../../../construction/const"
+import resultOwner from "../../../allocator/result_owner"
 import arguments from "../../../invocation/arguments"
 
 import type { Work as Input, Work as Output } from "./model"
@@ -22,7 +22,10 @@ export default function (in: Input): Output {
 
     const allocator = identifier({
         state: in.context,
-        name: bytes.fromText(allocator_name)
+        name:
+            bytes.fromText(
+                resultOwner(in.source.scratch)
+            )
     })
 
     const result = call({

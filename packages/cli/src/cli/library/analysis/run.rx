@@ -20,8 +20,11 @@
 
             <Return
                 value={{
-                    phase: Analysis.Phase.Compiled,
-                    compiled: $ctx.manifest
+                    phase: Analysis.Phase.Done,
+                    compiled: $ctx.manifest,
+                    result: {
+                        outcome: Analysis.Outcome.Ready
+                    }
                 }}
             />
         </If>
@@ -41,22 +44,20 @@
         />
     </If>
 
-    <If on={$in.phase != Analysis.Phase.Compiled}>
-        <Loop on={$in.request == null && $in.index < $in.count}>
-            <Call
-                module="entries"
-                in={{
-                    exports: $in.exports,
-                    count: $in.export_count,
-                    index: $in.index,
-                    inference: $in.inference
-                }}
-            />
-        </Loop>
+    <Loop on={$in.request == null && $in.index < $in.count}>
+        <Call
+            module="entries"
+            in={{
+                exports: $in.exports,
+                count: $in.export_count,
+                index: $in.index,
+                inference: $in.inference
+            }}
+        />
+    </Loop>
 
-        <If on={$ctx.entries.request != null}>
-            <Return value={$ctx.entries.request} />
-        </If>
+    <If on={$ctx.entries.request != null}>
+        <Return value={$ctx.entries.request} />
     </If>
 
     <Return

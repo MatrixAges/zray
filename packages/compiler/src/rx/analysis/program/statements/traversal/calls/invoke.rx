@@ -56,14 +56,6 @@
         </Else>
     </If>
 
-    <Call
-        fn="../stage"
-        in={{
-            step: Publication.Step.ResolveStores
-        }}
-        setter={[$store.publication.effect]}
-    />
-
     <Task name="prepare_body_import" out={$ctx.read_import}>
         <Call
             fn="../stage"
@@ -116,6 +108,14 @@
     </If>
 
     <Task name="emit_body_call" out={$ctx.read_id}>
+        <Call
+            fn="../stage"
+            in={{
+                step: Publication.Step.ResolveStores
+            }}
+            setter={[$store.publication.effect]}
+        />
+
         <Call
             fn="../stage"
             in={{

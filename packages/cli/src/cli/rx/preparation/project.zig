@@ -127,25 +127,7 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
 
     var known: StoreState = &.{ .paths = &.{}, .index = &.{ .keys = &.{}, .values = &.{}, .buckets = &.{} } };
     var store_host: StoreHost = .{ .store_0 = &known };
-
-    var input: std.meta.Child(rule.Input) = .{
-        .phase = .Start,
-        .waiting = false,
-        .scoped = project.package_scopes.len != 0,
-        .root = root,
-        .paths = null,
-        .physical_root = "",
-        .functions = null,
-        .index = 0,
-        .checked = 0,
-        .seen = &.{},
-        .discovered = null,
-        .path = null,
-        .bytes = null,
-        .known = null,
-        .valid = false,
-        .evidence = null,
-    };
+    var input = (try @import("cli_source").initial_rx_preparation.executeIn(allocator, &.{ .root = root, .scoped = project.package_scopes.len != 0 })).*;
 
     while (true) {
         const step = try rule.executeIn(allocator, &input, &store_host, options.io);

@@ -88,28 +88,16 @@ const Transaction = struct {
 
             const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
 
-            var snapshot: std.meta.Child(Store) = .{
-                .step = .SelectOwner,
-                .first = null,
-                .end = null,
-                .row = null,
-                .selection = null,
-                .positions = &.{},
+            var snapshot = @import("../project.zig").execution.snapshot(std.meta.Child(Store), .{
+                .step = @as(@FieldType(std.meta.Child(Store), "step"), .SelectOwner),
+                .positions = @as([]const u64, &.{}),
                 .count = 0,
-                .prepared = null,
                 .accepted = false,
-                .visible = null,
-                .function = null,
-                .entry = null,
-                .message = null,
-                .shared = null,
                 .entry_present = false,
-                .entry_function = null,
-                .entry_natives = &.{},
+                .entry_natives = @as([]const ?u32, &.{}),
                 .entry_rx = false,
                 .entry_members = false,
-                .observed_functions = null,
-            };
+            });
 
             var store: Store = &snapshot;
 
@@ -286,7 +274,6 @@ const Transaction = struct {
 };
 
 const Surface = frontend.project.artifact.source_link.Surface;
-const generated_exports = @import("rx_options").generated_graph and @bitSizeOf(usize) == 64 and @alignOf(usize) >= @alignOf(u64);
 const invalid_name = "public module names must be nonempty and unique";
 const missing_root = "public module was not compiled in the shared source graph";
 
@@ -297,31 +284,16 @@ fn collectExports(state: *State, requested: []const Export, roots: []const usize
 
     if (!state.scratch.reset(.retain_capacity)) return error.OutOfMemory;
 
-    if (comptime generated_exports) {
+    if (comptime generated) {
         const rule = @import("generated_rx_mixed_exports");
         const memory = @import("zx").memory;
         const names = memory.borrowTextColumn("name", requested);
-        const empty_rows: []const struct { name: []const u8, id: ?u32 } = &.{};
-        const unused_names = memory.borrowTextColumn("name", empty_rows);
-        const unused_ids = memory.borrowOptionalU32Column("id", empty_rows);
+        const rows = @import("history/columns.zig").words(std.mem.sliceAsBytes(roots));
 
         const input: std.meta.Child(rule.Input) = .{
-            .roots = @ptrCast(roots),
+            .roots = @ptrCast(&rows),
             .compiled = state.finished.present,
-            .names = &.{
-                .keys = &.{
-                    .first = @ptrCast(&names),
-                    .second = @ptrCast(&unused_names),
-                    .third = @ptrCast(&unused_names),
-                    .second_start = requested.len,
-                    .third_start = requested.len,
-                    .count = requested.len,
-                },
-                .roots = true,
-                .own = null,
-                .ids = @ptrCast(&unused_ids),
-                .signature = null,
-            },
+            .names = @ptrCast(&names),
         };
 
         const plan = rule.executeIn(state.scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {

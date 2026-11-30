@@ -1,0 +1,49 @@
+import bytes from "std:bytes"
+
+import field from "../../../../ast/context/field"
+import result from "../../../../ast/statements/builder/result"
+import optional from "../../../allocator/optional_type"
+import { backing_method } from "../../../allocator/scratch_names"
+import { arena_name, self_name } from "../../lifecycle/const"
+import { child_allocator_name } from "../../regions/const"
+import method from "../method"
+
+import type { State as Input, State as Output } from "../model"
+
+export default function (in: Input): Output {
+    const arena = field({
+        state: in.context,
+        target: in.self,
+        name: bytes.fromText(arena_name)
+    })
+
+    const backing = field({
+        state: arena.state,
+        target: arena.id,
+        name: bytes.fromText(child_allocator_name)
+    })
+
+    const return_type = optional({
+        state: backing.state,
+        types: in.extra.optional_type
+    })
+
+    return method({
+        state: {
+            ...in,
+            context: return_type.state,
+            extra: {
+                ...in.extra,
+                optional_type: return_type.types
+            },
+            statements: result({
+                state: in.statements,
+                value: backing.id
+            })
+        },
+        name: bytes.fromText(backing_method),
+        names: [bytes.fromText(self_name)],
+        types: [in.request_pointer],
+        return_type: return_type.id
+    })
+}

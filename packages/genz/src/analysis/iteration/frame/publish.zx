@@ -7,6 +7,7 @@ import { requireAllocation } from "memory"
 import emptyExpressions from "../../../ast/expressions/empty"
 import emptyForms from "../../../ast/expressions/forms/empty"
 import collectAstSpans from "../../../ast/rows/collect_spans"
+import { astStatementCount } from "../../../ast/rows/counts"
 import emptyStatements from "../../../ast/statements/empty"
 import publishBasic from "../../../ast/statements/publish_basic"
 import {
@@ -17,22 +18,13 @@ import { StatementsKind } from "../../../printer/model/statements"
 import packSpan from "../../node_headers/block/span"
 import basicStatements from "../../statements/basic/empty"
 import unpackSpan from "../../tasks/worker/execute/reference"
-import { guard_rows } from "./const"
+import scratch from "./scratch"
 
 import type { Output, Publication as Input } from "./model"
+import type { Output as Scratch } from "./scratch"
 
 export default function (in: Input): Output {
     const [source, loop_body, guard, entry] = in
-
-    const guarded = guard != null
-    const extra = guarded ? guard_rows : 0
-    const base = integers.widen(source.statement_base) + extra
-    const wrapped = entry != null
-    const owned = source.prefix_count + 1
-    const start = wrapped ? base + owned : base
-    const count = wrapped ? 1 : owned
-
-    requireAllocation(start + count <= integers.widen(max_u32))
 
     if (guard != null) {
         const published_expression = ast.publishAstRows(
@@ -90,6 +82,24 @@ export default function (in: Input): Output {
         )
     }
 
+    const scoped: Scratch? = match {
+        source.scratch => scratch([
+            source.writer,
+            loop_body
+        ]),
+        _ => null
+    }
+
+    const body = scoped == null ? loop_body : scoped.loop
+
+    const base = integers.widen(astStatementCount(source.writer))
+    const wrapped = entry != null
+    const owned = source.prefix_count + 1
+    const start = wrapped ? base + owned : base
+    const count = wrapped ? 1 : owned
+
+    requireAllocation(start + count <= integers.widen(max_u32))
+
     const prefix_block =
         unpackSpan(
             collectAstSpans([
@@ -109,14 +119,20 @@ export default function (in: Input): Output {
             ...basicStatements({}),
             tags: [StatementsKind.WhileLoop],
             offsets: [0],
-            while_loop_condition: [loop_body.condition],
-            while_loop_body_start: [loop_body.start],
-            while_loop_body_len: [integers.narrow(loop_body.count)],
+            while_loop_condition: [body.condition],
+            while_loop_body_start: [body.start],
+            while_loop_body_len: [integers.narrow(body.count)],
             while_loop_capture: [null]
         }
     ])
 
-    if (entry == null && source.prefix_count == 0) {
+    const bare_loop = (
+        - entry == null
+        - and source.prefix_count == 0
+        - and scoped == null
+    )
+
+    if (bare_loop) {
         return loop_span
     }
 
@@ -130,7 +146,7 @@ export default function (in: Input): Output {
                         tags: entry.tags,
                         offsets: entry.offsets,
                         branch_condition: entry.branch_condition,
-                        branch_yes_start: entry.branch_yes_start,
+                        branch_yes_start: [integers.narrow(base)],
                         branch_yes_len: entry.branch_yes_len,
                         branch_no_start: entry.branch_no_start,
                         branch_no_len: entry.branch_no_len,
@@ -142,6 +158,24 @@ export default function (in: Input): Output {
                 }
             }
         )
+    }
+
+    if (scoped != null) {
+        return collectAstSpans([
+            source.writer,
+            [
+                integers.narrow(start),
+                scoped.reset
+            ],
+            [
+                integers.narrow(count),
+                1
+            ],
+            [],
+            0,
+            true,
+            false
+        ])
     }
 
     return packSpan([

@@ -107,15 +107,13 @@ fn execute(state: *State) !bool {
             .Graph => input.valid = try buildCheckGraph(state, step.entry.?, input.check.?.roots),
             .CallRow => input.calls = try readCheckCallModule(state, input.index),
             .Store => input.valid = try checkStoreTypes(state),
-            .PrepareFunction => {
-                input.root = null;
+            .FunctionProject => {
                 input.path = try prepareCheckFunction(state, input.index, step.selected.?);
+                input.root = try loadFunctionProject(state);
             },
-            .FunctionProject => input.root = try loadFunctionProject(state),
             .FunctionSources => input.has_rx = try loadFunctionSources(state),
             .FunctionSignatures => input.signatures = try analyzeFunctionSignatures(state),
             .FunctionAnalyze => input.valid = try analyzeCheckedFunction(state),
-            .NextFunction => {},
             .Compiled => {
                 input.root = null;
                 input.path = null;
@@ -409,20 +407,12 @@ fn analyzeFunctionSignatures(state: *State) !*const SignatureCheck {
 
     if (result.* == .diagnostic) {
         _ = try report(state.writer, inputs, result.diagnostic);
-        self.signature_check = .{ .valid = false, .default_call = false, .deferred = null };
+        self.signature_check = .{ .valid = false, .default_call = false, .deferred = null, .rejected = null };
 
         return &self.signature_check;
     }
 
     const checked = named.inspect(self.calls, result.data.modules, self.path);
-
-    if (checked.rejected) |index| {
-        _ = try rejectNamed(state.writer, self.calls[@intCast(index)]);
-        self.signature_check = .{ .valid = false, .default_call = false, .deferred = null };
-
-        return &self.signature_check;
-    }
-
     const modules = result.data.modules;
 
     self.deferred_flags = zx.memory.borrowNestedColumn(bool, &.{ "signature", "has_deferred_source" }, modules);
@@ -436,6 +426,7 @@ fn analyzeFunctionSignatures(state: *State) !*const SignatureCheck {
     self.signature_check = .{
         .valid = true,
         .default_call = checked.default_call,
+        .rejected = checked.rejected,
         .deferred = if (checked.default_call) &self.deferred_view else null,
     };
 

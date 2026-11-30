@@ -53,15 +53,6 @@ pub const Checkpoint = extern struct {
             @offsetOf(Checkpoint, "libraries") != offset + 3 * word or
             @sizeOf(Checkpoint) != offset + 4 * word) @compileError("mixed history checkpoints must contain adjacent native words");
     }
-
-    pub const zero: Checkpoint = .{
-        .types = @splat(0),
-        .origins = @splat(0),
-        .functions = 0,
-        .native_modules = 0,
-        .initializers = 0,
-        .libraries = 0,
-    };
 };
 
 /// Owned SHA-256 data, indexed by source graph row.
@@ -207,14 +198,10 @@ fn checkBodyEdits(history: *const History, earlier: *const Retained, current: []
         .identity = &.{
             .earlier = &earlier.frame,
             .current = &history.frame,
-            .earlier_count = earlier.sources.len,
-            .current_count = current.len,
         },
         .sources = &.{
             .earlier = &before.view(View),
             .current = &after.view(View),
-            .earlier_count = before.count,
-            .current_count = after.count,
         },
     };
 
@@ -242,8 +229,6 @@ fn sameSignatures(history: *const History, earlier: *const Retained, sources: []
         .inputs = &.{
             .earlier = &earlier.shape,
             .current = &history.shape,
-            .earlier_count = earlier_paths.len,
-            .current_count = current_paths.len,
         },
         .entries = &.{
             .earlier_order = @ptrCast(&order),
@@ -254,8 +239,6 @@ fn sameSignatures(history: *const History, earlier: *const Retained, sources: []
         .sources = &.{
             .earlier = &old_sources.view(View),
             .current = &new_sources.view(View),
-            .earlier_count = earlier.sources.len,
-            .current_count = sources.len,
         },
     }) catch unreachable;
 }
@@ -367,13 +350,11 @@ pub const Resident = struct {
         const edits = memory.borrowOptionalListColumn("edited_rx", null, epochs);
 
         const input: Request = .{
-            .shape = &.{ .earlier = &latest.snapshot.shape, .current = shape, .earlier_count = earlier.len, .current_count = sources.len },
-            .paths = &.{ .earlier = @ptrCast(&old_rx_paths), .current = @ptrCast(&new_rx_paths), .earlier_count = latest.rx_digests.len, .current_count = digests.len },
+            .shape = &.{ .earlier = &latest.snapshot.shape, .current = shape },
+            .paths = &.{ .earlier = @ptrCast(&old_rx_paths), .current = @ptrCast(&new_rx_paths) },
             .sources = &.{
                 .earlier = &before.view(View),
                 .current = &after.view(View),
-                .earlier_count = before.count,
-                .current_count = after.count,
             },
             .epochs = &.{ .frames = @ptrCast(&frames), .edits = @ptrCast(&edits), .count = epochs.len },
             .digests = &.{ .earlier = @ptrCast(&earlier_digests), .current = @ptrCast(&current_digests), .width = @sizeOf(@FieldType(Digest, "digest")) },

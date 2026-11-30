@@ -1,0 +1,65 @@
+<Module>
+    <Type from="document_model" as="Document" />
+
+    <Args in={Document.Input} out={u8[]?} />
+
+    <Call fn="document_source" in={$in.source} />
+
+    <Call
+        module="document_syntax"
+        in={{
+            ...$in.omit(["source"]),
+            source: $ctx.document_source.source
+        }}
+    />
+
+    <Call
+        module="document_layout"
+        in={{
+            ...$ctx.document_source,
+            ...$ctx.document_syntax
+        }}
+    />
+
+    <Call
+        fn="same_bytes"
+        in={[
+            $ctx.document_source.source,
+            $ctx.document_layout
+        ]}
+    />
+
+    <If on={$ctx.same_bytes}>
+        <Call
+            module="document_spacing"
+            in={{
+                source: $ctx.document_source.source,
+                program: $ctx.document_syntax.program
+            }}
+        />
+
+        <Return value={$ctx.document_spacing} />
+    </If>
+
+    <Call
+        module="../../../parser/program"
+        in={{
+            source: $ctx.document_layout,
+            omit_tokens: true
+        }}
+    />
+
+    <If on={$ctx.program.diagnostic != null}>
+        <Return value={null} />
+    </If>
+
+    <Call
+        module="document_spacing"
+        in={{
+            source: $ctx.document_layout,
+            program: $ctx.program
+        }}
+    />
+
+    <Return value={$ctx.document_spacing} />
+</Module>

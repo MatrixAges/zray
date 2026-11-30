@@ -209,7 +209,6 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
         input.inference = null;
 
         switch (step.phase) {
-            .Compiled => try loadCompiledLibrary(&analysis, step.compiled.?),
             .Begin => try beginLibraryAnalysis(&analysis),
             .Discover => input.has_rx = try readLibraryDependencies(&analysis, input.entry.?.path),
             .InferRx => {
@@ -224,7 +223,7 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
                 if (result.diagnostic) |message| try options.writer.writeAll(message);
 
                 return switch (result.outcome) {
-                    .Ready => analysis.take(),
+                    .Ready => if (step.compiled) |selected| try loadCompiled(allocator, options, selected) else analysis.take(),
                     .Invalid => null,
                     .MissingExports => error.MissingPublicModules,
                 };
@@ -270,10 +269,6 @@ const State = struct {
         return self.options.loaded.config.exports;
     }
 };
-
-fn loadCompiledLibrary(self: *State, selected: *const abi.CompiledSelection) anyerror!void {
-    self.result = try loadCompiled(self.allocator, self.options.*, selected);
-}
 
 fn beginLibraryAnalysis(self: *State) anyerror!void {
     const allocator = self.allocator;

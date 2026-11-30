@@ -1,0 +1,36 @@
+<Module>
+    <Type from="layout_model" as="Layout" />
+
+    <Args in={u8[]} out={Layout.Document?} />
+
+    <Call
+        module="../../../../rx/syntax/parse"
+        in={{
+            source: $in,
+            expressions: true
+        }}
+    />
+
+    <If on={$ctx.parse.control.message != ""}>
+        <Return value={null} />
+    </If>
+
+    <Call
+        fn="../../../../rx/syntax/document/links"
+        in={{
+            nodes: $ctx.parse.tree.nodes
+        }}
+    />
+
+    <Call
+        fn="layout_source"
+        in={{
+            source: $in,
+            tree: $ctx.parse.tree,
+            control: $ctx.parse.control,
+            links: $ctx.links
+        }}
+    />
+
+    <Return value={$ctx.layout_source} />
+</Module>

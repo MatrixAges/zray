@@ -36,6 +36,8 @@ cache_reads: []u64 = &.{},
 cache: @import("expression_map.zig").Map(ir.ExprId) = .empty,
 plans: []const @import("uniqueness/root.zig").Plan = &.{},
 plan: @import("uniqueness/root.zig").Plan = .{ .flags = &.{} },
+placement: struct { scratch_sites: []const ?bool = &.{}, scratch_loops: []const u32 = &.{}, used: u32 = 0 } = .{},
+
 serial: usize = 0,
 capture: ?@import("capture/seed.zig").Boundary = null,
 uses_allocator: bool = false,
@@ -318,6 +320,15 @@ pub fn dereference(self: *Self, value: node.ExpressionId) Error!node.ExpressionI
     return self.publishExpression(@import("generated_dereference_access"), &.{ .value = @backingInt(value) });
 }
 
+pub fn scratchFor(self: *Self, id: ?ir.ExprId) ?bool {
+    const sites = self.placement.scratch_sites;
+    const site = if (id != null and sites.len != 0) sites[@backingInt(id.?)] else null;
+
+    if (site) |iteration| self.placement.used |= if (iteration) 2 else 1;
+
+    return site;
+}
+
 pub fn call(self: *Self, callee: node.ExpressionId, arguments: []const node.ExpressionId, fallible: bool) Error!node.ExpressionId {
     if (!@import("genz_options").generated_analysis) return @import("invocation/seed.zig").call(self, callee, arguments, fallible);
 
@@ -325,7 +336,6 @@ pub fn call(self: *Self, callee: node.ExpressionId, arguments: []const node.Expr
     const entry = @import("generated_invocation_call");
     const Input = std.meta.Child(entry.Input);
     const Expressions = std.meta.Child(@FieldType(Input, "expressions"));
-    const Capture = std.meta.Child(@typeInfo(@FieldType(Input, "capture")).optional.child);
     const rows = &self.builder.nodes.expressions;
 
     const expressions: Expressions = .{
@@ -335,19 +345,12 @@ pub fn call(self: *Self, callee: node.ExpressionId, arguments: []const node.Expr
         .field_target = view.slice(@FieldType(Expressions, "field_target"), rows.payloads.field.fields.target.values.items),
     };
 
-    const owned = try self.allocator.dupe(node.ExpressionId, arguments);
-    var capture: Capture = undefined;
-
     const input: Input = .{
         .expressions = &expressions,
         .callee = @backingInt(callee),
-        .arguments = view.slice(@FieldType(Input, "arguments"), owned),
+        .arguments = view.slice(@FieldType(Input, "arguments"), arguments),
         .fallible = fallible,
-        .capture = if (self.capture) |boundary| captured: {
-            capture = .{ .name = boundary.name, .label = boundary.label, .failure = @backingInt(boundary.failure) };
-
-            break :captured &capture;
-        } else null,
+        .capture = if (self.capture) |boundary| &.{ .name = boundary.name, .label = boundary.label, .failure = @backingInt(boundary.failure) } else null,
     };
 
     return self.publishExpression(entry, &input);
@@ -362,11 +365,9 @@ pub fn builtin(self: *Self, name: @FieldType(@FieldType(node.Expression, "builti
 
     comptime view.compatible(@TypeOf(name), @FieldType(Input, "name"));
 
-    const owned = try self.allocator.dupe(node.ExpressionId, arguments);
-
     return self.publishExpression(entry, &.{
         .name = @fromBackingInt(@backingInt(name)),
-        .arguments = view.slice(@FieldType(Input, "arguments"), owned),
+        .arguments = view.slice(@FieldType(Input, "arguments"), arguments),
     });
 }
 
@@ -386,7 +387,7 @@ fn publishExpression(self: *Self, comptime entry: type, input: entry.Input) Erro
     const table = &self.builder.nodes.expressions;
     const root = if (composite) output.root else table.tags.items.len;
 
-    @import("../node/import_payloads.zig").Dense.appendBorrowed(self.allocator, table, &rows) catch |err| return @import("construction/publication.zig").failure(err);
+    @import("../node/import_payloads.zig").Dense.appendBorrowingText(self.allocator, table, &rows) catch |err| return @import("construction/publication.zig").failure(err);
 
     if (comptime composite) self.uses_allocator = self.uses_allocator or output.uses_allocator;
 
@@ -414,7 +415,6 @@ pub fn constructWithLayout(self: *Self, id: ir.TypeId, value: node.ExpressionId,
     const Functions = std.meta.Child(@FieldType(Borrow, "functions"));
     const program: *const ir.Program = &self.program;
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Borrow, "types")), program.types);
-    const nodes = self.builder.nodes;
     const functions = zx.columns.borrow(Functions, &program.functions);
 
     const borrow: Borrow = .{
@@ -425,7 +425,6 @@ pub fn constructWithLayout(self: *Self, id: ir.TypeId, value: node.ExpressionId,
         .contracts = zx.columns.pointer(@FieldType(Borrow, "contracts"), &program.contracts),
         .output_type = @backingInt(program.output_type),
         .function_limit = if (self.self_function) |function_id| @backingInt(function_id) else program.functions.count(),
-        .value_kind = zx.columns.view(@FieldType(Borrow, "value_kind"), nodes.expressions.tags.items[@backingInt(value)]),
         .iteration = self.iteration_value != null or self.loop_fields != null,
         .referenced = self.state_plan.referenced(id),
     };

@@ -193,23 +193,13 @@ fn runScan(comptime rule: type, cursor: *Cursor, types: bool, initial_paths: []c
     var visited: StoreState = &.{ .paths = &.{} };
     var host: Host = .{ .store_0 = &visited };
 
-    var input: std.meta.Child(rule.Input) = .{
-        .phase = .Start,
-        .waiting = false,
+    var input = (try @import("cli_source").initial_rx_preparation_scan.executeIn(arena.allocator(), &.{
         .types = types,
         .scoped = cursor.project.package_scopes.len != 0,
         .root = cursor.project.root_dir,
         .initial_paths = initial_paths,
         .module_count = cursor.modules.len + cursor.stores.len,
-        .module = 0,
-        .index = 0,
-        .items = &.{},
-        .reference = null,
-        .target = null,
-        .valid = false,
-        .outside = false,
-        .issue = null,
-    };
+    })).*;
 
     while (true) {
         const step = try rule.execute(&arena, &input, &host, cursor.io);

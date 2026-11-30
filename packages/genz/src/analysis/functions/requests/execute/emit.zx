@@ -1,23 +1,18 @@
 import { ModuleRequestForm } from "lowering_host"
 
-import { Step } from "./model"
+import { Step } from "../../../module/workflow/execute/operation"
 
 import type { ModuleRequestForm as Input } from "lowering_host"
-import type { Output } from "./model"
+
+export type Output = Step[]
 
 export default function (in: Input): Output {
     if (in == ModuleRequestForm.Done) {
-        return {
-            steps: [],
-            comparisons: 0
-        }
+        return []
     }
 
     if (in == ModuleRequestForm.Native) {
-        return {
-            steps: [Step.RequestedNative],
-            comparisons: 0
-        }
+        return [Step.RequestedNative]
     }
 
     const first =
@@ -28,8 +23,5 @@ export default function (in: Input): Output {
     const prepared = first ? opened.push(Step.RequestedStore)[0] : opened
     const body = value ? Step.RequestedValue : Step.RequestedRegular
 
-    return {
-        steps: prepared.push(body)[0].push(Step.RequestedPublish)[0],
-        comparisons: 0
-    }
+    return prepared.push(body)[0].push(Step.RequestedPublish)[0]
 }

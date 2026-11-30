@@ -6,17 +6,15 @@
 
     <Call
         module="validate"
-        in={{
-            ...$in.pick([
-                "complete",
-                "existing",
-                "lengths",
-                "mask",
-                "offsets",
-                "tags"
-            ]),
-            selected: $in.layout == Payload.Layout.Selected
-        }}
+        in={$in.pick([
+            "complete",
+            "existing",
+            "layout",
+            "lengths",
+            "mask",
+            "offsets",
+            "tags"
+        ])}
     />
 
     <If on={$ctx.validate.check != Headers.Check.Valid || $in.tags.length == 0}>

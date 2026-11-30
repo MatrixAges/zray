@@ -1,0 +1,40 @@
+import build from "../../allocator/scratch_scope"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const local = in.source.uses_scratch % 2 == 1
+    const iteration = in.source.uses_scratch >= 2
+
+    const selected = match {
+        local => build({
+            state: in.context,
+            types: in.optional_type,
+            bind_allocator: true,
+            iteration: false
+        }),
+        _ => {
+            state: in.context,
+            types: in.optional_type
+        }
+    }
+
+    const scopes = match {
+        iteration || in.source.loop_scratch => build({
+            ...selected,
+            bind_allocator: iteration,
+            iteration: true
+        }),
+        _ => selected
+    }
+
+    return {
+        ...in,
+        context: scopes.state,
+        optional_type: scopes.types
+    }
+}
