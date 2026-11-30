@@ -19,12 +19,13 @@
 
     <If on={$in.local}>
         <Call
-            fn="submit"
-            in={[
-                Workflow.Step.Imports,
-                0
-            ]}
-            setter={[$store.emission.operation]}
+            module="native_imports/run"
+            in={{
+                writer: $in.writer,
+                origin: $ctx.origin,
+                standard: $ctx.standard,
+                modules: $in.native_modules
+            }}
         />
     </If>
 
@@ -138,10 +139,11 @@
 
             <Call
                 module="finish"
-                in={$in.pick([
-                    "frame",
-                    "writer"
-                ])}
+                in={{
+                    frame: $in.frame,
+                    writer: $in.writer,
+                    function_file: false
+                }}
             />
         </Else>
     </If>

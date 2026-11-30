@@ -1,0 +1,29 @@
+<Module>
+    <Type from="model" as="Sources" />
+
+    <Args in={Sources.Cursor} out={Sources.Cursor} />
+
+    <Call
+        module="core/error_effects/collect/analyze"
+        in={{
+            context: $in.context,
+            index: $in.index
+        }}
+    />
+
+    <Call
+        fn="append"
+        in={{
+            sources: $in.sources,
+            row: $ctx.analyze
+        }}
+    />
+
+    <Return
+        value={{
+            ...$in,
+            index: $in.index + 1,
+            sources: $ctx.append
+        }}
+    />
+</Module>

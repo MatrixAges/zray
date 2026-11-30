@@ -12,10 +12,6 @@ pub fn deliver(project: *@import("project.zig").Project, entry: *const External,
     const descriptors = @import("artifact.zig").FunctionPublication.Descriptors;
     const empty = descriptors.emptyBody(std.meta.Child(@FieldType(Input, "empty")));
     const allocator = project.allocator;
-    var scratch = std.heap.ArenaAllocator.init(allocator);
-
-    defer scratch.deinit();
-
     const offsets = TypeTail.offsets(&project.types);
     const options: TypeTail.Options = .{ .allocator = allocator, .payload = allocator, .types = &project.types, .origins = &project.nominal_origins.items, .offsets = &offsets };
 
@@ -52,55 +48,27 @@ pub fn deliver(project: *@import("project.zig").Project, entry: *const External,
         },
     };
 
-    const output = generated.executeIn(scratch.allocator(), &request) catch |err| switch (err) {
+    const output = generated.executeIn(allocator, &request) catch |err| switch (err) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => return project.reporter.fail(.contract, span, try std.fmt.allocPrint(allocator, "internal compiler error: generated external delivery failed with {s}", .{@errorName(err)})),
     };
 
     if (output.diagnostic.message.len != 0) {
-        const message = try allocator.dupe(u8, output.diagnostic.message);
-
-        if (output.publication) |plan| types.commit(plan) catch |err| {
-            allocator.free(message);
-
-            return err;
-        };
+        if (output.publication) |plan| try types.commit(plan);
 
         return project.reporter.fail(
             std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), output.diagnostic.code) orelse unreachable,
             .{ .start = @intCast(output.diagnostic.start), .end = @intCast(output.diagnostic.end) },
-            message,
+            output.diagnostic.message,
         );
     }
 
-    var owned = output.prepared.?.*;
-
-    owned.files = try allocator.dupe(u8, owned.files);
-
-    errdefer allocator.free(owned.files);
-
-    const external = descriptors.ownExternal(allocator, .{
-        .module = module,
-        .member = owned.native_members,
-        .export_name = owned.native_exports,
-        .errors = owned.native_errors,
-    }, module) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => return project.reporter.fail(.contract, span, "internal compiler error: invalid external signature publication"),
-    };
-
-    owned.native_members = external.member;
-    owned.native_exports = external.export_name;
-    owned.native_errors = external.errors;
-
-    inline for (@typeInfo(@TypeOf(empty)).@"struct".field_names) |field| {
-        @field(owned, field) = zx.columns.pointer(@FieldType(@TypeOf(owned), field), @field(empty, field));
-    }
+    const owned = output.prepared.?;
 
     try project.functions.reserve(allocator, 1);
     if (output.publication) |plan| try types.commit(plan);
 
-    project.functions.publishColumns(&owned, null);
+    project.functions.publishColumns(owned, null);
 
     return .{
         .name = "",

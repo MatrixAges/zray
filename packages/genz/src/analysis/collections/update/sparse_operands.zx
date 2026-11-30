@@ -1,0 +1,159 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import field from "../../../ast/context/field"
+import integer from "../../../ast/context/integer"
+import primitive from "../../../ast/context/primitive"
+import standard from "../../../ast/context/standard"
+import text from "../../../ast/context/text"
+import guard from "../../../ast/statements/builder/guard"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind,
+    ExpressionsPrimitive
+} from "../../../printer/model/expressions"
+import { bounds_error, length_member } from "../../intrinsics/index/const"
+import bind from "../../store/transaction/sparse_bind"
+
+import type { Operands } from "../../store/transaction/sparse_model"
+
+export type Input = Operands.Omit("position", "count") & {
+    index?: u32
+}
+
+export type Output = Operands
+
+export default function (in: Input): Output {
+    const length = field({
+        state: in.context,
+        target: in.column,
+        name: bytes.fromText(length_member)
+    })
+
+    const word = primitive({
+        state: length.state,
+        value: ExpressionsPrimitive.Usize
+    })
+
+    const list_type = builtin({
+        state: word.state,
+        name: Builtin.TypeOf,
+        arguments: [in.column]
+    })
+
+    const element = standard({
+        state: list_type.state,
+        path: [
+            "meta",
+            "Elem"
+        ],
+        arguments: [list_type.id],
+        fallible: false
+    })
+
+    const index = in.index
+
+    if (index == null) {
+        const replacement = bind({
+            context: element.state,
+            statements: in.statements,
+            name: "zx_sparse_value",
+            value: in.replacement,
+            type_expr: element.id
+        })
+
+        const one = integer({
+            state: replacement.context,
+            value: 1
+        })
+
+        const addition = standard({
+            state: one.state,
+            path: [
+                "math",
+                "add"
+            ],
+            arguments: [
+                word.id,
+                length.id,
+                one.id
+            ],
+            fallible: true
+        })
+
+        const count = bind({
+            context: addition.state,
+            statements: replacement.statements,
+            name: "zx_sparse_count",
+            value: addition.id
+        })
+
+        return {
+            ...in.omit(["index"]),
+            context: count.context,
+            statements: count.statements,
+            replacement: replacement.id,
+            position: length.id,
+            count: count.id
+        }
+    }
+
+    const bound = bind({
+        context: element.state,
+        statements: in.statements,
+        name: "zx_sparse_index",
+        value: index
+    })
+
+    const outside = binary({
+        state: bound.context,
+        operator: Op.GreaterEqual,
+        left: bound.id,
+        right: length.id
+    })
+
+    const failure = text({
+        state: outside.state,
+        kind: ExpressionsKind.ErrorValue,
+        value: bytes.fromText(bounds_error)
+    })
+
+    const checked = guard({
+        state: bound.statements,
+        condition: outside.id,
+        value: failure.id
+    })
+
+    const cast = builtin({
+        state: failure.state,
+        name: Builtin.IntCast,
+        arguments: [bound.id]
+    })
+
+    const position = bind({
+        context: cast.state,
+        statements: checked,
+        name: "zx_sparse_position",
+        value: cast.id,
+        type_expr: word.id
+    })
+
+    const replacement = bind({
+        context: position.context,
+        statements: position.statements,
+        name: "zx_sparse_value",
+        value: in.replacement,
+        type_expr: element.id
+    })
+
+    return {
+        ...in.omit(["index"]),
+        context: replacement.context,
+        statements: replacement.statements,
+        position: position.id,
+        replacement: replacement.id,
+        count: length.id
+    }
+}

@@ -1,0 +1,138 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import builtin from "../../../ast/context/builtin"
+import conditional from "../../../ast/context/conditional"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import integer from "../../../ast/context/integer"
+import invoke from "../../../ast/context/method"
+import result from "../../../ast/context/result"
+import index from "../../../ast/context/subscript"
+import declaration from "../../../ast/declarations/append_function"
+import appendFields from "../../../ast/fields/append_values"
+import { ExpressionsBuiltinName } from "../../../printer/model/expressions"
+import slots from "../begin/array"
+import {
+    resolve_method,
+    slot_parameter,
+    version_parameter
+} from "../claim/const"
+import parameters from "../claim/slot_parameters"
+import hasMethod from "../has_method"
+import { parent_name, self_name } from "./const"
+
+import type { Readable as Input, Readable as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { state } = in
+
+    const self = identifier({
+        state: state.context,
+        name: bytes.fromText(self_name)
+    })
+
+    const parent = field({
+        state: self.state,
+        target: self.id,
+        name: bytes.fromText(parent_name)
+    })
+
+    const args = parameters(parent.state)
+
+    const mapping = slots({
+        state: args.state,
+        slots: state.source.mapping
+    })
+
+    const slot = index({
+        state: mapping.state,
+        target: mapping.id,
+        index: args.slot
+    })
+
+    const resolved = invoke({
+        state: slot.state,
+        target: parent.id,
+        path: [resolve_method],
+        arguments: [
+            slot.id,
+            args.version
+        ]
+    })
+
+    const supported = hasMethod({
+        state: resolved.state,
+        context: parent.id,
+        method: resolve_method
+    })
+
+    const missing = integer({
+        state: supported.state,
+        value: 0
+    })
+
+    const address = conditional({
+        state: missing.state,
+        condition: supported.id,
+        yes: resolved.id,
+        no: missing.id
+    })
+
+    const self_type = builtin({
+        state: address.state,
+        name: ExpressionsBuiltinName.This,
+        arguments: []
+    })
+
+    const context = result({
+        state: self_type.state,
+        value: address.id
+    })
+
+    const declared = declaration({
+        table: state.declarations,
+        value: {
+            base: state.source.declaration_base +
+                integers.narrow(state.declarations.tags.length),
+            name: bytes.fromText(resolve_method),
+            parameters_start: state.source.bases.field_base +
+                integers.narrow(state.fields.name.length),
+            parameters_count: 3,
+            return_type: args.word,
+            body_start: state.source.bases.statement_base +
+                integers.narrow(self_type.state.statements.tags.length),
+            body_count: 1,
+            exported: true,
+            abi_export: false,
+            inlined: false,
+            calling_convention: null
+        }
+    })
+
+    return {
+        ...in,
+        state: {
+            ...state,
+            context: {
+                ...context,
+                valid: context.valid && declared.valid
+            },
+            declarations: declared.table,
+            fields: appendFields({
+                table: state.fields,
+                names: [
+                    bytes.fromText(self_name),
+                    bytes.fromText(slot_parameter),
+                    bytes.fromText(version_parameter)
+                ],
+                values: [
+                    self_type.id,
+                    args.word,
+                    args.word
+                ],
+                comptime_parameter: 1
+            })
+        }
+    }
+}

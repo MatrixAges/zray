@@ -18,6 +18,7 @@
             module="slice"
             in={{
                 ...$in,
+                detached: false,
                 ...$ctx.target
             }}
         />
@@ -26,9 +27,23 @@
     </If>
 
     <Call
+        fn="ownership"
+        in={$in.pick([
+            "target",
+            "store_backed",
+            "frontier",
+            "in_place",
+            "grow",
+            "lazy",
+            "retract"
+        ])}
+    />
+
+    <Call
         module="operation"
         in={{
             ...$in,
+            ...$ctx.ownership,
             ...$ctx.target
         }}
     />

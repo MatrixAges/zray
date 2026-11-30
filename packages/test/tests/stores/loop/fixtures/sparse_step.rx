@@ -1,0 +1,47 @@
+<Module>
+    <Type from="sparse_read" as="Read" />
+
+    <Args in={u64} out={Read.Report} />
+
+    <Store from="left" as="reader" />
+    <Store from="left" as="writer" />
+
+    <If on={$in == 2}>
+        <Call fn="sparse_read" in={$store.reader.table} />
+
+        <Return
+            value={{
+                value: 0,
+                snapshot: $ctx.sparse_read
+            }}
+        />
+    </If>
+
+    <If on={$in == 1}>
+        <Call
+            fn="sparse_append"
+            in={$store.reader.table}
+            setter={[$store.writer.table]}
+        />
+
+        <Return
+            value={{
+                value: $ctx.sparse_append
+            }}
+        />
+
+        <Else>
+            <Call
+                fn="sparse_write"
+                in={$store.reader.table}
+                setter={[$store.writer.table]}
+            />
+
+            <Return
+                value={{
+                    value: $ctx.sparse_write
+                }}
+            />
+        </Else>
+    </If>
+</Module>

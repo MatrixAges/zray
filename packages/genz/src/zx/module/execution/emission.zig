@@ -13,7 +13,9 @@ pub fn emitModuleImports(frame: *Frame) Error!void {
     const self = frame.lowering;
 
     const selected = frame.function orelse {
-        self.native_names = try publishNativeImports(self, &frame.output);
+        if (comptime @import("genz_options").generated_analysis) unreachable;
+
+        self.native_names = try @import("../../imports/seed.zig").lower(self, &frame.output);
 
         return;
     };
@@ -101,9 +103,6 @@ pub fn suffixSeed(frame: *Frame) Error!void {
 }
 
 const ParallelAllocator = struct {
-    const std = @import("std");
-    const failure = @import("../../construction/publication.zig").failure;
-
     pub fn append(self: *Lower, output: *@import("../../../node/blocks.zig").DeclarationSequence.Output) Lower.Error!void {
         if (!@import("genz_options").generated_analysis) {
             const value = try @import("../../allocator_seed.zig").lower(self, false);
@@ -111,68 +110,16 @@ const ParallelAllocator = struct {
             return output.append(self.allocator, .{ .constant = .{ .name = "zx_parallel_allocator", .value = value } });
         }
 
-        const value = try @import("../../construction/publication.zig").appendAllocator(self, false);
-        const entry = @import("generated_parallel_allocator_alias");
-        var scratch = std.heap.ArenaAllocator.init(self.workspace);
-        var buffer: [std.heap.page_size_min]u8 = undefined;
-        var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-        defer scratch.deinit();
-
-        const columns = entry.executeIn(memory.allocator(), @backingInt(value)) catch |err| return failure(err);
-
-        output.appendColumns(self.allocator, columns, true) catch |err| return failure(err);
+        unreachable;
     }
 };
 
-fn publishNativeImports(self: *Lower, declarations: *@import("../../../node/blocks.zig").DeclarationSequence.Output) Lower.Error![]const []const u8 {
-    if (!@import("genz_options").generated_analysis) return @import("../../imports/seed.zig").lower(self, declarations);
+pub fn bindNativeNames(self: *Lower, rows: []const u32) Error!void {
+    const declarations = &self.builder.nodes.declaration_rows;
+    const names = declarations.payloads.constant.fields.name.values.items;
+    const aliases = try self.allocator.alloc([]const u8, rows.len);
 
-    const std = @import("std");
-    const view = @import("../../../node/view.zig");
-    const generated = @import("generated_native_imports");
-    const Input = std.meta.Child(generated.Input);
-    var scratch = std.heap.ArenaAllocator.init(self.workspace);
+    for (aliases, rows) |*name, row| name.* = names[declarations.offsets.items[row]];
 
-    defer scratch.deinit();
-
-    const prelude = try declarations.spans.finish(self.allocator);
-    const expressions = view.rows(std.meta.Child(@FieldType(Input, "expressions")), self.builder.nodes.expressions);
-    const previous = view.rows(std.meta.Child(@FieldType(Input, "declarations")), self.builder.nodes.declaration_rows);
-
-    const input = Input{
-        .expressions = &expressions,
-        .declarations = &previous,
-        .first = prelude.start,
-        .count = prelude.len,
-        .publication_base = @intCast(self.builder.nodes.declaration_rows.tags.items.len),
-        .modules = self.program.native_modules.import_names,
-        .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
-    };
-
-    const output = generated.executeIn(scratch.allocator(), &input) catch |err| switch (err) {
-        error.OutOfMemory, error.IntegerOverflow => return error.OutOfMemory,
-        else => unreachable,
-    };
-
-    if (!output.valid) return error.OutOfMemory;
-
-    const imported = view.join(output.expressions.*, output.forms.*);
-
-    @import("../../../node/import_payloads.zig").Dense.append(self.allocator, &self.builder.nodes.expressions, &imported) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.InvalidAst => unreachable,
-    };
-
-    declarations.appendColumns(self.allocator, output.declarations, false) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.InvalidAst => unreachable,
-    };
-
-    const names = try self.allocator.alloc([]const u8, output.alias_offsets.len);
-    const published = self.builder.nodes.declaration_rows.payloads.constant.fields.name.values.items;
-
-    for (names, output.alias_offsets) |*name, offset| name.* = published[offset];
-
-    return names;
+    self.native_names = aliases;
 }

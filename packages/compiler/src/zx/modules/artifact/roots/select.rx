@@ -21,7 +21,14 @@
                     module="reachable"
                     in={{
                         request: $in,
-                        body: $in.entry
+                        body: $in.entry.pick([
+                            "input_type",
+                            "output_type",
+                            "symbols",
+                            "expressions",
+                            "contracts",
+                            "stores"
+                        ])
                     }}
                 />
 

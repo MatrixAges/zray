@@ -1,10 +1,13 @@
-import type { Output as Body } from "../../../zx/modules/forward_entry/model"
+import type { FunctionBodyRow } from "memory/columns"
+import type { FunctionColumns } from "../../../zx/modules/entry_body/model"
+import type { Output as Forwarded } from "../../../zx/modules/forward_entry/model"
 
 export type Input = {
-    function_id?: u32,
-    input_type: u32,
-    output_type: u32,
-    store_count: u64
+    functions: FunctionColumns,
+    function_id?: u32
 }
 
-export type Output = Body?
+export type Output = {
+    selected?: FunctionBodyRow,
+    forwarded?: Forwarded
+}

@@ -163,7 +163,6 @@ const Installation = struct {
     owner: std.mem.Allocator,
     first: usize,
     needs_interface: bool,
-    reserve: std.meta.Child(@FieldType(Layout, "reserve")),
     input: Layout,
     pub fn init(self: *Installation, allocator: *const std.mem.Allocator, input: *const Input, library: *const model.Library, destination: Destination, call_scratch: ?load_model.CallScratch, initializer_tail: ?[]model.StoreInitializer) void {
         self.owner = if (call_scratch) |scratch| scratch.functions else allocator.*;
@@ -189,13 +188,10 @@ const Installation = struct {
 
         if (self.needs_interface) self.public.init(input, library.instance, self.first, initializer_tail);
 
-        self.reserve = .{ .current = self.first, .count = source.count() };
-
         const types: *const TypeView.Target = &self.types.target;
 
         self.input = .{
             .types = zx.columns.pointer(@FieldType(Layout, "types"), types),
-            .reserve = &self.reserve,
             .functions = &self.functions.input,
             .interface = if (self.needs_interface) &self.public.request else null,
         };

@@ -1,35 +1,52 @@
+import type { Table } from "core/type_table/model"
+import type { Node, Output as Plan } from "../../graph/selection/model"
+import type { DefinitionFailure } from "../../graph/workflow/model"
+import type { Layout } from "../../terms/layout"
 import type { Value } from "../expression/effect/model"
 
+export type Returned = {
+    path: string,
+    value: Value
+}
+
 export type Input = {
-    returns: u64,
-    violations: string[]
+    returns: Returned[],
+    initial: Value,
+    types: Table,
+    layout: Layout,
+    type_id: u32,
+    check_paths: bool,
+    violations: string[],
+    file: string,
+    start: u64,
+    end: u64
 }
 
 export type Returns = {
     row: u64,
-    end: u64,
-    reached: string
+    request: Input,
+    reached: string,
+    nodes?: Node[],
+    failure?: DefinitionFailure
+}
+
+export type Retention = {
+    leaf: u64,
+    plan: Plan,
+    request: Input,
+    failure?: DefinitionFailure
 }
 
 export type Safety = {
     row: u64,
     violations: string[],
-    safe: string
+    safe: string,
+    file: string,
+    failure?: DefinitionFailure
 }
 
-export enum Step {
-    Select,
-    Boolean
-}
-
-export type Operation = {
-    step: Step,
-    row?: u64,
-    term?: string
-}
-
-export type State = {
-    operation?: Operation,
-    value: Value,
-    term: string
+export type Output = {
+    nodes?: Node[],
+    name?: string,
+    failure?: DefinitionFailure
 }

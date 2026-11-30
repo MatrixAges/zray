@@ -1,0 +1,27 @@
+import conditional from "../../../ast/context/conditional"
+import unreachableValue from "../../../ast/context/unreachable"
+import { prepared_method } from "../claim/const"
+import hasMethod from "../has_method"
+
+import type { Node as Output } from "../../../ast/context/model"
+
+export type Input = [Output, u32]
+
+export default function (in: Input): Output {
+    const [invoke, parent] = in
+
+    const condition = hasMethod({
+        state: invoke.state,
+        context: parent,
+        method: prepared_method
+    })
+
+    const missing = unreachableValue(condition.state)
+
+    return conditional({
+        state: missing.state,
+        condition: condition.id,
+        yes: invoke.id,
+        no: missing.id
+    })
+}

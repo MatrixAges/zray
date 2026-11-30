@@ -1,11 +1,14 @@
 import type { External } from "../../interface/model"
+import type { Source } from "../../load/source_model"
 
 export type Binding = {
     signature: bool,
     exported: bool
 }
 
-export type Input = Binding & {
+export type Resolve = Source.Omit("path", "row")
+
+export type Input = Resolve & {
     completed?: u64,
     legacy?: External.Omit("first"),
     cached: bool
@@ -30,22 +33,6 @@ export enum ProjectImportRoute {
     InterfaceConflict,
     InvalidLegacy,
     MissingLegacy
-}
-
-export enum ProjectSourceAction {
-    Descend,
-    Bind,
-    DeferSignature,
-    SkipSignature,
-    RejectRx,
-    Missing,
-    Cycle,
-    Depth
-}
-
-export type ProjectSourceSelection = {
-    action: ProjectSourceAction,
-    row: u64
 }
 
 export enum ProjectImportKind {

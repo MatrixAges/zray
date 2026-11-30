@@ -1,0 +1,186 @@
+import integers from "std:integer"
+import { StatementKind } from "core/control_table/model"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { StoreMode } from "core/function_table/complete"
+import {
+    kind_list,
+    kind_scalar,
+    scalar_string,
+    scalar_void
+} from "core/type_table/const"
+
+import operand from "../../collections/update/sparse_operand"
+import storageFree from "../../uniqueness/order/placement_storage_free"
+import projection from "./sparse_projection"
+
+import type { Edit } from "../../store/transaction/sparse_model"
+import type { Input } from "./model"
+
+export type Output = Edit?
+
+export default function (in: Input): Output {
+    const { context, statement } = in
+    const { control, types } = context
+
+    const table = context.consumer_expressions
+    const terminal = in.index + 1 == in.scope_count
+
+    if (!terminal || context.store_mode != StoreMode.transaction) {
+        return null
+    }
+
+    if (context.state_active || context.writer.capture != null) {
+        return null
+    }
+
+    if (control.setter_slots.length != 1) {
+        return null
+    }
+
+    if (!storageFree([
+        types,
+        context.output_type
+    ])) {
+        return null
+    }
+
+    const is_return = control.statement_kinds[statement] == StatementKind.Result
+    const root = in.scope_first == 0 && in.scope_count == control.statement_kinds.length
+    const unit = context.output_type == scalar_void
+    const fallthrough = root && unit
+
+    if (!is_return && !fallthrough) {
+        return null
+    }
+
+    if (is_return && in.index == 0) {
+        return null
+    }
+
+    const write = is_return ? statement - 1 : statement
+
+    if (control.statement_kinds[write] != StatementKind.StoreSet) {
+        return null
+    }
+
+    if (table.stores.length != 0 || table.call_functions.length != 0) {
+        return null
+    }
+
+    const setter = integers.widen(control.statement_payloads[write])
+    const candidate = control.setter_values[setter]
+    const row = integers.widen(candidate)
+    const object = integers.widen(table.payloads[row])
+
+    if (table.kinds[row] != ExpressionKind.Object) {
+        return null
+    }
+
+    const type_id = table.types[row]
+    const field_base = integers.widen(types.first[integers.widen(type_id)])
+    const first = integers.widen(table.object_first[object])
+    const end = first + integers.widen(table.object_count[object])
+    const none: Edit? = null
+    const initial_operation: u32 = 0
+
+    const selected = loop({
+        field: first,
+        operation: initial_operation,
+        edit: none,
+        valid: true
+    }, {
+        while: state => state.valid && state.field < end,
+        next: state => {
+            const position = table.object_field_indices[state.field]
+            const value = table.object_field_values[state.field]
+            const unchanged = projection({
+                table,
+                object_type: type_id,
+                value,
+                field: position
+            })
+
+            if (unchanged == null) {
+                const changed = operand({
+                    table,
+                    value
+                })
+
+                if (changed == null || state.edit != null) {
+                    state.valid = false
+                } else {
+                    const source = projection({
+                        table,
+                        object_type: type_id,
+                        value: changed.target,
+                        field: position
+                    })
+
+                    const list =
+                        integers.widen(table.types[integers.widen(
+                            changed.target
+                        )])
+                    const element = integers.widen(types.first[list])
+                    const word = types.first[element]
+                    const numeric = types.kinds[element] == kind_scalar
+                    const scalar = (
+                        - types.kinds[list] == kind_list
+                        - and numeric
+                        - and word != scalar_string
+                    )
+
+                    const storage = scalar && word != scalar_void
+
+                    if (source == null || !storage) {
+                        state.valid = false
+                    } else {
+                        state.operation = value
+                        state.edit = {
+                            source,
+                            replacement: changed.value,
+                            index: changed.index,
+                            field:
+                                types
+                                .field_names[field_base + integers.widen(position)],
+                            slot: control.setter_slots[setter],
+                            candidate
+                        }
+                    }
+                }
+            }
+            state.field += 1
+        }
+    })
+
+    if (!selected.valid || selected.edit == null) {
+        return null
+    }
+
+    const evaluation = integers.widen(table.object_evaluation_first[object])
+
+    const evaluation_end = evaluation +
+        integers.widen(table.object_evaluation_count[object])
+
+    const inherits = loop({
+        row: evaluation,
+        valid: true
+    }, {
+        while: state => state.valid && state.row < evaluation_end,
+        next: state => {
+            const item = table.object_evaluation_values[state.row]
+            const id = integers.widen(item)
+            const payload = integers.widen(table.payloads[id])
+
+            state.valid = match {
+                item == selected.operation => true,
+                table.kinds[id] != ExpressionKind.Reference => false,
+                table.types[id] != type_id => false,
+                _ => table.references[payload] == 0
+            }
+            state.row += 1
+        },
+        return: state => state.valid
+    })
+
+    return inherits ? selected.edit : null
+}

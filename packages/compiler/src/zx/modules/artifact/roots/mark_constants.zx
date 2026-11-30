@@ -1,17 +1,11 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
+import readU32 from "core/column_view/u32"
 
-export type Ids = {
-    data: u8[],
-    rows: u64,
-    stride: u64,
-    field: u64,
-    little_endian: bool
-}
+import type { ReadColumn } from "memory"
 
 export type Input = {
     roots: bool[],
-    constants: Ids
+    constants: ReadColumn
 }
 
 export type Output = bool[]?
@@ -26,10 +20,12 @@ export default function (in: Input): Output {
         valid: true,
         roots: in.roots
     }, {
-        while: state => state.valid && state.row < constants.rows,
+        while: state => state.valid && state.row < constants.count,
         next: state => {
-            const position = state.row * constants.stride + constants.field
-            const id = bytes.readU32(constants.data, position, constants.little_endian)
+            const id = readU32({
+                ...constants,
+                row: state.row
+            })
             const index = integers.widen(id)
 
             state.valid = index < count

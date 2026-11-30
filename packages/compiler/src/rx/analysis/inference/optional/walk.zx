@@ -4,8 +4,9 @@ import { kind_optional } from "core/type_table/const"
 import representative from "../forest/borrowed_root"
 import { Kind } from "../unification/model"
 import { Route } from "./model"
+import publishedType from "./published_type"
 
-import type { Graph, Route as WalkRoute } from "./model"
+import type { Graph, Published, Route as WalkRoute } from "./model"
 
 export type Input = {
     graph: Graph,
@@ -13,31 +14,44 @@ export type Input = {
     value: u32,
     root: u32,
     remaining: u64,
-    route: WalkRoute
+    route: WalkRoute,
+    published?: Published[]
 }
 
-export type Output = Input.Omit("graph", "parents")
+export type Output = Input.Omit("graph", "parents", "published")
 
 export default function (in: Input): Output {
     return loop(in, {
         while: state => state.remaining != 0 && state.route == Route.Boundary,
         next: state => {
-            const parent = representative({
-                parents: state.parents,
-                value: state.value
-            })
+            const published = state.published
+            const fresh = integers.widen(state.value) >= state.parents.length
+            const parent = match {
+                fresh && published != null => state.value,
+                _ => representative({
+                    parents: state.parents,
+                    value: state.value
+                })
+            }
 
             state.root = parent
 
             const graph = state.graph
             const index = integers.widen(parent)
-            const kind = graph.kinds[index]
+            const kind = fresh ? Kind.Known : graph.kinds[index]
 
             if (kind == Kind.Optional) {
                 state.value = graph.arguments[index]
                 state.remaining -= 1
             } else if (kind == Kind.Known) {
-                const type_id = integers.widen(graph.arguments[index])
+                const argument = match {
+                    fresh && published != null => publishedType({
+                        batches: published,
+                        node: index
+                    }),
+                    _ => graph.arguments[index]
+                }
+                const type_id = integers.widen(argument)
 
                 if (graph.types.kinds[type_id] == kind_optional) {
                     state.value = graph.types.children[type_id]

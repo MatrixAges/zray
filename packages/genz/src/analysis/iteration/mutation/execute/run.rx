@@ -13,6 +13,7 @@
                 lower: $in.frame,
                 writer: $in.writer,
                 expressions: $in.mutation,
+                store_backed: $in.store_backed,
                 id: $in.id
             }}
         />
@@ -25,7 +26,13 @@
         />
     </If>
 
-    <Call fn="../../../expressions/evaluate/iteration" in={$in.omit(["mutation"])} />
+    <Call
+        fn="../../../expressions/evaluate/iteration"
+        in={$in.omit([
+            "mutation",
+            "store_backed"
+        ])}
+    />
 
     <Return value={$ctx.iteration} />
 </Module>

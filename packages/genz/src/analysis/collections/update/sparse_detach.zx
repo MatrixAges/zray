@@ -1,0 +1,136 @@
+import bytes from "std:bytes"
+
+import builtin from "../../../ast/context/builtin"
+import checked from "../../../ast/context/checked"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import invoke from "../../../ast/context/method"
+import slice from "../../../ast/context/slice"
+import standard from "../../../ast/context/standard"
+import text from "../../../ast/context/text"
+import assign from "../../../ast/statements/builder/assignment"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import {
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind
+} from "../../../printer/model/expressions"
+import { allocator_name } from "../../construction/const"
+import bind from "../../store/transaction/sparse_bind"
+
+import type {
+    Buffer as Input,
+    Emit as Output
+} from "../../store/transaction/sparse_model"
+
+export default function (in: Input): Output {
+    const list = builtin({
+        state: in.context,
+        name: Builtin.TypeOf,
+        arguments: [in.column]
+    })
+
+    const element = standard({
+        state: list.state,
+        path: [
+            "meta",
+            "Elem"
+        ],
+        arguments: [list.id],
+        fallible: false
+    })
+
+    const layout = standard({
+        state: element.state,
+        path: ["ArrayList"],
+        arguments: [element.id],
+        fallible: false
+    })
+
+    const empty = text({
+        state: layout.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: bytes.fromText("empty")
+    })
+
+    const owner = bind({
+        context: empty.state,
+        statements: in.statements,
+        name: "zx_sparse_owner",
+        value: empty.id,
+        type_expr: layout.id,
+        mutable: true
+    })
+
+    const allocator = identifier({
+        state: owner.context,
+        name: bytes.fromText(allocator_name)
+    })
+
+    const allocated = checked(invoke({
+        state: allocator.state,
+        target: owner.id,
+        path: ["ensureTotalCapacity"],
+        arguments: [
+            allocator.id,
+            in.count
+        ]
+    }))
+
+    const reserved = evaluate({
+        state: owner.statements,
+        value: allocated.id,
+        discard: false
+    })
+
+    const copied = invoke({
+        state: allocated.state,
+        target: owner.id,
+        path: ["appendSliceAssumeCapacity"],
+        arguments: [in.column]
+    })
+
+    const appended = evaluate({
+        state: reserved,
+        value: copied.id,
+        discard: false
+    })
+
+    const items = field({
+        state: copied.state,
+        target: owner.id,
+        name: bytes.fromText("items")
+    })
+
+    const pointer = field({
+        state: items.state,
+        target: items.id,
+        name: bytes.fromText("ptr")
+    })
+
+    const view = slice({
+        state: pointer.state,
+        target: pointer.id,
+        end: in.count
+    })
+
+    const stored = assign({
+        state: appended,
+        target: in.items,
+        value: view.id
+    })
+
+    const capacity = field({
+        state: view.state,
+        target: owner.id,
+        name: bytes.fromText("capacity")
+    })
+
+    return {
+        context: capacity.state,
+        statements: assign({
+            state: stored,
+            target: in.capacity,
+            value: capacity.id
+        })
+    }
+}

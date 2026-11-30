@@ -1,0 +1,49 @@
+import integers from "std:integer"
+import { StoreMode } from "core/function_table/complete"
+
+import storageFree from "../uniqueness/order/placement_storage_free"
+import bounded from "./bounded_store_read"
+
+import type { Source } from "../uniqueness/order/placement_model"
+
+export type Input = {
+    source: Source,
+    payload: u64,
+    slot: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { source, payload, slot } = in
+    const { expressions, functions, native_modules, types } = source
+
+    const callee = integers.widen(expressions.call_functions[payload])
+    const mode = functions.store_modes[callee]
+
+    if (native_modules[callee] != null || mode != StoreMode.transaction) {
+        return false
+    }
+
+    if (!bounded(functions.expressions[callee]) || !storageFree([
+        types,
+        functions.output_types[callee]
+    ])) {
+        return false
+    }
+
+    const first = integers.widen(expressions.call_store_first[payload])
+    const end = first + integers.widen(expressions.call_store_count[payload])
+
+    return loop({
+        index: first,
+        same: false
+    }, {
+        while: state => state.index < end && !state.same,
+        next: state => {
+            state.same = expressions.call_stores[state.index] == slot
+            state.index += 1
+        },
+        return: state => state.same
+    })
+}

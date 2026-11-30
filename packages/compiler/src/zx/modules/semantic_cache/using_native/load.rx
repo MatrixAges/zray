@@ -6,7 +6,15 @@
 
     <Store from="cache" as="cache" />
 
-    <Call fn="../state/lookup" in={$in.lookup} />
+    <Call module="../fingerprint/native" in={$in.fingerprint} />
+
+    <Call
+        fn="../state/lookup"
+        in={{
+            ...$in.lookup,
+            source: $ctx.native
+        }}
+    />
 
     <Call module="reuse" />
 
@@ -14,7 +22,8 @@
         <Call
             fn="stage"
             in={{
-                step: Load.Step.Build
+                step: Load.Step.Build,
+                digest: $ctx.native
             }}
             setter={[$store.cache.effect]}
         />

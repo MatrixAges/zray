@@ -1,0 +1,26 @@
+<Module>
+    <Type from="record" as="Registration" />
+
+    <Args in={Registration.Request} out={Registration.Result} />
+
+    <Call
+        module="../known/run"
+        in={{
+            types: $in.types,
+            members: [$in.type_id],
+            type_id: $in.type_id,
+            remaining: $in.remaining,
+            end: $in.end
+        }}
+    />
+
+    <Call
+        fn="record"
+        in={[
+            $in,
+            $ctx.run
+        ]}
+    />
+
+    <Return value={$ctx.record} />
+</Module>

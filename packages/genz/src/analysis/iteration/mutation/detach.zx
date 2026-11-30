@@ -1,0 +1,96 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../ast/body/assignment"
+import binding from "../../../ast/body/binding"
+import builtin from "../../../ast/context/builtin"
+import call from "../../../ast/context/call"
+import dereference from "../../../ast/context/dereference"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import text from "../../../ast/context/text"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsKind
+} from "../../../printer/model/expressions"
+import { create_member } from "../../construction/const"
+import { allocator_name } from "../buffer/const"
+import { empty_name } from "../conversion/const"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    if (!in.source.detached) {
+        return in
+    }
+
+    const previous = dereference({
+        state: in.context,
+        value: in.owner
+    })
+
+    const owner_type = builtin({
+        state: previous.state,
+        name: ExpressionsBuiltinName.TypeOf,
+        arguments: [previous.id]
+    })
+
+    const allocator = identifier({
+        state: owner_type.state,
+        name: bytes.fromText(allocator_name)
+    })
+
+    const create = field({
+        state: allocator.state,
+        target: allocator.id,
+        name: bytes.fromText(create_member)
+    })
+
+    const allocated = call({
+        state: create.state,
+        callee: create.id,
+        arguments: [owner_type.id],
+        fallible: true
+    })
+
+    const name = bytes.fromText("zx_detached_store_owner")
+
+    const bound = binding({
+        state: {
+            context: allocated.state,
+            body: in.body
+        },
+        name,
+        value: allocated.id
+    })
+
+    const owner = identifier({
+        state: bound.context,
+        name
+    })
+
+    const target = dereference({
+        state: owner.state,
+        value: owner.id
+    })
+
+    const empty = text({
+        state: target.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: bytes.fromText(empty_name)
+    })
+
+    const initialized = assignment({
+        state: {
+            context: empty.state,
+            body: bound.body
+        },
+        target: target.id,
+        value: empty.id
+    })
+
+    return {
+        ...in,
+        ...initialized,
+        owner: owner.id
+    }
+}

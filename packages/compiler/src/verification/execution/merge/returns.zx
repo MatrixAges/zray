@@ -1,15 +1,11 @@
 import { smt_false } from "../../scalar/const"
 
-import type { Returns as Output } from "./model"
-
-export type Input = [u64, u64, string?]
+import type { Input, Returns as Output } from "./model"
 
 export default function (in: Input): Output {
-    const [end, row, reached] = in
-
     return {
-        row,
-        end,
-        reached: reached ?? smt_false
+        request: in,
+        row: 0,
+        reached: smt_false
     }
 }

@@ -1,0 +1,39 @@
+import bytes from "std:bytes"
+
+import identifier from "../../../ast/context/identifier"
+import primitive from "../../../ast/context/primitive"
+import { ExpressionsPrimitive } from "../../../printer/model/expressions"
+import { slot_parameter, version_parameter } from "./const"
+
+import type { State as Input } from "../../../ast/context/model"
+
+export type Output = {
+    state: Input,
+    slot: u32,
+    version: u32,
+    word: u32
+}
+
+export default function (in: Input): Output {
+    const slot = identifier({
+        state: in,
+        name: bytes.fromText(slot_parameter)
+    })
+
+    const version = identifier({
+        state: slot.state,
+        name: bytes.fromText(version_parameter)
+    })
+
+    const word = primitive({
+        state: version.state,
+        value: ExpressionsPrimitive.Usize
+    })
+
+    return {
+        state: word.state,
+        slot: slot.id,
+        version: version.id,
+        word: word.id
+    }
+}

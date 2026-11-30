@@ -1,0 +1,79 @@
+import fixed from "../../../ast/context/fixed_array"
+import integer from "../../../ast/context/integer"
+import pointer from "../../../ast/context/pointer"
+import primitive from "../../../ast/context/primitive"
+import optional from "../../../ast/expressions/optional_type"
+import { ExpressionsPrimitive } from "../../../printer/model/expressions"
+import { claim_size } from "./const"
+
+import type { State } from "../../../ast/context/model"
+
+export type Input = {
+    state: State,
+    types: u32[],
+    address: bool
+}
+
+export type Output = {
+    state: State,
+    types: u32[],
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const size = integer({
+        state: in.state,
+        value: claim_size
+    })
+
+    const word = primitive({
+        state: size.state,
+        value: ExpressionsPrimitive.Usize
+    })
+
+    const entry = fixed({
+        state: word.state,
+        length: size.id,
+        element: word.id
+    })
+
+    if (!in.address) {
+        return {
+            ...entry,
+            types: in.types
+        }
+    }
+
+    const address = pointer({
+        state: entry.state,
+        value: entry.id
+    })
+
+    const shape = optional({
+        table: {
+            ...address.state.expressions.pick([
+                "tags",
+                "offsets"
+            ]),
+            optional_type: in.types
+        },
+        base: address.state.source.expression_base,
+        value: address.id
+    })
+
+    return {
+        state: {
+            ...address.state,
+            expressions: {
+                ...address.state.expressions,
+                ...shape.table.pick([
+                    "tags",
+                    "offsets"
+                ])
+            },
+            valid: address.state.valid && shape.valid
+        },
+        types: shape.table.optional_type,
+        id: shape.id
+    }
+}

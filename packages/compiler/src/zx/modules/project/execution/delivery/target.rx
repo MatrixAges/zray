@@ -2,7 +2,7 @@
     <Type from="model" as="Delivery" />
     <Type from="effect" as="Effect" />
 
-    <Args in={Delivery.Binding} out={u64?} />
+    <Args in={Delivery.Resolve} out={u64?} />
 
     <Store from="delivery" as="delivery" />
 
@@ -14,10 +14,17 @@
         setter={[$store.delivery.effect]}
     />
 
-    <Call fn="read_flag" in={$store.delivery.effect} />
+    <Call fn="read_source" in={$store.delivery.effect} />
 
-    <If on={$ctx.read_flag}>
-        <Call module="source" in={$in} />
+    <If on={$ctx.read_source.path != null}>
+        <Call
+            module="source"
+            in={{
+                ...$in,
+                path: $ctx.read_source.path,
+                row: $ctx.read_source.row
+            }}
+        />
 
         <Return value={$ctx.source} />
     </If>
@@ -33,7 +40,10 @@
     <Call
         module="bind"
         in={{
-            ...$in,
+            ...$in.pick([
+                "signature",
+                "exported"
+            ]),
             target: {
                 kind: Delivery.ProjectImportKind.Compiled
             }

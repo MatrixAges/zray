@@ -1,0 +1,31 @@
+import type { Table } from "core/type_table/model"
+import type { Cursor as Output, Input } from "./model"
+
+export default function (in: Input): Output {
+    const delta: Table = {
+        kinds: [],
+        first: [],
+        second: [],
+        labels: [],
+        children: [],
+        field_types: [],
+        field_names: [],
+        names: []
+    }
+
+    return {
+        context: {
+            types: {
+                base: in.types,
+                delta
+            },
+            functions: in.functions
+        },
+        index: 0,
+        sources: {
+            names: [],
+            unknown: [],
+            callees: []
+        }
+    }
+}

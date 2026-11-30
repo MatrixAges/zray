@@ -22,7 +22,7 @@ pub const Entry = struct {
     pub fn analyze(workspace: std.mem.Allocator, program: ir.Program, functions: Functions) std.mem.Allocator.Error!Flags {
         if (!@import("genz_options").generated_analysis) return @import("entry_flags/seed.zig").analyze(program, functions);
 
-        const generated = @import("generated_entry_flags");
+        const generated = @import("generated_analysis_reentry");
         const Input = std.meta.Child(generated.Input);
         var scratch = std.heap.ArenaAllocator.init(workspace);
 
@@ -76,14 +76,6 @@ uniqueness: Uniqueness.Result,
 basis: *const Uniqueness.Basis,
 /// Replaces the entry plan for a body sharing the types and functions of the original analysis.
 pub fn reentry(self: *Self, allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!void {
-    if (@import("genz_options").generated_analysis) return Workflow.refresh(.{
-        .allocator = allocator,
-        .workspace = workspace,
-        .program = &program,
-        .source = .{ .ready = self.basis },
-        .memo = null,
-    }, self);
-
     self.entry_flags = try Entry.analyze(workspace, program, .{ .local = self.value.local, .pure = self.value.pure, .io = self.io, .process = self.process, .tasks = self.tasks });
     self.uniqueness.entry = try Uniqueness.analyzeEntry(allocator, workspace, program, self.basis);
 }
@@ -311,16 +303,6 @@ pub const Workflow = struct {
 
         return output;
     }
-    pub fn refresh(work: Analysis.BasisBuild, output: *Analysis) Error!void {
-        const entry = @import("generated_analysis_reentry");
-        var scheduler = std.heap.ArenaAllocator.init(work.workspace);
-
-        defer scheduler.deinit();
-
-        const steps = entry.executeIn(scheduler.allocator(), {}) catch |err| return failure(err);
-
-        try run(work, &.{}, output, steps);
-    }
     fn run(work: Analysis.BasisBuild, exported: []const ir.FunctionId, output: *Analysis, steps: anytype) Error!void {
         var basis = work;
         var thread: ?std.Thread = null;
@@ -334,13 +316,7 @@ pub const Workflow = struct {
                 if (thread == null) basis.run();
             },
             .BuildBasis => basis.run(),
-            .CollectFacts => {
-                const result = try facts.analyze(work.allocator, work.workspace, work.program.*, exported);
-
-                inline for (@typeInfo(facts.Facts).@"struct".field_names) |name| @field(output, name) = @field(result, name);
-
-                output.basis = work.source.basis();
-            },
+            .CollectFacts => output.* = try facts.analyze(work.allocator, work.workspace, work.program.*, exported, work.source.basis()),
             .JoinBasis => {
                 if (thread) |worker| worker.join();
 
@@ -350,14 +326,6 @@ pub const Workflow = struct {
             },
             .PlanSerial => output.uniqueness = try Uniqueness.analyze(work.allocator, work.workspace, work.program.*, exported, output.basis, output.return_allocations, work.memo),
             .PlanConcurrent => output.uniqueness = try Uniqueness.analyzeConcurrent(work.allocator, work.workspace, work.program.*, exported, output.basis, output.return_allocations, work.memo),
-            .AnalyzeFlags => output.entry_flags = try Analysis.Entry.analyze(work.workspace, work.program.*, .{
-                .local = output.value.local,
-                .pure = output.value.pure,
-                .io = output.io,
-                .process = output.process,
-                .tasks = output.tasks,
-            }),
-            .PlanEntry => output.uniqueness.entry = try Uniqueness.analyzeEntry(work.allocator, work.workspace, work.program.*, output.basis),
         };
     }
 };

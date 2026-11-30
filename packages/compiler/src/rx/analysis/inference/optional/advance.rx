@@ -4,12 +4,14 @@
 
     <Args in={Optional.Cursor} out={Optional.Cursor} />
 
-    <Store from="publication" as="publication" />
+    <Store from="../known/publication" as="known" />
 
     <Call
         fn="lookup"
         in={{
-            ...$in.request.view,
+            ...$in.request.view.omit(["known"]),
+            known: $store.known.table,
+            published: $in.published,
             mode: $in.request.mode,
             value: $in.value,
             remaining: $in.remaining
@@ -30,24 +32,21 @@
 
     <If on={$ctx.lookup.action == Lookup.Action.Register}>
         <Call
-            fn="stage"
-            in={[
-                $ctx.lookup.root,
-                $ctx.lookup.value,
-                $ctx.lookup.remaining
-            ]}
-            setter={[$store.publication.effect]}
+            module="register"
+            in={{
+                types: $in.request.view.graph.types,
+                type_id: $ctx.lookup.value,
+                root: $ctx.lookup.root,
+                remaining: $ctx.lookup.remaining,
+                end: $in.end,
+                published: $in.published
+            }}
         />
-
-        <Call fn="read" in={$store.publication.effect} />
 
         <Return
             value={{
-                request: $in.request,
-                value: $ctx.read.value,
-                remaining: $ctx.read.remaining,
-                action: Lookup.Action.Continue,
-                diagnostic: null
+                ...$in,
+                ...$ctx.register
             }}
         />
     </If>

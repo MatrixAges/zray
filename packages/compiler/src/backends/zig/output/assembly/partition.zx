@@ -1,8 +1,11 @@
 import { original_root_file, signatures_file } from "./const"
 
-import type { Partition } from "./model"
+import type { File, Partition } from "./model"
 
-export type Input = string
+export type Input = {
+    signatures: string,
+    originals: File[]
+}
 
 export type Output = Partition
 
@@ -10,8 +13,9 @@ export default function (in: Input): Output {
     return {
         signatures_file: {
             path: signatures_file,
-            source: in
+            source: in.signatures
         },
-        original_root_path: original_root_file
+        original_root_path: original_root_file,
+        originals: in.originals
     }
 }

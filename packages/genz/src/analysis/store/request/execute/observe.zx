@@ -1,0 +1,89 @@
+import bytes from "std:bytes"
+
+import builtin from "../../../../ast/context/builtin"
+import field from "../../../../ast/context/field"
+import identifier from "../../../../ast/context/identifier"
+import primitive from "../../../../ast/context/primitive"
+import result from "../../../../ast/statements/builder/result"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsPrimitive
+} from "../../../../printer/model/expressions"
+import { claim_field, observe_method } from "../../claim/const"
+import invalidate from "../../claim/invalidate"
+import { self_name } from "../../lifecycle/const"
+import { Policy } from "../../lifecycle/model"
+import method from "../method"
+
+import type { State as Input, State as Output } from "../model"
+
+export default function (in: Input): Output {
+    if (in.policy == Policy.ReadOnly) {
+        return in
+    }
+
+    const slot_name = bytes.fromText("location")
+    const value_name = bytes.fromText("observed")
+
+    const claim = field({
+        state: in.context,
+        target: in.self,
+        name: bytes.fromText(claim_field)
+    })
+
+    const slot = identifier({
+        state: claim.state,
+        name: slot_name
+    })
+
+    const value = identifier({
+        state: slot.state,
+        name: value_name
+    })
+
+    const word = primitive({
+        state: value.state,
+        value: ExpressionsPrimitive.Usize
+    })
+
+    const any = primitive({
+        state: word.state,
+        value: ExpressionsPrimitive.Anytype
+    })
+
+    const return_type = builtin({
+        state: any.state,
+        name: ExpressionsBuiltinName.TypeOf,
+        arguments: [value.id]
+    })
+
+    const invalidated = invalidate({
+        context: return_type.state,
+        statements: in.statements,
+        claim: claim.id,
+        address: slot.id
+    })
+
+    return method({
+        state: {
+            ...in,
+            context: invalidated.context,
+            statements: result({
+                state: invalidated.statements,
+                value: value.id
+            })
+        },
+        name: bytes.fromText(observe_method),
+        names: [
+            bytes.fromText(self_name),
+            slot_name,
+            value_name
+        ],
+        types: [
+            in.request_pointer,
+            word.id,
+            any.id
+        ],
+        return_type: return_type.id
+    })
+}

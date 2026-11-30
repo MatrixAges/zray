@@ -12,6 +12,7 @@
             <Call fn="bounds" in={$ctx.project} />
 
             <Call fn="value" />
+            <Call fn="detach" />
             <Call fn="prepare" />
             <Call fn="update" />
 
@@ -21,7 +22,18 @@
         <Case value={Mutation.Mode.Push}>
             <Call fn="value" in={$ctx.project} />
 
-            <Call fn="reserve" />
+            <Call fn="reserve_size" />
+
+            <Call fn="detach" in={$ctx.reserve_size.state} />
+
+            <Call
+                fn="reserve"
+                in={{
+                    state: $ctx.detach,
+                    count: $ctx.reserve_size.count
+                }}
+            />
+
             <Call fn="prepare" />
             <Call fn="append" />
             <Call fn="cast" />

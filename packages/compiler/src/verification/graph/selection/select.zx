@@ -1,29 +1,33 @@
 import integers from "std:integer"
-import rowList from "core/column_view/row_list"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
-import memory from "memory"
 import columns from "memory/columns"
 
+import field from "../../execution/expression/field"
 import choose from "../../predicate/choose"
-import { Action } from "./model"
 
-import type { Input, Output } from "./model"
+import type { Value as Field } from "../../execution/expression/effect/model"
+import type { Input, Node, Operand, Output } from "./model"
 
 export type { Input, Output } from "./model"
 
 export default function select(in: Input): Output {
-    const { types, type_id, condition, yes, no, layout } = in
+    const { types, type_id, condition, yes, no, layout, previous } = in
+
+    const empty: Node = {
+        first: 0,
+        end: 0
+    }
 
     const plan: Output = in.plan ?? {
-        steps: [],
-        size: 1,
+        nodes: [empty],
+        leaves: [],
         valid: true
     }
 
     const destination = in.destination ?? 0
-    const yes_text = columns.readBorrowedRowText(yes, layout.text, true)
-    const no_text = columns.readBorrowedRowText(no, layout.text, true)
+    const yes_text = yes.text
+    const no_text = no.text
 
     if (yes_text != null && no_text != null) {
         const text = choose({
@@ -32,70 +36,67 @@ export default function select(in: Input): Output {
             no: no_text
         })
 
+        const expression = match {
+            text == yes_text => yes_text,
+            text == no_text => no_text,
+            _ => text
+        }
+
         return {
             ...plan,
-            steps: plan.steps.push({
-                destination,
-                action: Action.Text,
+            leaves: plan.leaves.push({
+                row: destination,
                 type_id,
-                text: match {
-                    text == yes_text => yes_text,
-                    text == no_text => no_text,
-                    _ => text
-                },
-                transient: text != yes_text && text != no_text,
-                first: 0,
-                end: 0
+                expression
             })[0]
         }
     }
 
-    if (yes_text != null || no_text != null) {
+    const borrowed = no.borrowed
+    const count = yes.fields.length / layout.width
+
+    const right_count = match {
+        borrowed == null => no.end - no.first,
+        _ => borrowed.length / layout.width
+    }
+
+    const scalar_mismatch = yes_text != null || no_text != null
+
+    if (scalar_mismatch || count != right_count) {
         return {
             ...plan,
             valid: false
         }
     }
 
-    const width = layout.width
+    const shared = borrowed != null && columns.sameBorrowedBytes(yes.fields, borrowed)
 
-    const left = rowList({
-        row: yes,
-        offset: layout.children,
-        width
-    })
-
-    const right = rowList({
-        row: no,
-        offset: layout.children,
-        width
-    })
-
-    const count = left.length / width
-
-    if (left.length != right.length) {
+    if (count == 0 || shared) {
         return {
             ...plan,
-            valid: false
+            nodes: plan.nodes.with(destination, {
+                ...empty,
+                borrowed: yes.fields
+            })
         }
     }
 
-    if (count == 0 || columns.sameBorrowedBytes(left, right)) {
-        return {
-            ...plan,
-            steps: plan.steps.push({
-                destination,
-                action: Action.Reuse,
-                type_id,
-                source: left,
-                first: 0,
-                end: 0
-            })[0]
-        }
-    }
-
-    const start = plan.size
+    const start = plan.nodes.length
     const end = start + count
+
+    const group = {
+        ...empty,
+        first: start,
+        end
+    }
+
+    const reserved = loop(plan.nodes.with(destination, group), {
+        while: nodes => nodes.length < end,
+        next: nodes => {
+            nodes = nodes.push(empty)[0]
+        }
+    })
+
     const row = integers.widen(type_id)
     const object = kind(types.kinds[row]) == Kind.Object
     const first = integers.widen(types.first[row])
@@ -104,28 +105,47 @@ export default function select(in: Input): Output {
     return loop({
         index: 0,
         plan: {
-            size: end,
-            valid: true,
-            steps: plan.steps.push({
-                destination,
-                action: Action.Allocate,
-                type_id,
-                first: start,
-                end
-            })[0]
+            ...plan,
+            nodes: reserved
         }
     }, {
         while: state => state.plan.valid && state.index < count,
         next: state => {
             const index = state.index
-            const offset = index * width
+            const left = field([
+                yes,
+                layout,
+                index
+            ])
+            const selected: Field? = match {
+                borrowed != null => field([
+                    {
+                        fields: borrowed,
+                        safe: yes.safe
+                    },
+                    layout,
+                    index
+                ]),
+                _ => null
+            }
+
+            const operand: Operand = match {
+                selected != null => {
+                    text: selected.text,
+                    borrowed: selected.fields,
+                    first: 0,
+                    end: 0
+                },
+                _ => previous[no.first + index]
+            }
 
             state.plan = select({
                 types,
                 type_id: children[first + index],
                 condition,
-                yes: memory.borrowU8Range(left, offset, width),
-                no: memory.borrowU8Range(right, offset, width),
+                yes: left,
+                no: operand,
+                previous,
                 layout,
                 destination: start + index,
                 plan: state.plan

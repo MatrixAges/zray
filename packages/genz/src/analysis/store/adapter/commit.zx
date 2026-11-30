@@ -4,17 +4,30 @@ import integers from "std:integer"
 import call from "../../../ast/context/call"
 import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
+import primitive from "../../../ast/context/primitive"
 import result from "../../../ast/context/result"
 import declaration from "../../../ast/declarations/append_function"
+import append from "../../../ast/fields/append"
+import { ExpressionsPrimitive } from "../../../printer/model/expressions"
+import { prepared_method, prepared_name } from "../claim/const"
 import { commit_name } from "../const"
 import { self_name, parent_name, changes_name } from "./const"
+import forwardPrepared from "./forward_prepared"
 import parameters from "./parameters"
 import returnType from "./return_type"
 
-import type { Patched as Input, Readable as Output } from "./model"
+import type { Patched, Readable as Output } from "./model"
+
+export type Input = {
+    changes: Patched,
+    prepared: bool
+}
 
 export default function (in: Input): Output {
-    const initial = in.readable.state
+    const { changes, prepared } = in
+
+    const initial = changes.readable.state
+    const name = prepared ? prepared_method : commit_name
 
     const self = identifier({
         state: initial.context,
@@ -30,26 +43,65 @@ export default function (in: Input): Output {
     const callee = field({
         state: parent.state,
         target: parent.id,
-        name: bytes.fromText(commit_name)
+        name: bytes.fromText(name)
     })
 
-    const invoke = call({
+    const edit = identifier({
         state: callee.state,
+        name: bytes.fromText(prepared_name)
+    })
+
+    const arguments = match {
+        prepared => [
+            changes.patch,
+            edit.id
+        ],
+        _ => [changes.patch]
+    }
+
+    const invoke = call({
+        state: edit.state,
         callee: callee.id,
-        arguments: [in.patch],
+        arguments,
         fallible: true
     })
+
+    const forwarded = match {
+        !prepared => invoke,
+        _ => forwardPrepared([
+            invoke,
+            parent.id
+        ])
+    }
 
     const args = parameters({
         state: {
             ...initial,
-            context: invoke.state
+            context: forwarded.state
         },
         name: bytes.fromText(changes_name),
         comptime_parameter: false
     })
 
-    const type_node = returnType(args.state)
+    const any = primitive({
+        state: args.state.context,
+        value: ExpressionsPrimitive.Anytype
+    })
+
+    const type_node = returnType({
+        ...args.state,
+        context: any.state,
+        fields: match {
+            prepared => append({
+                table: args.state.fields,
+                name: bytes.fromText(prepared_name),
+                value: any.id,
+                default_value: null,
+                comptime_parameter: false
+            }),
+            _ => args.state.fields
+        }
+    })
 
     const body = integers.narrow(
         integers.widen(initial.source.bases.statement_base) +
@@ -58,7 +110,7 @@ export default function (in: Input): Output {
 
     const context = result({
         state: type_node.state.context,
-        value: invoke.id
+        value: forwarded.id
     })
 
     const declared = declaration({
@@ -68,9 +120,9 @@ export default function (in: Input): Output {
                 integers.widen(initial.source.declaration_base) +
                     initial.declarations.tags.length
             ),
-            name: bytes.fromText(commit_name),
+            name: bytes.fromText(name),
             parameters_start: args.first,
-            parameters_count: 2,
+            parameters_count: prepared ? 3 : 2,
             return_type: type_node.id,
             body_start: body,
             body_count: 1,
@@ -82,7 +134,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        ...in.readable,
+        ...changes.readable,
         state: {
             ...type_node.state,
             context: {

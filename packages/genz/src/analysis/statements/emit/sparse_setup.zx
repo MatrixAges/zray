@@ -1,0 +1,204 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import host from "lowering_host"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import initialize from "../../../ast/context/initialize"
+import integer from "../../../ast/context/integer"
+import invoke from "../../../ast/context/method"
+import origin from "../../../ast/rows/origin"
+import retainText from "../../../ast/rows/retain_text"
+import statements from "../../../ast/statements/builder/initialize"
+import open from "../../../ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "../../../printer/model/expressions"
+import { claim_method, prepared_method, resolve_method } from "../../store/claim/const"
+import { context_name } from "../../store/const"
+import hasMethod from "../../store/has_method"
+import slotName from "../../store/retain_slot_name"
+import bind from "../../store/transaction/sparse_bind"
+
+import type { Scope } from "../../../ast/statements/builder/model"
+import type { Input as Operands } from "../../collections/update/sparse_operands"
+import type { Edit } from "../../store/transaction/sparse_model"
+import type { Context } from "../traversal/execute/model"
+
+export type Input = {
+    context: Context,
+    edit: Edit,
+    result?: u32
+}
+
+export type Output = {
+    operands: Operands,
+    scopes: Scope[],
+    enabled: u32,
+    available: u32,
+    matches: u32,
+    capture: u8[]
+}
+
+export default function (in: Input): Output {
+    const { context, edit } = in
+    const { frame, writer } = context
+
+    const source = host.lowerExpression(frame, edit.source, false, null, null, null)
+
+    const replacement =
+        host.lowerExpression(frame, edit.replacement, false, null, null, null)
+
+    const index: u32? = match {
+        edit.index == null => null,
+        _ => host.lowerExpression(frame, edit.index, false, null, null, null)
+    }
+
+    const result: u32? = match {
+        in.result == null => null,
+        _ => host.lowerExpression(frame, in.result, false, null, null, null)
+    }
+
+    const bases = origin(writer)
+
+    const receiver = identifier({
+        state: initialize(bases),
+        name: bytes.fromText(context_name)
+    })
+
+    const claim_support = hasMethod({
+        state: receiver.state,
+        context: receiver.id,
+        method: claim_method
+    })
+
+    const commit_support = hasMethod({
+        state: claim_support.state,
+        context: receiver.id,
+        method: prepared_method
+    })
+
+    const prepared = binary({
+        state: commit_support.state,
+        operator: Op.LogicalAnd,
+        left: claim_support.id,
+        right: commit_support.id
+    })
+
+    const resolve_support = hasMethod({
+        state: prepared.state,
+        context: receiver.id,
+        method: resolve_method
+    })
+
+    const enabled = binary({
+        state: resolve_support.state,
+        operator: Op.LogicalAnd,
+        left: prepared.id,
+        right: resolve_support.id
+    })
+
+    const available = invoke({
+        state: enabled.state,
+        target: receiver.id,
+        path: [claim_method],
+        arguments: []
+    })
+
+    const capture = bytes.fromText("zx_claim")
+
+    const claim = identifier({
+        state: available.state,
+        name: capture
+    })
+
+    const slot_name = slotName([
+        writer,
+        integers.widen(edit.slot)
+    ])
+
+    const local_slot = integer({
+        state: claim.state,
+        value: integers.widen(edit.slot)
+    })
+
+    const version = builtin({
+        state: local_slot.state,
+        name: Builtin.IntFromPtr,
+        arguments: [source]
+    })
+
+    const resolved = invoke({
+        state: version.state,
+        target: receiver.id,
+        path: [resolve_method],
+        arguments: [
+            local_slot.id,
+            version.id
+        ]
+    })
+
+    const supported = open(statements(bases.statement_base))
+    const executing = open(supported.state)
+
+    const slot = bind({
+        context: resolved.state,
+        statements: executing.state,
+        name: "zx_sparse_slot",
+        value: resolved.id
+    })
+
+    const missing = integer({
+        state: slot.context,
+        value: 0
+    })
+
+    const same = binary({
+        state: missing.state,
+        operator: Op.NotEqual,
+        left: slot.id,
+        right: missing.id
+    })
+
+    const name = retainText([
+        writer,
+        bytes.fromText(edit.field)
+    ])
+
+    const column = field({
+        state: same.state,
+        target: source,
+        name
+    })
+
+    const aligned = open(slot.statements)
+
+    return {
+        operands: {
+            context: column.state,
+            statements: aligned.state,
+            receiver: receiver.id,
+            slot: slot.id,
+            slot_name,
+            old: source,
+            column: column.id,
+            claim: claim.id,
+            replacement,
+            field: name,
+            result,
+            index
+        },
+        scopes: [
+            supported,
+            executing,
+            aligned
+        ],
+        enabled: enabled.id,
+        available: available.id,
+        matches: same.id,
+        capture
+    }
+}

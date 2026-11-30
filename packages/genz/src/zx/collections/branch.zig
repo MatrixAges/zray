@@ -54,6 +54,7 @@ pub fn lowerUpdate(self: *Lower, id: ir.ExprId) Error!node.ExpressionId {
             .cache = &cache,
             .first = self.plan.slot_first,
             .transfers = self.plan.transfers,
+            .store_backed = self.placement.store_backed,
             .deferred_lists = self.deferred_lists,
             .in_place = flags.in_place,
             .grow = flags.grow,

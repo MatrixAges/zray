@@ -36,7 +36,7 @@ cache_reads: []u64 = &.{},
 cache: @import("expression_map.zig").Map(ir.ExprId) = .empty,
 plans: []const @import("uniqueness/root.zig").Plan = &.{},
 plan: @import("uniqueness/root.zig").Plan = .{ .flags = &.{} },
-placement: struct { scratch_sites: []const ?bool = &.{}, scratch_loops: []const u32 = &.{}, used: u32 = 0 } = .{},
+placement: struct { scratch_sites: []const ?bool = &.{}, scratch_loops: []const u32 = &.{}, store_backed: []const bool = &.{}, ephemeral_getters: []const bool = &.{}, used: u32 = 0 } = .{},
 
 serial: usize = 0,
 capture: ?@import("capture/seed.zig").Boundary = null,

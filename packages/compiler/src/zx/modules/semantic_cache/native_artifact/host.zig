@@ -10,21 +10,7 @@ const publishing = @import("generated_native_artifact_publish");
 const PublishInput = std.meta.Child(publishing.Input);
 
 pub fn create(allocator: std.mem.Allocator, entry: Native, fingerprint: [32]u8, error_allocator: std.mem.Allocator, reporter: *zx.Reporter, span: zx.Span) zx.Error!Artifact.Result {
-    var scratch = std.heap.ArenaAllocator.init(allocator);
-
-    defer scratch.deinit();
-
-    const temp = scratch.allocator();
     const key = entry.key();
-    var source: @import("../../native.zig").Declaration = .{ .owner = key };
-
-    const result = source.analyze(temp, &entry) catch |err| switch (err) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-        else => return fail(error_allocator, reporter, entry, span, .contract, 0, try std.fmt.allocPrint(temp, "internal compiler error: generated native analysis failed with {s}", .{@errorName(err)})),
-    };
-
-    if (result.diagnostic.message.len != 0) return fail(error_allocator, reporter, entry, span, std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), result.diagnostic.code) orelse unreachable, @intCast(result.diagnostic.start), result.diagnostic.message);
-
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -49,17 +35,19 @@ pub fn create(allocator: std.mem.Allocator, entry: Native, fingerprint: [32]u8, 
     const publish_input: PublishInput = .{
         .declaration = &declaration,
         .key = key,
-        .types = try zx.columns.bridge(@FieldType(PublishInput, "types"), temp, result.delta),
-        .origins = try zx.columns.bridge(@FieldType(PublishInput, "origins"), temp, result.origins),
-        .exports = try zx.columns.bridge(@FieldType(PublishInput, "exports"), temp, result.exports),
-        .members = try zx.columns.bridge(@FieldType(PublishInput, "members"), temp, result.members),
+        .source = entry.source,
+        .namespace_bytes = entry.namespace,
         .target = zx.columns.pointer(@FieldType(PublishInput, "target"), @as(*const TypeTail.Target, &type_tail.target)),
     };
 
-    const value = publishing.executeIn(payload, &publish_input) catch |err| switch (err) {
+    const result = publishing.executeIn(payload, &publish_input) catch |err| switch (err) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
+
+    if (result.diagnostic.message.len != 0) return fail(error_allocator, reporter, entry, span, std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), result.diagnostic.code) orelse unreachable, @intCast(result.diagnostic.start), result.diagnostic.message);
+
+    const value = result.published.?;
 
     try type_tail.commit(value.publication);
 

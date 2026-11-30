@@ -1,9 +1,5 @@
-import {
-    ProjectImportRoute,
-    ProjectSourceAction
-} from "./model"
-
-import type { ProjectImportTarget, ProjectSourceSelection } from "./model"
+import type { SourceAction } from "../../load/model"
+import type { ProjectImportRoute, ProjectImportTarget } from "./model"
 
 export enum Step {
     Route,
@@ -14,7 +10,6 @@ export enum Step {
     RememberNative,
     BindLegacy,
     Resolve,
-    SelectSource,
     LoadLibrary,
     Bind,
     RejectSource,
@@ -27,7 +22,8 @@ export enum Step {
 export type Effect = {
     step: Step,
     route?: ProjectImportRoute,
-    action?: ProjectSourceAction,
+    action?: SourceAction,
+    path?: string,
     row?: u64,
     native_row?: u32,
     flag?: bool,

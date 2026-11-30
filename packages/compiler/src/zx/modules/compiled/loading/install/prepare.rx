@@ -32,10 +32,13 @@
         />
     </If>
 
-    <If on={$in.installation.reserve.count != 0}>
+    <If on={$in.installation.functions.source.files.length != 0}>
         <Call
             module="../../../artifact/materializing/publication/reserve_columns"
-            in={$in.installation.reserve}
+            in={{
+                current: $in.installation.functions.first,
+                count: $in.installation.functions.source.files.length
+            }}
         />
     </If>
 

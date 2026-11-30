@@ -26,10 +26,17 @@ export type Types = {
     scalars?: Table
 }
 
+export type Body = FunctionInput.Pick("symbols", "expressions", "contracts") &
+    Attributes & {
+        stores: Stores,
+        control: Control,
+        input_type: u32,
+        output_type: u32,
+        native_module?: u32
+    }
+
 export type Views = {
-    body?: FunctionInput,
-    control?: Control,
-    attributes?: Attributes,
+    body?: Body,
     stores: Stores,
     types: TypeTail,
     scalars?: Table,

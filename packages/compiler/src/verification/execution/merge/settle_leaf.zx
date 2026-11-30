@@ -1,0 +1,27 @@
+import type { Result } from "../../graph/workflow/model"
+import type { Retention } from "./model"
+
+export type Input = [Retention, Result]
+
+export type Output = Retention
+
+export default function (in: Input): Output {
+    const [cursor, result] = in
+    const { leaf, plan } = cursor
+
+    const row = plan.leaves[leaf].row
+    const node = plan.nodes[row]
+
+    return {
+        ...cursor,
+        leaf: leaf + 1,
+        failure: result.failure,
+        plan: {
+            ...plan,
+            nodes: plan.nodes.with(row, {
+                ...node,
+                text: result.name
+            })
+        }
+    }
+}

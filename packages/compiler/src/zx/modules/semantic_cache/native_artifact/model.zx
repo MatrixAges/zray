@@ -45,3 +45,13 @@ export type Published = {
     exports: Surface,
     members: PublishedMembers
 }
+
+export type Build = Request.Omit("base", "origins") & {
+    declaration: Declaration,
+    target: TypeTail
+}
+
+export type Result = {
+    diagnostic: Diagnostic,
+    published?: Published
+}

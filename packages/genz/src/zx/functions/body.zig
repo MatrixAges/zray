@@ -14,7 +14,7 @@ fn Store(comptime name: []const u8) type {
 fn initial(comptime name: []const u8) Store(name) {
     if (comptime @hasField(std.meta.Child(Store(name)), "row")) return &.{ .row = null };
 
-    return &.{ .command = null, .errors = null, .span = 0, .references = &.{}, .scratch_sites = &.{}, .scratch_loops = &.{} };
+    return &.{ .command = null, .errors = null, .span = 0, .references = &.{}, .scratch_sites = &.{}, .scratch_loops = &.{}, .store_backed = &.{}, .ephemeral_getters = &.{} };
 }
 
 const Host = struct {
@@ -39,7 +39,7 @@ const Host = struct {
 
                     switch (next.command.?) {
                         .Prepare => {
-                            body.placement = .{ .scratch_sites = next.scratch_sites, .scratch_loops = next.scratch_loops };
+                            body.placement = .{ .scratch_sites = next.scratch_sites, .scratch_loops = next.scratch_loops, .store_backed = next.store_backed, .ephemeral_getters = next.ephemeral_getters };
                             const errors = try @import("../error_effects.zig").program(body);
 
                             try @import("context.zig").prepare(body, errors);
@@ -122,6 +122,7 @@ pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declarat
             .expressions = zx.columns.pointer(@FieldType(Placement, "expressions"), @as(*const zx.ir.ExpressionTable, &self.program.expressions)), .symbols = self.program.symbols.count(),
             .types = &zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Placement, "types")), self.program.types),
             .native_modules = self.program.functions.native_modules, .pure = self.pure_functions, .tasks = self.entry_flags.tasks,
+            .functions = &zx.columns.borrow(std.meta.Child(@FieldType(Placement, "functions")), @as(*const zx.ir.FunctionTable, &self.program.functions)),
         },
         .contracts = &contracts,
         .transaction = &transaction,

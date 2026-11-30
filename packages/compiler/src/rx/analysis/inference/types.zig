@@ -1138,29 +1138,6 @@ pub fn readNonNull(graph: *Self, source: Id, span: zx.Span) zx.Error!Id {
 const query_rule = @import("generated_rx_optional_query");
 const QueryInput = std.meta.Child(query_rule.Input);
 const QueryView = std.meta.Child(@FieldType(QueryInput, "view"));
-const QueryStore = std.meta.Child(@FieldType(query_rule.zx_pending, "store_0"));
-const QueryEffect = std.meta.Child(QueryStore);
-
-const QueryFrame = struct {
-    graph: *Self,
-    topology: OptionalTopology(QueryView) = undefined,
-    view: QueryView = undefined,
-    spans: []const zx.Span = undefined,
-    fn bind(self: *QueryFrame) void {
-        const rows = self.graph.nodes.slice();
-
-        self.topology.bind(self.graph);
-
-        self.spans = rows.items(.span);
-
-        self.view = .{
-            .graph = &self.topology.graph,
-            .known = &self.topology.known,
-            .parents = self.topology.parents,
-            .allowed = rows.items(.allowed),
-        };
-    }
-};
 
 pub fn hintOptional(graph: *Self, source: Id) zx.Error!?Id {
     if (comptime !generated) return optional_seed.hint(graph, source);
@@ -1169,44 +1146,38 @@ pub fn hintOptional(graph: *Self, source: Id) zx.Error!?Id {
 }
 
 fn queryOptional(graph: *Self, source: Id, mode: @FieldType(QueryInput, "mode"), span: ?zx.Span) zx.Error!?Id {
-    var frame: QueryFrame = .{ .graph = graph };
+    var topology: OptionalTopology(QueryView) = undefined;
 
-    frame.bind();
+    topology.bind(graph);
 
     const input: QueryInput = .{
-        .view = &frame.view,
+        .view = &.{ .graph = &topology.graph, .known = &topology.known, .parents = topology.parents, .allowed = graph.nodes.items(.allowed) },
         .mode = mode,
         .value = @backingInt(source),
     };
 
-    const Host = struct {
-        frame: *QueryFrame,
-        span: ?zx.Span,
-        reply: *QueryEffect,
-        store_0: *QueryStore,
-        pub fn commit(host: *@This(), pending: query_rule.zx_pending) zx.Error!void {
-            const command = pending.store_0 orelse return;
-            const current = host.frame;
-            const result = try Known.registerPayload(current.graph, command.value, command.remaining, host.span orelse current.spans[command.root]);
+    var table = graph.pending.known_types.state;
+    var host: Known.Host = .{ .store_0 = &table };
 
-            current.bind();
-
-            host.reply.* = .{
-                .root = command.root,
-                .value = @backingInt(result.node),
-                .remaining = result.remaining,
-            };
-        }
+    const result = query_rule.executeIn(graph.pending.allocator, &input, &host) catch |err| return switch (err) {
+        error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+        else => @import("frontend").project.executionError(err),
     };
 
-    var reply: QueryEffect = .{ .root = 0, .value = 0, .remaining = 0 };
-    var store: QueryStore = &reply;
-    var host: Host = .{ .frame = &frame, .span = span, .reply = &reply, .store_0 = &store };
-    var buffer: [512]u8 = undefined;
-    var scratch = std.heap.BufferFirstAllocator.init(&buffer, graph.scratch);
-    const result = query_rule.executeIn(scratch.allocator(), &input, &host) catch |err| return @import("frontend").project.executionError(err);
+    for (result.published) |batch| {
+        const origin = span orelse graph.nodes.items(.span)[batch.root];
 
-    if (result.diagnostic) |issue| return graph.reporter.fail(.unsupported, frame.spans[issue.root], issue.message);
+        for (batch.types) |type_id| _ = try graph.add(.{ .known = @fromBackingInt(type_id) }, origin);
+    }
+
+    graph.pending.known_types.state = table;
+
+    if (result.failure) |failure| return if (failure.action == .Invalid)
+        Known.invalid(graph, span orelse graph.nodes.items(.span)[failure.root])
+    else
+        error.OutOfMemory;
+
+    if (result.diagnostic) |issue| return graph.reporter.fail(.unsupported, graph.nodes.items(.span)[issue.root], issue.message);
 
     return if (result.value) |id| @fromBackingInt(id) else null;
 }

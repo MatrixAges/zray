@@ -39,7 +39,6 @@ const Request = struct {
     current: Current,
     reporter: *zx.Reporter,
     span: zx.Span,
-    fingerprint: [32]u8,
     slot: entries.Pending,
     result: Loaded.Result = undefined,
 };
@@ -52,7 +51,6 @@ pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: C
         .current = current,
         .reporter = reporter,
         .span = span,
-        .fingerprint = try digest(allocator, entry),
         .slot = .{ .allocator = self.allocator, .entries = &self.items },
     };
 
@@ -72,9 +70,9 @@ pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: C
 
     const input: Input = .{
         .slot = &slot,
+        .fingerprint = &.{ .fields = &.{ entry.key(), entry.specifier, entry.path, entry.source, entry.module }, .namespace = entry.namespace },
         .lookup = &.{
             .candidate = if (candidate) |*value| value else null,
-            .source = &request.fingerprint,
             .context = &empty_context,
         },
     };
@@ -101,7 +99,7 @@ pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: C
                 .Build => {
                     job.cache.analyzed += 1;
 
-                    try buildNativeCacheEntry(job);
+                    try buildNativeCacheEntry(job, effect.digest.?[0..32].*);
                 },
                 .Reserve => try job.slot.stage(effect.bucket.?),
                 .Validate => try validateNativeCacheEntry(job),
@@ -110,7 +108,7 @@ pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: C
         }
     };
 
-    var snapshot: Effect = .{ .step = .Restore, .restored = null, .row = null, .bucket = null };
+    var snapshot: Effect = .{ .step = .Restore, .restored = null, .row = null, .bucket = null, .digest = null };
     var store: State = &snapshot;
     var host: Host = .{ .request = &request, .cached = cached, .snapshot = &snapshot, .store_0 = &store };
     var arena = std.heap.ArenaAllocator.init(current.backing);
@@ -136,9 +134,9 @@ fn restoreEntry(request: *Request, cached: *const entries.Entry) std.mem.Allocat
     return true;
 }
 
-fn buildNativeCacheEntry(request: *Request) zx.Error!void {
+fn buildNativeCacheEntry(request: *Request, fingerprint: [32]u8) zx.Error!void {
     const creation = @import("native_artifact/host.zig");
-    const artifact = try creation.create(request.cache.allocator, request.native.*, request.fingerprint, request.allocator, request.reporter, request.span);
+    const artifact = try creation.create(request.cache.allocator, request.native.*, fingerprint, request.allocator, request.reporter, request.span);
 
     request.slot.value = .{
         .result = artifact,
@@ -155,25 +153,4 @@ fn validateNativeCacheEntry(request: *Request) zx.Error!void {
         error.InvalidIr => return request.reporter.fail(.module, request.span, "native declarations produced invalid interface IR"),
         else => return request.reporter.fail(.module, request.span, "native interface artifact could not be mapped into the project"),
     };
-}
-
-fn digest(allocator: std.mem.Allocator, entry: Native) std.mem.Allocator.Error![32]u8 {
-    const fields = [_][]const u8{ entry.key(), entry.specifier, entry.path, entry.source, entry.module };
-    const generated = @import("generated_semantic_cache_native_fingerprint");
-    var buffer: [2048]u8 = undefined;
-    var backing = std.heap.BufferFirstAllocator.init(&buffer, allocator);
-    var arena = std.heap.ArenaAllocator.init(backing.allocator());
-
-    defer arena.deinit();
-
-    const input: std.meta.Child(generated.Input) = .{ .fields = &fields, .namespace = entry.namespace };
-
-    const result = generated.executeIn(arena.allocator(), &input) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => unreachable,
-    };
-
-    std.debug.assert(result.len == 32);
-
-    return result[0..32].*;
 }

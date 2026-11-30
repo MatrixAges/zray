@@ -1,0 +1,19 @@
+<Module>
+    <Type from="model" as="Merge" />
+
+    <Args in={Merge.Retention} out={Merge.Retention} />
+
+    <Call fn="leaf" in={$in} />
+
+    <Call module="../../graph/workflow/run" />
+
+    <Call
+        fn="settle_leaf"
+        in={[
+            $in,
+            $ctx.run
+        ]}
+    />
+
+    <Return value={$ctx.settle_leaf} />
+</Module>

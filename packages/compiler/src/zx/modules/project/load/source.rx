@@ -1,7 +1,8 @@
 <Module>
     <Type from="model" as="Load" />
+    <Type from="source_model" as="Sources" />
 
-    <Args in={Load.Source} out={Load.SourcePlan} />
+    <Args in={Sources.Source} out={Load.SourcePlan} />
 
     <Call fn="is_rx" in={$in.path} />
 
@@ -35,7 +36,7 @@
         <Call
             fn="admit"
             in={{
-                states: $in.states,
+                states: $in.sources.states,
                 row: $ctx.lookup,
                 depth: $in.depth
             }}

@@ -7,10 +7,8 @@ const Current = restore.Current;
 const Publication = PublicationView;
 const validation = @import("../../../ir/validate.zig");
 const generated = @import("generated_semantic_restore");
-const publish_entry = @import("generated_semantic_restore_publish");
 const rollback = @import("generated_semantic_restore_rollback");
 const Input = std.meta.Child(generated.Input);
-const PublishInput = std.meta.Child(publish_entry.Input);
 
 pub const Frame = struct {
     module: *const Artifact.Module,
@@ -29,21 +27,10 @@ pub const Frame = struct {
         for (type_slots, &type_counts) |slot, *count| count.* = slot.*;
 
         const payload_position = current.payloads.checkpoint();
+        const function_count = current.functions.count();
+        const origin_count = origin_slots[0].*;
 
         self.publication.bind(self);
-
-        const input: Input = .{
-            .planning = planning,
-            .checkpoint = &.{
-                .types = &type_counts,
-                .origin_count = origin_slots[0].*,
-                .function_count = current.functions.count(),
-            },
-            .columns = if (self.publication.has_columns) &self.publication.columns else null,
-        };
-
-        const restored = (generated.executeIn(self.workspace, &input) catch |err|
-            return Artifact.publicationError(err)) orelse return error.InvalidModule;
 
         errdefer {
             self.publication.surface.release(self.payload);
@@ -52,9 +39,9 @@ pub const Frame = struct {
 
             const saved = rollback.executeValue(empty.allocator(), &.{
                 .current_function_count = current.functions.count(),
-                .function_count = restored.saved.function_count,
-                .type_counts = restored.saved.type_counts,
-                .origin_count = restored.saved.origin_count,
+                .function_count = function_count,
+                .type_counts = &type_counts,
+                .origin_count = origin_count,
             }) catch unreachable;
 
             if (saved.function_count) |count| current.functions.retainPrefix(@intCast(count));
@@ -65,15 +52,16 @@ pub const Frame = struct {
             current.payloads.rewind(payload_position);
         }
 
-        const publish_input: PublishInput = .{
-            .views = &self.publication.input,
-            .plan = try zx.columns.bridge(@FieldType(PublishInput, "plan"), self.workspace, &restored.plan),
-            .mappings = zx.columns.pointer(@FieldType(PublishInput, "mappings"), restored.mappings),
+        var host = self.publication.surface.host(self.payload, current.functions, current.allocator);
+        host.scratch = self.workspace;
+
+        const input: Input = .{
+            .planning = planning,
+            .publication = &self.publication.input,
+            .max_offset = std.math.maxInt(usize),
         };
 
-        var host = self.publication.surface.host(self.payload, current.functions, current.allocator);
-
-        const published = publish_entry.executeIn(self.payload, &publish_input, &host) catch |err|
+        const published = generated.executeIn(self.payload, &input, &host) catch |err|
             return Artifact.publicationError(err);
 
         const committed = published orelse return error.InvalidModule;
@@ -113,34 +101,24 @@ pub fn run(module: *const Artifact.Module, current: *const Current, temporary: s
 
 pub const PublicationView = struct {
     const ir = zx.ir;
-    const Nodes = @import("../../artifact/nodes.zig");
-    const remap = @import("../../artifact/nodes/remap.zig");
     const linked = Artifact.LinkedProgram;
     const destination = @import("../../artifact.zig").FunctionPublication.Descriptors;
     const Surface = @import("../../artifact/surface.zig").Publication;
     const Restored = @import("../restore.zig").Restored;
     const TypeTail = @import("../../../analysis/semantic/merging/publication/view.zig");
     const scalar_rows = @import("../../../analysis/semantic/merging/commit.zig").scalar_rows;
-    const restore_entry = @import("generated_semantic_restore");
-    const RestoreInput = std.meta.Child(restore_entry.Input);
-    const PublicationInput = std.meta.Child(@FieldType(PublishInput, "views"));
+    const PublicationInput = std.meta.Child(@FieldType(Input, "publication"));
     const Body = std.meta.Child(@typeInfo(@FieldType(PublicationInput, "body")).optional.child);
-    const Control = @typeInfo(@FieldType(PublicationInput, "control")).optional.child;
     const Stores = std.meta.Child(@FieldType(PublicationInput, "stores"));
-    const Attributes = std.meta.Child(@typeInfo(@FieldType(PublicationInput, "attributes")).optional.child);
     const Table = std.meta.Child(@typeInfo(@FieldType(PublicationInput, "scalars")).optional.child);
     const Destination = std.meta.Child(@FieldType(PublicationInput, "functions"));
     const Empty = std.meta.Child(@FieldType(PublicationInput, "empty"));
-    const Columns = std.meta.Child(@typeInfo(@FieldType(RestoreInput, "columns")).optional.child);
     const Self = @This();
     offsets: TypeTail.Offsets,
     types: TypeTail,
     scalars: Table,
-    body: remap.FunctionView(Body),
-    attributes: Attributes,
+    body: Body,
     stores: Stores,
-    columns: Columns,
-    has_columns: bool,
     surface: Surface(std.meta.Child(@FieldType(PublicationInput, "surface"))),
     functions: Destination,
     empty: Empty,
@@ -149,31 +127,23 @@ pub const PublicationView = struct {
         const module = frame.module;
         const target = frame.current;
         const source = if (module.function) |*value| value else null;
-        var control_source: ?Control = null;
 
         self.surface.init(module.exports, module.constant_exports, .{ .mapped = &.{} });
 
-        self.has_columns = source != null and !frame.decoded;
-
         if (source) |value| {
-            const empty_nodes: Nodes = .{
-                .allocator = frame.payload,
-                .types = .{ .mapped = &.{} },
-                .functions = .{ .indexed = &.{} },
-                .native_modules = .{ .indexed = &.{} },
-            };
-
-            self.body.init(&empty_nodes, value, null);
-
-            if (value.body.root != null) control_source = zx.columns.pointer(Control, value.body.control);
-
-            self.attributes = .{
+            self.body = .{
+                .input_type = @backingInt(value.input_type),
+                .output_type = @backingInt(value.output_type),
+                .native_module = if (value.external) |external| @backingInt(external.module) else null,
                 .ownership = @fromBackingInt(@intCast(@backingInt(value.output_ownership))),
                 .store_mode = @fromBackingInt(@intCast(@backingInt(value.store_mode))),
                 .root = if (value.body.root) |id| @backingInt(id) else null,
+                .stores = zx.columns.pointer(@FieldType(Body, "stores"), &value.stores),
+                .symbols = zx.columns.pointer(@FieldType(Body, "symbols"), &value.symbols),
+                .expressions = zx.columns.pointer(@FieldType(Body, "expressions"), &value.expressions),
+                .contracts = zx.columns.pointer(@FieldType(Body, "contracts"), &value.contracts),
+                .control = zx.columns.pointer(@FieldType(Body, "control"), value.body.control),
             };
-
-            if (self.has_columns) self.columns = remap.functionColumns(Columns, value);
         }
 
         self.offsets = TypeTail.offsets(target.types);
@@ -189,9 +159,7 @@ pub const PublicationView = struct {
         self.empty = destination.emptyBody(Empty);
 
         self.input = .{
-            .body = if (source != null) &self.body.input else null,
-            .control = control_source,
-            .attributes = if (source != null) &self.attributes else null,
+            .body = if (source != null) &self.body else null,
             .stores = &self.stores,
             .types = zx.columns.pointer(@FieldType(PublicationInput, "types"), @as(*const TypeTail.Target, &self.types.target)),
             .scalars = if (empty_types) &self.scalars else null,

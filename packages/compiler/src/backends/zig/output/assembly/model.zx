@@ -1,4 +1,7 @@
 import type { TextColumn } from "memory"
+import type { File, Input as Inventory, OriginalFunctions } from "../inventory/model"
+
+export type { File } from "../inventory/model"
 
 export type Counts = {
     public_count: u64,
@@ -28,11 +31,6 @@ export type Public = Sources & {
     names: TextColumn
 }
 
-export type File = {
-    path: string,
-    source: string
-}
-
 export type Module = {
     name: string,
     file: string
@@ -45,7 +43,8 @@ export type Headers = {
 
 export type Partition = {
     signatures_file: File,
-    original_root_path: string
+    original_root_path: string,
+    originals: File[]
 }
 
 export type PublicOutput = {
@@ -56,15 +55,17 @@ export type PublicOutput = {
 
 export type Input = {
     partitioned: bool,
-    function_count: u64,
     public: Public,
-    support: Sources,
+    inventory: Inventory,
     types: string,
-    signatures: string
+    signatures: string,
+    separator: string
 }
 
 export type Output = {
     sections: Sections,
     files: File[],
-    modules: Module[]
+    functions: File[],
+    modules: Module[],
+    original?: OriginalFunctions
 }

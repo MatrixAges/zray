@@ -2,6 +2,116 @@ const std = @import("std");
 const application = @import("application");
 const State = @import("zxc_state");
 
+test "a failing second edit preserves both Objects and Region roots" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    var state = State{ .arena = &arena };
+
+    defer state.deinit();
+
+    try state.initialize();
+
+    _ = try execute(&state, &small(0, 1, null));
+
+    const first = state.value_0;
+    const second = state.value_1;
+    const left_first = first.untouched[0] == 31;
+    const left = if (left_first) first.items else second.items;
+    const right = if (left_first) second.items else first.items;
+    const root = state.retained.?;
+    const next = root.next;
+    var input = small(0, 0, null);
+
+    input.second_index = left.len;
+
+    {
+        var request = state.request();
+
+        defer request.deinit();
+
+        try std.testing.expectError(error.IndexOutOfBounds, request.execute(&input));
+        try std.testing.expectEqual(null, request.retained);
+        try std.testing.expectEqual(first, state.value_0);
+        try std.testing.expectEqual(second, state.value_1);
+        try std.testing.expectEqual(root, state.retained.?);
+        try std.testing.expectEqual(next, root.next);
+    }
+
+    try std.testing.expectEqualSlices(u64, &.{ 11, 9 }, left);
+    try std.testing.expectEqualSlices(u64, &.{ 2, 3 }, right);
+    try std.testing.expectEqualSlices(u64, &.{31}, if (left_first) first.untouched else second.untouched);
+    try std.testing.expectEqualSlices(u64, &.{41}, if (left_first) second.untouched else first.untouched);
+
+    input.second_index = input.index;
+
+    const recovered = try execute(&state, &input);
+
+    try std.testing.expectEqualSlices(u64, &.{ 10, 9 }, recovered.after);
+}
+
+test "a host snapshot of a generated column survives append in a later execution" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    var state = State{ .arena = &arena };
+
+    defer state.deinit();
+
+    try state.initialize();
+
+    _ = try execute(&state, &small(0, 1, null));
+
+    const first = state.value_0;
+    const second = state.value_1;
+    const left_first = first.untouched[0] == 31;
+    const before = if (left_first) first.items else second.items;
+    const untouched = if (left_first) first.untouched else second.untouched;
+    const tail = before[1..];
+    var input = small(0, 1, null);
+    input.append = true;
+
+    const report = try execute(&state, &input);
+    const after = if (left_first) state.value_0.items else state.value_1.items;
+    const shared = if (left_first) state.value_0.untouched else state.value_1.untouched;
+
+    if (left_first) {
+        try std.testing.expectEqual(second, state.value_1);
+    } else {
+        try std.testing.expectEqual(first, state.value_0);
+    }
+
+    try std.testing.expect(before.ptr != after.ptr);
+    try std.testing.expectEqual(untouched.ptr, shared.ptr);
+    try std.testing.expectEqual(before.ptr, report.before.ptr);
+    try std.testing.expectEqual(after.ptr, report.after.ptr);
+    try std.testing.expectEqualSlices(u64, &.{9}, tail);
+    try std.testing.expectEqualSlices(u64, &.{ 11, 9, 6, 9 }, after);
+}
+
+test "a helper's interior Store slice survives a later publication in the same execution" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    var state = State{ .arena = &arena };
+
+    defer state.deinit();
+
+    try state.initialize();
+
+    var input = small(0, 1, null);
+    input.capture_at = 3;
+
+    const report = try execute(&state, &input);
+
+    try std.testing.expectEqualSlices(u64, &.{6}, report.before);
+    try std.testing.expectEqualSlices(u64, &.{ 11, 9 }, report.after);
+    try std.testing.expect(report.before.ptr != report.after[1..].ptr);
+}
+
 test "a failing nested Store loop preserves both Objects and the same State can execute again" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
 
@@ -182,6 +292,10 @@ fn scan(probe: []const u64, cursor: u64, rounds: u64, publishes: bool) !struct {
             .publish_at = if (publishes) 64 else 65,
             .probe_rounds = rounds,
             .keep_slice = null,
+            .append = null,
+            .second_index = null,
+            .capture_at = null,
+            .captured = null,
         });
 
         try std.testing.expectEqual(@as(u64, 64), value.cursor);
@@ -223,7 +337,20 @@ const Peak = struct {
 };
 
 fn small(cursor: u64, index: u64, fail_at: ?u64) std.meta.Child(application.Input) {
-    return .{ .cursor = cursor, .limit = 3, .index = index, .fail_at = fail_at, .probe = null, .publish_at = null, .probe_rounds = null, .keep_slice = null };
+    return .{
+        .cursor = cursor,
+        .limit = 3,
+        .index = index,
+        .fail_at = fail_at,
+        .probe = null,
+        .publish_at = null,
+        .probe_rounds = null,
+        .keep_slice = null,
+        .append = null,
+        .second_index = null,
+        .capture_at = null,
+        .captured = null,
+    };
 }
 
 fn execute(state: *State, input: application.Input) !application.Output {

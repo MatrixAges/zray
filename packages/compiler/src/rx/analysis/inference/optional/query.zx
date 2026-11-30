@@ -1,5 +1,5 @@
 import type { State as Known } from "core/integer/map/model"
-import type { Graph } from "./model"
+import type { Graph, Published } from "./model"
 import type { Action } from "./payload"
 
 export enum Mode {
@@ -18,7 +18,8 @@ export type Guard = {
 export type Input = Guard & {
     allowed: u16?[],
     mode: Mode,
-    remaining?: u64
+    remaining?: u64,
+    published?: Published[]
 }
 
 export type Output = {

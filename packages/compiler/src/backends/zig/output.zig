@@ -80,8 +80,7 @@ pub const tree = struct {
     const File = partition.File;
 
     pub fn write(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocator, output: []const u8, bundle: Bundle, partitions: u32) !void {
-        const groups = try inventory.group(allocator, bundle.modules);
-        const prepared = try assembly.prepare(allocator, &bundle, groups, partitions != 0);
+        const prepared = try assembly.prepare(allocator, &bundle, partitions != 0);
         var scratch = std.heap.ArenaAllocator.init(workspace);
 
         defer scratch.deinit();
@@ -94,7 +93,7 @@ pub const tree = struct {
                 .scratch = scratch.allocator(),
                 .bundle = &bundle,
                 .tree = prepared,
-                .functions = groups.functions,
+                .functions = prepared.functions,
                 .partitions = partitions,
             };
 
@@ -171,7 +170,13 @@ pub const tree = struct {
         }
         fn originals(self: *Frame) !void {
             const slots = self.tree.sections;
-            self.original = try inventory.originals(self.allocator, self.scratch, self.functions, self.tree.files[slots.originals..slots.original_root]);
+
+            self.original = if (comptime available)
+                self.tree.original.?
+
+            else
+                try inventory.originals(self.allocator, self.scratch, self.functions, self.tree.files[slots.originals..slots.original_root]);
+
             self.tree.files[slots.original_root].source = try partition.indexedRoot(self.allocator, self.workspace, self.original, null);
         }
 
@@ -208,18 +213,22 @@ pub const assembly = struct {
     pub const Assembly = struct {
         files: []File,
         modules: []Module,
+        functions: []File,
         sections: Sections,
+        original: ?Partition.layout.FunctionFiles = null,
     };
-    pub fn prepare(allocator: std.mem.Allocator, bundle: *const Bundle, groups: Inventory.Groups, partitioned: bool) !Assembly {
+    pub fn prepare(allocator: std.mem.Allocator, bundle: *const Bundle, partitioned: bool) !Assembly {
         const public_count = bundle.public_modules.len;
 
         if (comptime !available) {
+            const groups = try Inventory.seedGroup(allocator, bundle.modules);
             const counts: Counts = .{ .public_count = public_count, .support_count = groups.support.len, .function_count = groups.functions.len, .partitioned = partitioned };
             const sections = seed.positions(counts);
 
             const prepared: Assembly = .{
                 .files = try allocator.alloc(File, sections.length),
                 .modules = try allocator.alloc(Module, public_count),
+                .functions = groups.functions,
                 .sections = sections,
             };
 
@@ -230,30 +239,34 @@ pub const assembly = struct {
 
         const entry = @import("generated_output_assembly");
         const Request = std.meta.Child(entry.Input);
-        const support = memory.borrowReadFields(.{ .paths = "path", .bodies = "source" }, groups.support);
+        const modules = memory.borrowReadFields(.{ .names = "name", .bodies = "source" }, bundle.modules);
         const public_paths = memory.borrowNestedColumn([]const u8, &.{ "file", "name" }, bundle.public_modules);
         const public_bodies = memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, bundle.public_modules);
         const public_names = memory.borrowTextColumn("name", bundle.public_modules);
 
         const input: Request = .{
             .partitioned = partitioned,
-            .function_count = groups.functions.len,
             .public = &.{
                 .paths = @ptrCast(&public_paths),
                 .bodies = @ptrCast(&public_bodies),
                 .count = public_count,
                 .names = @ptrCast(&public_names),
             },
-            .support = &support.bind(std.meta.Child(@FieldType(Request, "support"))),
+            .inventory = &modules.bind(std.meta.Child(@FieldType(Request, "inventory"))),
             .types = bundle.types,
             .signatures = bundle.signatures orelse "",
+            .separator = std.fs.path.sep_str,
         };
 
         const output = try entry.executeIn(allocator, &input);
-        const sections = sectionFields(Sections, output.sections);
-        const files = try zx.columns.bridge([]File, allocator, output.files);
 
-        return .{ .files = files, .modules = try zx.columns.bridge([]Module, allocator, output.modules), .sections = sections };
+        return .{
+            .files = try zx.columns.bridge([]File, allocator, output.files),
+            .modules = try zx.columns.bridge([]Module, allocator, output.modules),
+            .functions = try zx.columns.bridge([]File, allocator, output.functions),
+            .sections = sectionFields(Sections, output.sections),
+            .original = if (output.original) |columns| zx.columns.view(Partition.layout.FunctionFiles, columns) else null,
+        };
     }
     fn sectionFields(comptime Target: type, source: anytype) Target {
         var result: Target = undefined;
@@ -265,29 +278,10 @@ pub const assembly = struct {
     pub const Inventory = struct {
         const ModuleFile = @import("modules.zig").File;
         const FunctionFiles = Partition.layout.FunctionFiles;
-        pub const Groups = struct { functions: []File, support: []File };
+        const Groups = struct { functions: []File, support: []File };
 
-        pub fn group(allocator: std.mem.Allocator, modules: []const ModuleFile) !Groups {
+        fn seedGroup(allocator: std.mem.Allocator, modules: []const ModuleFile) !Groups {
             const files = try allocator.alloc(File, modules.len);
-
-            errdefer allocator.free(files);
-
-            const count = if (comptime available) try split(allocator, modules, files) else seedSplit(modules, files);
-
-            return .{ .functions = files[0..count], .support = files[count..] };
-        }
-        fn split(allocator: std.mem.Allocator, modules: []const ModuleFile, files: []File) !usize {
-            const entry = @import("generated_output_inventory");
-            const source = memory.borrowReadFields(.{ .names = "name", .bodies = "source" }, modules);
-            const grouped = try entry.executeIn(allocator, &source.bind(std.meta.Child(entry.Input)));
-
-            for (grouped.files, files) |item, *slot| {
-                slot.* = .{ .path = item.path, .source = item.source };
-            }
-
-            return @intCast(grouped.function_count);
-        }
-        fn seedSplit(modules: []const ModuleFile, files: []File) usize {
             const prefix = "zxc_module_";
             var count: usize = 0;
 
@@ -309,7 +303,7 @@ pub const assembly = struct {
                 }
             }
 
-            return count;
+            return .{ .functions = files[0..count], .support = files[count..] };
         }
         pub fn originals(allocator: std.mem.Allocator, workspace: std.mem.Allocator, functions: []const File, files: []File) !FunctionFiles {
             if (comptime !available) {
@@ -325,24 +319,7 @@ pub const assembly = struct {
                 }
 
                 return .{ .paths = function_paths, .names = function_names, .sizes = function_sizes };
-            }
-
-            const entry = @import("generated_output_originals");
-            const source = memory.borrowReadFields(.{ .names = "path", .bodies = "source" }, functions);
-            const Request = std.meta.Child(entry.Input);
-            var input: Request = undefined;
-
-            source.fill(&input);
-
-            input.separator = std.fs.path.sep_str;
-
-            const result = try entry.executeIn(allocator, &input);
-
-            for (result.files, files) |item, *slot| {
-                slot.* = .{ .path = item.path, .source = item.source };
-            }
-
-            return zx.columns.view(FunctionFiles, result);
+            } else @compileError("Native original inventory is only used by the seed compiler");
         }
     };
 };

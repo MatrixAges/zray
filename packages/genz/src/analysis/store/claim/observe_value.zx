@@ -1,0 +1,38 @@
+import conditional from "../../../ast/context/conditional"
+import invoke from "../../../ast/context/method"
+import hasMethod from "../has_method"
+import { observe_method } from "./const"
+
+import type { State, Node as Output } from "../../../ast/context/model"
+
+export type Input = {
+    state: State,
+    receiver: u32,
+    slot: u32,
+    value: u32
+}
+
+export default function (in: Input): Output {
+    const support = hasMethod({
+        state: in.state,
+        context: in.receiver,
+        method: observe_method
+    })
+
+    const observed = invoke({
+        state: support.state,
+        target: in.receiver,
+        path: [observe_method],
+        arguments: [
+            in.slot,
+            in.value
+        ]
+    })
+
+    return conditional({
+        state: observed.state,
+        condition: support.id,
+        yes: observed.id,
+        no: in.value
+    })
+}

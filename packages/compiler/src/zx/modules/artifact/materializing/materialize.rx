@@ -8,7 +8,7 @@
         in={{
             table: $in.table,
             origins: $in.origins,
-            plan: $in.plan.state
+            plan: $in.prepared.plan.state
         }}
     />
 
@@ -16,8 +16,8 @@
         fn="natives"
         in={{
             modules: $in.modules,
-            plan: $in.plan.natives,
-            mapping: $in.plan.state.mapping
+            plan: $in.prepared.plan.natives,
+            mapping: $in.prepared.plan.state.mapping
         }}
     />
 
@@ -25,18 +25,78 @@
         <Call
             fn="signatures"
             in={{
-                source: $in.views.declarations,
-                plan: $in.plan.functions,
-                types: $in.plan.state.mapping,
-                natives: $in.plan.natives.mapping
+                source: $in.functions.pick([
+                    "files",
+                    "input_types",
+                    "output_types",
+                    "ownership",
+                    "native_inputs",
+                    "native_modules",
+                    "native_members",
+                    "native_exports",
+                    "native_allocators",
+                    "native_io",
+                    "native_process",
+                    "native_tuples",
+                    "native_fallible",
+                    "native_errors",
+                    "native_concurrent"
+                ]),
+                plan: $in.prepared.plan.functions,
+                types: $in.prepared.plan.state.mapping,
+                natives: $in.prepared.plan.natives.mapping
             }}
         />
 
         <If on={$ctx.signatures != null}>
-            <Call module="content" in={$in.views.content} />
+            <Call fn="mappings" in={$in.prepared.plan} />
+
+            <Call
+                module="select_body"
+                in={{
+                    functions: $in.functions,
+                    entry: $in.entry,
+                    file: $in.file,
+                    max_offset: $in.max_offset,
+                    body: $in.prepared.body,
+                    mappings: $ctx.mappings
+                }}
+            />
+
+            <Call
+                module="content"
+                in={{
+                    function: $ctx.select_body,
+                    entry_stores: $in.entry.stores,
+                    type_mapping: $ctx.mappings.types,
+                    copy_entry_stores: $in.prepared.body.copy_entry_stores
+                }}
+            />
 
             <If on={$ctx.content.valid}>
-                <Call module="../surface/extract" in={$in.views.surface} />
+                <Call
+                    module="../surface/extract"
+                    in={{
+                        exported: {
+                            ...$in.views.surface.exported,
+                            types: $ctx.mappings.types
+                        },
+                        imported: {
+                            ...$in.views.surface.imported,
+                            types: $ctx.mappings.types
+                        },
+                        function_imports: {
+                            source: $in.views.surface.function_imports,
+                            types: $ctx.mappings.types,
+                            functions: $ctx.mappings.functions
+                        },
+                        members: {
+                            source: $in.views.surface.members,
+                            types: $ctx.mappings.types,
+                            functions: $ctx.mappings.functions
+                        }
+                    }}
+                />
 
                 <Call fn="../path" in={$in.views.path} />
 

@@ -132,8 +132,6 @@ pub const FunctionPublication = struct {
         }
     }
     pub const Descriptors = struct {
-        const materialize = @import("generated_artifact_external_record");
-
         pub fn function(value: anytype) ir.Function {
             return .{
                 .file_name = value.file,
@@ -169,17 +167,6 @@ pub const FunctionPublication = struct {
                 .{};
         }
 
-        pub fn ownExternal(allocator: std.mem.Allocator, value: ir.External, module: ir.NativeModuleId) Error!ir.External {
-            const input = borrowExternal(std.meta.Child(materialize.Input), value);
-
-            const owned = zx.columns.invoke(materialize.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-                else => return error.InvalidModule,
-            };
-
-            return applyExternal(value, module, owned);
-        }
-
         pub fn borrowExternal(comptime Input: type, value: ir.External) Input {
             return .{
                 .members = value.member,
@@ -187,16 +174,6 @@ pub const FunctionPublication = struct {
                 .export_name = value.export_name,
                 .parameters = if (value.input) |native| native.names else null,
             };
-        }
-        pub fn applyExternal(value: ir.External, module: ir.NativeModuleId, owned: anytype) ir.External {
-            var result = value;
-            result.module = module;
-            result.member = owned.members;
-            result.errors = owned.errors;
-            result.export_name = owned.export_name;
-            result.input = if (owned.parameters) |parameters| .{ .names = parameters } else null;
-
-            return result;
         }
         pub fn emptyBody(comptime Body: type) Body {
             return .{

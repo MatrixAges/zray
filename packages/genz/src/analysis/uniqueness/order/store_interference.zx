@@ -1,0 +1,53 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Input as Placement } from "./placement_model"
+
+export type Input = {
+    plan: Placement,
+    first: u64,
+    last: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { source, order } = in.plan
+    const { expressions, native_modules } = source
+    const { time, finish } = order.nodes
+
+    const first = finish[in.first]
+    const last = finish[in.last]
+
+    return loop({
+        row: 0,
+        blocked: false
+    }, {
+        while: state => state.row < expressions.kinds.length && !state.blocked,
+        next: state => {
+            const row = state.row
+            const done = finish[row]
+            const nested = done == last && time[row] > time[in.last]
+            const between = done >= first && (done < last || nested)
+            const call = expressions.kinds[row] == ExpressionKind.Call
+
+            const candidate = (
+                - between
+                - and done != max_u32
+                - and call
+            )
+
+            if (candidate) {
+                const payload = integers.widen(expressions.payloads[row])
+                const callee = integers.widen(expressions.call_functions[payload])
+
+                state.blocked = expressions.call_store_count[payload] != 0 ||
+                    native_modules[callee] != null
+            }
+
+            state.row += 1
+        },
+        return: state => state.blocked
+    })
+}

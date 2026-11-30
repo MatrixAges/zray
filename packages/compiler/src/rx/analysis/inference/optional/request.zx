@@ -1,4 +1,6 @@
+import type { Action as RegistrationAction } from "../known/model"
 import type { Action } from "./lookup"
+import type { Published } from "./model"
 import type { Input } from "./query"
 
 export type View = Input.Pick("graph", "known", "parents", "allowed")
@@ -7,12 +9,12 @@ export type Request = Input.Pick("mode", "value") & {
     view: View
 }
 
-export type Cursor = {
+export type Cursor = Result.Omit("value") & {
     request: Request,
     value: u32,
     remaining?: u64,
     action: Action,
-    diagnostic?: Diagnostic
+    end: u64
 }
 
 export type Diagnostic = {
@@ -20,7 +22,14 @@ export type Diagnostic = {
     message: string
 }
 
+export type Failure = {
+    action: RegistrationAction,
+    root: u32
+}
+
 export type Result = {
     value?: u32,
-    diagnostic?: Diagnostic
+    diagnostic?: Diagnostic,
+    published: Published[],
+    failure?: Failure
 }

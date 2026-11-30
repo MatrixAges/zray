@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
 
+import boolean from "../../../../ast/context/boolean"
 import call from "../../../../ast/context/call"
 import field from "../../../../ast/context/field"
 import identifier from "../../../../ast/context/identifier"
@@ -12,15 +13,24 @@ import type { Prepared as Output } from "../model"
 export type Input = {
     context: Context,
     value: u32,
+    detached_owner?: u32,
     reserved?: bool
 }
 
 export default function (in: Input): Output {
-    const owner = field({
-        state: in.context,
-        target: in.value,
-        name: bytes.fromText(owner_field)
-    })
+    const detached = in.detached_owner
+
+    const owner = match {
+        detached != null => {
+            state: in.context,
+            id: detached
+        },
+        _ => field({
+            state: in.context,
+            target: in.value,
+            name: bytes.fromText(owner_field)
+        })
+    }
 
     const items = field({
         state: owner.state,
@@ -57,11 +67,17 @@ export default function (in: Input): Output {
         fallible: !reserved
     })
 
-    const owned = field({
-        state: copied.state,
-        target: in.value,
-        name: bytes.fromText(owned_field)
-    })
+    const owned = match {
+        detached != null => boolean({
+            state: copied.state,
+            value: false
+        }),
+        _ => field({
+            state: copied.state,
+            target: in.value,
+            name: bytes.fromText(owned_field)
+        })
+    }
 
     return {
         context: owned.state,

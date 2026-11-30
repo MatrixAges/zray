@@ -1,9 +1,11 @@
 import type { Modules } from "core/native_module_table/model"
 import type { Input as Dependencies } from "../dependencies/traversal/model"
+import type { Retained } from "../result/publication/model"
 import type { Batch } from "../signature/model"
+import type { BodyColumns } from "../signature/publication/model"
 import type { Input as Admission } from "./admission/model"
 import type { Preparation as Body } from "./body/model"
-import type { Source, Output as PreparedBody } from "./body/request"
+import type { Source } from "./body/request"
 
 export enum Status {
     Ready,
@@ -20,10 +22,12 @@ export type Input = Body.Pick("entry", "stores") & {
     dependencies: Dependencies.Omit("functions"),
     path: string,
     source?: Source,
-    max_offset: u64
+    max_offset: u64,
+    empty: BodyColumns
 }
 
 export type Output = {
     status: Status,
-    body?: PreparedBody
+    entry?: Retained,
+    linked?: u32
 }

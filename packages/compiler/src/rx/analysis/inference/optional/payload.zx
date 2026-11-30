@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import representative from "../forest/borrowed_root"
 import find from "../known/find"
 import { Route } from "./model"
@@ -43,7 +45,8 @@ export default function (in: Input): Output {
                 value: state.value,
                 root: state.value,
                 remaining: state.remaining,
-                route: Route.Boundary
+                route: Route.Boundary,
+                published: in.published
             })
 
             state.remaining = result.remaining
@@ -62,10 +65,15 @@ export default function (in: Input): Output {
                     state.value = registered
                 }
             } else if (result.route == Route.Boundary) {
-                state.root = representative({
-                    parents,
-                    value: result.value
-                })
+                state.root = match {
+                    in.published != null &&
+                        integers.widen(result.value) >= parents.length =>
+                        result.value,
+                    _ => representative({
+                        parents,
+                        value: result.value
+                    })
+                }
                 state.action = Action.Depth
             } else {
                 state.value = result.value

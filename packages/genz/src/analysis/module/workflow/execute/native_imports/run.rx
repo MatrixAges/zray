@@ -1,0 +1,48 @@
+<Module>
+    <Type from="prepare" as="Prelude" />
+    <Type from="../../../exports/source" as="Ast" />
+
+    <Args in={Prelude.Input} out={void} />
+
+    <Store from="../emission" as="emission" />
+
+    <Call fn="../../../../../ast/rows/count/declarations" in={$in.writer} />
+    <Call fn="prepare" in={$in} />
+
+    <Call module="../../../../imports/build" />
+
+    <Call fn="../../../exports/source.requireAllocation" in={$ctx.build.valid} />
+
+    <Call
+        fn="../../../exports/source.publishAstRows"
+        in={[
+            $in.writer,
+            {
+                expression: {
+                    source: $ctx.build.expressions,
+                    forms: $ctx.build.forms,
+                    ownership: Ast.AstPayloadOwnership.Owned
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="aliases"
+        in={{
+            end: $ctx.declarations,
+            prelude_count: $in.standard.declarations.tags.length,
+            offsets: $ctx.build.alias_offsets
+        }}
+    />
+
+    <Call
+        fn="../publish_declarations"
+        in={{
+            rows: $ctx.build.declarations,
+            borrow_text: false,
+            native_aliases: $ctx.aliases
+        }}
+        setter={[$store.emission.operation]}
+    />
+</Module>

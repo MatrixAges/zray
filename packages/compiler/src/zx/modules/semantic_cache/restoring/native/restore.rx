@@ -1,15 +1,16 @@
 <Module>
     <Type from="restore_input" as="Restore" />
     <Type from="result" as="Result" />
+    <Type from="publish_model" as="Publication" />
 
-    <Args in={Restore.Input} out={Result.Result} />
+    <Args in={Restore.Input} out={Publication.Output} />
 
-    <If on={$in.admission != null}>
+    <If on={$in.preparation.admission != null}>
         <Call
             module="admit"
             in={{
-                request: $in.validation.request,
-                imports: $in.admission
+                request: $in.preparation.validation.request,
+                imports: $in.preparation.admission
             }}
         />
 
@@ -21,7 +22,7 @@
             />
         </If>
 
-        <Call module="validate" in={$in.validation} />
+        <Call module="validate" in={$in.preparation.validation} />
 
         <If on={!$ctx.validate}>
             <Return
@@ -32,7 +33,26 @@
         </If>
     </If>
 
-    <Call module="merge" in={$in} />
+    <Call module="merge" in={$in.preparation} />
 
-    <Return value={$ctx.merge} />
+    <If on={$ctx.merge.value != null}>
+        <Call
+            module="publish"
+            in={{
+                ...$ctx.merge.value,
+                ...$in.target,
+                signatures: $in.preparation.validation.request.signatures,
+                exported: $in.preparation.validation.request.exports,
+                namespace: $in.preparation.validation.request.declaration.namespace
+            }}
+        />
+
+        <Return value={$ctx.publish} />
+    </If>
+
+    <Return
+        value={{
+            status: $ctx.merge.status
+        }}
+    />
 </Module>

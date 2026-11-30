@@ -1,7 +1,6 @@
-import type { File, Headers, Partition, PublicOutput, Sections } from "./model"
+import type { File, Headers, Partition, PublicOutput } from "./model"
 
 export type Input = Headers & PublicOutput & {
-    sections: Sections,
     support: File[],
     partition?: Partition
 }
@@ -9,7 +8,7 @@ export type Input = Headers & PublicOutput & {
 export type Output = File[]
 
 export default function (in: Input): Output {
-    const { sections, partition } = in
+    const partition = in.partition
 
     const first: File[] = [in.types_file]
     const adapters = first.concat(in.adapters)[0]
@@ -25,17 +24,8 @@ export default function (in: Input): Output {
         return files.push(root)[0]
     }
 
-    const reserved: File = {
-        path: "",
-        source: ""
-    }
-
-    const originals = loop(files.push(partition.signatures_file)[0], {
-        while: rows => rows.length < sections.original_root,
-        next: rows => {
-            rows = rows.push(reserved)[0]
-        }
-    })
+    const partitioned = files.push(partition.signatures_file)[0]
+    const originals = partitioned.concat(partition.originals)[0]
 
     return originals.concat([
         {

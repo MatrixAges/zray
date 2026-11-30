@@ -1,3 +1,4 @@
+import type { Complete } from "core/function_table/complete"
 import type { Modules } from "core/native_module_table/model"
 import type { Table as Signatures } from "core/signature_table/model"
 import type { Stores } from "core/store_table/model"
@@ -7,25 +8,27 @@ import type {
     Output as Origins
 } from "../../../analysis/semantic/extracting/materializing/nominal"
 import type { Source as Dependencies } from "../dependencies/publish"
-import type { Plan } from "../planning/functions/model"
-import type { Extraction } from "../surface/model"
-import type { Input as Content } from "./content_model"
+import type { Prepared } from "../planning/prepare_model"
+import type { Entry } from "../roots/model"
+import type { Sources } from "../surface/model"
 import type { Owned } from "./function_model"
 
 export type Views = {
-    declarations: Signatures,
-    content: Content,
-    surface: Extraction,
+    surface: Sources,
     path: string,
     dependencies: Dependencies
 }
 
 export type Input = {
     views: Views,
+    functions: Complete,
+    entry: Entry,
+    file: string,
+    max_offset: u64,
     table: Table,
     origins: Bindings,
     modules: Modules,
-    plan: Plan
+    prepared: Prepared
 }
 
 export type Output = {

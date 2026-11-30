@@ -20,9 +20,7 @@ pub const Result = struct {
 };
 
 pub const Plan = struct {
-    registration: []const u64,
     entry: usize,
-    dependencies: []const u64,
     paths: []const []const u8 = &.{},
     buckets: []const ?u32 = &.{},
     offsets: []const u64 = &.{},
@@ -110,9 +108,7 @@ const Host = struct {
         const ordered = step.graph.?;
 
         frame.plan = .{
-            .registration = ordered.registration,
             .entry = @intCast(ordered.entry orelse return error.InvalidModule),
-            .dependencies = ordered.dependencies,
             .paths = ordered.paths,
             .buckets = ordered.buckets,
             .offsets = ordered.offsets,

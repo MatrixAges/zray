@@ -1,36 +1,36 @@
 import type { Table } from "core/type_table/model"
+import type { Value } from "../../execution/expression/effect/model"
 import type { Layout } from "../../terms/layout"
+
+export type Node = {
+    text?: string,
+    borrowed?: u8[],
+    first: u64,
+    end: u64
+}
+
+export type Leaf = {
+    row: u64,
+    type_id: u32,
+    expression: string
+}
+
+export type Output = {
+    nodes: Node[],
+    leaves: Leaf[],
+    valid: bool
+}
+
+export type Operand = Node
 
 export type Input = {
     types: Table,
     type_id: u32,
     condition: string,
-    yes: u8[],
-    no: u8[],
+    yes: Value,
+    no: Operand,
+    previous: Node[],
     layout: Layout,
     destination?: u64,
     plan?: Output
-}
-
-export enum Action {
-    Text,
-    Reuse,
-    Allocate
-}
-
-export type Step = {
-    destination: u64,
-    action: Action,
-    text?: string,
-    type_id: u32,
-    transient?: bool,
-    source?: u8[],
-    first: u64,
-    end: u64
-}
-
-export type Output = {
-    steps: Step[],
-    size: u64,
-    valid: bool
 }

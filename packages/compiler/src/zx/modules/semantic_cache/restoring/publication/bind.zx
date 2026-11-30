@@ -1,39 +1,72 @@
+import { Kind } from "../../../artifact/remapping/model"
+import sparse from "../../../artifact/remapping/sparse"
+
+import type { Control } from "core/control_table/model"
 import type { FunctionInput, Mapping } from "../../../artifact/remapping/model"
-import type { Input as Publication, Views } from "./model"
+import type { Attributes, Input as Publication, Views } from "./model"
 
 export type Input = Publication.Pick("views", "mappings")
 
-export type Output = Views.Pick("body", "surface")
+export type Output = Views.Pick("surface") & {
+    body?: FunctionInput,
+    control?: Control,
+    attributes?: Attributes
+}
 
 export default function (in: Input): Output {
     const { views, mappings } = in
 
     const types: Mapping = {
-        ...views.surface.types,
-        dense: mappings.types
+        kind: Kind.Dense,
+        dense: mappings.types,
+        sparse: [],
+        planned: [],
+        first: 0,
+        prefix: 0,
+        count: 0
     }
 
     const source = views.body
 
     const body: FunctionInput? = match {
         source != null => {
-            ...source,
+            ...source.pick([
+                "symbols",
+                "expressions",
+                "contracts"
+            ]),
+            ports: {
+                input: source.input_type,
+                output: source.output_type,
+                native_module: source.native_module
+            },
+            stores: source.stores.types,
             types,
-            functions: {
-                ...source.functions,
-                sparse: mappings.functions
-            },
-            natives: {
-                ...source.natives,
-                sparse: mappings.modules
-            },
+            functions: sparse(mappings.functions),
+            natives: sparse(mappings.modules),
             candidate: mappings.candidate
         },
         _ => null
     }
 
+    const attributes: Attributes? = match {
+        source != null => source.pick([
+            "ownership",
+            "store_mode",
+            "root"
+        ]),
+        _ => null
+    }
+
+    const control: Control? = match {
+        source != null && source.root != null => source.control,
+        _ => null
+    }
+
     return {
         body,
+        control,
+        attributes,
         surface: {
             ...views.surface,
             types

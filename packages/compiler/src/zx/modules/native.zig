@@ -133,60 +133,13 @@ pub const Installation = struct {
     }
 };
 
-pub const Declaration = struct {
-    const rule = @import("generated_native_interface_load");
-    const Input = std.meta.Child(rule.Input);
-
-    owner: []const u8,
-    types: ir.TypeTable = .{},
-    origins: Origins.Table = .{},
-    shared: bool = false,
-    base_view: std.meta.Child(@FieldType(Input, "base")) = undefined,
-    origin_view: std.meta.Child(@FieldType(Input, "origins")) = undefined,
-    pub fn analyze(self: *Declaration, allocator: std.mem.Allocator, entry: *const Native) !rule.Output {
-        self.base_view = ir.TypeTable.borrow(@TypeOf(self.base_view), self.types);
-        self.origin_view = Origins.Table.borrow(@TypeOf(self.origin_view), self.origins);
-
-        const input: Input = .{
-            .source = entry.source,
-            .namespace_bytes = entry.namespace,
-            .base = &self.base_view,
-            .origins = &self.origin_view,
-            .owner_key = self.owner,
-            .shared = self.shared,
-        };
-
-        return rule.executeIn(allocator, &input);
-    }
-};
-
 pub fn deliver(project: *@import("project.zig").Project, entry: *const Native, module: ir.NativeModuleId, span: zx.Span) zx.Error!Result {
     const generated = @import("generated_native_interface_delivery");
     const Input = std.meta.Child(generated.Input);
     const MembersInput = std.meta.Child(@FieldType(Input, "member_targets"));
     const destination = @import("artifact.zig").FunctionPublication.Descriptors;
     const allocator = project.allocator;
-    var scratch = std.heap.ArenaAllocator.init(allocator);
-
-    defer scratch.deinit();
-
-    const temp = scratch.allocator();
     const owner = project.native_modules.view().at(@backingInt(module)).key();
-
-    var declaration: Declaration = .{
-        .owner = owner,
-        .types = project.types.view(),
-        .origins = project.nominal_origins.items.view(),
-        .shared = true,
-    };
-
-    const loaded = declaration.analyze(temp, entry) catch |err| switch (err) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-        else => return deliveryFailure(project, entry, span, .contract, 0, try std.fmt.allocPrint(temp, "internal compiler error: generated native analysis failed with {s}", .{@errorName(err)})),
-    };
-
-    if (loaded.diagnostic.message.len != 0) return deliveryFailure(project, entry, span, std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), loaded.diagnostic.code) orelse unreachable, @intCast(loaded.diagnostic.start), loaded.diagnostic.message);
-
     var types: TypeTail = undefined;
     const offsets = TypeTail.offsets(&project.types);
     const options: TypeTail.Options = .{ .allocator = allocator, .payload = allocator, .types = &project.types, .origins = &project.nominal_origins.items, .offsets = &offsets, .native_owner = owner };
@@ -194,10 +147,10 @@ pub fn deliver(project: *@import("project.zig").Project, entry: *const Native, m
     types.init(options);
 
     const input: Input = .{
-        .delta = try zx.columns.bridge(@FieldType(Input, "delta"), temp, loaded.delta),
-        .origins = try zx.columns.bridge(@FieldType(Input, "origins"), temp, loaded.origins),
-        .exports = try zx.columns.bridge(@FieldType(Input, "exports"), temp, loaded.exports),
-        .members = try zx.columns.bridge(@FieldType(Input, "members"), temp, loaded.members),
+        .source = entry.source,
+        .namespace_bytes = entry.namespace,
+        .base = &ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "base")), project.types.view()),
+        .origins = &Origins.Table.borrow(std.meta.Child(@FieldType(Input, "origins")), project.nominal_origins.items.view()),
         .owner = &.{ .path = entry.path, .namespace = entry.namespace, .module = @backingInt(module) },
         .types = zx.columns.pointer(@FieldType(Input, "types"), @as(*const TypeTail.Target, &types.target)),
         .member_targets = &.{
@@ -208,8 +161,10 @@ pub fn deliver(project: *@import("project.zig").Project, entry: *const Native, m
 
     const delivered = generated.executeIn(allocator, &input) catch |err| switch (err) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-        else => return deliveryFailure(project, entry, span, .contract, 0, try std.fmt.allocPrint(temp, "internal compiler error: generated native delivery failed with {s}", .{@errorName(err)})),
+        else => return deliveryFailure(project, entry, span, .contract, 0, try std.fmt.allocPrint(allocator, "internal compiler error: generated native delivery failed with {s}", .{@errorName(err)})),
     };
+
+    if (delivered.diagnostic.message.len != 0) return deliveryFailure(project, entry, span, std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), delivered.diagnostic.code) orelse unreachable, @intCast(delivered.diagnostic.start), delivered.diagnostic.message);
 
     const target: Installation = .{
         .allocator = allocator,
@@ -219,7 +174,7 @@ pub fn deliver(project: *@import("project.zig").Project, entry: *const Native, m
         .module = module,
     };
 
-    return target.publish(&types, delivered);
+    return target.publish(&types, delivered.published.?);
 }
 
 fn deliveryFailure(project: *@import("project.zig").Project, entry: *const Native, span: zx.Span, code: @FieldType(zx.Diagnostic, "code"), offset: usize, cause: []const u8) zx.Error {

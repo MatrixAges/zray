@@ -203,17 +203,10 @@ fn planPublication(workspace: std.mem.Allocator, exports: []const Export, functi
         else => unreachable,
     };
 
-    const members = try workspace.alloc(PublicMember, collected.members.len);
-    const ids_typed: []const FunctionId = @ptrCast(collected.member_ids);
-
-    for (collected.members, ids_typed, members) |item, id, *slot| {
-        slot.* = .{ .name = item.name, .function = id };
-    }
-
     return .{
         .roots = @ptrCast(collected.roots),
-        .member_ids = ids_typed,
-        .members = members,
+        .member_ids = @ptrCast(collected.member_ids),
+        .members = try zx.columns.bridge([]PublicMember, workspace, collected.members),
         .ends = collected.ends,
         .regular = collected.regular,
         .constant_only = collected.constant_only,
@@ -362,15 +355,14 @@ fn publishEntry(frame: *const Entries, index: usize, first: usize, end: usize) s
 fn functionEntry(allocator: std.mem.Allocator, library: *const Library, index: usize) (std.mem.Allocator.Error || error{InvalidModule})!zx.ir.Program {
     if (comptime !@import("parser_options").generated_parser) return @import("library_entry_seed.zig").create(allocator, library, index);
 
-    var program = try library.module(index);
+    var program = try library.moduleMetadata(index);
     const entry = @import("generated_library_entry");
     const Input = std.meta.Child(entry.Input);
+    const functions = zx.columns.borrow(std.meta.Child(@FieldType(Input, "functions")), @as(*const zx.ir.FunctionTable, &program.functions));
 
     const input: Input = .{
         .function_id = if (library.exports[index].function) |id| @backingInt(id) else null,
-        .input_type = @backingInt(program.input_type),
-        .output_type = @backingInt(program.output_type),
-        .store_count = program.stores.count(),
+        .functions = &functions,
     };
 
     const result = zx.columns.invoke(entry.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
@@ -378,9 +370,8 @@ fn functionEntry(allocator: std.mem.Allocator, library: *const Library, index: u
         else => unreachable,
     };
 
-    const wrapper = result orelse return program;
-
-    try frontend.applyForwardedBody(allocator, &program, wrapper);
+    if (result.selected) |body| frontend.applyFunctionBody(&program, body);
+    if (result.forwarded) |body| try frontend.applyForwardedBody(allocator, &program, body);
 
     return program;
 }

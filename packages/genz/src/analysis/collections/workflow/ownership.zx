@@ -1,0 +1,40 @@
+import integers from "std:integer"
+
+import type { Input as Operation } from "./model"
+
+export type Input = Operation.Pick(
+    "target",
+    "store_backed",
+    "frontier",
+    "in_place",
+    "grow",
+    "lazy",
+    "retract"
+)
+
+export type Output = Input.Omit("target", "store_backed") & {
+    detached: bool
+}
+
+export default function (in: Input): Output {
+    const target = integers.widen(in.target)
+
+    if (in.store_backed.length == 0 || !in.store_backed[target]) {
+        return {
+            ...in.omit([
+                "target",
+                "store_backed"
+            ]),
+            detached: false
+        }
+    }
+
+    return {
+        frontier: false,
+        in_place: false,
+        grow: false,
+        lazy: false,
+        retract: false,
+        detached: true
+    }
+}

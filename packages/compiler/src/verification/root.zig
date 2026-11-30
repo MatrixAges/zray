@@ -127,7 +127,7 @@ pub const Conditions = struct {
     returns: std.ArrayList(Return) = .empty,
     call_depth: usize = 0,
     graph: ?*Graph = null,
-    const Return = struct { path: []const u8, value: Value };
+    const Return = std.meta.Elem(@FieldType(Expression.Graph.MergeInput, "returns"));
 
     pub const Query = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(workflow.verify.Output), "query")).optional.child);
     pub const Model = struct { inputs: workflow.Bindings, output: expression.Evaluation, definitions: Graph.Definitions };
@@ -257,7 +257,7 @@ pub const Conditions = struct {
 
                         conditions.violations = checked.violations;
                     },
-                    .AppendUnit => try conditions.returns.append(conditions.allocator, .{ .path = self.continuation, .value = unit }),
+                    .AppendUnit => try conditions.appendReturn(self.continuation, &.{ .text = null, .fields = &.{}, .safe = "true" }),
                     .Merge => self.result = try ContractExecution.merge(conditions),
                 }
 
@@ -290,6 +290,9 @@ pub const Conditions = struct {
             return conditions.reporter.fail(if (diagnostic.unsupported) .unsupported else .contract, .{ .start = 0, .end = 0 }, diagnostic.message);
         }
     };
+    fn appendReturn(self: *Self, path: []const u8, value: Expression.Graph.MergeValue) std.mem.Allocator.Error!void {
+        try self.returns.append(self.allocator, try zx.columns.bridge(Return, self.allocator, .{ .path = path, .value = value.* }));
+    }
 };
 
 pub const ContractExecution = struct {
@@ -326,9 +329,7 @@ pub const ContractExecution = struct {
             const allocator = host.temporary;
 
             if (request.step == .Return) {
-                const value = terms.Evaluation.fromView(request.value.?).value;
-
-                return conditions.returns.append(conditions.allocator, .{ .path = request.path.?.path, .value = value });
+                return conditions.appendReturn(request.path.?.path, request.value.?);
             }
 
             var bindings = operation.bindings;
@@ -496,62 +497,10 @@ pub const ContractExecution = struct {
         };
     }
 
-    const merge_entry = @import("generated_merge_symbolic_returns");
-    const MergeStore = std.meta.Child(@FieldType(merge_entry.zx_pending, "store_0"));
-    const MergeSelection = std.meta.Child(MergeStore);
-    const merge_span: zx.Span = .{ .start = 0, .end = 0 };
-
-    const MergeHost = struct {
-        conditions: *const Conditions,
-        temporary: std.mem.Allocator,
-        store_0: *MergeStore,
-        pub fn commit(host: *MergeHost, pending: anytype) zx.Error!void {
-            const state = pending.store_0 orelse return;
-            const operation = state.operation.?;
-            const conditions = host.conditions;
-            const next = try host.temporary.create(MergeSelection);
-            next.* = state.*;
-            next.operation = null;
-
-            switch (operation.step) {
-                .Select => {
-                    const returned = &conditions.returns.items[@intCast(operation.row.?)];
-                    const previous = terms.Evaluation.fromView(state.value).value;
-                    const selected = try conditions.graph.?.select(conditions.program, conditions.program.output_type, returned.path, returned.value, previous, merge_span);
-                    next.value = try (terms.Evaluation{ .value = selected }).view(@TypeOf(next.value), host.temporary);
-                    next.term = returned.path;
-                },
-                .Boolean => next.term = try conditions.boolean(operation.term.?),
-            }
-
-            host.store_0.* = next;
-        }
-    };
     pub fn merge(conditions: *const Conditions) zx.Error!terms.Evaluation {
-        const initial = conditions.returns.items[0].value;
+        const returns = conditions.returns.items;
 
-        var store: MergeStore = &.{
-            .operation = null,
-            .value = &.{ .text = initial.scalar, .fields = std.mem.sliceAsBytes(initial.fields), .safe = "true" },
-            .term = "",
-        };
-
-        var effects = zx.Arena.initSmall(conditions.scratch.child);
-        var buffer: [2048]u8 = undefined;
-        var temporary = std.heap.BufferFirstAllocator.init(&buffer, effects.allocator());
-
-        defer effects.deinit();
-
-        var host: MergeHost = .{ .conditions = conditions, .temporary = temporary.allocator(), .store_0 = &store };
-
-        const input: std.meta.Child(merge_entry.Input) = .{
-            .returns = conditions.returns.items.len,
-            .violations = conditions.violations,
-        };
-
-        const safe = merge_entry.executeIn(conditions.allocator, &input, &host) catch |err| return failure(err);
-
-        return .{ .value = terms.Evaluation.fromView(store.value).value, .safe = safe };
+        return conditions.graph.?.fold(conditions.program, conditions.program.output_type, returns[0].value, returns, conditions.violations, true, .{ .start = 0, .end = 0 });
     }
 };
 
@@ -800,7 +749,9 @@ pub const Expression = struct {
     pub const Graph = struct {
         const failure = ContractExecution.failure;
         const registration = @import("generated_bind_symbolic_definition");
-        const selection = @import("generated_select_symbolic_value");
+        const merge_entry = @import("generated_merge_symbolic_returns");
+        const MergeInput = std.meta.Child(merge_entry.Input);
+        const MergeValue = @FieldType(MergeInput, "initial");
         const Self = @This();
         const Registration = std.meta.Child(registration.Input);
         const TypeWidth = std.meta.Child(@typeInfo(@FieldType(Registration, "type_width")).optional.child);
@@ -809,7 +760,7 @@ pub const Expression = struct {
 
         const DefinitionHost = struct {
             store_0: *Definitions,
-            pub fn commit(self: *@This(), pending: registration.zx_pending) error{}!void {
+            pub fn commit(self: *@This(), pending: anytype) error{}!void {
                 if (pending.store_0) |next| self.store_0.* = next;
             }
         };
@@ -840,8 +791,11 @@ pub const Expression = struct {
                 .end = origin.span.end,
             }, &host) catch |err| return failure(err);
 
+            return self.bound(plan, origin.span);
+        }
+        fn bound(self: *Self, plan: anytype, span: zx.Span) zx.Error![]const u8 {
             if (plan.failure) |rejected| {
-                if (rejected.message) |message| return self.reporter.fail(.unsupported, origin.span, message);
+                if (rejected.message) |message| return self.reporter.fail(.unsupported, span, message);
 
                 return error.InvalidSource;
             }
@@ -862,49 +816,40 @@ pub const Expression = struct {
             return .{ .scalar = try self.bindTyped(text, .{ .file_name = program.file_name, .span = span }, &width) };
         }
         pub fn select(self: *Self, program: zx.ir.Program, type_id: zx.ir.TypeId, condition: []const u8, yes: Value, no: Value, span: zx.Span) zx.Error!Value {
-            const Request = std.meta.Child(selection.Input);
-            const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Request, "types")), program.types);
-            const layout = Value.layout(std.meta.Child(@FieldType(Request, "layout")));
-            var arena = std.heap.ArenaAllocator.init(self.allocator);
-            var buffer: [std.heap.page_size_min]u8 = undefined;
-            var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+            const before = (Evaluation{ .value = no }).descriptor(std.meta.Child(MergeValue));
+            const after = (Evaluation{ .value = yes }).descriptor(std.meta.Child(MergeValue));
 
-            defer arena.deinit();
+            return (try self.fold(program, type_id, &before, &.{&.{ .path = condition, .value = &after }}, &.{}, false, span)).value;
+        }
+        fn fold(self: *Self, program: zx.ir.Program, type_id: zx.ir.TypeId, initial: MergeValue, returns: @FieldType(MergeInput, "returns"), violations: []const []const u8, check_paths: bool, span: zx.Span) zx.Error!Evaluation {
+            var host: DefinitionHost = .{ .store_0 = &self.definitions };
 
-            const allocator = scratch.allocator();
-
-            const input: Request = .{
-                .types = &types,
+            const input: MergeInput = .{
+                .types = &zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(MergeInput, "types")), program.types),
+                .layout = &Value.layout(std.meta.Child(@FieldType(MergeInput, "layout"))),
                 .type_id = @backingInt(type_id),
-                .condition = condition,
-                .yes = std.mem.asBytes(&yes),
-                .no = std.mem.asBytes(&no),
-                .layout = &layout,
-                .destination = null,
-                .plan = null,
+                .initial = initial,
+                .returns = returns,
+                .violations = violations,
+                .check_paths = check_paths,
+                .file = program.file_name,
+                .start = span.start,
+                .end = span.end,
             };
 
-            const plan = zx.columns.invoke(selection.executeIn, allocator, &input) catch |err| return failure(err);
-            const targets = try self.allocator.alloc(Value, @intCast(plan.size - 1));
-            var result: Value = undefined;
+            const outcome = merge_entry.executeIn(self.allocator, &input, &host) catch |err| return failure(err);
+            const safe = try self.bound(outcome, span);
+            const nodes = outcome.nodes.?;
 
-            for (plan.steps) |operation| {
-                const target = if (operation.destination == 0) &result else &targets[operation.destination - 1];
+            if (nodes.len == 1) return .{ .value = Value.borrow(nodes[0].text, nodes[0].borrowed orelse &.{}), .safe = safe };
 
-                target.* = switch (operation.action) {
-                    .Text => text: {
-                        const term = if (operation.transient.?) try self.allocator.dupe(u8, operation.text.?) else operation.text.?;
+            const values = try self.allocator.alloc(Value, nodes.len);
 
-                        break :text try self.retain(program, @fromBackingInt(operation.type_id), .{ .scalar = term }, span);
-                    },
-                    .Reuse => Value.borrow(null, operation.source.?),
-                    .Allocate => .{ .fields = targets[operation.first - 1 .. operation.end - 1] },
-                };
+            for (nodes, values) |node, *value| {
+                value.* = if (node.borrowed) |fields| Value.borrow(null, fields) else .{ .scalar = node.text, .fields = values[node.first..node.end] };
             }
 
-            if (!plan.valid) return error.InvalidSource;
-
-            return result;
+            return .{ .value = values[0], .safe = safe };
         }
     };
 };

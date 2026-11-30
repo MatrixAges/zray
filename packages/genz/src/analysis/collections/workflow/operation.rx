@@ -8,7 +8,7 @@
         in={{
             writer: $in.ast.writer,
             value: $in.value,
-            represented: $in.represented,
+            represented: $in.represented && !$in.detached,
             frontier: $in.frontier
         }}
     />
@@ -66,6 +66,7 @@
     <Call
         module="rows"
         in={{
+            detached: $in.detached,
             ...$in.pick([
                 "id",
                 "ast",

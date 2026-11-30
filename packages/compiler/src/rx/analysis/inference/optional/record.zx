@@ -1,0 +1,52 @@
+import type { Result as Registration } from "../known/workflow"
+import type { Published, Types } from "./model"
+import type { Failure } from "./request"
+
+export type Request = {
+    published: Published[],
+    end: u64,
+    types: Types,
+    root: u32,
+    type_id: u32,
+    remaining: u64
+}
+
+export type Result = Registration.Omit("created", "failure") & {
+    published: Published[],
+    end: u64,
+    failure?: Failure
+}
+
+export type Input = [Request, Registration]
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const [request, result] = in
+    const { created, failure } = result
+
+    const published = match {
+        created.length == 0 => request.published,
+        _ => request.published.push({
+            first: request.end,
+            root: request.root,
+            types: created
+        })[0]
+    }
+
+    return {
+        ...result.omit([
+            "created",
+            "failure"
+        ]),
+        end: request.end + created.length,
+        published,
+        failure: match {
+            failure == null => null,
+            _ => {
+                root: request.root,
+                action: failure
+            }
+        }
+    }
+}

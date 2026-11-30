@@ -10,6 +10,7 @@ import { astExpressionCount } from "../../../ast/rows/counts"
 import { Result } from "../../access/model"
 import storeAccess from "../../access/store"
 import emitBorrowed from "../../state/list/emit_borrowed"
+import observeRead from "../../store/claim/read"
 import readRepresented from "../read/represented"
 
 import type { AstWriter } from "ast_rows"
@@ -23,6 +24,7 @@ export type Input = {
     store: StoreContext,
     types: Table,
     slot: u32,
+    id: u32,
     type_id: u32
 }
 
@@ -54,19 +56,32 @@ export default function (in: Input): Output {
         }
     )
 
+    const getters = store_context.ephemeral_getters
+    const row = integers.widen(in.id)
+    const ephemeral = getters.length != 0 && getters[row]
+
+    const value = match {
+        ephemeral => emitted.root,
+        _ => observeRead({
+            writer,
+            slot,
+            value: emitted.root
+        })
+    }
+
     return match emitted.result {
-        Result.Direct => emitted.root,
+        Result.Direct => value,
         Result.BorrowedList => emitBorrowed({
             lower: frame,
             writer,
             type_id,
-            value: emitted.root
+            value
         }),
         _ => readRepresented({
             frame,
             writer,
             type_id: type_id,
-            value: emitted.root
+            value
         })
     }
 }

@@ -28,6 +28,7 @@ export type Input = {
     represented: bool,
     kind: CollectionKind,
     target: u32,
+    store_backed: bool[],
     source_type: u32,
     expression_types: u32[],
     result_type: u32,
@@ -79,7 +80,9 @@ export type Argument = {
     origin: u32
 }
 
-export type Operation = Input & BoundTarget
+export type Operation = Input & BoundTarget & {
+    detached: bool
+}
 
 export type Rows = Input.Pick(
     "id",
@@ -97,6 +100,7 @@ export type Rows = Input.Pick(
     "retract",
     "shared"
 ) & {
+    detached: bool,
     rows: CollectionRows
 }
 

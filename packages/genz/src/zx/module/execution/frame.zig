@@ -95,11 +95,11 @@ fn Delivery(comptime State: type) type {
                     const batch = operation.declarations.?;
                     const owner = frame.lowering.allocator;
 
-                    if (batch.borrow_text) {
-                        frame.output.appendColumns(owner, batch.rows, true) catch |err| return failure(err);
-                    } else {
-                        frame.output.appendColumns(owner, batch.rows, false) catch |err| return failure(err);
+                    switch (batch.borrow_text) {
+                        inline else => |borrow| frame.output.appendColumns(owner, batch.rows, borrow) catch |err| return failure(err),
                     }
+
+                    if (batch.native_aliases) |rows| try emission.bindNativeNames(frame.lowering, rows);
 
                     receipt.declarations = null;
                 },
@@ -132,7 +132,7 @@ fn Delivery(comptime State: type) type {
                 .RequestedRegular => try requests.emitRequestedBody(frame, false),
                 .RequestedValue => try requests.emitRequestedBody(frame, true),
                 .RequestedPublish => requests.publishRequestedFunction(frame),
-                .ParallelAllocator => try emission.emitModuleParallelAllocator(frame),
+                .ParallelAllocator => receipt.allocator_value = @backingInt(try @import("../../construction/publication.zig").appendAllocator(frame.lowering, false)),
             }
 
             host.receipt.* = receipt;
@@ -168,6 +168,7 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
         const input: Input = .{
             .type_only = type_only,
             .local = local,
+            .native_modules = self.program.native_modules.import_names,
             .writer = @ptrCast(&writer),
             .frame = @ptrCast(self),
             .constants = &constants.bind(std.meta.Child(@FieldType(Input, "constants"))),

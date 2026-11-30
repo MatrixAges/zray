@@ -1,0 +1,63 @@
+<Module>
+    <Type from="suffix_start" as="Suffix" />
+    <Type from="operation" as="Operation" />
+
+    <Args in={Suffix.Input} out={u32} />
+
+    <Store from="emission" as="emission" />
+
+    <If on={$in.uses_parallel}>
+        <Call
+            fn="submit"
+            in={[
+                Operation.Step.ParallelAllocator,
+                0
+            ]}
+            setter={[$store.emission.operation]}
+        />
+
+        <Call fn="receipt" in={$store.emission.operation} />
+
+        <Call
+            fn="../../../parallel/emit/allocator_alias"
+            in={$ctx.receipt.allocator_value}
+        />
+
+        <Task name="start" out={$ctx.declarations}>
+            <Call fn="../../../../ast/rows/count/declarations" in={$in.writer} />
+        </Task>
+
+        <If on={$in.function_file}>
+            <Call
+                fn="publish_declarations"
+                in={{
+                    rows: $ctx.allocator_alias,
+                    borrow_text: true
+                }}
+                setter={[$store.emission.operation]}
+            />
+
+            <Call fn="../../../../ast/rows/count/declarations" in={$in.writer} />
+
+            <Return value={$ctx.declarations} />
+        </If>
+
+        <Call
+            fn="../../exports/source.publishAstRows"
+            in={[
+                $in.writer,
+                {
+                    declaration: {
+                        module_constants: $ctx.allocator_alias
+                    }
+                }
+            ]}
+        />
+
+        <Return value={$ctx.task.start} />
+    </If>
+
+    <Call fn="../../../../ast/rows/count/declarations" in={$in.writer} />
+
+    <Return value={$ctx.declarations} />
+</Module>

@@ -1,0 +1,90 @@
+import integers from "std:integer"
+import { AstPayloadOwnership, publishAstRows } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import effects from "../../../ast/rows/effects"
+import branch from "../../../ast/statements/builder/branch"
+import close from "../../../ast/statements/builder/close"
+import publish from "../../../ast/statements/builder/publish"
+import span from "../../node_headers/block/span"
+
+import type { AstWriter } from "ast_rows"
+import type { Output as Prepared } from "../../store/transaction/sparse_publish"
+import type { Output as Setup } from "./sparse_setup"
+
+export type Input = {
+    writer: AstWriter,
+    setup: Setup,
+    edit: Prepared
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const { writer, setup, edit } = in
+
+    const scopes = setup.scopes
+
+    const matched = branch({
+        scope: {
+            ...scopes[2],
+            state: edit.statements
+        },
+        condition: setup.matches
+    })
+
+    const executing = branch({
+        scope: {
+            ...scopes[1],
+            state: matched
+        },
+        condition: setup.available,
+        capture: setup.capture
+    })
+
+    const supported = branch({
+        scope: {
+            ...scopes[0],
+            state: executing
+        },
+        condition: setup.enabled
+    })
+
+    const closed = close(supported)
+    const rows = publish(closed.state)
+    const context = edit.context
+
+    requireAllocation(context.valid && rows.valid)
+
+    const published_expressions = publishAstRows(writer, {
+        expression: {
+            source: context.expressions,
+            forms: context.forms,
+            ownership: AstPayloadOwnership.BorrowingText
+        }
+    })
+
+    const published_statements = publishAstRows(writer, {
+        statement: {
+            source: rows.statements,
+            variables: rows.variables,
+            ownership: AstPayloadOwnership.BorrowingText
+        }
+    })
+
+    const published_fields = publishAstRows(writer, {
+        field: {
+            source: edit.fields,
+            borrow_text: true
+        },
+        effects: effects([
+            context.serial,
+            true
+        ])
+    })
+
+    return span([
+        closed.first,
+        integers.widen(closed.count)
+    ])
+}

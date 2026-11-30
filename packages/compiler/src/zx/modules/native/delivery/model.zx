@@ -29,13 +29,12 @@ export type LoadOutput = {
     origins: Origins
 }
 
-export type Output = Installation
+export type Output = {
+    diagnostic: Diagnostic,
+    published?: Installation
+}
 
-export type Input = {
-    delta: Types,
-    origins: Origins,
-    exports: Export[],
-    members: Member[],
+export type Input = LoadInput.Omit("owner_key", "shared") & {
     owner: Owner,
     types: Publication,
     member_targets: Staging

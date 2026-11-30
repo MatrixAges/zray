@@ -1,0 +1,32 @@
+<Module>
+    <Type from="../model" as="Request" />
+    <Type from="../../lifecycle/model" as="Lifecycle" />
+
+    <Args in={Request.State} out={Request.State} />
+
+    <If on={$in.policy == Lifecycle.Policy.ReadOnly}>
+        <Return value={$in} />
+    </If>
+
+    <Call fn="checked" in={$in} />
+
+    <Call fn="reserve" />
+
+    <Call
+        module="publish"
+        in={{
+            reserved: $ctx.reserve,
+            sparse: true
+        }}
+    />
+
+    <Call
+        fn="finish"
+        in={[
+            $ctx.publish,
+            true
+        ]}
+    />
+
+    <Return value={$ctx.finish} />
+</Module>

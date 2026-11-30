@@ -7,7 +7,13 @@
     <If on={$in.policy == Lifecycle.Policy.ReadOnly}>
         <Call fn="readonly" in={$in} />
 
-        <Call fn="finish" />
+        <Call
+            fn="finish"
+            in={[
+                $ctx.readonly,
+                false
+            ]}
+        />
 
         <Return value={$ctx.finish} />
     </If>
@@ -15,11 +21,22 @@
     <Call fn="checked" in={$in} />
 
     <Call fn="reserve" />
-    <Call fn="region" />
-    <Call fn="apply" />
-    <Call fn="owners" />
 
-    <Call fn="finish" in={$ctx.owners.state} />
+    <Call
+        module="publish"
+        in={{
+            reserved: $ctx.reserve,
+            sparse: false
+        }}
+    />
+
+    <Call
+        fn="finish"
+        in={[
+            $ctx.publish,
+            false
+        ]}
+    />
 
     <Return value={$ctx.finish} />
 </Module>

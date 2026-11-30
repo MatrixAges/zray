@@ -441,7 +441,7 @@ pub fn bridge(comptime Target: type, allocator: std.mem.Allocator, value: anytyp
 
             break :blk result;
         },
-        .@"enum" => @fromBackingInt(@backingInt(value)),
+        .@"enum" => @fromBackingInt(if (@typeInfo(@TypeOf(value)) == .int) value else @backingInt(value)),
         else => value,
     };
 }

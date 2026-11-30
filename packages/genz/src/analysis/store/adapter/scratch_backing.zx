@@ -11,12 +11,21 @@ import { ExpressionsBuiltinName } from "../../../printer/model/expressions"
 import optional from "../../allocator/optional_type"
 import capability from "../../allocator/scratch_backing"
 import { backing_method } from "../../allocator/scratch_names"
+import { claim_method } from "../claim/const"
+import claimType from "../claim/type"
 import { parent_name, self_name } from "./const"
 
-import type { Readable as Input, Readable as Output } from "./model"
+import type { Readable as Output } from "./model"
+
+export type Input = {
+    readable: Output,
+    claim: bool
+}
 
 export default function (in: Input): Output {
-    const { state } = in
+    const { state } = in.readable
+
+    const method_name = in.claim ? claim_method : backing_method
 
     const self = identifier({
         state: state.context,
@@ -31,7 +40,8 @@ export default function (in: Input): Output {
 
     const backing = capability({
         state: parent.state,
-        context: parent.id
+        context: parent.id,
+        method_name
     })
 
     const self_type = builtin({
@@ -40,10 +50,17 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const return_type = optional({
-        state: self_type.state,
-        types: state.extra.optional_type
-    })
+    const return_type = match {
+        in.claim => claimType({
+            state: self_type.state,
+            types: state.extra.optional_type,
+            address: true
+        }),
+        _ => optional({
+            state: self_type.state,
+            types: state.extra.optional_type
+        })
+    }
 
     const body = integers.narrow(
         integers.widen(state.source.bases.statement_base) +
@@ -64,7 +81,7 @@ export default function (in: Input): Output {
             base:
                 state.source.declaration_base +
                 integers.narrow(state.declarations.tags.length),
-            name: bytes.fromText(backing_method),
+            name: bytes.fromText(method_name),
             parameters_start: first,
             parameters_count: 1,
             return_type: return_type.id,
@@ -78,7 +95,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        ...in,
+        ...in.readable,
         state: {
             ...state,
             context: {

@@ -1,0 +1,107 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import conditional from "../../../ast/context/conditional"
+import field from "../../../ast/context/field"
+import slice from "../../../ast/context/slice"
+import undefinedValue from "../../../ast/context/undefined"
+import branch from "../../../ast/statements/builder/branch"
+import open from "../../../ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "../../../printer/model/expressions"
+import bind from "../../store/transaction/sparse_bind"
+import capacity from "./sparse_capacity"
+import detach from "./sparse_detach"
+
+import type {
+    Operands as Input,
+    Buffer as Output
+} from "../../store/transaction/sparse_model"
+
+export default function (in: Input): Output {
+    const available = capacity(in)
+
+    const bound = bind({
+        context: available.state,
+        statements: in.statements,
+        name: "zx_sparse_capacity",
+        value: available.id,
+        mutable: true
+    })
+
+    const enough = binary({
+        state: bound.context,
+        operator: Op.GreaterEqual,
+        left: bound.id,
+        right: in.count
+    })
+
+    const pointer = field({
+        state: enough.state,
+        target: in.column,
+        name: bytes.fromText("ptr")
+    })
+
+    const writable = builtin({
+        state: pointer.state,
+        name: Builtin.ConstCast,
+        arguments: [pointer.id]
+    })
+
+    const reuse = slice({
+        state: writable.state,
+        target: writable.id,
+        end: in.count
+    })
+
+    const missing = undefinedValue(reuse.state)
+
+    const initial = conditional({
+        state: missing.state,
+        condition: enough.id,
+        yes: reuse.id,
+        no: missing.id
+    })
+
+    const items = bind({
+        context: initial.state,
+        statements: bound.statements,
+        name: "zx_sparse_items",
+        value: initial.id,
+        mutable: true
+    })
+
+    const grow = binary({
+        state: items.context,
+        operator: Op.Less,
+        left: bound.id,
+        right: in.count
+    })
+
+    const scope = open(items.statements)
+
+    const result: Output = {
+        ...in,
+        context: grow.state,
+        statements: scope.state,
+        items: items.id,
+        capacity: bound.id
+    }
+
+    const allocated = detach(result)
+
+    return {
+        ...result,
+        context: allocated.context,
+        statements: branch({
+            scope: {
+                ...scope,
+                state: allocated.statements
+            },
+            condition: grow.id
+        })
+    }
+}

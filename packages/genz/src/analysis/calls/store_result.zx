@@ -1,0 +1,19 @@
+import integers from "std:integer"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    table: Expressions,
+    native_modules: u32?[],
+    payload: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { table, native_modules, payload } = in
+
+    const callee = integers.widen(table.call_functions[payload])
+
+    return table.call_store_count[payload] != 0 || native_modules[callee] != null
+}

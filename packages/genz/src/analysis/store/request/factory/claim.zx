@@ -1,0 +1,59 @@
+import bytes from "std:bytes"
+
+import field from "../../../../ast/context/field"
+import nullValue from "../../../../ast/context/null_value"
+import append from "../../../../ast/fields/append"
+import result from "../../../../ast/statements/builder/result"
+import { claim_field, claim_method } from "../../claim/const"
+import claimType from "../../claim/type"
+import { self_name } from "../../lifecycle/const"
+import { Policy } from "../../lifecycle/model"
+import method from "../method"
+
+import type { State as Input, State as Output } from "../model"
+
+export default function (in: Input): Output {
+    if (in.policy == Policy.ReadOnly) {
+        return in
+    }
+
+    const type_node = claimType({
+        state: in.context,
+        types: in.extra.optional_type,
+        address: true
+    })
+
+    const nil = nullValue(type_node.state)
+
+    const claim = field({
+        state: nil.state,
+        target: in.self,
+        name: bytes.fromText(claim_field)
+    })
+
+    return method({
+        state: {
+            ...in,
+            context: claim.state,
+            extra: {
+                ...in.extra,
+                optional_type: type_node.types
+            },
+            members: append({
+                table: in.members,
+                name: bytes.fromText(claim_field),
+                value: type_node.id,
+                default_value: nil.id,
+                comptime_parameter: false
+            }),
+            statements: result({
+                state: in.statements,
+                value: claim.id
+            })
+        },
+        name: bytes.fromText(claim_method),
+        names: [bytes.fromText(self_name)],
+        types: [in.request_pointer],
+        return_type: type_node.id
+    })
+}

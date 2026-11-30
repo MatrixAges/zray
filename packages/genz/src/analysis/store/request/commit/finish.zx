@@ -2,6 +2,9 @@ import bytes from "std:bytes"
 
 import field from "../../../../ast/context/field"
 import identifier from "../../../../ast/context/identifier"
+import primitive from "../../../../ast/context/primitive"
+import { ExpressionsPrimitive } from "../../../../printer/model/expressions"
+import { prepared_method, prepared_name } from "../../claim/const"
 import {
     application_name,
     changes_name,
@@ -12,11 +15,15 @@ import {
 import fallible from "../fallible"
 import method from "../method"
 
-import type { State as Input, State as Output } from "../model"
+import type { State as Output } from "../model"
+
+export type Input = [Output, bool]
 
 export default function (in: Input): Output {
+    const [state, sparse] = in
+
     const application = identifier({
-        state: in.context,
+        state: state.context,
         name: bytes.fromText(application_name)
     })
 
@@ -28,23 +35,41 @@ export default function (in: Input): Output {
 
     const return_type = fallible({
         state: {
-            ...in,
+            ...state,
             context: changes_type.state
         },
-        payload: in.unit
+        payload: state.unit
     })
 
+    const any = primitive({
+        state: return_type.state.context,
+        value: ExpressionsPrimitive.Anytype
+    })
+
+    const names = [
+        bytes.fromText(self_name),
+        bytes.fromText(changes_name)
+    ]
+
+    const types = [
+        state.request_pointer,
+        changes_type.id
+    ]
+
     return method({
-        state: return_type.state,
-        name: bytes.fromText(commit_name),
-        names: [
-            bytes.fromText(self_name),
-            bytes.fromText(changes_name)
-        ],
-        types: [
-            in.request_pointer,
-            changes_type.id
-        ],
+        state: {
+            ...return_type.state,
+            context: any.state
+        },
+        name: bytes.fromText(sparse ? prepared_method : commit_name),
+        names: match {
+            sparse => names.push(bytes.fromText(prepared_name))[0],
+            _ => names
+        },
+        types: match {
+            sparse => types.push(any.id)[0],
+            _ => types
+        },
         return_type: return_type.id
     })
 }

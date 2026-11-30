@@ -1,0 +1,114 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import mayReadStore from "../../calls/store_result"
+import { Definition, Role } from "./model"
+import storageFree from "./placement_storage_free"
+
+import type { Input } from "./placement_model"
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const { source, order } = in
+    const { expressions, types, native_modules } = source
+    const { definitions, edges } = order.graph
+
+    const reachable = expressions.types.map((type_id, row) =>
+        order.nodes.time[row] != max_u32 && !storageFree([
+            types,
+            type_id
+        ])
+    )[0]
+
+    const reference = expressions.kinds.map(
+        (kind, row) => match kind {
+            ExpressionKind.Reference => expressions
+                .references[integers.widen(
+                    expressions.payloads[row]
+                )],
+            _ => max_u32
+        }
+    )[0]
+
+    const initial = expressions.kinds.map((kind, row) => match {
+        !reachable[row] => false,
+        _ => match kind {
+            ExpressionKind.StoreGet => true,
+            ExpressionKind.Call => mayReadStore({
+                table: expressions,
+                native_modules,
+                payload: integers.widen(expressions.payloads[row])
+            }),
+            ExpressionKind.Reference => match definitions
+                .kind[
+                    integers.widen(reference[row])
+                ] {
+                    Definition.Input => true,
+                    Definition.Unknown => true,
+                    _ => false
+                },
+            _ => false
+        }
+    })[0]
+
+    return loop({
+        values: initial,
+        changed: true
+    }, {
+        while: state => state.changed,
+        next: state => {
+            const propagated = loop({
+                values: state.values,
+                changed: false,
+                edge: 0,
+                row: 0
+            }, {
+                while: pass => pass.edge < edges.child.length || pass.row <
+                    reference.length,
+                next: pass => {
+                    if (pass.edge < edges.child.length) {
+                        const parent = edges.parent[pass.edge]
+                        const child = integers.widen(edges.child[pass.edge])
+                        const carries = parent != max_u32 && pass.values[child]
+                        const evaluates = edges.role[pass.edge] == Role.evaluation
+
+                        if (carries && !evaluates) {
+                            const row = integers.widen(parent)
+
+                            if (reachable[row] && !pass.values[row]) {
+                                pass.values[row] = true
+                                pass.changed = true
+                            }
+                        }
+
+                        pass.edge += 1
+                    } else {
+                        const row = pass.row
+                        const binding = reference[row]
+                        const unknown = reachable[row] && !pass.values[row]
+
+                        if (binding != max_u32 && unknown) {
+                            const value = definitions.value[integers.widen(binding)]
+
+                            if (
+                                value != max_u32 &&
+                                    pass.values[integers.widen(value)]
+                            ) {
+                                pass.values[row] = true
+                                pass.changed = true
+                            }
+                        }
+
+                        pass.row += 1
+                    }
+                }
+            })
+
+            state.values = propagated.values
+            state.changed = propagated.changed
+        },
+        return: state => state.values
+    })
+}

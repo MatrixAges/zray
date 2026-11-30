@@ -4,23 +4,28 @@
 
     <Args in={Extraction.Input} out={Extraction.Result} />
 
-    <If on={$in.materialization != null && $in.prepared != null}>
+    <Call module="../planning/prepare" in={$in.preparation} />
+
+    <If on={$ctx.prepare.prepared != null}>
         <Call
             module="../materializing/materialize"
             in={{
                 views: $in.materialization,
+                functions: $in.preparation.source.functions,
+                entry: $in.preparation.source.entry,
+                file: $in.preparation.source.file_name,
+                max_offset: $in.max_offset,
                 table: $in.preparation.source.table,
                 origins: $in.preparation.origins,
                 modules: $in.preparation.source.modules,
-                plan: $in.prepared.plan
+                prepared: $ctx.prepare.prepared
             }}
         />
 
         <If on={$ctx.materialize == null}>
             <Return
                 value={{
-                    status: Planning.Status.Invalid,
-                    artifact: null
+                    status: Planning.Status.Invalid
                 }}
             />
         </If>
@@ -33,12 +38,9 @@
         />
     </If>
 
-    <Call module="../planning/prepare" in={$in.preparation} />
-
     <Return
         value={{
-            status: $ctx.prepare.status,
-            prepared: $ctx.prepare.prepared
+            status: $ctx.prepare.status
         }}
     />
 </Module>

@@ -1,44 +1,44 @@
 <Module>
     <Type from="model" as="Delivery" />
     <Type from="effect" as="Effect" />
+    <Type from="../../load/model" as="Load" />
+    <Type from="../../load/source_model" as="Sources" />
 
-    <Args in={Delivery.Binding} out={u64?} />
+    <Args in={Sources.Source} out={u64?} />
 
     <Store from="delivery" as="delivery" />
 
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.SelectSource
-        }}
-        setter={[$store.delivery.effect]}
-    />
+    <Call module="../../load/source" in={$in} />
 
-    <Call fn="read_source" in={$store.delivery.effect} />
-
-    <Switch on={$ctx.read_source.action}>
-        <Case value={Delivery.ProjectSourceAction.Descend}>
-            <Return value={$ctx.read_source.row} />
+    <Switch on={$ctx.source.action}>
+        <Case value={Load.SourceAction.Descend}>
+            <Return value={$ctx.source.index} />
         </Case>
 
-        <Case value={Delivery.ProjectSourceAction.Bind}>
+        <Case value={Load.SourceAction.Bind}>
             <Call
                 module="bind"
                 in={{
-                    ...$in,
+                    ...$in.pick([
+                        "signature",
+                        "exported"
+                    ]),
                     target: {
                         kind: Delivery.ProjectImportKind.Source,
-                        row: $ctx.read_source.row
+                        row: $ctx.source.index
                     }
                 }}
             />
         </Case>
 
-        <Case value={Delivery.ProjectSourceAction.DeferSignature}>
+        <Case value={Load.SourceAction.DeferSignature}>
             <Call
                 module="bind"
                 in={{
-                    ...$in,
+                    ...$in.pick([
+                        "signature",
+                        "exported"
+                    ]),
                     target: {
                         kind: Delivery.ProjectImportKind.Deferred
                     }
@@ -46,18 +46,18 @@
             />
         </Case>
 
-        <Case value={Delivery.ProjectSourceAction.SkipSignature}>
+        <Case value={Load.SourceAction.SkipSignature}>
             <Return value={null} />
         </Case>
 
         <Default>
-            <Call fn="source_diagnostic" in={$ctx.read_source.action} />
+            <Call fn="source_diagnostic" in={$ctx.source.action} />
 
             <Call
                 fn="stage"
                 in={{
                     step: Effect.Step.RejectSource,
-                    action: $ctx.read_source.action,
+                    action: $ctx.source.action,
                     message: $ctx.source_diagnostic
                 }}
                 setter={[$store.delivery.effect]}

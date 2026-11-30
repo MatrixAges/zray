@@ -1,0 +1,26 @@
+<Module>
+    <Type from="../model" as="Request" />
+
+    <Args
+        in={{
+            reserved: Request.Reserved,
+            sparse: bool
+        }}
+        out={Request.State}
+    />
+
+    <Call fn="region" in={$in.reserved} />
+
+    <Call
+        fn="edit"
+        in={{
+            commit: $ctx.region,
+            sparse: $in.sparse
+        }}
+    />
+
+    <Call fn="apply" />
+    <Call fn="owners" />
+
+    <Return value={$ctx.owners.state} />
+</Module>

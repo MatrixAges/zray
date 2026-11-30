@@ -38,12 +38,18 @@
             <Return value={null} />
         </If>
 
-        <Call fn="snapshot" in={$in.checkpoint} />
-
-        <If on={$in.columns != null}>
+        <If on={!$in.planning.preflight.decoded && $in.publication.body != null}>
             <Call
                 module="../../../ir/canonical/validation/function_columns"
-                in={$in.columns}
+                in={{
+                    ...$in.publication.body.pick([
+                        "stores",
+                        "symbols",
+                        "expressions",
+                        "contracts"
+                    ]),
+                    max_offset: $in.max_offset
+                }}
             />
 
             <If on={!$ctx.function_columns}>
@@ -61,13 +67,16 @@
             }}
         />
 
-        <Return
-            value={{
+        <Call
+            module="publication/publish"
+            in={{
+                views: $in.publication,
                 plan: $ctx.plan,
-                saved: $ctx.snapshot,
                 mappings: $ctx.mapping
             }}
         />
+
+        <Return value={$ctx.publish} />
     </If>
 
     <Return value={null} />

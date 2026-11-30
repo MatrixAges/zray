@@ -1,25 +1,17 @@
 import type { Contracts } from "core/contract_table/model"
+import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
+import type { Complete, StoreMode } from "core/function_table/complete"
 import type { Modules } from "core/native_module_table/model"
 import type { Stores } from "core/store_table/model"
-import type { Symbols } from "core/symbol_table/model"
+import type { Ownership, Symbols } from "core/symbol_table/model"
 import type { Table } from "core/type_table/model"
+import type { ReadColumn } from "memory"
 import type { Rows } from "../../../ir/canonical/validation/names/model"
 import type { PortRows } from "../../binding/model"
 import type { Header } from "../../module_record/model"
-import type { Ids } from "./mark_constants"
 
-export type Functions = {
-    count: u64,
-    files: string[],
-    input_types: u32[],
-    output_types: u32[],
-    native_modules: u32?[],
-    symbols: Symbols[],
-    expressions: Expressions[],
-    contracts: Contracts[],
-    stores: Stores[]
-}
+export type Functions = Complete
 
 export type Body = {
     input_type: u32,
@@ -30,13 +22,20 @@ export type Body = {
     stores: Stores
 }
 
+export type Entry = Body & {
+    ownership: Ownership,
+    store_mode: StoreMode,
+    root?: u32,
+    control: Control
+}
+
 export type Record = {
     path: string,
     start: u64,
     end: u64,
     exports: Rows,
-    constant_exports: Ids,
-    constant_imports: Ids,
+    constant_exports: ReadColumn,
+    constant_imports: ReadColumn,
     type_imports: Rows,
     function_imports: PortRows,
     function_exports: PortRows,
@@ -52,7 +51,7 @@ export type Request = {
     table: Table,
     functions: Functions,
     modules: Modules,
-    entry: Body,
+    entry: Entry,
     record: Record
 }
 

@@ -303,30 +303,6 @@ const Plan = struct {
 };
 
 pub fn source(index: *const Index, state_column: []State, request: anytype) Plan {
-    if (comptime enabled) {
-        const generated = @import("generated_project_load_source");
-        var buffer: [512]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const Input = std.meta.Child(generated.Input);
-
-        const input: Input = .{
-            .path = request.path,
-            .signature = request.phase == .signature,
-            .function_import = request.function_import,
-            .exported = request.exported,
-            .depth = request.depth,
-            .row = if (request.row) |row| row else null,
-            .keys = index.keys,
-            .buckets = &.{ .values = index.buckets },
-            .capacity = index.buckets.len,
-            .states = std.mem.sliceAsBytes(state_column),
-        };
-
-        const plan = generated.executeIn(scratch.allocator(), &input) catch unreachable;
-
-        return .{ .action = plan.action, .index = if (plan.index) |row| @intCast(row) else null };
-    }
-
     if (std.mem.endsWith(u8, request.path, ".rx")) {
         if (request.phase != .signature) return .{ .action = .RejectRx };
 

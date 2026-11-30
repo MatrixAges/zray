@@ -1,3 +1,4 @@
+import borrowedTail from "./borrowed_tail"
 import scanCandidates from "./candidates"
 import shouldScan from "./should_scan"
 
@@ -9,19 +10,33 @@ export type Scan = {
     probe?: u64[],
     publish_at?: u64,
     probe_rounds?: u64,
-    keep_slice?: bool
+    keep_slice?: bool,
+    append?: bool,
+    second_index?: u64,
+    capture_at?: u64,
+    captured?: u64[]
 }
 
 export type Table = {
-    items: u64[]
+    items: u64[],
+    untouched: u64[]
 }
 
-export type Report =
-    Scan.Omit("fail_at", "probe", "publish_at", "probe_rounds", "keep_slice") & {
-        before: u64[],
-        after: u64[],
-        right: u64[]
-    }
+export type Report = Scan.Omit(
+    "fail_at",
+    "probe",
+    "publish_at",
+    "probe_rounds",
+    "keep_slice",
+    "append",
+    "second_index",
+    "capture_at",
+    "captured"
+) & {
+    before: u64[],
+    after: u64[],
+    right: u64[]
+}
 
 export type Input = {
     scan: Scan,
@@ -36,6 +51,12 @@ export default function (in: Input, {
 }): Output {
     const next = in.scan.cursor + 1
     const probe = in.scan.probe ?? in.probe.items
+    const capture = (in.scan.capture_at ?? 0) == next
+
+    const captured: u64[]? = match {
+        capture => borrowedTail(in.table.items),
+        _ => in.scan.captured
+    }
 
     const work = {
         probe,
@@ -76,17 +97,36 @@ export default function (in: Input, {
             const retained = scanCandidates(work)
 
             $store.writer.table = {
+                ...in.table,
                 items: retained.splice(1, retained.length - 1, [])[1]
             }
-        } else {
+        } else if (in.scan.append ?? false) {
             $store.writer.table = {
-                items: in.table.items.with(index, sampled.score)
+                ...in.table,
+                items: in.table.items.push(sampled.score)[0]
+            }
+        } else {
+            const changed = in.table.items.with(index, sampled.score)
+
+            $store.writer.table = {
+                ...in.table,
+                items: changed
+            }
+
+            const second = in.scan.second_index
+
+            if (second != null) {
+                $store.writer.table = {
+                    ...in.table,
+                    items: changed.with(second, sampled.score + 1)
+                }
             }
         }
     }
 
     return {
         ...in.scan,
+        captured,
         cursor: next
     }
 }

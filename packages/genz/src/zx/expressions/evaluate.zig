@@ -57,6 +57,7 @@ pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         .active = self.state_active,
         .count = self.program.stores.count(),
         .mode = zx.columns.view(@FieldType(Store, "mode"), self.program.store_mode),
+        .ephemeral_getters = self.placement.ephemeral_getters,
     };
 
     const References = std.meta.Child(@FieldType(Input, "references"));
@@ -163,6 +164,7 @@ pub fn iteration(self: *Iteration, id: ir.ExprId, plan: anytype) Lower.Error!nod
         .expressions = &expressions,
         .references = &references,
         .mutation = &mutation,
+        .store_backed = self.lowering.placement.store_backed,
         .members = &.{
             .field_names = self.lowering.program.types.field_names,
             .type_first = self.lowering.program.types.first,

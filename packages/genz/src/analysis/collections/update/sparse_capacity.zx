@@ -1,0 +1,127 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import conditional from "../../../ast/context/conditional"
+import field from "../../../ast/context/field"
+import integer from "../../../ast/context/integer"
+import index from "../../../ast/context/subscript"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "../../../printer/model/expressions"
+import {
+    backing_index,
+    capacity_index,
+    slot_index,
+    version_index
+} from "../../store/claim/const"
+
+import type { Node as Output } from "../../../ast/context/model"
+import type { Operands as Input } from "../../store/transaction/sparse_model"
+
+export default function (in: Input): Output {
+    const pointer = field({
+        state: in.context,
+        target: in.column,
+        name: bytes.fromText("ptr")
+    })
+
+    const address = builtin({
+        state: pointer.state,
+        name: Builtin.IntFromPtr,
+        arguments: [pointer.id]
+    })
+
+    const zero = integer({
+        state: address.state,
+        value: slot_index
+    })
+
+    const slot = index({
+        state: zero.state,
+        target: in.claim,
+        index: zero.id
+    })
+
+    const same_slot = binary({
+        state: slot.state,
+        operator: Op.Equal,
+        left: slot.id,
+        right: in.slot
+    })
+
+    const old = builtin({
+        state: same_slot.state,
+        name: Builtin.IntFromPtr,
+        arguments: [in.old]
+    })
+
+    const epoch = integer({
+        state: old.state,
+        value: version_index
+    })
+
+    const version = index({
+        state: epoch.state,
+        target: in.claim,
+        index: epoch.id
+    })
+
+    const same_version = binary({
+        state: version.state,
+        operator: Op.Equal,
+        left: old.id,
+        right: version.id
+    })
+
+    const current = binary({
+        state: same_version.state,
+        operator: Op.LogicalAnd,
+        left: same_slot.id,
+        right: same_version.id
+    })
+
+    const origin = integer({
+        state: current.state,
+        value: backing_index
+    })
+
+    const backing = index({
+        state: origin.state,
+        target: in.claim,
+        index: origin.id
+    })
+
+    const same_backing = binary({
+        state: backing.state,
+        operator: Op.Equal,
+        left: backing.id,
+        right: address.id
+    })
+
+    const owned = binary({
+        state: same_backing.state,
+        operator: Op.LogicalAnd,
+        left: current.id,
+        right: same_backing.id
+    })
+
+    const size = integer({
+        state: owned.state,
+        value: capacity_index
+    })
+
+    const capacity = index({
+        state: size.state,
+        target: in.claim,
+        index: size.id
+    })
+
+    return conditional({
+        state: capacity.state,
+        condition: owned.id,
+        yes: capacity.id,
+        no: zero.id
+    })
+}

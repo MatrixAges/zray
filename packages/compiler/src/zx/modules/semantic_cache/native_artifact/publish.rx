@@ -1,59 +1,55 @@
 <Module>
     <Type from="model" as="Artifact" />
 
-    <Args in={Artifact.Publish} out={Artifact.Published} />
+    <Args in={Artifact.Build} out={Artifact.Result} />
 
     <Call
-        fn="header"
+        module="create"
         in={{
             key: $in.key,
-            path: $in.declaration.path,
-            namespace: $in.declaration.namespace
+            source: $in.source,
+            namespace_bytes: $in.namespace_bytes,
+            base: {
+                kinds: [],
+                first: [],
+                second: [],
+                labels: [],
+                children: [],
+                field_types: [],
+                field_names: [],
+                names: []
+            },
+            origins: {
+                ids: [],
+                kinds: [],
+                owners: [],
+                members: []
+            }
         }}
     />
 
-    <Call
-        fn="../../native/delivery/exports"
-        in={{
-            source: $in.exports
-        }}
-    />
+    <If on={$ctx.create.artifact != null}>
+        <Call
+            module="materialize"
+            in={{
+                ...$ctx.create.artifact,
+                declaration: $in.declaration,
+                key: $in.key,
+                target: $in.target
+            }}
+        />
 
-    <Call
-        fn="modules"
-        in={{
-            declaration: $in.declaration,
-            exports: $ctx.exports,
-            key: $ctx.header.key,
-            namespace: $ctx.header.owner.namespace
-        }}
-    />
-
-    <Call
-        fn="publish_members"
-        in={{
-            members: $in.members,
-            owner: $ctx.header.owner
-        }}
-    />
-
-    <Call
-        module="../../../analysis/semantic/merging/publication/write"
-        in={{
-            ...$in.target,
-            delta: $in.types,
-            origins: $in.origins,
-            native_owner: $ctx.header.key
-        }}
-    />
+        <Return
+            value={{
+                diagnostic: $ctx.create.diagnostic,
+                published: $ctx.materialize
+            }}
+        />
+    </If>
 
     <Return
         value={{
-            path: $ctx.header.key,
-            modules: $ctx.modules,
-            publication: $ctx.write,
-            exports: $ctx.exports,
-            members: $ctx.publish_members
+            diagnostic: $ctx.create.diagnostic
         }}
     />
 </Module>

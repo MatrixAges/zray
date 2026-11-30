@@ -4,18 +4,39 @@
     <Args in={Delivery.Input} out={Delivery.Output} />
 
     <Call
+        module="load"
+        in={{
+            ...$in.omit([
+                "owner",
+                "types",
+                "member_targets"
+            ]),
+            owner_key: $in.types.native_owner ?? "",
+            shared: true
+        }}
+    />
+
+    <If on={$ctx.load.diagnostic.message != ""}>
+        <Return
+            value={{
+                diagnostic: $ctx.load.diagnostic
+            }}
+        />
+    </If>
+
+    <Call
         module="../../../analysis/semantic/merging/publication/write"
         in={{
             ...$in.types,
-            delta: $in.delta,
-            origins: $in.origins
+            delta: $ctx.load.delta,
+            origins: $ctx.load.origins
         }}
     />
 
     <Call
         fn="exports"
         in={{
-            source: $in.exports
+            source: $ctx.load.exports
         }}
     />
 
@@ -24,9 +45,9 @@
         in={{
             ...$in.member_targets,
             rows: {
-                fresh: $in.members,
+                fresh: $ctx.load.members,
                 cached: null,
-                count: $in.members.length
+                count: $ctx.load.members.length
             },
             owner: $in.owner
         }}
@@ -42,11 +63,14 @@
 
     <Return
         value={{
-            exports: $ctx.exports,
-            namespace: $ctx.namespace,
-            functions: $ctx.members.functions,
-            members: $ctx.members.members,
-            publication: $ctx.write
+            diagnostic: $ctx.load.diagnostic,
+            published: {
+                exports: $ctx.exports,
+                namespace: $ctx.namespace,
+                functions: $ctx.members.functions,
+                members: $ctx.members.members,
+                publication: $ctx.write
+            }
         }}
     />
 </Module>

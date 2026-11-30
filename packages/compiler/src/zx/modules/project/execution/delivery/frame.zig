@@ -27,7 +27,6 @@ externals: []const External = &.{},
 legacy_namespace: ?[]const u8 = null,
 path_buffer: [512]u8 = undefined,
 path_memory: std.heap.BufferFirstAllocator = undefined,
-path_started: bool = false,
 store_0: *State,
 snapshot: *Effect,
 pub fn commit(frame: *Self, pending: anytype) zx.Error!void {
@@ -63,14 +62,8 @@ pub fn commit(frame: *Self, pending: anytype) zx.Error!void {
         .RejectLegacy => return frame.walk.project.externalCollision(frame.itemSpan()),
         .Resolve => {
             frame.snapshot.* = effect.*;
-            frame.snapshot.flag = try frame.resolvePath();
-        },
-        .SelectSource => {
-            const plan = frame.selectSource();
 
-            frame.snapshot.* = effect.*;
-            frame.snapshot.action = zx.columns.view(std.meta.Child(@FieldType(Effect, "action")), plan.action);
-            frame.snapshot.row = plan.index;
+            try frame.resolvePath();
         },
         .LoadLibrary => return binding.loadLibrary(frame),
         .Bind => return binding.bind(frame, effect.target.?, effect.signature.?, effect.exported.?),
@@ -107,7 +100,7 @@ fn rejectRoute(self: *Self, route: anytype, message: []const u8) error{InvalidSo
     return @errorCast(reporter.fail(if (route == .MissingLegacy) .capability else .module, self.itemSpan(), message));
 }
 
-fn resolvePath(self: *Self) zx.Error!bool {
+fn resolvePath(self: *Self) zx.Error!void {
     const project = self.walk.project;
     const path = project.units[self.active.index].path;
     self.path_memory = .init(&self.path_buffer, self.walk.paths.allocator());
@@ -119,24 +112,8 @@ fn resolvePath(self: *Self) zx.Error!bool {
         inline else => |item| try Target.resolveIndexed(memory, path, item.path, self.route.target, project.options, self.scope, null, project.reporter, item.span),
     };
 
-    self.path_started = true;
-
-    return self.resolved.target == .source;
-}
-
-fn selectSource(self: *Self) @typeInfo(@TypeOf(Loading.source)).@"fn".return_type.? {
-    const project = self.walk.project;
-
-    return switch (self.item) {
-        inline else => |item| Loading.source(project.options.source_index.?, project.load_states, .{
-            .path = self.resolved.target.source,
-            .phase = self.walk.phase,
-            .function_import = item.kind == .function,
-            .exported = item.exported,
-            .depth = project.load_frames.items.len,
-            .row = self.resolved.source_row,
-        }),
-    };
+    self.snapshot.path = if (self.resolved.target == .source) self.resolved.target.source else null;
+    self.snapshot.row = self.resolved.source_row;
 }
 
 fn rejectSource(self: *Self, action: anytype, message: []const u8) error{InvalidSource}!void {
@@ -168,6 +145,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
         .step = .Route,
         .route = null,
         .action = null,
+        .path = null,
         .row = null,
         .native_row = null,
         .flag = null,
@@ -192,10 +170,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
         },
     };
 
-    defer if (frame.path_started) {
-        _ = walk.paths.reset(.retain_capacity);
-    };
-
+    defer _ = walk.paths.reset(.retain_capacity);
     const project = walk.project;
     var specifiers: zx.memory.TextColumn = undefined;
     var exports: zx.memory.ReadColumn = undefined;
@@ -229,6 +204,8 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
         };
     }
 
+    const index = project.options.source_index.?;
+
     const request: Input = .{
         .signature = walk.phase == .signature,
         .exported = switch (frame.item) {
@@ -237,14 +214,19 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
         .completed = completed,
         .cached = project.semantic_cache != null,
         .legacy = if (has_legacy) &legacy else null,
+        .depth = walk.cursor.depth,
+        .function_import = switch (frame.item) {
+            inline else => |item| item.kind == .function,
+        },
+        .sources = &.{
+            .keys = index.keys,
+            .buckets = &.{ .values = index.buckets },
+            .states = zx.columns.storage.view([]const u8, @as([]const Loading.State, project.load_states)),
+        },
     };
 
-    var arena = std.heap.ArenaAllocator.init(walk.project.arena.child_allocator);
-
-    defer arena.deinit();
-
     var buffer: [256]u8 = undefined;
-    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, walk.paths.allocator());
 
     return entry.executeIn(scratch.allocator(), &request, &frame) catch |err| switch (@as(anyerror, err)) {
         error.IntegerOverflow, error.Overflow => error.OutOfMemory,

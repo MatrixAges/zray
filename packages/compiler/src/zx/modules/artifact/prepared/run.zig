@@ -1,7 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const Nodes = @import("../nodes.zig");
 const Analysis = @import("../../../analysis/analyze.zig");
 const Record = @import("../../module_record.zig");
 const Origins = @import("../../nominal_origins.zig");
@@ -33,7 +32,7 @@ fn bind(self: *Self, analysis: *const Analysis.Result, record: *const Record) vo
 
     self.table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Source, "table")), program.types);
     self.origins = Origins.Table.borrow(std.meta.Child(@FieldType(Input, "origins")), analysis.nominal_types);
-    self.functions = borrowFunctions(std.meta.Child(@FieldType(Source, "functions")), program);
+    self.functions = borrow.view(@TypeOf(self.functions), program.functions);
     self.entry = borrowBody(std.meta.Child(@FieldType(Source, "entry")), program);
 
     self.source = .{
@@ -71,20 +70,6 @@ fn bind(self: *Self, analysis: *const Analysis.Result, record: *const Record) vo
     };
 }
 
-fn borrowFunctions(comptime Functions: type, program: *const ir.Program) Functions {
-    return .{
-        .count = program.functions.count(),
-        .files = program.functions.files,
-        .input_types = program.functions.input_types,
-        .output_types = program.functions.output_types,
-        .native_modules = program.functions.native_modules,
-        .symbols = borrow.slice(@FieldType(Functions, "symbols"), program.functions.symbols),
-        .expressions = borrow.slice(@FieldType(Functions, "expressions"), program.functions.expressions),
-        .contracts = borrow.slice(@FieldType(Functions, "contracts"), program.functions.contracts),
-        .stores = borrow.slice(@FieldType(Functions, "stores"), program.functions.stores),
-    };
-}
-
 fn borrowBody(comptime Body: type, program: *const ir.Program) Body {
     return .{
         .input_type = @backingInt(program.input_type),
@@ -93,6 +78,10 @@ fn borrowBody(comptime Body: type, program: *const ir.Program) Body {
         .expressions = borrow.pointer(@FieldType(Body, "expressions"), &program.expressions),
         .contracts = borrow.pointer(@FieldType(Body, "contracts"), &program.contracts),
         .stores = borrow.pointer(@FieldType(Body, "stores"), &program.stores),
+        .ownership = @fromBackingInt(@intCast(@backingInt(program.output_ownership))),
+        .store_mode = @fromBackingInt(@intCast(@backingInt(program.store_mode))),
+        .control = borrow.pointer(@FieldType(Body, "control"), program.body.control),
+        .root = if (program.body.root) |id| @backingInt(id) else null,
     };
 }
 
@@ -127,8 +116,8 @@ fn RecordView(comptime Target: type) type {
             self.import_rows = names.borrowNames(record.type_imports);
             self.exports = names.viewNames(Aliases, &self.export_rows);
             self.imports = names.viewNames(Aliases, &self.import_rows);
-            self.constants = constantRows(record.constant_exports, ColumnsView);
-            self.constant_imports = constantRows(record.constant_imports, ColumnsView);
+            self.constants = zx.columns.view(ColumnsView, zx.memory.borrowReadColumn(ir.TypeId, "type_id", record.constant_exports));
+            self.constant_imports = zx.columns.view(ColumnsView, zx.memory.borrowReadColumn(ir.TypeId, "type_id", record.constant_imports));
 
             self.plan = .{
                 .path = record.path,
@@ -149,31 +138,13 @@ fn RecordView(comptime Target: type) type {
     };
 }
 
-fn constantRows(source: []const ir.Constant, comptime Target: type) Target {
-    comptime std.debug.assert(@typeInfo(ir.TypeId).@"enum".tag_type == u32);
-
-    return .{
-        .data = std.mem.sliceAsBytes(source),
-        .rows = source.len,
-        .stride = @sizeOf(ir.Constant),
-        .field = @offsetOf(ir.Constant, "type_id"),
-        .little_endian = @import("builtin").target.cpu.arch.endian() == .little,
-    };
-}
-
 pub const Materialization = struct {
-    const remap = @import("../nodes/remap.zig");
     const surfaces = @import("../surface.zig");
     const memory = zx.memory;
-    const MaterializationInput = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(generated.Input), "materialization")).optional.child);
-    const Content = std.meta.Child(@FieldType(MaterializationInput, "content"));
+    const MaterializationInput = std.meta.Child(@FieldType(std.meta.Child(generated.Input), "materialization"));
     const Surface = std.meta.Child(@FieldType(MaterializationInput, "surface"));
     const Dependencies = std.meta.Child(@FieldType(MaterializationInput, "dependencies"));
 
-    declarations: std.meta.Child(@FieldType(MaterializationInput, "declarations")),
-    mapping: std.meta.Child(@FieldType(Content, "type_mapping")),
-    function: remap.FunctionRequest,
-    content: Content,
     exported: surfaces.Publication(std.meta.Child(@FieldType(Surface, "exported"))),
     imported: surfaces.Publication(std.meta.Child(@FieldType(Surface, "imported"))),
     imports: surfaces.BindingPublication(std.meta.Child(@FieldType(Surface, "function_imports"))),
@@ -181,30 +152,16 @@ pub const Materialization = struct {
     dependencies: DependencyInput,
     surface: Surface,
     input: MaterializationInput,
-    pub fn bind(self: *Materialization, nodes: *const Nodes, program: *const ir.Program, source: ?*const ir.FunctionView, copy_entry_stores: bool, record: *const Record) void {
-        self.declarations = ir.SignatureTable.borrow(@TypeOf(self.declarations), &program.functions);
-        self.mapping = remap.typeMapping(@TypeOf(self.mapping), nodes.types);
-
-        if (source) |value| self.function.init(nodes, value, null, .validated);
-
-        self.content = .{
-            .function = if (source != null) &self.function.input else null,
-            .entry_stores = borrow.pointer(@FieldType(Content, "entry_stores"), &program.stores),
-            .type_mapping = &self.mapping,
-            .copy_entry_stores = copy_entry_stores,
-        };
-
-        self.exported.init(record.exports, record.constant_exports, nodes.types);
-        self.imported.init(record.type_imports, record.constant_imports, nodes.types);
-        self.imports.init(record.function_imports, nodes);
-        self.members.init(record.reexports.functions, nodes);
+    pub fn bind(self: *Materialization, record: *const Record) void {
+        self.exported.init(record.exports, record.constant_exports, .{ .mapped = &.{} });
+        self.imported.init(record.type_imports, record.constant_imports, .{ .mapped = &.{} });
+        self.imports.init(record.function_imports);
+        self.members.init(record.reexports.functions);
         self.dependencies.init(record.imports);
 
         self.surface = .{ .exported = &self.exported.input, .imported = &self.imported.input, .function_imports = &self.imports.input, .members = &self.members.input };
 
         self.input = .{
-            .declarations = &self.declarations,
-            .content = &self.content,
             .surface = &self.surface,
             .path = record.path,
             .dependencies = &self.dependencies.input,
@@ -253,6 +210,10 @@ const Frame = struct {
     allocator: std.mem.Allocator,
     materialization: Materialization = undefined,
     rows: Rows = .{},
+    scratch: std.mem.Allocator,
+    pub fn zxScratchBacking(self: *const Frame) std.mem.Allocator {
+        return self.scratch;
+    }
     pub fn commit(self: *Frame, pending: anytype) std.mem.Allocator.Error!void {
         if (pending.store_0) |entry| {
             if (entry.imported) {
@@ -270,53 +231,26 @@ pub fn extract(allocator: std.mem.Allocator, scratch: std.mem.Allocator, analysi
 
     preparation.bind(analysis, &record);
 
-    var frame: Frame = .{ .record = &record, .allocator = allocator };
+    var frame: Frame = .{ .record = &record, .allocator = allocator, .scratch = scratch };
 
-    var input: std.meta.Child(generated.Input) = .{
+    frame.materialization.bind(&record);
+
+    const input: std.meta.Child(generated.Input) = .{
         .preparation = &preparation.input,
-        .materialization = null,
-        .prepared = null,
+        .materialization = &frame.materialization.input,
+        .max_offset = std.math.maxInt(usize),
     };
-
-    const plan = generated.executeIn(scratch, &input, &frame) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => return error.InvalidModule,
-    };
-
-    const prepared = plan.prepared orelse return switch (plan.status) {
-        .MissingOrigin => error.MissingNominalOrigin,
-        else => error.InvalidModule,
-    };
-
-    const program = &analysis.value.ir;
-    const body = prepared.body;
-
-    const source = if (body.function_id) |row|
-        zx.ir.FunctionView.at(&program.functions, row)
-
-    else if (body.use_entry)
-        zx.ir.FunctionView.borrow(program)
-    else
-        null;
-
-    const nodes: Nodes = .{
-        .allocator = allocator,
-        .types = .{ .planned = prepared.plan.state.mapping },
-        .functions = .{ .planned = prepared.plan.functions.mapping },
-        .native_modules = .{ .planned = prepared.plan.natives.mapping },
-    };
-
-    frame.materialization.bind(&nodes, program, if (source) |*value| value else null, body.copy_entry_stores, &record);
-
-    input.materialization = &frame.materialization.input;
-    input.prepared = prepared;
 
     const result = generated.executeIn(allocator, &input, &frame) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return error.InvalidModule,
     };
 
-    const materialized = result.artifact orelse return error.InvalidModule;
+    const materialized = result.artifact orelse return switch (result.status) {
+        .MissingOrigin => error.MissingNominalOrigin,
+        else => error.InvalidModule,
+    };
+
     const types = zx.columns.view(zx.ir.TypeTable, materialized.table);
     const origins = zx.columns.view(Origins.Table, materialized.origins);
     const native_modules = zx.columns.view(zx.ir.NativeModuleTable, materialized.natives);

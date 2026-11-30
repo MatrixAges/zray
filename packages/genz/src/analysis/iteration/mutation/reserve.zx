@@ -4,57 +4,22 @@ import evaluate from "../../../ast/body/evaluate"
 import call from "../../../ast/context/call"
 import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
-import integer from "../../../ast/context/integer"
-import primitive from "../../../ast/context/primitive"
-import { ExpressionsPrimitive } from "../../../printer/model/expressions"
 import { allocator_name } from "../buffer/const"
-import { standard_name } from "../types/const"
-import { math_name, addition_name, ensure_member } from "./const"
+import { ensure_member } from "./const"
 
-import type { State as Input, State as Output } from "./model"
+import type { State as Output } from "./model"
+
+export type Input = {
+    state: Output,
+    count: u32
+}
 
 export default function (in: Input): Output {
-    const size_type = primitive({
-        state: in.context,
-        value: ExpressionsPrimitive.Usize
-    })
-
-    const one = integer({
-        state: size_type.state,
-        value: 1
-    })
-
-    const standard = identifier({
-        state: one.state,
-        name: bytes.fromText(standard_name)
-    })
-
-    const math = field({
-        state: standard.state,
-        target: standard.id,
-        name: bytes.fromText(math_name)
-    })
-
-    const addition = field({
-        state: math.state,
-        target: math.id,
-        name: bytes.fromText(addition_name)
-    })
-
-    const sum = call({
-        state: addition.state,
-        callee: addition.id,
-        arguments: [
-            size_type.id,
-            in.length,
-            one.id
-        ],
-        fallible: true
-    })
+    const { state, count } = in
 
     const target = field({
-        state: sum.state,
-        target: in.owner,
+        state: state.context,
+        target: state.owner,
         name: bytes.fromText(ensure_member)
     })
 
@@ -68,7 +33,7 @@ export default function (in: Input): Output {
         callee: target.id,
         arguments: [
             allocator.id,
-            sum.id
+            count
         ],
         fallible: true
     })
@@ -76,14 +41,14 @@ export default function (in: Input): Output {
     const checked = evaluate({
         state: {
             context: reserved.state,
-            body: in.body
+            body: state.body
         },
         value: reserved.id,
         discard: false
     })
 
     return {
-        ...in,
+        ...state,
         ...checked
     }
 }

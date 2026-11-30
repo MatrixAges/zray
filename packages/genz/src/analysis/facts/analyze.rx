@@ -1,19 +1,21 @@
 <Module>
+    <Type from="../entry/model" as="Entry" />
     <Type from="../model" as="Model" />
     <Type from="../types/layout" as="Layout" />
     <Type from="../state/queries/build" as="StateQueries" />
-    <Type from="core/error_effects/functions/model" as="Effects" />
+    <Type from="core/function_table/model" as="Functions" />
 
     <Args
         in={{
 
             boundaries: Model.Boundaries,
-            errors: Effects.Sources,
+            error_functions: Functions.Table,
             program: Model.Program
         }}
         out={{
             groups: string[][],
             error_groups: u32?[],
+            entry_flags: Entry.Flags,
             return_allocations: bool[],
             fresh_outputs: bool[],
             constructed_outputs: bool[],
@@ -120,13 +122,42 @@
         }}
     />
 
-    <Call module="core/error_effects/functions" in={$in.errors} />
+    <Call
+        module="sources/collect"
+        in={{
+            types: $in.program.types,
+            functions: $in.error_functions
+        }}
+    />
+
+    <Call module="core/error_effects/functions" />
 
     <Call
         fn="function_errors"
         in={{
             source: $ctx.functions,
             native_modules: $in.program.functions.native_modules
+        }}
+    />
+
+    <Call
+        module="../entry/analyze"
+        in={{
+            ...$in.program.pick([
+                "types",
+                "stores",
+                "expressions",
+                "contracts",
+                "control",
+                "root",
+                "output_type"
+            ]),
+            input_type: $in.boundaries.input_type,
+            local: $ctx.summary.local,
+            pure: $ctx.summary.pure,
+            io: $ctx.io,
+            process: $ctx.process,
+            tasks: $ctx.tasks
         }}
     />
 
@@ -143,7 +174,8 @@
             fresh_outputs: $ctx.fresh_outputs,
             constructed_outputs: $ctx.constructed_outputs,
             identity_free: $ctx.free,
-            ...$ctx.function_errors
+            ...$ctx.function_errors,
+            entry_flags: $ctx.analyze
         }}
     />
 </Module>

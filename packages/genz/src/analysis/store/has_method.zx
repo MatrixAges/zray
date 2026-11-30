@@ -1,0 +1,54 @@
+import bytes from "std:bytes"
+
+import builtin from "../../ast/context/builtin"
+import call from "../../ast/context/call"
+import comptimeValue from "../../ast/context/comptime"
+import standard from "../../ast/context/standard_field"
+import text from "../../ast/context/text"
+import { ExpressionsBuiltinName, ExpressionsKind } from "../../printer/model/expressions"
+import { has_method_name, meta_name } from "./const"
+
+import type { State, Node as Output } from "../../ast/context/model"
+
+export type Input = {
+    state: State,
+    context: u32,
+    method: string
+}
+
+export default function (in: Input): Output {
+    const callable = standard({
+        state: in.state,
+        path: [
+            meta_name,
+            has_method_name
+        ]
+    })
+
+    const context_type = builtin({
+        state: callable.state,
+        name: ExpressionsBuiltinName.TypeOf,
+        arguments: [in.context]
+    })
+
+    const name = text({
+        state: context_type.state,
+        kind: ExpressionsKind.String,
+        value: bytes.fromText(in.method)
+    })
+
+    const supported = call({
+        state: name.state,
+        callee: callable.id,
+        arguments: [
+            context_type.id,
+            name.id
+        ],
+        fallible: false
+    })
+
+    return comptimeValue({
+        state: supported.state,
+        value: supported.id
+    })
+}

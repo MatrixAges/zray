@@ -143,12 +143,23 @@
                 }}
             />
 
-            <Return
-                value={{
-                    status: Binding.Status.Ready,
-                    body: $ctx.request
+            <Call
+                module="body/publish"
+                in={{
+                    request: $ctx.request,
+                    empty: $in.empty
                 }}
             />
+
+            <If on={$ctx.publish != null}>
+                <Return
+                    value={{
+                        status: Binding.Status.Ready,
+                        entry: $ctx.publish.entry,
+                        linked: $ctx.publish.linked
+                    }}
+                />
+            </If>
         </If>
     </If>
 

@@ -1,0 +1,90 @@
+<Module>
+    <Type from="model" as="Emit" />
+    <Type from="sparse_setup" as="Sparse" />
+
+    <Args
+        in={Sparse.Input & {
+            fallthrough: bool
+        }}
+        out={Emit.Body}
+    />
+
+    <Call fn="sparse_setup" in={$in.omit(["fallthrough"])} />
+
+    <Call
+        fn="../../collections/update/sparse_operands"
+        in={$ctx.sparse_setup.operands}
+    />
+
+    <Call fn="../../collections/update/sparse_buffer" />
+    <Call fn="../../store/transaction/sparse_publish" />
+
+    <Call
+        fn="sparse_finish"
+        in={{
+            writer: $in.context.writer,
+            setup: $ctx.sparse_setup,
+            edit: $ctx.sparse_publish
+        }}
+    />
+
+    <Call
+        fn="store_write"
+        in={{
+            ...$in.context.pick([
+                "frame",
+                "writer"
+            ]),
+            slot: $in.edit.slot,
+            value: $in.edit.candidate
+        }}
+    />
+
+    <If on={$in.fallthrough}>
+        <Call
+            fn="../../../ast/rows/collect_spans"
+            in={[
+                $in.context.writer,
+                [],
+                [],
+                [
+                    $ctx.sparse_finish,
+                    $ctx.store_write
+                ],
+                0,
+                true,
+                false
+            ]}
+        />
+
+        <Return
+            value={{
+                span: $ctx.collect_spans,
+                consumed_previous: false
+            }}
+        />
+    </If>
+
+    <Call
+        fn="result_publish"
+        in={{
+            ...$in.context.pick([
+                "frame",
+                "writer"
+            ]),
+            transaction: true,
+            parts: [
+                $ctx.sparse_finish,
+                $ctx.store_write
+            ],
+            value: $ctx.sparse_setup.operands.result
+        }}
+    />
+
+    <Return
+        value={{
+            span: $ctx.result_publish,
+            consumed_previous: true
+        }}
+    />
+</Module>

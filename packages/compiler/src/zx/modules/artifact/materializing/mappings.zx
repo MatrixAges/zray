@@ -1,0 +1,12 @@
+import planned from "../remapping/planned"
+
+import type { Plan as Input } from "../planning/functions/model"
+import type { Mappings as Output } from "./publication/source_model"
+
+export default function (in: Input): Output {
+    return {
+        types: planned(in.state.mapping),
+        functions: planned(in.functions.mapping),
+        natives: planned(in.natives.mapping)
+    }
+}

@@ -1,0 +1,165 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import builtin from "../../../ast/context/builtin"
+import checked from "../../../ast/context/checked"
+import dereference from "../../../ast/context/dereference"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import invoke from "../../../ast/context/method"
+import object from "../../../ast/context/object"
+import append from "../../../ast/fields/append_values"
+import empty from "../../../ast/fields/empty"
+import assign from "../../../ast/statements/builder/assignment"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import result from "../../../ast/statements/builder/result"
+import { ExpressionsBuiltinName } from "../../../printer/model/expressions"
+import { allocator_name, create_member } from "../../construction/const"
+import { prepared_method } from "../claim/const"
+import { pending_name } from "../const"
+import bind from "./sparse_bind"
+
+import type { Columns as Fields } from "../../../ast/fields/model"
+import type { Output as Binding } from "./sparse_bind"
+import type { Buffer as Input, Emit } from "./sparse_model"
+
+export type Output = Emit & {
+    fields: Fields
+}
+
+export default function (in: Input): Output {
+    const allocator = identifier({
+        state: in.context,
+        name: bytes.fromText(allocator_name)
+    })
+
+    const old = dereference({
+        state: allocator.state,
+        value: in.old
+    })
+
+    const shape = builtin({
+        state: old.state,
+        name: ExpressionsBuiltinName.TypeOf,
+        arguments: [old.id]
+    })
+
+    const created = checked(invoke({
+        state: shape.state,
+        target: allocator.id,
+        path: [create_member],
+        arguments: [shape.id]
+    }))
+
+    const box = bind({
+        context: created.state,
+        statements: in.statements,
+        name: "zx_sparse_object",
+        value: created.id
+    })
+
+    const shell = dereference({
+        state: box.context,
+        value: box.id
+    })
+
+    const copied = assign({
+        state: box.statements,
+        target: shell.id,
+        value: old.id
+    })
+
+    const changed = field({
+        state: shell.state,
+        target: box.id,
+        name: in.field
+    })
+
+    const set = assign({
+        state: copied,
+        target: changed.id,
+        value: in.items
+    })
+
+    const pending = identifier({
+        state: changed.state,
+        name: bytes.fromText(pending_name)
+    })
+
+    const target = field({
+        state: pending.state,
+        target: pending.id,
+        name: in.slot_name
+    })
+
+    const staged = assign({
+        state: set,
+        target: target.id,
+        value: box.id
+    })
+
+    const version = builtin({
+        state: target.state,
+        name: ExpressionsBuiltinName.IntFromPtr,
+        arguments: [box.id]
+    })
+
+    const fields = append({
+        table: empty({}),
+        names: [
+            bytes.fromText("items"),
+            bytes.fromText("index"),
+            bytes.fromText("value"),
+            bytes.fromText("slot"),
+            bytes.fromText("version"),
+            bytes.fromText("capacity")
+        ],
+        values: [
+            in.items,
+            in.position,
+            in.replacement,
+            in.slot,
+            version.id,
+            in.capacity
+        ]
+    })
+
+    const edit = object({
+        state: version.state,
+        first: target.state.source.field_base,
+        count: integers.narrow(fields.name.length)
+    })
+
+    const returned: Binding? = match {
+        in.result == null => null,
+        _ => bind({
+            context: edit.state,
+            statements: staged,
+            name: "zx_sparse_result",
+            value: in.result
+        })
+    }
+
+    const committed = checked(invoke({
+        state: returned == null ? edit.state : returned.context,
+        target: in.receiver,
+        path: [prepared_method],
+        arguments: [
+            pending.id,
+            edit.id
+        ]
+    }))
+
+    return {
+        context: committed.state,
+        fields,
+        statements: result({
+            state: evaluate({
+                state: returned == null ? staged : returned.statements,
+                value: committed.id,
+                discard: false
+            }),
+            value: returned == null ? null : returned.id
+        })
+    }
+}

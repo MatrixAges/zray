@@ -89,6 +89,7 @@ pub fn run(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_only
         .represented = lists.selected(self, source_type),
         .kind = @fromBackingInt(@backingInt(operation.kind)),
         .target = @backingInt(operation.target),
+        .store_backed = self.placement.store_backed,
         .source_type = @backingInt(source_type),
         .expression_types = self.program.expressions.types,
         .result_type = @backingInt(row.type_id),

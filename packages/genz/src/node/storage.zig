@@ -117,14 +117,9 @@ pub fn materializeDeclaration(self: *const Self, allocator: std.mem.Allocator, i
 pub fn materializeFunction(self: *const Self, allocator: std.mem.Allocator, index: u32) std.mem.Allocator.Error!node.Function {
     const value = self.declaration_rows.get(index).function;
 
-    const parameters = if (comptime generated)
-        try self.borrowedParameters(allocator, value.parameters)
-    else
-        try self.seedParameters(allocator, value.parameters);
-
     return .{
         .name = value.name,
-        .parameters = parameters,
+        .parameters = try self.borrowedParameters(allocator, value.parameters),
         .return_type = value.return_type,
         .body = value.body,
         .exported = value.exported,
@@ -166,16 +161,7 @@ pub fn materializeFields(allocator: std.mem.Allocator, source: anytype) payloads
 
         if (!result.valid) return error.InvalidAst;
 
-        const materialized = try allocator.alloc(node.Field, result.fields.len);
-
-        for (materialized, result.fields) |*item, field| item.* = .{
-            .name = field.name,
-            .value = @fromBackingInt(field.value),
-            .default_value = if (field.default_value) |id| @fromBackingInt(id) else null,
-            .comptime_parameter = field.comptime_parameter,
-        };
-
-        return materialized;
+        return zx.columns.bridge([]const node.Field, allocator, result.fields);
     }
 
     const count = source.name.len;
@@ -194,14 +180,6 @@ pub fn materializeFields(allocator: std.mem.Allocator, source: anytype) payloads
     };
 
     return result;
-}
-
-fn seedParameters(self: *const Self, allocator: std.mem.Allocator, range: stored.Fields) std.mem.Allocator.Error![]const node.Field {
-    const parameters = try allocator.alloc(node.Field, range.len);
-
-    for (parameters, 0..) |*parameter, offset| parameter.* = self.field_columns.get(range.start + offset);
-
-    return parameters;
 }
 
 fn appendDirect(self: *Self, allocator: std.mem.Allocator, comptime field: []const u8, values: anytype) std.mem.Allocator.Error!u32 {

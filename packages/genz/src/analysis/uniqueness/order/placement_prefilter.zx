@@ -1,4 +1,4 @@
-import { TransformKind } from "core/expression_table/kinds"
+import { CollectionKind, TransformKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
@@ -7,6 +7,10 @@ export type Input = Expressions
 export type Output = bool
 
 export default function (in: Input): Output {
+    const mutates = in.update_targets.length > 0 ||
+        in.collection_kinds.some(kind => kind != CollectionKind.Slice)
+
     return in.call_functions.length > 0 ||
+        mutates ||
         in.transform_kinds.some(kind => kind == TransformKind.Map)
 }

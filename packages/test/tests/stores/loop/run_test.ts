@@ -41,7 +41,11 @@ test('a nested Store loop preserves the snapshot across a scan miss and later pu
             probe: null,
             publish_at: null,
             probe_rounds: null,
-            keep_slice: null
+            keep_slice: null,
+            append: null,
+            second_index: null,
+            capture_at: null,
+            captured: null
         }
 
         const success = run(application, [JSON.stringify(input)])

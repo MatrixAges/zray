@@ -1,0 +1,97 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { Definition, Role } from "./model"
+
+import type { Input as Placement } from "./placement_model"
+
+export type Input = {
+    plan: Placement,
+    expression: u32,
+    references: u32[]
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const { definitions, edges } = in.plan.order.graph
+
+    const row = integers.widen(in.expression)
+    const lifetime = in.plan.order.nodes
+    const none: u32? = null
+
+    const consumers = loop({
+        first: none,
+        count: 0,
+        edge: 0,
+        reference: 0
+    }, {
+        while: state => state.count < 2 &&
+            (
+                state.edge < edges.child.length ||
+                    state.reference < in.references.length
+            ),
+        next: state => {
+            if (state.edge < edges.child.length) {
+                const edge = state.edge
+                const role = edges.role[edge]
+
+                if (edges.child[edge] == in.expression && role != Role.bind) {
+                    if (role != Role.evaluation) {
+                        state.first = edges.parent[edge]
+                        state.count += 1
+                    }
+                }
+
+                state.edge += 1
+            } else {
+                const reference = state.reference
+                const symbol = in.references[reference]
+                const live = lifetime.time[reference] != max_u32
+
+                if (symbol != max_u32 && live) {
+                    const binding = integers.widen(symbol)
+
+                    if (definitions.value[binding] == in.expression) {
+                        state.first = match definitions.kind[binding] {
+                            Definition.Value => integers.narrow(reference),
+                            _ => max_u32
+                        }
+                        state.count += 1
+                    }
+                }
+
+                state.reference += 1
+            }
+        }
+    })
+
+    const next = consumers.first
+
+    if (next == null || consumers.count != 1) {
+        return null
+    }
+
+    if (next == max_u32) {
+        return null
+    }
+
+    const consumer = integers.widen(next)
+    const same_loop = lifetime.repeated[consumer] == lifetime.repeated[row]
+    const expressions = in.plan.source.expressions
+    const alias = expressions.kinds[consumer] == ExpressionKind.Reference
+
+    const starts = lifetime.time[consumer]
+    const finish = lifetime.finish[consumer]
+    const child_finish = lifetime.finish[row]
+
+    const enclosing = finish == child_finish && starts < lifetime.time[row]
+    const advances = finish > child_finish || enclosing
+    const ordered = !alias || starts >= child_finish
+
+    return match {
+        same_loop && advances && ordered => next,
+        _ => null
+    }
+}

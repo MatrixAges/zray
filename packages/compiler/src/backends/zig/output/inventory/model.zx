@@ -10,23 +10,23 @@ export type File = {
     source: string
 }
 
-export type Selection = Input & {
-    files: File[],
-    include_functions: bool
-}
-
 export type Grouped = {
-    files: File[],
-    function_count: u64
+    functions: File[],
+    support: File[]
 }
 
-export type Originals = Input & {
+export type Originals = {
+    files: File[],
     separator: string
+}
+
+export type OriginalFunctions = {
+    paths: string[],
+    names: string[],
+    sizes: u64[]
 }
 
 export type OriginalsOutput = {
     files: File[],
-    paths: string[],
-    names: string[],
-    sizes: u64[]
+    functions: OriginalFunctions
 }

@@ -14,14 +14,9 @@ const Modules = std.meta.Child(@FieldType(Input, "modules"));
 const Linked = std.meta.Child(@FieldType(Input, "linked"));
 const Source = std.meta.Child(@typeInfo(@FieldType(Binding, "source")).optional.child);
 const binding_entry = @import("generated_artifact_binding");
-const publication_entry = @import("generated_artifact_body_publish");
 pub const Binding = std.meta.Child(binding_entry.Input);
-pub const PublishInput = std.meta.Child(publication_entry.Input);
-pub const PublishOutput = std.meta.Child(@typeInfo(publication_entry.Output).optional.child);
-pub const Retained = @typeInfo(@FieldType(PublishOutput, "entry")).optional.child;
+pub const Retained = @typeInfo(@FieldType(std.meta.Child(binding_entry.Output), "entry")).optional.child;
 const NativeBase = std.meta.Child(@FieldType(Binding, "native_base"));
-const Empty = std.meta.Child(@FieldType(PublishInput, "empty"));
-const empty = function_destination.emptyBody(Empty);
 
 pub const Window = struct {
     providers: DependencyTables,
@@ -40,9 +35,9 @@ pub const Window = struct {
     pub fn bind(self: *Window, builder: *Builder, index: u64) Builder.Error!void {
         self.view.borrow(builder, @intCast(index), &self.providers);
 
-        var host: Host = .{ .view = &self.view, .builder = builder };
+        var host: Host = .{ .view = &self.view, .builder = builder, .scratch = self.scratch.allocator() };
 
-        const bound = binding_entry.executeIn(self.scratch.allocator(), &self.view.input, &host) catch |err| switch (@as(anyerror, err)) {
+        const bound = binding_entry.executeIn(self.owned.allocator(), &self.view.input, &host) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => return error.InvalidModule,
         };
@@ -54,19 +49,8 @@ pub const Window = struct {
             .Full => return error.OutOfMemory,
         }
 
-        if (bound.body) |body| {
-            const publish_input: PublishInput = .{
-                .request = try zx.columns.bridge(@typeInfo(@FieldType(PublishInput, "request")).optional.child, self.scratch.allocator(), body),
-                .empty = &empty,
-                .signature = null,
-            };
-
-            const published = publication_entry.executeIn(self.owned.allocator(), &publish_input, &host) catch |err| return artifact.publicationError(err);
-            const outcome = published orelse return error.InvalidModule;
-
-            if (outcome.entry) |retained| self.entry = retained;
-            if (outcome.linked) |id| builder.module_functions[index] = @fromBackingInt(id);
-        }
+        if (bound.entry) |retained| self.entry = retained;
+        if (bound.linked) |id| builder.module_functions[index] = @fromBackingInt(id);
 
         if (!self.view.input.entry) {
             if (!self.scratch.reset(.retain_capacity)) return error.OutOfMemory;
@@ -155,6 +139,7 @@ const View = struct {
 
         self.input = .{
             .admission = &self.admission_view.input,
+            .empty = &signature_body,
             .native_base = &self.native_base,
             .types = types,
             .path = module.path,
@@ -211,14 +196,17 @@ const SignatureView = struct {
 const Host = struct {
     view: *View,
     builder: *Builder,
+    scratch: std.mem.Allocator,
+    pub fn zxScratchBacking(self: *const Host) std.mem.Allocator {
+        return self.scratch;
+    }
     pub fn commit(self: *Host, pending: anytype) Builder.Error!void {
         inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |name| {
             if (@field(pending, name)) |publication| {
                 if (comptime function_rows.pendingType(@TypeOf(publication))) {
                     try function_rows.commit(&self.builder.functions, self.builder.allocator, publication);
                 } else if (comptime @hasField(std.meta.Child(@TypeOf(publication)), "function_row")) {
-                    try self.publishSignature(publication.function_row.?);
-
+                    self.builder.functions.publishColumns(publication.function_row.?, null);
                     self.view.signatures.refreshLinked(&self.builder.functions);
                     self.view.dependency_view.refreshLinked(&self.builder.functions);
                 } else {
@@ -228,13 +216,6 @@ const Host = struct {
                 }
             }
         }
-    }
-    fn publishSignature(self: *Host, row: anytype) Builder.Error!void {
-        const Signature = @typeInfo(@FieldType(PublishInput, "signature")).optional.child;
-        const input: PublishInput = .{ .signature = zx.columns.pointer(Signature, row), .request = null, .empty = &empty };
-        const copied = publication_entry.executeIn(self.builder.allocator, &input, self) catch |err| return artifact.publicationError(err);
-
-        self.builder.functions.publishColumns(copied.?.signature.?, null);
     }
 };
 

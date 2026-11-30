@@ -104,6 +104,10 @@ pub fn Publication(comptime Input: type) type {
             allocator: std.mem.Allocator,
             functions: *ir.FunctionStorage,
             function_allocator: std.mem.Allocator,
+            scratch: ?std.mem.Allocator = null,
+            pub fn zxScratchBacking(self: *const Host) ?std.mem.Allocator {
+                return self.scratch;
+            }
             pub fn commit(self: *Host, pending: anytype) std.mem.Allocator.Error!void {
                 const function_rows = @import("../artifact.zig").FunctionPublication;
 
@@ -138,28 +142,13 @@ pub fn Publication(comptime Input: type) type {
     };
 }
 
-pub fn BindingPublication(comptime Input: type) type {
-    const Source = std.meta.Child(@FieldType(Input, "source"));
-    const Map = std.meta.Child(@FieldType(Input, "types"));
-
+pub fn BindingPublication(comptime Source: type) type {
     return struct {
-        const Self = @This();
-        source: Source,
+        input: Source,
         columns: Binding.Columns,
-        types: Map,
-        functions: Map,
-        input: Input,
-        pub fn init(self: *Self, source: []const Binding, nodes: *const Nodes) void {
+        pub fn init(self: *@This(), source: []const Binding) void {
             self.columns = Binding.borrowColumns(source);
-            self.types = remap.typeMapping(Map, nodes.types);
-            self.functions = remap.idMapping(Map, nodes.functions);
-            self.source = self.columns.bind(Source);
-
-            self.input = .{
-                .source = &self.source,
-                .types = &self.types,
-                .functions = &self.functions,
-            };
+            self.input = self.columns.bind(Source);
         }
     };
 }

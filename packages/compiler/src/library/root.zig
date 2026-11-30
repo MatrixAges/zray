@@ -39,6 +39,14 @@ pub const Result = struct {
     }
 
     pub fn module(self: *const Result, index: usize) error{InvalidModule}!ir.Program {
+        var result = try self.moduleMetadata(index);
+
+        applyEntry(&result, self.exports[index].function, false);
+
+        return result;
+    }
+
+    pub fn moduleMetadata(self: *const Result, index: usize) error{InvalidModule}!ir.Program {
         if (index >= self.exports.len) return error.InvalidModule;
 
         const exported = self.exports[index];
@@ -46,8 +54,6 @@ pub const Result = struct {
         result.file_name = exported.path;
         result.exports = exported.types;
         result.constant_exports = exported.constants;
-
-        applyEntry(&result, exported.function, false);
 
         return result;
     }
@@ -144,8 +150,9 @@ pub fn applyEntry(target: *ir.Program, function: ?ir.FunctionId, initializer: bo
     };
 
     const Row = std.meta.Child(@typeInfo(entry.Output).optional.child);
-    var row: struct { body: Row, empty_stores: ir.StoreTable } = undefined;
-    var fixed = std.heap.FixedBufferAllocator.init(std.mem.asBytes(&row));
+    const Workspace = struct { body: Row, empty_stores: ir.StoreTable };
+    var buffer: [@sizeOf(Workspace)]u8 align(@alignOf(Workspace)) = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&buffer);
     const body = (columns.invoke(entry.executeValue, fixed.allocator(), &input) catch unreachable) orelse return;
 
     frontend.applyFunctionBody(target, body);
@@ -373,17 +380,11 @@ const Link = struct {
 
         switch (result.status) {
             .Valid => {
-                const public_types = try allocator.alloc(ir.Export, result.exports.len);
-
-                for (result.exports, public_types) |item, *slot| {
-                    slot.* = .{ .name = item.name, .type_id = @fromBackingInt(item.type_id) };
-                }
-
                 self.exports[index] = .{
                     .name = result.name,
                     .path = result.path,
                     .function = function,
-                    .types = public_types,
+                    .types = try zx.columns.bridge([]const ir.Export, allocator, result.exports),
                     .constants = try constantRows(allocator, result.constants),
                     .members = try Member.takePublished(allocator, result.members),
                 };

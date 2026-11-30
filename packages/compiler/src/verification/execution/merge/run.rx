@@ -1,33 +1,53 @@
 <Module>
     <Type from="model" as="Merge" />
 
-    <Args in={Merge.Input} out={string} />
+    <Args in={Merge.Input} out={Merge.Output} />
 
     <Call
         fn="returns"
-        in={[
-            $in.returns,
-            0,
-            null
-        ]}
+        in={$in}
     />
 
-    <Loop on={$in.row < $in.end}>
+    <Loop on={$in.row < $in.request.returns.length && $in.failure == null}>
         <Call module="next_return" />
     </Loop>
+
+    <If on={$ctx.next_return.failure != null}>
+        <Return
+            value={{
+                failure: $ctx.next_return.failure
+            }}
+        />
+    </If>
+
+    <If on={!$in.check_paths}>
+        <Return
+            value={{
+                nodes: $ctx.next_return.nodes,
+                name: "true"
+            }}
+        />
+    </If>
 
     <Call
         fn="safety"
         in={[
             $in.violations,
-            0,
-            null
+            $in.file
         ]}
     />
 
-    <Loop on={$in.row < $in.violations.length}>
+    <Loop on={$in.row < $in.violations.length && $in.failure == null}>
         <Call module="next_violation" />
     </Loop>
+
+    <If on={$ctx.next_violation.failure != null}>
+        <Return
+            value={{
+                failure: $ctx.next_violation.failure
+            }}
+        />
+    </If>
 
     <Call
         fn="../../scalar/conjunction"
@@ -38,12 +58,19 @@
     />
 
     <Call
-        module="operate"
+        module="../../graph/workflow/run"
         in={{
-            step: Merge.Step.Boolean,
-            term: $ctx.conjunction
+            expression: $ctx.conjunction,
+            file: $in.file,
+            start: 0,
+            end: 0
         }}
     />
 
-    <Return value={$ctx.operate} />
+    <Return
+        value={{
+            ...$ctx.run,
+            nodes: $ctx.next_return.nodes
+        }}
+    />
 </Module>

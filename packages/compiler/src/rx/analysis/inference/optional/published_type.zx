@@ -1,0 +1,23 @@
+import type { Published } from "./model"
+
+export type Input = {
+    batches: Published[],
+    node: u64
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { batches, node } = in
+
+    const position = loop(batches.length - 1, {
+        while: row => batches[row].first > node,
+        next: row => {
+            row -= 1
+        }
+    })
+
+    const batch = batches[position]
+
+    return batch.types[node - batch.first]
+}

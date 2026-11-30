@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 export enum BodyKind {
     Types,
     Entry,
@@ -11,7 +13,7 @@ export type Input = {
 }
 
 export type Output = {
-    function_id?: u32,
+    function_id?: u64,
     use_entry: bool,
     copy_entry_stores: bool
 }
@@ -27,7 +29,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        function_id,
+        function_id: function_id == null ? null : integers.widen(function_id),
         use_entry: entry && !separate_body,
         copy_entry_stores: entry && separate_body
     }

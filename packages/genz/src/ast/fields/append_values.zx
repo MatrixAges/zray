@@ -5,12 +5,15 @@ import type { Columns } from "./model"
 export type Input = {
     table: Columns,
     names: u8[][],
-    values: u32[]
+    values: u32[],
+    comptime_parameter?: u64
 }
 
 export type Output = Columns
 
 export default function (in: Input): Output {
+    const comptime_parameter = in.comptime_parameter ?? in.names.length
+
     return loop({
         table: in.table,
         index: 0
@@ -22,7 +25,7 @@ export default function (in: Input): Output {
                 name: in.names[current.index],
                 value: in.values[current.index],
                 default_value: null,
-                comptime_parameter: false
+                comptime_parameter: comptime_parameter == current.index
             })
 
             current.index += 1

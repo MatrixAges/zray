@@ -1,0 +1,16 @@
+import type { Table } from "./advance"
+
+export type Input = Table
+
+export type Output = u64
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.writer.table = {
+        ...in,
+        items: in.items.push(in.items[0])[0]
+    }
+
+    return in.items.length
+}

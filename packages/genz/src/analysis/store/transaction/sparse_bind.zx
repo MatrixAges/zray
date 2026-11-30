@@ -1,0 +1,38 @@
+import bytes from "std:bytes"
+
+import identifier from "../../../ast/context/identifier"
+import binding from "../../../ast/statements/builder/binding"
+
+import type { Emit } from "./sparse_model"
+
+export type Input = Emit & {
+    name: string,
+    value: u32,
+    type_expr?: u32,
+    mutable?: bool
+}
+
+export type Output = Emit & {
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const name = bytes.fromText(in.name)
+
+    const saved = identifier({
+        state: in.context,
+        name
+    })
+
+    return {
+        context: saved.state,
+        statements: binding({
+            state: in.statements,
+            name,
+            type_expr: in.type_expr,
+            value: in.value,
+            mutable: in.mutable ?? false
+        }),
+        id: saved.id
+    }
+}

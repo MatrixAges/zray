@@ -6,47 +6,24 @@ const Loaded = @import("../../native.zig");
 const Artifact = @import("../../artifact.zig");
 const restoring = @import("../native.zig");
 const generated = @import("generated_native_restore");
-const publishing = @import("generated_native_restore_publish");
 const Input = InputFrame;
 const Target = Publication;
-const PublishInput = std.meta.Child(publishing.Input);
+const PublishInput = std.meta.Child(@FieldType(std.meta.Child(generated.Input), "target"));
 
 pub fn restore(allocator: std.mem.Allocator, artifact: *const Artifact.Module, entry: Native, current: restoring.Current, admitted: bool) restoring.RestoreError!Loaded.Result {
-    var arena = std.heap.ArenaAllocator.init(current.backing);
-    var buffer: [2048]u8 = undefined;
-    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-    defer arena.deinit();
-
     var input: Input = undefined;
     var target: Target = undefined;
-    const temp = scratch.allocator();
 
     target.init(allocator, current);
     input.init(artifact, entry, current, admitted);
 
-    const prepared = generated.executeIn(temp, &input.input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-        else => return error.InvalidModule,
-    };
-
-    try mapStatus(prepared.status);
-
-    const value = prepared.value orelse return error.InvalidModule;
-
     const publish_input: PublishInput = .{
-        .types = try zx.columns.bridge(@FieldType(PublishInput, "types"), temp, value.types),
-        .origins = try zx.columns.bridge(@FieldType(PublishInput, "origins"), temp, value.origins),
-        .mapping = try zx.columns.bridge(@FieldType(PublishInput, "mapping"), temp, value.mapping),
-        .signatures = try zx.columns.bridge(@FieldType(PublishInput, "signatures"), temp, &input.signatures),
-        .exported = try zx.columns.bridge(@FieldType(PublishInput, "exported"), temp, &input.exports),
-        .namespace = entry.namespace,
         .destination = zx.columns.pointer(@FieldType(PublishInput, "destination"), @as(*const @TypeOf(target.tail.target), &target.tail.target)),
         .members = &target.members,
         .module = @backingInt(current.module),
     };
 
-    const published = publishing.executeIn(allocator, &publish_input) catch |err| switch (@as(anyerror, err)) {
+    const published = generated.executeIn(allocator, &.{ .preparation = &input.input, .target = &publish_input }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => return error.InvalidModule,
     };
@@ -83,7 +60,7 @@ const InputFrame = struct {
     const Origins = @import("../../nominal_origins.zig");
     const borrow = @import("zx").columns;
     const names = ir.Export;
-    const RequestInput = std.meta.Child(@import("generated_native_restore").Input);
+    const RequestInput = std.meta.Child(@FieldType(std.meta.Child(generated.Input), "preparation"));
     const Validation = std.meta.Child(@FieldType(RequestInput, "validation"));
     const Request = std.meta.Child(@FieldType(Validation, "request"));
     const Admission = std.meta.Child(@typeInfo(@FieldType(RequestInput, "admission")).optional.child);
@@ -169,7 +146,7 @@ const Publication = struct {
     const Current = @import("../native.zig").Current;
     const function_target = @import("../../artifact.zig").FunctionPublication.Descriptors;
     const TypeTail = @import("../../../analysis/semantic/merging/publication/view.zig");
-    const Publish = std.meta.Child(@import("generated_native_restore_publish").Input);
+    const Publish = PublishInput;
     const Members = std.meta.Child(@FieldType(Publish, "members"));
     const empty = function_target.emptyBody(std.meta.Child(@FieldType(Members, "empty")));
     const Self = @This();

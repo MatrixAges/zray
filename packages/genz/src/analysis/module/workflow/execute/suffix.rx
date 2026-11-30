@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Workflow" />
 
-    <Args in={Workflow.Target} out={u64} />
+    <Args in={Workflow.Finish} out={u64} />
 
     <Store from="emission" as="emission" />
 
@@ -16,26 +16,23 @@
 
     <Call fn="receipt" in={$store.emission.operation} />
 
-    <If on={$ctx.receipt.uses_parallel}>
-        <Call
-            fn="submit"
-            in={[
-                Workflow.Step.ParallelAllocator,
-                0
-            ]}
-            setter={[$store.emission.operation]}
-        />
-    </If>
-
-    <Task name="before" out={$ctx.declarations}>
-        <Call fn="../../../../ast/rows/count/declarations" in={$in.writer} />
-    </Task>
+    <Call
+        module="suffix_start"
+        in={{
+            writer: $in.writer,
+            function_file: $in.function_file,
+            uses_parallel: $ctx.receipt.uses_parallel
+        }}
+    />
 
     <Call
         fn="comparison_cursor"
         in={[
             {
-                ...$in,
+                ...$in.pick([
+                    "frame",
+                    "writer"
+                ]),
                 ...$ctx.receipt.pick([
                     "comparisons",
                     "scalars",
@@ -55,7 +52,7 @@
     <Call
         fn="declaration_span"
         in={[
-            $ctx.task.before,
+            $ctx.suffix_start,
             $ctx.declarations
         ]}
     />

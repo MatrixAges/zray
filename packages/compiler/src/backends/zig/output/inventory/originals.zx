@@ -1,6 +1,5 @@
 import encoding from "std:encoding"
 import path from "std:path"
-import memory from "memory"
 
 import { original_directory } from "../const"
 
@@ -21,29 +20,30 @@ export default function (in: Input): Output {
         names: empty_strings,
         sizes: empty_sizes
     }, {
-        while: state => state.row < in.names.count,
+        while: state => state.row < in.files.length,
         next: state => {
-            const file = (memory.readTextColumn(in.names, state.row, false) ?? "")
-            const source = (memory.readTextColumn(in.bodies, state.row, false) ?? "")
-            const base = path.basename(file)
-            const size = base.length - path.extname(file).length
+            const file = in.files[state.row]
+            const base = path.basename(file.path)
+            const size = base.length - path.extname(file.path).length
             const name = encoding.sliceBytes(base, 0, size)
-            const target = `${prefix}${file}`
+            const target = `${prefix}${file.path}`
 
             state.files = state.files.push({
                 path: target,
-                source
+                source: file.source
             })[0]
-            state.paths = state.paths.push(file)[0]
+            state.paths = state.paths.push(file.path)[0]
             state.names = state.names.push(name)[0]
-            state.sizes = state.sizes.push(source.length)[0]
+            state.sizes = state.sizes.push(file.source.length)[0]
             state.row += 1
         },
-        return: state => state.pick([
-            "files",
-            "paths",
-            "names",
-            "sizes"
-        ])
+        return: state => ({
+            files: state.files,
+            functions: state.pick([
+                "paths",
+                "names",
+                "sizes"
+            ])
+        })
     })
 }

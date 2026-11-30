@@ -1,0 +1,119 @@
+import bytes from "std:bytes"
+
+import address from "../../../../ast/context/address"
+import field from "../../../../ast/context/field"
+import identifier from "../../../../ast/context/identifier"
+import integer from "../../../../ast/context/integer"
+import nullValue from "../../../../ast/context/null_value"
+import tuple from "../../../../ast/context/tuple"
+import assignment from "../../../../ast/statements/builder/assignment"
+import binding from "../../../../ast/statements/builder/binding"
+import result from "../../../../ast/statements/builder/result"
+import { claim_field, claim_local } from "../../claim/const"
+import claimType from "../../claim/type"
+import { Policy } from "../../lifecycle/model"
+
+import type { State as Output } from "../model"
+
+export type Input = {
+    state: Output,
+    invoked: u32
+}
+
+export default function (in: Input): Output {
+    const { state, invoked } = in
+
+    if (state.policy == Policy.ReadOnly) {
+        return {
+            ...state,
+            statements: result({
+                state: state.statements,
+                value: invoked
+            })
+        }
+    }
+
+    const type_node = claimType({
+        state: state.context,
+        types: state.extra.optional_type,
+        address: false
+    })
+
+    const zero = integer({
+        state: type_node.state,
+        value: 0
+    })
+
+    const empty = tuple({
+        state: zero.state,
+        values: [
+            zero.id,
+            zero.id,
+            zero.id,
+            zero.id
+        ]
+    })
+
+    const local_name = bytes.fromText(claim_local)
+
+    const local = identifier({
+        state: empty.state,
+        name: local_name
+    })
+
+    const location = address({
+        state: local.state,
+        value: local.id
+    })
+
+    const claim = field({
+        state: location.state,
+        target: state.self,
+        name: bytes.fromText(claim_field)
+    })
+
+    const declared = binding({
+        state: state.statements,
+        name: local_name,
+        type_expr: type_node.id,
+        value: empty.id,
+        mutable: true
+    })
+
+    const scoped = assignment({
+        state: declared,
+        target: claim.id,
+        value: location.id
+    })
+
+    const answer_name = bytes.fromText("zx_execute_result")
+
+    const answer = identifier({
+        state: claim.state,
+        name: answer_name
+    })
+
+    const saved = binding({
+        state: scoped,
+        name: answer_name,
+        value: invoked,
+        mutable: false
+    })
+
+    const nil = nullValue(answer.state)
+
+    const cleared = assignment({
+        state: saved,
+        target: claim.id,
+        value: nil.id
+    })
+
+    return {
+        ...state,
+        context: nil.state,
+        statements: result({
+            state: cleared,
+            value: answer.id
+        })
+    }
+}

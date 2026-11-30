@@ -4,6 +4,21 @@
     <Args in={Emit.Input} out={Emit.Body} />
 
     <Call fn="result_source" in={$in} />
+    <Call fn="sparse_source" in={$in} />
+
+    <If on={$ctx.sparse_source != null}>
+        <Call
+            module="sparse_return"
+            in={{
+                context: $in.context,
+                edit: $ctx.sparse_source,
+                result: $ctx.result_source.source,
+                fallthrough: false
+            }}
+        />
+
+        <Return value={$ctx.sparse_return} />
+    </If>
 
     <If on={$ctx.result_source.candidate != null}>
         <Call

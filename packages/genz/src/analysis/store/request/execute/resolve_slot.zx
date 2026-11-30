@@ -1,0 +1,126 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import builtin from "../../../../ast/context/builtin"
+import conditional from "../../../../ast/context/conditional"
+import dereference from "../../../../ast/context/dereference"
+import field from "../../../../ast/context/field"
+import integer from "../../../../ast/context/integer"
+import index from "../../../../ast/context/subscript"
+import tuple from "../../../../ast/context/tuple"
+import result from "../../../../ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName
+} from "../../../../printer/model/expressions"
+import {
+    resolve_method,
+    slot_parameter,
+    version_parameter
+} from "../../claim/const"
+import parameters from "../../claim/slot_parameters"
+import { self_name } from "../../lifecycle/const"
+import { Policy } from "../../lifecycle/model"
+import slotName from "../../slot_name"
+import method from "../method"
+
+import type { State as Input, State as Output } from "../model"
+
+export default function (in: Input): Output {
+    if (in.policy == Policy.ReadOnly) {
+        return in
+    }
+
+    const args = parameters(in.context)
+    const values: u32[] = []
+
+    const slots = loop({
+        state: args.state,
+        values,
+        row: 0
+    }, {
+        while: current => current.row < in.source.objects.count,
+        next: current => {
+            const slot = field({
+                state: current.state,
+                target: in.self,
+                name: slotName(current.row)
+            })
+
+            current.state = slot.state
+            current.values = current.values.push(slot.id)[0]
+            current.row += 1
+        }
+    })
+
+    const table = tuple({
+        state: slots.state,
+        values: slots.values
+    })
+
+    const slot = index({
+        state: table.state,
+        target: table.id,
+        index: args.slot
+    })
+
+    const current = dereference({
+        state: slot.state,
+        value: slot.id
+    })
+
+    const version = builtin({
+        state: current.state,
+        name: ExpressionsBuiltinName.IntFromPtr,
+        arguments: [current.id]
+    })
+
+    const same = binary({
+        state: version.state,
+        operator: ExpressionsBinaryOperator.Equal,
+        left: version.id,
+        right: args.version
+    })
+
+    const address = builtin({
+        state: same.state,
+        name: ExpressionsBuiltinName.IntFromPtr,
+        arguments: [slot.id]
+    })
+
+    const missing = integer({
+        state: address.state,
+        value: 0
+    })
+
+    const resolved = conditional({
+        state: missing.state,
+        condition: same.id,
+        yes: address.id,
+        no: missing.id
+    })
+
+    return method({
+        state: {
+            ...in,
+            context: resolved.state,
+            statements: result({
+                state: in.statements,
+                value: resolved.id
+            })
+        },
+        name: bytes.fromText(resolve_method),
+        names: [
+            bytes.fromText(self_name),
+            bytes.fromText(slot_parameter),
+            bytes.fromText(version_parameter)
+        ],
+        types: [
+            in.request_pointer,
+            args.word,
+            args.word
+        ],
+        return_type: args.word,
+        comptime_parameter: 1
+    })
+}

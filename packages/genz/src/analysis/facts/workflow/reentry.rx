@@ -1,12 +1,9 @@
 <Module>
-    <Type from="model" as="Workflow" />
+    <Type from="../../entry/model" as="Entry" />
 
-    <Args in={void} out={Workflow.Step[]} />
+    <Args in={Entry.Input} out={Entry.Flags} />
 
-    <Return
-        value={[
-            Workflow.Step.AnalyzeFlags,
-            Workflow.Step.PlanEntry
-        ]}
-    />
+    <Call module="../../entry/analyze" in={$in} />
+
+    <Return value={$ctx.analyze} />
 </Module>

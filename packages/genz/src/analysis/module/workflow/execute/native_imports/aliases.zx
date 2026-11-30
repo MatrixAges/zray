@@ -1,0 +1,15 @@
+import integers from "std:integer"
+
+export type Input = {
+    end: u32,
+    prelude_count: u64,
+    offsets: u32[]
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const first = in.end - integers.narrow(in.prelude_count)
+
+    return in.offsets.map(offset => first + offset)[0]
+}

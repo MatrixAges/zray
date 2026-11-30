@@ -1,0 +1,13 @@
+import type { Input as Output } from "../function_model"
+import type { Row as Input } from "./source_model"
+
+export default function (in: Input): Output {
+    return {
+        ...in,
+        admission: {
+            ...in.admission,
+            checked: true
+        },
+        control: in.attributes.root == null ? null : in.control
+    }
+}

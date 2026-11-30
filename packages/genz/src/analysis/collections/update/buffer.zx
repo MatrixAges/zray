@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import eligible from "../../state/ownership/eligible"
 import freshBuffer from "./fresh_buffer"
 
@@ -11,6 +13,17 @@ export type Input = Buffer & {
 export type Output = BufferPlan
 
 export default function (in: Input): Output {
+    if (
+        in.store_backed.length != 0 && in.store_backed[integers.widen(in.target)]
+    ) {
+        return {
+            deferred: in.represented,
+            in_place: false,
+            transfer: false,
+            grow: false
+        }
+    }
+
     const deferred = in.represented && in.deferred_lists
 
     if (in.in_place && !deferred) {

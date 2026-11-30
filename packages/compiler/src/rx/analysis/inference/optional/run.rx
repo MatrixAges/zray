@@ -5,8 +5,6 @@
 
     <Args in={Optional.Request} out={Optional.Result} />
 
-    <Store from="publication" as="publication" />
-
     <If on={$in.mode == Query.Mode.Guard}>
         <Call
             fn="../non_null/inspect"
@@ -18,32 +16,34 @@
 
         <If on={$ctx.inspect.registration != null}>
             <Call
-                fn="stage"
-                in={[
-                    $in.value,
-                    $ctx.inspect.registration.type_id,
-                    $ctx.inspect.registration.remaining
-                ]}
-                setter={[$store.publication.effect]}
+                module="register"
+                in={{
+                    types: $in.view.graph.types,
+                    published: [],
+                    end: $in.view.parents.length,
+                    root: $in.value,
+                    ...$ctx.inspect.registration
+                }}
             />
-
-            <Call fn="read" in={$store.publication.effect} />
 
             <Return
                 value={{
-                    value: $ctx.read.value
+                    value: $ctx.register.value,
+                    published: $ctx.register.published,
+                    failure: $ctx.register.failure
                 }}
             />
         </If>
 
         <Return
             value={{
-                value: $ctx.inspect.value
+                value: $ctx.inspect.value,
+                published: []
             }}
         />
     </If>
 
-    <Loop on={$in.action == Lookup.Action.Continue}>
+    <Loop on={$in.action == Lookup.Action.Continue && $in.failure == null}>
         <Call
             module="advance"
             in={{
@@ -51,7 +51,10 @@
                 value: $in.value,
                 remaining: null,
                 action: Lookup.Action.Continue,
-                diagnostic: null
+                diagnostic: null,
+                failure: null,
+                published: [],
+                end: $in.view.parents.length
             }}
         />
     </Loop>
@@ -60,15 +63,16 @@
         <Return
             value={{
                 value: $ctx.advance.value,
-                diagnostic: null
+                published: $ctx.advance.published
             }}
         />
     </If>
 
     <Return
         value={{
-            value: null,
-            diagnostic: $ctx.advance.diagnostic
+            diagnostic: $ctx.advance.diagnostic,
+            failure: $ctx.advance.failure,
+            published: $ctx.advance.published
         }}
     />
 </Module>

@@ -1,5 +1,6 @@
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
+import type { Complete } from "core/function_table/complete"
 import type { Table } from "core/type_table/model"
 import type { Plan } from "./plan"
 
@@ -8,9 +9,12 @@ export type Source = {
     symbols: u64,
     types: Table,
     native_modules: u32?[],
+    functions: FunctionReads,
     pure: bool[],
     tasks: bool
 }
+
+export type FunctionReads = Complete.Pick("store_modes", "expressions", "output_types")
 
 export type Request = Source & {
     control: Control,
@@ -26,5 +30,7 @@ export type Input = {
 
 export type Output = {
     sites: bool?[],
-    iterations: u32[]
+    iterations: u32[],
+    store_backed: bool[],
+    ephemeral_getters: bool[]
 }

@@ -1,0 +1,79 @@
+import bytes from "std:bytes"
+
+import binding from "../../../ast/body/binding"
+import call from "../../../ast/context/call"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import integer from "../../../ast/context/integer"
+import primitive from "../../../ast/context/primitive"
+import { ExpressionsPrimitive } from "../../../printer/model/expressions"
+import { standard_name } from "../types/const"
+import { math_name, addition_name } from "./const"
+
+import type { State as Input } from "./model"
+import type { Input as Output } from "./reserve"
+
+export default function (in: Input): Output {
+    const size_type = primitive({
+        state: in.context,
+        value: ExpressionsPrimitive.Usize
+    })
+
+    const one = integer({
+        state: size_type.state,
+        value: 1
+    })
+
+    const standard = identifier({
+        state: one.state,
+        name: bytes.fromText(standard_name)
+    })
+
+    const math = field({
+        state: standard.state,
+        target: standard.id,
+        name: bytes.fromText(math_name)
+    })
+
+    const addition = field({
+        state: math.state,
+        target: math.id,
+        name: bytes.fromText(addition_name)
+    })
+
+    const sum = call({
+        state: addition.state,
+        callee: addition.id,
+        arguments: [
+            size_type.id,
+            in.length,
+            one.id
+        ],
+        fallible: true
+    })
+
+    const name = bytes.fromText("zx_reserved_length")
+
+    const bound = binding({
+        state: {
+            context: sum.state,
+            body: in.body
+        },
+        name,
+        value: sum.id
+    })
+
+    const count = identifier({
+        state: bound.context,
+        name
+    })
+
+    return {
+        state: {
+            ...in,
+            ...bound,
+            context: count.state
+        },
+        count: count.id
+    }
+}

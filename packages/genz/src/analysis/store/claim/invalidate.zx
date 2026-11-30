@@ -1,0 +1,114 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import identifier from "../../../ast/context/identifier"
+import integer from "../../../ast/context/integer"
+import index from "../../../ast/context/subscript"
+import assignment from "../../../ast/statements/builder/assignment"
+import branch from "../../../ast/statements/builder/branch"
+import open from "../../../ast/statements/builder/open"
+import { ExpressionsBinaryOperator } from "../../../printer/model/expressions"
+import { capacity_index, slot_index } from "./const"
+
+import type { State as Context } from "../../../ast/context/model"
+import type { State as Statements } from "../../../ast/statements/builder/model"
+
+export type Input = {
+    context: Context,
+    statements: Statements,
+    claim: u32,
+    address?: u32
+}
+
+export type Output = Input
+
+export default function (in: Input): Output {
+    const name = bytes.fromText("zx_claim")
+
+    const captured = identifier({
+        state: in.context,
+        name
+    })
+
+    const capacity = integer({
+        state: captured.state,
+        value: capacity_index
+    })
+
+    const target = index({
+        state: capacity.state,
+        target: captured.id,
+        index: capacity.id
+    })
+
+    const nil = integer({
+        state: target.state,
+        value: 0
+    })
+
+    const outer = open(in.statements)
+
+    if (in.address == null) {
+        return {
+            ...in,
+            context: nil.state,
+            statements: branch({
+                scope: {
+                    ...outer,
+                    state: assignment({
+                        state: outer.state,
+                        target: target.id,
+                        value: nil.id
+                    })
+                },
+                condition: in.claim,
+                capture: name
+            })
+        }
+    }
+
+    const offset = integer({
+        state: nil.state,
+        value: slot_index
+    })
+
+    const slot = index({
+        state: offset.state,
+        target: captured.id,
+        index: offset.id
+    })
+
+    const same = binary({
+        state: slot.state,
+        operator: ExpressionsBinaryOperator.Equal,
+        left: slot.id,
+        right: in.address
+    })
+
+    const inner = open(outer.state)
+
+    const clear = branch({
+        scope: {
+            ...inner,
+            state: assignment({
+                state: inner.state,
+                target: target.id,
+                value: nil.id
+            })
+        },
+        condition: same.id
+    })
+
+    return {
+        ...in,
+        context: same.state,
+        statements: branch({
+            scope: {
+                ...outer,
+                state: clear
+            },
+            condition: in.claim,
+            capture: name
+        })
+    }
+}

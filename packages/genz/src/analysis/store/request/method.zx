@@ -12,7 +12,8 @@ export type Input = {
     name: u8[],
     names: u8[][],
     types: u32[],
-    return_type: u32
+    return_type: u32,
+    comptime_parameter?: u64
 }
 
 export type Output = State
@@ -24,7 +25,8 @@ export default function (in: Input): Output {
     const parameters = fields({
         table: state.fields,
         names: in.names,
-        values: in.types
+        values: in.types,
+        comptime_parameter: in.comptime_parameter
     })
 
     const function_value = functionDeclaration({
