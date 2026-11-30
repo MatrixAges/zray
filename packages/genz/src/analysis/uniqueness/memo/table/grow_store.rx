@@ -1,0 +1,29 @@
+<Module>
+    <Type from="model" as="Table" />
+
+    <Args in={Table.GrowStore} out={Table.Write} />
+
+    <Call
+        module="reserve"
+        in={{
+            keys: $in.keys,
+            current: $in.current,
+            additional: 1
+        }}
+    />
+
+    <Call
+        fn="publish"
+        in={{
+            ...$in,
+            buckets: $ctx.reserve.buckets
+        }}
+    />
+
+    <Return
+        value={{
+            ...$ctx.publish,
+            ...$ctx.reserve
+        }}
+    />
+</Module>

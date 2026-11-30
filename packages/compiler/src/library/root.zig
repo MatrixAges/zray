@@ -100,8 +100,6 @@ pub fn program(types: ir.TypeTable, functions: ir.FunctionTable, native_modules:
     };
 }
 
-const empty_entry_stores: ir.StoreTable = .{};
-
 pub fn applyEntry(target: *ir.Program, function: ?ir.FunctionId, initializer: bool) void {
     if (comptime !@import("parser_options").generated_parser) {
         const id = function orelse return;
@@ -137,7 +135,6 @@ pub fn applyEntry(target: *ir.Program, function: ?ir.FunctionId, initializer: bo
     const init: EntryInitializer = .{
         .file = target.file_name,
         .store_mode = @fromBackingInt(@backingInt(target.store_mode)),
-        .empty_stores = columns.pointer(@FieldType(EntryInitializer, "empty_stores"), &empty_entry_stores),
     };
 
     const input: EntryInput = .{
@@ -147,7 +144,7 @@ pub fn applyEntry(target: *ir.Program, function: ?ir.FunctionId, initializer: bo
     };
 
     const Row = std.meta.Child(@typeInfo(entry.Output).optional.child);
-    var row: Row = undefined;
+    var row: struct { body: Row, empty_stores: ir.StoreTable } = undefined;
     var fixed = std.heap.FixedBufferAllocator.init(std.mem.asBytes(&row));
     const body = (columns.invoke(entry.executeValue, fixed.allocator(), &input) catch unreachable) orelse return;
 

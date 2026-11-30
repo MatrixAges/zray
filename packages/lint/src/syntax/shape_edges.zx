@@ -1,0 +1,56 @@
+import type { Body, Pair } from "./model"
+
+export type Input = {
+    body: Body,
+    stack: Pair[],
+    left: u64,
+    right: u64,
+    count: u64,
+    fields: bool
+}
+
+export type Output = Pair[]?
+
+export default function (in: Input): Output {
+    if (in.count == 0) {
+        return in.stack
+    }
+
+    const body = in.body
+    const left_start = body.expression_order[in.left]
+    const right_start = body.expression_order[in.right]
+
+    return loop({
+        index: 0,
+        stack: in.stack,
+        equal: true
+    }, {
+        while: state => state.equal && state.index < in.count,
+        next: state => {
+            const left = body.edges[left_start + state.index]
+            const right = body.edges[right_start + state.index]
+
+            if (in.fields) {
+                const a = body.expressions.fields[left]
+                const b = body.expressions.fields[right]
+
+                if (a.spread != b.spread) {
+                    state.equal = false
+                } else {
+                    state.stack = state.stack.push({
+                        left: a.value,
+                        right: b.value
+                    })[0]
+                }
+            } else {
+                state.stack = state.stack.push({
+                    left: body.expressions.items[left].value,
+                    right: body.expressions.items[right].value
+                })[0]
+            }
+
+            state.index += 1
+        },
+        return: state => state.equal ? state.stack : null
+    })
+}

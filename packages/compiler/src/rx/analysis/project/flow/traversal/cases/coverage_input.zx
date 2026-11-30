@@ -1,9 +1,11 @@
 import type { Coverage as Output, Input as Request } from "../effect"
+import type { Walk } from "../workflow"
 
-export type Input = [Request, bool?]
+export type Input = [Request, bool?, Walk]
 
 export default function (in: Input): Output {
-    const [row, truth] = in
+    const [row, truth, walk] = in
+    const { frames } = walk
 
     return {
         ...row.pick([
@@ -11,10 +13,9 @@ export default function (in: Input): Output {
             "labels",
             "fallback",
             "end",
-            "case_remaining",
-            "case_stopped",
             "inference"
         ]),
-        truth
+        truth,
+        coverage: frames[frames.length - 1].coverage
     }
 }

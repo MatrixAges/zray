@@ -1,0 +1,122 @@
+import { ExprKind } from "../../zx/frontend/parser/expressions/state/model"
+import atom from "./atom"
+import edges from "./shape_edges"
+import sameType from "./type_shape"
+
+import type { Body, Pair } from "./model"
+
+export type Input = Pair & {
+    body: Body
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const body = in.body
+    const nodes = body.expressions.nodes
+
+    const pairs: Pair[] = [
+        {
+            left: in.left,
+            right: in.right
+        }
+    ]
+
+    return loop({
+        stack: pairs,
+        equal: true
+    }, {
+        while: state => state.equal && state.stack.length != 0,
+        next: state => {
+            const popped = state.stack.pop()
+            const pair = popped[1]
+
+            state.stack = popped[0]
+
+            if (pair != null) {
+                const left = nodes[pair.left]
+                const right = nodes[pair.right]
+                const both_atoms = atom(left.kind) && atom(right.kind)
+
+                if (!both_atoms) {
+                    if (left.kind != right.kind) {
+                        state.equal = false
+                    } else {
+                        const arity = match left.kind {
+                            ExprKind.Field => 1,
+                            ExprKind.Capture => 1,
+                            ExprKind.Async => 1,
+                            ExprKind.Await => 1,
+                            ExprKind.Cancel => 1,
+                            ExprKind.Unary => 1,
+                            ExprKind.Lambda => 1,
+                            ExprKind.Call => 1,
+                            ExprKind.Index => 2,
+                            ExprKind.Binary => 2,
+                            ExprKind.Conditional => 3,
+                            _ => 0
+                        }
+
+                        const list = match left.kind {
+                            ExprKind.Call => true,
+                            ExprKind.List => true,
+                            ExprKind.Object => true,
+                            _ => false
+                        }
+
+                        if (list) {
+                            const valid = left.count == right.count && sameType({
+                                types: body.types,
+                                left: left.type_argument,
+                                right: right.type_argument
+                            })
+
+                            if (valid) {
+                                const next = edges({
+                                    body,
+                                    stack: state.stack,
+                                    left: pair.left,
+                                    right: pair.right,
+                                    count: left.count,
+                                    fields: left.kind == ExprKind.Object
+                                })
+
+                                state.equal = next != null
+
+                                if (next != null) {
+                                    state.stack = next
+                                }
+                            } else {
+                                state.equal = false
+                            }
+                        } else {
+                            state.equal = arity > 0
+                        }
+
+                        if (state.equal && arity >= 3) {
+                            state.stack = state.stack.push({
+                                left: left.third,
+                                right: right.third
+                            })[0]
+                        }
+
+                        if (state.equal && arity >= 2) {
+                            state.stack = state.stack.push({
+                                left: left.second,
+                                right: right.second
+                            })[0]
+                        }
+
+                        if (state.equal && arity >= 1) {
+                            state.stack = state.stack.push({
+                                left: left.first,
+                                right: right.first
+                            })[0]
+                        }
+                    }
+                }
+            }
+        },
+        return: state => state.equal
+    })
+}

@@ -2,30 +2,39 @@ import { Action } from "./model"
 import step from "./step"
 
 import type { Output as Registered } from "./model"
-import type { Cursor as Output, Request } from "./workflow"
+import type { Cursor as Output } from "./workflow"
 
-export type Input = [Request, Registered]
+export type Input = [Output, Registered]
 
 export default function (in: Input): Output {
-    const [request, registered] = in
+    const [cursor, registered] = in
     const { next, end, type_id, remaining, value, action } = registered
+    const { request } = cursor
 
     if (action != Action.Commit) {
+        const failure: Action? = match action {
+            Action.Invalid => Action.Invalid,
+            Action.Overflow => Action.Overflow,
+            _ => null
+        }
+
         return {
-            request,
+            ...cursor,
             next,
             end,
             type_id,
             remaining,
             value,
+            failure,
             running: action == Action.Reserve
         }
     }
 
     return {
-        request,
+        ...cursor,
         end: end + 1,
         value,
+        created: cursor.created.push(type_id)[0],
         ...step({
             members: request.members,
             types: request.types,

@@ -1,0 +1,75 @@
+import { borrowU8Range } from "memory"
+
+import { ImportKind } from "../../zx/frontend/parser/imports/model"
+
+import type { ImportItem, Span } from "../source/model"
+import type { Input as Output } from "../spacing/header"
+import type { Header } from "./style/model"
+
+export type Input = {
+    source: u8[],
+    header: Header
+}
+
+export default function (in: Input): Output {
+    const { source, header } = in
+
+    const imports: ImportItem[] = []
+    const declarations: Span[] = []
+    const constants: Span[] = []
+
+    const import_rows = loop({
+        row: 0,
+        items: imports
+    }, {
+        while: state => state.row < header.imports.length,
+        next: state => {
+            const item = header.imports[state.row]
+            const start = item.path.start + 1
+            const count = item.path.end - 1 - start
+
+            state.items = state.items.push({
+                path: borrowU8Range(source, start, count),
+                type_only: item.kind == ImportKind.TypeOnly,
+                exported: item.exported,
+                start: item.span.start,
+                end: item.span.end
+            })[0]
+            state.row += 1
+        },
+        return: state => state.items
+    })
+
+    const declaration_rows = loop({
+        row: 0,
+        items: declarations
+    }, {
+        while: state => state.row < header.declarations.length,
+        next: state => {
+            state.items = state.items.push(header.declarations[state.row].span)[0]
+            state.row += 1
+        },
+        return: state => state.items
+    })
+
+    const constant_rows = loop({
+        row: 0,
+        items: constants
+    }, {
+        while: state => state.row < header.constants.length,
+        next: state => {
+            state.items = state.items.push(header.constants[state.row].span)[0]
+            state.row += 1
+        },
+        return: state => state.items
+    })
+
+    return {
+        source,
+        comments: header.comments,
+        imports: import_rows,
+        declarations: declaration_rows,
+        constants: constant_rows,
+        function_start: header.function_start
+    }
+}

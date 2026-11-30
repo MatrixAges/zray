@@ -4,12 +4,15 @@ import { load_denominator, load_numerator } from "core/integer/map/const"
 import claim from "./claim"
 import { Action } from "./model"
 
+import type { State as Table } from "core/integer/map/model"
 import type { Output } from "./model"
-import type { Cursor as Input } from "./workflow"
+import type { Cursor } from "./workflow"
+
+export type Input = [Cursor, Table]
 
 export default function (in: Input): Output {
-    const { table } = in.request.view
-    const { members, types } = in.request
+    const [cursor, table] = in
+    const { members, types } = cursor.request
 
     const capacity = table.metadata.length
     const limit = capacity * load_numerator / load_denominator
@@ -17,7 +20,7 @@ export default function (in: Input): Output {
     const empty_tag: u8 = 0
 
     return loop({
-        ...in.pick([
+        ...cursor.pick([
             "next",
             "end",
             "type_id",

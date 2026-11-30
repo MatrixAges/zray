@@ -1,0 +1,40 @@
+import memory from "memory"
+
+import type { Layout } from "./model"
+
+export type Input = {
+    words: u64[],
+    layout: Layout
+}
+
+export type Output = {
+    expressions: u64[],
+    blocks: u64[],
+    statements: u64[],
+    patterns: u64[],
+    edges: u64[]
+}
+
+export default function (in: Input): Output {
+    const { words, layout } = in
+
+    if (words.length == 0) {
+        return {
+            expressions: [],
+            blocks: [],
+            statements: [],
+            patterns: [],
+            edges: []
+        }
+    }
+
+    const { blocks, statements, patterns, edges } = layout
+
+    return {
+        expressions: memory.borrowU64Range(words, 0, blocks),
+        blocks: memory.borrowU64Range(words, blocks, statements - blocks),
+        statements: memory.borrowU64Range(words, statements, patterns - statements),
+        patterns: memory.borrowU64Range(words, patterns, edges - patterns),
+        edges: memory.borrowU64Range(words, edges, words.length - edges)
+    }
+}

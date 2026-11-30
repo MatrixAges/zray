@@ -1,17 +1,33 @@
-export type Input = bool[]
+import columns from "memory/columns"
+
+import type { ReferenceColumn } from "memory/columns"
+import type { Staged as Input } from "./model"
 
 export type Output = u64[]
 
 export default function (in: Input): Output {
     const rows: u64[] = []
 
+    const { items, stride } = in
+
+    const rows_view: ReferenceColumn = {
+        items,
+        count: items.length / stride,
+        offset: 0,
+        pointer_offset: 0,
+        size: 0,
+        stride
+    }
+
     return loop({
         row: 0,
         rows
     }, {
-        while: state => state.row < in.length,
+        while: state => state.row < rows_view.count,
         next: state => {
-            if (in[state.row]) {
+            const [failure, _] = try columns.readReferencedBytes(rows_view, state.row)
+
+            if (failure == null) {
                 state.rows = state.rows.push(state.row)[0]
             }
 

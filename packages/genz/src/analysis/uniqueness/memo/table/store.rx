@@ -3,38 +3,6 @@
 
     <Args in={Table.Store} out={Table.Write} />
 
-    <If on={$in.current == $in.limit}>
-        <Call
-            module="reserve"
-            in={{
-                ...$in.pick([
-                    "keys",
-                    "current"
-                ]),
-                additional: 1
-            }}
-        />
-
-        <Call
-            fn="publish"
-            in={{
-                ...$in.pick([
-                    "keys",
-                    "digest",
-                    "current"
-                ]),
-                buckets: $ctx.reserve.buckets
-            }}
-        />
-
-        <Return
-            value={{
-                ...$ctx.publish,
-                ...$ctx.reserve
-            }}
-        />
-    </If>
-
     <Call
         fn="publish"
         in={$in.pick([
@@ -44,6 +12,19 @@
             "buckets"
         ])}
     />
+
+    <If on={$in.current == $in.limit && $ctx.publish.bucket != null}>
+        <Call
+            module="grow_store"
+            in={$in.pick([
+                "keys",
+                "digest",
+                "current"
+            ])}
+        />
+
+        <Return value={$ctx.grow_store} />
+    </If>
 
     <Return
         value={{

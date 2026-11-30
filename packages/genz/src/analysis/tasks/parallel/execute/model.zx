@@ -4,6 +4,7 @@ import type { Input as RegularInput } from "../../../expressions/evaluate/regula
 import type { Sequence } from "../../../node_headers/block/sequence/model"
 
 export { ExpressionKind } from "core/expression_table/kinds"
+export { default as header } from "core/expression_table/header"
 
 export type ParallelColumns = {
     payloads: u32[],
@@ -20,7 +21,7 @@ export type Source = {
     object_names?: string[]
 }
 
-export type Evaluation = RegularInput.Omit("result_type") & {
+export type Evaluation = RegularInput.Omit("kind", "type_id", "result_type") & {
     parallel: ParallelColumns
 }
 

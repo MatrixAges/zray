@@ -7,11 +7,19 @@
         fn="shape"
         in={$in.preparation.pick([
             "id",
+            "active",
+            "selected",
             "borrow"
         ])}
     />
 
-    <Call module="prepare/choose" in={$in.preparation} />
+    <Call
+        module="prepare/choose"
+        in={{
+            ...$in.preparation.omit(["selected"]),
+            selected: $ctx.shape.selected
+        }}
+    />
 
     <Call
         fn="origin/capture"
@@ -21,9 +29,9 @@
                 "ast",
                 "value"
             ]),
-            ...$ctx.shape,
+            ...$ctx.shape.omit(["selected"]),
             mode: $ctx.choose,
-            enabled: $in.preparation.target == null || $in.preparation.selected
+            enabled: $in.preparation.target == null || $ctx.shape.selected
         }}
     />
 

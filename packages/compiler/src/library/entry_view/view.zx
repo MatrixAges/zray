@@ -1,3 +1,4 @@
+import type { Stores } from "core/store_table/model"
 import type { FunctionBodyRow } from "memory/columns"
 import type { Body } from "../../zx/modules/entry_body/model"
 import type { Initializer } from "./model"
@@ -12,6 +13,14 @@ export type Output = FunctionBodyRow
 export default function (in: Input): Output {
     const { body, initializer } = in
 
+    const empty_stores: Stores = {
+        paths: [],
+        types: [],
+        handles: [],
+        readable: [],
+        writable: []
+    }
+
     return {
         files: initializer != null ? initializer.file : body.file,
         input_types: body.input_type,
@@ -23,6 +32,6 @@ export default function (in: Input): Output {
         expressions: body.expressions,
         control: body.control,
         roots: body.root,
-        stores: initializer != null ? initializer.empty_stores : body.stores
+        stores: initializer != null ? empty_stores : body.stores
     }
 }

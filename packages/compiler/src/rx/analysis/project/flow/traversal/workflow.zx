@@ -1,4 +1,5 @@
 import type { ReadColumn } from "memory"
+import type { Coverage } from "../../../condition/coverage"
 import type { Cursor, Plan, SavedReturn } from "./model"
 import type { Rows as ResultRows } from "./select_result"
 
@@ -18,6 +19,14 @@ export type Request = Plan & {
 
 export type Iteration = {
     request: Request,
-    positions: u64[],
     running: bool
+}
+
+export type Frame = {
+    position: u64,
+    coverage: Coverage
+}
+
+export type Walk = {
+    frames: Frame[]
 }

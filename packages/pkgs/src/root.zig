@@ -158,10 +158,7 @@ pub const Lock = struct {
         const digests = memory.borrowProjectedText(packages, &sample, &sample.source.archive.sha256);
         const names = memory.borrowTextColumn("name", packages);
         const versions = memory.borrowTextColumn("version", packages);
-        const targets = memory.borrowListColumn(usize, "dependencies", "target", packages);
-        const edge_names = memory.borrowListColumn([]const u8, "dependencies", "name", packages);
-        const requirements = memory.borrowListColumn([]const u8, "dependencies", "requirement", packages);
-        const development = memory.borrowListColumn(bool, "dependencies", "development", packages);
+        const edge_columns = memory.borrowListFields(&.{"dependencies"}, .{ .targets = "target", .edge_names = "name", .requirements = "requirement", .development = "development" }, packages);
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         defer arena.deinit();
@@ -180,12 +177,7 @@ pub const Lock = struct {
                 .count = packages.len,
                 .limit = std.math.maxInt(usize),
             },
-            .edges = &.{
-                .targets = @ptrCast(&targets),
-                .edge_names = @ptrCast(&edge_names),
-                .requirements = @ptrCast(&requirements),
-                .development = @ptrCast(&development),
-            },
+            .edges = &edge_columns.bind(std.meta.Child(@FieldType(std.meta.Child(rules.lock_validate.Input), "edges"))),
             .maximum_edges = Lock.maximum_dependencies,
         }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,

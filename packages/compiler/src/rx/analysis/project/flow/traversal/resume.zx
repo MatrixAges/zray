@@ -7,26 +7,9 @@ export type Input = [Output, Batch]
 
 export default function (in: Input): Output {
     const [walk, step] = in
-    const { request, positions } = walk
-
-    if (step.pop) {
-        return {
-            request,
-            positions: positions.pop()[0],
-            running: true
-        }
-    }
-
-    const current = positions.with(positions.length - 1, step.next)
-
-    const next = match {
-        step.push => current.push(request.cursor.first)[0],
-        _ => current
-    }
 
     return {
-        request,
-        positions: next,
+        request: walk.request,
         running: step.action != Action.Done
     }
 }

@@ -1,0 +1,135 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+import memory from "memory"
+
+import { ExprKind } from "../../../parser/expressions/state/model"
+import decodedBytes from "../../../string_literal/decoded_bytes"
+
+import type { Diagnostic } from "../../../lexer/model"
+import type { ExprTree } from "../../../parser/expressions/state/model"
+import type { Output as Order } from "./slices"
+
+export type Selection = {
+    source: u8[],
+    node: u64,
+    order: Order
+}
+
+export type Input = Selection & {
+    tree: ExprTree
+}
+
+export type Output = {
+    names: string[],
+    issue?: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const { tree, source, order } = in
+
+    const call = tree.nodes[in.node]
+
+    if (call.type_argument != 0 || call.count != 1) {
+        return {
+            names: [],
+            issue: {
+                ...call.span,
+                code: "type_mismatch",
+                message: "object selection requires one static field array"
+            }
+        }
+    }
+
+    const argument = order.expressions[in.node]
+    const list_id = tree.items[order.edges[argument]].value
+    const key_list = tree.nodes[list_id]
+
+    if (key_list.kind != ExprKind.List) {
+        return {
+            names: [],
+            issue: {
+                ...key_list.span,
+                code: "type_mismatch",
+                message: "object selection fields must be a string literal array"
+            }
+        }
+    }
+
+    const first = order.expressions[list_id]
+    const size = key_list.count
+
+    const invalid: u64? = null
+
+    const checked = loop({
+        position: 0,
+        invalid
+    }, {
+        while: state => state.position < size && state.invalid == null,
+        next: state => {
+            const id = tree.items[order.edges[first + state.position]].value
+
+            if (tree.nodes[id].kind != ExprKind.String) {
+                state.invalid = id
+            }
+
+            state.position += 1
+        },
+        return: state => state.invalid
+    })
+
+    if (checked != null) {
+        return {
+            names: [],
+            issue: {
+                ...tree.nodes[checked].span,
+                code: "type_mismatch",
+                message: "object selection fields must be string literals"
+            }
+        }
+    }
+
+    const start: Output = {
+        names: []
+    }
+
+    return loop({
+        position: 0,
+        result: start
+    }, {
+        while: state => state.position < size && state.result.issue == null,
+        next: state => {
+            const id = tree.items[order.edges[first + state.position]].value
+            const row = tree.nodes[id]
+            const span = row.name
+
+            const literal =
+                memory.borrowU8Range(source, span.start + 1, span.end - span.start - 2)
+            const decoded = decodedBytes({
+                source: literal,
+                template: false
+            })
+            const key = match {
+                decoded == null => strings.copy(encoding.decodeUtf8(literal)),
+                _ => encoding.decodeUtf8(decoded)
+            }
+
+            if (state.result.names.some(previous => previous == key)) {
+                state.result = {
+                    names: [],
+                    issue: {
+                        ...row.span,
+                        code: "name",
+                        message: "duplicate object selection field"
+                    }
+                }
+            } else {
+                state.result = {
+                    names: state.result.names.push(key)[0]
+                }
+            }
+
+            state.position += 1
+        },
+        return: state => state.result
+    })
+}

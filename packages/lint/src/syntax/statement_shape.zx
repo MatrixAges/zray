@@ -1,0 +1,49 @@
+import { StatementKind } from "../../zx/frontend/parser/body/model"
+import sameExpression from "./expression_shape"
+import sameType from "./type_shape"
+
+import type { Statement } from "../../zx/frontend/parser/body/model"
+import type { Body } from "./model"
+
+export type Input = {
+    body: Body,
+    left: Statement,
+    right: Statement
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { left, right, body } = in
+
+    if (left.kind != right.kind) {
+        return false
+    }
+
+    const comparable = match left.kind {
+        StatementKind.Constant => sameType({
+            types: body.types,
+            left: left.annotation,
+            right: right.annotation
+        }),
+        StatementKind.Destructure => true,
+        StatementKind.StoreSet => true,
+        _ => false
+    }
+
+    const first = comparable && sameExpression({
+        body,
+        left: left.first,
+        right: right.first
+    })
+
+    if (!first || left.kind != StatementKind.StoreSet) {
+        return first
+    }
+
+    return sameExpression({
+        body,
+        left: left.second,
+        right: right.second
+    })
+}

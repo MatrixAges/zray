@@ -5,8 +5,6 @@ pub const attribute_required = layout.attributeRequired;
 
 pub const spacing = struct {
     pub const Edit = source.Edit;
-    pub const Boundary = source.Boundary;
-    pub const collectBody = source.collectBody;
     pub const format = source.formatEdits;
 };
 
@@ -100,7 +98,7 @@ const naming = @import("naming");
 pub const NameKind = if (seed) naming.NameKind else enum { value, callable, type_decl, imported_value };
 
 const ExpressionContext = struct {
-    kind: enum { zx, rx, zx_style },
+    kind: enum { rx, zx_style },
     source: ?[]const u8 = null,
     condition_item: bool = false,
 };
@@ -133,22 +131,10 @@ fn bindingMessage(name: []const u8, kind: NameKind) ?[]const u8 {
 }
 
 fn loopPostfixMessage(callee: []const u8) ?[]const u8 {
-    if (comptime seed) return if (loop_postfix.check(.Field, .Call, .Identifier, callee)) "move loop result processing into its return callback" else null;
-
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
-
-    return loop_postfix.executeIn(fixed.allocator(), callee) catch unreachable;
+    return if (loop_postfix.check(.Field, .Call, .Identifier, callee)) "move loop result processing into its return callback" else null;
 }
 
-pub fn checkNames(program: zx.ast.Program) ?zx.Diagnostic {
-    return checkViewNames(header.Native{ .program = program }, program.contracts, program.body);
-}
-
-pub fn checkViewNames(view: anytype, contracts: anytype, body: anytype) ?zx.Diagnostic {
-    return checkProgram(view, contracts, body, .{ .kind = .zx });
-}
-
-pub fn checkHeaderNames(view: anytype) ?zx.Diagnostic {
+fn checkHeaderNames(view: anytype) ?zx.Diagnostic {
     if (view.functionName()) |name| {
         if (checkBinding(name, .callable)) |issue| return issue;
     }
@@ -240,16 +226,11 @@ fn checkBlock(block: anytype, context: ExpressionContext) ?zx.Diagnostic {
     return null;
 }
 
-pub fn checkViewStyle(view: anytype, contracts: anytype, body: anytype) ?zx.Diagnostic {
-    return checkSourceStyle(null, view, contracts, body);
-}
-
 pub fn checkSourceStyle(text: ?[]const u8, view: anytype, contracts: anytype, body: anytype) ?zx.Diagnostic {
-    return checkProgram(view, contracts, body, .{ .kind = .zx_style, .source = text });
-}
-
-fn checkProgram(view: anytype, contracts: anytype, body: anytype, context: ExpressionContext) ?zx.Diagnostic {
+    if (comptime !seed) @compileError("native source style is only available in the bootstrap seed");
     if (checkHeaderNames(view)) |issue| return issue;
+
+    const context: ExpressionContext = .{ .kind = .zx_style, .source = text };
 
     for (0..contracts.len) |index| {
         if (checkNestedExpression(syntax.item(contracts, index).predicate, false, context)) |issue| return issue;
@@ -259,19 +240,19 @@ fn checkProgram(view: anytype, contracts: anytype, body: anytype, context: Expre
 }
 
 pub fn checkReadableExpression(text: ?[]const u8, expression: anytype) ?zx.Diagnostic {
+    if (comptime !seed and @typeInfo(@TypeOf(expression)) == .@"struct") return source.checkIndexedExpression(text.?, expression);
+    if (comptime !seed) return checkRxExpression(expression);
+
     return checkNestedExpression(expression, false, .{ .kind = .zx_style, .source = text });
 }
 
-pub fn checkStyleExpression(expression: anytype) ?zx.Diagnostic {
-    return checkNestedExpression(expression, false, .{ .kind = .zx_style });
-}
-
-pub fn checkExpression(expression: anytype) ?zx.Diagnostic {
-    return checkNestedExpression(expression, false, .{ .kind = .zx });
-}
-
 pub fn checkRxExpression(expression: anytype) ?zx.Diagnostic {
-    return checkNestedExpression(expression, false, .{ .kind = .rx });
+    if (comptime seed) return checkNestedExpression(expression, false, .{ .kind = .rx });
+
+    // The formal RX parser returns native trees only for XML string attributes.
+    std.debug.assert(expression.value == .string);
+
+    return null;
 }
 
 pub const nested_rx_conditional = "nested conditional values are not allowed in RX; use If or Switch, or move the decision to ZX and use Call.fn";

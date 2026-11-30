@@ -1,12 +1,15 @@
-export type Cursor = {
+export type Frame = {
     row: u64,
     base: u64,
     depth: u64,
     count: u64,
-    suspended: u64,
-    first: u64,
-    completed?: u64,
     child?: u64
+}
+
+export type Cursor = Frame & {
+    parents: u64[],
+    first: u64,
+    completed?: u64
 }
 
 export enum Action {
@@ -22,5 +25,6 @@ export type Effect = {
     action: Action,
     row?: u64,
     first: u64,
+    parents: u64[],
     completed?: u64
 }

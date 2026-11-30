@@ -1,0 +1,98 @@
+import { ExprKind } from "../../../zx/frontend/parser/expressions/state/model"
+import atom from "../atom"
+
+import type { Body } from "../model"
+
+export type Input = {
+    body: Body,
+    root: u64
+}
+
+export type Output = bool
+
+export type Node = {
+    row: u64,
+    call: bool
+}
+
+export default function (in: Input): Output {
+    const body = in.body
+    const nodes = body.expressions.nodes
+
+    const work: Node[] = [
+        {
+            row: in.root,
+            call: true
+        }
+    ]
+
+    return loop({
+        work,
+        valid: true
+    }, {
+        while: state => state.valid && state.work.length != 0,
+        next: state => {
+            const popped = state.work.pop()
+            const job = popped[1]
+
+            state.work = popped[0]
+
+            if (job != null) {
+                const node = nodes[job.row]
+                const kind = node.kind
+                const call = kind == ExprKind.Call
+
+                const children = match kind {
+                    ExprKind.Field => 1,
+                    ExprKind.Unary => 1,
+                    ExprKind.Index => 2,
+                    ExprKind.Binary => 2,
+                    ExprKind.Call => 1,
+                    _ => 0
+                }
+
+                const allowed_call = !call || job.call
+
+                state.valid = allowed_call && (children != 0 || atom(kind))
+
+                if (state.valid && children != 0) {
+                    state.work = state.work.push({
+                        row: node.first,
+                        call: job.call && !call
+                    })[0]
+
+                    if (children == 2) {
+                        state.work = state.work.push({
+                            row: node.second,
+                            call: job.call
+                        })[0]
+                    }
+                }
+
+                const args_valid = state.valid && call && node.count != 0
+
+                if (args_valid) {
+                    const first = body.expression_order[job.row]
+
+                    state.work = loop({
+                        index: 0,
+                        work: state.work
+                    }, {
+                        while: args => args.index < node.count,
+                        next: args => {
+                            const edge = body.edges[first + args.index]
+
+                            args.work = args.work.push({
+                                row: body.expressions.items[edge].value,
+                                call: false
+                            })[0]
+                            args.index += 1
+                        },
+                        return: args => args.work
+                    })
+                }
+            }
+        },
+        return: state => state.valid
+    })
+}

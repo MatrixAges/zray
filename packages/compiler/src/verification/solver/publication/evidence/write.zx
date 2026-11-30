@@ -1,6 +1,7 @@
 import bytes from "std:bytes"
-import encoding from "std:encoding"
+import memory from "memory"
 
+import { line_end } from "../const"
 import bindings from "./bindings"
 import source from "./source"
 import text from "./text"
@@ -32,16 +33,6 @@ export default function (in: Input): Output {
         parts: source_parts.push(bytes.fromText(",\n  \"entry\": "))[0]
     })
 
-    const array_start = bytes.fromText("[\n  ").length
-    const array_end = bytes.fromText("\n]").length
-
-    const program =
-        encoding.sliceBytes(
-            in.program,
-            array_start,
-            bytes.fromText(in.program).length - array_end
-        )
-
     const type_key = `,\n  \"ir_version\": ${in.version},\n  \"types\": `
 
     const prefix =
@@ -54,11 +45,29 @@ export default function (in: Input): Output {
             )
         )[0]
 
-    const parts = inputs.concat([
-        bytes.fromText(",\n  \"ir\": "),
-        bytes.fromText(program),
-        bytes.fromText("\n}")
-    ])[0]
+    const program = bytes.fromText(in.program)
+    const newline = bytes.fromText(line_end)[0]
+    const nested_newline = bytes.fromText("\n  ")
 
-    return bytes.join([], parts)
+    const parts = loop({
+        first: 0,
+        parts: inputs.push(bytes.fromText(",\n  \"ir\": "))[0]
+    }, {
+        while: state => state.first < program.length,
+        next: state => {
+            const end =
+                bytes.indexOfScalar(program, state.first, newline) ?? program.length
+            const line = memory.borrowU8Range(program, state.first, end - state.first)
+
+            state.parts = state.parts.push(line)[0]
+            if (end < program.length) {
+                state.parts = state.parts.push(nested_newline)[0]
+            }
+
+            state.first = end + 1
+        },
+        return: state => state.parts
+    })
+
+    return bytes.join([], parts.push(bytes.fromText("\n}"))[0])
 }

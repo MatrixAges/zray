@@ -251,13 +251,7 @@ pub const assembly = struct {
 
         const output = try entry.executeIn(allocator, &input);
         const sections = sectionFields(Sections, output.sections);
-        const files = try allocator.alloc(File, sections.length);
-
-        for (output.placements) |placement| {
-            for (placement.files, files[@intCast(placement.first)..][0..placement.files.len]) |item, *slot| {
-                slot.* = .{ .path = item.path, .source = item.source };
-            }
-        }
+        const files = try zx.columns.bridge([]File, allocator, output.files);
 
         return .{ .files = files, .modules = try zx.columns.bridge([]Module, allocator, output.modules), .sections = sections };
     }

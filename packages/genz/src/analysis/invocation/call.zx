@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import allocator from "./allocator"
 import nodes from "./nodes"
 
@@ -9,7 +11,7 @@ export default function (in: Input): Output {
     const call = nodes({
         callee: in.callee,
         arguments: in.arguments,
-        expression_base: in.expression_base,
+        expression_base: integers.narrow(in.expressions.tags.length),
         fallible: in.fallible,
         capture: in.capture
     })

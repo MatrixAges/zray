@@ -1,13 +1,13 @@
-import type { Input, Output, Registry } from "./model"
+import type { Action, Input, Output } from "./model"
 
-export type Request = Input.Pick("members", "types", "type_id", "remaining", "end") & {
-    view: Registry
+export type Request = Input.Pick("members", "types", "type_id", "remaining", "end")
+
+export type Result = Output.Pick("value", "remaining") & {
+    created: u32[],
+    failure?: Action
 }
 
-export type Result = Output.Pick("value", "remaining")
-
-export type Cursor = Input.Pick("next", "type_id", "remaining", "end") & {
+export type Cursor = Result & Input.Pick("next", "type_id", "end") & {
     request: Request,
-    value: u32,
     running: bool
 }

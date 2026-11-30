@@ -1,0 +1,105 @@
+import { ImportKind } from "../../../zx/frontend/parser/imports/model"
+import { NameKind } from "../../naming/model"
+import binding from "./binding"
+
+import type { Header, Issue } from "./model"
+
+export type Input = {
+    source: u8[],
+    header: Header
+}
+
+export type Output = Issue?
+
+export default function (in: Input): Output {
+    const { header, source } = in
+
+    const empty: Issue? = null
+
+    if (header.function_name != null) {
+        const issue = binding({
+            source,
+            span: header.function_name,
+            kind: NameKind.Callable
+        })
+
+        if (issue != null) {
+            return issue
+        }
+    }
+
+    const names = loop({
+        row: 0,
+        issue: empty
+    }, {
+        while: state => state.issue == null && state.row < header.imports.length,
+        next: state => {
+            const item = header.imports[state.row]
+
+            const kind = match item.kind {
+                ImportKind.Function => NameKind.Callable,
+                ImportKind.Enumeration => NameKind.ImportedValue,
+                _ => NameKind.TypeDecl
+            }
+
+            state.issue = loop({
+                row: item.first,
+                issue: state.issue
+            }, {
+                while: names =>
+                    names.issue == null && names.row < item.first + item.count,
+                next: names => {
+                    names.issue = binding({
+                        source,
+                        span: header.import_names[names.row],
+                        kind
+                    })
+                    names.row += 1
+                },
+                return: names => names.issue
+            })
+            state.row += 1
+        },
+        return: state => state.issue
+    })
+
+    if (names != null) {
+        return names
+    }
+
+    const declarations = loop({
+        row: 0,
+        issue: empty
+    }, {
+        while: state => state.issue == null && state.row < header.declarations.length,
+        next: state => {
+            state.issue = binding({
+                source,
+                span: header.declarations[state.row].name,
+                kind: NameKind.TypeDecl
+            })
+            state.row += 1
+        },
+        return: state => state.issue
+    })
+
+    if (declarations != null) {
+        return declarations
+    }
+
+    return loop({
+        row: 0,
+        issue: empty
+    }, {
+        while: state => state.issue == null && state.row < header.constants.length,
+        next: state => {
+            state.issue = binding({
+                source,
+                span: header.constants[state.row].name,
+                kind: NameKind.Value
+            })
+            state.row += 1
+        },
+        return: state => state.issue
+    })
+}

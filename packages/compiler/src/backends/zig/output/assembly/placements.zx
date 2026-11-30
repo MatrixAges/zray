@@ -1,4 +1,4 @@
-import type { File, Headers, Partition, Placement, PublicOutput, Sections } from "./model"
+import type { File, Headers, Partition, PublicOutput, Sections } from "./model"
 
 export type Input = Headers & PublicOutput & {
     sections: Sections,
@@ -6,49 +6,42 @@ export type Input = Headers & PublicOutput & {
     partition?: Partition
 }
 
-export type Output = Placement[]
+export type Output = File[]
 
 export default function (in: Input): Output {
     const { sections, partition } = in
 
-    const base: Placement[] = [
-        {
-            first: 0,
-            files: [in.types_file]
-        },
-        {
-            first: sections.adapters,
-            files: in.adapters
-        },
-        {
-            first: sections.support,
-            files: in.support
-        },
-        {
-            first: sections.public_files,
-            files: in.public_files
-        },
-        {
-            first: sections.root,
-            files: [{
-                path: in.root_path,
-                source: ""
-            }]
-        }
-    ]
+    const first: File[] = [in.types_file]
+    const adapters = first.concat(in.adapters)[0]
+    const support = adapters.concat(in.support)[0]
+    const files = support.concat(in.public_files)[0]
 
-    if (partition == null) {
-        return base
+    const root: File = {
+        path: in.root_path,
+        source: ""
     }
 
-    return base.push({
-        first: sections.signatures,
-        files: [partition.signatures_file]
-    })[0].push({
-        first: sections.original_root,
-        files: [{
+    if (partition == null) {
+        return files.push(root)[0]
+    }
+
+    const reserved: File = {
+        path: "",
+        source: ""
+    }
+
+    const originals = loop(files.push(partition.signatures_file)[0], {
+        while: rows => rows.length < sections.original_root,
+        next: rows => {
+            rows = rows.push(reserved)[0]
+        }
+    })
+
+    return originals.concat([
+        {
             path: partition.original_root_path,
             source: ""
-        }]
-    })[0]
+        },
+        root
+    ])[0]
 }

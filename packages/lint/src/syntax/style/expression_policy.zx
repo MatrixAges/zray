@@ -1,0 +1,122 @@
+import bytes from "std:bytes"
+import { borrowU8Range } from "memory"
+
+import { ExprKind } from "../../../zx/frontend/parser/expressions/state/model"
+import policy from "../../condition/check"
+import { Mode } from "../../condition/check"
+import { loop_name, postfix_diagnostic } from "../../loop/const"
+import simple from "./simple"
+
+import type { Body } from "../model"
+import type { Issue } from "./model"
+
+export type Input = {
+    body: Body,
+    row: u64,
+    source: u8[],
+    nested: bool
+}
+
+export type Output = Issue?
+
+export default function (in: Input): Output {
+    const nodes = in.body.expressions.nodes
+    const node = nodes[in.row]
+
+    const shortcut = policy({
+        mode: Mode.Shortcut,
+        terms: node.condition_terms,
+        list: node.condition_list,
+        steps: 0,
+        text: [],
+        nested: false
+    })
+
+    if (shortcut != null) {
+        return {
+            span: node.span,
+            naming: false,
+            message: shortcut
+        }
+    }
+
+    const postfix = match node.kind {
+        ExprKind.Field => true,
+        ExprKind.Index => true,
+        ExprKind.Call => true,
+        _ => false
+    }
+
+    if (postfix) {
+        const target = nodes[node.first]
+
+        if (target.kind == ExprKind.Call) {
+            const callee = nodes[target.first]
+            const start = callee.name.start
+            const end = callee.name.end
+
+            if (callee.kind == ExprKind.Identifier) {
+                const text = borrowU8Range(in.source, start, end - start)
+
+                if (bytes.equals(text, bytes.fromText(loop_name))) {
+                    return {
+                        span: {
+                            start: target.span.end,
+                            end: node.span.end
+                        },
+                        naming: false,
+                        message: postfix_diagnostic
+                    }
+                }
+            }
+        }
+    }
+
+    if (node.kind != ExprKind.Conditional) {
+        return null
+    }
+
+    const first = simple({
+        body: in.body,
+        root: node.first
+    })
+
+    const yes = first && simple({
+        body: in.body,
+        root: node.second
+    })
+
+    const no = yes && simple({
+        body: in.body,
+        root: node.third
+    })
+
+    const { span } = node
+
+    const text = borrowU8Range(in.source, span.start, span.end - span.start)
+
+    const wide = policy({
+        mode: Mode.Ternary,
+        terms: 0,
+        list: false,
+        steps: 0,
+        text,
+        nested: !no
+    })
+
+    const message: string? = match {
+        wide != null => wide,
+        in.nested => "nested conditional expressions are not allowed; use match",
+        _ => null
+    }
+
+    if (message == null) {
+        return null
+    }
+
+    return {
+        span: node.span,
+        naming: false,
+        message
+    }
+}

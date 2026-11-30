@@ -33,11 +33,23 @@
         fn="coverage_input"
         in={[
             $in,
-            $ctx.task.evaluate_flow_case_label
+            $ctx.task.evaluate_flow_case_label,
+            $store.operations.walk
         ]}
     />
 
     <Call module="coverage" />
+
+    <If on={$ctx.coverage != null}>
+        <Call
+            fn="save_coverage"
+            in={[
+                $store.operations.walk,
+                $ctx.coverage
+            ]}
+            setter={[$store.operations.walk]}
+        />
+    </If>
 
     <Task name="saved_facts" out={$ctx.scope_length}>
         <Call

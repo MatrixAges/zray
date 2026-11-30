@@ -6,11 +6,7 @@ import type { State as Table } from "core/integer/map/model"
 
 export type Input = [Table, u64]
 
-export type Output = {
-    metadata: u8[],
-    keys: u32[],
-    values: u32[]
-}
+export type Output = Table
 
 export default function (in: Input): Output {
     const [previous, capacity] = in
@@ -65,10 +61,13 @@ export default function (in: Input): Output {
 
             state.index += 1
         },
-        return: state => state.pick([
-            "metadata",
-            "keys",
-            "values"
-        ])
+        return: state => ({
+            count: previous.count,
+            ...state.pick([
+                "metadata",
+                "keys",
+                "values"
+            ])
+        })
     })
 }

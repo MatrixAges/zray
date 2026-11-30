@@ -108,12 +108,8 @@ fn encodeEvidence(comptime Evidence: type, allocator: std.mem.Allocator, sources
         .entry = entry,
         .version = program.version,
         .types = try zx.columns.bridge(@FieldType(Evidence, "types"), allocator, program.types),
-        .program = try jsonMember(allocator, program),
+        .program = try std.json.Stringify.valueAlloc(allocator, program, .{ .whitespace = .indent_2 }),
     };
-}
-
-fn jsonMember(allocator: std.mem.Allocator, value: anytype) std.mem.Allocator.Error![]const u8 {
-    return std.json.Stringify.valueAlloc(allocator, [_]@TypeOf(value){value}, .{ .whitespace = .indent_2 });
 }
 
 pub const Conditions = struct {

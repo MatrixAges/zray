@@ -1,13 +1,15 @@
-import type { Iteration as Input, Request as Output } from "./workflow"
+import type { Request as Output, Walk } from "./workflow"
+
+export type Input = [Output, Walk]
 
 export default function (in: Input): Output {
-    const { request, positions } = in
+    const [request, walk] = in
 
     return {
         ...request,
         cursor: {
             ...request.cursor,
-            first: positions[positions.length - 1]
+            first: walk.frames[walk.frames.length - 1].position
         }
     }
 }

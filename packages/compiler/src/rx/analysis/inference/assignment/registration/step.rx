@@ -3,9 +3,15 @@
 
     <Args in={Registration.Cursor} out={Registration.Cursor} />
 
-    <Store from="publication" as="publication" />
+    <Store from="../../known/publication" as="known" />
 
-    <Call fn="right" in={$in} />
+    <Call
+        fn="right"
+        in={[
+            $in,
+            $store.known.table
+        ]}
+    />
 
     <If on={$ctx.right != null}>
         <Call
@@ -20,13 +26,34 @@
     </If>
 
     <Call
-        fn="stage"
+        module="../../known/run"
         in={{
+            members: [$in.request.targets[$in.next]],
+            types: $in.request.types,
             type_id: $in.request.targets[$in.next],
-            span_index: $in.next
+            end: $in.request.storage.parents.length + $in.declared.length
         }}
-        setter={[$store.publication.target]}
     />
 
-    <Return value={$in} />
+    <Call
+        fn="declared"
+        in={[
+            $in,
+            $ctx.run
+        ]}
+    />
+
+    <If on={$ctx.declared.failure != null}>
+        <Return value={$ctx.declared} />
+    </If>
+
+    <Call
+        fn="insert"
+        in={[
+            $ctx.declared,
+            $ctx.run.value
+        ]}
+    />
+
+    <Return value={$ctx.insert} />
 </Module>

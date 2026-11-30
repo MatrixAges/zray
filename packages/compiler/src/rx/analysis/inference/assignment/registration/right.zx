@@ -1,18 +1,22 @@
 import find from "../../known/find"
 
-import type { Cursor as Input } from "./workflow"
+import type { State as Table } from "core/integer/map/model"
+import type { Cursor } from "./workflow"
+
+export type Input = [Cursor, Table]
 
 export type Output = u32?
 
 export default function (in: Input): Output {
-    const { repeated, known, targets } = in.request
+    const [cursor, table] = in
+    const { repeated, declared, targets } = cursor.request
 
     return match {
         repeated != null => repeated,
-        known != null => find({
-            known,
-            type_id: targets[in.next]
+        declared => find({
+            known: table,
+            type_id: targets[cursor.next]
         }),
-        _ => targets[in.next]
+        _ => targets[cursor.next]
     }
 }

@@ -1,0 +1,183 @@
+import { StatementKind } from "../../../zx/frontend/parser/body/model"
+import policy from "../../condition/check"
+import { Mode } from "../../condition/check"
+import { NameKind } from "../../naming/model"
+import binding from "./binding"
+import { Kind } from "./model"
+
+import type { Body } from "../model"
+import type { State, Visit } from "./model"
+
+export type Input = {
+    body: Body,
+    source: u8[],
+    row: u64,
+    work: Visit[],
+    item: bool
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const rows = in.body.blocks
+    const node = rows.statements[in.row]
+
+    const expression: Visit = {
+        kind: Kind.Expression,
+        row: node.first,
+        nested: false,
+        item: in.item
+    }
+
+    if (node.kind == StatementKind.Result) {
+        if (node.first == 0) {
+            return {
+                work: in.work
+            }
+        }
+
+        return {
+            work: in.work.push({
+                ...expression,
+                row: node.first - 1
+            })[0]
+        }
+    }
+
+    if (node.kind == StatementKind.Branch) {
+        const condition = in.body.expressions.nodes[node.first]
+
+        const message = policy({
+            mode: Mode.Branch,
+            terms: condition.condition_terms,
+            list: condition.condition_list,
+            steps: 0,
+            text: [],
+            nested: false
+        })
+
+        if (message != null) {
+            return {
+                work: in.work,
+                issue: {
+                    span: condition.span,
+                    naming: false,
+                    message
+                }
+            }
+        }
+
+        const work = match {
+            node.third == 0 => in.work,
+            _ => in.work.push({
+                ...expression,
+                kind: Kind.Block,
+                row: node.third - 1
+            })[0]
+        }
+
+        return {
+            work: work.push({
+                ...expression,
+                kind: Kind.Block,
+                row: node.second
+            })[0].push(expression)[0]
+        }
+    }
+
+    if (node.kind == StatementKind.Switch) {
+        const start = node.count == 0 ? 0 : in.body.statement_order[in.row]
+
+        const work = loop({
+            work: in.work,
+            remaining: node.count
+        }, {
+            while: state => state.remaining != 0,
+            next: state => {
+                state.remaining -= 1
+
+                const item = rows.cases[in.body.edges[start + state.remaining]]
+
+                state.work = state.work.push({
+                    ...expression,
+                    kind: Kind.Block,
+                    row: item.body
+                })[0]
+
+                if (item.value != 0) {
+                    state.work = state.work.push({
+                        ...expression,
+                        row: item.value - 1
+                    })[0]
+                }
+            },
+            return: state => state.work
+        })
+
+        return {
+            work: work.push(expression)[0]
+        }
+    }
+
+    if (node.kind == StatementKind.Constant) {
+        return {
+            work: in.work.push(expression)[0],
+            issue: binding({
+                source: in.source,
+                span: node.name,
+                kind: NameKind.Value
+            })
+        }
+    }
+
+    if (node.kind == StatementKind.Destructure) {
+        const work = in.work.push(expression)[0]
+
+        if (node.second != 0) {
+            return {
+                work: work.push({
+                    ...expression,
+                    kind: Kind.Pattern,
+                    row: node.second - 1
+                })[0]
+            }
+        }
+
+        const start = node.count == 0 ? 0 : in.body.statement_order[in.row]
+
+        const names = loop({
+            remaining: node.count,
+            work
+        }, {
+            while: state => state.remaining != 0,
+            next: state => {
+                state.remaining -= 1
+                state.work = state.work.push({
+                    ...expression,
+                    kind: Kind.Pattern,
+                    row: in.body.edges[start + state.remaining]
+                })[0]
+            },
+            return: state => state.work
+        })
+
+        return {
+            work: names
+        }
+    }
+
+    const two = node.kind == StatementKind.StateUpdate ||
+        node.kind == StatementKind.StoreSet
+
+    const work = match {
+        two => in.work.push({
+            ...expression,
+            row: node.second
+        })[0],
+        _ => in.work
+    }
+
+    return {
+        work: work.push(expression)[0]
+    }
+}

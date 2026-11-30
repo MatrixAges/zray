@@ -1,0 +1,168 @@
+import { borrowU8Range } from "memory"
+
+import { ExprKind } from "../../../zx/frontend/parser/expressions/state/model"
+import startsBullet from "../../condition/bullet"
+import policy from "../../condition/check"
+import { Mode } from "../../condition/check"
+import children from "./children"
+import inspect from "./expression_policy"
+import { Kind } from "./model"
+import pipeline from "./pipeline"
+
+import type { Body } from "../model"
+import type { State, Visit } from "./model"
+
+export type Input = {
+    body: Body,
+    source: u8[],
+    visit: Visit,
+    work: Visit[]
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { body, source, visit, work } = in
+
+    const node = body.expressions.nodes[visit.row]
+
+    const { span } = node
+
+    if (visit.kind == Kind.Condition) {
+        const anchor = visit.anchor
+        const head = anchor != null && node.condition_list && span.start == anchor
+
+        if (head && node.kind == ExprKind.Unary) {
+            return {
+                work: work.push({
+                    ...visit,
+                    row: node.first
+                })[0]
+            }
+        }
+
+        if (head && node.kind == ExprKind.Binary) {
+            const right = work.push({
+                ...visit,
+                kind: Kind.Item,
+                row: node.second
+            })[0]
+
+            return {
+                work: right.push({
+                    ...visit,
+                    row: node.first
+                })[0]
+            }
+        }
+
+        return {
+            work: work.push({
+                ...visit,
+                kind: Kind.Item
+            })[0]
+        }
+    }
+
+    const has_prefix = node.condition_list && span.start < source.length
+
+    const bullet = has_prefix &&
+        startsBullet(borrowU8Range(source, 0, span.start + 1))
+
+    const check_item = visit.kind == Kind.Item || (visit.item && bullet)
+
+    if (check_item) {
+        const message = policy({
+            mode: Mode.Item,
+            terms: node.condition_terms,
+            list: true,
+            steps: 0,
+            text: borrowU8Range(source, span.start, span.end - span.start),
+            nested: visit.kind != Kind.Item
+        })
+
+        if (message != null) {
+            return {
+                work,
+                issue: {
+                    span,
+                    naming: false,
+                    message
+                }
+            }
+        }
+
+        return {
+            work: work.push({
+                ...visit,
+                kind: Kind.Expression,
+                item: true
+            })[0]
+        }
+    }
+
+    if (visit.kind == Kind.Pipeline) {
+        const next = body.expressions.nodes[node.first]
+
+        const previous = work.push({
+            ...visit,
+            row: node.first,
+            kind: next.kind == ExprKind.Pipeline ? Kind.Pipeline : Kind.Expression
+        })[0]
+
+        return {
+            work: previous.push({
+                ...visit,
+                row: node.second,
+                kind: Kind.Expression
+            })[0]
+        }
+    }
+
+    if (bullet) {
+        return {
+            work: work.push({
+                ...visit,
+                kind: Kind.Condition,
+                anchor: span.start
+            })[0]
+        }
+    }
+
+    const issue = inspect({
+        body,
+        source,
+        row: visit.row,
+        nested: visit.nested
+    })
+
+    if (issue != null) {
+        return {
+            work,
+            issue
+        }
+    }
+
+    if (node.kind == ExprKind.Pipeline) {
+        const issue = pipeline({
+            body,
+            source,
+            root: visit.row
+        })
+
+        return {
+            work: work.push({
+                ...visit,
+                kind: Kind.Pipeline
+            })[0],
+            issue
+        }
+    }
+
+    return children({
+        body,
+        source,
+        visit,
+        work
+    })
+}

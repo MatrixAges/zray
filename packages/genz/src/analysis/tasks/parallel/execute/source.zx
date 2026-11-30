@@ -3,9 +3,15 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 import { borrowStringRange, borrowU32Range } from "memory"
 
-import type { Evaluation, Source } from "./model"
+import type { Table } from "core/type_table/model"
+import type { ParallelColumns, Source } from "./model"
 
-export type Input = Evaluation.Pick("id", "parallel", "type_id", "types")
+export type Input = {
+    id: u32,
+    parallel: ParallelColumns,
+    type_id: u32,
+    types: Table
+}
 
 export type Output = Source
 

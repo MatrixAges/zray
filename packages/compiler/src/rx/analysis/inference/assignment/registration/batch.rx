@@ -5,7 +5,10 @@
 
     <Call fn="open" in={$in} />
 
-    <Loop on={!$in.overflow && $in.next < $in.request.values.length}>
+    <Loop
+        on={!$in.overflow && $in.failure == null &&
+            $in.next < $in.request.values.length}
+    >
         <Call module="step" />
     </Loop>
 
@@ -13,7 +16,9 @@
         value={$ctx.step.pick([
             "rows",
             "buckets",
-            "overflow"
+            "overflow",
+            "declared",
+            "failure"
         ])}
     />
 </Module>

@@ -1,5 +1,6 @@
-import type { State as KnownTypes } from "core/integer/map/model"
 import type { Index } from "core/integer/wide_index/model"
+import type { Action } from "../../known/model"
+import type { Types } from "../../optional/model"
 import type { Insertion } from "./model"
 
 export type Storage = {
@@ -13,18 +14,26 @@ export type Request = {
     values: u32[],
     targets: u32[],
     repeated?: u32,
-    known?: KnownTypes
+    types: Types,
+    declared: bool
 }
 
-export type Target = {
+export type Declared = {
     type_id: u32,
+    span_index: u64
+}
+
+export type Failure = {
+    action: Action,
     span_index: u64
 }
 
 export type Publication = {
     rows: Insertion[],
     buckets?: u32[],
-    overflow: bool
+    overflow: bool,
+    declared: Declared[],
+    failure?: Failure
 }
 
 export type Cursor = Publication & {

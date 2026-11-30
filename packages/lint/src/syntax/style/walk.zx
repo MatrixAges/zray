@@ -1,0 +1,118 @@
+import branch from "./branch"
+import expression from "./expression"
+import headerNames from "./header"
+import { Kind } from "./model"
+import statement from "./statement"
+
+import type { Contract } from "../../../zx/frontend/parser/header/model"
+import type { Body } from "../model"
+import type { Header, Issue, Visit } from "./model"
+
+export type Input = {
+    source: u8[],
+    body?: Body,
+    header?: Header
+}
+
+export type Output = Issue?
+
+export default function (in: Input): Output {
+    const { source, body, header } = in
+
+    if (header != null) {
+        const issue = headerNames({
+            source,
+            header
+        })
+
+        if (issue != null) {
+            return issue
+        }
+    }
+
+    if (body == null) {
+        return null
+    }
+
+    const initial: Visit[] = []
+
+    const root = body.root
+
+    const start = match {
+        root != null => initial.push({
+            kind: header == null ? Kind.Expression : Kind.Block,
+            row: root,
+            nested: false,
+            item: false
+        })[0],
+        _ => initial
+    }
+
+    const contracts: Contract[] = match {
+        header != null => header.contracts,
+        _ => []
+    }
+
+    const visits = loop({
+        remaining: contracts.length,
+        work: start
+    }, {
+        while: state => state.remaining != 0,
+        next: state => {
+            state.remaining -= 1
+
+            state.work = state.work.push({
+                kind: Kind.Expression,
+                row: contracts[state.remaining].predicate,
+                nested: false,
+                item: false
+            })[0]
+        },
+        return: state => state.work
+    })
+
+    const issue: Issue? = null
+
+    return loop({
+        work: visits,
+        issue
+    }, {
+        while: state => state.issue == null && state.work.length != 0,
+        next: state => {
+            const popped = state.work.pop()
+            const visit = popped[1]
+
+            state.work = popped[0]
+
+            if (visit != null) {
+                const block = visit.kind == Kind.Block || visit.kind == Kind.Pattern
+
+                const result = match {
+                    block => branch({
+                        body,
+                        source,
+                        visit,
+                        work: state.work
+                    }),
+                    visit.kind == Kind.Statement => statement({
+                        body,
+                        source,
+                        row: visit.row,
+                        item: visit.item,
+                        work: state.work
+                    }),
+                    _ => expression({
+                        body,
+                        source,
+                        visit,
+                        work: state.work
+                    })
+                }
+
+                state.work = result.work
+                state.issue = result.issue
+            }
+        },
+        return: state => state.issue
+    })
+}

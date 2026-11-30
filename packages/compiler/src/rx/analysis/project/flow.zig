@@ -405,8 +405,6 @@ const TraversalRuntime = struct {
         };
 
         defer state.selection_memory.deinit();
-        state.refreshLengths();
-        refreshFlowCursor(&state);
 
         const input: Input = .{
             .cursor = &state.cursor,
@@ -423,7 +421,10 @@ const TraversalRuntime = struct {
             state: *State,
             reply: *Snapshot,
             store_0: *Store,
+            store_1: *std.meta.Child(@FieldType(entry.zx_pending, "store_1")),
             pub fn commit(host: *@This(), pending: entry.zx_pending) Error!void {
+                if (pending.store_1) |walk| host.store_1.* = walk;
+
                 const effect = pending.store_0 orelse return;
                 const work = host.state;
 
@@ -468,7 +469,8 @@ const TraversalRuntime = struct {
 
         var reply = execution.snapshot(Snapshot, .{ .step = .Refresh, .flag = false });
         var store: Store = &reply;
-        var host: Host = .{ .state = &state, .reply = &reply, .store_0 = &store };
+        var walk: std.meta.Child(@FieldType(entry.zx_pending, "store_1")) = &.{ .frames = &.{} };
+        var host: Host = .{ .state = &state, .reply = &reply, .store_0 = &store, .store_1 = &walk };
         var scratch_buf: [2048]u8 = undefined;
         var arena = std.heap.ArenaAllocator.init(target.memory);
 
@@ -501,8 +503,6 @@ const TraversalRuntime = struct {
                         else => 0,
                     },
                     .saved_facts = if (current.payload == .Case) current.payload.Case.facts else 0,
-                    .case_remaining = null,
-                    .case_stopped = false,
                     .target_count = if (body) current.body.count else 0,
                     .target_first = if (body) current.body.first else 0,
                     .destination = if (inference) 0 else current.destination,
@@ -516,13 +516,7 @@ const TraversalRuntime = struct {
                 if (current.payload == .Selection) {
                     const selection = &current.payload.Selection;
                     const cases = if (inference) selection.cases else target.compiler.plan.selections[selection.item].cases;
-
                     state.labels = memory.borrowNestedColumn(Label, &.{ "label", "kind" }, cases);
-
-                    if (inference) {
-                        state.cursor.case_remaining = selection.labels.coverage.remaining;
-                        state.cursor.case_stopped = selection.labels.coverage.stopped;
-                    }
                 }
             },
         }
@@ -645,11 +639,6 @@ const TraversalRuntime = struct {
             const selection = &state.target.inference.frame().payload.Selection;
 
             selection.cases[@intCast(row)].truth = update.truth;
-
-            if (update.stopped) |stopped| {
-                selection.labels.coverage.stopped = stopped;
-                selection.labels.coverage.remaining = update.remaining;
-            }
         }
 
         switch (state.target) {

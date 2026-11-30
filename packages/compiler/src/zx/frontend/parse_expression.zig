@@ -61,7 +61,7 @@ pub const ExpressionInput = struct {
         source: []const u8,
         file_name: []const u8,
         output: @import("generated_expression").Output,
-        order_words: ?[]const u64 = null,
+        order_words: ?program.Order = null,
         pub fn prepareOrder(self: *@This()) std.mem.Allocator.Error!void {
             if (self.order_words != null) return;
 

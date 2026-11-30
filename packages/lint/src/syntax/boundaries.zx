@@ -1,0 +1,139 @@
+import { StatementKind } from "../../zx/frontend/parser/body/model"
+import sameShape from "./statement_shape"
+
+import type { BoundaryItem } from "../source/model"
+import type { Body } from "./model"
+
+export type Input = Body?
+
+export type Output = BoundaryItem[]
+
+export type Frame = {
+    block: u64,
+    index: u64
+}
+
+export default function (in: Input): Output {
+    if (in == null) {
+        return []
+    }
+
+    const { blocks, edges } = in
+
+    const empty: BoundaryItem[] = []
+    const root = in.root
+
+    if (root == null) {
+        return empty
+    }
+
+    const initial: Frame[] = [
+        {
+            block: root,
+            index: 0
+        }
+    ]
+
+    return loop({
+        frames: initial,
+        boundaries: empty
+    }, {
+        while: state => state.frames.length != 0,
+        next: state => {
+            const popped = state.frames.pop()
+            const frame = popped[1]
+
+            state.frames = popped[0]
+
+            if (frame != null) {
+                const block = blocks.blocks[frame.block]
+
+                if (block.count != 0) {
+                    const first = in.block_order[frame.block]
+                    const index = frame.index
+
+                    if (index == block.count) {
+                        const start = blocks.items[edges[first]].value
+                        const end = blocks.items[edges[first + index - 1]].value
+
+                        state.boundaries = state.boundaries.push({
+                            left: blocks.statements[start].span.start,
+                            right: blocks.statements[end].span.end,
+                            left_start: block.span.start,
+                            right_end: block.span.end,
+                            adjacent: false,
+                            same_kind: false,
+                            same_shape: false
+                        })[0]
+                    } else {
+                        const id = blocks.items[edges[first + index]].value
+                        const statement = blocks.statements[id]
+
+                        if (index != 0) {
+                            const prior = blocks.items[edges[first + index - 1]].value
+                            const previous = blocks.statements[prior]
+
+                            state.boundaries = state.boundaries.push({
+                                left: previous.span.end,
+                                right: statement.span.start,
+                                left_start: previous.span.start,
+                                right_end: statement.span.end,
+                                adjacent: true,
+                                same_kind: previous.kind == statement.kind,
+                                same_shape: sameShape({
+                                    body: in,
+                                    left: previous,
+                                    right: statement
+                                })
+                            })[0]
+                        }
+
+                        state.frames = state.frames.push({
+                            block: frame.block,
+                            index: index + 1
+                        })[0]
+
+                        if (statement.kind == StatementKind.Branch) {
+                            if (statement.third != 0) {
+                                state.frames = state.frames.push({
+                                    block: statement.third - 1,
+                                    index: 0
+                                })[0]
+                            }
+
+                            state.frames = state.frames.push({
+                                block: statement.second,
+                                index: 0
+                            })[0]
+                        }
+
+                        const has_cases = statement.kind == StatementKind.Switch &&
+                            statement.count != 0
+
+                        if (has_cases) {
+                            const start = in.statement_order[id]
+
+                            state.frames = loop({
+                                frames: state.frames,
+                                remaining: statement.count
+                            }, {
+                                while: cases => cases.remaining != 0,
+                                next: cases => {
+                                    cases.remaining -= 1
+                                    const edge = edges[start + cases.remaining]
+
+                                    cases.frames = cases.frames.push({
+                                        block: blocks.cases[edge].body,
+                                        index: 0
+                                    })[0]
+                                },
+                                return: cases => cases.frames
+                            })
+                        }
+                    }
+                }
+            }
+        },
+        return: state => state.boundaries
+    })
+}

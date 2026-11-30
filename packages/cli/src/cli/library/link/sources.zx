@@ -1,4 +1,11 @@
-export type Input = u64[]
+import memory from "memory"
+
+import type { ListColumn } from "memory"
+
+export type Input = {
+    sources: ListColumn,
+    count: u64
+}
 
 export type Output = {
     offsets: u64[],
@@ -13,10 +20,10 @@ export default function (in: Input): Output {
         offsets,
         total: 0
     }, {
-        while: state => state.index < in.length,
+        while: state => state.index < in.count,
         next: state => {
             state.offsets = state.offsets.push(state.total)[0]
-            state.total += in[state.index]
+            state.total += memory.listLength(in.sources, state.index)
             state.index += 1
         },
         return: state => ({

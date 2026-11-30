@@ -1,0 +1,40 @@
+import { decodeUtf8 } from "std:encoding"
+import { borrowU8Range } from "memory"
+
+import checkName from "../../naming/check"
+import message from "../../naming/diagnostic"
+
+import type { NameKind } from "../../naming/model"
+import type { Span } from "../../source/model"
+import type { Issue } from "./model"
+
+export type Input = {
+    source: u8[],
+    span: Span,
+    kind: NameKind
+}
+
+export type Output = Issue?
+
+export default function (in: Input): Output {
+    const [failure, name] = try decodeUtf8(
+        borrowU8Range(
+            in.source,
+            in.span.start,
+            in.span.end - in.span.start
+        )
+    )
+
+    if (failure == null && checkName({
+        name: name ?? "",
+        kind: in.kind
+    })) {
+        return null
+    }
+
+    return {
+        span: in.span,
+        naming: true,
+        message: message(in.kind)
+    }
+}

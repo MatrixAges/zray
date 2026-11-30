@@ -1,0 +1,181 @@
+import { ExprKind } from "../../../zx/frontend/parser/expressions/state/model"
+import { NameKind } from "../../naming/model"
+import binding from "./binding"
+import { Kind } from "./model"
+
+import type { Body } from "../model"
+import type { Issue, State, Visit } from "./model"
+
+export type Input = {
+    body: Body,
+    source: u8[],
+    work: Visit[],
+    visit: Visit
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { body, visit } = in
+
+    const tree = body.expressions
+    const node = tree.nodes[visit.row]
+    const kind = node.kind
+    const count = node.count
+    const first_edge = count == 0 ? 0 : body.expression_order[visit.row]
+
+    if (kind == ExprKind.Lambda) {
+        const empty: Issue? = null
+
+        const inspected = loop({
+            row: 0,
+            issue: empty
+        }, {
+            while: names => names.row < count && names.issue == null,
+            next: names => {
+                const edge = body.edges[first_edge + names.row]
+
+                names.issue = binding({
+                    source: in.source,
+                    span: tree.parameters[edge].name,
+                    kind: NameKind.Value
+                })
+                names.row += 1
+            },
+            return: names => names.issue
+        })
+
+        return {
+            work: in.work.push({
+                ...visit,
+                row: node.first,
+                nested: false
+            })[0],
+            issue: inspected
+        }
+    }
+
+    if (kind == ExprKind.StateBlock) {
+        return {
+            work: in.work.push({
+                ...visit,
+                kind: Kind.Block,
+                row: node.first
+            })[0]
+        }
+    }
+
+    if (kind == ExprKind.Conditional) {
+        const child = {
+            ...visit,
+            nested: true
+        }
+
+        return {
+            work: in.work.push({
+                ...child,
+                row: node.third
+            })[0].push({
+                ...child,
+                row: node.second
+            })[0].push({
+                ...child,
+                row: node.first
+            })[0]
+        }
+    }
+
+    const match_value = kind == ExprKind.Match
+
+    const initial = match {
+        match_value => in.work.push({
+            ...visit,
+            row: node.second
+        })[0],
+        _ => in.work
+    }
+
+    const work = loop({
+        remaining: count,
+        work: initial
+    }, {
+        while: state => state.remaining != 0,
+        next: state => {
+            state.remaining -= 1
+
+            const edge = body.edges[first_edge + state.remaining]
+
+            if (match_value) {
+                const arm = tree.arms[edge]
+
+                state.work = state.work.push({
+                    ...visit,
+                    row: arm.result
+                })[0].push({
+                    ...visit,
+                    row: arm.condition
+                })[0]
+            } else {
+                const row: u64? = match kind {
+                    ExprKind.Call => tree.items[edge].value,
+                    ExprKind.List => tree.items[edge].value,
+                    ExprKind.Object => tree.fields[edge].value,
+                    ExprKind.Template =>
+                        tree.parts[edge].expression ? tree.parts[edge].value : null,
+                    _ => null
+                }
+
+                if (row != null) {
+                    state.work = state.work.push({
+                        ...visit,
+                        row
+                    })[0]
+                }
+            }
+        },
+        return: state => state.work
+    })
+
+    if (match_value && node.first != 0) {
+        return {
+            work: work.push({
+                ...visit,
+                row: node.first - 1
+            })[0]
+        }
+    }
+
+    const arity = match kind {
+        ExprKind.Field => 1,
+        ExprKind.Unary => 1,
+        ExprKind.Capture => 1,
+        ExprKind.Async => 1,
+        ExprKind.Await => 1,
+        ExprKind.Cancel => 1,
+        ExprKind.Call => 1,
+        ExprKind.Index => 2,
+        ExprKind.Binary => 2,
+        _ => 0
+    }
+
+    const children = match {
+        arity == 2 => work.push({
+            ...visit,
+            row: node.second
+        })[0],
+        _ => work
+    }
+
+    if (arity == 0) {
+        return {
+            work: children
+        }
+    }
+
+    return {
+        work: children.push({
+            ...visit,
+            row: node.first
+        })[0]
+    }
+}

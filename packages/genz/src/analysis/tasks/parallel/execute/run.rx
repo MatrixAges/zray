@@ -6,15 +6,26 @@
     <Args in={Parallel.Evaluation} out={Regular.Output} />
 
     <Call
+        fn="model.header"
+        in={{
+            ...$in.expressions.pick([
+                "kinds",
+                "types"
+            ]),
+            id: $in.id
+        }}
+    />
+
+    <Call
         fn="../../../types/type_expression"
         in={[
             $in.frame,
-            $in.type_id,
+            $ctx.header.type_id,
             false
         ]}
     />
 
-    <If on={$in.kind == Parallel.ExpressionKind.Task}>
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Task}>
         <Call
             module="../../start/execute/run"
             in={{
@@ -35,18 +46,20 @@
     </If>
 
     <If
-        on={$in.kind == Parallel.ExpressionKind.AwaitTask ||
-            $in.kind == Parallel.ExpressionKind.CancelTask}
+        on={$ctx.header.kind == Parallel.ExpressionKind.AwaitTask ||
+            $ctx.header.kind == Parallel.ExpressionKind.CancelTask}
     >
         <Call
             fn="../../../expressions/evaluate/future_source"
-            in={$in.pick([
-                "frame",
-                "writer",
-                "id",
-                "kind",
-                "expressions"
-            ])}
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer",
+                    "id",
+                    "expressions"
+                ]),
+                kind: $ctx.header.kind
+            }}
         />
 
         <Call module="../../../expressions/evaluate/future" />
@@ -60,15 +73,17 @@
         />
     </If>
 
-    <If on={$in.kind == Parallel.ExpressionKind.Parallel}>
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Parallel}>
         <Call
             fn="source"
-            in={$in.pick([
-                "id",
-                "parallel",
-                "type_id",
-                "types"
-            ])}
+            in={{
+                ...$in.pick([
+                    "id",
+                    "parallel",
+                    "types"
+                ]),
+                type_id: $ctx.header.type_id
+            }}
         />
 
         <Call
@@ -76,9 +91,9 @@
             in={{
                 ...$in.pick([
                     "frame",
-                    "writer",
-                    "type_id"
+                    "writer"
                 ]),
+                type_id: $ctx.header.type_id,
                 ...$ctx.source
             }}
         />
@@ -93,9 +108,9 @@
     </If>
 
     <If
-        on={$in.kind == Parallel.ExpressionKind.List ||
-            $in.kind == Parallel.ExpressionKind.Tuple ||
-            $in.kind == Parallel.ExpressionKind.Template}
+        on={$ctx.header.kind == Parallel.ExpressionKind.List ||
+            $ctx.header.kind == Parallel.ExpressionKind.Tuple ||
+            $ctx.header.kind == Parallel.ExpressionKind.Template}
     >
         <Call
             module="../../../expressions/aggregate/execute/sequence_run"
@@ -103,10 +118,9 @@
                 ...$in.pick([
                     "frame",
                     "writer",
-                    "type_id",
-                    "kind",
                     "types"
                 ]),
+                ...$ctx.header,
                 expressions: $in.expressions.pick([
                     "payloads",
                     "types",
@@ -130,7 +144,7 @@
         />
     </If>
 
-    <Call fn="../../../expressions/evaluate/literal_kind" in={$in.kind} />
+    <Call fn="../../../expressions/evaluate/literal_kind" in={$ctx.header.kind} />
 
     <If on={$ctx.literal_kind}>
         <Call fn="../../rows.astExpressionCount" in={$in.writer} />
@@ -186,6 +200,7 @@
         fn="../../../expressions/evaluate/regular"
         in={{
             ...$in.omit(["parallel"]),
+            ...$ctx.header,
             result_type: $ctx.type_expression
         }}
     />

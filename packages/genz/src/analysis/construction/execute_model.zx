@@ -2,9 +2,13 @@ import type { AstWriter } from "ast_rows"
 import type { Ast, Output } from "./model"
 import type { Input as Preparation } from "./prepare/model"
 
+export type Request = Preparation.Omit("selected") & {
+    selected: bool[]
+}
+
 export type Execute = {
     writer: AstWriter,
-    preparation: Preparation,
+    preparation: Request,
     ast: Ast,
     value: u32
 }

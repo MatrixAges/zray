@@ -11,10 +11,17 @@ export default function (in: Input): Output {
         value: in.left
     })
 
-    const right = representative({
-        parents: in.parents,
-        value: in.right
-    })
+    // New known nodes have no parent edge until the result is published.
+    const row = integers.widen(in.right)
+    const end = in.parents.length + in.new_nodes
+
+    const right = match {
+        row >= in.parents.length && row < end => in.right,
+        _ => representative({
+            parents: in.parents,
+            value: in.right
+        })
+    }
 
     const high = integers.shiftLeft(integers.widen(left), node_id_bits)
     const key = high + integers.widen(right)

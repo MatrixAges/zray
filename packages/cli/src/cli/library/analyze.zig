@@ -93,11 +93,9 @@ pub const Result = struct {
         defer scratch.deinit();
 
         const temporary = scratch.allocator();
-        const counts = try temporary.alloc(u64, modules.len);
+        const sources = memory.borrowListColumn([]const u8, "sources", "path", modules);
 
-        for (modules, counts) |module, *count| count.* = module.sources.len;
-
-        const layout = rules.library_sources.executeValue(temporary, counts) catch |err| switch (@as(anyerror, err)) {
+        const layout = rules.library_sources.executeIn(temporary, &.{ .sources = @ptrCast(&sources), .count = modules.len }) catch |err| switch (@as(anyerror, err)) {
             error.Overflow => return error.OutOfMemory,
             else => return err,
         };

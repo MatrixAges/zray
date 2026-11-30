@@ -135,8 +135,6 @@ fn selectSource(self: *Self) @typeInfo(@TypeOf(Loading.source)).@"fn".return_typ
             .exported = item.exported,
             .depth = project.load_frames.items.len,
             .row = self.resolved.source_row,
-            .import_row = item.index,
-            .cursor = &self.active.suspended_import,
         }),
     };
 }

@@ -141,30 +141,19 @@ pub fn expectMany(self: *Self, values: []const Id, spans: []const zx.Span, targe
 
     if (values.len == 0) return;
 
-    const Rows = AssignmentRows;
-    const rule = Rows.rule;
-    const initial: std.meta.Child(Rows.Store) = .{ .type_id = 0, .span_index = 0 };
-    var store: Rows.Store = &initial;
+    const rule = @import("generated_rx_register_assignment_series");
 
-    var rows: Rows = .{
-        .graph = self,
-        .spans = spans,
-        .store_0 = &store,
-        .storage = .{
+    const input: std.meta.Child(rule.Input) = .{
+        .storage = &.{
             .keys = self.pending.assignments.items(.key),
             .parents = self.parents(),
             .buckets = self.pending.assignment_keys,
         },
-    };
-
-    if (targets == .declared) rows.bindKnown();
-
-    const input: Rows.Input = .{
-        .storage = &rows.storage,
         .values = @ptrCast(values),
         .targets = members,
         .repeated = if (targets == .repeated) @backingInt(targets.repeated) else null,
-        .known = if (targets == .declared) &rows.known_types else null,
+        .types = &.{ .kinds = self.types.items.kinds.items, .children = self.types.items.first.items },
+        .declared = targets == .declared,
     };
 
     var arena = std.heap.ArenaAllocator.init(self.scratch);
@@ -173,12 +162,21 @@ pub fn expectMany(self: *Self, values: []const Id, spans: []const zx.Span, targe
 
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+    var table = self.pending.known_types.state;
+    var host: Known.Host = .{ .store_0 = &table };
+    const allocator = if (targets == .declared) self.pending.allocator else scratch.allocator();
 
-    const result = rule.executeIn(scratch.allocator(), &input, &rows) catch |err| return switch (@as(anyerror, err)) {
+    const result = rule.executeIn(allocator, &input, &host) catch |err| return switch (@as(anyerror, err)) {
         error.Overflow, error.IntegerOverflow => error.OutOfMemory,
         else => @import("frontend").project.executionError(err),
     };
 
+    try self.nodes.ensureUnusedCapacity(self.allocator, result.declared.len);
+    for (result.declared) |row| _ = try self.add(.{ .known = @fromBackingInt(row.type_id) }, spans[@intCast(row.span_index)]);
+
+    self.pending.known_types.state = table;
+
+    if (result.failure) |failure| return if (failure.action == .Invalid) Known.invalid(self, spans[@intCast(failure.span_index)]) else error.OutOfMemory;
     if (result.overflow) return error.OutOfMemory;
 
     const pending = &self.pending;
@@ -206,31 +204,6 @@ pub fn expectMany(self: *Self, values: []const Id, spans: []const zx.Span, targe
 
     self.revision += result.rows.len;
 }
-
-const AssignmentRows = struct {
-    const rule = @import("generated_rx_register_assignment_series");
-    const Input = std.meta.Child(rule.Input);
-    const Storage = std.meta.Child(@FieldType(Input, "storage"));
-    const KnownTypes = std.meta.Child(@typeInfo(@FieldType(Input, "known")).optional.child);
-    const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-
-    graph: *Self,
-    spans: []const zx.Span,
-    store_0: *Store,
-    known_types: KnownTypes = undefined,
-    storage: Storage,
-    fn bindKnown(self: *AssignmentRows) void {
-        self.storage.parents = self.graph.parents();
-        self.known_types = self.graph.pending.known_types.borrow(KnownTypes);
-    }
-    pub fn commit(self: *AssignmentRows, pending: rule.zx_pending) zx.Error!void {
-        const target = pending.store_0 orelse return;
-
-        _ = try self.graph.known(@fromBackingInt(target.type_id), self.spans[@intCast(target.span_index)]);
-
-        self.bindKnown();
-    }
-};
 
 pub fn requireValue(self: *Self, value: Id, span: zx.Span) zx.Error!void {
     return Bindings.requireValue(self, value, span);

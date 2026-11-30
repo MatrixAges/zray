@@ -1,0 +1,52 @@
+import { TypeKind } from "../../zx/frontend/parser/types/model"
+
+import type { TypeTree } from "../../zx/frontend/parser/types/model"
+import type { Pair } from "./model"
+
+export type Input = Pair & {
+    types: TypeTree
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const types = in.types
+
+    return loop({
+        left: in.left,
+        right: in.right,
+        done: false,
+        equal: false
+    }, {
+        while: state => !state.done,
+        next: state => {
+            if (state.left == 0 || state.right == 0) {
+                state.equal = state.left == state.right
+                state.done = true
+            } else {
+                const left = types.nodes[state.left - 1]
+                const right = types.nodes[state.right - 1]
+
+                if (left.kind != right.kind) {
+                    state.done = true
+                } else {
+                    const wraps = match left.kind {
+                        TypeKind.Optional => true,
+                        TypeKind.List => true,
+                        TypeKind.Application => true,
+                        _ => false
+                    }
+
+                    if (wraps) {
+                        state.left = left.child + 1
+                        state.right = right.child + 1
+                    } else {
+                        state.equal = left.kind == TypeKind.Named
+                        state.done = true
+                    }
+                }
+            }
+        },
+        return: state => state.equal
+    })
+}

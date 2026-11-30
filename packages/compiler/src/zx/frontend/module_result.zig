@@ -65,10 +65,6 @@ pub fn HeaderView(comptime Storage: type) type {
             return @intCast(self.storage.function_start);
         }
         pub fn functionName(self: Self) ?zx.ast.Name {
-            const Value = if (@typeInfo(Storage) == .pointer) @typeInfo(Storage).pointer.child else Storage;
-
-            if (comptime !@hasField(Value, "function_name")) return null;
-
             return if (self.storage.function_name) |position| self.named(position) else null;
         }
 
@@ -269,26 +265,12 @@ pub const Layout = struct {
 pub const IndexedSyntax = struct {
     const operator = BinaryOperator;
     const build = @import("generated_syntax_order_build");
+    pub const Order = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(build.Output), "order")).optional.child);
 
-    const Order = struct {
-        expressions: []const u64 = &.{},
-        blocks: []const u64 = &.{},
-        statements: []const u64 = &.{},
-        patterns: []const u64 = &.{},
-        edges: []const u64 = &.{},
-    };
-    pub fn retainOrder(allocator: std.mem.Allocator, storage: anytype) std.mem.Allocator.Error![]const u64 {
-        var arena = std.heap.ArenaAllocator.init(allocator);
-
-        defer arena.deinit();
-
-        var scratch: [2048]u8 = undefined;
-        var fallback = std.heap.BufferFirstAllocator.init(&scratch, arena.allocator());
-        const result = try project(fallback.allocator(), storage, .order);
-
-        return allocator.dupe(u64, result.words);
+    pub fn retainOrder(allocator: std.mem.Allocator, storage: anytype) std.mem.Allocator.Error!Order {
+        return (try project(allocator, storage, .order)).order.?.*;
     }
-    fn project(allocator: std.mem.Allocator, storage: anytype, comptime purpose: enum { order, program }) std.mem.Allocator.Error!build.Output {
+    fn project(allocator: std.mem.Allocator, storage: anytype, purpose: anytype) std.mem.Allocator.Error!build.Output {
         const Input = std.meta.Child(build.Input);
         const Trees = std.meta.Child(@typeInfo(@FieldType(Input, "trees")).optional.child);
         const HeaderLayout = std.meta.Child(@typeInfo(@FieldType(Input, "header")).optional.child);
@@ -298,8 +280,9 @@ pub const IndexedSyntax = struct {
             .trees = &.{
                 .expressions = zx.columns.pointer(@FieldType(Trees, "expressions"), storage.expressions),
                 .blocks = zx.columns.pointer(@FieldType(Trees, "blocks"), storage.blocks),
+                .selection = if (comptime @typeInfo(@TypeOf(purpose)) == .@"struct") &.{ .source = purpose.source, .node = purpose.node, .order = purpose.order } else null,
             },
-            .header = if (purpose == .program) &.{
+            .header = if (comptime @TypeOf(purpose) == @TypeOf(.program) and purpose == .program) &.{
                 .imports = zx.columns.slice(@FieldType(HeaderLayout, "imports"), storage.imports),
                 .declarations = zx.columns.slice(@FieldType(HeaderLayout, "declarations"), storage.declarations),
                 .constants = zx.columns.slice(@FieldType(HeaderLayout, "constants"), storage.constants),
@@ -326,11 +309,11 @@ pub const IndexedSyntax = struct {
             pub fn init(allocator: std.mem.Allocator, source: []const u8, storage: Storage) std.mem.Allocator.Error!Self {
                 return fromOrder(source, storage, try retainOrder(allocator, storage));
             }
-            pub fn fromOrder(source: []const u8, storage: Storage, words: []const u64) Self {
+            pub fn fromOrder(source: []const u8, storage: Storage, order: Order) Self {
                 return .{
                     .source = source,
                     .storage = storage,
-                    .order = borrowOrder(storage, words),
+                    .order = order,
                     .types = .{
                         .source = source,
                         .storage = storage,
@@ -341,8 +324,6 @@ pub const IndexedSyntax = struct {
                 return .{
                     .body = if (self.storage.body) |index| self.block(index) else null,
                     .contracts = .{ .context = self, .first = 0, .len = self.storage.contracts.len },
-                    .has_store = self.storage.has_store,
-                    .function_name = (HeaderView(Storage){ .source = self.source, .storage = self.storage }).functionName(),
                 };
             }
             pub fn expression(self: *const Self, index: u64) Model.Expression {
@@ -369,22 +350,6 @@ pub const IndexedSyntax = struct {
             pub fn name(self: *const Self, span: anytype) zx.ast.Name {
                 return .{ .text = self.text(span), .span = Header.span(span) };
             }
-        };
-    }
-    fn borrowOrder(storage: anytype, words: []const u64) Order {
-        if (words.len == 0) return .{};
-
-        const blocks = storage.expressions.nodes.len;
-        const statements = blocks + storage.blocks.blocks.len;
-        const patterns = statements + storage.blocks.statements.len;
-        const edges = patterns + storage.blocks.names.len;
-
-        return .{
-            .expressions = words[0..blocks],
-            .blocks = words[blocks..statements],
-            .statements = words[statements..patterns],
-            .patterns = words[patterns..edges],
-            .edges = words[edges..],
         };
     }
 
@@ -424,6 +389,11 @@ pub const IndexedSyntax = struct {
                     match_expr: struct { subject: ?Expression, arms: Sequence(.arms), fallback: Expression },
                     object: Sequence(.fields),
                 };
+                pub fn selectionKeys(self: Expression, allocator: std.mem.Allocator, reporter: *zx.Reporter) zx.Error![]const []const u8 {
+                    const result = (try project(allocator, self.context.storage, .{ .source = self.context.source, .node = self.index, .order = &self.context.order })).selection.?;
+
+                    return if (result.issue) |issue| parser.Diagnostics.report(allocator, reporter, issue) else result.names;
+                }
                 pub fn read(self: Expression) Value {
                     return readExpression(self);
                 }
@@ -482,8 +452,6 @@ pub const IndexedSyntax = struct {
             pub const Program = struct {
                 body: ?Block,
                 contracts: Sequence(.contracts),
-                has_store: bool,
-                function_name: ?zx.ast.Name = null,
             };
             pub fn Sequence(comptime kind: Kind) type {
                 return struct {
@@ -608,23 +576,7 @@ pub const IndexedSyntax = struct {
     }
     pub const BinaryOperator = struct {
         pub fn get(value: anytype) zx.syntax.Operator {
-            return switch (value) {
-                .Coalesce => .coalesce,
-                .Add => .add,
-                .Subtract => .subtract,
-                .Multiply => .multiply,
-                .Divide => .divide,
-                .Remainder => .remainder,
-                .Equal => .equal,
-                .NotEqual => .not_equal,
-                .Less => .less,
-                .LessEqual => .less_equal,
-                .Greater => .greater,
-                .GreaterEqual => .greater_equal,
-                .And => .logical_and,
-                .Or => .logical_or,
-                .None, .Pipeline => unreachable,
-            };
+            return @fromBackingInt(@intCast(@backingInt(value) - @backingInt(@TypeOf(value).Coalesce)));
         }
     };
 };

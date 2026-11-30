@@ -1,7 +1,8 @@
 <Module>
     <Type from="model" as="Source" />
+    <Type from="../syntax/input" as="Request" />
 
-    <Args in={Source.PlanInput} out={Source.Output} />
+    <Args in={Request.Input} out={Source.Output} />
 
     <If on={$in.edits != null}>
         <Call
@@ -24,66 +25,110 @@
     </If>
 
     <Call
-        fn="../imports/plan/plan"
+        module="../syntax/parsed_view"
         in={$in.pick([
+            "header",
             "source",
-            "comments",
-            "imports"
+            "tree"
         ])}
     />
 
-    <Call
-        fn="../spacing/header"
-        in={$in.pick([
-            "source",
-            "comments",
-            "imports",
-            "declarations",
-            "constants",
-            "function_start"
-        ])}
-    />
-
-    <Call
-        fn="../spacing/body"
-        in={$in.pick([
-            "source",
-            "comments",
-            "boundaries"
-        ])}
-    />
-
-    <Call
-        fn="merge"
-        in={{
-            ordered: $ctx.plan,
-            header: $ctx.header,
-            body: $ctx.body
-        }}
-    />
-
-    <If on={$in.apply}>
+    <If on={!$in.apply}>
         <Call
-            fn="apply_edits"
+            fn="../syntax/style/walk"
             in={{
                 source: $in.source,
-                edits: $ctx.merge
+                body: $ctx.parsed_view.tree,
+                header: $ctx.parsed_view.header
             }}
         />
 
-        <Return
-            value={{
-                has_edits: false,
-                first_start: 0,
-                first_end: 0,
-                formatted: $ctx.apply_edits
-            }}
-        />
-
-        <Else>
-            <Call fn="first_edit" in={$ctx.merge} />
-
-            <Return value={$ctx.first_edit} />
-        </Else>
+        <If on={$ctx.walk != null}>
+            <Return
+                value={{
+                    has_edits: false,
+                    first_start: $ctx.walk.span.start,
+                    first_end: $ctx.walk.span.end,
+                    formatted: [],
+                    message: $ctx.walk.message,
+                    style: !$ctx.walk.naming,
+                    naming: $ctx.walk.naming
+                }}
+            />
+        </If>
     </If>
+
+    <If on={$ctx.parsed_view.header != null}>
+        <Call
+            fn="../syntax/spacing_header"
+            in={{
+                source: $in.source,
+                header: $ctx.parsed_view.header
+            }}
+        />
+
+        <Call
+            fn="../imports/plan/plan"
+            in={$ctx.spacing_header.pick([
+                "source",
+                "comments",
+                "imports"
+            ])}
+        />
+
+        <Call fn="../spacing/header" in={$ctx.spacing_header} />
+        <Call fn="../syntax/boundaries" in={$ctx.parsed_view.tree} />
+
+        <Call
+            fn="../spacing/body"
+            in={{
+                source: $in.source,
+                comments: $ctx.spacing_header.comments,
+                boundaries: $ctx.boundaries
+            }}
+        />
+
+        <Call
+            fn="merge"
+            in={{
+                ordered: $ctx.plan,
+                header: $ctx.header,
+                body: $ctx.body
+            }}
+        />
+
+        <If on={$in.apply}>
+            <Call
+                fn="apply_edits"
+                in={{
+                    source: $in.source,
+                    edits: $ctx.merge
+                }}
+            />
+
+            <Return
+                value={{
+                    has_edits: false,
+                    first_start: 0,
+                    first_end: 0,
+                    formatted: $ctx.apply_edits
+                }}
+            />
+
+            <Else>
+                <Call fn="first_edit" in={$ctx.merge} />
+
+                <Return value={$ctx.first_edit} />
+            </Else>
+        </If>
+    </If>
+
+    <Return
+        value={{
+            has_edits: false,
+            first_start: 0,
+            first_end: 0,
+            formatted: $in.source
+        }}
+    />
 </Module>

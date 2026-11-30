@@ -88,8 +88,6 @@ pub fn regular(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         .references = &references,
         .types = &types,
         .id = row,
-        .kind = @fromBackingInt(@backingInt(table.kinds[row])),
-        .type_id = table.types[row],
         .parallel = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "parallel")), table),
     };
 

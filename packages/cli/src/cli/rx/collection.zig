@@ -72,7 +72,7 @@ pub fn load(allocator: std.mem.Allocator, options: Options) !?Result {
 }
 
 pub fn outside(path: []const u8) bool {
-    return std.fs.path.isAbsolute(path) or std.mem.eql(u8, path, "..") or std.mem.startsWith(u8, path, "../") or std.mem.startsWith(u8, path, "..\\");
+    return (@import("cli_source").rx_collection_escape.executeIn(.failing, path) catch unreachable) != null;
 }
 
 const Collector = @import("references/collector.zig");

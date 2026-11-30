@@ -1,0 +1,39 @@
+import emptyFrame from "./empty_frame"
+
+import type { Batch } from "./model"
+import type { Walk } from "./workflow"
+
+export type Input = [Walk, Batch, u64]
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const [walk, step, child] = in
+    const { frames } = walk
+
+    if (step.pop) {
+        $store.operations.walk = {
+            frames: frames.pop()[0]
+        }
+
+        return
+    }
+
+    const last = frames.length - 1
+
+    const advanced = frames.with(last, {
+        ...frames[last],
+        position: step.next
+    })
+
+    const next = match {
+        step.push => advanced.push(emptyFrame(child))[0],
+        _ => advanced
+    }
+
+    $store.operations.walk = {
+        frames: next
+    }
+}

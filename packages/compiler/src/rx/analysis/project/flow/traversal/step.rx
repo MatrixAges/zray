@@ -6,7 +6,13 @@
 
     <Store from="operations" as="operations" />
 
-    <Call fn="frame" in={$in} />
+    <Call
+        fn="frame"
+        in={[
+            $in.request,
+            $store.operations.walk
+        ]}
+    />
 
     <Call fn="advance" />
 
@@ -51,6 +57,16 @@
             setter={[$store.operations.effect]}
         />
     </If>
+
+    <Call
+        fn="move"
+        in={[
+            $store.operations.walk,
+            $ctx.advance,
+            $in.request.cursor.first
+        ]}
+        setter={[$store.operations.walk]}
+    />
 
     <Call
         fn="resume"

@@ -342,7 +342,6 @@ pub fn call(self: *Self, callee: node.ExpressionId, arguments: []const node.Expr
         .expressions = &expressions,
         .callee = @backingInt(callee),
         .arguments = view.slice(@FieldType(Input, "arguments"), owned),
-        .expression_base = @intCast(rows.tags.items.len),
         .fallible = fallible,
         .capture = if (self.capture) |boundary| captured: {
             capture = .{ .name = boundary.name, .label = boundary.label, .failure = @backingInt(boundary.failure) };
@@ -410,7 +409,6 @@ pub fn constructWithLayout(self: *Self, id: ir.TypeId, value: node.ExpressionId,
     const Input = std.meta.Child(entry.Input);
     const Preparation = std.meta.Child(@FieldType(Input, "preparation"));
     const index = @backingInt(id);
-    const selected = self.state_active and self.state_plan.selected[index];
     const target = if (layout) |item| @backingInt(item) else null;
     const Borrow = std.meta.Child(@FieldType(Preparation, "borrow"));
     const Functions = std.meta.Child(@FieldType(Borrow, "functions"));
@@ -442,7 +440,7 @@ pub fn constructWithLayout(self: *Self, id: ir.TypeId, value: node.ExpressionId,
             .frame = @ptrCast(self),
             .id = index,
             .active = self.state_active,
-            .selected = selected,
+            .selected = self.state_plan.selected,
             .borrow = &borrow,
             .target = target,
         },

@@ -244,11 +244,6 @@ fn prefetchInto(self: *Self, requests: Registered, output: []*const Entry) std.m
     @memset(staging, .init(std.heap.smp_allocator));
 
     if (comptime generated) {
-        const ready = try self.allocator.alloc(bool, count);
-
-        defer self.allocator.free(ready);
-        @memset(ready, false);
-
         const memory = zx.memory;
         const paths = memory.borrowTextSlice(requests.paths);
         const texts = memory.borrowTextColumn("source", requests.sources);
@@ -258,7 +253,6 @@ fn prefetchInto(self: *Self, requests: Registered, output: []*const Entry) std.m
             .paths = &paths,
             .texts = &texts,
             .results = results,
-            .ready = ready,
             .output = output,
             .staging = staging,
         };
@@ -343,7 +337,6 @@ const ParseWork = struct {
     paths: *const zx.memory.TextColumn,
     texts: *const zx.memory.TextColumn,
     results: []?*Entry,
-    ready: []bool,
     output: []*const Entry,
     staging: []std.heap.ArenaAllocator,
     next: std.atomic.Value(usize) = .init(0),
@@ -418,7 +411,6 @@ const ParseWork = struct {
 
             if (item.miss) |miss| {
                 work.results[row] = try stageResult(staged, scratch, .{ .path = miss.path, .source = miss.source }, miss.digest[0..@sizeOf(Digest)].*);
-                work.ready[row] = true;
             } else {
                 work.output[row] = entries[@intCast(item.hit.?)];
             }
@@ -439,7 +431,7 @@ fn publishPrefetched(self: *Self, requests: Registered, work: *const ParseWork) 
     const results = work.results;
 
     const input: std.meta.Child(rule.Input) = .{
-        .ready = work.ready,
+        .staged = &.{ .items = std.mem.sliceAsBytes(results), .stride = @sizeOf(?*Entry) },
         .worker_failed = work.failed.load(.monotonic),
     };
 

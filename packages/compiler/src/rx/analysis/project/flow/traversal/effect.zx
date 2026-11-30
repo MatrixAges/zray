@@ -1,13 +1,12 @@
 import type { ReadColumn } from "memory"
+import type { Coverage as BooleanCoverage } from "../../../condition/coverage"
 import type { Batch, Cursor } from "./model"
 import type { Lengths, Request } from "./workflow"
 
 export type Input = Batch.Pick("action", "item", "position") & Cursor.Pick(
     "end",
     "saved_bindings",
-    "saved_facts",
-    "case_remaining",
-    "case_stopped"
+    "saved_facts"
 ) & {
     lengths: Lengths,
     labels: ReadColumn,
@@ -15,14 +14,7 @@ export type Input = Batch.Pick("action", "item", "position") & Cursor.Pick(
     inference: bool
 } & Request.Pick("cursor", "returns", "results")
 
-export type CaseCoverage = Input.Pick(
-    "position",
-    "labels",
-    "fallback",
-    "end",
-    "case_remaining",
-    "case_stopped"
-)
+export type CaseCoverage = Input.Pick("position", "labels", "fallback", "end")
 
 export type TaskClose = [Input, bool]
 
@@ -33,5 +25,6 @@ export type Lookahead = CaseCoverage.Pick("labels", "fallback", "end", "position
 
 export type Coverage = CaseCoverage & {
     truth?: bool,
-    inference: bool
+    inference: bool,
+    coverage: BooleanCoverage
 }

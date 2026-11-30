@@ -1,0 +1,19 @@
+import type { State as Table } from "core/integer/map/model"
+import type { Output as Registration } from "./model"
+
+export type Input = [Table, Registration]
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const [table, row] = in
+
+    $store.publication.table = {
+        count: table.count + 1,
+        metadata: table.metadata.with(row.slot, row.tag),
+        keys: table.keys.with(row.slot, row.type_id),
+        values: table.values.with(row.slot, row.value)
+    }
+}

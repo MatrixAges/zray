@@ -1,45 +1,28 @@
 <Module>
     <Type from="workflow" as="Registration" />
     <Type from="model" as="Registry" />
-    <Type from="effect" as="Effect" />
 
     <Args in={Registration.Cursor} out={Registration.Cursor} />
 
     <Store from="publication" as="publication" />
 
-    <Call fn="register" in={$in} />
+    <Call
+        fn="register"
+        in={[
+            $in,
+            $store.publication.table
+        ]}
+    />
 
     <Switch on={$ctx.register.action}>
         <Case value={Registry.Action.Commit}>
             <Call
-                fn="stage"
-                in={{
-                    step: Effect.Step.Insert,
-                    slot: $ctx.register.slot,
-                    tag: $ctx.register.tag,
-                    type_id: $ctx.register.type_id
-                }}
-                setter={[$store.publication.effect]}
-            />
-        </Case>
-
-        <Case value={Registry.Action.Invalid}>
-            <Call
-                fn="stage"
-                in={{
-                    step: Effect.Step.Reject
-                }}
-                setter={[$store.publication.effect]}
-            />
-        </Case>
-
-        <Case value={Registry.Action.Overflow}>
-            <Call
-                fn="stage"
-                in={{
-                    step: Effect.Step.Overflow
-                }}
-                setter={[$store.publication.effect]}
+                fn="insert"
+                in={[
+                    $store.publication.table,
+                    $ctx.register
+                ]}
+                setter={[$store.publication.table]}
             />
         </Case>
 
@@ -47,18 +30,14 @@
             <Call
                 fn="rehash"
                 in={[
-                    $in.request.view.table,
+                    $store.publication.table,
                     $ctx.register.capacity
                 ]}
             />
 
             <Call
-                fn="stage"
-                in={{
-                    step: Effect.Step.Replace,
-                    buckets: $ctx.rehash
-                }}
-                setter={[$store.publication.effect]}
+                fn="replace"
+                setter={[$store.publication.table]}
             />
         </Case>
     </Switch>
@@ -66,7 +45,7 @@
     <Call
         fn="resume"
         in={[
-            $in.request,
+            $in,
             $ctx.register
         ]}
     />

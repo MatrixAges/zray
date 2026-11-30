@@ -17,8 +17,6 @@ const Invocation = std.meta.Child(application_entry.Input);
 const Workspace = std.meta.Child(std.meta.Child(@FieldType(Invocation, "workspace")));
 const NodeSources = std.meta.Child(std.meta.Child(@FieldType(Invocation, "node_sources")));
 const ObservedBuild = std.meta.Child(std.meta.Child(@FieldType(Invocation, "observed_result")));
-pub const Status = @import("cli_abi").native.@"zig:native_build_host".Status;
-pub const CompilationStatus = @import("cli_abi").native.@"zig:compilation_host".Status;
 pub const RxStatus = @import("cli_abi").native.@"zig:rx_execution_host".Status;
 const application_entry = source.build_native_application;
 
@@ -291,10 +289,6 @@ pub fn sourceStatusAs(comptime Target: type, result: Compile.Status) Target {
         .backend_failed => .BackendFailed,
         .retry => .Retry,
     };
-}
-
-pub fn sourceStatus(result: Compile.Status) Status {
-    return sourceStatusAs(Status, result);
 }
 
 fn retainBackendPaths(allocator: std.mem.Allocator, paths: []const []const u8) ![]const []const u8 {

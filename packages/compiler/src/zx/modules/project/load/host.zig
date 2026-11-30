@@ -148,7 +148,7 @@ pub const Walk = struct {
     }
     pub fn run(project: *Project, index: usize, phase: Phase) zx.Error!void {
         const base = project.load_frames.items.len;
-        var snapshot: Effect = .{ .action = .Push, .row = null, .first = 0, .completed = null, .cursor = null };
+        var snapshot: Effect = .{ .action = .Push, .row = null, .first = 0, .completed = null, .cursor = null, .parents = &.{} };
         var store: StateView = &snapshot;
 
         var walk: Walk = .{
@@ -193,28 +193,25 @@ pub const Walk = struct {
 
                 try self.project.pushFrame(row);
 
-                self.readCursor(null);
+                self.readCursor();
             },
             .Resume => {
                 _ = try delivery.run(self, @intCast(effect.row.?), effect.completed);
-                self.cursor.first = effect.first;
-                self.cursor.completed = null;
                 self.snapshot.cursor = &self.cursor;
             },
             .Visit => {
                 self.cursor.child = try delivery.run(self, @intCast(effect.row.?), null);
-                self.cursor.first = effect.first;
                 self.snapshot.cursor = &self.cursor;
             },
             .Close => {
                 try self.finish();
-                if (effect.completed) |row| self.readCursor(row);
+                if (effect.completed != null) self.readCursor();
             },
         }
 
         self.store_0.* = self.snapshot;
     }
-    fn readCursor(self: *Walk, completed: ?u64) void {
+    fn readCursor(self: *Walk) void {
         const frame = self.active();
 
         self.project.current_source = frame.index;
@@ -241,9 +238,6 @@ pub const Walk = struct {
             .base = self.base,
             .depth = self.project.load_frames.items.len,
             .count = count,
-            .suspended = frame.suspended_import,
-            .first = 0,
-            .completed = completed,
             .child = null,
         };
 
@@ -303,23 +297,12 @@ pub fn complete(state_column: []State, row: usize, depth: usize) ?usize {
     return if (depth > 1) row else null;
 }
 
-pub const Source = struct {
-    path: []const u8,
-    phase: Phase,
-    function_import: bool,
-    exported: bool,
-    depth: usize,
-    row: ?usize,
-    import_row: usize,
-    cursor: *u64,
-};
-
 const Plan = struct {
     action: SourceAction,
     index: ?usize = null,
 };
 
-pub fn source(index: *const Index, state_column: []State, request: Source) Plan {
+pub fn source(index: *const Index, state_column: []State, request: anytype) Plan {
     if (comptime enabled) {
         const generated = @import("generated_project_load_source");
         var buffer: [512]u8 = undefined;
@@ -333,7 +316,6 @@ pub fn source(index: *const Index, state_column: []State, request: Source) Plan 
             .exported = request.exported,
             .depth = request.depth,
             .row = if (request.row) |row| row else null,
-            .import_row = request.import_row,
             .keys = index.keys,
             .buckets = &.{ .values = index.buckets },
             .capacity = index.buckets.len,
@@ -341,8 +323,6 @@ pub fn source(index: *const Index, state_column: []State, request: Source) Plan 
         };
 
         const plan = generated.executeIn(scratch.allocator(), &input) catch unreachable;
-
-        if (plan.cursor) |value| request.cursor.* = value;
 
         return .{ .action = plan.action, .index = if (plan.index) |row| @intCast(row) else null };
     }

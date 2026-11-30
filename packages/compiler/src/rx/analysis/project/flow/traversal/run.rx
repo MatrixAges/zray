@@ -1,7 +1,24 @@
 <Module>
     <Type from="workflow" as="Traversal" />
+    <Type from="operation" as="Operation" />
 
     <Args in={Traversal.Request} out={void} />
+
+    <Store from="operations" as="operations" />
+
+    <Call
+        fn="stage"
+        in={{
+            step: Operation.Step.Refresh
+        }}
+        setter={[$store.operations.effect]}
+    />
+
+    <Call
+        fn="start"
+        in={$in.cursor.first}
+        setter={[$store.operations.walk]}
+    />
 
     <Call fn="iteration" in={$in} />
 

@@ -61,9 +61,18 @@ export default function (in: Input): Output {
     }
 
     if (in.grow_index) {
+        const enlarged = capacity * capacity_growth
+
+        if (enlarged > integers.widen(max_u32)) {
+            return {
+                ...empty,
+                action: Action.Overflow
+            }
+        }
+
         return {
             ...empty,
-            capacity: capacity * capacity_growth
+            capacity: enlarged
         }
     }
 

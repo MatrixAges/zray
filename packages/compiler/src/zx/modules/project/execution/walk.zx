@@ -3,29 +3,38 @@ import { Action } from "./load/model"
 import type { Cursor as Input, Effect as Output } from "./load/model"
 
 export default function (in: Input): Output {
-    const { child, completed, suspended, first } = in
+    const { child, completed, first, parents } = in
+
+    if (completed != null) {
+        const row = parents[parents.length - 1]
+
+        return {
+            action: Action.Resume,
+            row,
+            first: row + 1,
+            completed,
+            parents: parents.pop()[0]
+        }
+    }
 
     return match {
         child != null => {
             action: Action.Push,
             row: child,
-            first: 0
-        },
-        completed != null => {
-            action: Action.Resume,
-            row: suspended,
-            first: suspended + 1,
-            completed
+            first: 0,
+            parents: parents.push(first - 1)[0]
         },
         first < in.count => {
             action: Action.Visit,
             row: first,
-            first: first + 1
+            first: first + 1,
+            parents
         },
         _ => {
             action: Action.Close,
             completed: in.depth > in.base + 1 ? in.row : null,
-            first: 0
+            first: 0,
+            parents
         }
     }
 }

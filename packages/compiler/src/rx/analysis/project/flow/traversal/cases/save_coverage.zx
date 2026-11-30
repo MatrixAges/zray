@@ -1,0 +1,32 @@
+import type { Coverage } from "../operation"
+import type { Walk } from "../workflow"
+
+export type Input = [Walk, Coverage]
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const [walk, update] = in
+
+    const stopped = update.stopped
+
+    if (stopped == null) {
+        return
+    }
+
+    const { frames } = walk
+
+    const last = frames.length - 1
+
+    $store.operations.walk = {
+        frames: frames.with(last, {
+            ...frames[last],
+            coverage: {
+                stopped,
+                remaining: update.remaining
+            }
+        })
+    }
+}

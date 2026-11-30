@@ -16,9 +16,25 @@
 
         <Return
             value={{
-                words: [],
                 operations: [],
                 xml_text: $ctx.render
+            }}
+        />
+    </If>
+
+    <If on={$in.trees != null && $in.trees.selection != null}>
+        <Call
+            fn="selection"
+            in={{
+                ...$in.trees.selection,
+                tree: $in.trees.expressions
+            }}
+        />
+
+        <Return
+            value={{
+                operations: [],
+                selection: $ctx.selection
             }}
         />
     </If>
@@ -28,7 +44,10 @@
             fn="formatting"
             in={{
                 header: $in.header,
-                trees: $in.trees
+                trees: $in.trees.pick([
+                    "expressions",
+                    "blocks"
+                ])
             }}
         />
 
@@ -36,21 +55,34 @@
 
         <Return
             value={{
-                words: [],
                 operations: $ctx.layout_ops
             }}
         />
     </If>
 
     <If on={$in.trees != null}>
-        <Call fn="initialize" in={$in.trees} />
+        <Call
+            fn="initialize"
+            in={$in.trees.pick([
+                "expressions",
+                "blocks"
+            ])}
+        />
 
         <Call fn="expressions" />
         <Call fn="body" />
 
+        <Call
+            fn="slices"
+            in={{
+                words: $ctx.body,
+                layout: $ctx.expressions.layout
+            }}
+        />
+
         <Return
             value={{
-                words: $ctx.body,
+                order: $ctx.slices,
                 operations: []
             }}
         />
@@ -58,7 +90,6 @@
 
     <Return
         value={{
-            words: [],
             operations: []
         }}
     />

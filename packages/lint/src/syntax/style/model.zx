@@ -1,0 +1,33 @@
+import type { Program } from "../../../zx/frontend/parser/syntax/model"
+import type { Span } from "../../source/model"
+
+export enum Kind {
+    Block,
+    Statement,
+    Expression,
+    Pattern,
+    Item,
+    Condition,
+    Pipeline
+}
+
+export type Visit = {
+    kind: Kind,
+    row: u64,
+    nested: bool,
+    item: bool,
+    anchor?: u64
+}
+
+export type Issue = {
+    span: Span,
+    naming: bool,
+    message: string
+}
+
+export type State = {
+    work: Visit[],
+    issue?: Issue
+}
+
+export type Header = Program

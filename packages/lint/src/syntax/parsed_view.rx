@@ -1,0 +1,70 @@
+<Module>
+    <Type from="input" as="Request" />
+
+    <Args in={Request.ViewRequest} out={Request.View} />
+
+    <If on={$in.header != null || $in.tree != null}>
+        <Return
+            value={{
+                header: $in.header,
+                tree: $in.tree
+            }}
+        />
+    </If>
+
+    <Call
+        module="../../zx/frontend/parser/program"
+        in={{
+            source: $in.source,
+            omit_tokens: true
+        }}
+    />
+
+    <If on={$ctx.program.diagnostic != null}>
+        <Return
+            value={{
+                header: null,
+                tree: null
+            }}
+        />
+    </If>
+
+    <Call
+        module="../../zx/frontend/syntax/program/order/build"
+        in={{
+            trees: {
+                expressions: $ctx.program.expressions,
+                blocks: $ctx.program.blocks
+            }
+        }}
+    />
+
+    <If on={$ctx.build.order != null}>
+        <Call
+            fn="body_view"
+            in={{
+                tables: {
+                    types: $ctx.program.types,
+                    type_order: $ctx.program.type_order,
+                    expressions: $ctx.program.expressions,
+                    blocks: $ctx.program.blocks
+                },
+                root: $ctx.program.body,
+                order: $ctx.build.order
+            }}
+        />
+
+        <Return
+            value={{
+                header: $ctx.program,
+                tree: $ctx.body_view
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            header: $ctx.program
+        }}
+    />
+</Module>

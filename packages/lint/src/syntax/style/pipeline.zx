@@ -1,0 +1,84 @@
+import { borrowU8Range } from "memory"
+
+import { ExprKind } from "../../../zx/frontend/parser/expressions/state/model"
+import policy from "../../condition/check"
+import { Mode } from "../../condition/check"
+
+import type { Input as Policy } from "../../condition/check"
+import type { Body } from "../model"
+import type { Issue } from "./model"
+
+export type Input = {
+    body: Body,
+    root: u64,
+    source: u8[]
+}
+
+export type Output = Issue?
+
+export default function (in: Input): Output {
+    const nodes = in.body.expressions.nodes
+
+    const steps = loop({
+        row: in.root,
+        count: 0
+    }, {
+        while: state => nodes[state.row].kind == ExprKind.Pipeline,
+        next: state => {
+            state.row = nodes[state.row].first
+            state.count += 1
+        },
+        return: state => state.count
+    })
+
+    const check: Policy = {
+        mode: Mode.Pipeline,
+        terms: 0,
+        list: false,
+        steps,
+        nested: false,
+        text: []
+    }
+
+    const message = policy(check)
+
+    if (message != null) {
+        return {
+            span: nodes[in.root].span,
+            naming: false,
+            message
+        }
+    }
+
+    const issue: Issue? = null
+
+    return loop({
+        row: in.root,
+        remaining: steps + 1,
+        issue
+    }, {
+        while: state => state.issue == null && state.remaining != 0,
+        next: state => {
+            const node = nodes[state.row]
+            const pipeline = state.remaining > 1
+            const span = pipeline ? nodes[node.second].span : node.span
+
+            const message = policy({
+                ...check,
+                text: borrowU8Range(in.source, span.start, span.end - span.start)
+            })
+
+            if (message != null) {
+                state.issue = {
+                    span,
+                    naming: false,
+                    message
+                }
+            }
+
+            state.row = node.first
+            state.remaining -= 1
+        },
+        return: state => state.issue
+    })
+}
